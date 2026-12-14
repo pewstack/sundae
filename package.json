@@ -3,7 +3,7 @@
   "author": "Ixartz (https://github.com/ixartz)",
   "type": "module",
   "scripts": {
-    "dev:spotlight": "npx @spotlightjs/spotlight",
+    "dev:spotlight": "bunx @spotlightjs/spotlight",
     "dev:next": "next dev",
     "dev": "run-p db-server:file dev:*",
     "build:next": "next build",

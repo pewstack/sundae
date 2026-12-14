@@ -31,10 +31,10 @@ jobs:
           path: |
             .next/cache
           # Generate a new cache whenever packages or source files change.
-          key: nextjs-${{ matrix.node-version }}-${{ hashFiles('**/package-lock.json') }}-${{ hashFiles('src/**') }}
+          key: nextjs-${{ matrix.node-version }}-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('src/**') }}
 
       - name: Build Next.js
-        run: npm run build-local
+        run: bun run build-local
         env:
           NEXT_PUBLIC_SENTRY_DISABLED: 'true' # Only upload Sentry source maps in deployment
           NEXT_PUBLIC_APP_URL: http://localhost:3008
@@ -69,19 +69,19 @@ jobs:
 
       - if: github.event_name == 'pull_request'
         name: Validate all commits from PR
-        run: npx commitlint --from $BASE_SHA --to $HEAD_SHA --verbose
+        run: bunx commitlint --from $BASE_SHA --to $HEAD_SHA --verbose
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
       - name: Linter
-        run: npx next typegen && npm run lint
+        run: bunx next typegen && bun run lint
 
       - name: Check dependencies
-        run: npm run check:deps
+        run: bun run check:deps
 
       - name: I18n check
-        run: npm run check:i18n
+        run: bun run check:i18n
 
   unit:
     strategy:
@@ -103,7 +103,7 @@ jobs:
       - name: Run unit tests
         uses: docker://mcr.microsoft.com/playwright:v1.62.1
         with:
-          args: npm run test -- --coverage
+          args: ./node_modules/.bin/vitest run --coverage
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v6
@@ -130,7 +130,7 @@ jobs:
       - name: Run storybook tests
         uses: docker://mcr.microsoft.com/playwright:v1.62.1
         with:
-          args: npm run storybook:test
+          args: ./node_modules/.bin/vitest run --config .storybook/vitest.config.ts
 
   e2e:
     strategy:
@@ -154,7 +154,7 @@ jobs:
       - name: Run E2E tests
         uses: docker://mcr.microsoft.com/playwright:v1.62.1
         with:
-          args: sh -c "HOME=/root npm run test:e2e" # Set HOME to /root to avoid Playwright error with Firebox
+          args: sh -c "HOME=/root ./node_modules/.bin/playwright test" # Set HOME to /root to avoid Playwright error with Firebox
 
       - name: Upload test results
         uses: actions/upload-artifact@v7

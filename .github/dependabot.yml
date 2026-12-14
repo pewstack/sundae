@@ -1,7 +1,7 @@
 version: 2
 updates:
-  # Enable version updates for npm
-  - package-ecosystem: npm
+  # Enable version updates for Bun
+  - package-ecosystem: bun
     # Look for `package.json` and `lock` files in the root directory
     directory: /
     # Check the npm registry for updates every month
@@ -17,7 +17,7 @@ updates:
     # Group updates into a single pull request
     groups:
       # The name of the group (identifier)
-      npm-deps:
+      bun-deps:
         update-types: [minor, patch]
     # Only allow minor and patch updates
     ignore:

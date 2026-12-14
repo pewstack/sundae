@@ -2,13 +2,13 @@
 commit-msg:
   jobs:
     - name: commitlint
-      run: npx --no -- commitlint --edit {1}
+      run: bunx commitlint --edit {1}
 
 # Validate content before committing
 pre-commit:
   jobs:
     - name: ultracite
-      run: npx ultracite fix --type-aware --type-check
+      run: bunx ultracite fix --type-aware --type-check
       glob:
         - '**/*.js'
         - '**/*.jsx'
@@ -19,5 +19,5 @@ pre-commit:
         - '**/*.css'
       stage_fixed: true
     - name: knip
-      run: npm run check:deps
+      run: bun run check:deps
       glob: '*'
