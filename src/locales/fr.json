@@ -13,10 +13,9 @@
     "main_navigation_label": "Navigation principale"
   },
   "Index": {
-    "meta_title": "Présentation de Next.js Boilerplate",
-    "meta_description": "Next js Boilerplate est le code de démarrage parfait pour votre projet. Construisez votre application React avec le framework Next.js.",
-    "sponsors_title": "Partenaires",
-    "zap_emoji_label": "Éclair"
+    "meta_title": "Accueil",
+    "meta_description": "Page d'accueil",
+    "welcome_message": "Bienvenue ! C'est ici que le contenu de votre page d'accueil s'affiche."
   },
   "Counter": {
     "meta_title": "Compteur",

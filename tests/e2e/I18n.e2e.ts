@@ -8,17 +8,13 @@ test.describe('I18n', () => {
       await page.goto('/');
 
       await expect(
-        page.getByRole('heading', {
-          name: 'Boilerplate Code for Your Next.js Project with Tailwind CSS',
-        }),
+        page.getByText('Welcome! This is where your homepage content goes.'),
       ).toBeVisible();
 
       await page.getByLabel('Change language').selectOption('fr');
 
       await expect(
-        page.getByRole('heading', {
-          name: 'Code de démarrage pour Next.js avec Tailwind CSS',
-        }),
+        page.getByText("Bienvenue ! C'est ici que le contenu de votre page d'accueil s'affiche."),
       ).toBeVisible();
     });
 

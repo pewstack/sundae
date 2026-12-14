@@ -4,6 +4,7 @@ import { organization } from 'better-auth/plugins';
 import { db } from '@/libs/DB';
 import { Env } from '@/libs/Env';
 import { logger } from '@/libs/Logger';
+import { getBaseUrl } from '@/utils/Helpers';
 import {
   accountSchema,
   invitationSchema,
@@ -15,10 +16,9 @@ import {
   userSchema,
   verificationSchema,
 } from '@/models/Schema';
-import { getBaseUrl } from '@/utils/Helpers';
 
 export const auth = betterAuth({
-  baseURL: Env.NEXT_PUBLIC_APP_URL,
+  baseURL: getBaseUrl(),
   secret: Env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {
     provider: 'pg',

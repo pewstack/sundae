@@ -13,9 +13,7 @@ test.describe('Sanity', () => {
       await page.goto('/');
 
       await expect(
-        page.getByRole('heading', {
-          name: 'Boilerplate Code for Your Next.js Project with Tailwind CSS',
-        }),
+        page.getByText('Welcome! This is where your homepage content goes.'),
       ).toBeVisible();
     });
 
