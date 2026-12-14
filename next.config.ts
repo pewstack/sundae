@@ -11,11 +11,14 @@ const baseConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   reactCompiler: process.env.NODE_ENV === 'production', // Keep the development environment fast
+  // Don't let the Next.js CLI auto-write agent instructions into AGENTS.md on every `next dev`/`next build`.
+  agentRules: false,
   experimental: {
     // Clean up unused compilation work from memory and disk caches.
     turbopackGc: true,
     // Use the Rust version, instead of the OG Babel one
     turbopackRustReactCompiler: process.env.NODE_ENV === 'production',
+    agentUpgrade: false,
   },
   logging: {
     browserToTerminal: process.env.BROWSER_TO_TERMINAL_DISABLED !== 'true',

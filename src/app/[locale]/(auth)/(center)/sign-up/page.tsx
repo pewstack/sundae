@@ -1,17 +1,16 @@
-import { SignIn } from '@clerk/nextjs';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { getI18nPath } from '@/utils/Helpers';
+import { SignUpForm } from '@/components/SignUpForm';
 
-type SignInPageProps = {
+type SignUpPageProps = {
   params: Promise<{ locale: string }>;
 };
 
-export async function generateMetadata(props: SignInPageProps): Promise<Metadata> {
+export async function generateMetadata(props: SignUpPageProps): Promise<Metadata> {
   const { locale } = await props.params;
   const t = await getTranslations({
     locale,
-    namespace: 'SignIn',
+    namespace: 'SignUp',
   });
 
   return {
@@ -20,9 +19,9 @@ export async function generateMetadata(props: SignInPageProps): Promise<Metadata
   };
 }
 
-export default async function SignInPage(props: SignInPageProps) {
+export default async function SignUpPage(props: SignUpPageProps) {
   const { locale } = await props.params;
   setRequestLocale(locale);
 
-  return <SignIn path={getI18nPath('/sign-in', locale)} />;
+  return <SignUpForm />;
 }

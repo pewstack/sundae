@@ -1,7 +1,7 @@
-import { SignOutButton } from '@clerk/nextjs';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
+import { SignOutButton } from '@/components/SignOutButton';
 import { Link } from '@/libs/I18nNavigation';
 import { BaseTemplate } from '@/templates/BaseTemplate';
 
@@ -53,10 +53,8 @@ export default async function DashboardLayout(props: DashboardLayoutProps) {
       rightNav={
         <>
           <li>
-            <SignOutButton>
-              <button className="border-none text-gray-700 hover:text-gray-900" type="button">
-                {t('sign_out')}
-              </button>
+            <SignOutButton className="border-none text-gray-700 hover:text-gray-900">
+              {t('sign_out')}
             </SignOutButton>
           </li>
 
