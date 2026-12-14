@@ -82,7 +82,7 @@ jobs:
         uses: ./.github/actions/setup-project
 
       - name: Run unit tests
-        uses: docker://mcr.microsoft.com/playwright:v1.62.1
+        uses: docker://mcr.microsoft.com/playwright:v1.66.0
         with:
           args: ./node_modules/.bin/vitest run --coverage
 
@@ -103,7 +103,7 @@ jobs:
         uses: ./.github/actions/setup-project
 
       - name: Run storybook tests
-        uses: docker://mcr.microsoft.com/playwright:v1.62.1
+        uses: docker://mcr.microsoft.com/playwright:v1.66.0
         with:
           args: ./node_modules/.bin/vitest run --config .storybook/vitest.config.ts
 
@@ -122,7 +122,7 @@ jobs:
           restore-nextjs-cache: true
 
       - name: Run E2E tests
-        uses: docker://mcr.microsoft.com/playwright:v1.62.1
+        uses: docker://mcr.microsoft.com/playwright:v1.66.0
         with:
           args: sh -c "HOME=/root ./node_modules/.bin/playwright test" # Set HOME to /root to avoid Playwright error with Firebox
 
