@@ -8,7 +8,7 @@ commit-msg:
 pre-commit:
   jobs:
     - name: ultracite
-      run: bunx ultracite fix --type-aware --type-check
+      run: mise run lint:fix
       glob:
         - '**/*.js'
         - '**/*.jsx'
@@ -19,5 +19,5 @@ pre-commit:
         - '**/*.css'
       stage_fixed: true
     - name: knip
-      run: bun run check:deps
+      run: mise run check:deps
       glob: '*'

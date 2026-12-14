@@ -4,14 +4,13 @@ Built on [Next.js Boilerplate](https://github.com/ixartz/Next-js-Boilerplate).
 
 ## Requirements
 
-- Node.js 24+
-- Bun
+- [mise](https://mise.jdx.dev) — manages the pinned Node.js and Bun versions from `mise.toml`
 
 ## Getting started
 
 ```shell
 bun install
-bun run dev
+mise run dev
 ```
 
 Open http://localhost:3000. A local PGlite database is created automatically, so no extra setup is required.
@@ -29,16 +28,16 @@ Set `BETTER_AUTH_SECRET` in `.env.local` (generate one with `openssl rand -base6
 The schema is defined in `src/models/Schema.ts`. After changing it:
 
 ```shell
-bun run db:generate # create a migration
-bun run db:migrate  # apply it
-bun run db:studio   # explore data with Drizzle Studio
+mise run db:generate # create a migration
+mise run db:migrate  # apply it
+mise run db:studio   # explore data with Drizzle Studio
 ```
 
 Set `DATABASE_URL` to a PostgreSQL connection string for remote and production environments.
 
 ## Translations
 
-Translations use `next-intl`. Messages live in `src/locales/*.json`, with `en.json` as the source of truth. `bun run check:i18n` verifies that all locales stay in sync.
+Translations use `next-intl`. Messages live in `src/locales/*.json`, with `en.json` as the source of truth. `mise run check:i18n` verifies that all locales stay in sync.
 
 ## Project structure
 
@@ -64,20 +63,20 @@ migrations        # Database migrations
 
 | Command | Description |
 | --- | --- |
-| `bun run dev` | Start the dev server with a local database |
-| `bun run build` | Run migrations and build for production |
-| `bun run build-local` | Build against a temporary in-memory database |
-| `bun run start` | Serve the production build |
-| `bun run lint` | Lint and type-aware check |
-| `bun run lint:fix` | Fix lint issues |
-| `bun run check:types` | Type check |
-| `bun run check:deps` | Detect unused files and dependencies |
-| `bun run check:i18n` | Validate translations |
-| `bun run test` | Unit tests (Vitest) |
-| `bun run test:e2e` | Integration and E2E tests (Playwright) |
-| `bun run storybook` | Start Storybook on http://localhost:6006 |
+| `mise run dev` | Start the dev server with a local database |
+| `mise run build` | Run migrations and build for production |
+| `mise run build-local` | Build against a temporary in-memory database |
+| `mise run start` | Serve the production build |
+| `mise run lint` | Lint and type-aware check |
+| `mise run lint:fix` | Fix lint issues |
+| `mise run check:types` | Type check |
+| `mise run check:deps` | Detect unused files and dependencies |
+| `mise run check:i18n` | Validate translations |
+| `mise run test` | Unit tests (Vitest) |
+| `mise run test:e2e` | Integration and E2E tests (Playwright) |
+| `mise run storybook` | Start Storybook on http://localhost:6006 |
 
-Unit tests are `*.test.ts` files next to the code. Integration tests are `*.integ.ts` and E2E tests are `*.e2e.ts`, both in `tests/`. Run `bunx playwright install` once before the first Playwright run.
+All tasks are defined in `mise.toml`. Unit tests are `*.test.ts` files next to the code. Integration tests are `*.integ.ts` and E2E tests are `*.e2e.ts`, both in `tests/`. Run `bunx playwright install` once before the first Playwright run.
 
 ## Monitoring
 
@@ -86,7 +85,7 @@ Unit tests are `*.test.ts` files next to the code. Integration tests are `*.inte
 
 ## Commits
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `type: summary`. Run `bun run commit` for an interactive prompt.
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `type: summary`. Run `mise run commit` for an interactive prompt.
 
 ## License
 

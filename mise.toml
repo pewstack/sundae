@@ -1,0 +1,90 @@
+[tools]
+node = "24"
+bun = "latest"
+
+[env]
+_.path = ["{{ config_root }}/node_modules/.bin"]
+
+[tasks.dev]
+depends = ["db-server:file", "dev:next", "dev:spotlight"]
+
+[tasks."dev:next"]
+run = "next dev"
+
+[tasks."dev:spotlight"]
+run = "bunx @spotlightjs/spotlight"
+
+[tasks."db-server:file"]
+run = "pglite-server -m 100 --db=local.db --run 'mise run db:migrate'"
+
+[tasks."db-server:memory"]
+run = "pglite-server -m 100 --run 'mise run db:migrate'"
+
+[tasks.build]
+depends = ["db:migrate"]
+run = "next build"
+
+[tasks."build:next"]
+run = "next build"
+
+[tasks.build-local]
+description = "Build against a temporary in-memory database, stopping it once the build finishes"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+mise run db-server:memory &
+db_pid=$!
+trap 'kill "$db_pid" 2>/dev/null || true; wait "$db_pid" 2>/dev/null || true' EXIT
+mise run build:next
+'''
+
+[tasks.start]
+run = "next start"
+
+[tasks.analyze]
+run = "next experimental-analyze"
+
+[tasks.clean]
+run = "rimraf .next out coverage"
+
+[tasks.lint]
+run = "ultracite check --type-aware --type-check"
+
+[tasks."lint:fix"]
+run = "ultracite fix --type-aware --type-check"
+
+[tasks."check:types"]
+run = "tsc --noEmit --pretty"
+
+[tasks."check:deps"]
+run = "knip"
+
+[tasks."check:i18n"]
+run = "i18n-check -l src/locales -s en -u src -f next-intl"
+
+[tasks.commit]
+run = "commit"
+
+[tasks.test]
+run = "vitest run"
+
+[tasks."test:e2e"]
+run = "playwright test"
+
+[tasks."db:generate"]
+run = "drizzle-kit generate"
+
+[tasks."db:migrate"]
+run = "dotenv -c -- drizzle-kit migrate"
+
+[tasks."db:studio"]
+run = "drizzle-kit studio"
+
+[tasks.storybook]
+run = "storybook dev -p 6006"
+
+[tasks."storybook:test"]
+run = "vitest run --config .storybook/vitest.config.ts"
+
+[tasks.build-storybook]
+run = "storybook build"

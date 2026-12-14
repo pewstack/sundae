@@ -10,10 +10,6 @@ on:
 
 jobs:
   release:
-    strategy:
-      matrix:
-        node-version: [24.x]
-
     name: Create a new release
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -28,10 +24,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Node.js environment
+      - name: Set up project
         uses: ./.github/actions/setup-project
-        with:
-          node-version: ${{ matrix.node-version }}
 
       - name: Verify the integrity of provenance attestations and registry signatures for installed dependencies
         run: npm audit signatures

@@ -1,10 +1,7 @@
-name: Setup Node.js and dependencies
-description: Setup Node.js and Bun environment with dependencies
+name: Setup project and dependencies
+description: Install mise-managed tools (Node.js, Bun) and project dependencies
 
 inputs:
-  node-version:
-    description: Node.js version
-    required: true
   restore-nextjs-cache:
     description: Whether to restore Next.js build cache
     required: false
@@ -13,22 +10,17 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Use Node.js ${{ inputs.node-version }}
-      uses: actions/setup-node@v6
+    - name: Install mise and project tools
+      uses: jdx/mise-action@v5
       with:
-        node-version: ${{ inputs.node-version }}
-
-    - name: Use Bun
-      uses: oven-sh/setup-bun@v2
-      with:
-        bun-version: latest
+        github_token: ${{ github.token }}
 
     - name: Restore or cache node_modules
       id: cache-node-modules
       uses: actions/cache@v5
       with:
         path: node_modules
-        key: node-modules-${{ inputs.node-version }}-${{ hashFiles('bun.lock') }}
+        key: node-modules-${{ hashFiles('bun.lock') }}
 
     - name: Install dependencies
       if: steps.cache-node-modules.outputs.cache-hit != 'true'
@@ -42,5 +34,5 @@ runs:
         path: |
           .next
           next-env.d.ts
-        key: nextjs-build-${{ inputs.node-version }}-${{ github.sha }}
+        key: nextjs-build-${{ github.sha }}
         fail-on-cache-miss: true
