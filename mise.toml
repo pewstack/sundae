@@ -1,6 +1,12 @@
+[settings]
+experimental = true
+
 [tools]
 node = "24"
 bun = "latest"
+
+[deps.bun]
+auto = true
 
 [env]
 _.path = ["{{ config_root }}/node_modules/.bin"]
