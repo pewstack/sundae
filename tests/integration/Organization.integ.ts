@@ -74,9 +74,9 @@ test.describe('Organization', () => {
       const membersResponse = await listMembers.json();
 
       expect(membersResponse.members).toHaveLength(2);
-      expect(membersResponse.members.map((member: { user: { email: string } }) => member.user.email)).toContain(
-        memberEmail.toLowerCase(),
-      );
+      expect(
+        membersResponse.members.map((member: { user: { email: string } }) => member.user.email),
+      ).toContain(memberEmail.toLowerCase());
 
       await ownerContext.dispose();
       await memberContext.dispose();

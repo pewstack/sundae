@@ -51,7 +51,7 @@ export const sessionSchema = pgTable(
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  table => [index('session_user_id_idx').on(table.userId)],
+  (table) => [index('session_user_id_idx').on(table.userId)],
 );
 
 export const accountSchema = pgTable(
@@ -73,7 +73,7 @@ export const accountSchema = pgTable(
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  table => [index('account_user_id_idx').on(table.userId)],
+  (table) => [index('account_user_id_idx').on(table.userId)],
 );
 
 export const verificationSchema = pgTable(
@@ -86,7 +86,7 @@ export const verificationSchema = pgTable(
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow(),
   },
-  table => [index('verification_identifier_idx').on(table.identifier)],
+  (table) => [index('verification_identifier_idx').on(table.identifier)],
 );
 
 // Organization plugin tables (multi-tenancy): organizations are tenants,
@@ -113,7 +113,7 @@ export const teamSchema = pgTable(
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { mode: 'date' }).$onUpdate(() => new Date()),
   },
-  table => [index('team_organization_id_idx').on(table.organizationId)],
+  (table) => [index('team_organization_id_idx').on(table.organizationId)],
 );
 
 export const teamMemberSchema = pgTable(
@@ -129,7 +129,7 @@ export const teamMemberSchema = pgTable(
     membershipKey: text('membership_key').unique(),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow(),
   },
-  table => [
+  (table) => [
     index('team_member_team_id_idx').on(table.teamId),
     index('team_member_user_id_idx').on(table.userId),
   ],
@@ -148,7 +148,7 @@ export const memberSchema = pgTable(
     role: text('role').default('member').notNull(),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  table => [
+  (table) => [
     index('member_organization_id_idx').on(table.organizationId),
     index('member_user_id_idx').on(table.userId),
   ],
@@ -171,7 +171,7 @@ export const invitationSchema = pgTable(
       .notNull()
       .references(() => userSchema.id, { onDelete: 'cascade' }),
   },
-  table => [
+  (table) => [
     index('invitation_organization_id_idx').on(table.organizationId),
     index('invitation_email_idx').on(table.email),
   ],

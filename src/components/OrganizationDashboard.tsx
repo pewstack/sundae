@@ -11,7 +11,8 @@ import { OrganizationCreateValidation } from '@/validations/OrganizationCreateVa
 export const OrganizationDashboard = () => {
   const t = useTranslations('Organization');
   const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
-  const { data: activeOrganization, refetch: refetchActiveOrganization } = authClient.useActiveOrganization();
+  const { data: activeOrganization, refetch: refetchActiveOrganization } =
+    authClient.useActiveOrganization();
   const [createError, setCreateError] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
@@ -69,24 +70,22 @@ export const OrganizationDashboard = () => {
       <section>
         <h2 className="text-lg font-bold text-gray-700">{t('organizations_heading')}</h2>
         <ul className="mt-2 flex flex-col gap-1">
-          {organizations?.map(organization => (
+          {organizations?.map((organization) => (
             <li key={organization.id} className="flex items-center gap-2 text-sm">
               <span>{organization.name}</span>
-              {activeOrganization?.id === organization.id
-                ? (
-                    <span className="text-xs text-green-600">{t('active_badge')}</span>
-                  )
-                : (
-                    <button
-                      type="button"
-                      className="text-xs text-blue-700 hover:underline"
-                      onClick={async () => {
-                        await handleSetActive(organization.id);
-                      }}
-                    >
-                      {t('set_active_button')}
-                    </button>
-                  )}
+              {activeOrganization?.id === organization.id ? (
+                <span className="text-xs text-green-600">{t('active_badge')}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="text-xs text-blue-700 hover:underline"
+                  onClick={async () => {
+                    await handleSetActive(organization.id);
+                  }}
+                >
+                  {t('set_active_button')}
+                </button>
+              )}
             </li>
           ))}
           {organizations?.length === 0 && (
@@ -133,7 +132,7 @@ export const OrganizationDashboard = () => {
             {t('members_heading', { organization: activeOrganization.name })}
           </h2>
           <ul className="mt-2 flex flex-col gap-1">
-            {activeOrganization.members.map(member => (
+            {activeOrganization.members.map((member) => (
               <li key={member.id} className="flex items-center gap-2 text-sm">
                 <span>{member.user.email}</span>
                 <span className="text-xs text-gray-500">{member.role}</span>

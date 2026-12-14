@@ -1,8 +1,13 @@
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // Use process.env.PORT by default and fallback to port 3008
 // to avoid conflicts with the Next.js default port 3000.
 const PORT = process.env.PORT ?? '3008';
+
+// pglite-server spawns its command without a shell, so node_modules/.bin
+// must be put on PATH explicitly here rather than relying on mise or npm.
+const PATH = `${path.join(process.cwd(), 'node_modules/.bin')}:${process.env.PATH}`;
 
 // Set webServer.url and use.baseURL with the location of the WebServer respecting the correct set port
 const baseURL = `http://localhost:${PORT}`;
@@ -30,8 +35,8 @@ export default defineConfig({
   // https://playwright.dev/docs/test-advanced#launching-a-development-web-server-during-the-tests
   webServer: {
     command: process.env.CI
-      ? "pglite-server -m 100 --run 'run-s db:migrate start'"
-      : "pglite-server -m 100 --run 'run-s db:migrate dev:next'",
+      ? "pglite-server -m 100 --run 'bash scripts/e2e-server.sh start'"
+      : "pglite-server -m 100 --run 'bash scripts/e2e-server.sh dev'",
     url: baseURL,
     timeout: 60 * 1000,
     reuseExistingServer: !process.env.CI,
@@ -41,6 +46,7 @@ export default defineConfig({
       NEXT_PUBLIC_SENTRY_DISABLED: 'true',
       NEXT_PUBLIC_APP_URL: baseURL,
       PORT,
+      PATH,
     },
   },
 
