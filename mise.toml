@@ -102,15 +102,6 @@ run = "dotenv -c -- drizzle-kit migrate"
 [tasks."db:studio"]
 run = "drizzle-kit studio"
 
-[tasks.storybook]
-run = "storybook dev -p 6006"
-
-[tasks."storybook:test"]
-run = "vitest run --config .storybook/vitest.config.ts"
-
-[tasks.build-storybook]
-run = "storybook build"
-
 [tasks."docs:dev"]
 description = "Serve the documentation site locally with hot reload"
 run = "vitepress dev docs"

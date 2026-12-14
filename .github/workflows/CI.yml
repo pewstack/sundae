@@ -90,22 +90,6 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-  storybook:
-    name: Run Storybook
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up project
-        uses: ./.github/actions/setup-project
-
-      - name: Run storybook tests
-        uses: docker://mcr.microsoft.com/playwright:v1.66.0
-        with:
-          args: ./node_modules/.bin/vitest run --config .storybook/vitest.config.ts
-
   e2e:
     name: Run E2E tests
     runs-on: ubuntu-latest

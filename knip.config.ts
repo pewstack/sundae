@@ -7,14 +7,6 @@ const config: KnipConfig = {
   playwright: {
     entry: ['tests/**/*.@(integ|e2e).ts'],
   },
-  // Storybook's vitest config lives outside the default search patterns
-  vitest: {
-    config: [
-      'vitest.config.{js,mjs,ts,cjs,mts,cts}',
-      'vitest.{workspace,projects}.{js,mjs,ts,cjs,mts,cts,json}',
-      '.storybook/vitest.config.ts',
-    ],
-  },
   // VitePress config lives in docs/ rather than the project root
   vitepress: {
     config: ['docs/.vitepress/config.ts'],
