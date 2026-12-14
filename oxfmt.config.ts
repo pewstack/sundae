@@ -10,6 +10,9 @@ export default defineConfig({
     newlinesBetween: false,
     order: 'asc',
   },
+  insertFinalNewline: true,
+  sortPackageJson: false,
+  overrides: [{ files: ['**/*.json', '**/*.jsonc'], options: { tabWidth: 2 } }],
   sortTailwindcss: {
     stylesheet: 'src/styles/global.css',
   },
