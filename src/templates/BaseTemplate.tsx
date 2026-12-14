@@ -1,6 +1,8 @@
 import { useTranslations } from 'next-intl';
 import { AppConfig } from '@/utils/AppConfig';
 
+const currentYear = new Date().getFullYear();
+
 export const BaseTemplate = (props: {
   leftNav: React.ReactNode;
   rightNav?: React.ReactNode;
@@ -32,7 +34,7 @@ export const BaseTemplate = (props: {
 
         <footer className="border-t border-gray-300 py-8 text-center text-sm">
           {t.rich('footer_text', {
-            year: new Date().getFullYear(),
+            year: currentYear,
             name: AppConfig.name,
             author: () => (
               <a
