@@ -30,8 +30,6 @@ jobs:
         run: mise run build-local
         env:
           NEXT_PUBLIC_SENTRY_DISABLED: 'true' # Only upload Sentry source maps in deployment
-          NEXT_PUBLIC_APP_URL: http://localhost:3008
-          BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
 
       - if: success()
         name: Cache Next.js build output
@@ -63,7 +61,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
       - name: Linter
-        run: bunx next typegen && mise run lint
+        run: mise run lint
 
       - name: Check dependencies
         run: mise run check:deps

@@ -8,6 +8,11 @@ DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
 NEXT_TELEMETRY_DISABLED = "1"
 NEXT_PUBLIC_LOGGING_LEVEL = "debug"
 
+# Values for checks that run with NODE_ENV=production (typegen, build); shared by local runs and CI.
+[vars]
+production_app_url = "http://localhost:3008"
+production_auth_secret = "ci-only-secret-not-used-outside-ci-0123456789"
+
 [tasks.dev]
 depends = ["db-server:file", "dev:next", "dev:spotlight"]
 
@@ -28,6 +33,7 @@ depends = ["db:migrate"]
 run = "next build"
 
 [tasks."build:next"]
+env = { NEXT_PUBLIC_APP_URL = "{{vars.production_app_url}}", BETTER_AUTH_SECRET = "{{vars.production_auth_secret}}" }
 run = "next build"
 
 [tasks.build-local]
@@ -50,10 +56,17 @@ run = "next experimental-analyze"
 [tasks.clean]
 run = "rimraf .next out coverage"
 
+[tasks.typegen]
+description = "Generate Next.js route types needed by type-aware linting"
+env = { NEXT_PUBLIC_APP_URL = "{{vars.production_app_url}}", BETTER_AUTH_SECRET = "{{vars.production_auth_secret}}" }
+run = "next typegen"
+
 [tasks.lint]
+depends = ["typegen"]
 run = "ultracite check --type-aware --type-check"
 
 [tasks."lint:fix"]
+depends = ["typegen"]
 run = "ultracite fix --type-aware --type-check"
 
 [tasks."check:types"]
