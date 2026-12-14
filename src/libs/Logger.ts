@@ -3,6 +3,7 @@ import { getOpenTelemetrySink } from '@logtape/otel';
 import { Env } from './Env';
 
 await configure({
+  reset: true,
   sinks: {
     console: getConsoleSink({ formatter: getJsonLinesFormatter() }),
     otel: getOpenTelemetrySink(),
