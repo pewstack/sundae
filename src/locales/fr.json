@@ -79,7 +79,35 @@
     "meta_description": "Gérez votre compte depuis le tableau de bord.",
     "dashboard_link": "Tableau de bord",
     "user_profile_link": "Gérer votre compte",
+    "organization_link": "Organisation",
     "sign_out": "Se déconnecter"
+  },
+  "Organization": {
+    "meta_title": "Organisation",
+    "meta_description": "Gérez vos organisations, membres et invitations.",
+    "organizations_heading": "Vos organisations",
+    "no_organizations": "Vous n'êtes membre d'aucune organisation pour le moment.",
+    "active_badge": "Active",
+    "set_active_button": "Passer à cette organisation",
+    "create_heading": "Créer une organisation",
+    "name_label": "Nom",
+    "slug_label": "Identifiant",
+    "create_button": "Créer l'organisation",
+    "members_heading": "Membres de {organization}",
+    "remove_button": "Retirer",
+    "invite_email_label": "Adresse e-mail",
+    "invite_role_label": "Rôle",
+    "role_member": "Membre",
+    "role_admin": "Administrateur",
+    "invite_button": "Envoyer l'invitation",
+    "invite_sent": "Invitation envoyée.",
+    "generic_error": "Une erreur est survenue. Veuillez réessayer."
+  },
+  "AcceptInvitation": {
+    "meta_title": "Accepter l'invitation",
+    "prompt": "Vous avez été invité à rejoindre une organisation.",
+    "accept_button": "Accepter l'invitation",
+    "generic_error": "Une erreur est survenue. Veuillez réessayer."
   },
   "LocaleSwitcher": {
     "change_language": "Changer de langue"

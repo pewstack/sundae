@@ -48,6 +48,14 @@ export default async function DashboardLayout(props: DashboardLayoutProps) {
               {t('user_profile_link')}
             </Link>
           </li>
+          <li>
+            <Link
+              href="/dashboard/organization/"
+              className="border-none text-gray-700 hover:text-gray-900"
+            >
+              {t('organization_link')}
+            </Link>
+          </li>
         </>
       }
       rightNav={

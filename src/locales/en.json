@@ -79,7 +79,35 @@
     "meta_description": "Manage your account from the dashboard.",
     "dashboard_link": "Dashboard",
     "user_profile_link": "Manage your account",
+    "organization_link": "Organization",
     "sign_out": "Sign out"
+  },
+  "Organization": {
+    "meta_title": "Organization",
+    "meta_description": "Manage your organizations, members, and invitations.",
+    "organizations_heading": "Your organizations",
+    "no_organizations": "You are not a member of any organization yet.",
+    "active_badge": "Active",
+    "set_active_button": "Switch to this organization",
+    "create_heading": "Create an organization",
+    "name_label": "Name",
+    "slug_label": "Slug",
+    "create_button": "Create organization",
+    "members_heading": "Members of {organization}",
+    "remove_button": "Remove",
+    "invite_email_label": "Email address",
+    "invite_role_label": "Role",
+    "role_member": "Member",
+    "role_admin": "Admin",
+    "invite_button": "Send invitation",
+    "invite_sent": "Invitation sent.",
+    "generic_error": "Something went wrong. Please try again."
+  },
+  "AcceptInvitation": {
+    "meta_title": "Accept invitation",
+    "prompt": "You have been invited to join an organization.",
+    "accept_button": "Accept invitation",
+    "generic_error": "Something went wrong. Please try again."
   },
   "LocaleSwitcher": {
     "change_language": "Change language"
