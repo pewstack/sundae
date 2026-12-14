@@ -4,6 +4,9 @@ bun = "latest"
 
 [env]
 _.path = ["{{ config_root }}/node_modules/.bin"]
+DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
+NEXT_TELEMETRY_DISABLED = "1"
+NEXT_PUBLIC_LOGGING_LEVEL = "debug"
 
 [tasks.dev]
 depends = ["db-server:file", "dev:next", "dev:spotlight"]
