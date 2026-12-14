@@ -26,4 +26,4 @@ Edit `src/models/Schema.ts`, then run `mise run db:generate` and `mise run db:mi
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+AGPL-3.0. See [LICENSE](LICENSE). Portions derived from Next.js Boilerplate remain under the MIT license, see [LICENSE-MIT](LICENSE-MIT).
