@@ -15,6 +15,10 @@ const config: KnipConfig = {
       '.storybook/vitest.config.ts',
     ],
   },
+  // VitePress config lives in docs/ rather than the project root
+  vitepress: {
+    config: ['docs/.vitepress/config.ts'],
+  },
   compilers: {
     css: (text: string) => [...text.matchAll(/(?<=@)import[^;]+/gu)].join('\n'),
   },
