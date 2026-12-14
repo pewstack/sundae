@@ -31,6 +31,7 @@ jobs:
         env:
           NEXT_PUBLIC_SENTRY_DISABLED: 'true' # Only upload Sentry source maps in deployment
           NEXT_PUBLIC_APP_URL: http://localhost:3008
+          BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
 
       - if: success()
         name: Cache Next.js build output
@@ -125,6 +126,8 @@ jobs:
         uses: docker://mcr.microsoft.com/playwright:v1.66.0
         with:
           args: sh -c "HOME=/root ./node_modules/.bin/playwright test" # Set HOME to /root to avoid Playwright error with Firebox
+        env:
+          BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
 
       - name: Upload test results
         uses: actions/upload-artifact@v7

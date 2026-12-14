@@ -1,13 +1,15 @@
 import { createEnv } from '@t3-oss/env-nextjs';
 import * as z from 'zod';
 
+const isProduction = process.env.NODE_ENV === 'production';
+
 export const Env = createEnv({
   server: {
-    BETTER_AUTH_SECRET: z.string().min(32).optional(),
+    BETTER_AUTH_SECRET: isProduction ? z.string().min(32) : z.string().min(32).optional(),
     DATABASE_URL: z.string().min(1),
   },
   client: {
-    NEXT_PUBLIC_APP_URL: z.string().optional(),
+    NEXT_PUBLIC_APP_URL: isProduction ? z.url() : z.string().optional(),
     NEXT_PUBLIC_LOGGING_LEVEL: z
       .enum(['error', 'info', 'debug', 'warning', 'trace', 'fatal'])
       .default('info'),

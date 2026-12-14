@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { headers } from 'next/headers';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import { SignOutButton } from '@/components/SignOutButton';
-import { Link } from '@/libs/I18nNavigation';
+import { auth } from '@/libs/Auth';
+import { Link, redirect } from '@/libs/I18nNavigation';
 import { BaseTemplate } from '@/templates/BaseTemplate';
 
 type DashboardLayoutProps = {
@@ -19,6 +21,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DashboardLayout(props: DashboardLayoutProps) {
+  const session = await auth.api.getSession({ headers: await headers() });
+
+  if (!session) {
+    const locale = await getLocale();
+    redirect({ href: '/sign-in', locale });
+  }
+
   const t = await getTranslations('DashboardLayout');
 
   return (
