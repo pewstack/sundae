@@ -1,16 +1,8 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 
-type IndexPageProps = {
-  params: Promise<{ locale: string }>;
-};
-
-export async function generateMetadata(props: IndexPageProps): Promise<Metadata> {
-  const { locale } = await props.params;
-  const t = await getTranslations({
-    locale,
-    namespace: 'Index',
-  });
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('Index');
 
   return {
     title: t('meta_title'),
@@ -18,13 +10,8 @@ export async function generateMetadata(props: IndexPageProps): Promise<Metadata>
   };
 }
 
-export default async function Index(props: IndexPageProps) {
-  const { locale } = await props.params;
-  setRequestLocale(locale);
-  const t = await getTranslations({
-    locale,
-    namespace: 'Index',
-  });
+export default async function Index() {
+  const t = await getTranslations('Index');
 
   return <p className="text-base">{t('welcome_message')}</p>;
 }

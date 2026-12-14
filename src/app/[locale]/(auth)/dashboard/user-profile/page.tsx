@@ -1,10 +1,8 @@
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
 import { auth } from '@/libs/Auth';
 
-export default async function UserProfilePage(props: { params: Promise<{ locale: string }> }) {
-  const { locale } = await props.params;
-  setRequestLocale(locale);
+export default async function UserProfilePage() {
   const t = await getTranslations('UserProfile');
   const session = await auth.api.getSession({ headers: await headers() });
 

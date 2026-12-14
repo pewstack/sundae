@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import Image from 'next/image';
 import { routing } from '@/libs/I18nRouting';
 import codeRabbitLogo from '@/public/assets/images/coderabbit-logo-light.svg';
 
 type PortfolioDetailPageProps = {
-  params: Promise<{ slug: string; locale: string }>;
+  params: Promise<{ slug: string }>;
 };
 
 export function generateStaticParams() {
@@ -18,11 +18,8 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata(props: PortfolioDetailPageProps): Promise<Metadata> {
-  const { locale, slug } = await props.params;
-  const t = await getTranslations({
-    locale,
-    namespace: 'PortfolioSlug',
-  });
+  const { slug } = await props.params;
+  const t = await getTranslations('PortfolioSlug');
 
   return {
     title: t('meta_title', { slug }),
@@ -31,12 +28,8 @@ export async function generateMetadata(props: PortfolioDetailPageProps): Promise
 }
 
 export default async function PortfolioDetail(props: PortfolioDetailPageProps) {
-  const { locale, slug } = await props.params;
-  setRequestLocale(locale);
-  const t = await getTranslations({
-    locale,
-    namespace: 'PortfolioSlug',
-  });
+  const { slug } = await props.params;
+  const t = await getTranslations('PortfolioSlug');
 
   return (
     <>

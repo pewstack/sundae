@@ -1,19 +1,11 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import Image from 'next/image';
 import { Link } from '@/libs/I18nNavigation';
 import sentryLogo from '@/public/assets/images/sentry-dark.png';
 
-type PortfolioPageProps = {
-  params: Promise<{ locale: string }>;
-};
-
-export async function generateMetadata(props: PortfolioPageProps): Promise<Metadata> {
-  const { locale } = await props.params;
-  const t = await getTranslations({
-    locale,
-    namespace: 'Portfolio',
-  });
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('Portfolio');
 
   return {
     title: t('meta_title'),
@@ -21,13 +13,8 @@ export async function generateMetadata(props: PortfolioPageProps): Promise<Metad
   };
 }
 
-export default async function Portfolio(props: PortfolioPageProps) {
-  const { locale } = await props.params;
-  setRequestLocale(locale);
-  const t = await getTranslations({
-    locale,
-    namespace: 'Portfolio',
-  });
+export default async function Portfolio() {
+  const t = await getTranslations('Portfolio');
 
   return (
     <>

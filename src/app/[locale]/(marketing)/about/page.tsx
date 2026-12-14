@@ -1,16 +1,8 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 
-type AboutPageProps = {
-  params: Promise<{ locale: string }>;
-};
-
-export async function generateMetadata(props: AboutPageProps): Promise<Metadata> {
-  const { locale } = await props.params;
-  const t = await getTranslations({
-    locale,
-    namespace: 'About',
-  });
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('About');
 
   return {
     title: t('meta_title'),
@@ -18,13 +10,8 @@ export async function generateMetadata(props: AboutPageProps): Promise<Metadata>
   };
 }
 
-export default async function About(props: AboutPageProps) {
-  const { locale } = await props.params;
-  setRequestLocale(locale);
-  const t = await getTranslations({
-    locale,
-    namespace: 'About',
-  });
+export default async function About() {
+  const t = await getTranslations('About');
 
   return <p>{t('about_paragraph')}</p>;
 }

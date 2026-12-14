@@ -1,17 +1,9 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { OrganizationDashboard } from '@/components/OrganizationDashboard';
 
-type OrganizationPageProps = {
-  params: Promise<{ locale: string }>;
-};
-
-export async function generateMetadata(props: OrganizationPageProps): Promise<Metadata> {
-  const { locale } = await props.params;
-  const t = await getTranslations({
-    locale,
-    namespace: 'Organization',
-  });
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('Organization');
 
   return {
     title: t('meta_title'),
@@ -19,9 +11,6 @@ export async function generateMetadata(props: OrganizationPageProps): Promise<Me
   };
 }
 
-export default async function OrganizationPage(props: OrganizationPageProps) {
-  const { locale } = await props.params;
-  setRequestLocale(locale);
-
+export default function OrganizationPage() {
   return <OrganizationDashboard />;
 }

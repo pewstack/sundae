@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import { SignOutButton } from '@/components/SignOutButton';
 import { Link } from '@/libs/I18nNavigation';
@@ -7,15 +7,10 @@ import { BaseTemplate } from '@/templates/BaseTemplate';
 
 type DashboardLayoutProps = {
   children: React.ReactNode;
-  params: Promise<{ locale: string }>;
 };
 
-export async function generateMetadata(props: DashboardLayoutProps): Promise<Metadata> {
-  const { locale } = await props.params;
-  const t = await getTranslations({
-    locale,
-    namespace: 'DashboardLayout',
-  });
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('DashboardLayout');
 
   return {
     title: t('meta_title'),
@@ -24,12 +19,7 @@ export async function generateMetadata(props: DashboardLayoutProps): Promise<Met
 }
 
 export default async function DashboardLayout(props: DashboardLayoutProps) {
-  const { locale } = await props.params;
-  setRequestLocale(locale);
-  const t = await getTranslations({
-    locale,
-    namespace: 'DashboardLayout',
-  });
+  const t = await getTranslations('DashboardLayout');
 
   return (
     <BaseTemplate

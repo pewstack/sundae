@@ -1,17 +1,9 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { SignInForm } from '@/components/SignInForm';
 
-type SignInPageProps = {
-  params: Promise<{ locale: string }>;
-};
-
-export async function generateMetadata(props: SignInPageProps): Promise<Metadata> {
-  const { locale } = await props.params;
-  const t = await getTranslations({
-    locale,
-    namespace: 'SignIn',
-  });
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('SignIn');
 
   return {
     title: t('meta_title'),
@@ -19,9 +11,6 @@ export async function generateMetadata(props: SignInPageProps): Promise<Metadata
   };
 }
 
-export default async function SignInPage(props: SignInPageProps) {
-  const { locale } = await props.params;
-  setRequestLocale(locale);
-
+export default function SignInPage() {
   return <SignInForm />;
 }
