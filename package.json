@@ -42,6 +42,7 @@
     "@vitest/browser": "4.1.12",
     "@vitest/browser-playwright": "4.1.12",
     "@vitest/coverage-v8": "4.1.12",
+    "conventional-changelog-conventionalcommits": "10.3.0",
     "dotenv-cli": "11.1.0",
     "drizzle-kit": "0.31.11",
     "knip": "6.55.0",

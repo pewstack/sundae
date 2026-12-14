@@ -2,7 +2,7 @@ import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
   // Files to exclude from Knip analysis
-  ignore: ['src/libs/I18n.ts', 'src/types/I18n.ts'],
+  ignore: ['src/types/I18n.ts'],
   // Include custom Playwright test file suffixes
   playwright: {
     entry: ['tests/**/*.@(integ|e2e).ts'],
@@ -23,14 +23,7 @@ const config: KnipConfig = {
     css: (text: string) => [...text.matchAll(/(?<=@)import[^;]+/gu)].join('\n'),
   },
   // Only invoked from mise.toml tasks, which Knip cannot parse for usage
-  ignoreDependencies: [
-    '@commitlint/prompt-cli',
-    '@electric-sql/pglite-socket',
-    '@lingual/i18n-check',
-    '@spotlightjs/spotlight',
-    'dotenv-cli',
-    'rimraf',
-  ],
+  ignoreDependencies: [],
   treatConfigHintsAsErrors: true,
 };
 
