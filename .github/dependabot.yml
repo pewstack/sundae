@@ -40,12 +40,9 @@ updates:
       time: '06:05'
     # Limit the number of open pull requests for version updates to 3
     open-pull-requests-limit: 3
-    # Wait before proposing newly published versions
+    # Wait before proposing newly published versions (this ecosystem only supports default-days)
     cooldown:
       default-days: 7
-      semver-major-days: 14
-      semver-minor-days: 7
-      semver-patch-days: 3
     # Commit message format
     commit-message:
       # Prefix all commit messages and pull request titles with "chore"
