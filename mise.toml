@@ -8,6 +8,10 @@ bun = "latest"
 [deps.bun]
 auto = true
 
+# Fresh worktrees have no node_modules, which also leaves the lefthook git hooks without a binary.
+[hooks]
+enter = "test -d node_modules || bun install --frozen-lockfile"
+
 [env]
 _.path = ["{{ config_root }}/node_modules/.bin"]
 DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
