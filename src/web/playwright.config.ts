@@ -25,7 +25,10 @@ export default defineConfig({
   // Fail the build on CI if you accidentally left test.only in the source code.
   forbidOnly: !!process.env.CI,
   // Reporter to use. See https://playwright.dev/docs/test-reporters
-  reporter: process.env.CI ? 'github' : 'list',
+  // The GitHub reporter buffers output per test, so it drops anything the web
+  // server prints before the first test starts. Pair it with the list reporter
+  // so startup failures reach the CI log.
+  reporter: process.env.CI ? [['github'], ['list']] : 'list',
 
   expect: {
     // Set timeout for async expect matchers
@@ -42,7 +45,11 @@ export default defineConfig({
     timeout: 60 * 1000,
     reuseExistingServer: !process.env.CI,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 2 * 1000 },
+    // Surface migration and server boot output instead of discarding it
+    stdout: 'pipe',
+    stderr: 'pipe',
     env: {
+      AUTH_RATE_LIMIT_DISABLED: 'true',
       BROWSER_TO_TERMINAL_DISABLED: 'true',
       NEXT_PUBLIC_SENTRY_DISABLED: 'true',
       NEXT_PUBLIC_APP_URL: baseURL,
