@@ -1,11 +1,24 @@
 # AGENTS
 
 ## Layout
-Bun workspaces monorepo. `frontend/` is the Next.js app; `packages/core/` is pure TypeScript shared by every app (no DOM, no React Native).
-- Put code in `packages/core` when a second app could reuse it: validations, Drizzle schema, DB and logger factories, locales, `AppConfig`.
-- Core exposes subpaths (`@sundae/core/db`, `/validations`, `/locales`, `/logger`, `/config`); add new ones to its `exports` map.
-- Core takes configuration as arguments; apps own their `Env.ts` and inject the values.
-- `@/` resolves inside the owning app only. Cross-workspace imports use `@sundae/…`.
+Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Shared code: `src/packages/core/` (pure TypeScript, no DOM, no React Native). Product apps: `src/packages/apps/<name>/`, published as `@sundae/app-<name>`.
+- Put code in `src/packages/core` when a second client could reuse it: validations, platform Drizzle schema, DB and logger factories, shell locales, the `SundaeConfig` contract, app registry.
+- Core exposes subpaths (`@sundae/core/apps`, `/db`, `/validations`, `/locales`, `/logger`, `/config`); add new ones to its `exports` map.
+- Core and app packages take configuration as arguments; clients own their `Env.ts` and inject the values. Apps receive `db` and `logger` as an `AppRuntime`.
+- `@/` resolves inside the owning client only. Cross-workspace imports use `@sundae/…`.
+
+## Configuration
+`sundae.config.ts` at the repository root holds what is true of the product (name, locales, enabled apps); environment variables hold what is true of the machine.
+- Read at build time. Clients import it as `@sundae/config`, a `paths` alias in each client's `tsconfig.json`.
+- Its shape is `SundaeConfig` in `@sundae/core/config`; add a field there before using it.
+
+## Product apps
+A product app (People, Services, Calendar, …) is a package a deployment can run or leave out.
+- An app owns its tables (`src/db/Schema.ts`), validations, translations and UI. It never imports from `src/web/`.
+- App tables are not on the core connection: query with `db.select()`, not `db.query.<table>`.
+- Installing the package makes an app available; the `apps` list in `sundae.config.ts` decides what runs.
+- The shell owns routes and navigation in `src/web/src/app`, each guarded by `apps.isEnabled(...)`.
+- Adding one touches `sundae.config.ts`, `src/web/src/libs/Apps.ts`, `src/web/next.config.ts`, `src/web/src/libs/I18n.ts`, `src/web/src/types/I18n.ts` and `mise.toml`. The checklist is in `README.md`.
 
 ## Principles
 - Clarity and consistency over cleverness. Minimal changes. Match existing patterns.
@@ -30,7 +43,7 @@ Only these `mise run` tasks: `build-local`, `lint`, `check:types`, `check:deps`,
 Conventional Commits: `type: summary` without scope. The summary should be a short, specific sentence that explains what changed and where or why, not a vague phrase. Types: `feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert`. `BREAKING CHANGE:` footer when needed.
 
 ## Env
-All env vars validated in each app's `Env.ts`; never read `process.env` directly, and never from `packages/core`.
+All env vars validated in each app's `Env.ts`; never read `process.env` directly, and never from `src/packages/core`.
 
 ## Styling
 Tailwind v4 utility classes. Reuse shared components. Responsive. No unnecessary classes.

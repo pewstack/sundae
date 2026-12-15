@@ -1,0 +1,25 @@
+{
+  "name": "@sundae/core",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./apps": "./src/apps/index.ts",
+    "./config": "./src/config/SundaeConfig.ts",
+    "./db": "./src/db/index.ts",
+    "./locales": "./src/locales/index.ts",
+    "./logger": "./src/logger/Logger.ts",
+    "./validations": "./src/validations/index.ts"
+  },
+  "dependencies": {
+    "@logtape/logtape": "2.4.3",
+    "@logtape/otel": "2.4.3",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11"
+  }
+}

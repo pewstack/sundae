@@ -18,14 +18,14 @@ NEXT_PUBLIC_LOGGING_LEVEL = "debug"
 [vars]
 production_app_url = "http://localhost:3008"
 production_auth_secret = "ci-only-secret-not-used-outside-ci-0123456789"
-frontend = "{{ config_root }}/frontend"
-core = "{{ config_root }}/packages/core"
+web = "{{ config_root }}/src/web"
+core = "{{ config_root }}/src/packages/core"
 
 [tasks.dev]
 depends = ["db-server:file", "dev:next", "dev:spotlight"]
 
 [tasks."dev:next"]
-dir = "{{vars.frontend}}"
+dir = "{{vars.web}}"
 run = "next dev"
 
 [tasks."dev:spotlight"]
@@ -39,11 +39,11 @@ run = "pglite-server -m 100 --run 'mise run db:migrate'"
 
 [tasks.build]
 depends = ["db:migrate"]
-dir = "{{vars.frontend}}"
+dir = "{{vars.web}}"
 run = "next build"
 
 [tasks."build:next"]
-dir = "{{vars.frontend}}"
+dir = "{{vars.web}}"
 env = { NEXT_PUBLIC_APP_URL = "{{vars.production_app_url}}", BETTER_AUTH_SECRET = "{{vars.production_auth_secret}}" }
 run = "next build"
 
@@ -59,19 +59,19 @@ mise run build:next
 '''
 
 [tasks.start]
-dir = "{{vars.frontend}}"
+dir = "{{vars.web}}"
 run = "next start"
 
 [tasks.analyze]
-dir = "{{vars.frontend}}"
+dir = "{{vars.web}}"
 run = "next experimental-analyze"
 
 [tasks.clean]
-run = "rimraf frontend/.next frontend/out coverage"
+run = "rimraf src/web/.next src/web/out coverage"
 
 [tasks.typegen]
 description = "Generate Next.js route types needed by type-aware linting"
-dir = "{{vars.frontend}}"
+dir = "{{vars.web}}"
 env = { NEXT_PUBLIC_APP_URL = "{{vars.production_app_url}}", BETTER_AUTH_SECRET = "{{vars.production_auth_secret}}" }
 run = "next typegen"
 
@@ -85,13 +85,22 @@ run = "ultracite fix --type-aware --type-check"
 
 [tasks."check:types"]
 description = "Type-check every workspace plus the repository-level tooling config"
-run = ["tsc -p tsconfig.json --pretty", "tsc -p frontend --pretty", "tsc -p packages/core --pretty"]
+run = [
+  "tsc -p tsconfig.json --pretty",
+  "tsc -p src/web --pretty",
+  "tsc -p src/packages/core --pretty",
+  "tsc -p src/packages/apps/counter --pretty",
+]
 
 [tasks."check:deps"]
 run = "knip"
 
 [tasks."check:i18n"]
-run = "i18n-check -l packages/core/src/locales -s en -u frontend/src -f next-intl"
+description = "Check each catalogue against the sources that use it: the shell owns its chrome, every app owns its own namespaces"
+run = [
+  "i18n-check -l src/packages/core/src/locales -s en -u src/web/src -f next-intl",
+  "i18n-check -l src/packages/apps/counter/src/locales -s en -u src/packages/apps/counter/src -f next-intl",
+]
 
 [tasks.commit]
 run = "commit"
@@ -100,7 +109,7 @@ run = "commit"
 run = "vitest run"
 
 [tasks."test:e2e"]
-dir = "{{vars.frontend}}"
+dir = "{{vars.web}}"
 run = "playwright test"
 
 [tasks."db:generate"]

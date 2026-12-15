@@ -1,0 +1,10 @@
+import type { AppRuntime } from '@sundae/core/apps';
+import { db } from './DB';
+import { logger } from './Logger';
+
+/**
+ * Platform services handed to app packages. Keeping this separate from the
+ * registry means a component that only checks whether an app is enabled does
+ * not pull the database pool into its module graph.
+ */
+export const appRuntime: AppRuntime = { db, logger };

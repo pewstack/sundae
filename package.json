@@ -5,8 +5,9 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "frontend",
-    "packages/*"
+    "src/web",
+    "src/packages/*",
+    "src/packages/apps/*"
   ],
   "devDependencies": {
     "@commitlint/cli": "21.3.0",

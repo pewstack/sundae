@@ -9,7 +9,7 @@
       "type": "node",
       "request": "launch",
       "program": "${workspaceFolder}/node_modules/next/dist/bin/next",
-      "cwd": "${workspaceFolder}/frontend",
+      "cwd": "${workspaceFolder}/src/web",
       "runtimeArgs": ["--inspect"],
       "skipFiles": ["<node_internals>/**"],
       "env": {
@@ -20,7 +20,7 @@
         "killOnServerStop": true,
         "pattern": "- Local:.+(https?://.+)",
         "uriFormat": "%s",
-        "webRoot": "${workspaceFolder}/frontend"
+        "webRoot": "${workspaceFolder}/src/web"
       }
     }
   ]

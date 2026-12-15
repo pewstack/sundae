@@ -2,7 +2,7 @@ import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
   // Files to exclude from Knip analysis
-  ignore: ['frontend/src/types/I18n.ts'],
+  ignore: ['src/web/src/types/I18n.ts'],
   workspaces: {
     '.': {
       // VitePress config lives in docs/ rather than the project root
@@ -10,7 +10,7 @@ const config: KnipConfig = {
         config: ['docs/.vitepress/config.ts'],
       },
     },
-    frontend: {
+    'src/web': {
       // Include custom Playwright test file suffixes
       playwright: {
         entry: ['tests/**/*.@(integ|e2e).ts'],

@@ -1,0 +1,25 @@
+{
+  "name": "@sundae/app-counter",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": "./src/api/CounterRoute.ts",
+    "./definition": "./src/Definition.ts",
+    "./locales": "./src/locales/index.ts",
+    "./ui": "./src/ui/index.ts"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "5.9.2",
+    "@sundae/core": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "next": "16.5.1",
+    "next-intl": "4.17.2",
+    "react": "19.3.1",
+    "react-hook-form": "7.93.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3"
+  }
+}
