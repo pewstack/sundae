@@ -51,6 +51,10 @@ next-env.d.ts
 # Database
 *.db
 
+# Generated migrations are source and must be committed, even when a global
+# gitignore excludes *.sql
+!src/packages/core/migrations/**/*.sql
+
 build-archive.log
 
 # playwright
