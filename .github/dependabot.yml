@@ -4,12 +4,18 @@ updates:
   - package-ecosystem: bun
     # Look for `package.json` and `lock` files in the root directory
     directory: /
-    # Check the npm registry for updates every month
+    # Check the npm registry for updates every week
     schedule:
-      interval: monthly
+      interval: weekly
       time: '06:00'
-    # Limit the number of open pull requests for version updates to 1
-    open-pull-requests-limit: 1
+    # Limit the number of open pull requests for version updates to 3
+    open-pull-requests-limit: 3
+    # Wait before proposing newly published versions
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
     # Commit message format
     commit-message:
       # Prefix all commit messages and pull request titles with "chore"
@@ -28,12 +34,18 @@ updates:
   - package-ecosystem: github-actions
     # Look for `.github/workflows` in the root directory
     directory: /
-    # Check GitHub Actions for updates every month
+    # Check GitHub Actions for updates every week
     schedule:
-      interval: monthly
+      interval: weekly
       time: '06:05'
-    # Limit the number of open pull requests for version updates to 1
-    open-pull-requests-limit: 1
+    # Limit the number of open pull requests for version updates to 3
+    open-pull-requests-limit: 3
+    # Wait before proposing newly published versions
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
     # Commit message format
     commit-message:
       # Prefix all commit messages and pull request titles with "chore"
