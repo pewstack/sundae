@@ -10,6 +10,8 @@ export default defineConfig({
   themeConfig: {
     search: { provider: 'local' },
     nav: [
+      { text: 'Getting started', link: '/getting-started' },
+      { text: 'Architecture', link: '/architecture' },
       { text: 'Contributing', link: '/contributing/adding-an-app' },
       { text: 'Changelog', link: '/changelog' },
     ],
@@ -21,6 +23,7 @@ export default defineConfig({
           items: [
             { text: 'Adding a product app', link: '/contributing/adding-an-app' },
             { text: 'Adding a client', link: '/contributing/adding-a-client' },
+            { text: 'Working on these docs', link: '/contributing/working-on-docs' },
           ],
         },
       ],

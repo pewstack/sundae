@@ -1,48 +1,15 @@
 # Sundae
 
-Sundae is built on [Next.js Boilerplate](https://github.com/ixartz/Next-js-Boilerplate). This page is a demo of the documentation site, which is built with [VitePress](https://vitepress.dev) and deployed to GitHub Pages.
+Sundae is an open source alternative to Planning Center, built for churches. It covers the church management work a church does every week: scheduling, people and volunteers, services, check-ins and calendars.
 
-## Repository layout
+Sundae is not a vibe-coded clone. It is a deliberate, community-driven effort to build a modular platform that churches and ministries are free to use. It is written by software engineers who use AI responsibly and who carry hands-on responsibilities in ministry themselves.
 
-Sundae is a Bun workspaces monorepo. It separates the clients people browse to from the product apps a deployment switches on:
+Churches differ, so Sundae is modular by design:
 
-```
-sundae.config.ts     # what this deployment is: product name, locales, apps
-src/
-  web/               # client: Next.js (React, browser)
-  mobile/            # client: React Native (Expo) — placeholder, not scaffolded
-  apps/
-    counter/         # product app: @sundae/app-counter
-  packages/
-    core/            # shared library: pure TypeScript, no DOM, no React Native
-```
+- **Features are apps.** People, Services, Check-Ins, Calendar and the like are separate packages. A church runs only the ones it lists in `sundae.config.ts`. We start simple, with the core apps only. Because the platform is modular, the intention is to grow into more areas over time, but only when it can be done right: deliberately and at a high quality.
+- **Logic is written once.** Validations, the platform database schema and the configuration contract live in a platform-neutral core that any client can reuse.
+- **Clients are interchangeable surfaces.** The web client exists today and a mobile client is planned, both reading the same core, apps and configuration.
 
-All source lives under `src/`; the repository root holds configuration only. Shared, platform-neutral code lives in `src/packages/core` and is imported through subpaths such as `@sundae/core/validations`. Platform-specific wiring, including environment variable validation, stays in the client that owns it.
+New to the project? Start with [Getting started](/getting-started), see how the pieces fit in [Architecture](/architecture), or learn how to extend it under [Contributing](/contributing/adding-an-app).
 
-Each product app is its own package under `src/apps/`, owning its tables, validations and translations, and receiving `db` and `logger` from its host. Installing the package makes an app available; the `apps` list in `sundae.config.ts` decides which installed apps the build runs. See the repository `README.md` for the full pattern.
-
-## Getting started
-
-Install [mise](https://mise.jdx.dev), then run:
-
-```shell
-mise install
-bun install
-mise run dev
-```
-
-Open `http://localhost:3000`. A local PGlite database is created automatically.
-
-## Working on these docs
-
-Pages are Markdown files in `docs/`. Preview them locally with:
-
-```shell
-mise run docs:dev
-```
-
-Every push to `main` that changes `docs/` rebuilds and publishes the site.
-
-::: tip
-All available tasks are defined in `mise.toml`; list them with `mise tasks`.
-:::
+Sundae is licensed under the AGPL-3.0.
