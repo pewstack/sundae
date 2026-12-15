@@ -32,7 +32,7 @@ runs:
       uses: actions/cache/restore@v5
       with:
         path: |
-          .next
-          next-env.d.ts
+          frontend/.next
+          frontend/next-env.d.ts
         key: nextjs-build-${{ github.sha }}
         fail-on-cache-miss: true

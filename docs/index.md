@@ -2,6 +2,18 @@
 
 Sundae is built on [Next.js Boilerplate](https://github.com/ixartz/Next-js-Boilerplate). This page is a demo of the documentation site, which is built with [VitePress](https://vitepress.dev) and deployed to GitHub Pages.
 
+## Repository layout
+
+Sundae is a Bun workspaces monorepo so that further apps can be added alongside the web app:
+
+```
+frontend/          # Next.js app (React, browser)
+packages/
+  core/            # pure TypeScript: no DOM, no React Native
+```
+
+Shared, platform-neutral code lives in `packages/core` and is imported through subpaths such as `@sundae/core/validations`. Platform-specific wiring, including environment variable validation, stays in the app that owns it.
+
 ## Getting started
 
 Install [mise](https://mise.jdx.dev), then run:

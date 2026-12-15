@@ -1,25 +1,13 @@
 {
-  "name": "next-js-boilerplate",
+  "name": "sundae",
   "author": "Ixartz (https://github.com/ixartz)",
   "license": "AGPL-3.0-only",
+  "private": true,
   "type": "module",
-  "dependencies": {
-    "@hookform/resolvers": "5.9.2",
-    "@logtape/logtape": "2.4.3",
-    "@logtape/otel": "2.4.3",
-    "@sentry/nextjs": "10.78.0",
-    "@t3-oss/env-nextjs": "0.13.11",
-    "better-auth": "1.7.30",
-    "drizzle-orm": "0.45.4",
-    "next": "16.5.1",
-    "next-intl": "4.17.2",
-    "pg": "8.23.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "react-hook-form": "7.93.0",
-    "translation-resilience": "0.5.0",
-    "zod": "4.6.7"
-  },
+  "workspaces": [
+    "frontend",
+    "packages/*"
+  ],
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
@@ -30,17 +18,13 @@
     "@lingual/i18n-check": "0.9.5",
     "@playwright/test": "1.66.0",
     "@spotlightjs/spotlight": "4.12.2",
-    "@tailwindcss/postcss": "4.3.5",
     "@types/node": "25.9.13",
-    "@types/pg": "8.23.1",
-    "@types/react": "19.3.3",
     "@vitejs/plugin-react": "6.3.1",
     "@vitest/browser": "4.1.12",
     "@vitest/browser-playwright": "4.1.12",
     "@vitest/coverage-v8": "4.1.12",
     "conventional-changelog-conventionalcommits": "10.3.0",
     "dotenv-cli": "11.1.0",
-    "drizzle-kit": "0.31.11",
     "knip": "6.55.0",
     "lefthook": "2.3.2",
     "oxfmt": "0.82.0",
@@ -48,7 +32,6 @@
     "oxlint-tsgolint": "7.0.2009",
     "rimraf": "6.1.4",
     "semantic-release": "25.0.9",
-    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "ultracite": "7.12.4",
     "vitepress": "1.6.4",
@@ -75,10 +58,5 @@
   },
   "engines": {
     "node": ">=24"
-  },
-  "postcss": {
-    "plugins": {
-      "@tailwindcss/postcss": {}
-    }
   }
 }

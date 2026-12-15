@@ -10,15 +10,15 @@ export default defineConfig({
   },
   test: {
     coverage: {
-      include: ['src/**/*'],
+      include: ['frontend/src/**/*', 'packages/*/src/**/*'],
     },
     projects: [
       {
         extends: true,
         test: {
           name: 'unit',
-          include: ['src/**/*.test.{js,ts}'],
-          exclude: ['src/hooks/**/*.test.ts'],
+          include: ['{frontend,packages/*}/src/**/*.test.{js,ts}'],
+          exclude: ['frontend/src/hooks/**/*.test.ts'],
           environment: 'node',
         },
       },
@@ -26,7 +26,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'ui',
-          include: ['**/*.test.tsx', 'src/hooks/**/*.test.ts'],
+          include: ['frontend/**/*.test.tsx', 'frontend/src/hooks/**/*.test.ts'],
           browser: {
             enabled: true,
             headless: true,

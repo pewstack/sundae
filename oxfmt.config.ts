@@ -14,6 +14,6 @@ export default defineConfig({
   sortPackageJson: false,
   overrides: [{ files: ['**/*.json', '**/*.jsonc'], options: { tabWidth: 2 } }],
   sortTailwindcss: {
-    stylesheet: 'src/styles/global.css',
+    stylesheet: 'frontend/src/styles/global.css',
   },
 });

@@ -22,9 +22,9 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            .next/cache
+            frontend/.next/cache
           # Generate a new cache whenever packages or source files change.
-          key: nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('src/**') }}
+          key: nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('frontend/src/**', 'packages/*/src/**') }}
 
       - name: Build Next.js
         run: mise run build-local
@@ -36,8 +36,8 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: |
-            .next
-            next-env.d.ts
+            frontend/.next
+            frontend/next-env.d.ts
           key: nextjs-build-${{ github.sha }}
 
   static:
@@ -107,7 +107,7 @@ jobs:
       - name: Run E2E tests
         uses: docker://mcr.microsoft.com/playwright:v1.66.0
         with:
-          args: sh -c "HOME=/root ./node_modules/.bin/playwright test" # Set HOME to /root to avoid Playwright error with Firebox
+          args: sh -c "cd frontend && HOME=/root ../node_modules/.bin/playwright test" # Set HOME to /root to avoid Playwright error with Firebox
         env:
           BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
 
@@ -116,5 +116,5 @@ jobs:
         if: always()
         with:
           name: test-results
-          path: test-results/
+          path: frontend/test-results/
           retention-days: 7

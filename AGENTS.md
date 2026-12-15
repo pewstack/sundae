@@ -1,5 +1,12 @@
 # AGENTS
 
+## Layout
+Bun workspaces monorepo. `frontend/` is the Next.js app; `packages/core/` is pure TypeScript shared by every app (no DOM, no React Native).
+- Put code in `packages/core` when a second app could reuse it: validations, Drizzle schema, DB and logger factories, locales, `AppConfig`.
+- Core exposes subpaths (`@sundae/core/db`, `/validations`, `/locales`, `/logger`, `/config`); add new ones to its `exports` map.
+- Core takes configuration as arguments; apps own their `Env.ts` and inject the values.
+- `@/` resolves inside the owning app only. Cross-workspace imports use `@sundae/…`.
+
 ## Principles
 - Clarity and consistency over cleverness. Minimal changes. Match existing patterns.
 - Keep components/functions short; break down when it improves structure.
@@ -23,7 +30,7 @@ Only these `mise run` tasks: `build-local`, `lint`, `check:types`, `check:deps`,
 Conventional Commits: `type: summary` without scope. The summary should be a short, specific sentence that explains what changed and where or why, not a vague phrase. Types: `feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert`. `BREAKING CHANGE:` footer when needed.
 
 ## Env
-All env vars validated in `Env.ts`; never read `process.env` directly.
+All env vars validated in each app's `Env.ts`; never read `process.env` directly, and never from `packages/core`.
 
 ## Styling
 Tailwind v4 utility classes. Reuse shared components. Responsive. No unnecessary classes.

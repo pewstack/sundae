@@ -1,0 +1,34 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    // Browser and Node.js APIs are both available to a Next.js app
+    "lib": ["dom", "dom.iterable", "esnext"],
+    // ======================================================================
+    // Project Structure
+    // Configure import paths and module resolution
+    // ======================================================================
+    "paths": {
+      "@/*": ["./src/*"],
+      "@/public/*": ["./public/*"]
+    },
+    // ======================================================================
+    // Next.js Project Configuration
+    // Controls settings specific to Next.js framework
+    // ======================================================================
+    "jsx": "react-jsx", // Uses the React automatic runtime
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ] // Enable Next.js TypeScript plugin
+  },
+  // Files to include/exclude from the project
+  "exclude": ["node_modules"],
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ]
+}

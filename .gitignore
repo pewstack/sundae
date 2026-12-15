@@ -11,15 +11,15 @@
 !.yarn/versions
 
 # testing
-/coverage
-/vitest-test-results
+coverage/
+vitest-test-results/
 
 # next.js
-/.next/
-/out/
+.next/
+out/
 
 # production
-/build
+build/
 
 # misc
 .DS_Store
@@ -54,9 +54,9 @@ next-env.d.ts
 build-archive.log
 
 # playwright
-/test-results/
-/playwright-report/
-/playwright/.cache/
+test-results/
+playwright-report/
+playwright/.cache/
 
 # vitepress
 docs/.vitepress/cache
