@@ -1,7 +1,7 @@
 # AGENTS
 
 ## Layout
-Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Shared code: `src/packages/core/` (pure TypeScript, no DOM, no React Native). Product apps: `src/packages/apps/<name>/`, published as `@sundae/app-<name>`.
+Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Shared code: `src/packages/core/` (pure TypeScript, no DOM, no React Native). Product apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
 - Put code in `src/packages/core` when a second client could reuse it: validations, platform Drizzle schema, DB and logger factories, shell locales, the `SundaeConfig` contract, app registry.
 - Core exposes subpaths (`@sundae/core/apps`, `/db`, `/validations`, `/locales`, `/logger`, `/config`); add new ones to its `exports` map.
 - Core and app packages take configuration as arguments; clients own their `Env.ts` and inject the values. Apps receive `db` and `logger` as an `AppRuntime`.

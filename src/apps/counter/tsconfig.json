@@ -1,5 +1,5 @@
 {
-  "extends": "../../../../tsconfig.base.json",
+  "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     // The `./ui` and `./api` entry points render React on the web; the rest of
     // the package stays portable. See this package's README.

@@ -13,10 +13,10 @@ sundae.config.ts     # what this deployment is: product name, locales, apps
 src/
   web/               # client: Next.js (React, browser)
   mobile/            # client: React Native (Expo) — placeholder, not scaffolded
+  apps/
+    counter/         # product app: @sundae/app-counter
   packages/
-    core/            # pure TypeScript: no DOM, no React Native
-    apps/
-      counter/       # product app: @sundae/app-counter
+    core/            # shared library: pure TypeScript, no DOM, no React Native
 ```
 
 All source lives under `src/`. The repository root holds only configuration:
@@ -56,7 +56,7 @@ and mobile agree on it without either owning it.
 ## Product apps
 
 People, Services, Check-Ins, Calendar and the like are each a package under
-`src/packages/apps/`, published as `@sundae/app-<name>`. An app owns its routes'
+`src/apps/`, published as `@sundae/app-<name>`. An app owns its routes'
 content, its tables, its validations and its translations. It receives `db` and
 `logger` from its host as an `AppRuntime` and never reads `process.env`.
 
@@ -69,12 +69,12 @@ The shell still owns information architecture: routes live in `src/web/src/app`
 and navigation entries in the layouts, each guarded by `apps.isEnabled(...)`.
 The registry decides availability, not page structure.
 
-`src/packages/apps/counter` is the worked example — see its `README.md`.
+`src/apps/counter` is the worked example — see its `README.md`.
 
 ### Adding a product app
 
-1. Copy the shape of `src/packages/apps/counter` into
-   `src/packages/apps/<name>`, named `@sundae/app-<name>`, exporting at least
+1. Copy the shape of `src/apps/counter` into
+   `src/apps/<name>`, named `@sundae/app-<name>`, exporting at least
    `./definition`.
 2. Register it in `installed` in `src/web/src/libs/Apps.ts`, add it to
    `transpilePackages` in `src/web/next.config.ts`, and depend on it from
@@ -121,7 +121,7 @@ In production, set `DATABASE_URL`, `NEXT_PUBLIC_APP_URL`, and `BETTER_AUTH_SECRE
 
 ## Database
 
-Platform tables live in `src/packages/core/src/db/Schema.ts`; a product app's tables live in `src/packages/apps/<name>/src/db/Schema.ts`. Drizzle globs both, so edit either and run `mise run db:generate` and `mise run db:migrate`.
+Platform tables live in `src/packages/core/src/db/Schema.ts`; a product app's tables live in `src/apps/<name>/src/db/Schema.ts`. Drizzle globs both, so edit either and run `mise run db:generate` and `mise run db:migrate`.
 
 App tables are not registered on the core connection, so apps query them with the query builder (`db.select()`) rather than `db.query.<table>`.
 

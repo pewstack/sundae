@@ -24,7 +24,7 @@ jobs:
           path: |
             src/web/.next/cache
           # Generate a new cache whenever packages or source files change.
-          key: nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('src/web/src/**', 'src/packages/*/src/**', 'src/packages/apps/*/src/**') }}
+          key: nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('src/web/src/**', 'src/packages/*/src/**', 'src/apps/*/src/**') }}
 
       - name: Build Next.js
         run: mise run build-local

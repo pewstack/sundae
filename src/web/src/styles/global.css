@@ -4,4 +4,4 @@
 
 /* App packages sit outside this workspace, where automatic source detection
    does not reach, so their utility classes have to be registered explicitly */
-@source '../../../packages/apps';
+@source '../../../apps';

@@ -35,7 +35,7 @@
         "vitest-browser-react": "2.3.0",
       },
     },
-    "src/packages/apps/counter": {
+    "src/apps/counter": {
       "name": "@sundae/app-counter",
       "dependencies": {
         "@hookform/resolvers": "5.9.2",
@@ -977,7 +977,7 @@
 
     "@standard-schema/utils": ["@standard-schema/utils@0.3.0", "", {}, "sha512-e7Mew686owMaPJVNNLs55PUvgz371nKgwsc4vxE49zsODpJEnxgxRo2y/OKrqueavXgZNMDVj3DdHFlaSAeU8g=="],
 
-    "@sundae/app-counter": ["@sundae/app-counter@workspace:src/packages/apps/counter"],
+    "@sundae/app-counter": ["@sundae/app-counter@workspace:src/apps/counter"],
 
     "@sundae/core": ["@sundae/core@workspace:src/packages/core"],
 

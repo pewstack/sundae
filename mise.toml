@@ -89,7 +89,7 @@ run = [
   "tsc -p tsconfig.json --pretty",
   "tsc -p src/web --pretty",
   "tsc -p src/packages/core --pretty",
-  "tsc -p src/packages/apps/counter --pretty",
+  "tsc -p src/apps/counter --pretty",
 ]
 
 [tasks."check:deps"]
@@ -99,7 +99,7 @@ run = "knip"
 description = "Check each catalogue against the sources that use it: the shell owns its chrome, every app owns its own namespaces"
 run = [
   "i18n-check -l src/packages/core/src/locales -s en -u src/web/src -f next-intl",
-  "i18n-check -l src/packages/apps/counter/src/locales -s en -u src/packages/apps/counter/src -f next-intl",
+  "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl",
 ]
 
 [tasks.commit]

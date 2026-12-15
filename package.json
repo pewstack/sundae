@@ -7,7 +7,7 @@
   "workspaces": [
     "src/web",
     "src/packages/*",
-    "src/packages/apps/*"
+    "src/apps/*"
   ],
   "devDependencies": {
     "@commitlint/cli": "21.3.0",

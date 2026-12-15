@@ -14,7 +14,7 @@ import { boolean, index, integer, pgTable, text, timestamp } from 'drizzle-orm/p
 // Tested and compatible with Next.js Boilerplate
 
 // Tables owned by a product app live in that app's package, under
-// `src/packages/apps/<app>/src/db/Schema.ts`. Only platform tables belong here.
+// `src/apps/<app>/src/db/Schema.ts`. Only platform tables belong here.
 
 // Core tables required by better-auth. Keep names/columns in sync with
 // https://www.better-auth.com/docs/concepts/database#core-schema

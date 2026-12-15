@@ -11,15 +11,15 @@ sundae.config.ts     # what this deployment is: product name, locales, apps
 src/
   web/               # client: Next.js (React, browser)
   mobile/            # client: React Native (Expo) — placeholder, not scaffolded
+  apps/
+    counter/         # product app: @sundae/app-counter
   packages/
-    core/            # pure TypeScript: no DOM, no React Native
-    apps/
-      counter/       # product app: @sundae/app-counter
+    core/            # shared library: pure TypeScript, no DOM, no React Native
 ```
 
 All source lives under `src/`; the repository root holds configuration only. Shared, platform-neutral code lives in `src/packages/core` and is imported through subpaths such as `@sundae/core/validations`. Platform-specific wiring, including environment variable validation, stays in the client that owns it.
 
-Each product app is its own package under `src/packages/apps/`, owning its tables, validations and translations, and receiving `db` and `logger` from its host. Installing the package makes an app available; the `apps` list in `sundae.config.ts` decides which installed apps the build runs. See the repository `README.md` for the full pattern.
+Each product app is its own package under `src/apps/`, owning its tables, validations and translations, and receiving `db` and `logger` from its host. Installing the package makes an app available; the `apps` list in `sundae.config.ts` decides which installed apps the build runs. See the repository `README.md` for the full pattern.
 
 ## Getting started
 

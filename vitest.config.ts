@@ -10,14 +10,14 @@ export default defineConfig({
   },
   test: {
     coverage: {
-      include: ['src/web/src/**/*', 'src/packages/*/src/**/*', 'src/packages/apps/*/src/**/*'],
+      include: ['src/web/src/**/*', 'src/packages/*/src/**/*', 'src/apps/*/src/**/*'],
     },
     projects: [
       {
         extends: true,
         test: {
           name: 'unit',
-          include: ['{src/web,src/packages/*,src/packages/apps/*}/src/**/*.test.{js,ts}'],
+          include: ['{src/web,src/packages/*,src/apps/*}/src/**/*.test.{js,ts}'],
           exclude: ['src/web/src/hooks/**/*.test.ts'],
           environment: 'node',
         },
