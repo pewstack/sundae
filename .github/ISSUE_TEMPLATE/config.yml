@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://pewstack.github.io/sundae/
+    about: Getting started, architecture and contributing guides.
