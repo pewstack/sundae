@@ -1,0 +1,7 @@
+{
+  "sandbox": {
+    "filesystem": {
+      "allowWrite": ["~/.local/share/mise", "~/.local/state/mise", "~/Library/Caches/mise"]
+    }
+  }
+}
