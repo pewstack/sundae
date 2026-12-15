@@ -9,6 +9,8 @@ const config: KnipConfig = {
       vitepress: {
         config: ['docs/.vitepress/config.ts'],
       },
+      // Imported from docs/changelog.md, which Knip does not parse
+      entry: ['docs/.vitepress/loaders/*.data.ts'],
     },
     'src/web': {
       // Include custom Playwright test file suffixes

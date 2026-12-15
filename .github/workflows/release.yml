@@ -13,6 +13,7 @@ jobs:
       contents: write # to be able to publish a GitHub release
       issues: write # to be able to comment on released issues
       pull-requests: write # to be able to comment on released pull requests
+      actions: write # to be able to rebuild the docs changelog
 
     steps:
       - uses: actions/checkout@v7
@@ -29,3 +30,9 @@ jobs:
         run: bunx semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Releases created with GITHUB_TOKEN do not trigger other workflows, so rebuild the docs explicitly
+      - name: Rebuild docs changelog
+        run: gh workflow run docs.yml
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

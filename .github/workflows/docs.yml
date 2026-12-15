@@ -36,6 +36,8 @@ jobs:
 
       - name: Build docs
         run: mise run docs:build
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # Lets the changelog read GitHub releases without rate limits
 
       - if: github.event_name != 'pull_request'
         name: Upload Pages artifact
