@@ -12,6 +12,7 @@ export default defineConfig({
     nav: [
       { text: 'Getting started', link: '/getting-started' },
       { text: 'Architecture', link: '/architecture' },
+      { text: 'Self-hosting', link: '/self-hosting' },
       { text: 'Contributing', link: '/contributing/adding-an-app' },
       { text: 'Changelog', link: '/changelog' },
     ],
