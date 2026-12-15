@@ -37,6 +37,11 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
+  rateLimit: {
+    // Better Auth throttles sign-up and sign-in to 3 requests per 10 seconds in
+    // production, which the end-to-end suite trips on its own fixtures
+    enabled: Env.AUTH_RATE_LIMIT_DISABLED ? false : Env.NODE_ENV === 'production',
+  },
   plugins: [
     organization({
       teams: {
