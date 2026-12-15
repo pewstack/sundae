@@ -7,8 +7,39 @@ on:
     branches: [main]
 
 jobs:
+  # Job-level filtering (instead of workflow-level `paths`) keeps required status checks reporting as skipped rather than pending.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - 'src/**'
+              - 'scripts/**'
+              - '*.config.ts'
+              - 'tsconfig*.json'
+              - 'package.json'
+              - 'bun.lock'
+              - 'mise.toml'
+              - '.github/actions/**'
+              - '.github/workflows/CI.yml'
+
   build:
     name: Build
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -42,6 +73,9 @@ jobs:
 
   static:
     name: Run static checks
+    needs: [changes]
+    # Commit messages are validated on every PR, even when no code changed
+    if: github.event_name == 'pull_request' || needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -60,17 +94,22 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
-      - name: Linter
+      - if: needs.changes.outputs.code == 'true'
+        name: Linter
         run: mise run lint
 
-      - name: Check dependencies
+      - if: needs.changes.outputs.code == 'true'
+        name: Check dependencies
         run: mise run check:deps
 
-      - name: I18n check
+      - if: needs.changes.outputs.code == 'true'
+        name: I18n check
         run: mise run check:i18n
 
   unit:
     name: Run unit tests
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -94,7 +133,7 @@ jobs:
     name: Run E2E tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [build]
+    needs: [build] # Skipped together with the build when no code changed
 
     steps:
       - uses: actions/checkout@v7
