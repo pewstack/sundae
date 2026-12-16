@@ -11,6 +11,7 @@ export default defineConfig({
     search: { provider: 'local' },
     nav: [
       { text: 'Getting started', link: '/getting-started' },
+      { text: 'Roadmap', link: '/roadmap' },
       { text: 'Architecture', link: '/architecture' },
       { text: 'Self-hosting', link: '/self-hosting' },
       { text: 'Contributing', link: '/contributing/adding-an-app' },

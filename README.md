@@ -8,7 +8,7 @@ We start simple, with the core apps only. Because the platform is modular, the i
 
 ## Documentation
 
-Getting started, architecture and contributing guides are in the [documentation](https://pewstack.github.io/sundae/), sourced from [`docs/`](docs).
+See the [development roadmap](docs/roadmap.md) for the proposed path to v1. Getting started, architecture and contributing guides are in the [documentation](https://pewstack.github.io/sundae/), sourced from [`docs/`](docs).
 
 ## License
 
