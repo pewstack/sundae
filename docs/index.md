@@ -13,6 +13,6 @@ Churches differ, so Sundae is modular by design:
 
 See the [development roadmap](/roadmap) for the proposed path to v1 and the first tasks contributors can pick up.
 
-New to the project? Start with [Getting started](/getting-started), see how the pieces fit in [Architecture](/architecture), or learn how to extend it under [Contributing](/contributing/adding-an-app).
+New to the project? Start with [Local setup](/local-setup), see how the pieces fit in [Architecture](/architecture), or learn how to extend it under [Contributing](/contributing/adding-an-app).
 
 Sundae is licensed under the AGPL-3.0.
