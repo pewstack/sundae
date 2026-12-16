@@ -11,7 +11,7 @@ Churches differ, so Sundae is modular by design:
 - **Logic is written once.** Validations, the platform database schema and the configuration contract live in a platform-neutral core that any client can reuse.
 - **Clients are interchangeable surfaces.** The web client exists today and a mobile client is planned, both reading the same core, apps and configuration.
 
-See the [development roadmap](/roadmap) for the proposed path to v1 and the first tasks contributors can pick up.
+See the [development roadmap](/roadmap) for the proposed path to v1.
 
 New to the project? Start with [Local setup](/local-setup), see how the pieces fit in [Architecture](/architecture), or learn how to extend it under [Contributing](/contributing/adding-an-app).
 
