@@ -23,6 +23,7 @@ export default defineConfig({
           text: 'Contributing',
           collapsed: false,
           items: [
+            { text: 'UI and UX guidelines', link: '/contributing/design-guidelines' },
             { text: 'Adding a product app', link: '/contributing/adding-an-app' },
             { text: 'Adding a client', link: '/contributing/adding-a-client' },
             { text: 'Working on these docs', link: '/contributing/working-on-docs' },

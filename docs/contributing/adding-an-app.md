@@ -5,6 +5,7 @@ A product app is a package a deployment can run or leave out, published as `@sun
 ## Rules
 
 - The app owns its tables, validations, translations and UI.
+- Follow the [UI and UX guidelines](/contributing/design-guidelines) for navigation, forms and common page layouts.
 - It never imports from `src/web/` and never reads `process.env`. It receives `db` and `logger` from the host as an `AppRuntime`.
 - Its tables are not on the core connection: query with `db.select()`, not `db.query.<table>`.
 - Its translations live in the app, under their own namespace. The host merges them.

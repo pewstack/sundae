@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Build Organization settings first, then ship Songs as the first standalone app.** The proposed goal for v1 is for a church to prepare and run a weekly service in Sundae. A worship leader builds a set, musicians rehearse in the right keys, and a coordinator fills the volunteer schedule.
+**Establish common design patterns, build Organization settings, then ship Songs as the first standalone app.** The proposed goal for v1 is for a church to prepare and run a weekly service in Sundae. A worship leader builds a set, musicians rehearse in the right keys, and a coordinator fills the volunteer schedule.
 
 One Sundae deployment should serve multiple churches. A musician who serves at two churches should sign in once, switch between them and see the right library, plans and permissions in each.
 
@@ -34,6 +34,16 @@ A worship team can use Songs just to rehearse. A church can use Services to plan
 - Songs owns the chart and its revisions. Services stores the item title, a reference to the selected revision and the performance key. A library edit leaves published sets unchanged until a planner chooses a newer revision.
 - The web client connects the packages through a small, typed interface for searching arrangements and rendering a selected revision in a key. Songs checks access for the current church. Publishing a service grants no permission to edit the library.
 - If Songs is disabled, existing plans retain their item titles and order. Chart links and previews disappear.
+
+## 0. Establish a shared design system
+
+Someone who has learned to find and edit a user in Organization settings should already know how to find and edit a song. Start with two representative screens and use the [UI and UX guidelines](/contributing/design-guidelines) to make those decisions reusable.
+
+- Prototype the user list and song library on desktop and phone. Use one navigation layout, one place to switch churches and the same pattern for search, actions and feedback.
+- Define the first shared styles and controls in a web UI package. Apply them to the existing sign-in and invitation forms so contributors have working examples.
+- Walk through both prototypes with a worship leader. Record where they hesitate and revise the guidelines before building more screens.
+
+**Ready when** someone can learn to search, open a record and return to the same results in one prototype, then repeat the task in the other without coaching. Check that they can name the active church on both screens. Continue growing the component library as the apps take shape.
 
 ## 1. Build Organization settings for multiple churches
 
@@ -96,7 +106,7 @@ With Services alone, coordinators can schedule anyone with an account in the org
 
 Pilot with two churches on one deployment for several consecutive weeks. Include a musician who serves at both. Track outdated charts, missed requests, incorrect permissions and steps that still require a separate tool.
 
-- Test editing, rehearsing and scheduling in English and French, on small screens and with keyboard navigation.
+- Test editing, rehearsing and scheduling in English and French, on small screens and with keyboard navigation. Repeat the cross-app usability check with People and Services.
 - Test Organization settings with no product apps, each standalone app, Songs with Services, and all three apps together. Verify that disabling an app in one church blocks its pages and API calls only there.
 - Switch churches with two tabs open. Verify that search results, charts, directory exports and schedule notifications stay with the intended church.
 - Publish a [self-hosting guide](/self-hosting) covering configuration, email delivery, database migrations, upgrades, backups and recovery.
@@ -118,6 +128,7 @@ Choose the next milestone with pilot churches. Each candidate has a first useful
 
 These tasks can start in parallel.
 
-1. Extend the organization integration tests with one account that has different roles in two churches. Cover switching, a denied invitation and removal from just one church.
-2. Walk through a recent set with a worship leader and a musician. Collect examples of key changes, repeated sections and chord placement that are hard to read during rehearsal.
-3. Start the Songs package with a pure TypeScript transposition function and tests for slash chords, minor sevenths, sharps, flats and a round trip back to the original key.
+1. Prototype the user list and song library side by side. Document what stays in place when a user changes apps.
+2. Extend the organization integration tests with one account that has different roles in two churches. Cover switching, a denied invitation and removal from just one church.
+3. Walk through a recent set with a worship leader and a musician. Collect examples of key changes, repeated sections and chord placement that are hard to read during rehearsal.
+4. Start the Songs package with a pure TypeScript transposition function and tests for slash chords, minor sevenths, sharps, flats and a round trip back to the original key.
