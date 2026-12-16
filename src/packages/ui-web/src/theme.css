@@ -1,0 +1,185 @@
+/* The Sundae design tokens. The reasoning behind each value, and the component
+   specifications that use them, live in DESIGN.md at the repository root.
+
+   Font families are a contract rather than a declaration: this package names the
+   custom property it expects for each face, and the client loading the fonts
+   defines it. The web client does that in `src/web/src/libs/Fonts.ts`. The
+   quoted family after each `var()` keeps a locally installed copy working when
+   no client supplies one. */
+
+@theme {
+  /* Brand. Plum carries white text at 8.6:1, but only 2.0:1 on blackcurrant:
+     dark surfaces take plum-light with ink text instead. */
+  --color-brand-plum: #7a2e6d;
+  --color-brand-plum-deep: #5a1f50;
+  --color-brand-plum-soft: #f6eaf3;
+  --color-brand-plum-light: #d79ecb;
+  --color-blackcurrant: #1f1724;
+  --color-blackcurrant-soft: #332838;
+
+  /* Honey is the only warm highlight, and it carries ink rather than white. */
+  --color-honey: #e8a33d;
+  --color-honey-soft: #fdf3e2;
+
+  /* App identity. Chips and navigation icons only: never a button, never prose. */
+  --color-app-people: #1f7a6b;
+  --color-app-songs: #b4552b;
+  --color-app-services: #3b4fa8;
+  --color-app-calendar: #5e7a33;
+  --color-app-checkins: #b8324f;
+
+  /* Surface. The page is cream; white is what sits on top of it. */
+  --color-canvas: #ffffff;
+  --color-canvas-warm: #fbf8f4;
+  --color-surface: #f4f0eb;
+  --color-surface-soft: #faf7f3;
+  --color-hairline: #e7e1da;
+  --color-hairline-strong: #d5cdc4;
+  --color-hairline-dark: rgb(251 248 244 / 0.16);
+
+  /* Text. Steel at 4.6:1 is the floor for meaningful text; muted is 2.8:1 and
+     belongs to placeholders and disabled controls only. */
+  --color-ink: #1f1724;
+  --color-charcoal: #3a3340;
+  --color-slate: #5b5464;
+  --color-steel: #766e7d;
+  --color-muted: #9a93a1;
+  --color-on-dark: #fbf8f4;
+  --color-on-dark-muted: #c4bcc9;
+
+  --color-success: #2f6f4f;
+  --color-success-soft: #e8f3ec;
+  --color-success-on-dark: #7fc7a1;
+  --color-warning: #8a5a12;
+  --color-warning-soft: #fdf3e2;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fbeae8;
+  --color-danger-on-dark: #f09a92;
+  --color-info: #2f5fa8;
+  --color-info-soft: #eaf0fa;
+
+  --font-display: var(--font-fraunces), 'Fraunces', georgia, 'Times New Roman', serif;
+  --font-sans:
+    var(--font-inter), 'Inter', -apple-system, blinkmacsystemfont, 'Segoe UI', roboto, sans-serif;
+  --font-mono: var(--font-plex-mono), 'IBM Plex Mono', 'SF Mono', menlo, consolas, monospace;
+
+  /* Type scale. A size token cannot carry a family, so headings pair the size
+     with `font-display` and chords pair theirs with `font-mono`. */
+  --text-display-xl: 56px;
+  --text-display-xl--line-height: 1.1;
+  --text-display-xl--font-weight: 600;
+  --text-display-xl--letter-spacing: -1.5px;
+  --text-display-lg: 40px;
+  --text-display-lg--line-height: 1.15;
+  --text-display-lg--font-weight: 600;
+  --text-display-lg--letter-spacing: -0.8px;
+  --text-heading-1: 32px;
+  --text-heading-1--line-height: 1.2;
+  --text-heading-1--font-weight: 600;
+  --text-heading-1--letter-spacing: -0.4px;
+  --text-heading-2: 24px;
+  --text-heading-2--line-height: 1.25;
+  --text-heading-2--font-weight: 600;
+  --text-heading-2--letter-spacing: -0.2px;
+  --text-heading-3: 20px;
+  --text-heading-3--line-height: 1.3;
+  --text-heading-3--font-weight: 600;
+  --text-heading-4: 16px;
+  --text-heading-4--line-height: 1.4;
+  --text-heading-4--font-weight: 600;
+  --text-body-lg: 18px;
+  --text-body-lg--line-height: 1.6;
+  --text-body-md: 16px;
+  --text-body-md--line-height: 1.6;
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 1.5;
+  --text-label: 14px;
+  --text-label--line-height: 1.4;
+  --text-label--font-weight: 500;
+  --text-caption: 13px;
+  --text-caption--line-height: 1.4;
+  --text-caption-bold: 13px;
+  --text-caption-bold--line-height: 1.4;
+  --text-caption-bold--font-weight: 600;
+  --text-micro-uppercase: 11px;
+  --text-micro-uppercase--line-height: 1.4;
+  --text-micro-uppercase--font-weight: 600;
+  --text-micro-uppercase--letter-spacing: 1px;
+  --text-button-lg: 16px;
+  --text-button-lg--line-height: 1.2;
+  --text-button-lg--font-weight: 600;
+  --text-button-md: 15px;
+  --text-button-md--line-height: 1.2;
+  --text-button-md--font-weight: 600;
+  --text-button-sm: 14px;
+  --text-button-sm--line-height: 1.2;
+  --text-button-sm--font-weight: 600;
+  --text-mono-md: 14px;
+  --text-mono-md--line-height: 1.55;
+
+  /* Chart scale. Lyric leading is deliberately loose: it carries the chord row
+     that sits above each line. */
+  --text-chart-section: 13px;
+  --text-chart-section--line-height: 1.4;
+  --text-chart-section--font-weight: 600;
+  --text-chart-section--letter-spacing: 1px;
+  --text-chart-chord: 15px;
+  --text-chart-chord--line-height: 1;
+  --text-chart-chord--font-weight: 700;
+  --text-chart-lyric: 17px;
+  --text-chart-lyric--line-height: 1.9;
+  --text-stage-chord: 26px;
+  --text-stage-chord--line-height: 1;
+  --text-stage-chord--font-weight: 700;
+  --text-stage-lyric: 28px;
+  --text-stage-lyric--line-height: 1.85;
+
+  /* Rounded rectangles for actions. The pill is reserved for status. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  /* Shadows are plum-tinted so they stay warm against the cream canvas. */
+  --shadow-raised: 0 1px 2px 0 rgb(31 23 36 / 0.05);
+  --shadow-card: 0 4px 12px 0 rgb(31 23 36 / 0.08);
+  --shadow-floating: 0 12px 24px -4px rgb(31 23 36 / 0.12);
+  --shadow-overlay: 0 16px 48px -8px rgb(31 23 36 / 0.18);
+}
+
+@layer base {
+  body {
+    background-color: var(--color-canvas-warm);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Focus is mandatory on every interactive element, on both surfaces. */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-plum);
+    outline-offset: 2px;
+  }
+
+  .bg-blackcurrant :focus-visible,
+  .bg-blackcurrant-soft :focus-visible {
+    outline-color: var(--color-brand-plum-light);
+  }
+
+  /* Times, durations, counts and tempos keep a fixed column width. */
+  :is(time, [data-numeric]) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
