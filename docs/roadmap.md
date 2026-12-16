@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Start with multi-organization administration, then ship Songs as the first standalone app.** The proposed goal for v1 is for a church to prepare and run a weekly service in Sundae. A worship leader builds a set, musicians rehearse in the right keys, and a coordinator fills the volunteer schedule.
+**Build Organization settings first, then ship Songs as the first standalone app.** The proposed goal for v1 is for a church to prepare and run a weekly service in Sundae. A worship leader builds a set, musicians rehearse in the right keys, and a coordinator fills the volunteer schedule.
 
 One Sundae deployment should serve multiple churches. A musician who serves at two churches should sign in once, switch between them and see the right library, plans and permissions in each.
 
@@ -14,12 +14,18 @@ The following boundaries are proposed for v1. A standalone app can be the only p
 
 | Area | How it ships | What it owns |
 | --- | --- | --- |
-| Admin | Built into the platform | Organizations, memberships, invitations, teams, roles and access to apps |
+| Organization settings | Built into the platform | Users, invitations, teams, roles, permissions and enabled apps for each church |
 | Songs | Standalone app | Song library, arrangements, chord charts, transposition, rehearsal view and printing |
 | Services | Standalone app | Service plans, order of service, setlists, publishing and volunteer assignments |
-| People | Standalone app | Directory records, contact details, imports and optional links to accounts |
+| People | Standalone app | Congregation directory, contact details, church membership status, imports and optional links to accounts |
 
-**Use Admin for access and People for the directory.** A guest musician can accept an invitation to read charts without a directory entry. A coordinator can add a volunteer to People without creating a login. Linking a directory record to an account within a church grants no permissions by itself.
+### Organization settings and People
+
+In **Organization settings**, administrators decide who can use Sundae at their church and what they can do. They can invite a guest musician to read charts in Songs even if the church has never enabled People.
+
+**People is the church's directory.** A coordinator can record a person's contact details and church membership status without creating a login. Becoming a member of the congregation grants no access to Sundae.
+
+A church can link a directory entry to an account. The same account can belong to two churches, each with its own roles and optional directory entry. Changing contact details in one church leaves the other church's records untouched. Revoking access to one church preserves its directory entry and the user's access elsewhere.
 
 ### How Songs and Services work together
 
@@ -29,13 +35,13 @@ A worship team can use Songs just to rehearse. A church can use Services to plan
 - The web client connects the packages through a small, typed interface for searching arrangements and rendering a selected revision in a key. Songs checks access for the current church. Publishing a service grants no permission to edit the library.
 - If Songs is disabled, existing plans retain their item titles and order. Chart links and previews disappear.
 
-## 1. Administer multiple organizations
+## 1. Build Organization settings for multiple churches
 
-Extend the existing organization dashboard first. Every deployment needs a way to manage users and permissions, even when it runs no product apps.
+Extend the existing organization dashboard and put **Organization settings** in the platform's Settings menu. Administrators can manage the active church even when no product apps are enabled.
 
 - Replace starter branding and example navigation with a Sundae dashboard. Keep Counter available to contributors and disable it in the default build.
 - Keep the active church visible throughout the dashboard. When someone switches churches, refresh permissions, navigation and cached results. An old tab must never save a change to the wrong church.
-- Let admins invite members, manage teams, change roles and revoke access within their church. Each app defines its actions, such as reading charts or editing songs. Admin assigns those permissions to members in that organization.
+- Let administrators invite users, manage teams, change roles and revoke access within their church. Each app defines its actions, such as reading charts or editing songs. Administrators assign those permissions in Organization settings.
 - Keep `sundae.config.ts` as the list of apps available to the deployment. Let each church enable a subset. Enforce app availability, current membership and permission for the requested action on the server.
 - Scope records, searches, exports and notifications to one organization. Reject links between records from different churches, even when the same account belongs to both.
 - Deliver invitations and password resets by email. Keep invitation links and recovery tokens out of production logs.
@@ -44,7 +50,7 @@ Extend the existing organization dashboard first. Every deployment needs a way t
 
 ## 2. Build the song library and chord chart editor
 
-Ship Songs without requiring Services or People. Begin work on the chart editor alongside Admin so musicians can test it early.
+Ship Songs without requiring Services or People. Begin work on the chart editor alongside Organization settings so musicians can test it early.
 
 - Search by title, writer or lyric. Keep multiple arrangements of one song, each with its own key, tempo, time signature and section order.
 - Paste or import a ChordPro chart, edit chords inline with lyrics and preview chords above the correct words. Preserve section labels, repeats and line breaks.
@@ -66,17 +72,18 @@ Connect Songs to Services before adding volunteer scheduling. Musicians can join
 
 ## 4. Build the People directory
 
-Let a coordinator enter a small team without requiring every volunteer to create an account.
+Let a church maintain a congregation directory even if only a few people use Sundae.
 
-- Create, search, edit and archive people with names and contact details. Link existing worship team accounts to their directory records.
+- Create, search, edit and archive records with names, contact details and church membership status.
+- Let authorized users link an existing directory entry to an account in the same organization. Keep roles and permissions in Organization settings.
 - Preview a CSV import, flag possible duplicates and explain rejected rows before saving. Restrict exports to authorized users.
 - Decide with pilot churches which contact fields coordinators need and who can see them. Start with the minimum.
 
-**Ready when** a coordinator can import a roster, resolve a duplicate, invite an existing person and find a single record for them afterward. The directory runs with People as the only enabled app.
+**Ready when** a coordinator can import a roster without creating logins, resolve a duplicate and link an invited user to their existing record. Archiving that record leaves the user's permissions unchanged. Run this test with People as the only enabled app.
 
 ## 5. Fill the volunteer schedule
 
-Let a coordinator schedule church members in Services alone. When People is enabled, extend the picker to directory contacts who have yet to create an account.
+With Services alone, coordinators can schedule anyone with an account in the organization. Enabling People adds directory contacts who have yet to create an account.
 
 - List the roles needed for a service and define who can schedule each team.
 - Let coordinators assign volunteers, flag overlapping assignments and send requests. Show pending, accepted, declined and unfilled roles.
@@ -90,7 +97,7 @@ Let a coordinator schedule church members in Services alone. When People is enab
 Pilot with two churches on one deployment for several consecutive weeks. Include a musician who serves at both. Track outdated charts, missed requests, incorrect permissions and steps that still require a separate tool.
 
 - Test editing, rehearsing and scheduling in English and French, on small screens and with keyboard navigation.
-- Test Admin alone, each standalone app, Songs with Services, and all three apps together. Verify that disabling an app in one church blocks its pages and API calls only there.
+- Test Organization settings with no product apps, each standalone app, Songs with Services, and all three apps together. Verify that disabling an app in one church blocks its pages and API calls only there.
 - Switch churches with two tabs open. Verify that search results, charts, directory exports and schedule notifications stay with the intended church.
 - Publish a [self-hosting guide](/self-hosting) covering configuration, email delivery, database migrations, upgrades, backups and recovery.
 
@@ -102,6 +109,7 @@ Choose the next milestone with pilot churches. Each candidate has a first useful
 
 | Candidate | First outcome |
 | --- | --- |
+| People (directory enhancements) | A coordinator can group people into households and use tags or custom fields to organize the directory. |
 | Calendar (standalone app) | A coordinator can publish a church event and see it alongside services when Services is enabled. |
 | Check-Ins (standalone app) | An authorized volunteer can record attendance at an event and correct a mistake. Review safeguarding and pickup procedures with churches before adding child check-in. |
 | Mobile (client) | A musician can open a set and its charts offline. Use rehearsal feedback to decide whether this needs a native client. |
