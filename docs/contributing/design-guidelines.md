@@ -1,12 +1,28 @@
 # UI and UX guidelines
 
-These are the proposed conventions for the [first design milestone](/roadmap#_0-establish-a-shared-design-system). The shared web UI package and reference screens are planned work.
+These are the proposed conventions for the [first design milestone](../roadmap.md#phase-0-establish-a-shared-design-system). The shared web UI package and reference screens are planned work.
 
 **Make familiar tasks work the same way across apps.** A volunteer should always know which church they are working in, what they can do next and how to get back. Give specialized tasks, such as reading a chord chart during rehearsal, the space they need.
 
+## Shared navigation
+
+The web shell renders one menu for every app. Keep the following groups in the same order on desktop and in the phone menu.
+
+| Group | What users find there |
+| --- | --- |
+| Church | The active church and the switcher for people who belong to several churches |
+| Dashboard and apps | Dashboard, then the apps the user can open in this church, in a consistent order |
+| Current app | Sections within the active app, when it has more than one destination |
+| Settings and account | Organization settings for authorized users, then personal settings and sign out |
+
+For example, opening **Services** might reveal **Plans** and **My schedule**. Switching to **Songs** takes the user straight to the library if that's its only destination. Keep **Add song** and **Create service** on their respective pages so the menu stays focused on destinations.
+
+- Use the same navigation data for the desktop sidebar and the labeled menu on phones. Show the church and current app even when the menu is closed.
+- Mark the current destination visually and with `aria-current="page"`. Make the menu keyboard accessible. Closing it with Escape returns focus to the menu button.
+- Filter destinations by enabled apps and permissions while preserving their relative order. If a user switches to a church where the current app is unavailable, take them to that church's dashboard.
+
 ## What stays in place
 
-- **Navigation.** Keep the active church and app name visible. Put the church switcher, app navigation, Settings and account menu in the same places across apps. On phones, collapse the navigation into a labeled menu and keep the church name visible.
 - **Context.** Switching apps keeps the current church. Switching churches refreshes navigation, permissions and results. If an edit is unsaved, give the user a chance to stay before switching. Never carry a draft into another church.
 - **Page layout.** Start with a clear title and one primary action when there is an obvious next step. Put search and filters immediately above results. Keep secondary actions close to the record they affect.
 - **Language.** Use sentence case and name the action. “Invite user” sends an invitation to join the organization. “Add person” creates a directory record in People. Keep that distinction in each locale.

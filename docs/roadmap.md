@@ -35,11 +35,11 @@ A worship team can use Songs just to rehearse. A church can use Services to plan
 - The web client connects the packages through a small, typed interface for searching arrangements and rendering a selected revision in a key. Songs checks access for the current church. Publishing a service grants no permission to edit the library.
 - If Songs is disabled, existing plans retain their item titles and order. Chart links and previews disappear.
 
-## 0. Establish a shared design system
+## Phase 0. Establish a shared design system
 
-Someone who has learned to find and edit a user in Organization settings should already know how to find and edit a song. Start with two representative screens and use the [UI and UX guidelines](/contributing/design-guidelines) to make those decisions reusable.
+Someone who has learned to find and edit a user in Organization settings should already know how to find and edit a song. Start with two representative screens and use the [UI and UX guidelines](./contributing/design-guidelines.md) to make those decisions reusable.
 
-- Prototype the user list and song library on desktop and phone. Use one navigation layout, one place to switch churches and the same pattern for search, actions and feedback.
+- Prototype the user list and song library on desktop and phone. Use the [shared navigation structure](./contributing/design-guidelines.md#shared-navigation) and the same pattern for search, actions and feedback.
 - Define the first shared styles and controls in a web UI package. Apply them to the existing sign-in and invitation forms so contributors have working examples.
 - Walk through both prototypes with a worship leader. Record where they hesitate and revise the guidelines before building more screens.
 
