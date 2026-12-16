@@ -1,4 +1,4 @@
-# Getting started
+# Locally
 
 Install [mise](https://mise.jdx.dev), then run:
 
