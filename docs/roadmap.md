@@ -41,7 +41,6 @@ Someone who has learned to find and edit a user in Organization settings should 
 
 - Prototype the user list and song library on desktop and phone. Use the [shared navigation structure](./contributing/design-guidelines.md#shared-navigation) and the same pattern for search, actions and feedback.
 - Define the first shared styles and controls in a web UI package. Apply them to the existing sign-in and invitation forms so contributors have working examples.
-- Walk through both prototypes with a worship leader. Record where they hesitate and revise the guidelines before building more screens.
 
 **Ready when** someone can learn to search, open a record and return to the same results in one prototype, then repeat the task in the other without coaching. Check that they can name the active church on both screens. Continue growing the component library as the apps take shape.
 
@@ -130,5 +129,4 @@ These tasks can start in parallel.
 
 1. Prototype the user list and song library side by side. Document what stays in place when a user changes apps.
 2. Extend the organization integration tests with one account that has different roles in two churches. Cover switching, a denied invitation and removal from just one church.
-3. Walk through a recent set with a worship leader and a musician. Collect examples of key changes, repeated sections and chord placement that are hard to read during rehearsal.
-4. Start the Songs package with a pure TypeScript transposition function and tests for slash chords, minor sevenths, sharps, flats and a round trip back to the original key.
+3. Start the Songs package with a pure TypeScript transposition function and tests for slash chords, minor sevenths, sharps, flats and a round trip back to the original key.
