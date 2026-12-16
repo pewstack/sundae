@@ -1,132 +1,109 @@
 # Development roadmap
 
-**Establish common design patterns, build Organization settings, then ship Songs as the first standalone app.** The proposed goal for v1 is for a church to prepare and run a weekly service in Sundae. A worship leader builds a set, musicians rehearse in the right keys, and a coordinator fills the volunteer schedule.
-
-One Sundae deployment should serve multiple churches. A musician who serves at two churches should sign in once, switch between them and see the right library, plans and permissions in each.
+**The v1 goal is to plan, rehearse and staff a weekly service in Sundae.** Start with shared design patterns and Organization settings. Ship Songs first, then Services and People. One account can serve multiple churches on the same deployment, each with separate data and permissions.
 
 ## Where we are
 
-The web dashboard already supports creating and switching organizations, inviting members and removing them. Invitation links currently go to the server log. The [app registry](/architecture#product-apps) lets a deployment choose its apps at build time. Counter is the only product app and serves as the [reference implementation](/contributing/adding-an-app).
+The dashboard supports creating and switching organizations, invitations and member removal. Invitation links still go to server logs. The [app registry](./architecture.md#product-apps) selects apps at build time. Counter is the only app and the [reference implementation](./contributing/adding-an-app.md).
 
 ## What belongs where
 
-The following boundaries are proposed for v1. A standalone app can be the only product app a church uses. All apps share one deployment, sign-in and organization switcher.
+The platform includes Organization settings. Each standalone app uses the same sign-in and church switcher.
 
-| Area | How it ships | What it owns |
-| --- | --- | --- |
-| Organization settings | Built into the platform | Users, invitations, teams, roles, permissions and enabled apps for each church |
-| Songs | Standalone app | Song library, arrangements, chord charts, transposition, rehearsal view and printing |
-| Services | Standalone app | Service plans, order of service, setlists, publishing and volunteer assignments |
-| People | Standalone app | Congregation directory, contact details, church membership status, imports and optional links to accounts |
+| Area | Owns |
+| --- | --- |
+| Organization settings | Users, invitations, teams, roles, permissions and enabled apps |
+| Songs | Library, arrangements, chart revisions, transposition and rehearsal view |
+| Services | Plans, setlists, publishing and volunteer assignments |
+| People | Congregation directory, contact details, membership status and imports |
 
 ### Organization settings and People
 
-In **Organization settings**, administrators decide who can use Sundae at their church and what they can do. They can invite a guest musician to read charts in Songs even if the church has never enabled People.
-
-**People is the church's directory.** A coordinator can record a person's contact details and church membership status without creating a login. Becoming a member of the congregation grants no access to Sundae.
-
-A church can link a directory entry to an account. The same account can belong to two churches, each with its own roles and optional directory entry. Changing contact details in one church leaves the other church's records untouched. Revoking access to one church preserves its directory entry and the user's access elsewhere.
+A guest musician can access charts without a directory entry. A congregant can appear in People without a login. Linking the two is optional and grants no permissions. Revoking access preserves the directory entry and leaves other churches unaffected.
 
 ### How Songs and Services work together
 
-A worship team can use Songs just to rehearse. A church can use Services to plan readings, messages and music by title alone. With both apps enabled, a planner can search the library, preview a chart and select an arrangement and key inside the service plan.
+Services can list music by title alone. With Songs enabled, planners can search arrangements, preview charts and choose a performance key through a typed interface in the web client. Songs checks access separately from service publishing.
 
-- Songs owns the chart and its revisions. Services stores the item title, a reference to the selected revision and the performance key. A library edit leaves published sets unchanged until a planner chooses a newer revision.
-- The web client connects the packages through a small, typed interface for searching arrangements and rendering a selected revision in a key. Songs checks access for the current church. Publishing a service grants no permission to edit the library.
-- If Songs is disabled, existing plans retain their item titles and order. Chart links and previews disappear.
+Services stores each title, a reference to the chart revision and the performance key. Library edits leave published sets unchanged until a planner adopts a new revision. Disabling Songs hides charts but preserves item titles and order.
 
 ## Phase 0. Establish a shared design system
 
-Someone who has learned to find and edit a user in Organization settings should already know how to find and edit a song. Start with two representative screens and use the [UI and UX guidelines](./contributing/design-guidelines.md) to make those decisions reusable.
+- Prototype the user list and song library on desktop and phone using the [UI and UX guidelines](./contributing/design-guidelines.md). Share [navigation](./contributing/design-guidelines.md#shared-navigation), search, actions and feedback.
+- Introduce the web UI package through the sign-in and invitation forms.
 
-- Prototype the user list and song library on desktop and phone. Use the [shared navigation structure](./contributing/design-guidelines.md#shared-navigation) and the same pattern for search, actions and feedback.
-- Define the first shared styles and controls in a web UI package. Apply them to the existing sign-in and invitation forms so contributors have working examples.
-
-**Ready when** someone can learn to search, open a record and return to the same results in one prototype, then repeat the task in the other without coaching. Check that they can name the active church on both screens. Continue growing the component library as the apps take shape.
+**Ready when** users can identify the active church, search, open a record and return to their results in both prototypes without coaching.
 
 ## 1. Build Organization settings for multiple churches
 
-Extend the existing organization dashboard and put **Organization settings** in the platform's Settings menu. Administrators can manage the active church even when no product apps are enabled.
+- Replace starter branding and navigation with a Sundae dashboard. Disable Counter by default. Keep Organization settings available with no apps enabled.
+- Let churches enable a subset of the apps in `sundae.config.ts`. Administrators manage teams, invitations, roles and app permissions. Each app defines its actions.
+- Check app availability, membership and permissions on the server. Isolate records, searches, exports and notifications by church. Reject cross-church references.
+- Keep the active church visible. Refresh navigation, permissions and cached results on switch. Prevent stale tabs from saving to the wrong church.
+- Email invitations and password resets. Keep links and recovery tokens out of production logs.
 
-- Replace starter branding and example navigation with a Sundae dashboard. Keep Counter available to contributors and disable it in the default build.
-- Keep the active church visible throughout the dashboard. When someone switches churches, refresh permissions, navigation and cached results. An old tab must never save a change to the wrong church.
-- Let administrators invite users, manage teams, change roles and revoke access within their church. Each app defines its actions, such as reading charts or editing songs. Administrators assign those permissions in Organization settings.
-- Keep `sundae.config.ts` as the list of apps available to the deployment. Let each church enable a subset. Enforce app availability, current membership and permission for the requested action on the server.
-- Scope records, searches, exports and notifications to one organization. Reject links between records from different churches, even when the same account belongs to both.
-- Deliver invitations and password resets by email. Keep invitation links and recovery tokens out of production logs.
-
-**Ready when** one account can administer Church A and be an ordinary member of Church B. Switching to B removes admin controls and the server rejects attempts to invite members there. Removing the account from A blocks its existing links and API requests to A while leaving B accessible. Run this test with People disabled.
+**Ready when** one account can invite users as an administrator in Church A but cannot do so as a member in B. Revoking access to A blocks its links and API requests while B remains accessible. Test with People disabled.
 
 ## 2. Build the song library and chord chart editor
 
-Ship Songs without requiring Services or People. Begin work on the chart editor alongside Organization settings so musicians can test it early.
+Start the editor alongside Organization settings.
 
-- Search by title, writer or lyric. Keep multiple arrangements of one song, each with its own key, tempo, time signature and section order.
-- Paste or import a ChordPro chart, edit chords inline with lyrics and preview chords above the correct words. Preserve section labels, repeats and line breaks.
-- Transpose a chart without changing the saved arrangement. Transpose both parts of slash chords, preserve chord qualities and support sharps and flats.
-- Give musicians a read-only rehearsal view with adjustable text size and a printable chart. Keep chord placement readable when lines wrap on a phone.
+- Search by title, writer or lyric. Save multiple arrangements with independent keys, tempos, time signatures and section orders.
+- Import or paste ChordPro, edit inline and preview chords above lyrics. Preserve sections, repeats, line breaks and alignment when text wraps.
+- Transpose chord roots and bass notes, preserve chord qualities and support sharps and flats. Offer a read-only rehearsal view with adjustable text and printing.
 
-**Ready when** a leader can save acoustic and full-band arrangements of one song. A musician can open the acoustic chart on a phone and transpose it from G to A. The chart shows D/F♯ as E/G♯ and Em7 as F♯m7, and both saved arrangements remain unchanged. The song stays out of other churches' search results.
+**Ready when** a musician can transpose an acoustic chart from G to A on a phone. D/F♯ becomes E/G♯ and Em7 becomes F♯m7. Both acoustic and full-band arrangements stay unchanged and private to the church.
 
 ## 3. Plan a service and rehearse the set
 
-Connect Songs to Services before adding volunteer scheduling. Musicians can join through church invitations at this stage.
+- Set the date, local time and time zone. Order songs, readings and announcements.
+- Publish the set to the worship team. Support chart navigation on phones and tablets and printing the whole set.
+- Copy a plan for next week and choose whether to adopt newer chart revisions.
 
-- Set the service date, local time and time zone. Arrange songs, readings, announcements and other items in order.
-- Choose an arrangement and key for each song in the set. Keep the key specific to that service so the same song can be used in different keys on different dates.
-- Publish a set to the worship team. Let musicians move between charts in order on a phone or tablet and print the whole set.
-- Copy a plan to the following week. Allow a planner to adopt a newer chart revision for the new service.
-
-**Ready when** a worship leader can change the opening song's key during rehearsal, publish the change and have the band open the updated chart from the set. Last week's set and the library arrangement keep their original keys.
+**Ready when** the band can open a republished chart in a new key during rehearsal. Last week's set and the library arrangement keep their original keys.
 
 ## 4. Build the People directory
 
-Let a church maintain a congregation directory even if only a few people use Sundae.
+- Create, search, edit and archive records. Agree on essential contact fields and visibility with pilot churches.
+- Preview CSV imports, flag duplicates and explain rejected rows before saving. Restrict exports and account linking to authorized users within the church.
 
-- Create, search, edit and archive records with names, contact details and church membership status.
-- Let authorized users link an existing directory entry to an account in the same organization. Keep roles and permissions in Organization settings.
-- Preview a CSV import, flag possible duplicates and explain rejected rows before saving. Restrict exports to authorized users.
-- Decide with pilot churches which contact fields coordinators need and who can see them. Start with the minimum.
-
-**Ready when** a coordinator can import a roster without creating logins, resolve a duplicate and link an invited user to their existing record. Archiving that record leaves the user's permissions unchanged. Run this test with People as the only enabled app.
+**Ready when** a coordinator using People alone can import a roster without creating logins, resolve duplicates and link an invited user to an existing record. Archiving it leaves permissions unchanged.
 
 ## 5. Fill the volunteer schedule
 
-With Services alone, coordinators can schedule anyone with an account in the organization. Enabling People adds directory contacts who have yet to create an account.
+- Schedule organization users in Services. Enabling People adds contacts without accounts.
+- Define roles and team scheduling permissions. Flag conflicts and track pending, accepted, declined and unfilled roles.
+- Send requests and change notifications. Let volunteers respond and see assignments on a phone. Link musicians to sets they can access.
+- Copy roles to next week and clear previous responses.
 
-- List the roles needed for a service and define who can schedule each team.
-- Let coordinators assign volunteers, flag overlapping assignments and send requests. Show pending, accepted, declined and unfilled roles.
-- Let volunteers accept or decline on a phone and see their own upcoming assignments. Give scheduled musicians a direct link to the set, subject to their chart permissions. Notify affected volunteers when a published plan changes.
-- When copying a plan, carry over the roles and clear the previous week's responses.
-
-**Ready when** a coordinator can schedule a Sunday service, replace a volunteer who declines, publish the updated schedule and prepare the following Sunday without a spreadsheet.
+**Ready when** a coordinator can replace a volunteer who declines, publish the schedule and prepare next Sunday without a spreadsheet.
 
 ## 6. Pilot and release v1
 
-Pilot with two churches on one deployment for several consecutive weeks. Include a musician who serves at both. Track outdated charts, missed requests, incorrect permissions and steps that still require a separate tool.
+Pilot for several weeks with two churches on one deployment and a musician serving both. Track stale charts, missed requests, permission errors and work outside Sundae.
 
-- Test editing, rehearsing and scheduling in English and French, on small screens and with keyboard navigation. Repeat the cross-app usability check with People and Services.
-- Test Organization settings with no product apps, each standalone app, Songs with Services, and all three apps together. Verify that disabling an app in one church blocks its pages and API calls only there.
-- Switch churches with two tabs open. Verify that search results, charts, directory exports and schedule notifications stay with the intended church.
-- Publish a [self-hosting guide](/self-hosting) covering configuration, email delivery, database migrations, upgrades, backups and recovery.
+- Test editing, rehearsal and scheduling in English and French, on phones and by keyboard. Repeat the usability check in People and Services.
+- Test no apps, each app alone, Songs with Services and all three together. Disabling an app must block its pages and API only in that church.
+- Switch churches across two tabs. Verify isolation of searches, charts, exports and notifications.
+- Document configuration, email, migrations, upgrades, backups and recovery in the [self-hosting guide](./self-hosting.md).
 
-**Ready for v1 when** the band can rehearse from phones using the published keys, the coordinator can fill the schedule without developer help, and a second operator can follow the guide to install Sundae, upgrade it and restore a backup with charts, sets and assignments intact.
+**Ready for v1 when** musicians can rehearse from phones in the published keys, coordinators can fill schedules independently and another operator can install, upgrade and restore Sundae with charts, sets and assignments intact.
 
 ## After v1
 
-Choose the next milestone with pilot churches. Each candidate has a first useful outcome.
+Choose priorities with pilot churches.
 
 | Candidate | First outcome |
 | --- | --- |
-| People (directory enhancements) | A coordinator can group people into households and use tags or custom fields to organize the directory. |
-| Calendar (standalone app) | A coordinator can publish a church event and see it alongside services when Services is enabled. |
-| Check-Ins (standalone app) | An authorized volunteer can record attendance at an event and correct a mistake. Review safeguarding and pickup procedures with churches before adding child check-in. |
-| Mobile (client) | A musician can open a set and its charts offline. Use rehearsal feedback to decide whether this needs a native client. |
+| People | Group households and organize records with tags or custom fields. |
+| Calendar (standalone) | Publish events and show service plans alongside them when Services is enabled. |
+| Check-Ins (standalone) | Record and correct attendance. Review safeguarding and pickup procedures before child check-in. |
+| Mobile client | Open sets and charts offline. Use rehearsal feedback to assess the need for a native client. |
 
 ## First contributions
 
-These tasks can start in parallel.
+These can start in parallel.
 
-1. Prototype the user list and song library side by side. Document what stays in place when a user changes apps.
-2. Extend the organization integration tests with one account that has different roles in two churches. Cover switching, a denied invitation and removal from just one church.
-3. Start the Songs package with a pure TypeScript transposition function and tests for slash chords, minor sevenths, sharps, flats and a round trip back to the original key.
+1. Prototype the user list and song library side by side. Document shared interactions.
+2. Test switching churches, denied invitations and revocation with one account and two roles.
+3. Write the Songs transposition function in pure TypeScript. Test slash chords, minor sevenths, sharps, flats and round trips to the original key.
