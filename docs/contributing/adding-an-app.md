@@ -5,7 +5,7 @@ A product app is a package a deployment can run or leave out, published as `@sun
 ## Rules
 
 - The app owns its tables, validations, translations and UI.
-- Follow the [UI and UX guidelines](./design-guidelines.md) for navigation, forms and common page layouts.
+- Follow the [design system](./design-system.md) for navigation, forms and common page layouts.
 - It never imports from `src/web/` and never reads `process.env`. It receives `db` and `logger` from the host as an `AppRuntime`.
 - Its tables are not on the core connection: query with `db.select()`, not `db.query.<table>`.
 - Its translations live in the app, under their own namespace. The host merges them.
@@ -70,7 +70,7 @@ One JSON file per locale in `sundae.config.ts`, plus `src/locales/index.ts` expo
 3. Add `'@sundae/app-people'` to `transpilePackages` in `src/web/next.config.ts`.
 4. Translations: spread `await loadPeopleMessages(locale)` into `messages` in `src/web/src/libs/I18n.ts`, and intersect `Messages` in `src/web/src/types/I18n.ts`.
 5. Add thin routes under `src/web/src/app` that guard on `apps.isEnabled(peopleApp.id)` (`notFound()` for pages, a 404 for API routes) and render the package's exports. See the counter page and `src/web/src/app/api/counter/route.ts`.
-6. Add the app's destinations to the web shell's [shared navigation](./design-guidelines.md#shared-navigation), guarded the same way.
+6. Add the app's destinations to the web shell's [shared navigation](./design-system.md#shared-navigation), guarded the same way.
 
 ### 5. Register it in `mise.toml`
 

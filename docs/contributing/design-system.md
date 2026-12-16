@@ -1,4 +1,4 @@
-# UI and UX guidelines
+# Design system
 
 [Phase 0](../roadmap.md#phase-0-establish-a-shared-design-system) sets common patterns for navigating, finding records and acting on them across apps.
 

@@ -23,7 +23,7 @@ export default defineConfig({
         activeMatch: '^/(contributing/|architecture)',
         items: [
           { text: 'Architecture', link: '/architecture' },
-          { text: 'UI and UX guidelines', link: '/contributing/design-guidelines' },
+          { text: 'Design system', link: '/contributing/design-system' },
           { text: 'Adding a product app', link: '/contributing/adding-an-app' },
           { text: 'Adding a client', link: '/contributing/adding-a-client' },
           { text: 'Working on these docs', link: '/contributing/working-on-docs' },
@@ -52,7 +52,7 @@ export default defineConfig({
         collapsed: false,
         items: [
           { text: 'Architecture', link: '/architecture' },
-          { text: 'UI and UX guidelines', link: '/contributing/design-guidelines' },
+          { text: 'Design system', link: '/contributing/design-system' },
           { text: 'Adding a product app', link: '/contributing/adding-an-app' },
           { text: 'Adding a client', link: '/contributing/adding-a-client' },
           { text: 'Working on these docs', link: '/contributing/working-on-docs' },

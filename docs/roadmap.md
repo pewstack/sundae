@@ -22,7 +22,7 @@ Services stores titles, chart revision references and performance keys. Planners
 
 ## Phase 0. Establish a shared design system
 
-Prototype the user list and song library on desktop and phone using the [UI guidelines](./contributing/design-guidelines.md) and [shared menu](./contributing/design-guidelines.md#shared-navigation). Introduce shared controls in sign-in and invitation forms.
+Prototype the user list and song library on desktop and phone using the [design system](./contributing/design-system.md) and [shared menu](./contributing/design-system.md#shared-navigation). Introduce shared controls in sign-in and invitation forms.
 
 **Ready when** users can identify the church, search, open a record and return to results in both prototypes unaided.
 
