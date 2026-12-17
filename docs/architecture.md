@@ -17,7 +17,7 @@ All source lives under `src/`; the repository root holds configuration, `docs/` 
 
 ## Core
 
-`src/packages/core` holds what any client can reuse: validations, the platform Drizzle schema and database factory, the logger factory, shell translations, the configuration contract and the app registry. It is imported through subpaths such as `@sundae/core/validations`. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile.
+`src/packages/core` holds what any client can reuse: validations, the platform Drizzle schema and database factory, the logger factory, shell translations, the configuration contract, the app catalog and church persistence. It is imported through subpaths such as `@sundae/core/validations`. The subpath matters: `@sundae/core/apps` stays free of database code so a client component can read the catalog, and the stores sit behind `@sundae/core/apps/store` and `@sundae/core/churches`. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile.
 
 Platform-specific code stays in the client that owns it. `src/web/src/libs` validates environment variables and injects them into the core factories, which never read `process.env`.
 
@@ -33,7 +33,22 @@ Each package under `src/apps/` owns its tables, validations, translations and UI
 | `church_app` | Each church records which offered apps it runs; `resolveEnabledApps` drops any whose dependency is off. |
 | `AppRuntime` | The host supplies `db` and `logger` to the app. |
 
-The web shell owns routes and navigation in `src/web/src/app`. It declares where each app is mounted in [`AppMenus.ts`](./contributing/adding-an-app.md#routes-and-navigation), where a menu section may point at another app's page, and guards routes with `appCatalog.offers(...)`.
+The web shell owns routes and navigation in `src/web/src/app`. It declares where each app is mounted in [`AppMenus.ts`](./contributing/adding-an-app.md#routes-and-navigation), where a menu section may point at another app's page.
+
+A deployment *offers* apps and a church *enables* them, which are [two separate gates](./contributing/adding-an-app.md#enabling-an-app-for-a-church). Public pages carry no church, so they check `appCatalog.offers(...)` alone; anything behind a church resolves `getEnabledApps()` for the active one.
+
+## Tenancy
+
+An organization groups the churches it runs, and a church owns its members, apps and data.
+
+| Table | Holds |
+| --- | --- |
+| `organization`, `member`, `invitation` | Better Auth's organization plugin, unchanged |
+| `church` | A church within an organization, with its own slug and time zone |
+| `church_member` | Membership and role in one church; belonging to the organization grants nothing |
+| `church_app` | Which apps that church runs, with the audit trail of who switched them on |
+
+The active church is a `session.active_church_id` field. Only the identifier is stored: membership and role are re-read on each request, so revoked access applies to an open tab.
 
 ## Configuration
 

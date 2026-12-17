@@ -6,6 +6,7 @@
   "exports": {
     "./apps": "./apps/index.ts",
     "./apps/store": "./apps/AppEnablementStore.ts",
+    "./churches": "./churches/index.ts",
     "./config": "./config/SundaeConfig.ts",
     "./db": "./db/index.ts",
     "./locales": "./locales/index.ts",

@@ -31,7 +31,7 @@ The definition says what the app is and what it can do, never where it lives. Pa
 
 ## Dependencies
 
-Use `depends_on` when an app cannot run without another app enabled. The registry checks those IDs at build time; a missing or disabled dependency fails the build.
+Use `depends_on` when an app cannot run without another app enabled. The catalog checks those IDs at build time, so a deployment cannot offer an app without offering what it needs. Churches are checked again at runtime: [switching the dependency off](#enabling-an-app-for-a-church) stops this app too.
 
 ```ts
 export const schedulingApp = {
@@ -137,19 +137,34 @@ Define `People.name`, `People.description`, section labels and permission titles
 - `check:types`: add `tsc -p src/apps/people --pretty`.
 - `check:i18n`: add `i18n-check -l src/apps/people/src/locales -s en -u src/apps/people/src -f next-intl`.
 
-### 6. Switch it on
+### 6. Offer it to churches
 
 ```ts
 // sundae.config.ts
 apps: ['counter', 'people'],
 ```
 
-Rebuild after changing `sundae.config.ts`. Duplicate installed IDs, unknown enabled IDs and missing required dependencies fail the build.
+Rebuild after changing `sundae.config.ts`. Duplicate installed IDs, unknown identifiers and missing required dependencies fail the build.
+
+Listing an app here only lets a church run it. A church that already exists does not pick it up: its settings show the app as available and switched off.
+
+## Enabling an app for a church
+
+Two gates decide whether an app runs, and both have to pass:
+
+| Gate | Where it lives | Who changes it |
+| --- | --- | --- |
+| Offered | `apps` in `sundae.config.ts`, read at build time | Whoever operates the deployment |
+| Enabled | A `church_app` row per church, read on each request | A church owner or admin, under **Churches** |
+
+Core keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot, and `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getEnabledApps()` in `src/web/src/libs/ChurchApps.ts` puts the two together for the active church and caches the result for the request.
+
+A new church starts with the deployment's apps switched on. Membership and role come from `church_member` and are re-read on every request, so losing access to a church takes effect in an open tab.
 
 ## Testing
 
 Keep app unit tests (`*.test.ts`) beside the code and core tests in `src/packages/core/tests/`. Web integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
 
-Test the app alone with its required dependencies, and disabled. Verify localized links and direct page and API access in each case.
+Test the app alone with its required dependencies, and disabled. Verify localized links and direct page and API access in each case, and that switching it off in one church leaves another church untouched, as `src/web/tests/e2e/Church.e2e.ts` does.
 
 Before opening a pull request, run `mise run lint`, `check:types`, `check:deps`, `check:i18n`, `test` and `build-local`.

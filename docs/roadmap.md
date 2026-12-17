@@ -68,7 +68,7 @@ Users can identify the church, search, open a record and return to results in bo
 
 ## Phase 2. Organization settings
 
-Each church manages its teams and roles and chooses apps from `sundae.config.ts`. Use app definitions to list descriptions, settings and permissions. Check required dependencies for each church. Organization settings work with zero apps. Enforce church isolation on the server, even for stale tabs. Send invitations and password resets by email.
+Each church manages its teams and roles and chooses which of the apps the deployment offers it runs. Use app definitions to list descriptions, settings and permissions. Check required dependencies for each church. Organization settings work with zero apps. Enforce church isolation on the server, even for stale tabs. Send invitations and password resets by email.
 
 ::: tip Ready when
 One account can invite users in Church A as an administrator but lacks that permission in Church B. Revoking access to A blocks its links and API calls while B stays accessible. Test without People.

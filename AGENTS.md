@@ -8,7 +8,7 @@ Bun workspaces monorepo. All source lives under `src/`; the root holds configura
 - `@/` resolves inside the owning client only. Cross-workspace imports use `@sundae/…`.
 
 ## Configuration
-`sundae.config.ts` at the repository root holds what is true of the product (name, locales, enabled apps); environment variables hold what is true of the machine.
+`sundae.config.ts` at the repository root holds what is true of the product (name, locales, offered apps); environment variables hold what is true of the machine.
 - Read at build time. Clients import it as `@sundae/config`, a `paths` alias in each client's `tsconfig.json`.
 - Its shape is `SundaeConfig` in `@sundae/core/config`; add a field there before using it.
 
@@ -16,7 +16,7 @@ Bun workspaces monorepo. All source lives under `src/`; the root holds configura
 A product app (People, Services, Calendar, …) is a package a deployment can run or leave out.
 - An app owns its tables (`src/db/Schema.ts`), validations, translations and UI. It never imports from `src/web/`.
 - App tables are not on the core connection: query with `db.select()`, not `db.query.<table>`.
-- Installing the package makes an app available; the `apps` list in `sundae.config.ts` decides what runs.
+- Installing the package makes an app available; `apps` in `sundae.config.ts` decides what a deployment offers, and a `church_app` row decides what each church runs.
 - The shell owns routes and navigation in `src/web/src/app`, each guarded by `appCatalog.offers(...)`.
 - Adding one touches `sundae.config.ts`, `src/web/src/libs/Apps.ts`, `src/web/next.config.ts`, `src/web/src/libs/I18n.ts`, `src/web/src/types/I18n.ts` and `mise.toml`. The checklist is in `README.md`.
 
