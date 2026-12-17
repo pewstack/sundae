@@ -20,7 +20,7 @@ export const getEnabledApps = cache(async () => {
     return [];
   }
 
-  const enabledIds = await readChurchApps(db, church.id);
+  const enabledIds = await readChurchApps({ db, churchId: church.id });
 
   return resolveEnabledApps({ catalog: appCatalog, enabledIds });
 });
