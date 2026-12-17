@@ -13,6 +13,12 @@ One menu serves the desktop sidebar and the phone menu, in this order:
 
 Keep the church and the app visible at every width, so nobody acts on the wrong church by mistake.
 
+An [app definition](./adding-an-app.md#app-definition) with a `home` declares a dedicated page and menu entry. Show [contributed links](./adding-an-app.md#navigation-contributions) after the host's own sections. Keep the host's accent and active navigation visible on contributed pages. Extensions without a home appear only inside the apps they extend.
+
 Switching apps keeps the church. Switching churches warns about unsaved edits and offers to stay, never transfers drafts, and refreshes permissions, navigation and results, falling back to the dashboard if the app is unavailable.
 
 Back restores search, filters, scroll and focus, within the same church.
+
+## App identity
+
+Choose an icon name and accent token, such as `music` and `violet` for Songs. Clients resolve the icon and apply the accent to it and active navigation in light and dark themes. Include a cue such as a bold label so the current destination stands out without colour.

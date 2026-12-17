@@ -1,4 +1,5 @@
 import type { AppDefinition } from './AppDefinition';
+import { createNavigationResolver } from './AppNavigation';
 
 /**
  * Resolves which of the installed apps a deployment runs.
@@ -6,32 +7,52 @@ import type { AppDefinition } from './AppDefinition';
  * @param options.installed Every app package the host has linked in.
  * @param options.enabled Identifiers to enable, or `undefined` to run all installed apps.
  * @returns A registry over the apps this deployment runs.
- * @throws {Error} When an enabled identifier matches no installed app.
+ * @throws {Error} When apps have invalid IDs, dependencies or conflicting menu entries.
  */
-export const createAppRegistry = (options: {
-  installed: readonly AppDefinition[];
+export const createAppRegistry = <Key extends string>(options: {
+  installed: readonly AppDefinition<Key>[];
   enabled?: readonly string[];
 }) => {
   const { installed, enabled } = options;
-  const unknown = enabled?.filter((id) => !installed.some((app) => app.id === id)) ?? [];
+  const installedIds = new Set<string>();
+
+  for (const app of installed) {
+    if (installedIds.has(app.id)) {
+      throw new Error(`Duplicate app ID: ${app.id}`);
+    }
+
+    installedIds.add(app.id);
+  }
+
+  const unknown = enabled?.filter((id) => !installedIds.has(id)) ?? [];
 
   if (unknown.length > 0) {
     throw new Error(`No installed app package provides: ${unknown.join(', ')}`);
   }
 
-  const apps =
-    enabled === undefined ? [...installed] : installed.filter((app) => enabled.includes(app.id));
+  const enabledIds = enabled === undefined ? installedIds : new Set(enabled);
+
+  /**
+   * Reports whether this deployment runs the app.
+   * @param id App identifier to look up.
+   * @returns Whether the app is installed and enabled.
+   */
+  const isEnabled = (id: string) => enabledIds.has(id);
+  const apps = installed.filter((app) => isEnabled(app.id));
+
+  for (const app of apps) {
+    const missing = app.requires?.filter((id) => !isEnabled(id));
+
+    if (missing?.length) {
+      throw new Error(`Missing dependencies for "${app.id}": ${missing.join(', ')}`);
+    }
+  }
 
   return {
     /** Apps this deployment runs, in installation order */
     apps,
-
-    /**
-     * Reports whether an app runs in this deployment.
-     * @param id The app identifier to look up.
-     * @returns `true` when the app is installed and enabled.
-     */
-    isEnabled: (id: string) => apps.some((app) => app.id === id),
+    isEnabled,
+    navigationFor: createNavigationResolver(apps),
   };
 };
 

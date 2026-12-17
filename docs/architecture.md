@@ -23,7 +23,16 @@ Platform-specific code stays in the client that owns it. `src/web/src/libs` vali
 
 ## Product apps
 
-Each product app is its own package under `src/apps/`, owning its tables, validations and translations, and receiving `db` and `logger` from its host. Installing the package makes an app available; the `apps` list in `sundae.config.ts` decides which installed apps the build runs. An identifier that no installed package provides fails the build. Routes and navigation stay in `src/web/src/app`, guarded by `apps.isEnabled(...)`: the registry decides availability, not page structure. `src/apps/counter` is the worked example; see [Adding a product app](/contributing/adding-an-app) for the full pattern.
+Each package under `src/apps/` owns its tables, validations, translations and UI. [Adding a product app](./contributing/adding-an-app.md) follows the pattern used by Counter.
+
+| Contract | Responsibility |
+| --- | --- |
+| [`AppDefinition`](./contributing/adding-an-app.md#app-definition) | The app declares its identity, destinations, dependencies and contributions. |
+| `SundaeConfig` | The deployment selects installed apps in `sundae.config.ts`. |
+| `AppRegistry` | Core checks dependencies, combines menu sections and filters links using the client's access checks. |
+| `AppRuntime` | The host supplies `db` and `logger` to the app. |
+
+The web shell owns routes and navigation in `src/web/src/app`. Apps opt into [navigation contributions](./contributing/adding-an-app.md#navigation-contributions) by name. The shell checks access to the host and contributor independently and guards routes with `apps.isEnabled(...)`.
 
 ## Configuration
 

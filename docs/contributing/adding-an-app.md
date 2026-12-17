@@ -1,16 +1,127 @@
 # Adding a product app
 
-A product app is a package a deployment can run or leave out, published as `@sundae/app-<name>`. `src/apps/counter` is the reference; this page uses a hypothetical `people` app.
+A product app is an optional `@sundae/app-<name>` package. Use `src/apps/counter` as a working example. The steps below add a hypothetical People app.
 
-## Rules
+## App definition
 
-- The app owns its tables, validations, translations and UI.
-- Follow the [design guidelines](./design-guidelines.md) for navigation across churches and apps, and [`DESIGN.md`](https://github.com/pewstack/sundae/blob/main/DESIGN.md) for components, states and visual tokens.
-- It never imports from `src/web/` and never reads `process.env`. It receives `db` and `logger` from the host as an `AppRuntime`.
-- Its tables are not on the core connection: query with `db.select()`, not `db.query.<table>`.
-- Its translations live in the app, under their own namespace. The host merges them.
+Export one `AppDefinition` from `src/Definition.ts` through `./definition`. Keep it portable across clients with translation keys and identifiers. Use `as const satisfies AppDefinition` to preserve literal keys for `next-intl`.
 
-## Entry points
+```ts
+import type { AppDefinition } from '@sundae/core/apps';
+
+export const peopleApp = {
+  id: 'people',
+  nameKey: 'People.name',
+  descriptionKey: 'People.description',
+  appearance: { icon: 'users', accent: 'emerald' },
+  home: { path: '/people' },
+} as const satisfies AppDefinition;
+```
+
+| Field | When to declare it | Purpose |
+| --- | --- | --- |
+| `id` | Always | Stable, unique ID for configuration and dependencies |
+| `nameKey`, `descriptionKey` | Always | Fully qualified keys in the app's translations |
+| `home` | Dedicated page | Path relative to the locale root and optional [menu sections](./design-guidelines.md#shared-navigation) |
+| `extensionPoints` | Accepts links from other apps | Opts the host into [navigation contributions](#navigation-contributions) |
+| `contributes` | Required without a home | Feature IDs paired with extension points in other apps |
+| `appearance` | Optional | [Icon name and accent token](./design-guidelines.md#app-identity) |
+| `requires` | Needs another app to run | IDs that must also be enabled |
+| `permissions` | Role-based actions | Permission IDs such as `songs.edit` |
+
+A **standalone app** like Counter declares a `home`. An **extension** omits `home` and must contribute at least one feature. A **hybrid** declares both. When updating an existing app, move its top-level `path` to `home.path`.
+
+## Dependencies and integrations
+
+The registry checks `requires` at build time. Use it only when the app cannot run on its own. A contribution alone creates no dependency.
+
+### Optional integration
+
+The [planned song picker](../roadmap.md#phase-4-service-plans-and-sets) lets Services request a feature by ID. An entry with just `id` and `target` describes a feature and creates no link.
+
+```ts
+export const songsApp = {
+  id: 'songs',
+  nameKey: 'Songs.name',
+  descriptionKey: 'Songs.description',
+  appearance: { icon: 'music', accent: 'violet' },
+  home: { path: '/songs' },
+  permissions: ['songs.view', 'songs.edit'],
+  contributes: [{ target: 'services.plan.songPicker', id: 'songs.libraryPicker' }],
+} as const satisfies AppDefinition;
+```
+
+Either app works alone. Disabling Songs hides charts and the picker. Services still accepts typed titles and retains the plan's order, keys and chart revision references.
+
+### Navigation contributions
+
+The receiving app opts in with `<app-id>.navigation`. For example, Services could open its menu to other apps and declare its own sections first.
+
+```ts
+export const servicesApp = {
+  id: 'services',
+  nameKey: 'Services.name',
+  descriptionKey: 'Services.description',
+  appearance: { icon: 'calendar', accent: 'blue' },
+  home: {
+    path: '/services',
+    sections: [
+      { id: 'plans', labelKey: 'Services.plans', path: '/services' },
+      { id: 'templates', labelKey: 'Services.templates', path: '/services/templates' },
+    ],
+  },
+  extensionPoints: ['services.navigation'],
+} as const satisfies AppDefinition;
+```
+
+If Scheduling ships separately, it can add Schedule and Volunteers to Services without a top-level entry. Here `requires` makes Services a hard dependency.
+
+```ts
+export const schedulingApp = {
+  id: 'scheduling',
+  nameKey: 'Scheduling.name',
+  descriptionKey: 'Scheduling.description',
+  requires: ['services'],
+  permissions: ['scheduling.manage'],
+  contributes: [
+    {
+      type: 'navigation',
+      target: 'services.navigation',
+      id: 'scheduling.schedule',
+      labelKey: 'Scheduling.schedule',
+      icon: 'calendar',
+      path: '/services/schedule',
+    },
+    {
+      type: 'navigation',
+      target: 'services.navigation',
+      id: 'scheduling.volunteers',
+      labelKey: 'Scheduling.volunteers',
+      icon: 'users',
+      path: '/services/volunteers',
+      permission: 'scheduling.manage',
+    },
+  ],
+} as const satisfies AppDefinition;
+```
+
+The registry starts with `home.sections`, falling back to the home link when empty. It appends links from enabled apps in installation order, preserving each app's declaration order. Undeclared targets are ignored. Duplicate IDs or paths within a menu fail the build.
+
+### Rendering and access
+
+Resolve the menu in the host's route layout with `apps.navigationFor({ appId, canAccessApp, hasPermission })`. The shell renders it through `AppNavigation` using the host's accent and the contributor's translations.
+
+- `canAccessApp(id)` checks the host and each contributor independently. A disabled or inaccessible host returns `null`.
+- `hasPermission(ownerId, permission)` checks restricted links against their owner. Without a grant, Volunteers stays hidden. Recompute access when the active church changes.
+- Mount each destination in the shell and enforce both apps' availability and permissions on its page and API. Menu visibility alone grants no access.
+
+Counter exposes `counter.navigation` in its public route layout. Its menu stays hidden until a second destination is available. Church-specific access rules are planned for [Phase 2](../roadmap.md#phase-2-organization-settings).
+
+## Creating an app
+
+### 1. Create the package
+
+Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-people` and use the `peopleApp` definition above. Depend on `@sundae/core` as `workspace:*` and export only the entry points you need.
 
 | Export         | Depends on                  | Portable to React Native |
 | -------------- | --------------------------- | ------------------------ |
@@ -19,40 +130,11 @@ A product app is a package a deployment can run or leave out, published as `@sun
 | `./ui`         | React, Next.js, `next-intl` | no                       |
 | `./api`        | Next.js                     | no                       |
 
-Add only the entry points the app needs. Keep `./definition` and `./locales` free of web-only imports.
-
-## Steps
-
-### 1. Create the package
-
-Copy the shape of `src/apps/counter` into `src/apps/people`:
-
-```
-package.json  tsconfig.json  README.md
-src/Definition.ts
-src/db/Schema.ts
-src/validations/
-src/locales/{index,en.json,fr.json}
-src/ui/
-src/api/
-```
-
-`package.json` is named `@sundae/app-people`, depends on `@sundae/core` as `workspace:*`, and has one `exports` entry per entry point. `tsconfig.json` extends `../../../tsconfig.base.json`; keep `dom` and `jsx` only if the package ships `./ui`.
-
-`Definition.ts` is what every client reads:
-
-```ts
-import type { AppDefinition } from '@sundae/core/apps';
-
-export const peopleApp: AppDefinition = {
-  id: 'people',
-  path: '/people',
-};
-```
+Extend `../../../tsconfig.base.json` and keep `dom` and `jsx` only for web UI. The app owns its validations and UI. It receives `db` and `logger` through `AppRuntime` and never imports from `src/web/` or reads `process.env`.
 
 ### 2. Add tables
 
-Put tables in `src/db/Schema.ts`; Drizzle picks them up by glob. Then:
+Drizzle discovers tables in `src/db/Schema.ts`. Query them with `db.select()` since the core connection only registers platform tables. Generate and apply migrations after schema changes.
 
 ```shell
 mise run db:generate
@@ -61,16 +143,16 @@ mise run db:migrate
 
 ### 3. Add translations
 
-One JSON file per locale in `sundae.config.ts`, plus `src/locales/index.ts` exporting `Messages` and `loadMessages`. Copy it from counter.
+Define `People.name`, `People.description` and any section labels in each configured locale under `src/locales/`. Export `Messages` and `loadMessages` from `src/locales/index.ts` as Counter does.
 
 ### 4. Wire it into the web client
 
 1. Add `"@sundae/app-people": "workspace:*"` to `src/web/package.json` and run `bun install`.
-2. Add `peopleApp` to `installed` in `src/web/src/libs/Apps.ts`.
+2. Register People in `src/web/src/libs/Apps.ts` with `installed: [...publicApps, peopleApp]`. Reserve `publicApps` for public pages and extensions. Only enabled public apps with a home enter the marketing menu and sitemap.
 3. Add `'@sundae/app-people'` to `transpilePackages` in `src/web/next.config.ts`.
-4. Translations: spread `await loadPeopleMessages(locale)` into `messages` in `src/web/src/libs/I18n.ts`, and intersect `Messages` in `src/web/src/types/I18n.ts`.
+4. Spread `await loadPeopleMessages(locale)` into `messages` in `src/web/src/libs/I18n.ts` and intersect `Messages` in `src/web/src/types/I18n.ts`.
 5. Add thin routes under `src/web/src/app` that guard on `apps.isEnabled(peopleApp.id)` (`notFound()` for pages, a 404 for API routes) and render the package's exports. See the counter page and `src/web/src/app/api/counter/route.ts`.
-6. Add the app's destinations to the web shell's [shared navigation](./design-guidelines.md#shared-navigation), guarded the same way.
+6. Guard the app's [shared navigation](./design-guidelines.md#shared-navigation) the same way. For app sections, follow the Counter layout in `src/web/src/app/[locale]/(marketing)/counter/layout.tsx` with the appropriate access checks.
 
 ### 5. Register it in `mise.toml`
 
@@ -84,10 +166,12 @@ One JSON file per locale in `sundae.config.ts`, plus `src/locales/index.ts` expo
 apps: ['counter', 'people'],
 ```
 
-An identifier no installed package provides fails the build.
+Rebuild after changing `sundae.config.ts`. Duplicate installed IDs, unknown enabled IDs and missing required dependencies fail the build.
 
-## Tests
+## Testing
 
 Unit tests (`*.test.ts`) sit next to the code. Integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
+
+Test the app alone with its required dependencies, with optional integrations, and disabled. Verify localized links and direct page and API access in each case.
 
 Before opening a pull request, run `mise run lint`, `check:types`, `check:deps`, `check:i18n`, `test` and `build-local`.

@@ -3,6 +3,19 @@ import { faker } from '@faker-js/faker';
 import { expect, test } from '@playwright/test';
 
 test.describe('Counter', () => {
+  test('opens Counter from the localized app link', async ({ page }) => {
+    await page.goto('/fr');
+    const link = page.getByRole('link', { name: 'Compteur' });
+
+    await expect(link).toHaveAttribute(
+      'title',
+      'Ajoutez un, deux ou trois à la valeur enregistrée.',
+    );
+    await link.click();
+    await expect(page).toHaveURL(/\/fr\/counter$/u);
+    await expect(page).toHaveTitle('Compteur');
+  });
+
   test.describe('Increment operation', () => {
     test('should display error message when incrementing with negative number', async ({
       page,
