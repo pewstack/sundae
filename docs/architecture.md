@@ -15,6 +15,15 @@ src/
 
 All source lives under `src/`; the repository root holds configuration, `docs/` and `scripts/`.
 
+Four layers sit behind that tree. The outermost one owns the environment it runs in, and each layer below it owns less of it:
+
+| Layer | Path | Owns |
+| --- | --- | --- |
+| Deployment configuration | `sundae.config.ts` | Product name, locales and the apps a deployment offers, read at build time |
+| Clients | `src/web/`, `src/mobile/` | Routes, navigation, environment variables and auth wiring; injects configuration into the core factories |
+| Core | `src/packages/core/` | Platform schema, database and logger factories, validations, app catalog and church persistence; no DOM and no `process.env` |
+| Product apps | `src/apps/<name>/` | Their own tables, validations, translations and UI; never import from a client |
+
 ## Core
 
 `src/packages/core` holds what any client can reuse: validations, the platform Drizzle schema and database factory, the logger factory, shell translations, the configuration contract, the app catalog and church persistence. It is imported through subpaths such as `@sundae/core/validations`, and the split matters: `@sundae/core/apps` stays free of database code so a client component can read the catalog, while the stores sit behind `@sundae/core/apps/store` and `@sundae/core/churches`. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile.
