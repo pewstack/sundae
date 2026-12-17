@@ -30,3 +30,6 @@ export const createDbConnection = (options: {
 
 /** Drizzle client bound to the shared schema */
 export type Database = ReturnType<typeof createDbConnection>;
+
+/** Either a pooled connection or an open transaction, for stores that run both ways */
+export type DbExecutor = Database | Parameters<Parameters<Database['transaction']>[0]>[0];

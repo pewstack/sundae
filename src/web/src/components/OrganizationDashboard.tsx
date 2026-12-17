@@ -30,7 +30,9 @@ export const OrganizationDashboard = () => {
       return;
     }
 
-    createForm.reset();
+    // Keep the field refs: the React Compiler caches this form's JSX, so a
+    // plain reset would drop them and later edits would never reach the form.
+    createForm.reset(undefined, { keepFieldsRef: true });
     await Promise.all([refetchOrganizations(), refetchActiveOrganization()]);
   });
 
@@ -49,7 +51,8 @@ export const OrganizationDashboard = () => {
       return;
     }
 
-    inviteForm.reset();
+    // Keep the field refs, as above.
+    inviteForm.reset(undefined, { keepFieldsRef: true });
     setInviteSuccess(t('invite_sent'));
     await refetchActiveOrganization();
   });

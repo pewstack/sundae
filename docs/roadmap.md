@@ -15,7 +15,7 @@ flowchart TB
     org["Organization settings:<br>teams, roles, permissions"]
   end
 
-  subgraph apps["Standalone apps"]
+  subgraph apps["Apps with their own pages"]
     songs["Songs:<br>library and chord charts"]
     services["Services:<br>plans and published sets"]
     more["More apps:<br>enabled per deployment"]
@@ -60,7 +60,7 @@ flowchart LR
 
 ## Phase 1. Shared design system
 
-Prototype the user list and song library on desktop and phone against the [design guidelines](./contributing/design-guidelines.md) and [shared menu](./contributing/design-guidelines.md#shared-navigation). Reuse the resulting controls in sign-in and invitation forms.
+Prototype the user list and song library on desktop and phone. Use each [app schema](./contributing/adding-an-app.md#app-schema) to build the [shared menu](./contributing/design-guidelines.md#shared-navigation). Test each app's own sections in both layouts. Reuse the controls in sign-in and invitation forms.
 
 ::: tip Ready when
 Users can identify the church, search, open a record and return to results in both prototypes unaided.
@@ -68,13 +68,15 @@ Users can identify the church, search, open a record and return to results in bo
 
 ## Phase 2. Organization settings
 
-Sundae stops looking like a starter and becomes a product a church administers. Each church picks its apps from `sundae.config.ts` and shapes its own teams, roles and permissions, with settings usable before any app is enabled. Separation between churches is the point, enforced server-side down to the stale tab, and invitations and password resets finally leave by email rather than the log.
+Each church manages its teams and roles and chooses which of the apps the deployment offers it runs. Use app definitions to list descriptions, settings and permissions. Check required dependencies for each church. Organization settings work with zero apps. Enforce church isolation on the server, even for stale tabs. Send invitations and password resets by email.
 
 ::: tip Ready when
 One account can invite users in Church A as an administrator but lacks that permission in Church B. Revoking access to A blocks its links and API calls while B stays accessible. Test without People.
 :::
 
 ## Phase 3. Song library and chord charts
+
+Songs ships as its own app package and works independently; the client mounts its page and menu.
 
 Charts become worth keeping in Sundae rather than in a shared drive. Songs are found by title, writer or lyric, arrangements carry their own key, tempo, time signature and sections, and ChordPro survives editing with chords still aligned over wrapped lyrics. Transposition has to be exactly right, roots and bass notes alike, so one chart serves a phone, a resized screen or paper.
 
@@ -84,6 +86,8 @@ Transposing G to A on a phone turns D/F♯ into E/G♯ and Em7 into F♯m7. Save
 
 ## Phase 4. Service plans and sets
 
+The plan editor accepts manual titles and offers a library picker in the client when the [Songs app](./contributing/adding-an-app.md#app-schema) is enabled.
+
 A week of planning becomes something the band can follow on Sunday. A plan belongs to a local date, time and time zone, and orders songs, readings and announcements. Publishing is what the band sees: navigable on a phone, printable in full, copied into next week rather than rebuilt.
 
 ::: tip Ready when
@@ -92,7 +96,7 @@ The band sees a republished key change while last week's set and the library ret
 
 ## Phase 5. People and scheduling
 
-Who serves stops living in a spreadsheet. People holds the contacts a church agrees on, imported from CSV with duplicates and rejected rows shown before anything is written, and kept inside the church on export. Scheduling draws on both apps, account holders through Services and contacts without logins through People, so coordinators see open roles, conflicts and responses while volunteers answer on a phone and reach only the charts they are allowed to see.
+People imports contacts from CSV, previews duplicates and rejected rows before saving, and limits exports to the active church. Services schedules account holders independently. When enabled, People adds a picker for contacts without logins. Coordinators see open roles, conflicts and responses. Volunteers answer on a phone and see only the charts they can access.
 
 ::: tip Ready when
 A coordinator can import a roster without creating logins, resolve duplicates and link invited users to existing records, and archiving leaves permissions unchanged. They can replace a volunteer who declines, publish the schedule and copy roles to next week without a spreadsheet.

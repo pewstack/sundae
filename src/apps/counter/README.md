@@ -1,7 +1,8 @@
 # @sundae/app-counter
 
-A product app: a feature that a deployment can run or leave out. It is the
-worked example for the pattern described in the repository `README.md`.
+Counter is the standalone example for [Adding a product app](../../../docs/contributing/adding-an-app.md).
+Its `AppDefinition` supplies the translated name and description; the web shell decides where it is
+mounted in `src/web/src/libs/AppMenus.ts` and shows the section menu once a second destination is declared.
 
 ## Entry points
 

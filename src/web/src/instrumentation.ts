@@ -26,7 +26,7 @@ const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
   debug: false,
 };
 
-export function register() {
+export async function register() {
   if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED) {
     if (process.env.NEXT_RUNTIME === 'nodejs') {
       // Node.js Sentry configuration
@@ -37,6 +37,16 @@ export function register() {
       // Edge Sentry configuration
       Sentry.init(sentryOptions);
     }
+  }
+
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // Loading the catalog here refuses the boot when `sundae.config.ts` offers an app no installed package provides.
+    const [{ appCatalog }, { logger }] = await Promise.all([
+      import('@/libs/Apps'),
+      import('@/libs/Logger'),
+    ]);
+
+    logger.info(`Offering apps: ${appCatalog.apps.map((app) => app.id).join(', ')}`);
   }
 }
 

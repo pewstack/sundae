@@ -1,12 +1,11 @@
-import { counterApp } from '@sundae/app-counter/definition';
 import { getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
-import { apps } from '@/libs/Apps';
+import { publicAppLinks } from '@/libs/Apps';
 import { Link } from '@/libs/I18nNavigation';
 import { BaseTemplate } from '@/templates/BaseTemplate';
 
 export default async function Layout(props: { children: React.ReactNode }) {
-  const t = await getTranslations('RootLayout');
+  const t = await getTranslations();
 
   return (
     <BaseTemplate
@@ -14,27 +13,28 @@ export default async function Layout(props: { children: React.ReactNode }) {
         <>
           <li>
             <Link href="/" className="border-none text-gray-700 hover:text-gray-900">
-              {t('home_link')}
+              {t('RootLayout.home_link')}
             </Link>
           </li>
           <li>
             <Link href="/about/" className="border-none text-gray-700 hover:text-gray-900">
-              {t('about_link')}
+              {t('RootLayout.about_link')}
             </Link>
           </li>
-          {apps.isEnabled(counterApp.id) && (
-            <li>
+          {publicAppLinks.map((app) => (
+            <li key={app.id}>
               <Link
-                href={`${counterApp.path}/`}
+                href={app.path}
+                title={t(app.descriptionTransKey)}
                 className="border-none text-gray-700 hover:text-gray-900"
               >
-                {t('counter_link')}
+                {t(app.nameTransKey)}
               </Link>
             </li>
-          )}
+          ))}
           <li>
             <Link href="/portfolio/" className="border-none text-gray-700 hover:text-gray-900">
-              {t('portfolio_link')}
+              {t('RootLayout.portfolio_link')}
             </Link>
           </li>
         </>
@@ -43,13 +43,13 @@ export default async function Layout(props: { children: React.ReactNode }) {
         <>
           <li>
             <Link href="/sign-in/" className="border-none text-gray-700 hover:text-gray-900">
-              {t('sign_in_link')}
+              {t('RootLayout.sign_in_link')}
             </Link>
           </li>
 
           <li>
             <Link href="/sign-up/" className="border-none text-gray-700 hover:text-gray-900">
-              {t('sign_up_link')}
+              {t('RootLayout.sign_up_link')}
             </Link>
           </li>
 

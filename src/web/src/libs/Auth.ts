@@ -37,6 +37,17 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
+  session: {
+    additionalFields: {
+      // Churches sit below the organization, so the plugin cannot track the
+      // active one. Apps and data are scoped to it.
+      activeChurchId: {
+        type: 'string',
+        required: false,
+        input: false,
+      },
+    },
+  },
   rateLimit: {
     // Better Auth throttles sign-up and sign-in to 3 requests per 10 seconds in
     // production, which the end-to-end suite trips on its own fixtures

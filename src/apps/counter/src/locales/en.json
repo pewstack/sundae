@@ -1,7 +1,7 @@
 {
   "Counter": {
-    "meta_title": "Counter",
-    "meta_description": "An example of DB operation"
+    "name": "Counter",
+    "description": "Increase a saved count by one, two or three."
   },
   "CounterForm": {
     "presentation": "The counter is stored in the database and incremented by the value you provide.",

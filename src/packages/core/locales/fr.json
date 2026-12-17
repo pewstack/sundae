@@ -2,7 +2,6 @@
   "RootLayout": {
     "home_link": "Accueil",
     "about_link": "A propos",
-    "counter_link": "Compteur",
     "portfolio_link": "Portfolio",
     "sign_in_link": "Se connecter",
     "sign_up_link": "S'inscrire"
@@ -66,7 +65,8 @@
     "dashboard_link": "Tableau de bord",
     "user_profile_link": "Gérer votre compte",
     "organization_link": "Organisation",
-    "sign_out": "Se déconnecter"
+    "sign_out": "Se déconnecter",
+    "churches_link": "Églises"
   },
   "Organization": {
     "meta_title": "Organisation",
@@ -88,6 +88,26 @@
     "invite_button": "Envoyer l'invitation",
     "invite_sent": "Invitation envoyée.",
     "generic_error": "Une erreur est survenue. Veuillez réessayer."
+  },
+  "Churches": {
+    "churches_heading": "Vos églises",
+    "no_churches": "Vous n'appartenez encore à aucune église.",
+    "no_organization": "Créez une organisation avant d'ajouter des églises.",
+    "active_badge": "Active",
+    "set_active_button": "Basculer vers cette église",
+    "create_heading": "Ajouter une église",
+    "name_label": "Nom",
+    "error_name_required": "Saisissez un nom",
+    "slug_label": "Identifiant",
+    "error_slug_invalid": "Utilisez des lettres minuscules, des chiffres et des tirets",
+    "create_button": "Ajouter l'église",
+    "apps_heading": "Applications",
+    "apps_description": "Chaque église utilise ses propres applications.",
+    "enable_button": "Activer",
+    "disable_button": "Désactiver",
+    "app_enabled": "Active",
+    "app_disabled": "Inactive",
+    "generic_error": "Une erreur est survenue."
   },
   "AcceptInvitation": {
     "meta_title": "Accepter l'invitation",

@@ -1,15 +1,50 @@
 import { counterApp } from '@sundae/app-counter/definition';
 import { sundaeConfig } from '@sundae/config';
-import { createAppRegistry } from '@sundae/core/apps';
+import { createAppCatalog, createNavigationResolver, normalizeAppPath } from '@sundae/core/apps';
+import { appMenus } from '@/libs/AppMenus';
+
+// Only the shell decides which apps belong in public navigation and the sitemap.
+const publicApps = [counterApp];
+
+/** Every app package linked into this client, public or behind a church. */
+const installedApps = [...publicApps];
 
 /**
- * Apps this build ships. Installing a package makes an app available;
- * `apps` in `sundae.config.ts` decides which of them this build runs.
+ * Apps this build offers. Installing a package makes an app available and
+ * `apps` in `sundae.config.ts` decides which of them a church may run.
  *
- * Routes and navigation entries stay in `src/app`: the shell owns information
- * architecture, the registry owns availability.
+ * Routes and navigation entries stay in `src/app` and `AppMenus.ts`: the shell
+ * owns information architecture, the catalog owns availability.
  */
-export const apps = createAppRegistry({
-  installed: [counterApp],
-  enabled: sundaeConfig.apps,
+export const appCatalog = createAppCatalog({
+  installed: installedApps,
+  offered: sundaeConfig.apps,
+});
+
+const publicAppById = new Map<string, (typeof publicApps)[number]>(
+  publicApps.map((app) => [app.id, app]),
+);
+
+/**
+ * Decides access on public pages, which carry no church context.
+ * @param id App identifier to check.
+ * @returns Whether this build offers the app and lists it publicly.
+ */
+export const canAccessPublicApp = (id: string) => appCatalog.offers(id) && publicAppById.has(id);
+
+export const navigationFor = createNavigationResolver({ apps: installedApps, menus: appMenus });
+
+export const publicAppLinks = Object.entries(appMenus).flatMap(([id, menu]) => {
+  const app = publicAppById.get(id);
+
+  return app && canAccessPublicApp(id)
+    ? [
+        {
+          id,
+          nameTransKey: app.nameTransKey,
+          descriptionTransKey: app.descriptionTransKey,
+          path: normalizeAppPath(menu.path),
+        },
+      ]
+    : [];
 });

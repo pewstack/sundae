@@ -11,7 +11,7 @@ export const createCounterMetadata = async (options: { locale: string }): Promis
   const t = await getTranslations({ locale: options.locale, namespace: 'Counter' });
 
   return {
-    title: t('meta_title'),
-    description: t('meta_description'),
+    title: t('name'),
+    description: t('description'),
   };
 };
