@@ -4,7 +4,7 @@ A product app is an optional `@sundae/app-<name>` package. Use `src/apps/counter
 
 ## App schema
 
-Export one `AppDefinition` from `src/Definition.ts` through `./definition`. Keep it portable across clients with translation keys and identifiers. Use `as const satisfies AppDefinition` to preserve literal keys for `next-intl`.
+Export one `AppDefinition` from `src/Definition.ts` through `./definition`, with `as const satisfies AppDefinition` so `next-intl` keeps the literal keys.
 
 ```ts
 import type { AppDefinition } from '@sundae/core/apps';
@@ -25,13 +25,13 @@ export const peopleApp = {
 | `depends_on` | Needs another app to run | App IDs that must also be enabled |
 | `permissions` | Role-based actions | Actions this app owns, each with a stable `key` and a `titleTransKey` and `descrTransKey` |
 
-A field ending in `TransKey` holds a translation key. Everything else, including `id` and `permissions[].key`, is a stable identifier that never reaches a translation catalogue.
+A field ending in `TransKey` holds a translation key; everything else, `id` and `permissions[].key` included, is a stable identifier that never reaches a translation catalogue.
 
-The definition says what the app is and what it can do, never where it lives. Paths and menus belong to the client that mounts the app, so the same package serves web and mobile without either path leaking into the other.
+The definition says what the app is and what it can do, never where it lives. Paths and menus belong to the client, so one package serves both web and mobile.
 
 ## Dependencies
 
-Use `depends_on` when an app cannot run without another app enabled. The catalog checks those IDs at build time, so a deployment cannot offer an app without offering what it needs. Churches are checked again at runtime: [switching the dependency off](#enabling-an-app-for-a-church) stops this app too.
+Use `depends_on` when an app cannot run without another. The catalog checks those IDs at build time, so a deployment cannot offer an app without what it needs, and again per church at runtime: [switching the dependency off](#enabling-an-app-for-a-church) stops this app too.
 
 ```ts
 export const schedulingApp = {
@@ -78,7 +78,7 @@ export const appMenus = {
 } as const satisfies Record<string, AppMenuManifest<string>>;
 ```
 
-A section's `appId` names the app that owns the destination, which is how one app's menu lists another app's page. Volunteers sits in the Services menu but belongs to Scheduling, so it appears only while Scheduling is enabled and reachable. Both apps work alone: without Scheduling the section disappears and Services keeps its own.
+A section's `appId` names the app that owns the destination, which is how one menu lists another app's page. Volunteers sits in the Services menu but belongs to Scheduling, so it appears only while Scheduling is enabled and reachable, and disappears without it while Services keeps its own sections.
 
 A menu without `sections` falls back to a single link at `path`, labelled and iconed from the app's definition.
 
@@ -87,12 +87,12 @@ A menu without `sections` falls back to a single link at `path`, labelled and ic
 Resolve the menu in the app's route layout with `navigationFor({ appId, canAccessApp, hasPermission })`. The shell renders it through `AppNavigation` using the host app's accent and each section owner's translations.
 
 - `canAccessApp(id)` checks the host and each section's owner independently. An inaccessible host returns `null`.
-- `hasPermission(ownerId, permission)` checks restricted sections against their owner, not the host. Without a grant, Volunteers stays hidden. Recompute access when the active church changes.
-- Mount each destination in the shell and enforce every involved app's availability and permissions on its page and API. Menu visibility alone grants no access.
+- `hasPermission(ownerId, permission)` checks restricted sections against their owner, not the host, and hides them without a grant. Recompute access when the active church changes.
+- Mount each destination in the shell and enforce every involved app's availability and permissions on its own page and API: menu visibility grants no access.
 
 The build fails when a menu names an app no package provides, a section references a permission its owner never declared, or two destinations in one menu share an ID or path. Trailing slashes are ignored, so `/services` and `/services/` are the same destination.
 
-Counter mounts a single destination, so the shell hides its menu until a second section is declared. Church-specific access rules are planned for [Phase 2](../roadmap.md#phase-2-organization-settings).
+Counter mounts a single destination, so the shell hides its menu until a second section is declared. Per-church permissions are [Phase 2](../roadmap.md#phase-2-organization-settings).
 
 ## Creating an app
 
@@ -107,11 +107,11 @@ Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-peo
 | `./ui`         | React, Next.js, `next-intl` | no                       |
 | `./api`        | Next.js                     | no                       |
 
-Extend `../../../tsconfig.base.json` and keep `dom` and `jsx` only for web UI. The app owns its validations and UI. It receives `db` and `logger` through `AppRuntime` and never imports from `src/web/` or reads `process.env`.
+Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db` and `logger` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
 
 ### 2. Add tables
 
-Drizzle discovers tables in `src/db/Schema.ts`. Query them with `db.select()` since the core connection only registers platform tables. Generate and apply migrations after schema changes.
+Drizzle discovers tables in `src/db/Schema.ts`. Query them with `db.select()`, since the core connection registers platform tables only. Migrate after each schema change.
 
 ```shell
 mise run db:generate
@@ -125,7 +125,7 @@ Define `People.name`, `People.description`, section labels and permission titles
 ### 4. Wire it into the web client
 
 1. Add `"@sundae/app-people": "workspace:*"` to `src/web/package.json` and run `bun install`.
-2. Register People in `src/web/src/libs/Apps.ts` by adding it to `installedApps`. Reserve `publicApps` for apps with pages outside the dashboard; only those enter the marketing menu and sitemap.
+2. Add People to `installedApps` in `src/web/src/libs/Apps.ts`. Reserve `publicApps` for apps with pages outside the dashboard; only those enter the marketing menu and sitemap.
 3. Add `'@sundae/app-people'` to `transpilePackages` in `src/web/next.config.ts`.
 4. Spread `await loadPeopleMessages(locale)` into `messages` in `src/web/src/libs/I18n.ts` and intersect `Messages` in `src/web/src/types/I18n.ts`.
 5. Add thin routes under `src/web/src/app` that guard on `appCatalog.offers(peopleApp.id)` (`notFound()` for pages, a 404 for API routes) and render the package's exports. See the counter page and `src/web/src/app/api/counter/route.ts`.
@@ -144,9 +144,9 @@ Define `People.name`, `People.description`, section labels and permission titles
 apps: ['counter', 'people'],
 ```
 
-Rebuild after changing `sundae.config.ts`. Duplicate installed IDs, unknown identifiers and missing required dependencies fail the build.
+Rebuild after changing `sundae.config.ts`; duplicate installed IDs, unknown identifiers and missing dependencies fail the build.
 
-Listing an app here only lets a church run it. A church that already exists does not pick it up: its settings show the app as available and switched off.
+Listing an app here only lets a church run it. An existing church does not pick it up: its settings show the app as available and switched off.
 
 ## Enabling an app for a church
 
@@ -157,7 +157,7 @@ Two gates decide whether an app runs, and both have to pass:
 | Offered | `apps` in `sundae.config.ts`, read at build time | Whoever operates the deployment |
 | Enabled | A `church_app` row per church, read on each request | A church owner or admin, under **Churches** |
 
-Core keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot, and `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getEnabledApps()` in `src/web/src/libs/ChurchApps.ts` puts the two together for the active church and caches the result for the request.
+Core keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot; `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getEnabledApps()` in `src/web/src/libs/ChurchApps.ts` combines them for the active church, cached per request.
 
 A new church starts with the deployment's apps switched on. Membership and role come from `church_member` and are re-read on every request, so losing access to a church takes effect in an open tab.
 
@@ -165,6 +165,6 @@ A new church starts with the deployment's apps switched on. Membership and role 
 
 Keep app unit tests (`*.test.ts`) beside the code and core tests in `src/packages/core/tests/`. Web integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
 
-Test the app alone with its required dependencies, and disabled. Verify localized links and direct page and API access in each case, and that switching it off in one church leaves another church untouched, as `src/web/tests/e2e/Church.e2e.ts` does.
+Test the app alone, with its required dependencies, and disabled. Check localized links and direct page and API access in each case, and that switching it off in one church leaves another untouched, as `src/web/tests/e2e/Church.e2e.ts` does.
 
 Before opening a pull request, run `mise run lint`, `check:types`, `check:deps`, `check:i18n`, `test` and `build-local`.
