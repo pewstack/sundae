@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./apps": "./apps/index.ts",
+    "./apps/store": "./apps/AppEnablementStore.ts",
     "./config": "./config/SundaeConfig.ts",
     "./db": "./db/index.ts",
     "./locales": "./locales/index.ts",

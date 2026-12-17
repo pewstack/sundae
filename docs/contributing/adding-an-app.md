@@ -128,7 +128,7 @@ Define `People.name`, `People.description`, section labels and permission titles
 2. Register People in `src/web/src/libs/Apps.ts` with `installed: [...publicApps, peopleApp]`. Reserve `publicApps` for public pages. Only enabled public apps enter the marketing menu and sitemap.
 3. Add `'@sundae/app-people'` to `transpilePackages` in `src/web/next.config.ts`.
 4. Spread `await loadPeopleMessages(locale)` into `messages` in `src/web/src/libs/I18n.ts` and intersect `Messages` in `src/web/src/types/I18n.ts`.
-5. Add thin routes under `src/web/src/app` that guard on `apps.isEnabled(peopleApp.id)` (`notFound()` for pages, a 404 for API routes) and render the package's exports. See the counter page and `src/web/src/app/api/counter/route.ts`.
+5. Add thin routes under `src/web/src/app` that guard on `appCatalog.offers(peopleApp.id)` (`notFound()` for pages, a 404 for API routes) and render the package's exports. See the counter page and `src/web/src/app/api/counter/route.ts`.
 6. Mount the app in `src/web/src/libs/AppMenus.ts` with a `path` and, when it has several destinations, its [sections](#routes-and-navigation). Every path declared there needs a matching route from the previous step.
 7. Render the [shared navigation](./design-guidelines.md#shared-navigation) in the app's layout, following `src/web/src/app/[locale]/(marketing)/counter/layout.tsx` with the appropriate access checks.
 

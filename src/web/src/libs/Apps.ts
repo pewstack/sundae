@@ -1,31 +1,31 @@
 import { counterApp } from '@sundae/app-counter/definition';
 import { sundaeConfig } from '@sundae/config';
-import { createAppRegistry, createNavigationResolver, normalizeAppPath } from '@sundae/core/apps';
+import { createAppCatalog, createNavigationResolver, normalizeAppPath } from '@sundae/core/apps';
 import { appMenus } from '@/libs/AppMenus';
 
 // Only the shell decides which apps belong in public navigation and the sitemap.
 const publicApps = [counterApp];
 
 /**
- * Apps this build ships. Installing a package makes an app available;
- * `apps` in `sundae.config.ts` decides which of them this build runs.
+ * Apps this build offers. Installing a package makes an app available and
+ * `apps` in `sundae.config.ts` decides which of them a church may run.
  *
  * Routes and navigation entries stay in `src/app` and `AppMenus.ts`: the shell
- * owns information architecture, the registry owns availability.
+ * owns information architecture, the catalog owns availability.
  */
-export const apps = createAppRegistry({
+export const appCatalog = createAppCatalog({
   installed: publicApps,
-  enabled: sundaeConfig.apps,
+  offered: sundaeConfig.apps,
 });
 
 const isPublicApp = (id: string) => publicApps.some((app) => app.id === id);
 
 /**
- * Decides access on public pages, which carry no organization context.
+ * Decides access on public pages, which carry no church context.
  * @param id App identifier to check.
- * @returns Whether this build runs the app and lists it publicly.
+ * @returns Whether this build offers the app and lists it publicly.
  */
-export const canAccessPublicApp = (id: string) => apps.isEnabled(id) && isPublicApp(id);
+export const canAccessPublicApp = (id: string) => appCatalog.offers(id) && isPublicApp(id);
 
 export const navigationFor = createNavigationResolver({ apps: publicApps, menus: appMenus });
 

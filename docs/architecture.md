@@ -28,11 +28,12 @@ Each package under `src/apps/` owns its tables, validations, translations and UI
 | Contract | Responsibility |
 | --- | --- |
 | [`AppDefinition`](./contributing/adding-an-app.md#app-schema) | The app declares its identity, permissions and dependencies. |
-| `SundaeConfig` | The deployment selects installed apps in `sundae.config.ts`. |
-| `AppRegistry` | Core checks dependencies, builds each app's menu and filters its sections using the client's access checks. |
+| `SundaeConfig` | The deployment offers installed apps to its churches in `sundae.config.ts`. |
+| `AppCatalog` | Core checks IDs, dependencies and permissions once, over the apps a deployment offers. |
+| `church_app` | Each church records which offered apps it runs; `resolveEnabledApps` drops any whose dependency is off. |
 | `AppRuntime` | The host supplies `db` and `logger` to the app. |
 
-The web shell owns routes and navigation in `src/web/src/app`. It declares where each app is mounted in [`AppMenus.ts`](./contributing/adding-an-app.md#routes-and-navigation), where a menu section may point at another app's page, and guards routes with `apps.isEnabled(...)`.
+The web shell owns routes and navigation in `src/web/src/app`. It declares where each app is mounted in [`AppMenus.ts`](./contributing/adding-an-app.md#routes-and-navigation), where a menu section may point at another app's page, and guards routes with `appCatalog.offers(...)`.
 
 ## Configuration
 

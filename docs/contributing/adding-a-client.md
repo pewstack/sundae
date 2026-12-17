@@ -19,7 +19,7 @@ Only the web client exists, so these steps are the expected convention and have 
 2. Add the directory to `workspaces` in the root `package.json` and run `bun install`.
 3. Add a `tsconfig.json` extending `../../tsconfig.base.json`, with `@sundae/config` mapped to `../../sundae.config.ts` in `paths`. Mirror that alias in the bundler (Metro or Babel for React Native). Include `dom` in `lib` only for browser clients.
 4. Add an `Env.ts` that validates the client's variables, and build `db`, `logger` and an `AppRuntime` from the core factories. See `src/web/src/libs/` for the web version.
-5. Build the app registry from `sundaeConfig.apps`, as in `src/web/src/libs/Apps.ts`, and guard every app-provided screen with `apps.isEnabled(...)`.
+5. Build the app catalog from `sundaeConfig.apps`, as in `src/web/src/libs/Apps.ts`, and guard every app-provided screen with `appCatalog.offers(...)`.
 6. Merge `@sundae/core/locales` with each app's `loadMessages(locale)`, as in `src/web/src/libs/I18n.ts`.
 7. Register it in the tooling:
    - `mise.toml`: add `tsc -p src/mobile --pretty` to `check:types`, and dev and build tasks following `dev:next` and `build:next`.

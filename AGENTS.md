@@ -17,7 +17,7 @@ A product app (People, Services, Calendar, …) is a package a deployment can ru
 - An app owns its tables (`src/db/Schema.ts`), validations, translations and UI. It never imports from `src/web/`.
 - App tables are not on the core connection: query with `db.select()`, not `db.query.<table>`.
 - Installing the package makes an app available; the `apps` list in `sundae.config.ts` decides what runs.
-- The shell owns routes and navigation in `src/web/src/app`, each guarded by `apps.isEnabled(...)`.
+- The shell owns routes and navigation in `src/web/src/app`, each guarded by `appCatalog.offers(...)`.
 - Adding one touches `sundae.config.ts`, `src/web/src/libs/Apps.ts`, `src/web/next.config.ts`, `src/web/src/libs/I18n.ts`, `src/web/src/types/I18n.ts` and `mise.toml`. The checklist is in `README.md`.
 
 ## Principles
