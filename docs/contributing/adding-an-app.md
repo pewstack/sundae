@@ -11,127 +11,88 @@ import type { AppDefinition } from '@sundae/core/apps';
 
 export const peopleApp = {
   id: 'people',
-  nameKey: 'People.name',
-  descriptionKey: 'People.description',
+  nameTransKey: 'People.name',
+  descriptionTransKey: 'People.description',
   appearance: { icon: 'users', accent: 'emerald' },
-  home: { path: '/people' },
 } as const satisfies AppDefinition;
 ```
 
 | Field | When to declare it | Purpose |
 | --- | --- | --- |
 | `id` | Always | Stable, unique ID for configuration and dependencies |
-| `nameKey`, `descriptionKey` | Always | Fully qualified keys in the app's translations |
-| `home` | Dedicated page | Path relative to the locale root and optional [menu sections](./design-guidelines.md#shared-navigation) |
-| `extensionPoints` | Accepts links from other apps | Names the menus this app opens to other apps, such as `services.navigation` |
-| `contributes` | Required without a home | Lists what this app adds to another app, such as a song picker or a [Volunteers link](#navigation-contributions) |
+| `nameTransKey`, `descriptionTransKey` | Always | Fully qualified keys in the app's translations |
 | `appearance` | Optional | [Icon name and accent token](./design-guidelines.md#app-identity) |
 | `depends_on` | Needs another app to run | App IDs that must also be enabled |
-| `permissions` | Role-based actions | Actions this app owns, each with a stable `key` and translation keys for `title` and `descr` |
+| `permissions` | Role-based actions | Actions this app owns, each with a stable `key` and a `titleTransKey` and `descrTransKey` |
 
-A **standalone app** like Counter declares a `home`. An **extension** omits `home` and must contribute at least one feature. A **hybrid** declares both. When updating an existing app, move its top-level `path` to `home.path`.
+A field ending in `TransKey` holds a translation key. Everything else, including `id` and `permissions[].key`, is a stable identifier that never reaches a translation catalogue.
 
-## Dependencies and integrations
+The definition says what the app is and what it can do, never where it lives. Paths and menus belong to the client that mounts the app, so the same package serves web and mobile without either path leaking into the other.
 
-Each entry in `contributes` names what the app provides (`id`) and where it belongs (`target`). For example, Scheduling adds a Volunteers link to the Services menu. Services opens the menu through `extensionPoints` and Scheduling targets `services.navigation`.
+## Dependencies
 
-A contribution creates no dependency. Use `depends_on` only when the app cannot run without the other app. The registry checks those IDs at build time.
-
-### Optional integration
-
-The [planned song picker](../roadmap.md#phase-4-service-plans-and-sets) lets Services request a feature by ID. An entry with just `id` and `target` describes a feature and creates no link.
-
-```ts
-export const songsApp = {
-  id: 'songs',
-  nameKey: 'Songs.name',
-  descriptionKey: 'Songs.description',
-  appearance: { icon: 'music', accent: 'violet' },
-  home: { path: '/songs' },
-  permissions: [
-    {
-      key: 'songs.view',
-      title: 'Songs.permissions.view_songs',
-      descr: 'Songs.permissions.view_songs_description',
-    },
-  ],
-  contributes: [{ target: 'services.plan.songPicker', id: 'songs.libraryPicker' }],
-} as const satisfies AppDefinition;
-```
-
-Either app works alone. Disabling Songs hides charts and the picker. Services still accepts typed titles and retains the plan's order, keys and chart revision references.
-
-### Navigation contributions
-
-The receiving app opts in with `<app-id>.navigation`. For example, Services could open its menu to other apps and declare its own sections first.
-
-```ts
-export const servicesApp = {
-  id: 'services',
-  nameKey: 'Services.name',
-  descriptionKey: 'Services.description',
-  appearance: { icon: 'calendar', accent: 'blue' },
-  home: {
-    path: '/services',
-    sections: [
-      { id: 'plans', labelKey: 'Services.plans', path: '/services' },
-      { id: 'templates', labelKey: 'Services.templates', path: '/services/templates' },
-    ],
-  },
-  extensionPoints: ['services.navigation'],
-} as const satisfies AppDefinition;
-```
-
-Scheduling adds Schedule and Volunteers without a top-level entry. Here `depends_on` makes Services a hard dependency.
+Use `depends_on` when an app cannot run without another app enabled. The registry checks those IDs at build time; a missing or disabled dependency fails the build.
 
 ```ts
 export const schedulingApp = {
   id: 'scheduling',
-  nameKey: 'Scheduling.name',
-  descriptionKey: 'Scheduling.description',
+  nameTransKey: 'Scheduling.name',
+  descriptionTransKey: 'Scheduling.description',
   depends_on: ['services'],
   permissions: [
     {
       key: 'scheduling.manage',
-      title: 'Scheduling.permissions.manage',
-      descr: 'Scheduling.permissions.manage_description',
-    },
-  ],
-  contributes: [
-    {
-      type: 'navigation',
-      target: 'services.navigation',
-      id: 'scheduling.schedule',
-      labelKey: 'Scheduling.schedule',
-      icon: 'calendar',
-      path: '/services/schedule',
-    },
-    {
-      type: 'navigation',
-      target: 'services.navigation',
-      id: 'scheduling.volunteers',
-      labelKey: 'Scheduling.volunteers',
-      icon: 'users',
-      path: '/services/volunteers',
-      permission: 'scheduling.manage',
+      titleTransKey: 'Scheduling.permissions.manage',
+      descrTransKey: 'Scheduling.permissions.manage_description',
     },
   ],
 } as const satisfies AppDefinition;
 ```
 
-The registry starts with `home.sections`, falling back to the home link when empty. It appends links from enabled apps in installation order, preserving each app's declaration order. Undeclared navigation targets are ignored. Duplicate IDs or paths within a menu fail the build. Trailing slashes are ignored, so `/services` and `/services/` are the same destination.
+## Routes and navigation
+
+The client decides where each app is mounted. In the web client that is `src/web/src/libs/AppMenus.ts`, keyed by the app hosting the menu.
+
+```ts
+export const appMenus = {
+  services: {
+    path: '/services',
+    sections: [
+      { id: 'plans', appId: 'services', labelTransKey: 'Services.plans', path: '/services' },
+      {
+        id: 'templates',
+        appId: 'services',
+        labelTransKey: 'Services.templates',
+        path: '/services/templates',
+      },
+      {
+        id: 'volunteers',
+        appId: 'scheduling',
+        labelTransKey: 'Scheduling.volunteers',
+        path: '/services/volunteers',
+        icon: 'users',
+        permission: 'scheduling.manage',
+      },
+    ],
+  },
+} as const satisfies Record<string, AppMenuManifest<string>>;
+```
+
+A section's `appId` names the app that owns the destination, which is how one app's menu lists another app's page. Volunteers sits in the Services menu but belongs to Scheduling, so it appears only while Scheduling is enabled and reachable. Both apps work alone: without Scheduling the section disappears and Services keeps its own.
+
+A menu without `sections` falls back to a single link at `path`, labelled and iconed from the app's definition.
 
 ### Rendering and access
 
-Declaring a permission grants no access. Each link's `permission` must match a unique `permissions[].key` in the app that provides it. Scheduling owns `scheduling.manage` even though Volunteers appears in Services.
+Resolve the menu in the app's route layout with `navigationFor({ appId, canAccessApp, hasPermission })`. The shell renders it through `AppNavigation` using the host app's accent and each section owner's translations.
 
-Resolve the menu in the host's route layout with `apps.navigationFor({ appId, canAccessApp, hasPermission })`. The shell renders it through `AppNavigation` using the host's accent and the contributor's translations.
+- `canAccessApp(id)` checks the host and each section's owner independently. An inaccessible host returns `null`.
+- `hasPermission(ownerId, permission)` checks restricted sections against their owner, not the host. Without a grant, Volunteers stays hidden. Recompute access when the active church changes.
+- Mount each destination in the shell and enforce every involved app's availability and permissions on its page and API. Menu visibility alone grants no access.
 
-- `canAccessApp(id)` checks the host and each contributor independently. A disabled or inaccessible host returns `null`.
-- `hasPermission(ownerId, permission)` checks restricted links against their owner. Without a grant, Volunteers stays hidden. Recompute access when the active church changes.
-- Mount each destination in the shell and enforce both apps' availability and permissions on its page and API. Menu visibility alone grants no access.
+The build fails when a menu names an app no package provides, a section references a permission its owner never declared, or two destinations in one menu share an ID or path. Trailing slashes are ignored, so `/services` and `/services/` are the same destination.
 
-Counter exposes `counter.navigation` in its public route layout. Its menu stays hidden until a second destination is available. Church-specific access rules are planned for [Phase 2](../roadmap.md#phase-2-organization-settings).
+Counter mounts a single destination, so the shell hides its menu until a second section is declared. Church-specific access rules are planned for [Phase 2](../roadmap.md#phase-2-organization-settings).
 
 ## Creating an app
 
@@ -164,11 +125,12 @@ Define `People.name`, `People.description`, section labels and permission titles
 ### 4. Wire it into the web client
 
 1. Add `"@sundae/app-people": "workspace:*"` to `src/web/package.json` and run `bun install`.
-2. Register People in `src/web/src/libs/Apps.ts` with `installed: [...publicApps, peopleApp]`. Reserve `publicApps` for public pages and extensions. Only enabled public apps with a home enter the marketing menu and sitemap.
+2. Register People in `src/web/src/libs/Apps.ts` with `installed: [...publicApps, peopleApp]`. Reserve `publicApps` for public pages. Only enabled public apps enter the marketing menu and sitemap.
 3. Add `'@sundae/app-people'` to `transpilePackages` in `src/web/next.config.ts`.
 4. Spread `await loadPeopleMessages(locale)` into `messages` in `src/web/src/libs/I18n.ts` and intersect `Messages` in `src/web/src/types/I18n.ts`.
 5. Add thin routes under `src/web/src/app` that guard on `apps.isEnabled(peopleApp.id)` (`notFound()` for pages, a 404 for API routes) and render the package's exports. See the counter page and `src/web/src/app/api/counter/route.ts`.
-6. Guard the app's [shared navigation](./design-guidelines.md#shared-navigation) the same way. For app sections, follow the Counter layout in `src/web/src/app/[locale]/(marketing)/counter/layout.tsx` with the appropriate access checks.
+6. Mount the app in `src/web/src/libs/AppMenus.ts` with a `path` and, when it has several destinations, its [sections](#routes-and-navigation). Every path declared there needs a matching route from the previous step.
+7. Render the [shared navigation](./design-guidelines.md#shared-navigation) in the app's layout, following `src/web/src/app/[locale]/(marketing)/counter/layout.tsx` with the appropriate access checks.
 
 ### 5. Register it in `mise.toml`
 
@@ -188,6 +150,6 @@ Rebuild after changing `sundae.config.ts`. Duplicate installed IDs, unknown enab
 
 Keep app unit tests (`*.test.ts`) beside the code and core tests in `src/packages/core/tests/`. Web integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
 
-Test the app alone with its required dependencies, with optional integrations, and disabled. Verify localized links and direct page and API access in each case.
+Test the app alone with its required dependencies, and disabled. Verify localized links and direct page and API access in each case.
 
 Before opening a pull request, run `mise run lint`, `check:types`, `check:deps`, `check:i18n`, `test` and `build-local`.

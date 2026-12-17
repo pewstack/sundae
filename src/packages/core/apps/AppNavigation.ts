@@ -1,11 +1,29 @@
-import type { AppDefinition, AppSection } from './AppDefinition';
+import type { AppDefinition } from './AppDefinition';
 
-type MenuSection<Key extends string> = AppSection<Key> & { ownerId: string };
+/**
+ * Destination a client mounts inside an app's menu. `appId` names the app that
+ * owns the destination, which lets one app's menu list another app's pages.
+ */
+export type AppMenuSection<TransKey extends string> = {
+  id: string;
+  appId: string;
+  labelTransKey: TransKey;
+  path: string;
+  icon?: string;
+  /** References a permission declared by `appId`. */
+  permission?: string;
+};
 
-type AppMenu<Key extends string> = {
-  nameKey: Key;
+/** Where a client mounts an app and the destinations its menu lists. */
+export type AppMenuManifest<TransKey extends string> = {
+  path: string;
+  sections?: readonly AppMenuSection<TransKey>[];
+};
+
+type AppMenu<TransKey extends string> = {
+  nameTransKey: TransKey;
   accent?: string;
-  sections: MenuSection<Key>[];
+  sections: AppMenuSection<TransKey>[];
 };
 
 /**
@@ -15,89 +33,101 @@ type AppMenu<Key extends string> = {
  */
 export const normalizeAppPath = (path: string) => path.replace(/\/+$/u, '') || '/';
 
-const menuSection = <Key extends string>(section: AppSection<Key>, ownerId: string) => ({
-  ...section,
-  path: normalizeAppPath(section.path),
-  ownerId,
-});
-
-const collectContributions = <Key extends string>(apps: readonly AppDefinition<Key>[]) => {
-  const targets = new Map<string, MenuSection<Key>[]>();
-
-  for (const app of apps) {
-    for (const item of app.contributes ?? []) {
-      if (item.type === 'navigation') {
-        const sections = targets.get(item.target) ?? [];
-        sections.push(menuSection(item, app.id));
-        targets.set(item.target, sections);
-      }
-    }
-  }
-
-  return targets;
-};
-
-const checkDestinations = (hostId: string, sections: AppSection<string>[]) => {
+const checkDestinations = <TransKey extends string>(
+  hostId: string,
+  sections: readonly AppMenuSection<TransKey>[],
+  permissions: ReadonlyMap<string, ReadonlySet<string>>,
+) => {
   const ids = new Set<string>();
   const paths = new Set<string>();
 
   for (const section of sections) {
+    const owned = permissions.get(section.appId);
+
+    if (!owned) {
+      throw new Error(`Unknown app in the "${hostId}" menu: ${section.appId}`);
+    }
+
+    if (section.permission !== undefined && !owned.has(section.permission)) {
+      throw new Error(`Undeclared permission in "${section.appId}": ${section.permission}`);
+    }
+
     if (ids.has(section.id) || paths.has(section.path)) {
       throw new Error(
         `Duplicate navigation ID or path in "${hostId}": ${section.id} (${section.path})`,
       );
     }
+
     ids.add(section.id);
     paths.add(section.path);
   }
 };
 
 /**
- * Builds menus in installation order and leaves access decisions to each request.
- * @param apps Enabled apps in this deployment.
+ * Builds the menus a client declares and leaves access decisions to each request.
+ * @param options Navigation settings.
+ * @param options.apps Every installed app, whether or not a deployment runs it.
+ * @param options.menus Destinations this client mounts, keyed by the app hosting the menu.
  * @returns A resolver for the current user's view of an app's menu.
- * @throws {Error} When two destinations in one menu share an ID or path.
+ * @throws {Error} When a menu names an unknown app, an undeclared permission or a duplicate destination.
  */
-export const createNavigationResolver = <Key extends string>(
-  apps: readonly AppDefinition<Key>[],
-) => {
-  const menus = new Map<string, AppMenu<Key>>();
-  const targets = collectContributions(apps);
+export const createNavigationResolver = <TransKey extends string>(options: {
+  apps: readonly AppDefinition<TransKey>[];
+  menus: Readonly<Record<string, AppMenuManifest<TransKey>>>;
+}) => {
+  const permissions = new Map<string, ReadonlySet<string>>(
+    options.apps.map((app) => [app.id, new Set((app.permissions ?? []).map(({ key }) => key))]),
+  );
+  const menus = new Map<string, AppMenu<TransKey>>();
+  const installed = new Map(options.apps.map((app) => [app.id, app]));
 
-  for (const host of apps) {
-    const { home } = host;
-    if (!home) {
-      continue;
+  for (const [hostId, manifest] of Object.entries(options.menus)) {
+    const host = installed.get(hostId);
+
+    if (!host) {
+      throw new Error(`No installed app package provides the menu host: ${hostId}`);
     }
 
-    const native = home.sections?.length
-      ? home.sections
-      : [{ id: host.id, labelKey: host.nameKey, path: home.path, icon: host.appearance?.icon }];
-    const sections = native.map((section) => menuSection(section, host.id));
-    const target = `${host.id}.navigation`;
-    if (host.extensionPoints?.includes(target)) {
-      sections.push(...(targets.get(target) ?? []));
-    }
+    const declared = manifest.sections?.length
+      ? manifest.sections
+      : [
+          {
+            id: host.id,
+            appId: host.id,
+            labelTransKey: host.nameTransKey,
+            path: manifest.path,
+            icon: host.appearance?.icon,
+          },
+        ];
+    const sections = declared.map((section) => ({
+      ...section,
+      path: normalizeAppPath(section.path),
+    }));
 
-    checkDestinations(host.id, sections);
-    menus.set(host.id, { nameKey: host.nameKey, accent: host.appearance?.accent, sections });
+    checkDestinations(host.id, sections, permissions);
+    menus.set(host.id, {
+      nameTransKey: host.nameTransKey,
+      accent: host.appearance?.accent,
+      sections,
+    });
   }
 
-  return (options: {
+  return (resolve: {
     appId: string;
     canAccessApp: (appId: string) => boolean;
-    hasPermission?: (ownerId: string, permission: string) => boolean;
+    hasPermission?: (appId: string, permission: string) => boolean;
   }) => {
-    const menu = menus.get(options.appId);
-    if (!menu || !options.canAccessApp(options.appId)) {
+    const menu = menus.get(resolve.appId);
+
+    if (!menu || !resolve.canAccessApp(resolve.appId)) {
       return null;
     }
 
     const sections = menu.sections.filter(
       (section) =>
-        options.canAccessApp(section.ownerId) &&
+        resolve.canAccessApp(section.appId) &&
         (section.permission === undefined ||
-          options.hasPermission?.(section.ownerId, section.permission)),
+          resolve.hasPermission?.(section.appId, section.permission)),
     );
 
     return { ...menu, sections };

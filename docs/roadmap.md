@@ -60,7 +60,7 @@ flowchart LR
 
 ## Phase 1. Shared design system
 
-Prototype the user list and song library on desktop and phone. Use each [app schema](./contributing/adding-an-app.md#app-schema) to build the [shared menu](./contributing/design-guidelines.md#shared-navigation). Test [contributed links](./contributing/adding-an-app.md#navigation-contributions) alongside the host's own sections in both layouts. Reuse the controls in sign-in and invitation forms.
+Prototype the user list and song library on desktop and phone. Use each [app schema](./contributing/adding-an-app.md#app-schema) to build the [shared menu](./contributing/design-guidelines.md#shared-navigation). Test each app's own sections in both layouts. Reuse the controls in sign-in and invitation forms.
 
 ::: tip Ready when
 Users can identify the church, search, open a record and return to results in both prototypes unaided.
@@ -76,7 +76,7 @@ One account can invite users in Church A as an administrator but lacks that perm
 
 ## Phase 3. Song library and chord charts
 
-Songs declares its own page and navigation in `AppDefinition` and works independently.
+Songs ships as its own app package and works independently; the client mounts its page and menu.
 
 Charts become worth keeping in Sundae rather than in a shared drive. Songs are found by title, writer or lyric, arrangements carry their own key, tempo, time signature and sections, and ChordPro survives editing with chords still aligned over wrapped lyrics. Transposition has to be exactly right, roots and bass notes alike, so one chart serves a phone, a resized screen or paper.
 
@@ -86,7 +86,7 @@ Transposing G to A on a phone turns D/F♯ into E/G♯ and Em7 into F♯m7. Save
 
 ## Phase 4. Service plans and sets
 
-The plan editor accepts manual titles and offers an [optional library picker](./contributing/adding-an-app.md#dependencies-and-integrations) when Songs is available.
+The plan editor accepts manual titles and offers a library picker in the client when the [Songs app](./contributing/adding-an-app.md#app-schema) is enabled.
 
 A week of planning becomes something the band can follow on Sunday. A plan belongs to a local date, time and time zone, and orders songs, readings and announcements. Publishing is what the band sees: navigable on a phone, printable in full, copied into next week rather than rebuilt.
 

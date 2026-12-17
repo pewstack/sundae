@@ -25,10 +25,10 @@ export default async function Layout(props: { children: React.ReactNode }) {
             <li key={app.id}>
               <Link
                 href={app.path}
-                title={t(app.descriptionKey)}
+                title={t(app.descriptionTransKey)}
                 className="border-none text-gray-700 hover:text-gray-900"
               >
-                {t(app.nameKey)}
+                {t(app.nameTransKey)}
               </Link>
             </li>
           ))}

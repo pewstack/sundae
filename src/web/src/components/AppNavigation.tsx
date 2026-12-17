@@ -2,7 +2,7 @@
 
 import { normalizeAppPath } from '@sundae/core/apps';
 import { useTranslations } from 'next-intl';
-import type { apps } from '@/libs/Apps';
+import type { navigationFor } from '@/libs/Apps';
 import { Link, usePathname } from '@/libs/I18nNavigation';
 
 const accents = new Map([
@@ -23,7 +23,7 @@ const icons = new Map([
   ['music', 'M9 17V5l12-2v12M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0m12-2a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
 ]);
 
-type Menu = NonNullable<ReturnType<typeof apps.navigationFor>>;
+type Menu = NonNullable<ReturnType<typeof navigationFor>>;
 
 export const AppNavigation = (props: { menu: Menu }) => {
   const t = useTranslations();
@@ -31,7 +31,7 @@ export const AppNavigation = (props: { menu: Menu }) => {
   const accent = accents.get(props.menu.accent ?? '') ?? 'text-gray-900';
 
   return (
-    <nav aria-label={t(props.menu.nameKey)} className="mb-5">
+    <nav aria-label={t(props.menu.nameTransKey)} className="mb-5">
       <ul className="flex flex-wrap gap-x-5">
         {props.menu.sections.map((section) => {
           const current = pathname === section.path;
@@ -61,7 +61,7 @@ export const AppNavigation = (props: { menu: Menu }) => {
                     <path d={icon} />
                   </svg>
                 )}
-                {t(section.labelKey)}
+                {t(section.labelTransKey)}
               </Link>
             </li>
           );

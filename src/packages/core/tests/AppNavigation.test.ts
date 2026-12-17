@@ -1,200 +1,211 @@
-import type { AppDefinition } from '@sundae/core/apps';
-import { createAppRegistry } from '@sundae/core/apps';
+import type { AppDefinition, AppMenuManifest } from '@sundae/core/apps';
+import { createNavigationResolver } from '@sundae/core/apps';
 import { describe, expect, it } from 'vitest';
 
 const services = {
   id: 'services',
-  nameKey: 'Services.name',
-  descriptionKey: 'Services.description',
+  nameTransKey: 'Services.name',
+  descriptionTransKey: 'Services.description',
   appearance: { icon: 'calendar', accent: 'blue' },
-  home: {
-    path: '/services',
-    sections: [
-      { id: 'plans', labelKey: 'Services.plans', path: '/services' },
-      { id: 'templates', labelKey: 'Services.templates', path: '/services/templates' },
-    ],
-  },
-  extensionPoints: ['services.navigation'],
 } as const satisfies AppDefinition;
-
-const schedule = {
-  type: 'navigation',
-  target: 'services.navigation',
-  id: 'scheduling.schedule',
-  labelKey: 'Scheduling.schedule',
-  path: '/services/schedule',
-  icon: 'calendar',
-} as const;
 
 const scheduling = {
   id: 'scheduling',
-  nameKey: 'Scheduling.name',
-  descriptionKey: 'Scheduling.description',
-  depends_on: ['services'],
+  nameTransKey: 'Scheduling.name',
+  descriptionTransKey: 'Scheduling.description',
+  appearance: { icon: 'users', accent: 'emerald' },
   permissions: [
     {
       key: 'scheduling.manage',
-      title: 'Scheduling.permissions.manage',
-      descr: 'Scheduling.permissions.manage_description',
-    },
-  ],
-  contributes: [
-    schedule,
-    {
-      ...schedule,
-      id: 'scheduling.volunteers',
-      labelKey: 'Scheduling.volunteers',
-      path: '/services/volunteers',
-      permission: 'scheduling.manage',
-      icon: 'users',
+      titleTransKey: 'Scheduling.permissions.manage',
+      descrTransKey: 'Scheduling.permissions.manage_description',
     },
   ],
 } as const satisfies AppDefinition;
 
 const songs = {
   id: 'songs',
-  nameKey: 'Songs.name',
-  descriptionKey: 'Songs.description',
-  home: { path: '/songs' },
-  appearance: { icon: 'music', accent: 'violet' },
-  contributes: [
-    { target: 'services.plan.songPicker', id: 'songs.libraryPicker' },
-    {
-      ...schedule,
-      id: 'songs.sets',
-      labelKey: 'Songs.sets',
-      path: '/services/sets',
-      icon: 'music',
-    },
-  ],
+  nameTransKey: 'Songs.name',
+  descriptionTransKey: 'Songs.description',
 } as const satisfies AppDefinition;
 
+const apps = [services, scheduling, songs];
+
+const volunteers = {
+  id: 'volunteers',
+  appId: 'scheduling',
+  labelTransKey: 'Scheduling.volunteers',
+  path: '/services/volunteers',
+  icon: 'users',
+  permission: 'scheduling.manage',
+} as const;
+
+const menus = {
+  services: {
+    path: '/services',
+    sections: [
+      { id: 'plans', appId: 'services', labelTransKey: 'Services.plans', path: '/services' },
+      {
+        id: 'templates',
+        appId: 'services',
+        labelTransKey: 'Services.templates',
+        path: '/services/templates',
+      },
+      volunteers,
+    ],
+  },
+  scheduling: { path: '/scheduling' },
+} as const satisfies Record<string, AppMenuManifest<string>>;
+
 const access = { appId: services.id, canAccessApp: () => true };
+const granted = { ...access, hasPermission: () => true };
 
-describe('AppRegistry.navigationFor', () => {
-  it('appends links in installation and declaration order using the host accent', () => {
-    const registry = createAppRegistry({
-      installed: [scheduling, services, songs],
-      enabled: ['songs', 'services', 'scheduling'],
-    });
+describe(createNavigationResolver, () => {
+  it('lists declared sections in order using the host appearance', () => {
+    const navigationFor = createNavigationResolver({ apps, menus });
 
-    const menu = registry.navigationFor({ ...access, hasPermission: () => true });
+    const menu = navigationFor(granted);
 
+    expect(menu?.nameTransKey).toBe('Services.name');
     expect(menu?.accent).toBe('blue');
     expect(menu?.sections.map((section) => section.id)).toStrictEqual([
       'plans',
       'templates',
-      'scheduling.schedule',
-      'scheduling.volunteers',
-      'songs.sets',
-    ]);
-    expect(menu?.sections[2]).toMatchObject({ ...schedule, ownerId: scheduling.id });
-    expect(registry.navigationFor({ ...access, appId: scheduling.id })).toBeNull();
-    expect(registry.navigationFor({ ...access, appId: songs.id })?.sections).toHaveLength(1);
-  });
-
-  it('uses the home link when the host declares no sections', () => {
-    const host = { ...services, home: { path: '/services/' } };
-    const registry = createAppRegistry({ installed: [host, songs] });
-
-    expect(registry.navigationFor(access)?.sections.map((section) => section.path)).toStrictEqual([
-      '/services',
-      '/services/sets',
+      'volunteers',
     ]);
   });
 
-  it('normalizes native and contributed paths while preserving the root', () => {
-    const host = {
-      ...services,
-      home: {
-        path: '/',
-        sections: [
-          { id: 'home', labelKey: 'Services.home', path: '/' },
-          { id: 'plans', labelKey: 'Services.plans', path: '/services/' },
-        ],
-      },
-    };
-    const link = { ...schedule, path: '/services/schedule/' };
-    const extension = { ...scheduling, contributes: [link] } as const;
-    const registry = createAppRegistry({ installed: [host, extension] });
+  it('lists a destination owned by another app inside the host menu', () => {
+    const navigationFor = createNavigationResolver({ apps, menus });
 
-    expect(registry.navigationFor(access)?.sections.map((section) => section.path)).toStrictEqual([
-      '/',
-      '/services',
-      '/services/schedule',
-    ]);
-    expect(link.path).toBe('/services/schedule/');
+    expect(navigationFor(granted)?.sections.at(-1)).toMatchObject(volunteers);
   });
 
-  it('ignores contributions without an explicit matching extension point', () => {
-    const host = { ...services, extensionPoints: ['services.actions'] };
-    const registry = createAppRegistry({ installed: [host, songs] });
+  it('hides a destination whose owner the caller cannot reach', () => {
+    const navigationFor = createNavigationResolver({ apps, menus });
 
-    expect(registry.navigationFor(access)?.sections).toHaveLength(2);
-  });
-
-  it('omits a disabled contributor and leaves the original definition unchanged', () => {
-    const installed = [services, scheduling];
-    const registry = createAppRegistry({ installed, enabled: ['services'] });
-
-    expect(registry.navigationFor(access)?.sections).toHaveLength(2);
-    expect(services.home.sections).toHaveLength(2);
-  });
-
-  it('leaves the contributor available when its optional host is disabled', () => {
-    const registry = createAppRegistry({ installed: [services, songs], enabled: ['songs'] });
-
-    expect(registry.navigationFor(access)).toBeNull();
-    expect(registry.navigationFor({ ...access, appId: songs.id })?.accent).toBe('violet');
-  });
-
-  it('requires access to the host and the contributor independently', () => {
-    const registry = createAppRegistry({ installed: [services, scheduling] });
-    const onlyHost = registry.navigationFor({
-      ...access,
+    const menu = navigationFor({
+      ...granted,
       canAccessApp: (id) => id === services.id,
-      hasPermission: () => true,
     });
 
-    expect(onlyHost?.sections).toHaveLength(2);
-    expect(
-      registry.navigationFor({ ...access, canAccessApp: (id) => id === scheduling.id }),
-    ).toBeNull();
+    expect(menu?.sections.map((section) => section.id)).toStrictEqual(['plans', 'templates']);
   });
 
-  it('filters protected links by owner and permission on each request', () => {
-    const registry = createAppRegistry({ installed: [services, scheduling] });
-    const granted = registry.navigationFor({
+  it('filters protected sections by owner and permission on each request', () => {
+    const navigationFor = createNavigationResolver({ apps, menus });
+
+    const owner = navigationFor({
       ...access,
       hasPermission: (id, permission) => id === scheduling.id && permission === 'scheduling.manage',
     });
-    const denied = registry.navigationFor({
-      ...access,
-      hasPermission: (id) => id === services.id,
+    const host = navigationFor({ ...access, hasPermission: (id) => id === services.id });
+
+    expect(owner?.sections).toHaveLength(3);
+    expect(host?.sections).toHaveLength(2);
+    expect(navigationFor(access)?.sections).toHaveLength(2);
+  });
+
+  it('uses the manifest path when the menu declares no sections', () => {
+    const navigationFor = createNavigationResolver({
+      apps,
+      menus: { scheduling: { path: '/scheduling/' } },
     });
 
-    expect(granted?.sections).toHaveLength(4);
-    expect(denied?.sections).toHaveLength(3);
-    expect(registry.navigationFor(access)?.sections).toHaveLength(3);
+    expect(navigationFor({ ...access, appId: scheduling.id })?.sections).toStrictEqual([
+      {
+        id: 'scheduling',
+        appId: 'scheduling',
+        labelTransKey: 'Scheduling.name',
+        path: '/scheduling',
+        icon: 'users',
+      },
+    ]);
   });
 
-  it('rejects a contributed link whose permission belongs only to the host', () => {
-    const host = { ...services, permissions: scheduling.permissions };
-    const extension = { ...scheduling, permissions: [] };
+  it('normalizes trailing slashes while preserving the root', () => {
+    const navigationFor = createNavigationResolver({
+      apps,
+      menus: {
+        services: {
+          path: '/',
+          sections: [
+            { id: 'home', appId: 'services', labelTransKey: 'Services.home', path: '/' },
+            { id: 'plans', appId: 'services', labelTransKey: 'Services.plans', path: '/services/' },
+          ],
+        },
+      },
+    });
 
-    expect(() => createAppRegistry({ installed: [host, extension] })).toThrow(
-      'Undeclared permission in "scheduling": scheduling.manage',
+    expect(navigationFor(access)?.sections.map((section) => section.path)).toStrictEqual([
+      '/',
+      '/services',
+    ]);
+  });
+
+  it('returns null when the caller cannot reach the host', () => {
+    const navigationFor = createNavigationResolver({ apps, menus });
+
+    expect(navigationFor({ ...granted, canAccessApp: () => false })).toBeNull();
+  });
+
+  it('returns null for an app this client mounts no menu for', () => {
+    const navigationFor = createNavigationResolver({ apps, menus });
+
+    expect(navigationFor({ ...granted, appId: songs.id })).toBeNull();
+  });
+
+  it('leaves the original manifest unchanged', () => {
+    createNavigationResolver({ apps, menus });
+
+    expect(volunteers.path).toBe('/services/volunteers');
+  });
+
+  describe('build-time validation', () => {
+    it('rejects a menu no installed app hosts', () => {
+      expect(() =>
+        createNavigationResolver({ apps, menus: { publishing: { path: '/publishing' } } }),
+      ).toThrow('No installed app package provides the menu host: publishing');
+    });
+
+    it('rejects a section owned by an unknown app', () => {
+      expect(() =>
+        createNavigationResolver({
+          apps,
+          menus: {
+            services: {
+              path: '/services',
+              sections: [{ ...volunteers, appId: 'publishing', permission: undefined }],
+            },
+          },
+        }),
+      ).toThrow('Unknown app in the "services" menu: publishing');
+    });
+
+    it('rejects a permission its owner never declared', () => {
+      expect(() =>
+        createNavigationResolver({
+          apps: [services, { ...scheduling, permissions: [] }, songs],
+          menus,
+        }),
+      ).toThrow('Undeclared permission in "scheduling": scheduling.manage');
+    });
+
+    it.each([{ id: 'plans' }, { path: '/services/templates' }, { path: '/services/' }])(
+      'rejects a section conflicting with another destination %o',
+      (conflict) => {
+        expect(() =>
+          createNavigationResolver({
+            apps,
+            menus: {
+              services: {
+                ...menus.services,
+                sections: [...menus.services.sections, { ...volunteers, ...conflict }],
+              },
+            },
+          }),
+        ).toThrow('Duplicate navigation ID or path in "services"');
+      },
     );
   });
-
-  it.each([{ id: 'plans' }, { path: '/services/templates' }, { path: '/services/' }])(
-    'rejects a link conflicting with a native destination %o',
-    (conflict) => {
-      const extension = { ...scheduling, contributes: [{ ...schedule, ...conflict }] } as const;
-
-      expect(() => createAppRegistry({ installed: [services, extension] })).toThrow(
-        'Duplicate navigation ID or path in "services"',
-      );
-    },
-  );
 });

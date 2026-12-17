@@ -1,10 +1,10 @@
 import { counterApp } from '@sundae/app-counter/definition';
 import { notFound } from 'next/navigation';
 import { AppNavigation } from '@/components/AppNavigation';
-import { apps, isPublicApp } from '@/libs/Apps';
+import { canAccessPublicApp, navigationFor } from '@/libs/Apps';
 
 export default function CounterLayout(props: { children: React.ReactNode }) {
-  const menu = apps.navigationFor({ appId: counterApp.id, canAccessApp: isPublicApp });
+  const menu = navigationFor({ appId: counterApp.id, canAccessApp: canAccessPublicApp });
 
   if (!menu) {
     notFound();

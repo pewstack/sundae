@@ -13,7 +13,7 @@ One menu serves the desktop sidebar and the phone menu, in this order:
 
 Keep the church and the app visible at every width, so nobody acts on the wrong church by mistake.
 
-An [app schema](./adding-an-app.md#app-schema) with a `home` declares a dedicated page and menu entry. Show [contributed links](./adding-an-app.md#navigation-contributions) after the host's own sections. Keep the host's accent and active navigation visible on contributed pages. Extensions without a home appear only inside the apps they extend.
+An [app schema](./adding-an-app.md#app-schema) declares identity and permissions; the client declares where the app is mounted and which [sections](./adding-an-app.md#routes-and-navigation) its menu lists. A section may point at another app's page: show it after the host's own sections and keep the host's accent and active navigation visible on it.
 
 Switching apps keeps the church. Switching churches warns about unsaved edits and offers to stay, never transfers drafts, and refreshes permissions, navigation and results, falling back to the dashboard if the app is unavailable.
 

@@ -27,12 +27,12 @@ Each package under `src/apps/` owns its tables, validations, translations and UI
 
 | Contract | Responsibility |
 | --- | --- |
-| [`AppDefinition`](./contributing/adding-an-app.md#app-schema) | The app declares its identity, destinations, dependencies and contributions. |
+| [`AppDefinition`](./contributing/adding-an-app.md#app-schema) | The app declares its identity, permissions and dependencies. |
 | `SundaeConfig` | The deployment selects installed apps in `sundae.config.ts`. |
-| `AppRegistry` | Core checks dependencies, combines menu sections and filters links using the client's access checks. |
+| `AppRegistry` | Core checks dependencies, builds each app's menu and filters its sections using the client's access checks. |
 | `AppRuntime` | The host supplies `db` and `logger` to the app. |
 
-The web shell owns routes and navigation in `src/web/src/app`. Apps opt into [navigation contributions](./contributing/adding-an-app.md#navigation-contributions) by name. The shell checks access to the host and contributor independently and guards routes with `apps.isEnabled(...)`.
+The web shell owns routes and navigation in `src/web/src/app`. It declares where each app is mounted in [`AppMenus.ts`](./contributing/adding-an-app.md#routes-and-navigation), where a menu section may point at another app's page, and guards routes with `apps.isEnabled(...)`.
 
 ## Configuration
 

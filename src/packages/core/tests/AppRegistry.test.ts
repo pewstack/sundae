@@ -4,25 +4,21 @@ import { describe, expect, it } from 'vitest';
 
 const people = {
   id: 'people',
-  nameKey: 'People.name',
-  descriptionKey: 'People.description',
-  home: { path: '/people' },
-  contributes: [{ target: 'calendar.attendees', id: 'people.picker' }],
+  nameTransKey: 'People.name',
+  descriptionTransKey: 'People.description',
 } satisfies AppDefinition;
 
 const calendar = {
   id: 'calendar',
-  nameKey: 'Calendar.name',
-  descriptionKey: 'Calendar.description',
-  home: { path: '/calendar' },
+  nameTransKey: 'Calendar.name',
+  descriptionTransKey: 'Calendar.description',
 } satisfies AppDefinition;
 
 const reminders = {
   id: 'reminders',
-  nameKey: 'Reminders.name',
-  descriptionKey: 'Reminders.description',
+  nameTransKey: 'Reminders.name',
+  descriptionTransKey: 'Reminders.description',
   depends_on: ['calendar'],
-  contributes: [{ target: 'calendar.actions', id: 'reminders.add' }],
 } satisfies AppDefinition;
 
 describe(createAppRegistry, () => {
@@ -32,34 +28,17 @@ describe(createAppRegistry, () => {
     );
   });
 
-  describe('permissions', () => {
+  it('rejects duplicate permission keys in one app', () => {
     const view = {
       key: 'people.view',
-      title: 'People.permissions.view',
-      descr: 'People.permissions.view_description',
+      titleTransKey: 'People.permissions.view',
+      descrTransKey: 'People.permissions.view_description',
     };
+    const app = { ...people, permissions: [view, { ...view, titleTransKey: 'People.other' }] };
 
-    it('rejects duplicate permission keys in one app', () => {
-      const app = { ...people, permissions: [view, { ...view, title: 'People.other' }] };
-
-      expect(() => createAppRegistry({ installed: [app] })).toThrow(
-        'Duplicate permission in "people": people.view',
-      );
-    });
-
-    it('rejects a native link with an undeclared permission', () => {
-      const section = {
-        id: 'list',
-        labelKey: 'People.list',
-        path: '/people',
-        permission: view.key,
-      };
-      const app = { ...people, home: { ...people.home, sections: [section] } };
-
-      expect(() => createAppRegistry({ installed: [app] })).toThrow(
-        'Undeclared permission in "people": people.view',
-      );
-    });
+    expect(() => createAppRegistry({ installed: [app] })).toThrow(
+      'Duplicate permission in "people": people.view',
+    );
   });
 
   describe('when no enabled list is given', () => {
@@ -71,8 +50,8 @@ describe(createAppRegistry, () => {
     });
   });
 
-  describe('dependencies and contributions', () => {
-    it('runs an extension listed before its dependency', () => {
+  describe('dependencies', () => {
+    it('runs an app listed before its dependency', () => {
       const registry = createAppRegistry({ installed: [reminders, calendar] });
 
       expect(registry.apps).toStrictEqual([reminders, calendar]);
@@ -90,7 +69,7 @@ describe(createAppRegistry, () => {
       ).toThrow('Missing dependencies for "reminders": calendar');
     });
 
-    it('ignores dependencies of disabled apps and optional contribution targets', () => {
+    it('ignores dependencies of disabled apps', () => {
       const registry = createAppRegistry({ installed: [reminders, people], enabled: ['people'] });
 
       expect(registry.apps).toStrictEqual([people]);

@@ -1,19 +1,14 @@
 import type { AppDefinition } from './AppDefinition';
-import { createNavigationResolver } from './AppNavigation';
 
 const checkPermissions = (app: AppDefinition) => {
   const keys = new Set<string>();
+
   for (const { key } of app.permissions ?? []) {
     if (keys.has(key)) {
       throw new Error(`Duplicate permission in "${app.id}": ${key}`);
     }
-    keys.add(key);
-  }
 
-  for (const item of [...(app.home?.sections ?? []), ...(app.contributes ?? [])]) {
-    if ('permission' in item && item.permission !== undefined && !keys.has(item.permission)) {
-      throw new Error(`Undeclared permission in "${app.id}": ${item.permission}`);
-    }
+    keys.add(key);
   }
 };
 
@@ -23,10 +18,10 @@ const checkPermissions = (app: AppDefinition) => {
  * @param options.installed Every app package the host has linked in.
  * @param options.enabled Identifiers to enable, or `undefined` to run all installed apps.
  * @returns A registry over the apps this deployment runs.
- * @throws {Error} When apps have invalid IDs, dependencies, permissions or menu entries.
+ * @throws {Error} When apps have invalid IDs, dependencies or permissions.
  */
-export const createAppRegistry = <Key extends string>(options: {
-  installed: readonly AppDefinition<Key>[];
+export const createAppRegistry = <TransKey extends string>(options: {
+  installed: readonly AppDefinition<TransKey>[];
   enabled?: readonly string[];
 }) => {
   const { installed, enabled } = options;
@@ -70,7 +65,6 @@ export const createAppRegistry = <Key extends string>(options: {
     /** Apps this deployment runs, in installation order */
     apps,
     isEnabled,
-    navigationFor: createNavigationResolver(apps),
   };
 };
 
