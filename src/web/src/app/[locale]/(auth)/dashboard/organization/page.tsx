@@ -1,16 +1,10 @@
-import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import { setRequestLocale } from 'next-intl/server';
 import { OrganizationDashboard } from '@/components/OrganizationDashboard';
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('Organization');
+export default async function OrganizationPage(props: { params: Promise<{ locale: string }> }) {
+  const { locale } = await props.params;
+  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
+  setRequestLocale(locale);
 
-  return {
-    title: t('meta_title'),
-    description: t('meta_description'),
-  };
-}
-
-export default function OrganizationPage() {
   return <OrganizationDashboard />;
 }

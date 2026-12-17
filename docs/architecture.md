@@ -10,19 +10,19 @@ src/
   apps/
     counter/         # product app: @sundae/app-counter
   packages/
+    ui-web/          # First Light theme, components and Storybook examples
     core/            # shared library: pure TypeScript, no DOM, no React Native
-    ui-web/          # shared library: design tokens and controls for web clients
 ```
 
 All source lives under `src/`; the repository root holds configuration, `docs/` and `scripts/`.
+
+For web UI, see the [component guide](/contributing/components) and the [First Light Storybook](https://pewstack.github.io/sundae/design-system/).
 
 ## Core
 
 `src/packages/core` holds what any client can reuse: validations, the platform Drizzle schema and database factory, the logger factory, shell translations, the configuration contract and the app registry. It is imported through subpaths such as `@sundae/core/validations`. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile.
 
 Platform-specific code stays in the client that owns it. `src/web/src/libs` validates environment variables and injects them into the core factories, which never read `process.env`.
-
-`src/packages/ui-web` holds what web clients share visually: the Tailwind theme today, accessible controls and reusable layouts as they are extracted. The web shell imports it as `@sundae/ui-web/theme.css`. It names the custom property it expects for each font family and the client defines them, the same injection pattern core uses for environment values. The tokens and the component specifications behind them are documented in [`DESIGN.md`](https://github.com/pewstack/sundae/blob/main/DESIGN.md).
 
 ## Product apps
 
@@ -34,7 +34,7 @@ Each product app is its own package under `src/apps/`, owning its tables, valida
 
 ```ts
 export const sundaeConfig: SundaeConfig = {
-  name: 'Sundae',
+  name: 'Nextjs Starter',
   i18n: { locales: ['en', 'fr'], defaultLocale: 'en' },
   apps: ['counter'],
 };

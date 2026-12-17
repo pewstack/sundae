@@ -26,11 +26,19 @@ web = "{{ config_root }}/src/web"
 core = "{{ config_root }}/src/packages/core"
 
 [tasks.dev]
-depends = ["db-server:file", "dev:next", "dev:spotlight"]
+depends = ["db-server:file", "dev:next", "dev:spotlight", "dev:storybook"]
 
 [tasks."dev:next"]
 dir = "{{vars.web}}"
 run = "next dev"
+
+[tasks."dev:storybook"]
+description = "Serve the component library on port 6006"
+run = "storybook dev --host localhost --port 6006 --exact-port --no-version-updates"
+
+[tasks."storybook:build"]
+description = "Build the standalone component library in storybook-static"
+run = "storybook build"
 
 [tasks."dev:spotlight"]
 run = "bunx @spotlightjs/spotlight"
@@ -71,7 +79,7 @@ dir = "{{vars.web}}"
 run = "next experimental-analyze"
 
 [tasks.clean]
-run = "rimraf src/web/.next src/web/out coverage"
+run = "rimraf src/web/.next src/web/out coverage storybook-static"
 
 [tasks.typegen]
 description = "Generate Next.js route types needed by type-aware linting"
@@ -93,6 +101,7 @@ run = [
   "tsc -p tsconfig.json --pretty",
   "tsc -p src/web --pretty",
   "tsc -p src/packages/core --pretty",
+  "tsc -p src/packages/ui-web --pretty",
   "tsc -p src/apps/counter --pretty",
 ]
 
@@ -103,6 +112,7 @@ run = "knip"
 description = "Check each catalogue against the sources that use it: the shell owns its chrome, every app owns its own namespaces"
 run = [
   "i18n-check -l src/packages/core/src/locales -s en -u src/web/src -f next-intl",
+  "i18n-check -l src/packages/ui-web/stories/locales -s en -u src/packages/ui-web/stories -f next-intl",
   "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl",
 ]
 
@@ -133,5 +143,7 @@ description = "Serve the documentation site locally with hot reload"
 run = "vitepress dev docs"
 
 [tasks."docs:build"]
-description = "Build the documentation site into docs/.vitepress/dist"
-run = "vitepress build docs"
+description = "Build the handbook and Storybook together for GitHub Pages"
+run = """
+vitepress build docs && storybook build --output-dir docs/.vitepress/dist/design-system
+"""

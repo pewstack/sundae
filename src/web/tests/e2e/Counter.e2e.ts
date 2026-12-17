@@ -14,7 +14,9 @@ test.describe('Counter', () => {
 
       assert.ok(countText !== null, 'Count should not be null');
 
-      await page.getByLabel('Increment by').fill('-1');
+      const increment = page.getByLabel('Increment by');
+      await expect(increment).toHaveValue('1');
+      await increment.fill('-1');
       await page.getByRole('button', { name: 'Increment' }).click();
 
       await expect(page.getByText('Value must be between 1 and 3')).toBeVisible();
@@ -37,14 +39,14 @@ test.describe('Counter', () => {
 
       const countNumber = Number(countText.split(' ')[1]);
 
-      await page.getByLabel('Increment by').fill('2');
-      await page.getByRole('button', { name: 'Increment' }).isEnabled();
+      const increment = page.getByLabel('Increment by');
+      await expect(increment).toHaveValue('1');
+      await increment.fill('2');
       await page.getByRole('button', { name: 'Increment' }).click();
 
       await expect(page.getByText('Count:')).toHaveText(`Count: ${countNumber + 2}`);
 
-      await page.getByLabel('Increment by').fill('3');
-      await page.getByRole('button', { name: 'Increment' }).isEnabled();
+      await increment.fill('3');
       await page.getByRole('button', { name: 'Increment' }).click();
 
       await expect(page.getByText('Count:')).toHaveText(`Count: ${countNumber + 5}`);

@@ -27,6 +27,8 @@ jobs:
           filters: |
             code:
               - 'src/**'
+              - '.storybook/**'
+              - 'docs/brand/first-light/**'
               - 'scripts/**'
               - '*.config.ts'
               - 'tsconfig*.json'
@@ -61,6 +63,9 @@ jobs:
         run: mise run build-local
         env:
           NEXT_PUBLIC_SENTRY_DISABLED: 'true' # Only upload Sentry source maps in deployment
+
+      - name: Build Storybook
+        run: mise run storybook:build
 
       - if: success()
         name: Cache Next.js build output
@@ -123,6 +128,15 @@ jobs:
         uses: docker://mcr.microsoft.com/playwright:v1.66.0
         with:
           args: ./node_modules/.bin/vitest run --coverage
+
+      - name: Upload visual differences
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-visual-diffs
+          path: .vitest-attachments/src/packages/ui-web/stories/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v7

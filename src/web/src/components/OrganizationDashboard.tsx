@@ -2,6 +2,12 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { InviteMemberValidation, OrganizationCreateValidation } from '@sundae/core/validations';
+import { Alert } from '@sundae/ui-web/components/alert';
+import { Button } from '@sundae/ui-web/components/button';
+import { Field } from '@sundae/ui-web/components/field';
+import { Input } from '@sundae/ui-web/components/input';
+import { NativeSelect, NativeSelectOption } from '@sundae/ui-web/components/native-select';
+import { Status } from '@sundae/ui-web/components/status';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -26,7 +32,7 @@ export const OrganizationDashboard = () => {
     const { error } = await authClient.organization.create(formData);
 
     if (error) {
-      setCreateError(error.message ?? t('generic_error'));
+      setCreateError(t('generic_error'));
       return;
     }
 
@@ -45,7 +51,7 @@ export const OrganizationDashboard = () => {
     const { error } = await authClient.organization.inviteMember(formData);
 
     if (error) {
-      setInviteError(error.message ?? t('generic_error'));
+      setInviteError(t('generic_error'));
       return;
     }
 
@@ -53,6 +59,13 @@ export const OrganizationDashboard = () => {
     setInviteSuccess(t('invite_sent'));
     await refetchActiveOrganization();
   });
+
+  function roleLabel(role: string) {
+    if (role === 'admin' || role === 'owner') {
+      return t(`role_${role}`);
+    }
+    return t('role_member');
+  }
 
   const handleSetActive = async (organizationId: string) => {
     await authClient.organization.setActive({ organizationId });
@@ -65,124 +78,111 @@ export const OrganizationDashboard = () => {
   };
 
   return (
-    <div className="my-6 flex flex-col gap-8 lg:-ml-12">
+    <div className="my-8 grid gap-8 wrap-anywhere">
       <section>
-        <h2 className="text-lg font-bold text-gray-700">{t('organizations_heading')}</h2>
-        <ul className="mt-2 flex flex-col gap-1">
+        <h1 className="text-heading-1 text-heading">{t('organizations_heading')}</h1>
+        <ul className="mt-4 grid divide-y divide-border">
           {organizations?.map((organization) => (
-            <li key={organization.id} className="flex items-center gap-2 text-sm">
+            <li key={organization.id} className="flex flex-wrap items-center gap-3 py-2">
               <span>{organization.name}</span>
               {activeOrganization?.id === organization.id ? (
-                <span className="text-xs text-green-600">{t('active_badge')}</span>
+                <Status variant="success">{t('active_badge')}</Status>
               ) : (
-                <button
-                  type="button"
-                  className="text-xs text-blue-700 hover:underline"
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={async () => {
                     await handleSetActive(organization.id);
                   }}
                 >
                   {t('set_active_button')}
-                </button>
+                </Button>
               )}
             </li>
           ))}
           {organizations?.length === 0 && (
-            <li className="text-sm text-gray-500">{t('no_organizations')}</li>
+            <li className="text-subtle-foreground">{t('no_organizations')}</li>
           )}
         </ul>
       </section>
-
-      <section>
-        <h2 className="text-lg font-bold text-gray-700">{t('create_heading')}</h2>
-        <form className="mt-2 flex max-w-sm flex-col gap-3" onSubmit={handleCreate}>
-          <label className="text-sm font-bold text-gray-700" htmlFor="org-name">
-            {t('name_label')}
-            <input
-              id="org-name"
-              type="text"
-              className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
-              {...createForm.register('name')}
-            />
-          </label>
-          <label className="text-sm font-bold text-gray-700" htmlFor="org-slug">
-            {t('slug_label')}
-            <input
-              id="org-slug"
-              type="text"
-              className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
-              {...createForm.register('slug')}
-            />
-          </label>
-          {createError && <div className="text-xs text-red-500 italic">{createError}</div>}
-          <button
-            type="submit"
-            className="self-start rounded-sm bg-blue-500 px-5 py-1 font-bold text-white hover:bg-blue-600 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden disabled:pointer-events-none disabled:opacity-50"
-            disabled={createForm.formState.isSubmitting}
-          >
-            {t('create_button')}
-          </button>
-        </form>
-      </section>
-
-      {activeOrganization && (
+      <div className="grid gap-8 md:grid-cols-2">
         <section>
-          <h2 className="text-lg font-bold text-gray-700">
-            {t('members_heading', { organization: activeOrganization.name })}
-          </h2>
-          <ul className="mt-2 flex flex-col gap-1">
-            {activeOrganization.members.map((member) => (
-              <li key={member.id} className="flex items-center gap-2 text-sm">
-                <span>{member.user.email}</span>
-                <span className="text-xs text-gray-500">{member.role}</span>
-                {member.role !== 'owner' && (
-                  <button
-                    type="button"
-                    className="text-xs text-red-600 hover:underline"
-                    onClick={async () => {
-                      await handleRemoveMember(member.id);
-                    }}
-                  >
-                    {t('remove_button')}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-
-          <form className="mt-4 flex max-w-sm flex-col gap-3" onSubmit={handleInvite}>
-            <label className="text-sm font-bold text-gray-700" htmlFor="invite-email">
-              {t('invite_email_label')}
-              <input
-                id="invite-email"
-                type="email"
-                className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
-                {...inviteForm.register('email')}
-              />
-            </label>
-            <label className="text-sm font-bold text-gray-700" htmlFor="invite-role">
-              {t('invite_role_label')}
-              <select
-                id="invite-role"
-                className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
-                {...inviteForm.register('role')}
-              >
-                <option value="member">{t('role_member')}</option>
-                <option value="admin">{t('role_admin')}</option>
-              </select>
-            </label>
-            {inviteError && <div className="text-xs text-red-500 italic">{inviteError}</div>}
-            {inviteSuccess && <div className="text-xs text-green-600">{inviteSuccess}</div>}
-            <button
-              type="submit"
-              className="self-start rounded-sm bg-blue-500 px-5 py-1 font-bold text-white hover:bg-blue-600 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden disabled:pointer-events-none disabled:opacity-50"
-              disabled={inviteForm.formState.isSubmitting}
+          <h2 className="text-heading-2 text-heading">{t('create_heading')}</h2>
+          <form className="mt-5 grid gap-4" noValidate onSubmit={handleCreate}>
+            <Field
+              label={t('name_label')}
+              error={createForm.formState.errors.name && t('name_error')}
             >
-              {t('invite_button')}
-            </button>
+              <Input required autoComplete="organization" {...createForm.register('name')} />
+            </Field>
+            <Field
+              label={t('slug_label')}
+              error={createForm.formState.errors.slug && t('slug_error')}
+            >
+              <Input required {...createForm.register('slug')} />
+            </Field>
+            {createError && <Alert variant="destructive">{createError}</Alert>}
+            <Button
+              type="submit"
+              className="justify-self-start"
+              loading={createForm.formState.isSubmitting}
+            >
+              {t('create_button')}
+            </Button>
           </form>
         </section>
-      )}
+        {activeOrganization && (
+          <section>
+            <h2 className="text-heading-2 text-heading">
+              {t('members_heading', { organization: activeOrganization.name })}
+            </h2>
+            <ul className="mt-3 grid divide-y divide-border">
+              {activeOrganization.members.map((member) => (
+                <li key={member.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span>{member.user.email}</span>
+                  <span className="text-caption text-subtle-foreground">
+                    {roleLabel(member.role)}
+                  </span>
+                  {member.role !== 'owner' && (
+                    <Button
+                      variant="destructive-ghost"
+                      size="sm"
+                      onClick={async () => {
+                        await handleRemoveMember(member.id);
+                      }}
+                    >
+                      {t('remove_button')}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <form className="mt-5 grid gap-4" noValidate onSubmit={handleInvite}>
+              <Field
+                label={t('invite_email_label')}
+                error={inviteForm.formState.errors.email && t('invite_email_error')}
+              >
+                <Input required type="email" {...inviteForm.register('email')} />
+              </Field>
+              <Field label={t('invite_role_label')}>
+                <NativeSelect {...inviteForm.register('role')}>
+                  <NativeSelectOption value="member">{t('role_member')}</NativeSelectOption>
+                  <NativeSelectOption value="admin">{t('role_admin')}</NativeSelectOption>
+                </NativeSelect>
+              </Field>
+              {inviteError && <Alert variant="destructive">{inviteError}</Alert>}
+              {inviteSuccess && <Alert variant="success">{inviteSuccess}</Alert>}
+              <Button
+                type="submit"
+                className="justify-self-start"
+                loading={inviteForm.formState.isSubmitting}
+              >
+                {t('invite_button')}
+              </Button>
+            </form>
+          </section>
+        )}
+      </div>
     </div>
   );
 };

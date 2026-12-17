@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="104" height="104" viewBox="-221 -933.5 1000 1000" fill="#005342" role="img" aria-label="Sundae">
+  <title>Sundae</title>
+  <desc>A swirl of ice cream drips into a rounded cup shaped like a lowercase u.</desc>
+  <style>
+    @media (prefers-color-scheme: dark) { svg { fill: #F6FBF6; } }
+  </style>
+  <path d="M0 -408Q0 -485 77 -485Q154 -485 154 -408V-257.25Q154 -131 279 -131T404 -257.25V-408Q404 -485 481 -485Q558 -485 558 -408V-244.564C558 -81.77 439.425 11 279 11S0 -81.77 0 -244.564Z"/>
+  <g transform="translate(-27.375 -506) scale(10.75)">
+    <path d="M8-7Q4-13 14-18C20-21 26-22 24-32C32-28 37-21 32-17C25-11 13-13 8-7Z"/>
+    <path d="M12-2Q12-7 25-8Q38-10 40-19Q55-10 45-3C41 0 34-4 32 2V6C32 12 25 12 25 6V3Q25-2 20-2Z"/>
+    <circle cx="42" cy="-28" r="6.6" fill="#FFB843"/>
+  </g>
+</svg>

@@ -8,7 +8,6 @@
     "sign_up_link": "S'inscrire"
   },
   "BaseTemplate": {
-    "description": "Code de démarrage pour Next.js avec Tailwind CSS",
     "footer_text": "© {year} {name}. Fait avec <author></author>.",
     "main_navigation_label": "Navigation principale"
   },
@@ -39,19 +38,28 @@
   "SignIn": {
     "meta_title": "Se connecter",
     "meta_description": "Connectez-vous à votre compte avec facilité.",
+    "heading": "Connexion",
+    "email_error": "Saisissez une adresse e-mail valide.",
+    "password_error": "Saisissez votre mot de passe.",
     "email_label": "Adresse e-mail",
     "password_label": "Mot de passe",
     "submit_button": "Se connecter",
-    "generic_error": "Une erreur est survenue. Veuillez réessayer."
+    "invalid_credentials": "Adresse e-mail ou mot de passe incorrect.",
+    "generic_error": "Connexion impossible."
   },
   "SignUp": {
     "meta_title": "S'inscrire",
     "meta_description": "Créez un compte facilement grâce à notre processus d'inscription intuitif.",
     "name_label": "Nom",
+    "heading": "Créer un compte",
+    "name_error": "Saisissez votre nom.",
+    "email_error": "Saisissez une adresse e-mail valide.",
+    "password_error": "Utilisez au moins 8 caractères.",
     "email_label": "Adresse e-mail",
     "password_label": "Mot de passe",
     "submit_button": "S'inscrire",
-    "generic_error": "Une erreur est survenue. Veuillez réessayer."
+    "email_taken": "Un compte utilise déjà cette adresse e-mail.",
+    "generic_error": "Impossible de créer votre compte."
   },
   "UserProfile": {
     "name_label": "Nom",
@@ -69,8 +77,6 @@
     "sign_out": "Se déconnecter"
   },
   "Organization": {
-    "meta_title": "Organisation",
-    "meta_description": "Gérez vos organisations, membres et invitations.",
     "organizations_heading": "Vos organisations",
     "no_organizations": "Vous n'êtes membre d'aucune organisation pour le moment.",
     "active_badge": "Active",
@@ -87,13 +93,19 @@
     "role_admin": "Administrateur",
     "invite_button": "Envoyer l'invitation",
     "invite_sent": "Invitation envoyée.",
-    "generic_error": "Une erreur est survenue. Veuillez réessayer."
+    "generic_error": "Impossible d’effectuer cette action.",
+    "name_error": "Saisissez le nom de l’organisation.",
+    "slug_error": "Utilisez des lettres minuscules, des chiffres ou des traits d’union.",
+    "invite_email_error": "Saisissez une adresse e-mail valide.",
+    "role_owner": "Propriétaire"
   },
   "AcceptInvitation": {
     "meta_title": "Accepter l'invitation",
     "prompt": "Vous avez été invité à rejoindre une organisation.",
     "accept_button": "Accepter l'invitation",
-    "generic_error": "Une erreur est survenue. Veuillez réessayer."
+    "invalid_invitation": "Cette invitation n’est plus valide.",
+    "wrong_account": "Connectez-vous avec l’adresse e-mail qui a reçu cette invitation.",
+    "generic_error": "Impossible d’accepter cette invitation."
   },
   "LocaleSwitcher": {
     "change_language": "Changer de langue"

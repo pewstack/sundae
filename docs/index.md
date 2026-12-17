@@ -12,4 +12,6 @@ Churches differ, so Sundae is modular by design:
 
 New to the project? Start with [Getting started](/getting-started), see how the pieces fit in [Architecture](/architecture), or learn how to extend it under [Contributing](/contributing/adding-an-app).
 
+Explore [First Light in Storybook](https://pewstack.github.io/sundae/design-system/) or [contribute a component](/contributing/components).
+
 Sundae is licensed under the AGPL-3.0.

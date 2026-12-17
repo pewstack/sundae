@@ -34,6 +34,12 @@ test.describe('I18n', () => {
       await page.goto('/fr/sign-in');
 
       await expect(page.getByText('Adresse e-mail')).toBeVisible();
+      await page.getByLabel('Adresse e-mail').fill('unknown@example.org');
+      await page.getByLabel('Mot de passe').fill('incorrect');
+      await page.getByRole('button', { name: 'Se connecter' }).click();
+      await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+        'Adresse e-mail ou mot de passe incorrect.',
+      );
     });
   });
 });

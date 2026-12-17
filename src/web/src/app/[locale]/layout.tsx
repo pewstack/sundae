@@ -27,6 +27,12 @@ export const metadata: Metadata = {
       rel: 'icon',
       url: '/favicon.ico',
     },
+    {
+      rel: 'icon',
+      type: 'image/svg+xml',
+      sizes: 'any',
+      url: '/brand/sundae-mark.svg',
+    },
   ],
 };
 

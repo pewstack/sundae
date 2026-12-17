@@ -71,6 +71,10 @@ One JSON file per locale in `sundae.config.ts`, plus `src/locales/index.ts` expo
 5. Add thin routes under `src/web/src/app` that guard on `apps.isEnabled(peopleApp.id)` (`notFound()` for pages, a 404 for API routes) and render the package's exports. See the counter page and `src/web/src/app/api/counter/route.ts`.
 6. Add a navigation entry to the relevant layout, guarded the same way.
 
+Give each app a primary color. Define its token in the app color section of `src/packages/ui-web/src/theme.css` and pass it to the [app switcher](https://pewstack.github.io/sundae/design-system/?path=/docs/components-navigation-app-switcher--docs) as `primaryColor`. For People, use `primaryColor: 'var(--color-app-people)'`. The app icon and the active logo share this color. Check both the light and Stage surfaces.
+
+For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
+
 ### 5. Register it in `mise.toml`
 
 - `check:types`: add `tsc -p src/apps/people --pretty`.

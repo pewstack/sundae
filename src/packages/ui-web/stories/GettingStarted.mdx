@@ -1,0 +1,124 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Introduction/Getting started" />
+
+# Use a component
+
+Follow the [workspace setup](https://pewstack.github.io/sundae/contributing/components) to install the library. The web shell supplies Tailwind, Outfit and the theme. Import named parts by module. The app supplies its own translations, validation and data.
+
+## Start with the smallest useful example
+
+This form assumes a React Hook Form instance called `form`, an `onSave` handler and a translation function `t`. A submitted error joins the hint in the input’s accessible description.
+
+```tsx
+import { Button } from '@sundae/ui-web/components/button';
+import { Field } from '@sundae/ui-web/components/field';
+import { Input } from '@sundae/ui-web/components/input';
+
+<form className="grid gap-5" noValidate onSubmit={form.handleSubmit(onSave)}>
+  <Field
+    label={t('title')}
+    description={t('title_hint')}
+    error={form.formState.errors.title && t('title_error')}
+  >
+    <Input required {...form.register('title')} />
+  </Field>
+  <Button type="submit" loading={form.formState.isSubmitting}>
+    {t('save')}
+  </Button>
+</form>;
+```
+
+[Inspect a failed submission](?path=/story/patterns-services--invalid-submission) and edit the name to clear the error. Keep form errors visible until the person can act on them.
+
+## Compose workspace navigation
+
+Use the [sidebar](?path=/docs/components-navigation-sidebar--docs) for destinations across a workspace. Use [tabs](?path=/docs/components-navigation-tabs--docs) for panels within a page. The shell supplies the links and the current path. Keep the trigger in the content area so it stays reachable when navigation is hidden.
+
+Put the [app switcher](?path=/story/components-navigation-app-switcher--app-grid) in the sidebar header. Supply only enabled apps. Each app needs an ID, a translated name, an icon and a primary color. The shell maps each ID to its landing page and derives the current app from the path.
+
+Pass a theme token such as `primaryColor: 'var(--color-app-people)'` on each entry. Use `currentColor` in the SVGs for the icon, wordmark and cup so the logo follows the selected app.
+
+```tsx
+import { AppSwitcher } from '@sundae/ui-web/components/app-switcher';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from '@sundae/ui-web/components/sidebar';
+
+const pages = [
+  { href: directoryHref, label: t('directory') },
+  { href: checkInsHref, label: t('check_ins') },
+];
+
+<SidebarProvider>
+  <Sidebar aria-label={t('sidebar_navigation')} closeLabel={t('sidebar_close')}>
+    <SidebarHeader className="px-1">
+      <AppSwitcher
+        label={t('switch_apps')}
+        brand={wordmark}
+        compactBrand={cup}
+        apps={enabledApps}
+        activeApp={currentAppId}
+        onAppChange={(id) => router.push(appRoutes[id])}
+      />
+    </SidebarHeader>
+    <SidebarContent>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuSub
+            label={t('people')}
+            icon={<UsersIcon aria-hidden="true" />}
+            isActive={pages.some((page) => page.href === pathname)}
+          >
+            {pages.map((page) => (
+              <SidebarMenuSubItem key={page.href} asChild isActive={pathname === page.href}>
+                <Link href={page.href}>{page.label}</Link>
+              </SidebarMenuSubItem>
+            ))}
+          </SidebarMenuSub>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton asChild isActive={pathname === settingsHref} tooltip={t('settings')}>
+            <Link href={settingsHref}>
+              <SettingsIcon aria-hidden="true" />
+              <span>{t('settings')}</span>
+            </Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarContent>
+  </Sidebar>
+  <SidebarInset>
+    <SidebarTrigger aria-label={t('sidebar_toggle')} />
+    {props.children}
+  </SidebarInset>
+</SidebarProvider>;
+```
+
+The group containing the current page starts open. The [icon rail](?path=/story/components-navigation-sidebar--icon-rail) presents its subpages in a [dropdown](?path=/story/components-navigation-sidebar--subpage-dropdown). Use the arrow keys to move between pages and Escape to return to the group icon. In the [mobile drawer](?path=/story/components-navigation-sidebar--mobile-drawer), opening a group keeps the drawer visible until you select a page or dismiss it.
+
+For a standalone destination, wrap the label in a span so it stays available to screen readers in the icon rail.
+
+## Choose a surface
+
+Use semantic pairs such as `bg-background text-foreground`. Wrap the entire Stage area in a `Surface` so dialogs, menus, tooltips and popovers carry its theme through portals. Keep the toast viewport inside that surface.
+
+```tsx
+import { Surface } from '@sundae/ui-web/components/surface';
+
+<Surface data-theme="stage">
+  <SongChart />
+</Surface>;
+```
+
+Use [the palette](?path=/story/foundations-first-light--colors) to check contrast and [the Stage example](?path=/story/templates-stage-view--chart) to check wrapping.
