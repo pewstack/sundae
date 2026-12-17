@@ -4,12 +4,20 @@ type AppAppearance = {
   accent: string;
 };
 
+/** Declares an app-owned action with translation keys for its title and description. */
+type AppPermission<Key extends string> = {
+  key: string;
+  title: Key;
+  descr: Key;
+};
+
 /** Describes a native or contributed destination relative to the locale root. */
 export type AppSection<Key extends string> = {
   id: string;
   labelKey: Key;
   path: string;
   icon?: string;
+  /** References a permission declared by the app providing this link. */
   permission?: string;
 };
 
@@ -18,7 +26,7 @@ type AppHome<Key extends string> = {
   sections?: readonly AppSection<Key>[];
 };
 
-/** Keeps feature references separate from links the shell can render. */
+/** Names a feature or menu link this app adds to another app's target. */
 type AppContribution<Key extends string> =
   | { type?: never; id: string; target: string }
   | (AppSection<Key> & { type: 'navigation'; target: `${string}.navigation` });
@@ -32,8 +40,8 @@ export type AppDefinition<Key extends string = string> = {
   descriptionKey: Key;
   appearance?: AppAppearance;
   /** Other apps that must be enabled for this app to run. */
-  requires?: readonly string[];
-  permissions?: readonly string[];
+  depends_on?: readonly string[];
+  permissions?: readonly AppPermission<Key>[];
 } & (
   | {
       home: AppHome<Key>;

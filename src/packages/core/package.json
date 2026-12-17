@@ -4,12 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./apps": "./src/apps/index.ts",
-    "./config": "./src/config/SundaeConfig.ts",
-    "./db": "./src/db/index.ts",
-    "./locales": "./src/locales/index.ts",
-    "./logger": "./src/logger/Logger.ts",
-    "./validations": "./src/validations/index.ts"
+    "./apps": "./apps/index.ts",
+    "./config": "./config/SundaeConfig.ts",
+    "./db": "./db/index.ts",
+    "./locales": "./locales/index.ts",
+    "./logger": "./logger/Logger.ts",
+    "./validations": "./validations/index.ts"
   },
   "dependencies": {
     "@logtape/logtape": "2.4.3",

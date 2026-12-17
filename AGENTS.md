@@ -74,7 +74,8 @@ Tailwind v4 utility classes. Reuse shared components. Responsive. No unnecessary
 
 ## Tests
 - `*.test.ts` for unit tests; `*.integ.ts` for integration tests; `*.e2e.ts` for Playwright tests.
-- `*.test.ts` co-located with implementation; `*.integ.ts` and `*.e2e.ts` in `tests/` directory.
+- Keep core unit tests in `src/packages/core/tests/` and other unit tests beside their implementation.
+- Keep `*.integ.ts` and `*.e2e.ts` in the client's `tests/` directory.
 - Top `describe` = subject; nested `describe` to group scenarios or contexts.
 - `it` titles: short, third-person present, `verb + object + context`. Sentence case, no period.
 - Omit "should/works/handles/checks/validates". State what, not how.

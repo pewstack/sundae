@@ -2,7 +2,7 @@
 
 A product app is an optional `@sundae/app-<name>` package. Use `src/apps/counter` as a working example. The steps below add a hypothetical People app.
 
-## App definition
+## App schema
 
 Export one `AppDefinition` from `src/Definition.ts` through `./definition`. Keep it portable across clients with translation keys and identifiers. Use `as const satisfies AppDefinition` to preserve literal keys for `next-intl`.
 
@@ -23,17 +23,19 @@ export const peopleApp = {
 | `id` | Always | Stable, unique ID for configuration and dependencies |
 | `nameKey`, `descriptionKey` | Always | Fully qualified keys in the app's translations |
 | `home` | Dedicated page | Path relative to the locale root and optional [menu sections](./design-guidelines.md#shared-navigation) |
-| `extensionPoints` | Accepts links from other apps | Opts the host into [navigation contributions](#navigation-contributions) |
-| `contributes` | Required without a home | Feature IDs paired with extension points in other apps |
+| `extensionPoints` | Accepts links from other apps | Names the menus this app opens to other apps, such as `services.navigation` |
+| `contributes` | Required without a home | Lists what this app adds to another app, such as a song picker or a [Volunteers link](#navigation-contributions) |
 | `appearance` | Optional | [Icon name and accent token](./design-guidelines.md#app-identity) |
-| `requires` | Needs another app to run | IDs that must also be enabled |
-| `permissions` | Role-based actions | Permission IDs such as `songs.edit` |
+| `depends_on` | Needs another app to run | App IDs that must also be enabled |
+| `permissions` | Role-based actions | Actions this app owns, each with a stable `key` and translation keys for `title` and `descr` |
 
 A **standalone app** like Counter declares a `home`. An **extension** omits `home` and must contribute at least one feature. A **hybrid** declares both. When updating an existing app, move its top-level `path` to `home.path`.
 
 ## Dependencies and integrations
 
-The registry checks `requires` at build time. Use it only when the app cannot run on its own. A contribution alone creates no dependency.
+Each entry in `contributes` names what the app provides (`id`) and where it belongs (`target`). For example, Scheduling adds a Volunteers link to the Services menu. Services opens the menu through `extensionPoints` and Scheduling targets `services.navigation`.
+
+A contribution creates no dependency. Use `depends_on` only when the app cannot run without the other app. The registry checks those IDs at build time.
 
 ### Optional integration
 
@@ -46,7 +48,13 @@ export const songsApp = {
   descriptionKey: 'Songs.description',
   appearance: { icon: 'music', accent: 'violet' },
   home: { path: '/songs' },
-  permissions: ['songs.view', 'songs.edit'],
+  permissions: [
+    {
+      key: 'songs.view',
+      title: 'Songs.permissions.view_songs',
+      descr: 'Songs.permissions.view_songs_description',
+    },
+  ],
   contributes: [{ target: 'services.plan.songPicker', id: 'songs.libraryPicker' }],
 } as const satisfies AppDefinition;
 ```
@@ -74,15 +82,21 @@ export const servicesApp = {
 } as const satisfies AppDefinition;
 ```
 
-If Scheduling ships separately, it can add Schedule and Volunteers to Services without a top-level entry. Here `requires` makes Services a hard dependency.
+Scheduling adds Schedule and Volunteers without a top-level entry. Here `depends_on` makes Services a hard dependency.
 
 ```ts
 export const schedulingApp = {
   id: 'scheduling',
   nameKey: 'Scheduling.name',
   descriptionKey: 'Scheduling.description',
-  requires: ['services'],
-  permissions: ['scheduling.manage'],
+  depends_on: ['services'],
+  permissions: [
+    {
+      key: 'scheduling.manage',
+      title: 'Scheduling.permissions.manage',
+      descr: 'Scheduling.permissions.manage_description',
+    },
+  ],
   contributes: [
     {
       type: 'navigation',
@@ -105,9 +119,11 @@ export const schedulingApp = {
 } as const satisfies AppDefinition;
 ```
 
-The registry starts with `home.sections`, falling back to the home link when empty. It appends links from enabled apps in installation order, preserving each app's declaration order. Undeclared targets are ignored. Duplicate IDs or paths within a menu fail the build.
+The registry starts with `home.sections`, falling back to the home link when empty. It appends links from enabled apps in installation order, preserving each app's declaration order. Undeclared navigation targets are ignored. Duplicate IDs or paths within a menu fail the build. Trailing slashes are ignored, so `/services` and `/services/` are the same destination.
 
 ### Rendering and access
+
+Declaring a permission grants no access. Each link's `permission` must match a unique `permissions[].key` in the app that provides it. Scheduling owns `scheduling.manage` even though Volunteers appears in Services.
 
 Resolve the menu in the host's route layout with `apps.navigationFor({ appId, canAccessApp, hasPermission })`. The shell renders it through `AppNavigation` using the host's accent and the contributor's translations.
 
@@ -143,7 +159,7 @@ mise run db:migrate
 
 ### 3. Add translations
 
-Define `People.name`, `People.description` and any section labels in each configured locale under `src/locales/`. Export `Messages` and `loadMessages` from `src/locales/index.ts` as Counter does.
+Define `People.name`, `People.description`, section labels and permission titles and descriptions in each configured locale under `src/locales/`. Export `Messages` and `loadMessages` from `src/locales/index.ts` as Counter does.
 
 ### 4. Wire it into the web client
 
@@ -170,7 +186,7 @@ Rebuild after changing `sundae.config.ts`. Duplicate installed IDs, unknown enab
 
 ## Testing
 
-Unit tests (`*.test.ts`) sit next to the code. Integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
+Keep app unit tests (`*.test.ts`) beside the code and core tests in `src/packages/core/tests/`. Web integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
 
 Test the app alone with its required dependencies, with optional integrations, and disabled. Verify localized links and direct page and API access in each case.
 

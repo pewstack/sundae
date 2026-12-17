@@ -8,6 +8,19 @@ type AppMenu<Key extends string> = {
   sections: MenuSection<Key>[];
 };
 
+/**
+ * Normalizes a destination for links, duplicate detection and active menu state.
+ * @param path Path relative to the locale root.
+ * @returns The path without trailing slashes, preserving the root slash.
+ */
+export const normalizeAppPath = (path: string) => path.replace(/\/+$/u, '') || '/';
+
+const menuSection = <Key extends string>(section: AppSection<Key>, ownerId: string) => ({
+  ...section,
+  path: normalizeAppPath(section.path),
+  ownerId,
+});
+
 const collectContributions = <Key extends string>(apps: readonly AppDefinition<Key>[]) => {
   const targets = new Map<string, MenuSection<Key>[]>();
 
@@ -15,7 +28,7 @@ const collectContributions = <Key extends string>(apps: readonly AppDefinition<K
     for (const item of app.contributes ?? []) {
       if (item.type === 'navigation') {
         const sections = targets.get(item.target) ?? [];
-        sections.push({ ...item, ownerId: app.id });
+        sections.push(menuSection(item, app.id));
         targets.set(item.target, sections);
       }
     }
@@ -60,10 +73,7 @@ export const createNavigationResolver = <Key extends string>(
     const native = home.sections?.length
       ? home.sections
       : [{ id: host.id, labelKey: host.nameKey, path: home.path, icon: host.appearance?.icon }];
-    const sections: MenuSection<Key>[] = native.map((section) => ({
-      ...section,
-      ownerId: host.id,
-    }));
+    const sections = native.map((section) => menuSection(section, host.id));
     const target = `${host.id}.navigation`;
     if (host.extensionPoints?.includes(target)) {
       sections.push(...(targets.get(target) ?? []));

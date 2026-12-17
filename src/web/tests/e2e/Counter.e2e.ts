@@ -7,6 +7,7 @@ test.describe('Counter', () => {
     await page.goto('/fr');
     const link = page.getByRole('link', { name: 'Compteur' });
 
+    await expect(link).toHaveAttribute('href', '/fr/counter');
     await expect(link).toHaveAttribute(
       'title',
       'Ajoutez un, deux ou trois à la valeur enregistrée.',

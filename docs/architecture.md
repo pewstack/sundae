@@ -27,7 +27,7 @@ Each package under `src/apps/` owns its tables, validations, translations and UI
 
 | Contract | Responsibility |
 | --- | --- |
-| [`AppDefinition`](./contributing/adding-an-app.md#app-definition) | The app declares its identity, destinations, dependencies and contributions. |
+| [`AppDefinition`](./contributing/adding-an-app.md#app-schema) | The app declares its identity, destinations, dependencies and contributions. |
 | `SundaeConfig` | The deployment selects installed apps in `sundae.config.ts`. |
 | `AppRegistry` | Core checks dependencies, combines menu sections and filters links using the client's access checks. |
 | `AppRuntime` | The host supplies `db` and `logger` to the app. |
@@ -52,6 +52,6 @@ Environment variables are validated in `src/web/src/libs/Env.ts`, with local def
 
 ## Database
 
-Platform tables live in `src/packages/core/src/db/Schema.ts`, a product app's in `src/apps/<name>/src/db/Schema.ts`. Drizzle globs both: edit either, then run `mise run db:generate` and `mise run db:migrate`.
+Platform tables live in `src/packages/core/db/Schema.ts`, a product app's in `src/apps/<name>/src/db/Schema.ts`. Drizzle globs both: edit either, then run `mise run db:generate` and `mise run db:migrate`.
 
 App tables are not registered on the core connection, so apps query them with `db.select()` rather than `db.query.<table>`.

@@ -1,6 +1,6 @@
+import type { AppDefinition } from '@sundae/core/apps';
+import { createAppRegistry } from '@sundae/core/apps';
 import { describe, expect, it } from 'vitest';
-import type { AppDefinition } from './AppDefinition';
-import { createAppRegistry } from './AppRegistry';
 
 const services = {
   id: 'services',
@@ -30,7 +30,14 @@ const scheduling = {
   id: 'scheduling',
   nameKey: 'Scheduling.name',
   descriptionKey: 'Scheduling.description',
-  requires: ['services'],
+  depends_on: ['services'],
+  permissions: [
+    {
+      key: 'scheduling.manage',
+      title: 'Scheduling.permissions.manage',
+      descr: 'Scheduling.permissions.manage_description',
+    },
+  ],
   contributes: [
     schedule,
     {
@@ -87,13 +94,36 @@ describe('AppRegistry.navigationFor', () => {
   });
 
   it('uses the home link when the host declares no sections', () => {
-    const host = { ...services, home: { path: '/services' } };
+    const host = { ...services, home: { path: '/services/' } };
     const registry = createAppRegistry({ installed: [host, songs] });
 
     expect(registry.navigationFor(access)?.sections.map((section) => section.path)).toStrictEqual([
       '/services',
       '/services/sets',
     ]);
+  });
+
+  it('normalizes native and contributed paths while preserving the root', () => {
+    const host = {
+      ...services,
+      home: {
+        path: '/',
+        sections: [
+          { id: 'home', labelKey: 'Services.home', path: '/' },
+          { id: 'plans', labelKey: 'Services.plans', path: '/services/' },
+        ],
+      },
+    };
+    const link = { ...schedule, path: '/services/schedule/' };
+    const extension = { ...scheduling, contributes: [link] } as const;
+    const registry = createAppRegistry({ installed: [host, extension] });
+
+    expect(registry.navigationFor(access)?.sections.map((section) => section.path)).toStrictEqual([
+      '/',
+      '/services',
+      '/services/schedule',
+    ]);
+    expect(link.path).toBe('/services/schedule/');
   });
 
   it('ignores contributions without an explicit matching extension point', () => {
@@ -148,7 +178,16 @@ describe('AppRegistry.navigationFor', () => {
     expect(registry.navigationFor(access)?.sections).toHaveLength(3);
   });
 
-  it.each([{ id: 'plans' }, { path: '/services/templates' }])(
+  it('rejects a contributed link whose permission belongs only to the host', () => {
+    const host = { ...services, permissions: scheduling.permissions };
+    const extension = { ...scheduling, permissions: [] };
+
+    expect(() => createAppRegistry({ installed: [host, extension] })).toThrow(
+      'Undeclared permission in "scheduling": scheduling.manage',
+    );
+  });
+
+  it.each([{ id: 'plans' }, { path: '/services/templates' }, { path: '/services/' }])(
     'rejects a link conflicting with a native destination %o',
     (conflict) => {
       const extension = { ...scheduling, contributes: [{ ...schedule, ...conflict }] } as const;

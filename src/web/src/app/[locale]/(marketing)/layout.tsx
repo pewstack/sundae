@@ -24,7 +24,7 @@ export default async function Layout(props: { children: React.ReactNode }) {
           {publicAppLinks.map((app) => (
             <li key={app.id}>
               <Link
-                href={`${app.home.path}/`}
+                href={app.path}
                 title={t(app.descriptionKey)}
                 className="border-none text-gray-700 hover:text-gray-900"
               >

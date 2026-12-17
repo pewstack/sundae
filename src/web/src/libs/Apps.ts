@@ -1,6 +1,6 @@
 import { counterApp } from '@sundae/app-counter/definition';
 import { sundaeConfig } from '@sundae/config';
-import { createAppRegistry } from '@sundae/core/apps';
+import { createAppRegistry, normalizeAppPath } from '@sundae/core/apps';
 
 // Only the shell decides which app homes belong in public navigation and the sitemap.
 const publicApps = [counterApp];
@@ -21,4 +21,10 @@ export const isPublicApp = (id: string) => publicApps.some((app) => app.id === i
 
 export const publicAppLinks = apps.apps
   .filter((app) => app.home !== undefined)
-  .filter((app) => isPublicApp(app.id));
+  .filter((app) => isPublicApp(app.id))
+  .map((app) => ({
+    id: app.id,
+    nameKey: app.nameKey,
+    descriptionKey: app.descriptionKey,
+    path: normalizeAppPath(app.home.path),
+  }));

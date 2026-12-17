@@ -60,7 +60,7 @@ flowchart LR
 
 ## Phase 1. Shared design system
 
-Prototype the user list and song library on desktop and phone. Use each [app definition](./contributing/adding-an-app.md#app-definition) to build the [shared menu](./contributing/design-guidelines.md#shared-navigation). Test [contributed links](./contributing/adding-an-app.md#navigation-contributions) alongside the host's own sections in both layouts. Reuse the controls in sign-in and invitation forms.
+Prototype the user list and song library on desktop and phone. Use each [app schema](./contributing/adding-an-app.md#app-schema) to build the [shared menu](./contributing/design-guidelines.md#shared-navigation). Test [contributed links](./contributing/adding-an-app.md#navigation-contributions) alongside the host's own sections in both layouts. Reuse the controls in sign-in and invitation forms.
 
 ::: tip Ready when
 Users can identify the church, search, open a record and return to results in both prototypes unaided.

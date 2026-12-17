@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeAppPath } from '@sundae/core/apps';
 import { useTranslations } from 'next-intl';
 import type { apps } from '@/libs/Apps';
 import { Link, usePathname } from '@/libs/I18nNavigation';
@@ -26,7 +27,7 @@ type Menu = NonNullable<ReturnType<typeof apps.navigationFor>>;
 
 export const AppNavigation = (props: { menu: Menu }) => {
   const t = useTranslations();
-  const pathname = usePathname();
+  const pathname = normalizeAppPath(usePathname());
   const accent = accents.get(props.menu.accent ?? '') ?? 'text-gray-900';
 
   return (

@@ -1,6 +1,6 @@
+import type { AppDefinition } from '@sundae/core/apps';
+import { createAppRegistry } from '@sundae/core/apps';
 import { describe, expect, it } from 'vitest';
-import type { AppDefinition } from './AppDefinition';
-import { createAppRegistry } from './AppRegistry';
 
 const people = {
   id: 'people',
@@ -21,7 +21,7 @@ const reminders = {
   id: 'reminders',
   nameKey: 'Reminders.name',
   descriptionKey: 'Reminders.description',
-  requires: ['calendar'],
+  depends_on: ['calendar'],
   contributes: [{ target: 'calendar.actions', id: 'reminders.add' }],
 } satisfies AppDefinition;
 
@@ -30,6 +30,36 @@ describe(createAppRegistry, () => {
     expect(() => createAppRegistry({ installed: [people, people] })).toThrow(
       'Duplicate app ID: people',
     );
+  });
+
+  describe('permissions', () => {
+    const view = {
+      key: 'people.view',
+      title: 'People.permissions.view',
+      descr: 'People.permissions.view_description',
+    };
+
+    it('rejects duplicate permission keys in one app', () => {
+      const app = { ...people, permissions: [view, { ...view, title: 'People.other' }] };
+
+      expect(() => createAppRegistry({ installed: [app] })).toThrow(
+        'Duplicate permission in "people": people.view',
+      );
+    });
+
+    it('rejects a native link with an undeclared permission', () => {
+      const section = {
+        id: 'list',
+        labelKey: 'People.list',
+        path: '/people',
+        permission: view.key,
+      };
+      const app = { ...people, home: { ...people.home, sections: [section] } };
+
+      expect(() => createAppRegistry({ installed: [app] })).toThrow(
+        'Undeclared permission in "people": people.view',
+      );
+    });
   });
 
   describe('when no enabled list is given', () => {

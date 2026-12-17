@@ -1,13 +1,29 @@
 import type { AppDefinition } from './AppDefinition';
 import { createNavigationResolver } from './AppNavigation';
 
+const checkPermissions = (app: AppDefinition) => {
+  const keys = new Set<string>();
+  for (const { key } of app.permissions ?? []) {
+    if (keys.has(key)) {
+      throw new Error(`Duplicate permission in "${app.id}": ${key}`);
+    }
+    keys.add(key);
+  }
+
+  for (const item of [...(app.home?.sections ?? []), ...(app.contributes ?? [])]) {
+    if ('permission' in item && item.permission !== undefined && !keys.has(item.permission)) {
+      throw new Error(`Undeclared permission in "${app.id}": ${item.permission}`);
+    }
+  }
+};
+
 /**
  * Resolves which of the installed apps a deployment runs.
  * @param options Registry settings.
  * @param options.installed Every app package the host has linked in.
  * @param options.enabled Identifiers to enable, or `undefined` to run all installed apps.
  * @returns A registry over the apps this deployment runs.
- * @throws {Error} When apps have invalid IDs, dependencies or conflicting menu entries.
+ * @throws {Error} When apps have invalid IDs, dependencies, permissions or menu entries.
  */
 export const createAppRegistry = <Key extends string>(options: {
   installed: readonly AppDefinition<Key>[];
@@ -41,11 +57,13 @@ export const createAppRegistry = <Key extends string>(options: {
   const apps = installed.filter((app) => isEnabled(app.id));
 
   for (const app of apps) {
-    const missing = app.requires?.filter((id) => !isEnabled(id));
+    const missing = app.depends_on?.filter((id) => !isEnabled(id));
 
     if (missing?.length) {
       throw new Error(`Missing dependencies for "${app.id}": ${missing.join(', ')}`);
     }
+
+    checkPermissions(app);
   }
 
   return {
