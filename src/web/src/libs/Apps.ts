@@ -6,6 +6,9 @@ import { appMenus } from '@/libs/AppMenus';
 // Only the shell decides which apps belong in public navigation and the sitemap.
 const publicApps = [counterApp];
 
+/** Every app package linked into this client, public or behind a church. */
+const installedApps = [...publicApps];
+
 /**
  * Apps this build offers. Installing a package makes an app available and
  * `apps` in `sundae.config.ts` decides which of them a church may run.
@@ -14,27 +17,25 @@ const publicApps = [counterApp];
  * owns information architecture, the catalog owns availability.
  */
 export const appCatalog = createAppCatalog({
-  installed: publicApps,
+  installed: installedApps,
   offered: sundaeConfig.apps,
 });
 
-const isPublicApp = (id: string) => publicApps.some((app) => app.id === id);
+const publicAppById = new Map<string, (typeof publicApps)[number]>(
+  publicApps.map((app) => [app.id, app]),
+);
 
 /**
  * Decides access on public pages, which carry no church context.
  * @param id App identifier to check.
  * @returns Whether this build offers the app and lists it publicly.
  */
-export const canAccessPublicApp = (id: string) => appCatalog.offers(id) && isPublicApp(id);
+export const canAccessPublicApp = (id: string) => appCatalog.offers(id) && publicAppById.has(id);
 
-export const navigationFor = createNavigationResolver({ apps: publicApps, menus: appMenus });
-
-const installedById = new Map<string, (typeof publicApps)[number]>(
-  publicApps.map((app) => [app.id, app]),
-);
+export const navigationFor = createNavigationResolver({ apps: installedApps, menus: appMenus });
 
 export const publicAppLinks = Object.entries(appMenus).flatMap(([id, menu]) => {
-  const app = installedById.get(id);
+  const app = publicAppById.get(id);
 
   return app && canAccessPublicApp(id)
     ? [
