@@ -21,7 +21,9 @@ export const ChurchCreateForm = () => {
 
     try {
       await createChurchAction(formData);
-      form.reset();
+      // Keep the field refs: the React Compiler caches this form's JSX, so a
+      // plain reset would drop them and later edits would never reach the form.
+      form.reset(undefined, { keepFieldsRef: true });
     } catch {
       setError(t('generic_error'));
     }
