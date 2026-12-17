@@ -25,7 +25,13 @@ export const ChurchDashboard = (props: {
         <p className="text-sm text-gray-500">{t('no_organization')}</p>
       )}
 
-      {props.activeChurchId && <ChurchAppList apps={props.apps} canManage={props.canManage} />}
+      {props.activeChurchId && (
+        <ChurchAppList
+          churchId={props.activeChurchId}
+          apps={props.apps}
+          canManage={props.canManage}
+        />
+      )}
     </div>
   );
 };

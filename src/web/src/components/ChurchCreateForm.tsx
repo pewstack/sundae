@@ -38,19 +38,33 @@ export const ChurchCreateForm = () => {
           <input
             id="church-name"
             type="text"
+            aria-invalid={!!form.formState.errors.name}
+            aria-describedby={form.formState.errors.name ? 'church-name-error' : undefined}
             className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
             {...form.register('name')}
           />
         </label>
+        {form.formState.errors.name && (
+          <div id="church-name-error" className="text-xs text-red-500 italic">
+            {t('error_name_required')}
+          </div>
+        )}
         <label className="text-sm font-bold text-gray-700" htmlFor="church-slug">
           {t('slug_label')}
           <input
             id="church-slug"
             type="text"
+            aria-invalid={!!form.formState.errors.slug}
+            aria-describedby={form.formState.errors.slug ? 'church-slug-error' : undefined}
             className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
             {...form.register('slug')}
           />
         </label>
+        {form.formState.errors.slug && (
+          <div id="church-slug-error" className="text-xs text-red-500 italic">
+            {t('error_slug_invalid')}
+          </div>
+        )}
         {error && <div className="text-xs text-red-500 italic">{error}</div>}
         <button
           type="submit"

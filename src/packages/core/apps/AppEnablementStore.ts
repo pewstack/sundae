@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Database, DbExecutor } from '../db/DbConnection';
 import { churchAppSchema, churchSchema } from '../db/Schema';
 import type { AppEnablementCatalog } from './AppEnablement';
+import { dependencyGroup } from './AppEnablement';
 
 /**
  * Reads the apps a church switched on.
@@ -23,12 +24,14 @@ export const readChurchApps = async (options: { db: DbExecutor; churchId: string
 };
 
 /**
- * Switches one app on or off for a church.
+ * Switches an app, and any app mutually dependent on it, on or off for a church.
  *
  * The church row is locked for the read, the check and the write, so two
  * concurrent toggles cannot both pass and leave a combination resolution would
- * have to repair. `enabledAt` and `enabledBy` record the last time the app was
- * switched on and survive switching it off.
+ * have to repair. Apps that depend on each other through a cycle switch
+ * together, since toggling just one would leave the group impossible to
+ * change afterward. `enabledAt` and `enabledBy` record the last time an app
+ * was switched on and survive switching it off.
  * @param options Write settings.
  * @param options.db Connection to the platform schema.
  * @param options.catalog Apps this deployment offers.
@@ -36,7 +39,7 @@ export const readChurchApps = async (options: { db: DbExecutor; churchId: string
  * @param options.appId App to switch.
  * @param options.enabled Whether the church runs the app.
  * @param options.actorId User making the change, recorded when switching on.
- * @throws {Error} When the deployment offers no such app, a dependency is off, or another enabled app depends on this one.
+ * @throws {Error} When the deployment offers no such app, a dependency outside the group is off, or another enabled app outside the group depends on it.
  */
 export const setChurchApp = async (options: {
   db: Database;
@@ -53,6 +56,8 @@ export const setChurchApp = async (options: {
     throw new Error(`This deployment does not offer: ${appId}`);
   }
 
+  const group = new Set(dependencyGroup(catalog.apps, appId));
+
   await db.transaction(async (tx) => {
     await tx
       .select({ id: churchSchema.id })
@@ -61,16 +66,35 @@ export const setChurchApp = async (options: {
       .for('update');
 
     const current = new Set(await readChurchApps({ db: tx, churchId }));
+    const resulting = new Set(current);
+
+    for (const id of group) {
+      if (enabled) {
+        resulting.add(id);
+      } else {
+        resulting.delete(id);
+      }
+    }
 
     if (enabled) {
-      const missing = app.depends_on?.filter((id) => !current.has(id)) ?? [];
+      const missing = new Set(
+        catalog.apps
+          .filter((candidate) => group.has(candidate.id))
+          .flatMap((candidate) => candidate.depends_on ?? [])
+          .filter((id) => !group.has(id) && !resulting.has(id)),
+      );
 
-      if (missing.length > 0) {
-        throw new Error(`Cannot enable "${appId}" before: ${missing.join(', ')}`);
+      if (missing.size > 0) {
+        throw new Error(`Cannot enable "${appId}" before: ${[...missing].join(', ')}`);
       }
     } else {
       const dependents = catalog.apps
-        .filter((candidate) => current.has(candidate.id) && candidate.depends_on?.includes(appId))
+        .filter(
+          (candidate) =>
+            !group.has(candidate.id) &&
+            resulting.has(candidate.id) &&
+            candidate.depends_on?.some((id) => group.has(id)),
+        )
         .map((candidate) => candidate.id);
 
       if (dependents.length > 0) {
@@ -82,7 +106,15 @@ export const setChurchApp = async (options: {
 
     await tx
       .insert(churchAppSchema)
-      .values({ id: crypto.randomUUID(), churchId, appId, enabled, ...enablement })
+      .values(
+        [...group].map((id) => ({
+          id: crypto.randomUUID(),
+          churchId,
+          appId: id,
+          enabled,
+          ...enablement,
+        })),
+      )
       .onConflictDoUpdate({
         target: [churchAppSchema.churchId, churchAppSchema.appId],
         set: { enabled, updatedAt: new Date(), ...enablement },

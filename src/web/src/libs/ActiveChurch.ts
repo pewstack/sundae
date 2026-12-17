@@ -23,7 +23,13 @@ export const getActiveChurch = cache(async () => {
     return null;
   }
 
-  return await findChurchAccess({ db, churchId, userId: session.user.id });
+  const church = await findChurchAccess({ db, churchId, userId: session.user.id });
+
+  if (!church || church.organizationId !== session.session.activeOrganizationId) {
+    return null;
+  }
+
+  return church;
 });
 
 /**

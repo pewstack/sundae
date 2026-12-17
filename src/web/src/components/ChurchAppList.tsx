@@ -12,7 +12,11 @@ export type ChurchApp = Pick<CatalogApp, 'id' | 'nameTransKey' | 'descriptionTra
   enabled: boolean;
 };
 
-export const ChurchAppList = (props: { apps: ChurchApp[]; canManage: boolean }) => {
+export const ChurchAppList = (props: {
+  churchId: string;
+  apps: ChurchApp[];
+  canManage: boolean;
+}) => {
   const t = useTranslations('Churches');
   const tApp = useTranslations();
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +39,11 @@ export const ChurchAppList = (props: { apps: ChurchApp[]; canManage: boolean }) 
                   setError(null);
 
                   try {
-                    await setChurchAppAction({ appId: app.id, enabled: !app.enabled });
+                    await setChurchAppAction({
+                      churchId: props.churchId,
+                      appId: app.id,
+                      enabled: !app.enabled,
+                    });
                   } catch {
                     setError(t('generic_error'));
                   }

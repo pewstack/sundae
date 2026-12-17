@@ -26,7 +26,7 @@ export const createChurch = async (options: {
 }) => {
   const { db, organizationId, name, slug, ownerId } = options;
   const id = crypto.randomUUID();
-  const appIds = options.appIds ?? [];
+  const appIds = [...new Set(options.appIds)];
 
   await db.transaction(async (tx) => {
     await tx.insert(churchSchema).values({ id, organizationId, name, slug });

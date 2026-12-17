@@ -1,5 +1,5 @@
 import type { AppDefinition } from '@sundae/core/apps';
-import { createAppCatalog, resolveEnabledApps } from '@sundae/core/apps';
+import { createAppCatalog, dependencyGroup, resolveEnabledApps } from '@sundae/core/apps';
 import { describe, expect, it } from 'vitest';
 
 const services = {
@@ -79,5 +79,34 @@ describe(resolveEnabledApps, () => {
     resolve(['scheduling']);
 
     expect(catalog.apps).toHaveLength(4);
+  });
+});
+
+describe(dependencyGroup, () => {
+  it('groups an app alone when nothing depends back on it', () => {
+    expect(dependencyGroup(catalog.apps, 'songs')).toStrictEqual(['songs']);
+  });
+
+  it('groups an app alone along a chain with no cycle back to it', () => {
+    expect(dependencyGroup(catalog.apps, 'rosters')).toStrictEqual(['rosters']);
+  });
+
+  it('groups mutually dependent apps together', () => {
+    const left = { ...songs, id: 'left', depends_on: ['right'] };
+    const right = { ...songs, id: 'right', depends_on: ['left'] };
+    const pair = createAppCatalog({ installed: [left, right] });
+
+    expect(dependencyGroup(pair.apps, 'left').toSorted()).toStrictEqual(['left', 'right']);
+    expect(dependencyGroup(pair.apps, 'right').toSorted()).toStrictEqual(['left', 'right']);
+  });
+
+  it('groups only the cycle in a longer dependency chain', () => {
+    const left = { ...songs, id: 'left', depends_on: ['right'] };
+    const right = { ...songs, id: 'right', depends_on: ['left'] };
+    const outer = { ...songs, id: 'outer', depends_on: ['left'] };
+    const chain = createAppCatalog({ installed: [left, right, outer] });
+
+    expect(dependencyGroup(chain.apps, 'outer')).toStrictEqual(['outer']);
+    expect(dependencyGroup(chain.apps, 'left').toSorted()).toStrictEqual(['left', 'right']);
   });
 });

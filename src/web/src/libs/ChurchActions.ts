@@ -3,9 +3,9 @@
 import { sundaeConfig } from '@sundae/config';
 import { setChurchApp } from '@sundae/core/apps/store';
 import { createChurch } from '@sundae/core/churches';
-import { sessionSchema } from '@sundae/core/db';
+import { memberSchema, sessionSchema } from '@sundae/core/db';
 import { ChurchCreateValidation } from '@sundae/core/validations';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { getActiveChurch, managesChurch } from '@/libs/ActiveChurch';
@@ -42,6 +42,26 @@ const requireManagedChurch = async () => {
   return church;
 };
 
+const requireOrganizationMembership = async (options: {
+  organizationId: string;
+  userId: string;
+}) => {
+  const [membership] = await db
+    .select({ id: memberSchema.id })
+    .from(memberSchema)
+    .where(
+      and(
+        eq(memberSchema.organizationId, options.organizationId),
+        eq(memberSchema.userId, options.userId),
+      ),
+    )
+    .limit(1);
+
+  if (!membership) {
+    throw new Error('Not a member of this organization');
+  }
+};
+
 /**
  * Creates a church in the active organization and opens it.
  *
@@ -56,6 +76,8 @@ export const createChurchAction = async (input: { name: string; slug: string }) 
   if (!organizationId) {
     throw new Error('No active organization');
   }
+
+  await requireOrganizationMembership({ organizationId, userId: session.user.id });
 
   const { name, slug } = ChurchCreateValidation.parse(input);
   const church = await createChurch({
@@ -86,11 +108,22 @@ export const setActiveChurchAction = async (churchId: string) => {
 /**
  * Switches one app on or off for the active church.
  * @param input App to switch and the state to leave it in.
+ * @param input.churchId Church shown in the tab making the request.
  * @param input.appId App to switch.
  * @param input.enabled Whether the church runs the app.
+ * @throws {Error} When the session's active church no longer matches `churchId`.
  */
-export const setChurchAppAction = async (input: { appId: string; enabled: boolean }) => {
+export const setChurchAppAction = async (input: {
+  churchId: string;
+  appId: string;
+  enabled: boolean;
+}) => {
   const church = await requireManagedChurch();
+
+  if (church.id !== input.churchId) {
+    throw new Error('This church is no longer active');
+  }
+
   const session = await requireSession();
 
   await setChurchApp({
