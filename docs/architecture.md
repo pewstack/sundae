@@ -64,6 +64,8 @@ export const sundaeConfig: SundaeConfig = {
 
 It is read at **build time**, so changing it takes a rebuild. Clients import it as `@sundae/config`; its shape is `SundaeConfig` from `@sundae/core/config`.
 
+The web server builds its catalog in `instrumentation.ts`, so it refuses to boot when `apps` names an app no installed package provides.
+
 Environment variables are validated in `src/web/src/libs/Env.ts`, with local defaults in the `[env]` section of `mise.toml`. In production set `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_SECRET` (32+ characters, for example `openssl rand -base64 32`).
 
 ## Database
