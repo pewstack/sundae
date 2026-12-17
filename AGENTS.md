@@ -2,8 +2,9 @@
 
 ## Layout
 Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Shared code: `src/packages/core/` (pure TypeScript, no DOM, no React Native). Product apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
-- Put code in `src/packages/core` when a second client could reuse it: validations, platform Drizzle schema, DB and logger factories, shell locales, the `SundaeConfig` contract, app registry.
-- Core exposes subpaths (`@sundae/core/apps`, `/db`, `/validations`, `/locales`, `/logger`, `/config`); add new ones to its `exports` map.
+- Core ships from its package root (`src/packages/core/apps/…`), app packages from their own `src/` (`src/apps/<name>/src/…`).
+- Put code in `src/packages/core` when a second client could reuse it: validations, platform Drizzle schema, DB and logger factories, shell locales, the `SundaeConfig` contract, app catalog.
+- Core exposes subpaths (`@sundae/core/apps`, `/apps/store`, `/churches`, `/db`, `/validations`, `/locales`, `/logger`, `/config`); add new ones to its `exports` map.
 - Core and app packages take configuration as arguments; clients own their `Env.ts` and inject the values. Apps receive `db` and `logger` as an `AppRuntime`.
 - `@/` resolves inside the owning client only. Cross-workspace imports use `@sundae/…`.
 
@@ -18,7 +19,7 @@ A product app (People, Services, Calendar, …) is a package a deployment can ru
 - App tables are not on the core connection: query with `db.select()`, not `db.query.<table>`.
 - Installing the package makes an app available; `apps` in `sundae.config.ts` decides what a deployment offers, and a `church_app` row decides what each church runs.
 - The shell owns routes and navigation in `src/web/src/app`, each guarded by `appCatalog.offers(...)`.
-- Adding one touches `sundae.config.ts`, `src/web/src/libs/Apps.ts`, `src/web/next.config.ts`, `src/web/src/libs/I18n.ts`, `src/web/src/types/I18n.ts` and `mise.toml`. The checklist is in `README.md`.
+- Adding one touches `sundae.config.ts`, `src/web/package.json`, `src/web/src/libs/Apps.ts`, `src/web/src/libs/AppMenus.ts`, `src/web/next.config.ts`, `src/web/src/libs/I18n.ts`, `src/web/src/types/I18n.ts` and `mise.toml`, plus a route and layout under `src/web/src/app`. The checklist is in `docs/contributing/adding-an-app.md`.
 
 ## Principles
 - Clarity and consistency over cleverness. Minimal changes. Match existing patterns.
