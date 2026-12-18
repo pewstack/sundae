@@ -178,7 +178,7 @@ const meta = preview.meta({
 });
 
 export const Colors = meta.story({
-  render: Palette,
+  render: () => <Palette />,
   async play({ canvasElement, globals }) {
     const pairs = canvasElement.querySelectorAll<HTMLElement>('[data-contrast]');
     await expect(pairs).toHaveLength(14);
@@ -192,7 +192,10 @@ export const Colors = meta.story({
   },
 });
 
-export const StageColors = Colors.extend({ globals: { theme: 'stage' } });
+export const StageColors = Colors.extend({
+  globals: { theme: 'stage' },
+  render: () => <Palette />,
+});
 
 /** Outfit carries every level. Pick the semantic heading level independently of its visual size. */
 export const Typography = meta.story({ render: TypeScale });
@@ -206,4 +209,4 @@ export const RadiusAndElevation = meta.story({ render: ElevationScale });
 export const Iconography = meta.story({ render: Icons });
 
 /** Open the edit dialog to compare the 150 ms button response with the 200 ms dialog transition. Stage mode and reduced motion turn both off. */
-export const Motion = meta.story({ render: EditService });
+export const Motion = meta.story({ render: () => <EditService /> });

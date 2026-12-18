@@ -17,10 +17,10 @@ const meta = preview.meta({
   },
 });
 
-export const ServiceTimeline = meta.story({ render: OrderOfService });
+export const ServiceTimeline = meta.story({ render: () => <OrderOfService /> });
 
 export const TeamResponses = meta.story({
-  render: ServingTeam,
+  render: () => <ServingTeam />,
   async play({ canvas, canvasElement, globals, userEvent }) {
     const trigger = canvas.getByRole('button');
     await userEvent.click(trigger);
@@ -34,10 +34,10 @@ export const TeamResponses = meta.story({
   },
 });
 
-export const SettingsForm = meta.story({ render: ServiceForm });
+export const SettingsForm = meta.story({ render: () => <ServiceForm /> });
 
 export const InvalidSubmission = meta.story({
-  render: ServiceForm,
+  render: () => <ServiceForm />,
   parameters: {
     docs: {
       description: {

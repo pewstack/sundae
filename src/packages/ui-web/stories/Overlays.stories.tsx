@@ -18,7 +18,7 @@ Use Popover for controls that belong to a specific trigger. Keep Tooltip hints s
 });
 
 export const DialogAndAlertDialog = meta.story({
-  render: EditService,
+  render: () => <EditService />,
   async play({ canvas, canvasElement, globals, userEvent }) {
     const labels = storyMessages(globals.locale).Stories;
     const edit = canvas.getByRole('button', { name: labels.edit });
@@ -42,4 +42,4 @@ export const DialogAndAlertDialog = meta.story({
   },
 });
 
-export const TooltipAndPopover = meta.story({ render: ContextHelp });
+export const TooltipAndPopover = meta.story({ render: () => <ContextHelp /> });

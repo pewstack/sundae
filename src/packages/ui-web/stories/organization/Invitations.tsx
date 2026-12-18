@@ -2,26 +2,27 @@ import { Button } from '@sundae/ui-web/components/button';
 import { Field } from '@sundae/ui-web/components/field';
 import { Input } from '@sundae/ui-web/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/ui-web/components/native-select';
-import { Status } from '@sundae/ui-web/components/status';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import type { Role } from './members';
 import { roles } from './members';
+import { RoleBadge } from './UserDetailsControls';
 
 export function Invitations() {
   const t = useTranslations('Organization');
   const common = useTranslations('Stories');
   const details = useTranslations('UserDetails');
-  const [invitations, setInvitations] = useState([
-    { email: 'alex@example.org', role: details('member') },
-    { email: 'sam@example.org', role: details('coordinator') },
+  const [invitations, setInvitations] = useState<{ email: string; role: Role }[]>([
+    { email: 'alex@example.org', role: 'member' },
+    { email: 'sam@example.org', role: 'coordinator' },
   ]);
 
   function invite(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const email = fields.get('email');
-    const role = fields.get('role');
-    if (typeof email === 'string' && typeof role === 'string') {
+    const role = roles.find((item) => item === fields.get('role'));
+    if (typeof email === 'string' && role) {
       setInvitations([{ email, role }, ...invitations.filter((item) => item.email !== email)]);
       event.currentTarget.reset();
     }
@@ -34,9 +35,11 @@ export function Invitations() {
           <Input name="email" type="email" required />
         </Field>
         <Field label={t('invite_role_label')}>
-          <NativeSelect name="role" defaultValue={details('member')}>
+          <NativeSelect name="role" defaultValue="member">
             {roles.map((role) => (
-              <NativeSelectOption key={role}>{details(role)}</NativeSelectOption>
+              <NativeSelectOption key={role} value={role}>
+                {details(role)}
+              </NativeSelectOption>
             ))}
           </NativeSelect>
         </Field>
@@ -47,7 +50,7 @@ export function Invitations() {
         {invitations.map(({ email, role }) => (
           <li key={email} className="flex flex-wrap items-center gap-3 py-3">
             <span className="grow wrap-anywhere">{email}</span>
-            <Status>{role}</Status>
+            <RoleBadge role={role} />
             <Button
               variant="destructive-ghost"
               onClick={() => {

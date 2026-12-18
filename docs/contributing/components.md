@@ -37,6 +37,8 @@ export const On = meta.story({ args: { defaultChecked: true } });
 export const Disabled = meta.story({ args: { disabled: true } });
 ```
 
+When a story uses a helper from another file, write the JSX in the story, for example `render: (props) => <VenueField {...props} />`. Storybook needs that JSX to generate a snippet for an imported helper. Keep the public component in `component` when the page documents a single control.
+
 Add example copy to both files in `stories/locales`. Keep data fetching and app-specific messages out of the story. For interactive behavior, add a `play` function like the keyboard example in `Tabs.stories.tsx`.
 
 | Task | Command |

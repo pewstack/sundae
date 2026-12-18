@@ -6,12 +6,14 @@ import { Alert } from '@sundae/ui-web/components/alert';
 import { Button } from '@sundae/ui-web/components/button';
 import { Field } from '@sundae/ui-web/components/field';
 import { Input } from '@sundae/ui-web/components/input';
+import { Item, ItemGroup, ItemTitle } from '@sundae/ui-web/components/item';
 import { NativeSelect, NativeSelectOption } from '@sundae/ui-web/components/native-select';
 import { Status } from '@sundae/ui-web/components/status';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { authClient } from '@/libs/AuthClient';
+import { MemberRole } from './MemberRole';
 
 export const OrganizationDashboard = () => {
   const t = useTranslations('Organization');
@@ -31,6 +33,14 @@ export const OrganizationDashboard = () => {
     setCreateError(null);
     const { error } = await authClient.organization.create(formData);
 
+    if (error?.code === 'ORGANIZATION_ALREADY_EXISTS') {
+      createForm.setError(
+        'slug',
+        { type: 'server', message: t('slug_taken') },
+        { shouldFocus: true },
+      );
+      return;
+    }
     if (error) {
       setCreateError(t('generic_error'));
       return;
@@ -52,6 +62,22 @@ export const OrganizationDashboard = () => {
     setInviteSuccess(null);
     const { error } = await authClient.organization.inviteMember(formData);
 
+    if (error?.code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION') {
+      inviteForm.setError(
+        'email',
+        { type: 'server', message: t('already_member') },
+        { shouldFocus: true },
+      );
+      return;
+    }
+    if (error?.code === 'USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION') {
+      inviteForm.setError(
+        'email',
+        { type: 'server', message: t('already_invited') },
+        { shouldFocus: true },
+      );
+      return;
+    }
     if (error) {
       setInviteError(t('generic_error'));
       return;
@@ -63,13 +89,6 @@ export const OrganizationDashboard = () => {
     await refetchActiveOrganization();
   });
 
-  function roleLabel(role: string) {
-    if (role === 'admin' || role === 'owner') {
-      return t(`role_${role}`);
-    }
-    return t('role_member');
-  }
-
   const handleSetActive = async (organizationId: string) => {
     await authClient.organization.setActive({ organizationId });
     await refetchActiveOrganization();
@@ -80,14 +99,17 @@ export const OrganizationDashboard = () => {
     await refetchActiveOrganization();
   };
 
+  const slugError = createForm.formState.errors.slug;
+  const emailError = inviteForm.formState.errors.email;
+
   return (
     <div className="my-8 grid gap-8 wrap-anywhere">
       <section>
         <h1 className="text-heading-1 text-heading">{t('organizations_heading')}</h1>
-        <ul className="mt-4 grid divide-y divide-border">
+        <ItemGroup className="mt-4">
           {organizations?.map((organization) => (
-            <li key={organization.id} className="flex flex-wrap items-center gap-3 py-2">
-              <span>{organization.name}</span>
+            <Item key={organization.id}>
+              <ItemTitle>{organization.name}</ItemTitle>
               {activeOrganization?.id === organization.id ? (
                 <Status variant="success">{t('active_badge')}</Status>
               ) : (
@@ -99,14 +121,15 @@ export const OrganizationDashboard = () => {
                   }}
                 >
                   {t('set_active_button')}
+                  <span className="sr-only">{organization.name}</span>
                 </Button>
               )}
-            </li>
+            </Item>
           ))}
           {organizations?.length === 0 && (
-            <li className="text-subtle-foreground">{t('no_organizations')}</li>
+            <Item className="text-subtle-foreground">{t('no_organizations')}</Item>
           )}
-        </ul>
+        </ItemGroup>
       </section>
       <div className="grid gap-8 md:grid-cols-2">
         <section>
@@ -120,7 +143,9 @@ export const OrganizationDashboard = () => {
             </Field>
             <Field
               label={t('slug_label')}
-              error={createForm.formState.errors.slug && t('slug_error')}
+              error={
+                slugError?.type === 'server' ? slugError.message : slugError && t('slug_error')
+              }
             >
               <Input required {...createForm.register('slug')} />
             </Field>
@@ -139,13 +164,11 @@ export const OrganizationDashboard = () => {
             <h2 className="text-heading-2 text-heading">
               {t('members_heading', { organization: activeOrganization.name })}
             </h2>
-            <ul className="mt-3 grid divide-y divide-border">
+            <ItemGroup className="mt-3">
               {activeOrganization.members.map((member) => (
-                <li key={member.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span>{member.user.email}</span>
-                  <span className="text-caption text-subtle-foreground">
-                    {roleLabel(member.role)}
-                  </span>
+                <Item key={member.id}>
+                  <ItemTitle>{member.user.email}</ItemTitle>
+                  <MemberRole role={member.role} />
                   {member.role !== 'owner' && (
                     <Button
                       variant="destructive-ghost"
@@ -155,15 +178,20 @@ export const OrganizationDashboard = () => {
                       }}
                     >
                       {t('remove_button')}
+                      <span className="sr-only">{member.user.email}</span>
                     </Button>
                   )}
-                </li>
+                </Item>
               ))}
-            </ul>
+            </ItemGroup>
             <form className="mt-5 grid gap-4" noValidate onSubmit={handleInvite}>
               <Field
                 label={t('invite_email_label')}
-                error={inviteForm.formState.errors.email && t('invite_email_error')}
+                error={
+                  emailError?.type === 'server'
+                    ? emailError.message
+                    : emailError && t('invite_email_error')
+                }
               >
                 <Input required type="email" {...inviteForm.register('email')} />
               </Field>

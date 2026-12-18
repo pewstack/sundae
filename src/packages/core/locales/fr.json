@@ -96,6 +96,9 @@
     "generic_error": "Impossible d’effectuer cette action.",
     "name_error": "Saisissez le nom de l’organisation.",
     "slug_error": "Utilisez des lettres minuscules, des chiffres ou des traits d’union.",
+    "slug_taken": "Cet identifiant est déjà utilisé.",
+    "already_member": "Cette personne est déjà membre.",
+    "already_invited": "Une invitation est déjà en attente pour cette personne.",
     "invite_email_error": "Saisissez une adresse e-mail valide.",
     "role_owner": "Propriétaire"
   },

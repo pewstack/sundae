@@ -33,7 +33,7 @@ export const CounterForm = () => {
   });
 
   return (
-    <form onSubmit={handleIncrement}>
+    <form noValidate onSubmit={handleIncrement}>
       <p>{t('presentation')}</p>
       <Field
         id="increment"
@@ -42,6 +42,7 @@ export const CounterForm = () => {
       >
         <Input
           type="number"
+          required
           className="w-32"
           {...form.register('increment', { valueAsNumber: true })}
         />

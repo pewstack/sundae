@@ -1,5 +1,5 @@
 import preview from '@sundae/storybook/preview';
-import { expect, within } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import { storyMessages } from './messages';
 import { OrganizationForm, OrganizationSettings } from './organization/Settings';
 
@@ -27,11 +27,23 @@ export const Users = meta.story({
     const t = storyMessages(globals.locale).Organization;
     const search = canvas.getByRole('searchbox', { name: t.search });
     await userEvent.type(search, 'Daniel');
-    await expect(canvas.getByRole('button', { name: /Daniel Park/u })).toBeVisible();
+    const row = canvas.getByRole('button', { name: /Daniel Park/u });
+    await userEvent.click(row);
+    await expect(canvas.getByRole('heading', { name: 'Daniel Park' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: t.back_to_users }));
+    await waitFor(async () => {
+      await expect(row).toHaveFocus();
+    });
+    await expect(search).toHaveValue('Daniel');
     await expect(canvas.queryByText('Amelia Brooks')).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: t.clear }));
     await expect(canvas.getByText('Amelia Brooks')).toBeVisible();
   },
+});
+
+export const MobileUsers = Users.extend({
+  render: () => <OrganizationSettings initial="users" />,
+  globals: { locale: 'fr', viewport: { value: 'mobile' } },
 });
 
 export const UserDetails = meta.story({

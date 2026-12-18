@@ -10,7 +10,15 @@ export function Slider(
     'aria-label': string;
   },
 ) {
-  const { 'aria-label': label, 'aria-valuetext': valueText, className, ...sliderProps } = props;
+  const {
+    'aria-label': label,
+    'aria-labelledby': labelledBy,
+    'aria-describedby': describedBy,
+    'aria-invalid': invalid,
+    'aria-valuetext': valueText,
+    className,
+    ...sliderProps
+  } = props;
 
   return (
     <SliderPrimitive.Root
@@ -26,6 +34,9 @@ export function Slider(
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
         aria-label={label}
+        aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
+        aria-invalid={invalid}
         aria-valuetext={valueText}
         className="relative block size-5 cursor-grab rounded-full border-2 border-primary bg-card shadow-raised after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-1/2 active:cursor-grabbing data-disabled:cursor-not-allowed"
       />

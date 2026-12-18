@@ -8,7 +8,7 @@ export default async function DashboardPage(props: { params: Promise<{ locale: s
   const t = await getTranslations('DashboardLayout');
 
   return (
-    <div className="py-5">
+    <div className="py-5 wrap-anywhere">
       <h1 className="mb-2 text-heading-1 text-heading">{t('dashboard_link')}</h1>
       <Hello />
     </div>

@@ -19,7 +19,7 @@ import { MemberPortrait, RoleBadge } from './UserDetailsControls';
 
 type Member = DetailsProps['member'];
 
-function UserRow(props: { member: Member; onSelect: () => void }) {
+function UserRow(props: { member: Member; onSelect: (button: HTMLButtonElement) => void }) {
   const details = useTranslations('UserDetails');
   const teams = props.member.groups.map((group) => details(group)).join(', ');
   const format = useFormatter();
@@ -28,7 +28,9 @@ function UserRow(props: { member: Member; onSelect: () => void }) {
       <TableCell>
         <button
           type="button"
-          onClick={props.onSelect}
+          onClick={(event) => {
+            props.onSelect(event.currentTarget);
+          }}
           className="flex cursor-pointer items-center gap-3 text-start after:absolute after:inset-0"
         >
           <MemberPortrait member={props.member} className="size-8" />
@@ -115,7 +117,10 @@ function UserFilters(props: { filters: Filters; onChange: (filters: Filters) => 
   );
 }
 
-export function Users(props: { members: Member[]; onSelect: (index: number) => void }) {
+export function Users(props: {
+  members: Member[];
+  onSelect: (index: number, button: HTMLButtonElement) => void;
+}) {
   const t = useTranslations('Organization');
   const locale = useLocale();
   const [filters, setFilters] = useState(emptyFilters);
@@ -188,8 +193,8 @@ export function Users(props: { members: Member[]; onSelect: (index: number) => v
               <UserRow
                 key={member.index}
                 member={member}
-                onSelect={() => {
-                  props.onSelect(member.index);
+                onSelect={(button) => {
+                  props.onSelect(member.index, button);
                 }}
               />
             ))}

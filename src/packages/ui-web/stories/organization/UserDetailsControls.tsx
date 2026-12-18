@@ -334,7 +334,7 @@ export function Revoke(props: DetailsProps & { apiKey?: boolean }) {
             <Button
               variant="destructive"
               onClick={() => {
-                props.update(props.apiKey ? { hasKey: false } : { removed: true });
+                props.update(props.apiKey ? { hasKey: false } : { removed: true, hasKey: false });
               }}
             >
               {label}

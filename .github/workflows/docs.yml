@@ -7,6 +7,8 @@ on:
       - docs/**
       - .storybook/**
       - src/packages/ui-web/**
+      - src/packages/core/apps/**
+      - src/packages/core/package.json
       - src/web/public/brand/**
       - src/web/src/fonts/**
       - package.json
@@ -21,6 +23,8 @@ on:
       - docs/**
       - .storybook/**
       - src/packages/ui-web/**
+      - src/packages/core/apps/**
+      - src/packages/core/package.json
       - src/web/public/brand/**
       - src/web/src/fonts/**
       - package.json

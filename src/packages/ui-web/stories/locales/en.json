@@ -383,6 +383,7 @@
     "save": "Save changes",
     "create_description": "Set up your church to invite users and organize teams.",
     "all_users": "All users",
+    "back_to_users": "Back to users",
     "user": "User",
     "user_count": "{count, plural, =0 {No users} one {# user} other {# users}}",
     "added": "Date added",

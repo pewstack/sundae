@@ -2,6 +2,10 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChurchCreateValidation } from '@sundae/core/validations';
+import { Alert } from '@sundae/ui-web/components/alert';
+import { Button } from '@sundae/ui-web/components/button';
+import { Field } from '@sundae/ui-web/components/field';
+import { Input } from '@sundae/ui-web/components/input';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -31,48 +35,26 @@ export const ChurchCreateForm = () => {
 
   return (
     <section>
-      <h2 className="text-lg font-bold text-gray-700">{t('create_heading')}</h2>
-      <form className="mt-2 flex max-w-sm flex-col gap-3" onSubmit={handleCreate}>
-        <label className="text-sm font-bold text-gray-700" htmlFor="church-name">
-          {t('name_label')}
-          <input
-            id="church-name"
-            type="text"
-            aria-invalid={!!form.formState.errors.name}
-            aria-describedby={form.formState.errors.name ? 'church-name-error' : undefined}
-            className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
-            {...form.register('name')}
-          />
-        </label>
-        {form.formState.errors.name && (
-          <div id="church-name-error" className="text-xs text-red-500 italic">
-            {t('error_name_required')}
-          </div>
-        )}
-        <label className="text-sm font-bold text-gray-700" htmlFor="church-slug">
-          {t('slug_label')}
-          <input
-            id="church-slug"
-            type="text"
-            aria-invalid={!!form.formState.errors.slug}
-            aria-describedby={form.formState.errors.slug ? 'church-slug-error' : undefined}
-            className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
-            {...form.register('slug')}
-          />
-        </label>
-        {form.formState.errors.slug && (
-          <div id="church-slug-error" className="text-xs text-red-500 italic">
-            {t('error_slug_invalid')}
-          </div>
-        )}
-        {error && <div className="text-xs text-red-500 italic">{error}</div>}
-        <button
-          type="submit"
-          className="self-start rounded-sm bg-blue-500 px-5 py-1 font-bold text-white hover:bg-blue-600 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden disabled:pointer-events-none disabled:opacity-50"
-          disabled={form.formState.isSubmitting}
+      <h2 className="text-heading-2 text-heading">{t('create_heading')}</h2>
+      <form className="mt-5 grid max-w-sm gap-4" noValidate onSubmit={handleCreate}>
+        <Field
+          id="church-name"
+          label={t('name_label')}
+          error={form.formState.errors.name && t('error_name_required')}
         >
+          <Input required {...form.register('name')} />
+        </Field>
+        <Field
+          id="church-slug"
+          label={t('slug_label')}
+          error={form.formState.errors.slug && t('error_slug_invalid')}
+        >
+          <Input required {...form.register('slug')} />
+        </Field>
+        {error && <Alert variant="destructive">{error}</Alert>}
+        <Button type="submit" className="justify-self-start" loading={form.formState.isSubmitting}>
           {t('create_button')}
-        </button>
+        </Button>
       </form>
     </section>
   );

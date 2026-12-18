@@ -38,10 +38,10 @@ export default async function PortfolioDetailPage(props: PortfolioDetailPageProp
       <h1 className="mb-2 text-heading-1 text-heading">{t('header', { slug })}</h1>
       <p>{t('content')}</p>
 
-      <div className="mt-5 text-center text-sm">
+      <div className="mt-5 text-center text-body-sm">
         {`${t('code_review_powered_by')} `}
         <a
-          className="text-primary hover:border-b-2 hover:border-primary"
+          className="inline-link"
           href="https://www.coderabbit.ai?utm_source=next_js_starter&utm_medium=github&utm_campaign=next_js_starter_oss_2025"
         >
           CodeRabbit

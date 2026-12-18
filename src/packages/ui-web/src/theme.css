@@ -294,6 +294,10 @@
 }
 
 @layer components {
+  .inline-link {
+    @apply text-primary underline underline-offset-4 hover:decoration-2;
+  }
+
   /* Horizontal navigation and tabs share the same label styles. */
   .view-tabs {
     @apply inline-flex max-w-full flex-wrap items-center;

@@ -15,11 +15,11 @@ Keep validation in the form. On failure focus the first invalid field and explai
   args: { disabled: false, required: false },
 });
 
-export const NativeSelect = meta.story({ render: VenueField });
-export const Textarea = meta.story({ render: NotesField });
+export const NativeSelect = meta.story({ render: (props) => <VenueField {...props} /> });
+export const Textarea = meta.story({ render: (props) => <NotesField {...props} /> });
 
 /** Use SearchField in a compact toolbar. Pass a localized label and keep the query in the parent. */
 export const SearchField = meta.story({
-  render: DirectorySearch,
+  render: () => <DirectorySearch />,
   parameters: { controls: { disable: true } },
 });

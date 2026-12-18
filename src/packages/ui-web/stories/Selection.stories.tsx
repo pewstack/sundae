@@ -15,12 +15,12 @@ const meta = preview.meta({
   },
 });
 
-export const CheckboxWithLabel = meta.story({ render: Reminder });
+export const CheckboxWithLabel = meta.story({ render: (props) => <Reminder {...props} /> });
 export const Indeterminate = meta.story({
   render: (props) => <Reminder {...props} defaultChecked="indeterminate" />,
 });
 export const CalendarSwitch = meta.story({
-  render: Publication,
+  render: (props) => <Publication {...props} />,
   async play({ canvas, userEvent }) {
     const control = canvas.getByRole('switch');
     await userEvent.click(control);
@@ -30,5 +30,5 @@ export const CalendarSwitch = meta.story({
   },
 });
 
-export const RadioGroup = meta.story({ render: AudienceChoice });
-export const Slider = meta.story({ render: VolumeControl });
+export const RadioGroup = meta.story({ render: (props) => <AudienceChoice {...props} /> });
+export const Slider = meta.story({ render: (props) => <VolumeControl {...props} /> });

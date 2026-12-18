@@ -383,6 +383,7 @@
     "save": "Enregistrer les modifications",
     "create_description": "Configurez votre Église pour inviter des utilisateurs et créer des équipes.",
     "all_users": "Tous les utilisateurs",
+    "back_to_users": "Retour aux utilisateurs",
     "user": "Utilisateur",
     "user_count": "{count, plural, =0 {Aucun utilisateur} one {# utilisateur} other {# utilisateurs}}",
     "added": "Date d’ajout",

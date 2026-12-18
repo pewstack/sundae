@@ -96,6 +96,9 @@
     "generic_error": "Couldn’t complete this action.",
     "name_error": "Enter an organization name.",
     "slug_error": "Use lowercase letters, numbers or hyphens.",
+    "slug_taken": "This slug is already in use.",
+    "already_member": "This person is already a member.",
+    "already_invited": "This person already has a pending invitation.",
     "invite_email_error": "Enter a valid email address.",
     "role_owner": "Owner"
   },

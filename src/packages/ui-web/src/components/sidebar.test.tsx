@@ -83,6 +83,7 @@ describe(Sidebar, () => {
     await userEvent.keyboard('{Control>}b{/Control}');
     await expect.element(trigger).toHaveAttribute('aria-expanded', 'true');
     await expect.element(people).toHaveFocus();
+    await expect.element(people).not.toHaveAttribute('aria-describedby');
     await page.getByRole('textbox').click();
     await userEvent.keyboard('{Control>}b{/Control}');
     await expect.element(trigger).toHaveAttribute('aria-expanded', 'true');
@@ -119,6 +120,7 @@ describe(Sidebar, () => {
     await userEvent.tab({ shift: true });
     const people = page.getByRole('link', { name: 'People' });
     await expect.element(people).toHaveFocus();
+    await expect.element(people).not.toHaveAttribute('aria-describedby');
     await userEvent.keyboard('{Escape}');
     await expect.element(trigger).toHaveFocus();
     await trigger.click();

@@ -31,7 +31,7 @@ import {
   UsersRoundIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { workspaceCatalog } from '../WorkspaceApps';
 import { Invitations } from './Invitations';
 import { groups, useMembers } from './members';
@@ -210,6 +210,7 @@ export function OrganizationSettings(props: { initial: Section | 'details' | 'in
   const details = useTranslations('UserDetails');
   const data = useMembers();
   const [page, setPage] = useState(props.initial);
+  const selectedRow = useRef<HTMLButtonElement | null>(null);
   const section = page === 'details' || page === 'invitations' ? 'users' : page;
 
   function select(index: number) {
@@ -241,10 +242,13 @@ export function OrganizationSettings(props: { initial: Section | 'details' | 'in
                 className="justify-self-start"
                 onClick={() => {
                   setPage('users');
+                  requestAnimationFrame(() => {
+                    selectedRow.current?.focus();
+                  });
                 }}
               >
                 <ArrowLeftIcon aria-hidden="true" />
-                {t('users')}
+                {t('back_to_users')}
               </Button>
               <UserDetails {...data} />
             </>
@@ -261,9 +265,10 @@ export function OrganizationSettings(props: { initial: Section | 'details' | 'in
             </>
           )}
           {page === 'permissions' && <Roles />}
-          {(page === 'users' || page === 'invitations') && (
+          {section === 'users' && (
             <Tabs
-              value={page}
+              hidden={page === 'details'}
+              value={page === 'invitations' ? 'invitations' : 'users'}
               onValueChange={(value) => {
                 setPage(value === 'users' ? 'users' : 'invitations');
               }}
@@ -272,8 +277,14 @@ export function OrganizationSettings(props: { initial: Section | 'details' | 'in
                 <TabsTrigger value="users">{t('all_users')}</TabsTrigger>
                 <TabsTrigger value="invitations">{t('invitations')}</TabsTrigger>
               </TabsList>
-              <TabsContent value="users">
-                <Users members={data.members} onSelect={select} />
+              <TabsContent forceMount value="users" className="data-[state=inactive]:hidden">
+                <Users
+                  members={data.members}
+                  onSelect={(index, button) => {
+                    selectedRow.current = button;
+                    select(index);
+                  }}
+                />
               </TabsContent>
               <TabsContent forceMount value="invitations" className="data-[state=inactive]:hidden">
                 <Invitations />

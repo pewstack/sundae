@@ -68,7 +68,7 @@ The session holds only `active_church_id`: membership and role are re-read on ea
 
 ```ts
 export const sundaeConfig: SundaeConfig = {
-  name: 'Nextjs Starter',
+  name: 'Sundae',
   i18n: { locales: ['en', 'fr'], defaultLocale: 'en' },
   apps: ['counter'],
 };

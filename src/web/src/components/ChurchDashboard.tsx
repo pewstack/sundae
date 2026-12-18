@@ -16,13 +16,13 @@ export const ChurchDashboard = (props: {
   const t = useTranslations('Churches');
 
   return (
-    <div className="my-6 flex flex-col gap-8 lg:-ml-12">
+    <div className="my-8 grid gap-8 wrap-anywhere">
       <ChurchList churches={props.churches} activeChurchId={props.activeChurchId} />
 
       {props.hasOrganization ? (
         <ChurchCreateForm />
       ) : (
-        <p className="text-sm text-gray-500">{t('no_organization')}</p>
+        <p className="text-subtle-foreground">{t('no_organization')}</p>
       )}
 
       {props.activeChurchId && (

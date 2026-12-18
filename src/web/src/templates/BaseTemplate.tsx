@@ -31,15 +31,12 @@ export const BaseTemplate = (props: {
 
       <main>{props.children}</main>
 
-      <footer className="border-t border-border py-8 text-center text-sm">
+      <footer className="border-t border-border py-8 text-center text-body-sm">
         {t.rich('footer_text', {
           year: currentYear,
           name: sundaeConfig.name,
           author: () => (
-            <a
-              href="https://nextjs-boilerplate.com"
-              className="text-primary hover:border-b-2 hover:border-primary"
-            >
+            <a href="https://nextjs-boilerplate.com" className="inline-link">
               Next.js Boilerplate
             </a>
           ),

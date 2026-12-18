@@ -20,24 +20,26 @@ test.describe('Counter', () => {
   });
 
   test.describe('Increment operation', () => {
-    test('should display error message when incrementing with negative number', async ({
-      page,
-    }) => {
-      await page.goto('/counter');
+    for (const value of ['1.5', '-1', '']) {
+      test(`rejects an increment of ${value || 'nothing'} without changing the count`, async ({
+        page,
+      }) => {
+        await page.goto('/counter');
 
-      const count = page.getByText('Count:');
-      const countText = await count.textContent();
+        const count = page.getByText('Count:');
+        const countText = await count.textContent();
 
-      assert.ok(countText !== null, 'Count should not be null');
+        assert.ok(countText !== null, 'Count should not be null');
 
-      const increment = page.getByLabel('Increment by');
-      await expect(increment).toHaveValue('1');
-      await increment.fill('-1');
-      await page.getByRole('button', { name: 'Increment' }).click();
-
-      await expect(page.getByText('Value must be between 1 and 3')).toBeVisible();
-      await expect(page.getByText('Count:')).toHaveText(countText);
-    });
+        const increment = page.getByLabel('Increment by');
+        await expect(increment).toHaveValue('1');
+        await increment.fill(value);
+        await page.getByRole('button', { name: 'Increment' }).click();
+        await expect(increment).toBeFocused();
+        await expect(increment).toHaveAccessibleDescription('Enter 1, 2 or 3.');
+        await expect(page.getByText('Count:')).toHaveText(countText);
+      });
+    }
 
     test('should increment the counter and validate the count', async ({ page }) => {
       // `x-e2e-random-id` is used for end-to-end testing to make isolated requests

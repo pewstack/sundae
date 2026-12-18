@@ -304,9 +304,8 @@ export function SidebarMenuItem(props: React.ComponentProps<'li'>) {
 }
 
 type SidebarDestinationProps = React.ComponentProps<'button'> & {
-  asChild?: boolean;
   isActive?: boolean;
-};
+} & ({ asChild?: false } | { asChild: true; disabled?: never });
 
 const menuButtonStyles =
   "flex min-h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-start text-label font-medium wrap-anywhere text-subtle-foreground no-underline hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-primary max-md:min-h-11 pointer-coarse:min-h-11 [&>svg]:shrink-0 [&>svg]:stroke-[1.75] [&>svg:not([class*='size-'])]:size-4";
@@ -315,6 +314,7 @@ export function SidebarMenuButton(props: SidebarDestinationProps & { tooltip?: s
   const { asChild, isActive, tooltip, className, onClick, ...buttonProps } = props;
   const { isMobile, open, setOpenMobile } = useSidebar();
   const collapsed = !isMobile && !open;
+  const [tooltipOpen, setTooltipOpen] = useState(false);
   const Component = asChild ? Slot.Root : 'button';
 
   function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
@@ -355,9 +355,21 @@ export function SidebarMenuButton(props: SidebarDestinationProps & { tooltip?: s
     return button;
   }
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
-      {collapsed && <TooltipContent side="right">{tooltip}</TooltipContent>}
+    <Tooltip
+      open={collapsed && tooltipOpen}
+      onOpenChange={(next) => {
+        setTooltipOpen(collapsed && next);
+      }}
+    >
+      <TooltipTrigger
+        asChild
+        onBlur={() => {
+          setTooltipOpen(false);
+        }}
+      >
+        {button}
+      </TooltipTrigger>
+      <TooltipContent side="right">{tooltip}</TooltipContent>
     </Tooltip>
   );
 }

@@ -1,6 +1,6 @@
 # Design guidelines
 
-How a deployment composes several churches and several apps into one coherent product, set out in [Phase 1](../roadmap.md#phase-1-shared-design-system). Colours, type, spacing, components and their states are specified in [`DESIGN.md`](https://github.com/pewstack/sundae/blob/main/DESIGN.md) at the repository root.
+How a deployment composes several churches and several apps into one coherent product, set out in [Phase 1](../roadmap.md#phase-1-shared-design-system). See [`DESIGN.md`](https://github.com/pewstack/sundae/blob/main/DESIGN.md) for the design checklist and [Storybook](https://pewstack.github.io/sundae/design-system/) for foundations, components and their states.
 
 ## Shared navigation
 
