@@ -4,11 +4,12 @@
 /* App switchers read these primary colors by token, even without a matching utility. */
 @theme static {
   --color-app-counter: var(--color-brand-pine);
-  --color-app-people: #286859;
-  --color-app-songs: #974b31;
-  --color-app-services: #485693;
+  --color-app-organization: #2663af;
+  --color-app-songs: #b83d60;
+  --color-app-services: #207346;
+  --color-app-people: #ae4a0b;
   --color-app-calendar: #526933;
-  --color-app-checkins: #a63753;
+  --color-app-checkins: #7351a3;
 }
 
 @theme {

@@ -13,7 +13,7 @@ export const peopleApp = {
   id: 'people',
   nameTransKey: 'People.name',
   descriptionTransKey: 'People.description',
-  appearance: { icon: 'users', accent: 'emerald' },
+  appearance: { icon: 'users', accent: 'orange' },
 } as const satisfies AppDefinition;
 ```
 
@@ -134,7 +134,7 @@ Define `People.name`, `People.description`, section labels and permission titles
 
 For the [app switcher](https://pewstack.github.io/sundae/design-system/?path=/docs/components-navigation-app-switcher--docs), start with `getEnabledApps()` for the active church and keep the apps the user can access. Use each app's `id` to look up its landing path in `appMenus`. Translate `nameTransKey` and resolve `appearance.icon` and `appearance.accent` in the web shell.
 
-For example, the shell can map People's `users` icon to an SVG and its `emerald` accent to `primaryColor: 'var(--color-app-people)'`. Define the color in `src/packages/ui-web/src/theme.css`. Check the icon and active logo on both the light and Stage surfaces.
+For example, the shell can map People's `users` icon to an SVG and its `orange` accent to `primaryColor: 'var(--color-app-people)'`. Define the color in `src/packages/ui-web/src/theme.css`. Check the icon and active logo on both the light and Stage surfaces.
 
 For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
 

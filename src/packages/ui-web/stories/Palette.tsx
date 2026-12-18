@@ -1,7 +1,9 @@
 import { Card, CardTitle } from '@sundae/ui-web/components/card';
 import { useSurfaceTheme } from '@sundae/ui-web/components/surface';
+import { SundaeCup } from '@sundae/ui-web/components/wordmark';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { appPalette, icons, workspacePalettes } from './WorkspaceApps';
 
 // Each sample pairs opaque sRGB text and background utilities from the actual theme.
 const samples = [
@@ -81,6 +83,60 @@ export function Palette() {
           {t('color_line')} <code>border</code>
         </span>
       </div>
+    </Card>
+  );
+}
+
+export function AppPalette() {
+  const t = useTranslations();
+  return (
+    <Card>
+      <CardTitle>{t('Stories.app_palettes')}</CardTitle>
+      <p className="max-w-prose text-body-md">{t('Stories.app_palette_description')}</p>
+      <ul className="grid gap-x-8 gap-y-6 md:grid-cols-2">
+        {workspacePalettes.map((app) => {
+          const Icon = icons[app.appearance.icon];
+          const palette = appPalette(app.appearance.accent);
+          return (
+            <li key={app.id} className="grid gap-3 border-t border-border pt-4">
+              <div>
+                <h3 className="text-heading-3">{t(app.nameTransKey)}</h3>
+                <code className="text-caption wrap-anywhere text-subtle-foreground">
+                  {app.appearance.accent} → {palette.color}
+                </code>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center text-caption">
+                <div>
+                  <div
+                    data-app-accent={app.id}
+                    className="mb-2 h-16 rounded-md"
+                    style={{ backgroundColor: palette.color }}
+                  />
+                  {t('Stories.app_accent')}
+                </div>
+                <div>
+                  <div
+                    className="mb-2 grid h-16 place-items-center rounded-md"
+                    style={{ color: palette.color, backgroundColor: palette.soft }}
+                  >
+                    <Icon aria-hidden="true" className="size-6" />
+                  </div>
+                  {t('Stories.app_soft_tint')}
+                </div>
+                <div>
+                  <div
+                    className="mb-2 grid h-16 place-items-center rounded-md bg-stage"
+                    style={{ color: palette.stage }}
+                  >
+                    <SundaeCup src="./brand/sundae.svg" />
+                  </div>
+                  {t('Stories.app_stage_tint')}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </Card>
   );
 }

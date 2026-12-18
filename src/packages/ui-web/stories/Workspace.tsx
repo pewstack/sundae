@@ -19,36 +19,31 @@ import {
   SidebarTrigger,
   useSidebar,
 } from '@sundae/ui-web/components/sidebar';
+import { useSurfaceTheme } from '@sundae/ui-web/components/surface';
 import { SundaeCup, SundaeWordmark } from '@sundae/ui-web/components/wordmark';
-import {
-  CalendarDaysIcon,
-  ClipboardCheckIcon,
-  ContactRoundIcon,
-  MusicIcon,
-  SettingsIcon,
-} from 'lucide-react';
+import { SettingsIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ServiceForm } from './Controls';
 import { Directory } from './Directory';
 import { OrderOfService, ServingTeam, SongList, team } from './Patterns';
-import { appMenus, workspaceNavigation } from './WorkspaceApps';
-
-const icons = {
-  calendar: CalendarDaysIcon,
-  'clipboard-check': ClipboardCheckIcon,
-  music: MusicIcon,
-  users: ContactRoundIcon,
-};
-
-const accents = {
-  blue: { primaryColor: 'var(--color-app-services)', className: 'text-app-services' },
-  emerald: { primaryColor: 'var(--color-app-people)', className: 'text-app-people' },
-  orange: { primaryColor: 'var(--color-app-songs)', className: 'text-app-songs' },
-  pink: { primaryColor: 'var(--color-app-checkins)', className: 'text-app-checkins' },
-};
+import type { organization } from './WorkspaceApps';
+import { appMenus, appPalette, icons, workspaceNavigation } from './WorkspaceApps';
 
 type Navigation = ReturnType<typeof workspaceNavigation>;
+type WorkspaceApp = Navigation['apps'][number] | typeof organization;
+
+export function useNavigationColors(appearance: WorkspaceApp['appearance']) {
+  const stage = useSurfaceTheme() === 'stage';
+  const palette = appPalette(appearance.accent);
+  const colors: React.CSSProperties & Record<'--primary' | '--accent', string> = {
+    '--primary': stage ? palette.stage : palette.color,
+    '--accent': stage
+      ? `color-mix(in srgb, ${palette.color} 20%, var(--color-stage))`
+      : palette.soft,
+  };
+  return colors;
+}
 
 function NavigationItem(props: {
   item: Navigation['groups'][number]['items'][number];
@@ -57,63 +52,59 @@ function NavigationItem(props: {
 }) {
   const t = useTranslations();
   const entry = props.item;
+  const { appearance } = entry.host;
+  const colors = useNavigationColors(appearance);
   const [first] = entry.pages;
   if (!first) {
     return null;
   }
 
   const active = entry.pages.some((page) => page.path === props.path);
-  const { appearance } = entry.host;
-  const settings = first.icon === 'settings';
-  const Icon = settings ? SettingsIcon : icons[appearance.icon];
-  const color = settings ? 'text-subtle-foreground' : accents[appearance.accent].className;
-  const icon = (
-    <Icon
-      aria-hidden="true"
-      className={active ? undefined : `${color} dark:text-muted-foreground`}
-    />
-  );
+  const Icon = first.icon === 'settings' ? SettingsIcon : icons[appearance.icon];
+  const icon = <Icon aria-hidden="true" className="text-primary" />;
 
-  if ('label' in entry && entry.pages.length > 1) {
-    return (
-      <SidebarMenuSub label={t(entry.label)} icon={icon} isActive={active}>
-        {entry.pages.map((page) => (
-          <SidebarMenuSubItem
-            key={page.id}
-            isActive={props.path === page.path}
-            onClick={() => {
-              props.onNavigate(page.path);
-            }}
-          >
-            {t(page.labelTransKey)}
-          </SidebarMenuSubItem>
-        ))}
-      </SidebarMenuSub>
-    );
-  }
   const label = t('label' in entry ? entry.label : first.labelTransKey);
   return (
-    <SidebarMenuButton
-      isActive={active}
-      tooltip={label}
-      onClick={() => {
-        props.onNavigate(first.path);
-      }}
-    >
-      {icon}
-      <span>{label}</span>
-    </SidebarMenuButton>
+    <SidebarMenuItem style={colors}>
+      {entry.pages.length > 1 ? (
+        <SidebarMenuSub label={label} icon={icon} isActive={active}>
+          {entry.pages.map((page) => (
+            <SidebarMenuSubItem
+              key={page.id}
+              style={colors}
+              isActive={props.path === page.path}
+              onClick={() => {
+                props.onNavigate(page.path);
+              }}
+            >
+              {t(page.labelTransKey)}
+            </SidebarMenuSubItem>
+          ))}
+        </SidebarMenuSub>
+      ) : (
+        <SidebarMenuButton
+          isActive={active}
+          tooltip={label}
+          onClick={() => {
+            props.onNavigate(first.path);
+          }}
+        >
+          {icon}
+          <span>{label}</span>
+        </SidebarMenuButton>
+      )}
+    </SidebarMenuItem>
   );
 }
 
-function WorkspaceApps(props: {
-  apps: Navigation['apps'];
+export function WorkspaceSwitcher<Id extends string>(props: {
+  apps: readonly (Pick<WorkspaceApp, 'nameTransKey' | 'appearance'> & { id: Id })[];
   activeApp: string;
-  onNavigate: (path: string) => void;
+  onAppChange?: (id: Id) => void;
 }) {
   const t = useTranslations();
   return (
-    <SidebarHeader className="px-1">
+    <SidebarHeader inert={!props.onAppChange} className="px-1">
       <AppSwitcher
         label={t('Stories.switch_apps')}
         brand={
@@ -126,14 +117,14 @@ function WorkspaceApps(props: {
         compactBrand={<SundaeCup src="./brand/sundae.svg" />}
         activeApp={props.apps.find((app) => app.id === props.activeApp)?.id}
         onAppChange={(id) => {
-          props.onNavigate(appMenus[id].path);
+          props.onAppChange?.(id);
         }}
         apps={props.apps.map((app) => {
           const Icon = icons[app.appearance.icon];
           return {
             id: app.id,
             name: t(app.nameTransKey),
-            primaryColor: accents[app.appearance.accent].primaryColor,
+            primaryColor: appPalette(app.appearance.accent).color,
             icon: <Icon />,
           };
         })}
@@ -142,7 +133,21 @@ function WorkspaceApps(props: {
   );
 }
 
-function Profile() {
+export function WorkspaceToolbar(props: { children: React.ReactNode; disabled?: boolean }) {
+  const t = useTranslations('Stories');
+  return (
+    <header className="flex min-h-14 items-center gap-2 border-b border-border md:px-4">
+      <SidebarTrigger aria-label={t('sidebar_toggle')} disabled={props.disabled} />
+      <Separator
+        orientation="vertical"
+        className="mx-1 h-4 data-[orientation=vertical]:self-center"
+      />
+      {props.children}
+    </header>
+  );
+}
+
+export function WorkspaceProfile() {
   const { isMobile, open } = useSidebar();
   const t = useTranslations('Stories');
   const [leader] = team;
@@ -184,7 +189,13 @@ export function Workspace(props: {
         collapsible={props.collapsible}
         className="md:rounded-s-xl"
       >
-        <WorkspaceApps apps={navigation.apps} activeApp={current.appId} onNavigate={setPath} />
+        <WorkspaceSwitcher
+          apps={navigation.apps}
+          activeApp={current.appId}
+          onAppChange={(id) => {
+            setPath(appMenus[id].path);
+          }}
+        />
         <SidebarContent>
           {navigation.groups.map((section) => (
             <SidebarGroup key={section.label}>
@@ -192,31 +203,29 @@ export function Workspace(props: {
               <SidebarMenu aria-label={t(section.label)}>
                 {section.items.map((item) =>
                   item.pages[0] ? (
-                    <SidebarMenuItem key={item.pages[0].path}>
-                      <NavigationItem item={item} path={current.path} onNavigate={setPath} />
-                    </SidebarMenuItem>
+                    <NavigationItem
+                      key={item.pages[0].path}
+                      item={item}
+                      path={current.path}
+                      onNavigate={setPath}
+                    />
                   ) : null,
                 )}
               </SidebarMenu>
             </SidebarGroup>
           ))}
         </SidebarContent>
-        <Profile />
+        <WorkspaceProfile />
       </Sidebar>
       <SidebarInset className="flex flex-col">
-        <header className="flex min-h-14 items-center gap-2 border-b border-border md:px-4">
-          <SidebarTrigger aria-label={t('sidebar_toggle')} />
-          <Separator
-            orientation="vertical"
-            className="mx-1 h-4 data-[orientation=vertical]:self-center"
-          />
+        <WorkspaceToolbar>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <h1 className="text-heading-4 text-heading">
               {service ? t('service') : t('organization')}
             </h1>
             {service && <Badge variant="published">{t('published')}</Badge>}
           </div>
-        </header>
+        </WorkspaceToolbar>
         <div key={current.path} className="py-5 md:overflow-y-auto md:p-8">
           {current.id === 'directory' && <Directory />}
           {current.id === 'checkins' && <Directory mode="check-in" />}

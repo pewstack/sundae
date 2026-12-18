@@ -7,7 +7,8 @@ import { useTranslations } from 'next-intl';
 import { expect } from 'storybook/test';
 import { NotesField, VenueField } from './Controls';
 import { EditService } from './Overlays';
-import { Palette } from './Palette';
+import { AppPalette, Palette } from './Palette';
+import { workspacePalettes } from './WorkspaceApps';
 
 const sizes = [
   ['type_title', ['text-display-xl', 'text-display-lg', 'text-heading-1']],
@@ -195,6 +196,18 @@ export const Colors = meta.story({
 export const StageColors = Colors.extend({
   globals: { theme: 'stage' },
   render: () => <Palette />,
+});
+
+/** Compare the planned palettes in roadmap order. See the [organization workspace](?path=/story/templates-organization-settings--apps) for a static example. */
+export const AppPalettes = meta.story({
+  render: () => <AppPalette />,
+  async play({ canvasElement }) {
+    const swatches = canvasElement.querySelectorAll('[data-app-accent]');
+    const colors = [...swatches].map((swatch) => getComputedStyle(swatch).backgroundColor);
+    await expect(colors).toHaveLength(workspacePalettes.length);
+    await expect(colors).not.toContain('rgba(0, 0, 0, 0)');
+    await expect(new Set(colors).size).toBe(workspacePalettes.length);
+  },
 });
 
 /** Outfit carries every level. Pick the semantic heading level independently of its visual size. */

@@ -9,18 +9,15 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupLabel,
-  SidebarHeader,
   SidebarInset,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  SidebarTrigger,
   useSidebar,
 } from '@sundae/ui-web/components/sidebar';
 import { Status } from '@sundae/ui-web/components/status';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/ui-web/components/tabs';
-import { SundaeCup, SundaeWordmark } from '@sundae/ui-web/components/wordmark';
 import {
   ArrowLeftIcon,
   CodeXmlIcon,
@@ -32,7 +29,13 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
-import { workspaceCatalog } from '../WorkspaceApps';
+import {
+  useNavigationColors,
+  WorkspaceProfile,
+  WorkspaceSwitcher,
+  WorkspaceToolbar,
+} from '../Workspace';
+import { appPalette, icons, organization, plannedApps, workspacePalettes } from '../WorkspaceApps';
 import { Invitations } from './Invitations';
 import { groups, useMembers } from './members';
 import { Roles } from './Roles';
@@ -61,58 +64,62 @@ const sections = [
 
 type Section = (typeof sections)[number]['items'][number]['id'];
 
-function Navigation(props: { section: Section; onSelect: (section: Section) => void }) {
+function Navigation(props: { section: Section; onSelect?: (section: Section) => void }) {
   const t = useTranslations('Organization');
   const common = useTranslations('Stories');
   const { open, isMobile } = useSidebar();
-  const expanded = open || isMobile;
+  const colors = useNavigationColors(organization.appearance);
   return (
     <Sidebar
       aria-label={common('settings_title')}
       closeLabel={common('sidebar_close')}
       className="md:rounded-s-xl"
     >
-      <SidebarHeader className={expanded ? undefined : 'px-2'}>
-        {expanded ? (
-          <SundaeWordmark
-            src="./brand/sundae.svg"
-            label={common('sidebar_brand')}
-            className="w-30"
-          />
-        ) : (
-          <SundaeCup src="./brand/sundae.svg" />
-        )}
-      </SidebarHeader>
-      <SidebarContent>
+      <WorkspaceSwitcher apps={workspacePalettes} activeApp={organization.id} />
+      <SidebarContent style={colors}>
         {sections.map((group) => (
           <SidebarGroup key={group.title}>
             <SidebarGroupLabel>{t(group.title)}</SidebarGroupLabel>
             <SidebarMenu aria-label={t(group.title)}>
-              {group.items.map(({ id, icon: Icon }) => (
-                <SidebarMenuItem key={id}>
-                  <SidebarMenuButton
-                    tooltip={t(id)}
-                    isActive={props.section === id}
-                    onClick={() => {
-                      props.onSelect(id);
-                    }}
-                  >
-                    <Icon aria-hidden="true" />
+              {group.items.map(({ id, icon: Icon }) => {
+                const label = (
+                  <>
+                    <Icon aria-hidden="true" className="text-primary" />
                     <span>{t(id)}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+                  </>
+                );
+                return (
+                  <SidebarMenuItem key={id}>
+                    {props.onSelect ? (
+                      <SidebarMenuButton
+                        tooltip={t(id)}
+                        isActive={props.section === id}
+                        onClick={() => {
+                          props.onSelect?.(id);
+                        }}
+                      >
+                        {label}
+                      </SidebarMenuButton>
+                    ) : (
+                      <SidebarMenuButton asChild isActive={props.section === id}>
+                        <span className="pointer-events-none">{label}</span>
+                      </SidebarMenuButton>
+                    )}
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroup>
         ))}
       </SidebarContent>
-      {expanded && (
+      {(open || isMobile) && (
         <div
           aria-hidden="true"
           style={{ backgroundImage: `url("${organizationSettings}")` }}
           className="aspect-[256/148] max-h-[20dvh] shrink-0 bg-cover bg-bottom"
         />
       )}
+      <WorkspaceProfile />
     </Sidebar>
   );
 }
@@ -181,6 +188,34 @@ export function OrganizationForm(props: { create?: boolean }) {
   );
 }
 
+function SettingsLayout(props: {
+  section: Section;
+  onSelect?: (section: Section) => void;
+  children: React.ReactNode;
+}) {
+  const common = useTranslations('Stories');
+  const colors = useNavigationColors(organization.appearance);
+  return (
+    <SidebarProvider
+      open={props.onSelect ? undefined : true}
+      className="min-h-[36rem] md:rounded-xl md:border md:border-border"
+    >
+      <Navigation section={props.section} onSelect={props.onSelect} />
+      <SidebarInset>
+        <WorkspaceToolbar disabled={!props.onSelect}>
+          <div className="py-2">
+            <span className="text-heading-4 text-heading">{common('organization')}</span>
+            <p style={colors} className="text-caption-bold text-primary md:hidden">
+              {common('settings_title')}
+            </p>
+          </div>
+        </WorkspaceToolbar>
+        <div className="@container grid grid-cols-1 gap-5 py-5 md:p-8">{props.children}</div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
 function Apps() {
   const translate = useTranslations();
   const t = useTranslations('Organization');
@@ -188,25 +223,45 @@ function Apps() {
     <div>
       <p className="mb-4 text-subtle-foreground">{t('apps_description')}</p>
       <ul className="divide-y divide-border">
-        {workspaceCatalog.apps.map((app) => (
-          <li key={app.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <div>
-              <span className="text-label">{translate(app.nameTransKey)}</span>
-              <p className="text-caption text-subtle-foreground">
-                {translate(app.descriptionTransKey)}
-              </p>
-            </div>
-            <Status variant="success">{t('available')}</Status>
-          </li>
-        ))}
+        {plannedApps.map((app) => {
+          const Icon = icons[app.appearance.icon];
+          const palette = appPalette(app.appearance.accent);
+          return (
+            <li key={app.id} className="flex items-start gap-3 py-4">
+              <Icon
+                aria-hidden="true"
+                className="size-10 shrink-0 rounded-lg p-2"
+                style={{ color: palette.color, backgroundColor: palette.soft }}
+              />
+              <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-label">{translate(app.nameTransKey)}</span>
+                  <p className="text-caption text-subtle-foreground">
+                    {translate(app.descriptionTransKey)}
+                  </p>
+                </div>
+                <Status variant="success">{t('available')}</Status>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
 }
 
+export function OrganizationWorkspace() {
+  const t = useTranslations('Organization');
+  return (
+    <SettingsLayout section="apps">
+      <h1 className="text-heading-1 text-heading">{t('apps')}</h1>
+      <Apps />
+    </SettingsLayout>
+  );
+}
+
 export function OrganizationSettings(props: { initial: Section | 'details' | 'invitations' }) {
   const t = useTranslations('Organization');
-  const common = useTranslations('Stories');
   const details = useTranslations('UserDetails');
   const data = useMembers();
   const [page, setPage] = useState(props.initial);
@@ -219,105 +274,96 @@ export function OrganizationSettings(props: { initial: Section | 'details' | 'in
   }
 
   return (
-    <SidebarProvider className="min-h-[36rem] md:rounded-xl md:border md:border-border">
-      <Navigation
-        section={section}
-        onSelect={(next) => {
-          if (next === 'developer') {
-            data.setSelected(0);
-          }
-          setPage(next);
-        }}
-      />
-      <SidebarInset>
-        <header className="flex min-h-14 items-center gap-2 border-b border-border md:px-4">
-          <SidebarTrigger aria-label={common('sidebar_toggle')} />
-          <span className="text-label">{common('organization')}</span>
-        </header>
-        <div className="@container grid grid-cols-1 gap-5 py-5 md:p-6">
-          {page === 'details' ? (
-            <>
-              <Button
-                variant="link"
-                className="justify-self-start"
-                onClick={() => {
-                  setPage('users');
-                  requestAnimationFrame(() => {
-                    selectedRow.current?.focus();
-                  });
-                }}
-              >
-                <ArrowLeftIcon aria-hidden="true" />
-                {t('back_to_users')}
-              </Button>
-              <UserDetails {...data} />
-            </>
-          ) : (
-            <h1 className="text-heading-1 text-heading">{t(section)}</h1>
-          )}
-          {page === 'general' && <OrganizationForm />}
-          {page === 'apps' && <Apps />}
-          {page === 'developer' && (
-            <>
-              <p className="text-subtle-foreground">{t('developer_description')}</p>
-              <h2 className="text-heading-3">{details('keys')}</h2>
-              <ApiKey {...data} />
-            </>
-          )}
-          {page === 'permissions' && <Roles />}
-          {section === 'users' && (
-            <Tabs
-              hidden={page === 'details'}
-              value={page === 'invitations' ? 'invitations' : 'users'}
-              onValueChange={(value) => {
-                setPage(value === 'users' ? 'users' : 'invitations');
+    <SettingsLayout
+      section={section}
+      onSelect={(next) => {
+        if (next === 'developer') {
+          data.setSelected(0);
+        }
+        setPage(next);
+      }}
+    >
+      {page === 'details' ? (
+        <>
+          <Button
+            variant="link"
+            className="justify-self-start"
+            onClick={() => {
+              setPage('users');
+              requestAnimationFrame(() => {
+                selectedRow.current?.focus();
+              });
+            }}
+          >
+            <ArrowLeftIcon aria-hidden="true" />
+            {t('back_to_users')}
+          </Button>
+          <UserDetails {...data} />
+        </>
+      ) : (
+        <h1 className="text-heading-1 text-heading">{t(section)}</h1>
+      )}
+      {page === 'general' && <OrganizationForm />}
+      {page === 'apps' && <Apps />}
+      {page === 'developer' && (
+        <>
+          <p className="text-subtle-foreground">{t('developer_description')}</p>
+          <h2 className="text-heading-3">{details('keys')}</h2>
+          <ApiKey {...data} />
+        </>
+      )}
+      {page === 'permissions' && <Roles />}
+      {section === 'users' && (
+        <Tabs
+          hidden={page === 'details'}
+          value={page === 'invitations' ? 'invitations' : 'users'}
+          onValueChange={(value) => {
+            setPage(value === 'users' ? 'users' : 'invitations');
+          }}
+        >
+          <TabsList aria-label={t('users')}>
+            <TabsTrigger value="users">{t('all_users')}</TabsTrigger>
+            <TabsTrigger value="invitations">{t('invitations')}</TabsTrigger>
+          </TabsList>
+          <TabsContent forceMount value="users" className="data-[state=inactive]:hidden">
+            <Users
+              members={data.members}
+              onSelect={(index, button) => {
+                selectedRow.current = button;
+                select(index);
               }}
-            >
-              <TabsList aria-label={t('users')}>
-                <TabsTrigger value="users">{t('all_users')}</TabsTrigger>
-                <TabsTrigger value="invitations">{t('invitations')}</TabsTrigger>
-              </TabsList>
-              <TabsContent forceMount value="users" className="data-[state=inactive]:hidden">
-                <Users
-                  members={data.members}
-                  onSelect={(index, button) => {
-                    selectedRow.current = button;
-                    select(index);
-                  }}
-                />
-              </TabsContent>
-              <TabsContent forceMount value="invitations" className="data-[state=inactive]:hidden">
-                <Invitations />
-              </TabsContent>
-            </Tabs>
-          )}
-          {page === 'teams' && (
-            <ul className="divide-y divide-border">
-              {groups.map(({ id, icon: Icon }) => (
-                <li key={id} className="flex flex-wrap items-center gap-3 py-3">
-                  <Icon aria-hidden="true" className="size-5 text-primary" />
-                  <span className="grow text-heading-4">{details(id)}</span>
-                  {data.members
-                    .filter((person) => !person.removed && person.groups.includes(id))
-                    .map((person) => (
-                      <Button
-                        key={person.index}
-                        size="icon"
-                        variant="ghost"
-                        aria-label={person.name}
-                        onClick={() => {
-                          select(person.index);
-                        }}
-                      >
-                        <MemberPortrait member={person} />
-                      </Button>
-                    ))}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+            />
+          </TabsContent>
+          <TabsContent forceMount value="invitations" className="data-[state=inactive]:hidden">
+            <Invitations />
+          </TabsContent>
+        </Tabs>
+      )}
+      {page === 'teams' && (
+        <ul className="divide-y divide-border">
+          {groups.map(({ id, icon: Icon }) => (
+            <li key={id} className="flex flex-wrap items-center gap-3 py-3">
+              <Icon aria-hidden="true" className="size-5 text-primary" />
+              <span className="grow text-heading-4">{details(id)}</span>
+              {data.members
+                .filter((person) => !person.removed && person.groups.includes(id))
+                .map((person) => (
+                  <Button
+                    key={person.index}
+                    size="icon"
+                    variant="ghost"
+                    aria-label={person.name}
+                    onClick={() => {
+                      select(person.index);
+                    }}
+                  >
+                    <MemberPortrait member={person} />
+                  </Button>
+                ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </SettingsLayout>
   );
 }

@@ -14,7 +14,7 @@ const meta = preview.meta({
   parameters: {
     docs: {
       description: {
-        component: `Use Sidebar to move between sections of a workspace. Keep the [app switcher](?path=/docs/components-navigation-app-switcher--docs) in SidebarHeader and account information in SidebarFooter so the menu can scroll independently. A soft pine background marks the current destination in both the expanded menu and the icon rail. Compact rows expand to 44px on touch screens.
+        component: `Use Sidebar to move between sections of a workspace. Keep the [app switcher](?path=/docs/components-navigation-app-switcher--docs) in SidebarHeader and account information in SidebarFooter so the menu can scroll independently. Mark the current destination with a heavier label and a soft tint of the workspace accent in both the expanded menu and the icon rail. The default accent is pine. Compact rows expand to 44px on touch screens.
 
 Wrap Sidebar and SidebarInset in SidebarProvider. Place SidebarTrigger outside the navigation so it stays reachable. Use defaultOpen for the initial desktop state or pass open and onOpenChange to control it. Ctrl+B or ⌘B toggles navigation while focus is inside the layout, outside text entry fields.
 

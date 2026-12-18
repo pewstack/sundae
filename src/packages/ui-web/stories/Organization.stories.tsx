@@ -1,7 +1,11 @@
 import preview from '@sundae/storybook/preview';
 import { expect, waitFor, within } from 'storybook/test';
 import { storyMessages } from './messages';
-import { OrganizationForm, OrganizationSettings } from './organization/Settings';
+import {
+  OrganizationForm,
+  OrganizationSettings,
+  OrganizationWorkspace,
+} from './organization/Settings';
 
 const meta = preview.meta({
   title: 'Templates/Organization settings',
@@ -11,10 +15,31 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Explore settings for a fictional church. Each example starts with the same sample roster. Changes stay in the preview and reset when it reloads.',
+          'The workspace overview is a static layout for a fictional church. Its blue navigation uses the same spacing and type as the other First Light workspaces. The separate form and roster examples use sample data that resets on reload.',
       },
     },
   },
+});
+
+/** Compare the blue settings menu with the three planned app palettes. The overview has no active controls. */
+export const Apps = meta.story({
+  name: 'Workspace overview',
+  tags: ['visual'],
+  render: () => <OrganizationWorkspace />,
+  async play({ canvas, canvasElement, globals }) {
+    const labels = storyMessages(globals.locale);
+    await expect(canvas.getByRole('heading', { name: labels.Organization.apps })).toBeVisible();
+    await expect(canvas.getByText(labels.Stories.app_songs)).toBeVisible();
+    await expect(canvas.getByText(labels.Stories.services)).toBeVisible();
+    await expect(canvas.getByText(labels.Stories.people)).toBeVisible();
+    await expect(canvasElement.querySelector('button:enabled:not([inert] *)')).toBeNull();
+    await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth);
+  },
+});
+
+export const MobileWorkspace = Apps.extend({
+  globals: { locale: 'fr', theme: 'stage', viewport: { value: 'mobile' } },
+  render: () => <OrganizationWorkspace />,
 });
 
 export const General = meta.story({
@@ -35,9 +60,10 @@ export const Users = meta.story({
       await expect(row).toHaveFocus();
     });
     await expect(search).toHaveValue('Daniel');
-    await expect(canvas.queryByText('Amelia Brooks')).not.toBeInTheDocument();
+    const roster = within(canvas.getByRole('table', { name: t.users }));
+    await expect(roster.queryByText('Amelia Brooks')).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: t.clear }));
-    await expect(canvas.getByText('Amelia Brooks')).toBeVisible();
+    await expect(roster.getByText('Amelia Brooks')).toBeVisible();
   },
 });
 
@@ -93,9 +119,6 @@ export const Teams = meta.story({
 });
 export const RolesAndPermissions = meta.story({
   render: () => <OrganizationSettings initial="permissions" />,
-});
-export const Apps = meta.story({
-  render: () => <OrganizationSettings initial="apps" />,
 });
 export const Developer = meta.story({
   render: () => <OrganizationSettings initial="developer" />,
