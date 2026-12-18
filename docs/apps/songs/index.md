@@ -1,31 +1,34 @@
 # Songs
 
-Songs is a proposed Sundae app for musicians and organizations to write, organize, practice, print and share music. A songwriter can start with a private voice memo. A band, choir, school or church can build a shared repertoire and give each musician a chart suited to their part.
+Songs is a proposed Sundae app for individual musicians, bands, choirs, schools and churches. **The first goal is to take one song from a private draft to a rehearsal where everyone can play it.**
 
-## From an idea to a performance
+## The plan at a glance
 
-| Destination | What musicians do |
+| Stage | What changes for musicians |
 | --- | --- |
-| **Drafts** | Record an idea, write lyrics, place chords or import a chart. Keep alternate takes private and choose what to contribute to a group. |
-| **Library** | Switch between personal and shared collections. Find a song by a lyric, choose an arrangement, practice with a recording or print a part. |
-| **Setlists** | Put songs in order, choose keys and transitions, share with a substitute and prepare an offline copy for the stage. |
+| [Prototype](./roadmap.md#prototype-with-musicians) | Try one sample song on a phone and desktop. Check who sees a shared recording or a key change. |
+| [First release](./roadmap.md#first-release) | Write or import your own chart, find it by a lyric, rehearse a set, print parts and share with a substitute. |
+| [Next](./roadmap.md#next) | Prioritize co-writing, recording transcription and offline sets based on pilot feedback. Connect Songs to Services as that app develops. |
+| [Explore](./roadmap.md#explore) | Test whether search by humming and charts that follow live playing are reliable enough to use. |
 
-Practice, Stage, Print and Share are actions on a song or set. A musician can use a personal library without joining a group. In a shared library, managers control who can contribute, publish, share and download music.
+## How a song moves through the app
 
-## One song, several ways to play it
+1. **Drafts.** A songwriter records two takes on a phone and places chords above the lyrics. They can keep working privately without joining a group.
+2. **Library.** The writer gives the band a copy of the chart and one take. The other take stays private. The band can keep an acoustic arrangement and a full-band arrangement under the same song.
+3. **Setlists.** The band picks the acoustic arrangement for Friday. The singer asks to move it from G to A. The pianist reads in A, the guitarist sees G shapes with a capo on fret 2, and the singer sees large lyrics. [See who the change affects](./roadmap.md#who-sees-a-key-change).
 
-A **song** holds the title, writers and credits. An **arrangement** describes one way to play it, including sections, chords, key, tempo and recordings. Publishing an edit creates a **revision**. When building a **setlist**, musicians choose an arrangement and revision for each appearance of the song.
+Musicians can practice, open a stage view, print or share directly from a song or set. Managers decide who can edit, publish, share and download music in a group library.
 
-For Friday’s set, the singer moves a song from G to A. The pianist reads in A, the guitarist sees G shapes with a capo on fret 2, and the singer sees large lyrics. Each person’s **chart** keeps those choices on screen and on paper. The library arrangement and last week’s set stay in G.
+## What Songs owns
+
+The **song** holds the title and credits. Each **arrangement** has its own sections, chords, key, tempo and recordings. Publishing an edit creates a **revision**. A setlist keeps the chosen revision, so editing the arrangement won’t change a set someone has already rehearsed.
+
+Songs manages reusable setlists independently of [Services](../../roadmap.md#phase-4-service-plans-and-sets), which schedules people and publishes plans for specific dates.
 
 ## How AI helps
 
-Actions such as **Import from a link**, **Scan a chart** and **Transcribe a recording** produce an editable draft. A musician can compare it with the original, replay a phrase, correct a chord or dismiss a suggestion. The musician decides what to save and share.
+[Import and transcription tools](./roadmap.md#ai-assisted-workflows) produce drafts that musicians can check against the original. Writing, searching, transposing, playing and printing work without AI.
 
-Writing, importing supported text formats, transposing and performing remain available without AI. Songs explains when a file would leave the device for processing and asks before sending private material.
+## Further reading
 
-## Where Songs fits
-
-Songs owns libraries, charts, recordings and reusable setlists. It works independently of [Services](../../roadmap.md#phase-4-service-plans-and-sets), which schedules people and publishes dated plans. A planner chooses when to adopt a newer chart. Songs checks access even when a musician opens the chart from a plan.
-
-The [Songs roadmap](./roadmap.md) covers prototype tasks, [AI-assisted workflows](./roadmap.md#ai-assisted-workflows), release checks and proposed features. [Product research](./research.md) records the examples behind those proposals.
+Start with the [roadmap](./roadmap.md) for what to design and test. The [feature list](./features.md) describes each proposal, and the [research](./research.md) shows where the ideas came from.

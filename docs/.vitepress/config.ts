@@ -92,9 +92,11 @@ export default withMermaid(
             { text: 'Roadmap', link: '/roadmap' },
             {
               text: 'Songs',
-              link: '/apps/songs/',
+              collapsed: false,
               items: [
-                { text: 'Songs roadmap', link: '/apps/songs/roadmap' },
+                { text: 'Overview', link: '/apps/songs/' },
+                { text: 'Roadmap', link: '/apps/songs/roadmap' },
+                { text: 'Feature list', link: '/apps/songs/features' },
                 { text: 'Product research', link: '/apps/songs/research' },
               ],
             },
