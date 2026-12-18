@@ -38,9 +38,10 @@ export default withMermaid(
         },
         {
           text: 'Roadmap',
-          activeMatch: '^/(roadmap|changelog)',
+          activeMatch: '^/(roadmap|apps/songs/|changelog)',
           items: [
             { text: 'Roadmap', link: '/roadmap' },
+            { text: 'Songs', link: '/apps/songs/' },
             { text: 'Changelog', link: '/changelog' },
           ],
         },
@@ -70,6 +71,14 @@ export default withMermaid(
           collapsed: false,
           items: [
             { text: 'Roadmap', link: '/roadmap' },
+            {
+              text: 'Songs',
+              link: '/apps/songs/',
+              items: [
+                { text: 'Songs roadmap', link: '/apps/songs/roadmap' },
+                { text: 'Product research', link: '/apps/songs/research' },
+              ],
+            },
             { text: 'Changelog', link: '/changelog' },
           ],
         },
