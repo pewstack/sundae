@@ -6,7 +6,7 @@ import { Workspace } from './Workspace';
 const meta = preview.meta({
   title: 'Components/Navigation/Sidebar',
   component: Workspace,
-  args: { defaultOpen: true, collapsible: 'icon' },
+  args: { defaultOpen: true, collapsible: 'icon', checkInsEnabled: true, canEditServices: true },
   argTypes: {
     collapsible: { control: 'inline-radio', options: ['icon', 'offcanvas'] },
   },
@@ -29,6 +29,52 @@ Use SidebarMenuButton with an icon, a label in a span and a translated tooltip. 
 export const Expanded = meta.story({
   tags: ['visual'],
 });
+
+export const RestrictedSection = meta.story({
+  args: { canEditServices: false },
+  globals: { viewport: { value: 'desktop' } },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A team member can view the plan and roster. Service settings require the services.edit permission.',
+      },
+    },
+  },
+  async play({ canvas, globals, userEvent }) {
+    const labels = storyMessages(globals.locale).Stories;
+    await expect(canvas.queryByRole('button', { name: labels.settings })).not.toBeInTheDocument();
+    const team = canvas.getByRole('button', { name: labels.team });
+    await userEvent.click(team);
+    await expect(team).toHaveAttribute('aria-current', 'page');
+    await expect(canvas.getByRole('button', { name: labels.filter })).toBeVisible();
+  },
+});
+
+export const CrossAppNavigation = meta.story({
+  globals: { locale: 'fr', viewport: { value: 'desktop' } },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'People hosts a link to Check-ins. Selecting it keeps the People group open and makes Check-ins the active app in the switcher.',
+      },
+    },
+  },
+  async play({ canvas, globals, userEvent }) {
+    const labels = storyMessages(globals.locale).Stories;
+    await expect(canvas.getByRole('button', { name: labels.settings })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: labels.people }));
+    const checkIns = canvas.getByRole('button', { name: labels.check_ins });
+    await userEvent.click(checkIns);
+    await expect(checkIns).toHaveAttribute('aria-current', 'page');
+    await expect(canvas.getByRole('progressbar', { name: labels.checked_in })).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: (name) => name.includes(labels.switch_apps) }),
+    ).toHaveTextContent(labels.check_ins);
+  },
+});
+
 export const IconRail = meta.story({
   tags: ['visual'],
   args: { defaultOpen: false },

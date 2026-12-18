@@ -73,3 +73,32 @@ export const IconRail = meta.story({
 export const MobileDrawer = AppGrid.extend({
   globals: { locale: 'fr', viewport: { value: 'mobile' } },
 });
+
+export const DisabledApp = meta.story({
+  globals: { viewport: { value: 'desktop' } },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'This church has switched off Check-ins. People opens the directory directly, and the switcher lists the three remaining apps.',
+      },
+    },
+  },
+  render: () => <Workspace defaultOpen collapsible="icon" checkInsEnabled={false} />,
+  async play({ canvas, canvasElement, globals, userEvent }) {
+    const labels = storyMessages(globals.locale).Stories;
+    await userEvent.click(canvas.getByRole('button', { name: labels.people }));
+    await expect(canvas.getByRole('searchbox')).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: labels.check_ins })).not.toBeInTheDocument();
+    await userEvent.click(
+      canvas.getByRole('button', { name: (name) => name.includes(labels.switch_apps) }),
+    );
+    const menu = within(await within(canvasElement.ownerDocument.body).findByRole('menu'));
+    await expect(menu.getAllByRole('menuitem')).toHaveLength(3);
+    await expect(menu.queryByRole('menuitem', { name: labels.check_ins })).not.toBeInTheDocument();
+    await expect(menu.getByRole('menuitem', { name: labels.people })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  },
+});

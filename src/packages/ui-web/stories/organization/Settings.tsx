@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { workspaceCatalog } from '../WorkspaceApps';
 import { Invitations } from './Invitations';
 import { groups, useMembers } from './members';
 import { Roles } from './Roles';
@@ -181,16 +182,21 @@ export function OrganizationForm(props: { create?: boolean }) {
 }
 
 function Apps() {
-  const common = useTranslations('Stories');
+  const translate = useTranslations();
   const t = useTranslations('Organization');
   return (
     <div>
       <p className="mb-4 text-subtle-foreground">{t('apps_description')}</p>
       <ul className="divide-y divide-border">
-        {(['services', 'people', 'app_songs', 'check_ins'] as const).map((app) => (
-          <li key={app} className="flex items-center justify-between gap-3 py-3">
-            {common(app)}
-            <Status variant="success">{t('enabled')}</Status>
+        {workspaceCatalog.apps.map((app) => (
+          <li key={app.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div>
+              <span className="text-label">{translate(app.nameTransKey)}</span>
+              <p className="text-caption text-subtle-foreground">
+                {translate(app.descriptionTransKey)}
+              </p>
+            </div>
+            <Status variant="success">{t('available')}</Status>
           </li>
         ))}
       </ul>

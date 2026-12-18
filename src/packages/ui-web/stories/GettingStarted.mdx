@@ -39,6 +39,10 @@ Put the [app switcher](?path=/story/components-navigation-app-switcher--app-grid
 
 Pass a theme token such as `primaryColor: 'var(--color-app-people)'` on each entry. Use `currentColor` in the SVGs for the icon, wordmark and cup so the logo follows the selected app.
 
+The examples use fictional manifests and the core navigation resolver. [Open Check-ins from People](?path=/story/components-navigation-sidebar--cross-app-navigation) to see how a section can belong to another app. [Switch off Check-ins](?path=/story/components-navigation-app-switcher--disabled-app) to remove it from both menus. [View the plan without edit access](?path=/story/components-navigation-sidebar--restricted-section) to see how a permission hides one section while the rest of the app stays available.
+
+The shell supplies `canAccessApp` and `hasPermission` for the active church. Use the same access rules on each destination. In this example, `translate` resolves fully qualified manifest keys and `t` supplies the shell labels.
+
 ```tsx
 import { AppSwitcher } from '@sundae/ui-web/components/app-switcher';
 import {
@@ -55,10 +59,10 @@ import {
   SidebarTrigger,
 } from '@sundae/ui-web/components/sidebar';
 
-const pages = [
-  { href: directoryHref, label: t('directory') },
-  { href: checkInsHref, label: t('check_ins') },
-];
+const people = navigationFor({ appId: 'people', canAccessApp, hasPermission });
+const services = navigationFor({ appId: 'services', canAccessApp, hasPermission });
+const settings = services?.sections.find((section) => section.id === 'settings');
+const directory = people?.sections[0];
 
 <SidebarProvider>
   <Sidebar aria-label={t('sidebar_navigation')} closeLabel={t('sidebar_close')}>
@@ -74,27 +78,48 @@ const pages = [
     </SidebarHeader>
     <SidebarContent>
       <SidebarMenu>
-        <SidebarMenuItem>
-          <SidebarMenuSub
-            label={t('people')}
-            icon={<UsersIcon aria-hidden="true" />}
-            isActive={pages.some((page) => page.href === pathname)}
-          >
-            {pages.map((page) => (
-              <SidebarMenuSubItem key={page.href} asChild isActive={pathname === page.href}>
-                <Link href={page.href}>{page.label}</Link>
-              </SidebarMenuSubItem>
-            ))}
-          </SidebarMenuSub>
-        </SidebarMenuItem>
-        <SidebarMenuItem>
-          <SidebarMenuButton asChild isActive={pathname === settingsHref} tooltip={t('settings')}>
-            <Link href={settingsHref}>
-              <SettingsIcon aria-hidden="true" />
-              <span>{t('settings')}</span>
-            </Link>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
+        {people && directory && (
+          <SidebarMenuItem>
+            {people.sections.length > 1 ? (
+              <SidebarMenuSub
+                label={translate(people.nameTransKey)}
+                icon={<UsersIcon aria-hidden="true" />}
+                isActive={people.sections.some((page) => page.path === pathname)}
+              >
+                {people.sections.map((page) => (
+                  <SidebarMenuSubItem key={page.id} asChild isActive={pathname === page.path}>
+                    <Link href={page.path}>{translate(page.labelTransKey)}</Link>
+                  </SidebarMenuSubItem>
+                ))}
+              </SidebarMenuSub>
+            ) : (
+              <SidebarMenuButton
+                asChild
+                isActive={pathname === directory.path}
+                tooltip={translate(people.nameTransKey)}
+              >
+                <Link href={directory.path}>
+                  <UsersIcon aria-hidden="true" />
+                  <span>{translate(people.nameTransKey)}</span>
+                </Link>
+              </SidebarMenuButton>
+            )}
+          </SidebarMenuItem>
+        )}
+        {settings && (
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              asChild
+              isActive={pathname === settings.path}
+              tooltip={translate(settings.labelTransKey)}
+            >
+              <Link href={settings.path}>
+                <SettingsIcon aria-hidden="true" />
+                <span>{translate(settings.labelTransKey)}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        )}
       </SidebarMenu>
     </SidebarContent>
   </Sidebar>
