@@ -1,5 +1,7 @@
 'use client';
 
+import { Alert } from '@sundae/ui-web/components/alert';
+import { Button } from '@sundae/ui-web/components/button';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { authClient } from '@/libs/AuthClient';
@@ -20,7 +22,15 @@ export const AcceptInvitationForm = (props: { invitationId: string }) => {
     setIsPending(false);
 
     if (acceptError) {
-      setError(acceptError.message ?? t('generic_error'));
+      if (acceptError.code === 'INVITATION_NOT_FOUND') {
+        setError(t('invalid_invitation'));
+        return;
+      }
+      if (acceptError.code === 'YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION') {
+        setError(t('wrong_account'));
+        return;
+      }
+      setError(t('generic_error'));
       return;
     }
 
@@ -29,17 +39,13 @@ export const AcceptInvitationForm = (props: { invitationId: string }) => {
   };
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <p>{t('prompt')}</p>
-      {error && <div className="text-xs text-red-500 italic">{error}</div>}
-      <button
-        type="button"
-        className="rounded-sm bg-blue-500 px-5 py-1 font-bold text-white hover:bg-blue-600 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden disabled:pointer-events-none disabled:opacity-50"
-        onClick={handleAccept}
-        disabled={isPending}
-      >
+    <div className="grid gap-5">
+      <h1 className="text-heading-1 text-heading">{t('meta_title')}</h1>
+      <p className="text-body-md text-subtle-foreground">{t('prompt')}</p>
+      {error && <Alert variant="destructive">{error}</Alert>}
+      <Button type="button" onClick={handleAccept} loading={isPending}>
         {t('accept_button')}
-      </button>
+      </Button>
     </div>
   );
 };

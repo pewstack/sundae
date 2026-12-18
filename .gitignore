@@ -13,6 +13,7 @@
 # testing
 coverage/
 vitest-test-results/
+.vitest-attachments/
 
 # next.js
 .next/
@@ -65,3 +66,7 @@ playwright/.cache/
 # vitepress
 docs/.vitepress/cache
 docs/.vitepress/dist
+
+# Storybook
+/storybook-static/
+/debug-storybook.log

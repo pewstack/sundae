@@ -29,7 +29,8 @@ const addChurch = async (page: Page, name: string) => {
   await page.getByLabel('Slug').fill(faker.string.alphanumeric(10).toLowerCase());
   await page.getByRole('button', { name: 'Add church' }).click();
 
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  const church = page.getByRole('listitem').filter({ hasText: name });
+  await expect(church.getByText('Active', { exact: true })).toBeVisible();
 };
 
 test.describe('Church', () => {
@@ -37,11 +38,17 @@ test.describe('Church', () => {
     await signUpAndCreateOrganization(page);
     await openChurches(page);
 
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your churches');
+    await page.getByRole('button', { name: 'Add church' }).click();
+    await expect(page.getByLabel('Name')).toBeFocused();
+    await expect(page.getByLabel('Name')).toHaveAccessibleDescription('Enter a name');
     await expect(page.getByText('You do not belong to a church yet.')).toBeVisible();
     await addChurch(page, `Hillside ${faker.string.alphanumeric(6)}`);
 
-    await expect(page.getByText('Active', { exact: true })).toBeVisible();
     await expect(page.getByText('Running', { exact: true })).toBeVisible();
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width).toBeLessThanOrEqual(320);
   });
 
   test('switches an app off and on for the active church', async ({ page }) => {

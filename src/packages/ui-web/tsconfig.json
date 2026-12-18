@@ -1,0 +1,13 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "jsx": "react-jsx",
+    "types": ["vite/client", "node", "react"],
+    "paths": {
+      "@sundae/storybook/preview": ["../../../.storybook/preview.tsx"],
+      "@sundae/first-light/*": ["../../../docs/brand/first-light/*"]
+    }
+  },
+  "include": ["src", "stories", "../../../.storybook"]
+}

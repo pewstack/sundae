@@ -1,7 +1,11 @@
 'use client';
 
+import { Button } from '@sundae/ui-web/components/button';
+import { Item, ItemGroup, ItemTitle } from '@sundae/ui-web/components/item';
+import { Status } from '@sundae/ui-web/components/status';
 import { useTranslations } from 'next-intl';
 import { setActiveChurchAction } from '@/libs/ChurchActions';
+import { MemberRole } from './MemberRole';
 
 export const ChurchList = (props: {
   churches: { id: string; name: string; role: string }[];
@@ -11,31 +15,32 @@ export const ChurchList = (props: {
 
   return (
     <section>
-      <h2 className="text-lg font-bold text-gray-700">{t('churches_heading')}</h2>
-      <ul className="mt-2 flex flex-col gap-1">
+      <h1 className="text-heading-1 text-heading">{t('churches_heading')}</h1>
+      <ItemGroup className="mt-4">
         {props.churches.map((church) => (
-          <li key={church.id} className="flex items-center gap-2 text-sm">
-            <span>{church.name}</span>
-            <span className="text-xs text-gray-500">{church.role}</span>
+          <Item key={church.id}>
+            <ItemTitle>{church.name}</ItemTitle>
+            <MemberRole role={church.role} />
             {props.activeChurchId === church.id ? (
-              <span className="text-xs text-green-600">{t('active_badge')}</span>
+              <Status variant="success">{t('active_badge')}</Status>
             ) : (
-              <button
-                type="button"
-                className="text-xs text-blue-700 hover:underline"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={async () => {
                   await setActiveChurchAction(church.id);
                 }}
               >
                 {t('set_active_button')}
-              </button>
+                <span className="sr-only">{church.name}</span>
+              </Button>
             )}
-          </li>
+          </Item>
         ))}
         {props.churches.length === 0 && (
-          <li className="text-sm text-gray-500">{t('no_churches')}</li>
+          <Item className="text-subtle-foreground">{t('no_churches')}</Item>
         )}
-      </ul>
+      </ItemGroup>
     </section>
   );
 };

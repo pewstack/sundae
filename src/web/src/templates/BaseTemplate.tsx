@@ -1,5 +1,6 @@
 import { sundaeConfig } from '@sundae/config';
 import { useTranslations } from 'next-intl';
+import { Wordmark } from '@/components/Wordmark';
 
 const currentYear = new Date().getFullYear();
 
@@ -11,49 +12,43 @@ export const BaseTemplate = (props: {
   const t = useTranslations('BaseTemplate');
 
   return (
-    <div className="w-full px-1 text-gray-700 antialiased">
-      <div className="mx-auto max-w-3xl">
-        <header className="border-b border-gray-300">
-          <div className="pt-16 pb-8">
-            <h1 className="text-3xl font-bold text-gray-900">{sundaeConfig.name}</h1>
-            <h2 className="text-xl">{t('description')}</h2>
+    <div className="mx-auto max-w-[1080px] px-[clamp(16px,3.8vw,40px)]">
+      <header>
+        <div className="flex min-h-[61px] flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border py-2 sm:min-h-[clamp(63px,8.5vw,81px)] sm:py-3">
+          <div className="flex min-w-0">
+            <Wordmark />
           </div>
+          {props.rightNav && (
+            <ul className="flex flex-wrap items-center gap-x-3 gap-y-2 text-button-sm text-subtle-foreground sm:gap-x-6 sm:text-label">
+              {props.rightNav}
+            </ul>
+          )}
+        </div>
+        <nav aria-label={t('main_navigation_label')}>
+          <ul className="view-tabs">{props.leftNav}</ul>
+        </nav>
+      </header>
 
-          <div className="flex justify-between">
-            <nav aria-label={t('main_navigation_label')}>
-              <ul className="flex flex-wrap gap-x-5 text-xl">{props.leftNav}</ul>
-            </nav>
+      <main>{props.children}</main>
 
-            <nav>
-              <ul className="flex flex-wrap gap-x-5 text-xl">{props.rightNav}</ul>
-            </nav>
-          </div>
-        </header>
+      <footer className="border-t border-border py-8 text-center text-body-sm">
+        {t.rich('footer_text', {
+          year: currentYear,
+          name: sundaeConfig.name,
+          author: () => (
+            <a href="https://nextjs-boilerplate.com" className="inline-link">
+              Next.js Boilerplate
+            </a>
+          ),
+        })}
 
-        <main>{props.children}</main>
-
-        <footer className="border-t border-gray-300 py-8 text-center text-sm">
-          {t.rich('footer_text', {
-            year: currentYear,
-            name: sundaeConfig.name,
-            author: () => (
-              <a
-                href="https://nextjs-boilerplate.com"
-                className="text-blue-700 hover:border-b-2 hover:border-blue-700"
-              >
-                Next.js Boilerplate
-              </a>
-            ),
-          })}
-
-          {/*
-           * PLEASE READ THIS SECTION
-           * I'm an indie maker with limited resources and funds, I'll really appreciate if you could have a link to my website.
-           * The link doesn't need to appear on every pages, one link on one page is enough.
-           * For example, in the `About` page. Thank you for your support, it'll mean a lot to me.
-           */}
-        </footer>
-      </div>
+        {/*
+         * PLEASE READ THIS SECTION
+         * I'm an indie maker with limited resources and funds, I'll really appreciate if you could have a link to my website.
+         * The link doesn't need to appear on every pages, one link on one page is enough.
+         * For example, in the `About` page. Thank you for your support, it'll mean a lot to me.
+         */}
+      </footer>
     </div>
   );
 };

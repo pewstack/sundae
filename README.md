@@ -1,4 +1,9 @@
-# Sundae
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/web/public/brand/sundae-on-dark.svg">
+    <img alt="Sundae" src="src/web/public/brand/sundae.svg" width="210">
+  </picture>
+</h1>
 
 Sundae is an open source alternative to Planning Center, built for churches. It covers the church management work a church does every week: scheduling, people and volunteers, services, check-ins and calendars.
 
@@ -8,7 +13,9 @@ We start simple, with the core apps only. Because the platform is modular, the i
 
 ## Documentation
 
-See the [development roadmap](docs/roadmap.md) for the proposed path to v1. Getting started, architecture and contributing guides are in the [documentation](https://pewstack.github.io/sundae/), sourced from [`docs/`](docs).
+See the [development roadmap](docs/roadmap.md) for the proposed path to v1. Getting started, architecture and contributing guides are in the [documentation](https://pewstack.github.io/sundae/), sourced from [`docs/`](docs). Explore the [First Light design system](https://pewstack.github.io/sundae/design-system/) in Storybook.
+
+Run `mise run dev` to start the web app at `http://localhost:3000` and [Storybook](docs/contributing/components.md) at `http://localhost:6006`.
 
 ## License
 

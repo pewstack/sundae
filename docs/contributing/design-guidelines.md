@@ -1,6 +1,6 @@
 # Design guidelines
 
-How a deployment composes several churches and several apps into one coherent product, set out in [Phase 1](../roadmap.md#phase-1-shared-design-system). Colours, type, spacing, components and their states are specified in [`DESIGN.md`](https://github.com/pewstack/sundae/blob/main/DESIGN.md) at the repository root.
+How a deployment composes several churches and several apps into one coherent product, set out in [Phase 1](../roadmap.md#phase-1-shared-design-system). See [`DESIGN.md`](https://github.com/pewstack/sundae/blob/main/DESIGN.md) for the design checklist and [Storybook](https://pewstack.github.io/sundae/design-system/) for foundations, components and their states.
 
 ## Shared navigation
 
@@ -21,4 +21,6 @@ Back restores search, filters, scroll and focus, within the same church.
 
 ## App identity
 
-Choose an icon name and accent token, such as `music` and `violet` for Songs. Clients resolve the icon and apply the accent to it and to active navigation in both themes. Pair colour with another cue, such as a bold label, so the current destination reads without it.
+First Light defines the type, spacing, controls and navigation for every workspace. Only the accent palette varies by app. Declare `appearance.icon` and `appearance.accent` in the [app definition](./adding-an-app.md#app-schema). The Songs example in Storybook pairs `music` with `rose` and maps that accent to `--color-app-songs`.
+
+Use the accent for the icon, active logo and app navigation. Use a soft tint behind the icon on light surfaces and a lighter tint for the logo on Stage. Pair colour with a name and a visible selection cue. Keep shared controls, focus and status colours consistent across apps. Compare the [app palettes in Storybook](https://pewstack.github.io/sundae/design-system/?path=/story/foundations-first-light--app-palettes).

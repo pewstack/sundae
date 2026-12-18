@@ -12,6 +12,7 @@
   "dependencies": {
     "@hookform/resolvers": "5.9.2",
     "@sundae/core": "workspace:*",
+    "@sundae/ui-web": "workspace:*",
     "drizzle-orm": "0.45.4",
     "next": "16.5.1",
     "next-intl": "4.17.2",

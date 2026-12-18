@@ -12,7 +12,7 @@ const baseConfig: NextConfig = {
     position: 'bottom-right',
   },
   // Workspace packages ship TypeScript sources rather than a build output
-  transpilePackages: ['@sundae/core', '@sundae/app-counter'],
+  transpilePackages: ['@sundae/core', '@sundae/app-counter', '@sundae/ui-web'],
   // Let file tracing reach workspace packages outside this app directory
   outputFileTracingRoot: monorepoRoot,
   poweredByHeader: false,

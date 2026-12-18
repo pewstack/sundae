@@ -5,11 +5,33 @@ on:
     branches: [main]
     paths:
       - docs/**
+      - .storybook/**
+      - src/packages/ui-web/**
+      - src/packages/core/apps/**
+      - src/packages/core/package.json
+      - src/web/public/brand/**
+      - src/web/src/fonts/**
+      - package.json
+      - bun.lock
+      - tsconfig.base.json
+      - mise.toml
+      - .github/actions/setup-project/**
       - .github/workflows/docs.yml
   pull_request:
     branches: [main]
     paths:
       - docs/**
+      - .storybook/**
+      - src/packages/ui-web/**
+      - src/packages/core/apps/**
+      - src/packages/core/package.json
+      - src/web/public/brand/**
+      - src/web/src/fonts/**
+      - package.json
+      - bun.lock
+      - tsconfig.base.json
+      - mise.toml
+      - .github/actions/setup-project/**
       - .github/workflows/docs.yml
   workflow_dispatch:
 

@@ -2,11 +2,14 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { SignInValidation } from '@sundae/core/validations';
+import { Alert } from '@sundae/ui-web/components/alert';
+import { Button } from '@sundae/ui-web/components/button';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { authClient } from '@/libs/AuthClient';
 import { useRouter } from '@/libs/I18nNavigation';
+import { AuthField } from './AuthField';
 
 export const SignInForm = () => {
   const t = useTranslations('SignIn');
@@ -25,7 +28,9 @@ export const SignInForm = () => {
     const { error } = await authClient.signIn.email(formData);
 
     if (error) {
-      setFormError(error.message ?? t('generic_error'));
+      setFormError(
+        error.code === 'INVALID_EMAIL_OR_PASSWORD' ? t('invalid_credentials') : t('generic_error'),
+      );
       return;
     }
 
@@ -34,42 +39,26 @@ export const SignInForm = () => {
   });
 
   return (
-    <form className="w-full max-w-sm" onSubmit={handleSignIn}>
-      <div>
-        <label className="text-sm font-bold text-gray-700" htmlFor="email">
-          {t('email_label')}
-          <input
-            id="email"
-            type="email"
-            className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
-            {...form.register('email')}
-          />
-        </label>
-      </div>
-
-      <div className="mt-3">
-        <label className="text-sm font-bold text-gray-700" htmlFor="password">
-          {t('password_label')}
-          <input
-            id="password"
-            type="password"
-            className="mt-1 block w-full appearance-none rounded-sm border border-gray-200 px-2 py-1 text-sm/tight text-gray-700 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden"
-            {...form.register('password')}
-          />
-        </label>
-      </div>
-
-      {formError && <div className="my-2 text-xs text-red-500 italic">{formError}</div>}
-
-      <div className="mt-4">
-        <button
-          className="rounded-sm bg-blue-500 px-5 py-1 font-bold text-white hover:bg-blue-600 focus:ring-3 focus:ring-blue-300/50 focus:outline-hidden disabled:pointer-events-none disabled:opacity-50"
-          type="submit"
-          disabled={form.formState.isSubmitting}
-        >
-          {t('submit_button')}
-        </button>
-      </div>
+    <form className="grid gap-5" noValidate onSubmit={handleSignIn}>
+      <h1 className="text-heading-1 text-heading">{t('heading')}</h1>
+      <AuthField
+        registration={form.register('email')}
+        label={t('email_label')}
+        type="email"
+        autoComplete="email"
+        error={form.formState.errors.email && t('email_error')}
+      />
+      <AuthField
+        registration={form.register('password')}
+        label={t('password_label')}
+        type="password"
+        autoComplete="current-password"
+        error={form.formState.errors.password && t('password_error')}
+      />
+      {formError && <Alert variant="destructive">{formError}</Alert>}
+      <Button className="mt-1" type="submit" loading={form.formState.isSubmitting}>
+        {t('submit_button')}
+      </Button>
     </form>
   );
 };
