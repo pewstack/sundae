@@ -12,7 +12,14 @@ The [Fictional filter](https://pewstack.github.io/sundae/design-system/?tags=fic
 
 ## Write a story
 
-Add a `*.stories.tsx` file in `src/packages/ui-web/stories`. Import the shared preview so the story gets the same theme, font, translations and accessibility checks as the rest of the library. Give each meaningful state a named export.
+Storybook discovers `*.stories.tsx` and `*.mdx` recursively in two places.
+
+- Use `src/packages/ui-web/stories` for shared controls, patterns and templates.
+- Use `src/apps/<name>/stories` for app prototypes. Give the story a title such as `Prototypes/Songs/Library` and tag proposed screens with `fictional`. Storybook can render an app before the deployment offers it.
+
+For an example, open **Prototypes → Songs → Library** in local Storybook and edit `src/apps/songs/stories/Library.stories.tsx`. The workspace extends `tsconfig.storybook.json` for the preview and artwork aliases. Its decorator selects the app’s own `stories/locales` messages using the locale toolbar. Include the workspace and its catalog in the type and translation checks in `mise.toml`.
+
+Import the shared preview so the story gets the same theme, font, translations and accessibility checks as the rest of the library. Give each meaningful state a named export.
 
 ```tsx
 import preview from '@sundae/storybook/preview';
@@ -39,7 +46,7 @@ export const Disabled = meta.story({ args: { disabled: true } });
 
 When a story uses a helper from another file, write the JSX in the story, for example `render: (props) => <VenueField {...props} />`. Storybook needs that JSX to generate a snippet for an imported helper. Keep the public component in `component` when the page documents a single control.
 
-Add example copy to both files in `stories/locales`. Keep data fetching and app-specific messages out of the story. For interactive behavior, add a `play` function like the keyboard example in `Tabs.stories.tsx`.
+Add example copy to both files in the workspace’s `stories/locales`. Use local sample data and keep app-specific messages in the app. For interactive behavior, add a `play` function like the keyboard example in `Tabs.stories.tsx`.
 
 | Task | Command |
 | --- | --- |
@@ -59,7 +66,7 @@ See [Getting started in Storybook](https://pewstack.github.io/sundae/design-syst
 
 ## Review visual changes
 
-A story with `tags: ['visual']` gets a Chromium screenshot comparison after its interactions. The Linux baselines live under `src/packages/ui-web/stories/__screenshots__`. The planner covers desktop and 320px French Stage layouts. The dashboard covers loading, empty search and error states. The Stage chart protects chord and lyric alignment.
+A story with `tags: ['visual']` gets a Chromium screenshot comparison after its interactions. The Linux baselines live in `__screenshots__` beside the story. The planner covers desktop and 320px French Stage layouts. The dashboard covers loading, empty search and error states. The Stage chart protects chord and lyric alignment.
 
 Run `mise run test -- --project storybook` to compare. For an intentional change on Linux, update only the affected file, for example `mise run test -- --project storybook Templates.stories --update`. Inspect the PNG changes and commit the reviewed baselines with the story. Other operating systems render text differently, so CI uses Linux Chromium as the reference.
 

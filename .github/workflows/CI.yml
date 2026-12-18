@@ -134,7 +134,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: storybook-visual-diffs
-          path: .vitest-attachments/src/packages/ui-web/stories/
+          path: .vitest-attachments/src/**/stories/
           if-no-files-found: ignore
           retention-days: 7
 
