@@ -111,7 +111,7 @@ run = "knip"
 [tasks."check:i18n"]
 description = "Check each catalogue against the sources that use it: the shell owns its chrome, every app owns its own namespaces"
 run = [
-  "i18n-check -l src/packages/core/src/locales -s en -u src/web/src -f next-intl",
+  "i18n-check -l src/packages/core/locales -s en -u src/web/src -f next-intl",
   "i18n-check -l src/packages/ui-web/stories/locales -s en -u src/packages/ui-web/stories -f next-intl",
   "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl",
 ]

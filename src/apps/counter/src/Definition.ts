@@ -1,7 +1,9 @@
 import type { AppDefinition } from '@sundae/core/apps';
 
-/** The counter app, mounted by the host that installs this package */
-export const counterApp: AppDefinition = {
+/** Declares Counter as a standalone app. Clients decide where to mount it. */
+export const counterApp = {
   id: 'counter',
-  path: '/counter',
-};
+  nameTransKey: 'Counter.name',
+  descriptionTransKey: 'Counter.description',
+  appearance: { icon: 'hash', accent: 'blue' },
+} as const satisfies AppDefinition;

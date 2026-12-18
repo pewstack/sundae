@@ -1,31 +1,32 @@
-import { counterApp } from '@sundae/app-counter/definition';
 import { getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import { NavLink } from '@/components/NavLink';
-import { apps } from '@/libs/Apps';
+import { publicAppLinks } from '@/libs/Apps';
 import { Link } from '@/libs/I18nNavigation';
 import { BaseTemplate } from '@/templates/BaseTemplate';
 
 export default async function Layout(props: { children: React.ReactNode }) {
-  const t = await getTranslations('RootLayout');
+  const t = await getTranslations();
 
   return (
     <BaseTemplate
       leftNav={
         <>
           <li>
-            <NavLink href="/">{t('home_link')}</NavLink>
+            <NavLink href="/">{t('RootLayout.home_link')}</NavLink>
           </li>
           <li>
-            <NavLink href="/about">{t('about_link')}</NavLink>
+            <NavLink href="/about">{t('RootLayout.about_link')}</NavLink>
           </li>
-          {apps.isEnabled(counterApp.id) && (
-            <li>
-              <NavLink href={counterApp.path}>{t('counter_link')}</NavLink>
+          {publicAppLinks.map((app) => (
+            <li key={app.id}>
+              <NavLink href={app.path} title={t(app.descriptionTransKey)}>
+                {t(app.nameTransKey)}
+              </NavLink>
             </li>
-          )}
+          ))}
           <li>
-            <NavLink href="/portfolio">{t('portfolio_link')}</NavLink>
+            <NavLink href="/portfolio">{t('RootLayout.portfolio_link')}</NavLink>
           </li>
         </>
       }
@@ -36,7 +37,7 @@ export default async function Layout(props: { children: React.ReactNode }) {
               href="/sign-in/"
               className="inline-flex min-h-11 min-w-11 items-center hover:text-primary"
             >
-              {t('sign_in_link')}
+              {t('RootLayout.sign_in_link')}
             </Link>
           </li>
 
@@ -45,7 +46,7 @@ export default async function Layout(props: { children: React.ReactNode }) {
               href="/sign-up/"
               className="inline-flex min-h-11 min-w-11 items-center hover:text-primary"
             >
-              {t('sign_up_link')}
+              {t('RootLayout.sign_up_link')}
             </Link>
           </li>
 

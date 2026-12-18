@@ -4,7 +4,7 @@ Sundae’s First Light components live in `src/packages/ui-web`. The library sup
 
 ## Develop with Storybook
 
-Start the [local development workflow](/getting-started) with `mise run dev` and open `http://localhost:6006`. For component work without Next.js, PGlite or Spotlight, run `mise run dev:storybook`. Examples use local data and never save to the app.
+Start the [local development workflow](/local-setup) with `mise run dev` and open `http://localhost:6006`. For component work without Next.js, PGlite or Spotlight, run `mise run dev:storybook`. Examples use local data and never save to the app.
 
 [Open the published design system](https://pewstack.github.io/sundae/design-system/) to browse components, patterns and conceptual templates without installing the project.
 

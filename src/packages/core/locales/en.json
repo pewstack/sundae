@@ -2,7 +2,6 @@
   "RootLayout": {
     "home_link": "Home",
     "about_link": "About",
-    "counter_link": "Counter",
     "portfolio_link": "Portfolio",
     "sign_in_link": "Sign in",
     "sign_up_link": "Sign up"
@@ -74,7 +73,8 @@
     "dashboard_link": "Dashboard",
     "user_profile_link": "Manage your account",
     "organization_link": "Organization",
-    "sign_out": "Sign out"
+    "sign_out": "Sign out",
+    "churches_link": "Churches"
   },
   "Organization": {
     "organizations_heading": "Your organizations",
@@ -98,6 +98,26 @@
     "slug_error": "Use lowercase letters, numbers or hyphens.",
     "invite_email_error": "Enter a valid email address.",
     "role_owner": "Owner"
+  },
+  "Churches": {
+    "churches_heading": "Your churches",
+    "no_churches": "You do not belong to a church yet.",
+    "no_organization": "Create an organization before adding churches.",
+    "active_badge": "Active",
+    "set_active_button": "Switch to this church",
+    "create_heading": "Add a church",
+    "name_label": "Name",
+    "error_name_required": "Enter a name",
+    "slug_label": "Slug",
+    "error_slug_invalid": "Use lowercase letters, numbers and hyphens",
+    "create_button": "Add church",
+    "apps_heading": "Apps",
+    "apps_description": "Each church runs its own apps.",
+    "enable_button": "Enable",
+    "disable_button": "Disable",
+    "app_enabled": "Running",
+    "app_disabled": "Not running",
+    "generic_error": "Something went wrong."
   },
   "AcceptInvitation": {
     "meta_title": "Accept invitation",

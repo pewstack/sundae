@@ -28,15 +28,23 @@ export default defineConfig({
   },
   test: {
     coverage: {
-      include: ['src/web/src/**/*', 'src/packages/*/src/**/*', 'src/apps/*/src/**/*'],
-      exclude: ['**/*.json'],
+      include: [
+        'src/web/src/**/*',
+        'src/packages/core/**/*.ts',
+        'src/packages/*/src/**/*',
+        'src/apps/*/src/**/*',
+      ],
+      exclude: ['src/packages/*/*.config.ts', '**/*.test.{ts,tsx}', '**/*.json'],
     },
     projects: [
       {
         extends: true,
         test: {
           name: 'unit',
-          include: ['{src/web,src/packages/*,src/apps/*}/src/**/*.test.{js,ts}'],
+          include: [
+            '{src/web,src/packages/*,src/apps/*}/src/**/*.test.{js,ts}',
+            'src/packages/core/tests/**/*.test.{js,ts}',
+          ],
           exclude: ['src/web/src/hooks/**/*.test.ts'],
           environment: 'node',
         },

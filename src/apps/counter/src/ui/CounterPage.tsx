@@ -8,7 +8,7 @@ export const CounterPage = async (props: { runtime: AppRuntime }) => {
 
   return (
     <>
-      <h1 className="mb-2 text-heading-1 text-heading">{t('meta_title')}</h1>
+      <h1 className="mb-2 text-heading-1 text-heading">{t('name')}</h1>
       <CounterForm />
       <div className="mt-3">
         <CurrentCount runtime={props.runtime} />

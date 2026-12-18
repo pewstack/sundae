@@ -1,38 +1,47 @@
 import { defineConfig } from 'vitepress';
+import { withMermaid } from 'vitepress-plugin-mermaid';
 
 // Served from https://pewstack.github.io/sundae/ on GitHub Pages
 const base = '/sundae/';
 
-export default defineConfig({
-  title: 'Sundae',
-  description:
-    'Run Sundae locally, add a church app and contribute to the First Light design system.',
-  base,
-  vite: { publicDir: '../src/web/public/brand' },
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}sundae-mark.svg` }]],
-  cleanUrls: true,
-  lastUpdated: true,
-  themeConfig: {
-    logo: { light: '/sundae.svg', dark: '/sundae-on-dark.svg', alt: 'Sundae' },
-    siteTitle: false,
-    search: { provider: 'local' },
-    nav: [
-      { text: 'Getting started', link: '/getting-started' },
-      { text: 'Architecture', link: '/architecture' },
-      {
-        text: 'Design system',
-        link: 'https://pewstack.github.io/sundae/design-system/',
-      },
-      { text: 'Self-hosting', link: '/self-hosting' },
-      { text: 'Contributing', link: '/contributing/adding-an-app' },
-      { text: 'Changelog', link: '/changelog' },
-    ],
-    sidebar: {
-      '/contributing/': [
+export default withMermaid(
+  defineConfig({
+    title: 'Sundae',
+    description:
+      'Run Sundae locally, add a church app and contribute to the First Light design system.',
+    base,
+    head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}sundae-mark.svg` }]],
+    cleanUrls: true,
+    lastUpdated: true,
+    vite: {
+      publicDir: '../src/web/public/brand',
+      // Mermaid ships CommonJS dependencies that break the dev server unless Vite prebundles them
+      optimizeDeps: { include: ['mermaid'] },
+      ssr: { noExternal: ['mermaid'] },
+    },
+    themeConfig: {
+      logo: { light: '/sundae.svg', dark: '/sundae-on-dark.svg', alt: 'Sundae' },
+      siteTitle: false,
+      search: { provider: 'local' },
+      nav: [
+        {
+          text: 'Getting started',
+          activeMatch: '^/(local-setup|self-hosting)',
+          items: [
+            { text: 'Locally', link: '/local-setup' },
+            { text: 'Self-hosting', link: '/self-hosting' },
+          ],
+        },
+        {
+          text: 'Design system',
+          link: 'https://pewstack.github.io/sundae/design-system/',
+        },
         {
           text: 'Contributing',
-          collapsed: false,
+          activeMatch: '^/(contributing/|architecture)',
           items: [
+            { text: 'Architecture', link: '/architecture' },
+            { text: 'Design guidelines', link: '/contributing/design-guidelines' },
             { text: 'Adding a product app', link: '/contributing/adding-an-app' },
             { text: 'Adding a client', link: '/contributing/adding-a-client' },
             {
@@ -42,8 +51,49 @@ export default defineConfig({
             { text: 'Working on these docs', link: '/contributing/working-on-docs' },
           ],
         },
+        {
+          text: 'Roadmap',
+          activeMatch: '^/(roadmap|changelog)',
+          items: [
+            { text: 'Roadmap', link: '/roadmap' },
+            { text: 'Changelog', link: '/changelog' },
+          ],
+        },
       ],
+      sidebar: [
+        {
+          text: 'Getting started',
+          collapsed: false,
+          items: [
+            { text: 'Locally', link: '/local-setup' },
+            { text: 'Self-hosting', link: '/self-hosting' },
+          ],
+        },
+        {
+          text: 'Contributing',
+          collapsed: false,
+          items: [
+            { text: 'Architecture', link: '/architecture' },
+            { text: 'Design guidelines', link: '/contributing/design-guidelines' },
+            { text: 'Adding a product app', link: '/contributing/adding-an-app' },
+            { text: 'Adding a client', link: '/contributing/adding-a-client' },
+            {
+              text: 'Working on the design system',
+              link: '/contributing/components',
+            },
+            { text: 'Working on these docs', link: '/contributing/working-on-docs' },
+          ],
+        },
+        {
+          text: 'Roadmap',
+          collapsed: false,
+          items: [
+            { text: 'Roadmap', link: '/roadmap' },
+            { text: 'Changelog', link: '/changelog' },
+          ],
+        },
+      ],
+      socialLinks: [{ icon: 'github', link: 'https://github.com/pewstack/sundae' }],
     },
-    socialLinks: [{ icon: 'github', link: 'https://github.com/pewstack/sundae' }],
-  },
-});
+  }),
+);

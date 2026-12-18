@@ -1,15 +1,104 @@
 # Adding a product app
 
-A product app is a package a deployment can run or leave out, published as `@sundae/app-<name>`. `src/apps/counter` is the reference; this page uses a hypothetical `people` app.
+A product app is an optional `@sundae/app-<name>` package. Use `src/apps/counter` as a working example. The steps below add a hypothetical People app.
 
-## Rules
+## App schema
 
-- The app owns its tables, validations, translations and UI.
-- It never imports from `src/web/` and never reads `process.env`. It receives `db` and `logger` from the host as an `AppRuntime`.
-- Its tables are not on the core connection: query with `db.select()`, not `db.query.<table>`.
-- Its translations live in the app, under their own namespace. The host merges them.
+Export one `AppDefinition` from `src/Definition.ts` through `./definition`, with `as const satisfies AppDefinition` so `next-intl` keeps the literal keys.
 
-## Entry points
+```ts
+import type { AppDefinition } from '@sundae/core/apps';
+
+export const peopleApp = {
+  id: 'people',
+  nameTransKey: 'People.name',
+  descriptionTransKey: 'People.description',
+  appearance: { icon: 'users', accent: 'emerald' },
+} as const satisfies AppDefinition;
+```
+
+| Field | When to declare it | Purpose |
+| --- | --- | --- |
+| `id` | Always | Stable, unique ID for configuration and dependencies |
+| `nameTransKey`, `descriptionTransKey` | Always | Fully qualified keys in the app's translations |
+| `appearance` | Optional | [Icon name and accent token](./design-guidelines.md#app-identity) |
+| `depends_on` | Needs another app to run | App IDs that must also be enabled |
+| `permissions` | Role-based actions | Actions this app owns, each with a stable `key` and a `titleTransKey` and `descrTransKey` |
+
+A field ending in `TransKey` holds a translation key; everything else, `id` and `permissions[].key` included, is a stable identifier that never reaches a translation catalogue.
+
+The definition says what the app is and what it can do, never where it lives. Paths and menus belong to the client, so one package serves both web and mobile.
+
+## Dependencies
+
+Use `depends_on` when an app cannot run without another. The catalog checks those IDs at build time, so a deployment cannot offer an app without what it needs, and again per church at runtime: [switching the dependency off](#enabling-an-app-for-a-church) stops this app too.
+
+```ts
+export const schedulingApp = {
+  id: 'scheduling',
+  nameTransKey: 'Scheduling.name',
+  descriptionTransKey: 'Scheduling.description',
+  depends_on: ['services'],
+  permissions: [
+    {
+      key: 'scheduling.manage',
+      titleTransKey: 'Scheduling.permissions.manage',
+      descrTransKey: 'Scheduling.permissions.manage_description',
+    },
+  ],
+} as const satisfies AppDefinition;
+```
+
+## Routes and navigation
+
+The client decides where each app is mounted. In the web client that is `src/web/src/libs/AppMenus.ts`, keyed by the app hosting the menu.
+
+```ts
+export const appMenus = {
+  services: {
+    path: '/services',
+    sections: [
+      { id: 'plans', appId: 'services', labelTransKey: 'Services.plans', path: '/services' },
+      {
+        id: 'templates',
+        appId: 'services',
+        labelTransKey: 'Services.templates',
+        path: '/services/templates',
+      },
+      {
+        id: 'volunteers',
+        appId: 'scheduling',
+        labelTransKey: 'Scheduling.volunteers',
+        path: '/services/volunteers',
+        icon: 'users',
+        permission: 'scheduling.manage',
+      },
+    ],
+  },
+} as const satisfies Record<string, AppMenuManifest<string>>;
+```
+
+A section's `appId` names the app that owns the destination, which is how one menu lists another app's page. Volunteers sits in the Services menu but belongs to Scheduling, so it appears only while Scheduling is enabled and reachable, and disappears without it while Services keeps its own sections.
+
+A menu without `sections` falls back to a single link at `path`, labelled and iconed from the app's definition.
+
+### Rendering and access
+
+Resolve the menu in the app's route layout with `navigationFor({ appId, canAccessApp, hasPermission })`. The shell renders it through `AppNavigation` using the host app's accent and each section owner's translations.
+
+- `canAccessApp(id)` checks the host and each section's owner independently. An inaccessible host returns `null`.
+- `hasPermission(ownerId, permission)` checks restricted sections against their owner, not the host, and hides them without a grant. Recompute access when the active church changes.
+- Mount each destination in the shell and enforce every involved app's availability and permissions on its own page and API: menu visibility grants no access.
+
+The build fails when a menu names an app no package provides, a section references a permission its owner never declared, or two destinations in one menu share an ID or path. Trailing slashes are ignored, so `/services` and `/services/` are the same destination.
+
+Counter mounts a single destination, so the shell hides its menu until a second section is declared. Per-church permissions are [Phase 2](../roadmap.md#phase-2-organization-settings).
+
+## Creating an app
+
+### 1. Create the package
+
+Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-people` and use the `peopleApp` definition above. Depend on `@sundae/core` as `workspace:*` and export only the entry points you need.
 
 | Export         | Depends on                  | Portable to React Native |
 | -------------- | --------------------------- | ------------------------ |
@@ -18,40 +107,11 @@ A product app is a package a deployment can run or leave out, published as `@sun
 | `./ui`         | React, Next.js, `next-intl` | no                       |
 | `./api`        | Next.js                     | no                       |
 
-Add only the entry points the app needs. Keep `./definition` and `./locales` free of web-only imports.
-
-## Steps
-
-### 1. Create the package
-
-Copy the shape of `src/apps/counter` into `src/apps/people`:
-
-```
-package.json  tsconfig.json  README.md
-src/Definition.ts
-src/db/Schema.ts
-src/validations/
-src/locales/{index,en.json,fr.json}
-src/ui/
-src/api/
-```
-
-`package.json` is named `@sundae/app-people`, depends on `@sundae/core` as `workspace:*`, and has one `exports` entry per entry point. `tsconfig.json` extends `../../../tsconfig.base.json`; keep `dom` and `jsx` only if the package ships `./ui`.
-
-`Definition.ts` is what every client reads:
-
-```ts
-import type { AppDefinition } from '@sundae/core/apps';
-
-export const peopleApp: AppDefinition = {
-  id: 'people',
-  path: '/people',
-};
-```
+Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db` and `logger` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
 
 ### 2. Add tables
 
-Put tables in `src/db/Schema.ts`; Drizzle picks them up by glob. Then:
+Drizzle discovers tables in `src/db/Schema.ts`. Query them with `db.select()`, since the core connection registers platform tables only. Migrate after each schema change.
 
 ```shell
 mise run db:generate
@@ -60,18 +120,21 @@ mise run db:migrate
 
 ### 3. Add translations
 
-One JSON file per locale in `sundae.config.ts`, plus `src/locales/index.ts` exporting `Messages` and `loadMessages`. Copy it from counter.
+Define `People.name`, `People.description`, section labels and permission titles and descriptions in each configured locale under `src/locales/`. Export `Messages` and `loadMessages` from `src/locales/index.ts` as Counter does.
 
 ### 4. Wire it into the web client
 
 1. Add `"@sundae/app-people": "workspace:*"` to `src/web/package.json` and run `bun install`.
-2. Add `peopleApp` to `installed` in `src/web/src/libs/Apps.ts`.
+2. Add People to `installedApps` in `src/web/src/libs/Apps.ts`. Reserve `publicApps` for apps with pages outside the dashboard; only those enter the marketing menu and sitemap.
 3. Add `'@sundae/app-people'` to `transpilePackages` in `src/web/next.config.ts`.
-4. Translations: spread `await loadPeopleMessages(locale)` into `messages` in `src/web/src/libs/I18n.ts`, and intersect `Messages` in `src/web/src/types/I18n.ts`.
-5. Add thin routes under `src/web/src/app` that guard on `apps.isEnabled(peopleApp.id)` (`notFound()` for pages, a 404 for API routes) and render the package's exports. See the counter page and `src/web/src/app/api/counter/route.ts`.
-6. Add a navigation entry to the relevant layout, guarded the same way.
+4. Spread `await loadPeopleMessages(locale)` into `messages` in `src/web/src/libs/I18n.ts` and intersect `Messages` in `src/web/src/types/I18n.ts`.
+5. Add thin routes under `src/web/src/app` that guard on `appCatalog.offers(peopleApp.id)` (`notFound()` for pages, a 404 for API routes) and render the package's exports. See the counter page and `src/web/src/app/api/counter/route.ts`.
+6. Mount the app in `src/web/src/libs/AppMenus.ts` with a `path` and, when it has several destinations, its [sections](#routes-and-navigation). Every path declared there needs a matching route from the previous step.
+7. Render the [shared navigation](./design-guidelines.md#shared-navigation) in the app's layout, following `src/web/src/app/[locale]/(marketing)/counter/layout.tsx` with the appropriate access checks.
 
-Give each app a primary color. Define its token in the app color section of `src/packages/ui-web/src/theme.css` and pass it to the [app switcher](https://pewstack.github.io/sundae/design-system/?path=/docs/components-navigation-app-switcher--docs) as `primaryColor`. For People, use `primaryColor: 'var(--color-app-people)'`. The app icon and the active logo share this color. Check both the light and Stage surfaces.
+For the [app switcher](https://pewstack.github.io/sundae/design-system/?path=/docs/components-navigation-app-switcher--docs), start with `getEnabledApps()` for the active church and keep the apps the user can access. Use each app's `id` to look up its landing path in `appMenus`. Translate `nameTransKey` and resolve `appearance.icon` and `appearance.accent` in the web shell.
+
+For example, the shell can map People's `users` icon to an SVG and its `emerald` accent to `primaryColor: 'var(--color-app-people)'`. Define the color in `src/packages/ui-web/src/theme.css`. Check the icon and active logo on both the light and Stage surfaces.
 
 For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
 
@@ -80,17 +143,34 @@ For web UI, follow the [component setup](/contributing/components#import-a-compo
 - `check:types`: add `tsc -p src/apps/people --pretty`.
 - `check:i18n`: add `i18n-check -l src/apps/people/src/locales -s en -u src/apps/people/src -f next-intl`.
 
-### 6. Switch it on
+### 6. Offer it to churches
 
 ```ts
 // sundae.config.ts
 apps: ['counter', 'people'],
 ```
 
-An identifier no installed package provides fails the build.
+Rebuild after changing `sundae.config.ts`; duplicate installed IDs, unknown identifiers and missing dependencies fail the build.
 
-## Tests
+Listing an app here only lets a church run it. An existing church does not pick it up: its settings show the app as available and switched off.
 
-Unit tests (`*.test.ts`) sit next to the code. Integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
+## Enabling an app for a church
+
+Two gates decide whether an app runs, and both have to pass:
+
+| Gate | Where it lives | Who changes it |
+| --- | --- | --- |
+| Offered | `apps` in `sundae.config.ts`, read at build time | Whoever operates the deployment |
+| Enabled | A `church_app` row per church, read on each request | A church owner or admin, under **Churches** |
+
+Core keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot; `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getEnabledApps()` in `src/web/src/libs/ChurchApps.ts` combines them for the active church, cached per request.
+
+A new church starts with the deployment's apps switched on. Membership and role come from `church_member` and are re-read on every request, so losing access to a church takes effect in an open tab.
+
+## Testing
+
+Keep app unit tests (`*.test.ts`) beside the code and core tests in `src/packages/core/tests/`. Web integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
+
+Test the app alone, with its required dependencies, and disabled. Check localized links and direct page and API access in each case, and that switching it off in one church leaves another untouched, as `src/web/tests/e2e/Church.e2e.ts` does.
 
 Before opening a pull request, run `mise run lint`, `check:types`, `check:deps`, `check:i18n`, `test` and `build-local`.

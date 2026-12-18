@@ -48,6 +48,9 @@ export default async function DashboardLayout(props: DashboardLayoutProps) {
           <li>
             <NavLink href="/dashboard/organization">{t('organization_link')}</NavLink>
           </li>
+          <li>
+            <NavLink href="/dashboard/churches">{t('churches_link')}</NavLink>
+          </li>
         </>
       }
       rightNav={
