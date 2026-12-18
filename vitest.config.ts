@@ -72,6 +72,8 @@ export default defineConfig({
             ...chromium(),
             // Keep the story iframe at native scale, even for long mobile templates.
             provider: playwright({
+              // Keep text antialiasing consistent across Linux font configurations.
+              launchOptions: { args: ['--disable-lcd-text'] },
               contextOptions: { viewport: { width: 1440, height: 1800 } },
             }),
             // Only the loopback browser runner writes screenshot baselines and diffs.
