@@ -5,6 +5,8 @@
 
 @source '../src/design-system/src';
 @source '../src/design-system/stories';
+@source '../src/apps/*/src/**/*';
+@source '../src/apps/*/stories/**/*';
 @source './preview.tsx';
 
 /* Match next/font's local face and size adjustment in the Vite canvas. */
