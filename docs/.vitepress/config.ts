@@ -1,20 +1,27 @@
 import { defineConfig } from 'vitepress';
 import { withMermaid } from 'vitepress-plugin-mermaid';
 
+// Served from https://pewstack.github.io/sundae/ on GitHub Pages
+const base = '/sundae/';
+
 export default withMermaid(
   defineConfig({
     title: 'Sundae',
-    description: 'Documentation for Sundae, built on Next.js Boilerplate.',
-    // Served from https://pewstack.github.io/sundae/ on GitHub Pages
-    base: '/sundae/',
+    description:
+      'Run Sundae locally, add a church app and contribute to the First Light design system.',
+    base,
+    head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}sundae-mark.svg` }]],
     cleanUrls: true,
     lastUpdated: true,
-    // Mermaid ships CommonJS dependencies that break the dev server unless Vite prebundles them
     vite: {
+      publicDir: '../src/web/public/brand',
+      // Mermaid ships CommonJS dependencies that break the dev server unless Vite prebundles them
       optimizeDeps: { include: ['mermaid'] },
       ssr: { noExternal: ['mermaid'] },
     },
     themeConfig: {
+      logo: { light: '/sundae.svg', dark: '/sundae-on-dark.svg', alt: 'Sundae' },
+      siteTitle: false,
       search: { provider: 'local' },
       nav: [
         {
@@ -26,6 +33,10 @@ export default withMermaid(
           ],
         },
         {
+          text: 'Design system',
+          link: 'https://pewstack.github.io/sundae/design-system/',
+        },
+        {
           text: 'Contributing',
           activeMatch: '^/(contributing/|architecture)',
           items: [
@@ -33,6 +44,10 @@ export default withMermaid(
             { text: 'Design guidelines', link: '/contributing/design-guidelines' },
             { text: 'Adding a product app', link: '/contributing/adding-an-app' },
             { text: 'Adding a client', link: '/contributing/adding-a-client' },
+            {
+              text: 'Working on the design system',
+              link: '/contributing/components',
+            },
             { text: 'Working on these docs', link: '/contributing/working-on-docs' },
           ],
         },
@@ -62,6 +77,10 @@ export default withMermaid(
             { text: 'Design guidelines', link: '/contributing/design-guidelines' },
             { text: 'Adding a product app', link: '/contributing/adding-an-app' },
             { text: 'Adding a client', link: '/contributing/adding-a-client' },
+            {
+              text: 'Working on the design system',
+              link: '/contributing/components',
+            },
             { text: 'Working on these docs', link: '/contributing/working-on-docs' },
           ],
         },

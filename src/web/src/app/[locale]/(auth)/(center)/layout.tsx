@@ -1,3 +1,18 @@
+import { Card } from '@sundae/ui-web/components/card';
+import { Wordmark } from '@/components/Wordmark';
+import { Link } from '@/libs/I18nNavigation';
+
 export default function CenteredLayout(props: { children: React.ReactNode }) {
-  return <div className="flex min-h-screen items-center justify-center">{props.children}</div>;
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-10">
+      <Card className="w-full max-w-sm gap-6">
+        <div className="border-b border-border pb-4">
+          <Link href="/" className="inline-flex min-h-11 max-w-full items-center">
+            <Wordmark />
+          </Link>
+        </div>
+        {props.children}
+      </Card>
+    </main>
+  );
 }

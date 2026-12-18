@@ -10,6 +10,7 @@ src/
   apps/
     counter/         # product app: @sundae/app-counter
   packages/
+    ui-web/          # First Light theme, components and Storybook examples
     core/            # shared library: pure TypeScript, no DOM, no React Native
 ```
 
@@ -23,6 +24,8 @@ Four layers sit behind that tree. The outermost one owns the environment it runs
 | Clients | `src/web/`, `src/mobile/` | Routes, navigation, environment variables and auth wiring; injects configuration into the core factories |
 | Core | `src/packages/core/` | Platform schema, database and logger factories, validations, app catalog and church persistence; no DOM and no `process.env` |
 | Product apps | `src/apps/<name>/` | Their own tables, validations, translations and UI; never import from a client |
+
+For web UI, see the [component guide](/contributing/components) and the [First Light Storybook](https://pewstack.github.io/sundae/design-system/).
 
 ## Core
 
@@ -65,7 +68,7 @@ The session holds only `active_church_id`: membership and role are re-read on ea
 
 ```ts
 export const sundaeConfig: SundaeConfig = {
-  name: 'Nextjs Starter',
+  name: 'Sundae',
   i18n: { locales: ['en', 'fr'], defaultLocale: 'en' },
   apps: ['counter'],
 };

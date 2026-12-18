@@ -1,0 +1,75 @@
+@layer theme, base, components, utilities;
+
+@import 'tailwindcss' source(none);
+@import '@sundae/ui-web/theme.css';
+
+@source '../src/packages/ui-web/src';
+@source '../src/packages/ui-web/stories';
+@source './preview.tsx';
+
+/* Match next/font's local face and size adjustment in the Vite canvas. */
+@font-face {
+  font-family: Outfit;
+  src: url('../src/web/src/fonts/outfit-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  size-adjust: 103%;
+}
+
+/* Keep handbook artwork out of the component canvas. */
+.sbdocs .first-light-welcome,
+.sbdocs .first-light-art,
+.sbdocs .first-light-logos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem;
+  margin-block: 1.5rem;
+}
+
+.sbdocs .first-light-welcome {
+  padding: clamp(1.25rem, 5vw, 3rem);
+  border-radius: var(--radius-xl);
+  background: var(--color-brand-pine-soft);
+}
+
+.sbdocs .first-light-welcome div {
+  flex: 1 1 16rem;
+}
+
+.sbdocs .first-light-welcome h1 {
+  margin: 0;
+  color: var(--color-evergreen);
+  font: 600 clamp(2rem, 5vw, 3.25rem) / 1.08 var(--font-sans);
+  letter-spacing: -0.048em;
+}
+
+.sbdocs .first-light-welcome p {
+  margin: 0.75rem 0 0;
+  color: var(--color-ink);
+  font: 400 1.125rem / 1.5 var(--font-sans);
+}
+
+.sbdocs .first-light-art img {
+  width: 4.5rem;
+}
+
+.sbdocs .first-light-logos a {
+  display: grid;
+  place-items: center;
+  flex: 1 1 12rem;
+  min-height: 8rem;
+  border-radius: var(--radius-lg);
+  background: var(--background);
+  border: 1px solid var(--border);
+  padding: 1rem;
+}
+
+.sbdocs .first-light-logos a:nth-child(2) {
+  background: var(--color-stage);
+}
+
+.sbdocs .first-light-logos img {
+  max-width: 100%;
+  height: 3rem;
+}

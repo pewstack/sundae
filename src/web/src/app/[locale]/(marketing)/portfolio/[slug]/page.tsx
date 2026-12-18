@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import Image from 'next/image';
 import { routing } from '@/libs/I18nRouting';
 import codeRabbitLogo from '@/public/assets/images/coderabbit-logo-light.svg';
 
 type PortfolioDetailPageProps = {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ locale: string; slug: string }>;
 };
 
 export function generateStaticParams() {
@@ -27,19 +27,21 @@ export async function generateMetadata(props: PortfolioDetailPageProps): Promise
   };
 }
 
-export default async function PortfolioDetail(props: PortfolioDetailPageProps) {
-  const { slug } = await props.params;
+export default async function PortfolioDetailPage(props: PortfolioDetailPageProps) {
+  const { locale, slug } = await props.params;
+  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
+  setRequestLocale(locale);
   const t = await getTranslations('PortfolioSlug');
 
   return (
     <>
-      <h1 className="capitalize">{t('header', { slug })}</h1>
+      <h1 className="mb-2 text-heading-1 text-heading">{t('header', { slug })}</h1>
       <p>{t('content')}</p>
 
-      <div className="mt-5 text-center text-sm">
+      <div className="mt-5 text-center text-body-sm">
         {`${t('code_review_powered_by')} `}
         <a
-          className="text-blue-700 hover:border-b-2 hover:border-blue-700"
+          className="inline-link"
           href="https://www.coderabbit.ai?utm_source=next_js_starter&utm_medium=github&utm_campaign=next_js_starter_oss_2025"
         >
           CodeRabbit

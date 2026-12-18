@@ -1,0 +1,27 @@
+@font-face {
+  font-family: Outfit;
+  src: url('../../../src/web/src/fonts/outfit-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  size-adjust: 103%;
+}
+
+:root {
+  --vp-font-family-base: Outfit, system-ui, sans-serif;
+  --vp-c-brand-1: #145b50;
+  --vp-c-brand-2: #0d433b;
+  --vp-c-brand-3: #145b50;
+  --vp-c-brand-soft: #e2efe9;
+  --vp-c-text-1: #152923;
+  --vp-c-text-2: #4f6059;
+  --vp-c-divider: #dae5df;
+}
+
+.dark {
+  --vp-c-brand-1: #92d8bf;
+  --vp-c-brand-2: #a9ebc6;
+  --vp-c-brand-soft: #203c35;
+  --vp-c-text-1: #f6fbf6;
+  --vp-c-text-2: #bed0c8;
+  --vp-c-divider: rgb(246 251 246 / 0.16);
+}

@@ -22,8 +22,8 @@ const config: KnipConfig = {
   compilers: {
     css: (text: string) => [...text.matchAll(/(?<=@)import[^;]+/gu)].join('\n'),
   },
-  // Only invoked from mise.toml tasks, which Knip cannot parse for usage
-  ignoreDependencies: ['dotenv-cli'],
+  // Loaded by mise tasks and Storybook’s docgenSpecifier, respectively.
+  ignoreDependencies: ['dotenv-cli', '@typescript/typescript6'],
   treatConfigHintsAsErrors: true,
 };
 

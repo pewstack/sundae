@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
+import { NavLink } from '@/components/NavLink';
 import { publicAppLinks } from '@/libs/Apps';
 import { Link } from '@/libs/I18nNavigation';
 import { BaseTemplate } from '@/templates/BaseTemplate';
@@ -12,43 +13,39 @@ export default async function Layout(props: { children: React.ReactNode }) {
       leftNav={
         <>
           <li>
-            <Link href="/" className="border-none text-gray-700 hover:text-gray-900">
-              {t('RootLayout.home_link')}
-            </Link>
+            <NavLink href="/">{t('RootLayout.home_link')}</NavLink>
           </li>
           <li>
-            <Link href="/about/" className="border-none text-gray-700 hover:text-gray-900">
-              {t('RootLayout.about_link')}
-            </Link>
+            <NavLink href="/about">{t('RootLayout.about_link')}</NavLink>
           </li>
           {publicAppLinks.map((app) => (
             <li key={app.id}>
-              <Link
-                href={app.path}
-                title={t(app.descriptionTransKey)}
-                className="border-none text-gray-700 hover:text-gray-900"
-              >
+              <NavLink href={app.path} title={t(app.descriptionTransKey)}>
                 {t(app.nameTransKey)}
-              </Link>
+              </NavLink>
             </li>
           ))}
           <li>
-            <Link href="/portfolio/" className="border-none text-gray-700 hover:text-gray-900">
-              {t('RootLayout.portfolio_link')}
-            </Link>
+            <NavLink href="/portfolio">{t('RootLayout.portfolio_link')}</NavLink>
           </li>
         </>
       }
       rightNav={
         <>
           <li>
-            <Link href="/sign-in/" className="border-none text-gray-700 hover:text-gray-900">
+            <Link
+              href="/sign-in/"
+              className="inline-flex min-h-11 min-w-11 items-center hover:text-primary"
+            >
               {t('RootLayout.sign_in_link')}
             </Link>
           </li>
 
           <li>
-            <Link href="/sign-up/" className="border-none text-gray-700 hover:text-gray-900">
+            <Link
+              href="/sign-up/"
+              className="inline-flex min-h-11 min-w-11 items-center hover:text-primary"
+            >
               {t('RootLayout.sign_up_link')}
             </Link>
           </li>
@@ -59,7 +56,7 @@ export default async function Layout(props: { children: React.ReactNode }) {
         </>
       }
     >
-      <div className="py-5 text-xl [&_p]:my-6">{props.children}</div>
+      <div className="py-5 text-body-md [&_p]:mb-6">{props.children}</div>
     </BaseTemplate>
   );
 }

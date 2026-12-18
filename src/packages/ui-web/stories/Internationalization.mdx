@@ -1,0 +1,14 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Guidelines/Internationalization" />
+
+# Internationalization
+
+Switch the globe between English and French. The toolbar changes the sample UI. The handbook and story names stay in English.
+
+- Use the app’s translation namespace. For stories, add matching keys to `stories/locales/en.json` and `fr.json` and read them through `useTranslations('Stories')`.
+- Translate a complete phrase. Put variable names and counts inside the message so translators can change word order and plural forms.
+- Format dates and times in the user’s locale. Give sample data a fixed date and time zone so the same story is reproducible.
+- Translate accessible names for icons, groups and dialogs. Use role and localized name when testing interactions.
+
+Try [filtering the team](?path=/story/patterns-services--team-responses) in both languages. Read the longest role and response together at 320px. Check that the name is still visible and the response belongs to the right person.

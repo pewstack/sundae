@@ -1,0 +1,17 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Guidelines/Accessibility" />
+
+# Accessibility
+
+Aim for WCAG 2.2 AA. Sundae also sets a 44 × 44px touch target and at least 7:1 text contrast on Stage. Open a story’s Accessibility panel for automated findings, then check the task manually.
+
+## Walk through a task
+
+1. Navigate with Tab and Shift+Tab. Keep the focus outline visible and away from clipped container edges. In [tabs](?path=/story/components-navigation-tabs--keyboard-navigation), use arrow keys and skip disabled options.
+2. Submit the [service form](?path=/story/patterns-services--settings-form) with an empty name. Verify focus reaches the invalid input and a screen reader announces both the label and error.
+3. Open an [edit dialog](?path=/story/components-overlays--dialog-and-alert-dialog). Use Escape to return to its trigger. Open the confirmation and verify that Cancel receives initial focus.
+4. Switch to Stage. Check the dialog’s colors, read the muted text and confirm the interface stays still. Repeat in First Light with reduced motion enabled.
+5. Increase zoom to 200% and switch to French. Verify that controls remain reachable and status text stays beside the right record.
+
+Give icon-only controls translated accessible names. Use `aria-hidden` for duplicate icons. Name tables, progress indicators and sliders. Pair a spinner or skeleton with a loading message or `aria-busy` on the region.

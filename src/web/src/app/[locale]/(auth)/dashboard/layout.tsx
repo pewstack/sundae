@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
+import { NavLink } from '@/components/NavLink';
 import { SignOutButton } from '@/components/SignOutButton';
+import { UserAvatar } from '@/components/UserAvatar';
 import { auth } from '@/libs/Auth';
-import { Link, redirect } from '@/libs/I18nNavigation';
+import { redirect } from '@/libs/I18nNavigation';
 import { BaseTemplate } from '@/templates/BaseTemplate';
 
 type DashboardLayoutProps = {
@@ -35,40 +37,26 @@ export default async function DashboardLayout(props: DashboardLayoutProps) {
       leftNav={
         <>
           <li>
-            <Link href="/dashboard/" className="border-none text-gray-700 hover:text-gray-900">
-              {t('dashboard_link')}
-            </Link>
+            <NavLink href="/dashboard">{t('dashboard_link')}</NavLink>
           </li>
           <li>
-            <Link
-              href="/dashboard/user-profile/"
-              className="border-none text-gray-700 hover:text-gray-900"
-            >
+            <NavLink href="/dashboard/user-profile">
+              {session?.user.image && <UserAvatar user={session.user} className="size-7" />}
               {t('user_profile_link')}
-            </Link>
+            </NavLink>
           </li>
           <li>
-            <Link
-              href="/dashboard/organization/"
-              className="border-none text-gray-700 hover:text-gray-900"
-            >
-              {t('organization_link')}
-            </Link>
+            <NavLink href="/dashboard/organization">{t('organization_link')}</NavLink>
           </li>
           <li>
-            <Link
-              href="/dashboard/churches/"
-              className="border-none text-gray-700 hover:text-gray-900"
-            >
-              {t('churches_link')}
-            </Link>
+            <NavLink href="/dashboard/churches">{t('churches_link')}</NavLink>
           </li>
         </>
       }
       rightNav={
         <>
           <li>
-            <SignOutButton className="border-none text-gray-700 hover:text-gray-900">
+            <SignOutButton className="inline-flex min-h-11 items-center hover:text-primary">
               {t('sign_out')}
             </SignOutButton>
           </li>

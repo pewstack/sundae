@@ -1,0 +1,134 @@
+import { Alert } from '@sundae/ui-web/components/alert';
+import { Avatar, AvatarImage } from '@sundae/ui-web/components/avatar';
+import { Button } from '@sundae/ui-web/components/button';
+import { Card, CardTitle } from '@sundae/ui-web/components/card';
+import { Checkbox } from '@sundae/ui-web/components/checkbox';
+import { Empty, EmptyTitle } from '@sundae/ui-web/components/empty';
+import { Field } from '@sundae/ui-web/components/field';
+import { Input } from '@sundae/ui-web/components/input';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@sundae/ui-web/components/item';
+import { Label } from '@sundae/ui-web/components/label';
+import { Progress } from '@sundae/ui-web/components/progress';
+import { Skeleton } from '@sundae/ui-web/components/skeleton';
+import { UsersIcon } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { team } from './Patterns';
+
+const people = team.filter((person) => person.name !== null);
+
+function DirectoryLoading() {
+  const t = useTranslations('Stories');
+  return (
+    <div className="grid gap-4">
+      <output>{t('loading_people')}</output>
+      {people.map((person) => (
+        <div key={person.name} className="flex items-center gap-3">
+          <Skeleton className="size-10 rounded-full" />
+          <Skeleton className="w-1/3" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Directory(props: {
+  mode?: 'check-in' | 'loading' | 'error';
+  initialSearch?: string;
+}) {
+  const t = useTranslations('Stories');
+  const [query, setQuery] = useState(props.initialSearch ?? '');
+  const [present, setPresent] = useState<string[]>([]);
+  const matches = people.filter((person) =>
+    person.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const attendance = props.mode === 'check-in';
+  return (
+    <Card>
+      <CardTitle>{attendance ? t('check_ins') : t('people')}</CardTitle>
+      {attendance && (
+        <div className="flex flex-wrap items-center gap-2 text-label">
+          <Progress
+            variant="ring"
+            aria-label={t('checked_in')}
+            value={present.length}
+            max={people.length}
+          />
+          <output data-numeric>
+            {t('progress_count', {
+              count: present.length,
+              total: people.length,
+            })}
+          </output>
+        </div>
+      )}
+      <Field label={t('search')}>
+        <Input
+          type="search"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
+        />
+      </Field>
+      {props.mode === 'loading' && <DirectoryLoading />}
+      {props.mode === 'error' && <Alert variant="destructive">{t('load_error')}</Alert>}
+      {(!props.mode || attendance) && (
+        <ItemGroup>
+          {matches.map((person) => (
+            <Item key={person.name}>
+              <Avatar>
+                <AvatarImage src={person.art} alt="" />
+              </Avatar>
+              <ItemContent>
+                <ItemTitle>{person.name}</ItemTitle>
+                <ItemDescription>{t(person.role)}</ItemDescription>
+              </ItemContent>
+              {attendance && (
+                <ItemActions>
+                  <Label>
+                    <Checkbox
+                      aria-label={t('mark_present', { name: person.name })}
+                      checked={present.includes(person.name)}
+                      onCheckedChange={(checked) => {
+                        setPresent(
+                          checked
+                            ? [...present, person.name]
+                            : present.filter((name) => name !== person.name),
+                        );
+                      }}
+                    />
+                    {t('checked_in')}
+                  </Label>
+                </ItemActions>
+              )}
+            </Item>
+          ))}
+          {matches.length === 0 && (
+            <li>
+              <Empty>
+                <UsersIcon aria-hidden="true" />
+                <EmptyTitle>{t('no_matches')}</EmptyTitle>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setQuery('');
+                  }}
+                >
+                  {t('reset_search')}
+                </Button>
+              </Empty>
+            </li>
+          )}
+        </ItemGroup>
+      )}
+    </Card>
+  );
+}

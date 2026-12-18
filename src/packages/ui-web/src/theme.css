@@ -1,0 +1,546 @@
+/* First Light. The web client supplies --font-outfit in src/web/src/libs/Fonts.ts.
+   See DESIGN.md for the component specifications and the approved reference. */
+
+/* App switchers read these primary colors by token, even without a matching utility. */
+@theme static {
+  --color-app-counter: var(--color-brand-pine);
+  --color-app-organization: #2663af;
+  --color-app-songs: #b83d60;
+  --color-app-services: #207346;
+  --color-app-people: #ae4a0b;
+  --color-app-calendar: #526933;
+  --color-app-checkins: #7351a3;
+}
+
+@theme {
+  /* Pine carries white text at 7.95:1. Use light pine for chords and
+     focus rings on both stage surfaces. */
+  --color-brand-pine: #145b50;
+  --color-wordmark: #005342;
+  --color-brand-pine-deep: #0d433b;
+  --color-brand-pine-soft: #e2efe9;
+  --color-brand-pine-light: #92d8bf;
+  --color-evergreen: #073d38;
+  --color-stage: #102521;
+  --color-stage-soft: #203c35;
+
+  /* Honey is the only warm highlight, and it carries ink rather than white. */
+  --color-honey: #d98c35;
+  --color-honey-soft: #fcf3e3;
+
+  /* The day layout uses open sections on a near-white canvas. */
+  --color-canvas: #ffffff;
+  --color-canvas-warm: #fbfcfb;
+  --color-field: #f7f9f7;
+  --color-player: #e4f0e9;
+  --color-surface: #eff2ec;
+  --color-surface-soft: #f5f7f2;
+  --color-hairline: #dae5df;
+  --color-hairline-strong: #818e85;
+  --color-hairline-dark: rgb(246 251 246 / 0.16);
+
+  /* Steel is the lightest text colour for essential information on day surfaces. */
+  --color-ink: #152923;
+  --color-charcoal: #30433b;
+  --color-slate: #4f6059;
+  --color-steel: #616e68;
+  --color-placeholder: var(--color-steel);
+  --color-on-dark: #f6fbf6;
+  --color-on-dark-muted: #bed0c8;
+
+  --color-success: #256446;
+  --color-success-soft: #e5f2e9;
+  --color-published: #216147;
+  --color-success-on-dark: #a9ebc6;
+  --color-warning: #8a5a12;
+  --color-warning-soft: var(--color-honey-soft);
+  --color-danger: #a43239;
+  --color-danger-soft: #fbeeed;
+  --color-danger-on-dark: #ffbbb5;
+  --color-info: #2f5fa8;
+  --color-info-soft: #eaf0fa;
+
+  --font-sans: var(--font-outfit, 'Outfit'), system-ui, sans-serif;
+  --font-display: var(--font-sans);
+
+  /* Use the same variable family at every level, including chord symbols. */
+  --text-display-xl: 56px;
+  --text-display-xl--line-height: 1.08;
+  --text-display-xl--font-weight: 600;
+  --text-display-xl--letter-spacing: -0.048em;
+  --text-display-lg: clamp(32px, 5.7vw, 52px);
+  --text-display-lg--line-height: 1.08;
+  --text-display-lg--font-weight: 600;
+  --text-display-lg--letter-spacing: -0.048em;
+  --text-heading-1: 32px;
+  --text-heading-1--line-height: 1.15;
+  --text-heading-1--font-weight: 600;
+  --text-heading-1--letter-spacing: -0.043em;
+  --text-heading-2: clamp(22px, 3.35vw, 30px);
+  --text-heading-2--line-height: 1.18;
+  --text-heading-2--font-weight: 610;
+  --text-heading-2--letter-spacing: -0.03655em;
+  --text-heading-3: 18px;
+  --text-heading-3--line-height: 1.3;
+  --text-heading-3--font-weight: 600;
+  --text-heading-3--letter-spacing: -0.4px;
+  --text-heading-4: 15px;
+  --text-heading-4--line-height: 1.4;
+  --text-heading-4--font-weight: 550;
+  --text-heading-4--letter-spacing: -0.2px;
+  --text-body-lg: 18px;
+  --text-body-lg--line-height: 1.6;
+  --text-body-md: 16px;
+  --text-body-md--line-height: 1.6;
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 1.5;
+  --text-label: 14px;
+  --text-label--line-height: 1.4;
+  --text-label--font-weight: 550;
+  --text-caption: 13px;
+  --text-caption--line-height: 1.4;
+  --text-caption-bold: 12px;
+  --text-caption-bold--line-height: 1.4;
+  --text-caption-bold--font-weight: 500;
+  --text-micro-uppercase: 11px;
+  --text-micro-uppercase--line-height: 1.4;
+  --text-micro-uppercase--font-weight: 600;
+  --text-micro-uppercase--letter-spacing: 1px;
+  --text-button-lg: 16px;
+  --text-button-lg--line-height: 1.2;
+  --text-button-lg--font-weight: 600;
+  --text-button-md: 13.5px;
+  --text-button-md--line-height: 1.2;
+  --text-button-md--font-weight: 550;
+  --text-button-sm: 13px;
+  --text-button-sm--line-height: 1.2;
+  --text-button-sm--font-weight: 550;
+  --text-mono-md: 14px;
+  --text-mono-md--line-height: 1.55;
+
+  /* Chart scale. Lyric leading is deliberately loose: it carries the chord row
+     that sits above each line. */
+  --text-chart-section: 13px;
+  --text-chart-section--line-height: 1.4;
+  --text-chart-section--font-weight: 600;
+  --text-chart-section--letter-spacing: 1px;
+  --text-chart-chord: 15px;
+  --text-chart-chord--line-height: 1;
+  --text-chart-chord--font-weight: 700;
+  --text-chart-lyric: 17px;
+  --text-chart-lyric--line-height: 1.9;
+  --text-stage-chord: 26px;
+  --text-stage-chord--line-height: 1;
+  --text-stage-chord--font-weight: 700;
+  --text-stage-lyric: 28px;
+  --text-stage-lyric--line-height: 1.85;
+
+  /* Compact form controls, softer panels and round stage controls. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* Shadows and dialog scrims use the stage canvas colour. */
+  --shadow-raised: 0 1px 2px 0 rgb(16 37 33 / 0.1);
+  --shadow-floating: 0 12px 24px -4px rgb(16 37 33 / 0.12);
+  --shadow-overlay: 0 16px 48px -8px rgb(16 37 33 / 0.18);
+}
+
+/* Keep shadcn roles local to the surface, including embedded stage previews. */
+:root {
+  --radius: var(--radius-sm);
+  --background: var(--color-canvas-warm);
+  --foreground: var(--color-ink);
+  --heading: var(--color-evergreen);
+  --subtle-foreground: var(--color-slate);
+  --control-hover: var(--color-brand-pine-soft);
+  --card: var(--color-canvas);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-canvas);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-brand-pine);
+  --primary-foreground: var(--color-canvas);
+  --primary-hover: var(--color-brand-pine-deep);
+  --secondary: var(--color-surface);
+  --secondary-foreground: var(--color-charcoal);
+  --muted: var(--color-surface);
+  --muted-foreground: var(--color-steel);
+  --accent: var(--color-brand-pine-soft);
+  --accent-foreground: var(--color-brand-pine-deep);
+  --destructive: var(--color-danger);
+  --destructive-foreground: var(--color-canvas);
+  --border: var(--color-hairline);
+  --input: var(--color-hairline-strong);
+  --ring: var(--color-brand-pine);
+  --motion-feedback: 150ms ease-out;
+  --motion-dialog: 200ms ease-out;
+}
+
+[data-theme='stage'] {
+  color-scheme: dark;
+  --color-success: var(--color-success-on-dark);
+  --color-published: var(--color-success-on-dark);
+  --color-danger: var(--color-danger-on-dark);
+  --color-warning: #ffce8b;
+  --color-info: #b9d6ff;
+  --color-success-soft: var(--color-stage-soft);
+  --color-danger-soft: var(--color-stage-soft);
+  --color-warning-soft: var(--color-stage-soft);
+  --color-info-soft: var(--color-stage-soft);
+  --background: var(--color-stage);
+  --foreground: var(--color-on-dark);
+  --heading: var(--color-on-dark);
+  --subtle-foreground: var(--color-on-dark);
+  --control-hover: var(--color-stage);
+  --color-field: var(--color-stage-soft);
+  --card: var(--color-stage-soft);
+  --card-foreground: var(--color-on-dark);
+  --popover: var(--color-stage-soft);
+  --popover-foreground: var(--color-on-dark);
+  --primary: var(--color-brand-pine-light);
+  --primary-foreground: var(--color-ink);
+  --primary-hover: var(--color-on-dark);
+  --secondary: var(--color-stage-soft);
+  --secondary-foreground: var(--color-on-dark);
+  --muted: var(--color-stage-soft);
+  --muted-foreground: var(--color-on-dark-muted);
+  --accent: var(--color-stage-soft);
+  --accent-foreground: var(--color-on-dark);
+  --destructive: var(--color-danger-on-dark);
+  --destructive-foreground: var(--color-ink);
+  --border: var(--color-hairline-dark);
+  --input: var(--color-on-dark-muted);
+  --ring: var(--color-brand-pine-light);
+}
+
+@custom-variant dark (&:where([data-theme='stage'], [data-theme='stage'] *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-heading: var(--heading);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-control-hover: var(--control-hover);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  @media (width < 40rem) {
+    :root {
+      --text-display-lg: clamp(25px, 7.7vw, 35px);
+    }
+  }
+
+  body {
+    background-color: var(--color-canvas-warm);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: var(--text-body-md--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Focus is mandatory on every interactive element, on both surfaces. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .bg-stage :focus-visible,
+  .bg-stage-soft :focus-visible {
+    outline-color: var(--color-brand-pine-light);
+  }
+
+  /* Times, durations, counts and tempos keep a fixed column width. */
+  :is(time, [data-numeric]) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-slot='dialog-overlay']:has(+ [data-theme='stage']),
+  [data-theme='stage'],
+  [data-theme='stage'] *,
+  [data-theme='stage'] ::before,
+  [data-theme='stage'] ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .inline-link {
+    @apply text-primary underline underline-offset-4 hover:decoration-2;
+  }
+
+  /* Horizontal navigation and tabs share the same label styles. */
+  .view-tabs {
+    @apply inline-flex max-w-full flex-wrap items-center;
+    column-gap: clamp(11px, 4.2vw, 24px);
+
+    @media (width >= 40rem) {
+      column-gap: clamp(17px, 3.6vw, 36px);
+    }
+  }
+
+  .view-tab {
+    @apply relative inline-flex min-h-[54px] min-w-8 items-center justify-center gap-2 text-muted-foreground;
+    font-size: clamp(12px, 3.65vw, 14px);
+    font-weight: 580;
+    line-height: 1.4;
+    letter-spacing: -0.12px;
+    transition: color var(--motion-feedback);
+
+    @media (width >= 40rem) {
+      min-height: 61px;
+      font-size: clamp(14px, 1.95vw, 16px);
+    }
+
+    @media (pointer: coarse) {
+      min-width: 44px;
+    }
+
+    &:hover:not(:disabled),
+    &[aria-current='page'],
+    &[data-state='active'] {
+      color: var(--primary);
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      height: 7px;
+      background: currentColor;
+      opacity: 0;
+    }
+
+    &[aria-current='page']::after {
+      top: calc(50% + 13px);
+      left: 50%;
+      translate: -50% 0;
+      width: 32px;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 7' preserveAspectRatio='none'%3E%3Cpath d='M0 5C16 1 36 1 48 2S72 4 80 2C70 6 62 6 45 5S12 5 0 5'/%3E%3C/svg%3E")
+        center / 100% 100% no-repeat;
+      opacity: 1;
+      transition: opacity var(--motion-feedback);
+    }
+
+    &[data-slot='tabs-trigger'] {
+      /* Keep the wave under the label, clear of trailing badges and extra button space. */
+      @apply inline-grid grid-flow-col content-center;
+      grid-template-areas: 'label';
+      --wavelength: 32px;
+
+      &::after {
+        grid-area: label;
+        top: calc(100% + 2px);
+        inset-inline: 0;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 7'%3E%3Cpath d='M0 5.5C6 5.5 10 1.5 16 1.5S26 5.5 32 5.5' fill='none' stroke='black' stroke-width='2.5'/%3E%3C/svg%3E")
+          calc(50% - var(--wavelength)) center / var(--wavelength) 7px repeat-x;
+      }
+
+      /* Start one cycle to the right when moving back to an earlier tab. */
+      &:has(~ [data-state='active'])::after {
+        mask-position: calc(50% + var(--wavelength)) center;
+      }
+
+      &[data-state='active']::after {
+        opacity: 1;
+        mask-position: center;
+        transition:
+          opacity var(--motion-feedback),
+          mask-position 360ms ease-out;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot='sidebar'] {
+      transition: width var(--motion-feedback);
+    }
+
+    [data-slot='sidebar-menu-button'],
+    [data-sidebar='submenu'] [data-slot='dropdown-menu-item'] {
+      transition:
+        background-color var(--motion-feedback),
+        color var(--motion-feedback),
+        scale var(--motion-feedback);
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover:not(:disabled, [aria-disabled='true'], [data-disabled], [data-theme='stage'] *) {
+          scale: 1.015;
+
+          [data-slot='sidebar'][data-state='collapsed'] & {
+            scale: 1.05;
+          }
+        }
+      }
+    }
+
+    [data-slot='sidebar-menu-sub'] {
+      overflow: clip;
+      /* Leave room for keyboard focus outlines on the first and last rows. */
+      overflow-clip-margin: 4px;
+
+      &[data-state='open'] {
+        animation: sidebar-expand var(--motion-feedback);
+      }
+
+      &[data-state='closed'] {
+        animation: sidebar-collapse var(--motion-feedback);
+        pointer-events: none;
+      }
+    }
+
+    [data-slot='dropdown-menu-content'][data-sidebar='submenu'] {
+      transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+
+      &[data-state='open'] {
+        animation: sidebar-flyout-enter var(--motion-feedback);
+      }
+
+      &[data-state='closed'] {
+        animation: sidebar-flyout-exit var(--motion-feedback);
+        pointer-events: none;
+      }
+    }
+
+    [data-slot='sidebar-drawer'][data-state='open'] {
+      animation: sidebar-enter var(--motion-dialog);
+    }
+
+    [data-slot='sidebar-drawer'][data-state='closed'] {
+      animation: sidebar-exit var(--motion-dialog);
+    }
+
+    [data-slot='button'] {
+      transition:
+        background-color var(--motion-feedback),
+        color var(--motion-feedback),
+        scale var(--motion-feedback);
+
+      &:active:not(
+          :disabled,
+          [aria-disabled='true'],
+          [data-theme='stage'],
+          [data-theme='stage'] *
+        ) {
+        scale: 0.97;
+      }
+    }
+
+    [data-slot='dialog-overlay'][data-state='open'] {
+      animation: dim var(--motion-dialog);
+    }
+
+    [data-slot='dialog-overlay'][data-state='closed'] {
+      animation: undim var(--motion-dialog);
+    }
+
+    [data-slot='dialog-content'][data-state='open'] {
+      animation: reveal var(--motion-dialog);
+    }
+
+    [data-slot='dialog-content'][data-state='closed'] {
+      animation: dismiss var(--motion-dialog);
+    }
+  }
+}
+
+@keyframes dim {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes undim {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes reveal {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+
+@keyframes dismiss {
+  to {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+
+@keyframes sidebar-enter {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes sidebar-exit {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes sidebar-expand {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+  }
+}
+
+@keyframes sidebar-collapse {
+  from {
+    height: var(--radix-collapsible-content-height);
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes sidebar-flyout-enter {
+  from {
+    scale: 0.96;
+    opacity: 0;
+  }
+}
+
+@keyframes sidebar-flyout-exit {
+  to {
+    scale: 0.96;
+    opacity: 0;
+  }
+}
