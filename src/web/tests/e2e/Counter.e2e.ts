@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 test.describe('Counter', () => {
   test('opens Counter from the localized app link', async ({ page }) => {
-    await page.goto('/fr');
+    await page.goto('/fr/about');
     const link = page.getByRole('link', { name: 'Compteur' });
 
     await expect(link).toHaveAttribute('href', '/fr/counter');

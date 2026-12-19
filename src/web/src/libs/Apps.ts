@@ -24,14 +24,14 @@ const installedApps = [...platformApps, ...publicApps];
 
 /**
  * Apps this build offers. Installing a package makes an app available and
- * `apps` in `sundae.config.ts` decides which of them a church may run.
+ * `settings.apps` in `sundae.config.ts` decides which of them a church may run.
  *
  * Routes and navigation entries stay in `src/app` and `AppMenus.ts`: the shell
  * owns information architecture, the catalog owns availability.
  */
 export const appCatalog = createAppCatalog({
   installed: installedApps,
-  offered: sundaeConfig.apps,
+  offered: sundaeConfig.settings.apps,
 });
 
 const publicAppById = new Map<string, (typeof publicApps)[number]>(

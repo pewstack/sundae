@@ -7,19 +7,30 @@ import { useAppNavigation } from '@sundae/libs/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
+import type { AuthInvitation } from '../../contracts';
 import { SignInValidation } from '../../validations/SignInValidation';
 import { useUsersAuth } from '../AuthActions';
 import { AuthField } from './AuthField';
 
-export const SignInForm = () => {
+/**
+ * Signs a visitor in.
+ * @param props Component props.
+ * @param props.allowSignup Whether this visitor may create an account.
+ * @param props.invitation The invitation the visitor arrived with, when there is one.
+ * @returns The sign-in form, with a link to sign up when the visitor may create an account.
+ */
+export const SignInForm = (props: { allowSignup: boolean; invitation?: AuthInvitation }) => {
   const t = useTranslations('SignIn');
-  const { router } = useAppNavigation();
+  const { Link, router } = useAppNavigation();
   const auth = useUsersAuth();
   const [formError, setFormError] = useState<string | null>(null);
+  // An invitation names the account it belongs to, and only that account can
+  // accept it.
+  const signUpHref = props.invitation ? `/sign-up?invitation=${props.invitation.id}` : '/sign-up';
   const form = useForm({
     resolver: zodResolver(SignInValidation),
     defaultValues: {
-      email: '',
+      email: props.invitation?.email ?? '',
       password: '',
     },
   });
@@ -35,13 +46,18 @@ export const SignInForm = () => {
       return;
     }
 
-    router.push('/dashboard');
+    router.push(props.invitation ? `/accept-invitation/${props.invitation.id}` : '/dashboard');
     router.refresh();
   });
 
   return (
     <form className="grid gap-5" noValidate onSubmit={handleSignIn}>
       <h1 className="text-heading-1 text-heading">{t('heading')}</h1>
+      {props.invitation && (
+        <p className="text-body-md text-subtle-foreground">
+          {t('invited_hint', { organization: props.invitation.organizationName })}
+        </p>
+      )}
       <AuthField
         registration={form.register('email')}
         label={t('email_label')}
@@ -57,9 +73,16 @@ export const SignInForm = () => {
         error={form.formState.errors.password && t('password_error')}
       />
       {formError && <Alert variant="destructive">{formError}</Alert>}
-      <Button className="mt-1" type="submit" loading={form.formState.isSubmitting}>
-        {t('submit_button')}
-      </Button>
+      <div className="mt-1 grid gap-2">
+        <Button type="submit" loading={form.formState.isSubmitting}>
+          {t('submit_button')}
+        </Button>
+        {props.allowSignup && (
+          <Button asChild variant="outline">
+            <Link href={signUpHref}>{t('sign_up_button')}</Link>
+          </Button>
+        )}
+      </div>
     </form>
   );
 };

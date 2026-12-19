@@ -3,8 +3,9 @@ import type { SundaeConfig } from '@sundae/libs/config';
 /**
  * Configuration for this deployment, read at build time by every client.
  *
- * `apps` lists the product apps the build ships: an installed package that is
- * not listed here does not run. Changing it takes a rebuild.
+ * `settings.apps` lists the product apps the build ships: an installed package
+ * that is not listed here does not run. `settings.allowSignup` decides whether
+ * a visitor may create their own account. Changing either takes a rebuild.
  *
  * A deployment is free to rename the product here; `Sundae` is the default.
  */
@@ -14,5 +15,8 @@ export const sundaeConfig: SundaeConfig = {
     locales: ['en', 'fr', 'sv', 'ru'],
     defaultLocale: 'en',
   },
-  apps: ['counter'],
+  settings: {
+    allowSignup: true,
+    apps: ['counter'],
+  },
 };

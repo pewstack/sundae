@@ -12,6 +12,8 @@
     "email_label": "E-postadress",
     "password_label": "Lösenord",
     "submit_button": "Logga in",
+    "sign_up_button": "Skapa ett konto",
+    "invited_hint": "{organization} har bjudit in dig. Logga in för att acceptera inbjudan.",
     "invalid_credentials": "Felaktig e-postadress eller lösenord.",
     "generic_error": "Det gick inte att logga in."
   },
@@ -26,6 +28,7 @@
     "email_label": "E-postadress",
     "password_label": "Lösenord",
     "submit_button": "Skapa konto",
+    "invited_hint": "{organization} har bjudit in dig. Skapa ditt konto för att acceptera inbjudan.",
     "email_taken": "Ett konto använder redan denna e-postadress.",
     "generic_error": "Det gick inte att skapa ditt konto."
   },

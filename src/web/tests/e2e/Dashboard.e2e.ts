@@ -156,6 +156,8 @@ test.describe('Dashboard workspace', () => {
     );
     await page.getByRole('button', { name: 'Menu du compte' }).click();
     await page.getByRole('button', { name: 'Se déconnecter' }).click();
-    await expect(page).toHaveURL(/\/fr\/?$/u);
+    // Signing out lands on the landing page, which sends a visitor without a
+    // session on to sign-in
+    await expect(page).toHaveURL(/\/fr\/sign-in$/u);
   });
 });

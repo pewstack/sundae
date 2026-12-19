@@ -12,6 +12,8 @@
     "email_label": "Email address",
     "password_label": "Password",
     "submit_button": "Sign in",
+    "sign_up_button": "Create an account",
+    "invited_hint": "{organization} invited you. Sign in to accept the invitation.",
     "invalid_credentials": "Incorrect email address or password.",
     "generic_error": "Couldn’t sign in."
   },
@@ -26,6 +28,7 @@
     "email_label": "Email address",
     "password_label": "Password",
     "submit_button": "Sign up",
+    "invited_hint": "{organization} invited you. Create your account to accept the invitation.",
     "email_taken": "An account already uses this email address.",
     "generic_error": "Couldn’t create your account."
   },

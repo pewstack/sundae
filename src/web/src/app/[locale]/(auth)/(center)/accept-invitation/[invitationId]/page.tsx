@@ -5,6 +5,7 @@ import { headers } from 'next/headers';
 import { AcceptInvitationHost } from '@/components/AcceptInvitationHost';
 import { auth } from '@/libs/Auth';
 import { redirect } from '@/libs/I18nNavigation';
+import { findAuthInvitation, invitationNeedsSignUp } from '@/libs/Invitations';
 
 type AcceptInvitationPageProps = {
   params: Promise<{ invitationId: string }>;
@@ -23,7 +24,14 @@ export default async function AcceptInvitationPage(props: AcceptInvitationPagePr
 
   if (!session) {
     const locale = await getLocale();
-    redirect({ href: '/sign-in', locale });
+    const invitation = await findAuthInvitation(invitationId);
+    // Carry the invitation along: it names the address to use, it decides
+    // whether the visitor signs in or still has to register, and it is what
+    // lets them create an account on a deployment that has closed signup.
+    const pathname =
+      invitation && (await invitationNeedsSignUp(invitation)) ? '/sign-up' : '/sign-in';
+
+    redirect({ href: { pathname, query: { invitation: invitationId } }, locale });
   }
 
   return <AcceptInvitationHost invitationId={invitationId} />;

@@ -1,6 +1,5 @@
 {
   "RootLayout": {
-    "home_link": "Главная",
     "about_link": "О нас",
     "portfolio_link": "Портфолио",
     "sign_in_link": "Войти",
@@ -9,11 +8,6 @@
   "BaseTemplate": {
     "footer_text": "© {year} {name}. Создано с <author></author>.",
     "main_navigation_label": "Основная навигация"
-  },
-  "Index": {
-    "meta_title": "Главная",
-    "meta_description": "Главная страница",
-    "welcome_message": "Добро пожаловать! Здесь будет содержимое вашей главной страницы."
   },
   "About": {
     "meta_title": "О нас",
