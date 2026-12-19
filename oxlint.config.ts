@@ -38,8 +38,8 @@ export default defineConfig({
   overrides: [
     {
       // An app package runs on every client, so it may not reach for one
-      // client's framework. Bun hoists `node_modules`, so these would resolve
-      // at runtime without the ban.
+      // client's framework. pnpm hoists `node_modules` here, so these would
+      // resolve at runtime without the ban.
       files: ['src/apps/**'],
       rules: {
         'no-restricted-imports': [

@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -33,7 +33,7 @@ jobs:
               - '*.config.ts'
               - 'tsconfig*.json'
               - 'package.json'
-              - 'bun.lock'
+              - 'pnpm-lock.yaml'
               - 'mise.toml'
               - '.github/actions/**'
               - '.github/workflows/CI.yml'
@@ -44,6 +44,8 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@v7
@@ -57,7 +59,7 @@ jobs:
           path: |
             src/web/.next/cache
           # Generate a new cache whenever packages or source files change.
-          key: nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('src/web/src/**', 'src/libs/src/**', 'src/design-system/src/**', 'src/apps/*/src/**') }}
+          key: nextjs-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ hashFiles('src/web/src/**', 'src/libs/src/**', 'src/design-system/src/**', 'src/apps/*/src/**') }}
 
       - name: Build Next.js
         run: mise run build-local
@@ -83,6 +85,8 @@ jobs:
     if: github.event_name == 'pull_request' || needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@v7
@@ -94,7 +98,7 @@ jobs:
 
       - if: github.event_name == 'pull_request'
         name: Validate all commits from PR
-        run: bunx commitlint --from $BASE_SHA --to $HEAD_SHA --verbose
+        run: pnpm exec commitlint --from $BASE_SHA --to $HEAD_SHA --verbose
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -117,6 +121,8 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@v7
@@ -138,16 +144,62 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v7
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      - name: Upload coverage summary
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-summary
+          path: coverage/coverage-summary.json
+          retention-days: 7
+
+  # Publishes the README badge to the `badges` branch, which carries a single
+  # generated file and no history. Separate from the test job so only this one
+  # needs write access, and only for pushes to main.
+  coverage-badge:
+    name: Publish coverage badge
+    needs: [unit]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The badge script runs on Node alone, so install the tools without the dependencies
+      - name: Install mise and project tools
+        uses: jdx/mise-action@v5
+        with:
+          github_token: ${{ github.token }}
+
+      - name: Download coverage summary
+        uses: actions/download-artifact@v7
+        with:
+          name: coverage-summary
+          path: coverage
+
+      - name: Render badge
+        run: node scripts/coverage-badge.ts
+
+      - name: Publish badge
+        run: |
+          mv coverage/coverage.svg "$RUNNER_TEMP/coverage.svg"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --orphan badges
+          mv "$RUNNER_TEMP/coverage.svg" coverage.svg
+          git add coverage.svg
+          git commit --message "chore: coverage badge for ${GITHUB_SHA}"
+          git push --force origin badges
 
   e2e:
     name: Run E2E tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [build] # Skipped together with the build when no code changed
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@v7

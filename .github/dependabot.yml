@@ -1,8 +1,8 @@
 version: 2
 updates:
-  # Enable version updates for Bun
-  - package-ecosystem: bun
-    # Look for `package.json` and `lock` files in the root directory
+  # Enable version updates for pnpm
+  - package-ecosystem: npm
+    # Look for `package.json` and `pnpm-lock.yaml` in the root directory
     directory: /
     # Check the npm registry for updates every week
     schedule:
@@ -23,7 +23,7 @@ updates:
     # Group updates into a single pull request
     groups:
       # The name of the group (identifier)
-      bun-deps:
+      pnpm-deps:
         update-types: [minor, patch]
     # Only allow minor and patch updates
     ignore:

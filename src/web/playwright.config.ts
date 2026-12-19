@@ -7,7 +7,7 @@ const PORT = process.env.PORT ?? '3008';
 
 // pglite-server spawns its command without a shell, so node_modules/.bin
 // must be put on PATH explicitly here rather than relying on mise or npm.
-// Bun workspaces hoist binaries to the monorepo root.
+// pnpm workspaces hoist binaries to the monorepo root.
 const PATH = `${path.join(import.meta.dirname, '..', '..', 'node_modules/.bin')}:${process.env.PATH}`;
 
 // Set webServer.url and use.baseURL with the location of the WebServer respecting the correct set port

@@ -31,7 +31,15 @@ type AppMenu<TransKey extends string> = {
  * @param path Path relative to the locale root.
  * @returns The path without trailing slashes, preserving the root slash.
  */
-export const normalizeAppPath = (path: string) => path.replace(/\/+$/u, '') || '/';
+export const normalizeAppPath = (path: string) => {
+  let end = path.length;
+
+  while (end > 0 && path[end - 1] === '/') {
+    end -= 1;
+  }
+
+  return path.slice(0, end) || '/';
+};
 
 const checkDestinations = <TransKey extends string>(
   hostId: string,

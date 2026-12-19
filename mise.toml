@@ -3,14 +3,14 @@ experimental = true
 
 [tools]
 node = "24"
-bun = "latest"
+pnpm = "latest"
 
-[deps.bun]
+[deps.pnpm]
 auto = true
 
 # Fresh worktrees have no node_modules, which also leaves the lefthook git hooks without a binary.
 [hooks]
-enter = "test -d node_modules || bun install --frozen-lockfile"
+enter = "test -d node_modules || pnpm install --frozen-lockfile"
 
 [env]
 _.path = ["{{ config_root }}/node_modules/.bin"]
@@ -41,7 +41,7 @@ description = "Build the standalone component library in storybook-static"
 run = "storybook build"
 
 [tasks."dev:spotlight"]
-run = "bunx @spotlightjs/spotlight"
+run = "pnpm exec spotlight"
 
 [tasks."db-server:file"]
 run = "pglite-server -m 100 --db=local.db --run 'mise run db:migrate'"

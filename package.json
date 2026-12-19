@@ -4,18 +4,14 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "src/web",
-    "src/libs",
-    "src/design-system",
-    "src/apps/*"
-  ],
   "devDependencies": {
+    "@sundae/design-system": "workspace:*",
+    "@sundae/libs": "workspace:*",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@commitlint/prompt-cli": "21.3.0",
     "@commitlint/types": "21.3.0",
-    "@electric-sql/pglite-socket": "0.3.3",
+    "@electric-sql/pglite-socket": "0.3.4",
     "@faker-js/faker": "10.6.0",
     "@lingual/i18n-check": "0.9.5",
     "@playwright/test": "1.66.0",
@@ -35,9 +31,9 @@
     "dotenv-cli": "11.1.0",
     "drizzle-kit": "0.31.11",
     "knip": "6.55.0",
-    "lefthook": "2.3.2",
+    "lefthook": "2.3.3",
     "mermaid": "11.17.2",
-    "next-intl": "4.17.2",
+    "next-intl": "4.17.3",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
@@ -47,14 +43,11 @@
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "ultracite": "7.12.4",
-    "vite": "8.2.1",
+    "vite": "8.4.4",
     "vitepress": "1.6.4",
     "vitepress-plugin-mermaid": "2.0.17",
     "vitest": "4.1.12",
     "vitest-browser-react": "2.3.0"
-  },
-  "overrides": {
-    "hono": "4.12.31"
   },
   "release": {
     "branches": [

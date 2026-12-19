@@ -1,6 +1,6 @@
 # Architecture
 
-Sundae is a Bun workspaces monorepo. It separates the clients people browse to from the apps a deployment runs:
+Sundae is a pnpm workspaces monorepo. It separates the clients people browse to from the apps a deployment runs:
 
 ```
 sundae.config.ts     # what this deployment is: product name, locales, optional apps
