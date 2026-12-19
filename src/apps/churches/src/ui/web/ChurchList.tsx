@@ -4,6 +4,7 @@ import { MemberRole } from '@sundae/app-organizations/ui/web';
 import { Button } from '@sundae/design-system/components/button';
 import { Item, ItemGroup, ItemTitle } from '@sundae/design-system/components/item';
 import { Status } from '@sundae/design-system/components/status';
+import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { useTranslations } from 'use-intl';
 import type { ChurchActions, ChurchSummary } from '../../contracts';
 
@@ -16,7 +17,7 @@ export const ChurchList = (props: {
 
   return (
     <section>
-      <h1 className="text-heading-1 text-heading">{t('churches_heading')}</h1>
+      <WorkspacePageHeader heading={t('churches_heading')} />
       <ItemGroup className="mt-4">
         {props.churches.map((church) => (
           <Item key={church.id}>

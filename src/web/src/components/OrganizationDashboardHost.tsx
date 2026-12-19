@@ -3,7 +3,7 @@
 import type { RoleActions, RoleResource, RoleSummary } from '@sundae/app-organizations/contracts';
 import { OrganizationDashboard } from '@sundae/app-organizations/ui/web';
 import { authClient } from '@/libs/AuthClient';
-import { inviteMemberAction } from '@/libs/OrganizationActions';
+import { useRouter } from '@/libs/I18nNavigation';
 
 /**
  * Feeds the organizations app this client's Better Auth state and calls.
@@ -15,18 +15,20 @@ import { inviteMemberAction } from '@/libs/OrganizationActions';
  * @returns The organization dashboard, wired to this client.
  */
 export const OrganizationDashboardHost = (props: {
+  organizationId: string | null;
+  canManageRoles: boolean;
   roles: RoleSummary[];
   resources: readonly RoleResource[];
   roleActions: RoleActions;
 }) => {
+  const router = useRouter();
   const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
-  const { data: activeOrganization, refetch: refetchActiveOrganization } =
-    authClient.useActiveOrganization();
 
   return (
     <OrganizationDashboard
       organizations={organizations ?? []}
-      activeOrganization={activeOrganization ?? null}
+      activeOrganizationId={props.organizationId}
+      canManageRoles={props.canManageRoles}
       roles={props.roles}
       resources={props.resources}
       roleActions={props.roleActions}
@@ -35,27 +37,15 @@ export const OrganizationDashboardHost = (props: {
           const result = await authClient.organization.create(input);
 
           if (!result.error) {
-            await Promise.all([refetchOrganizations(), refetchActiveOrganization()]);
-          }
-
-          return result;
-        },
-        invite: async (input) => {
-          const result = await inviteMemberAction(input);
-
-          if (!result.error) {
-            await refetchActiveOrganization();
+            await refetchOrganizations();
+            router.refresh();
           }
 
           return result;
         },
         setActive: async (organizationId) => {
           await authClient.organization.setActive({ organizationId });
-          await refetchActiveOrganization();
-        },
-        removeMember: async (memberIdOrEmail) => {
-          await authClient.organization.removeMember({ memberIdOrEmail });
-          await refetchActiveOrganization();
+          router.refresh();
         },
       }}
     />

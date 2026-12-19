@@ -7,6 +7,7 @@ export const Env = createEnv({
   server: {
     BETTER_AUTH_SECRET: isProduction ? z.string().min(32) : z.string().min(32).optional(),
     DATABASE_URL: z.string().min(1),
+    DATABASE_POOL_MAX: z.coerce.number().int().positive().optional(),
     // Lets the end-to-end suite sign up many users in quick succession
     AUTH_RATE_LIMIT_DISABLED: z.stringbool().default(false),
   },
@@ -23,6 +24,7 @@ export const Env = createEnv({
   runtimeEnv: {
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
     DATABASE_URL: process.env.DATABASE_URL,
+    DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX,
     AUTH_RATE_LIMIT_DISABLED: process.env.AUTH_RATE_LIMIT_DISABLED,
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
     NEXT_PUBLIC_LOGGING_LEVEL: process.env.NEXT_PUBLIC_LOGGING_LEVEL,

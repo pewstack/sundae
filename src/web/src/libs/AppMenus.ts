@@ -1,15 +1,45 @@
+import { churchesApp } from '@sundae/app-churches/definition';
+import { organizationsApp } from '@sundae/app-organizations/definition';
 import type { AppMenuManifest } from '@sundae/libs/registry';
 
+export const accountPath = '/dashboard/user-profile';
+
+const organizationPath = '/dashboard/organization';
+const churchesSection = {
+  id: 'churches',
+  appId: churchesApp.id,
+  labelTransKey: churchesApp.nameTransKey,
+  path: '/dashboard/churches',
+  icon: churchesApp.appearance.icon,
+} as const;
+
+export const organizationUsersSection = {
+  id: 'users',
+  appId: organizationsApp.id,
+  labelTransKey: 'Organization.users',
+  path: '/dashboard/users',
+  icon: 'users',
+  permission: 'organizations.members',
+} as const;
+
 /**
- * Where this client mounts each app and what its menu lists. The shell owns
- * information architecture, so routes live here rather than in `AppDefinition`.
- *
- * A section's `appId` names the app that owns the destination. Pointing it at
- * another app lists that app's page inside this menu, and the section appears
- * only while that app is enabled and the user may reach it.
- *
- * Every path declared here needs a matching route under `src/app`.
+ * Groups organization settings, church management and membership under one tab.
+ * The Users package owns personal accounts. Organizations owns membership.
  */
 export const appMenus = {
+  organizations: {
+    path: organizationPath,
+    sections: [
+      {
+        id: 'general',
+        appId: organizationsApp.id,
+        labelTransKey: 'Organization.general',
+        path: organizationPath,
+        icon: 'settings',
+      },
+      churchesSection,
+      organizationUsersSection,
+    ],
+  },
   counter: { path: '/counter' },
 } as const satisfies Record<string, AppMenuManifest<string>>;

@@ -38,9 +38,7 @@ export default defineConfig({
   // Run your local dev server before starting the tests:
   // https://playwright.dev/docs/test-advanced#launching-a-development-web-server-during-the-tests
   webServer: {
-    command: process.env.CI
-      ? "pglite-server -m 100 --run 'bash ../../scripts/e2e-server.sh start'"
-      : "pglite-server -m 100 --run 'bash ../../scripts/e2e-server.sh dev'",
+    command: `pglite-server -m 1 --run 'bash ../../scripts/e2e-server.sh ${process.env.CI ? 'start' : 'dev'}'`,
     url: baseURL,
     timeout: 60 * 1000,
     reuseExistingServer: !process.env.CI,
@@ -49,6 +47,9 @@ export default defineConfig({
     stdout: 'pipe',
     stderr: 'pipe',
     env: {
+      // PGlite shares a single PostgreSQL session. Queue queries in the pool
+      // so parallel requests can't overwrite each other's unnamed statements.
+      DATABASE_POOL_MAX: '1',
       AUTH_RATE_LIMIT_DISABLED: 'true',
       BROWSER_TO_TERMINAL_DISABLED: 'true',
       NEXT_PUBLIC_SENTRY_DISABLED: 'true',

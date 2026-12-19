@@ -4,7 +4,8 @@ import { deleteChurchRole, upsertChurchRole } from '@sundae/app-churches/queries
 import { RoleValidation } from '@sundae/app-organizations/validations';
 import type { PermissionSet } from '@sundae/libs/registry';
 import { revalidatePath } from 'next/cache';
-import { churchCan, getActiveChurch } from '@/libs/ActiveChurch';
+import { getActiveChurch } from '@/libs/ActiveChurch';
+import { churchCan } from '@/libs/ChurchApps';
 import { db } from '@/libs/DB';
 
 const requireRoleAdministration = async () => {

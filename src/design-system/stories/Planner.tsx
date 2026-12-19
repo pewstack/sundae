@@ -69,33 +69,33 @@ function PlannerHeader(props: PlayerProps & { service: 'service' | 'christmas' }
   const t = useTranslations('Stories');
   const christmas = props.service === 'christmas';
   return (
-    <WorkspacePageHeader>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 @4xl:flex-none">
-        <h1 className="text-heading-1 wrap-anywhere">{t(props.service)}</h1>
+    <WorkspacePageHeader
+      heading={t(props.service)}
+      badge={
         <Badge variant="published" className="px-2.5 leading-tight font-semibold">
           {t('published')}
         </Badge>
-      </div>
-      <div className="order-last flex w-full flex-wrap gap-x-5 gap-y-1 text-body-sm text-subtle-foreground 2xl:gap-x-6 @4xl:order-none @4xl:w-auto @4xl:border-s @4xl:border-border @4xl:ps-5 @6xl:ps-6 [&_svg]:size-[1em] [&_svg]:text-primary">
-        <span className="inline-flex items-center gap-2">
-          <CalendarDaysIcon aria-hidden="true" />
-          <time dateTime={christmas ? '2026-12-24' : '2026-12-20'}>
-            {t(christmas ? 'christmas_date' : 'date_label')}
-          </time>
-        </span>
-        <span className="inline-flex items-center gap-2" data-numeric>
-          <ClockIcon aria-hidden="true" />
-          {t('service_time')}
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <MapPinIcon aria-hidden="true" />
-          {t('hall')}
-        </span>
-      </div>
-      <div className="ms-auto print:hidden">
-        <StageLauncher index={props.index} onChange={props.onChange} />
-      </div>
-    </WorkspacePageHeader>
+      }
+      metadata={
+        <>
+          <span className="inline-flex items-center gap-2">
+            <CalendarDaysIcon aria-hidden="true" />
+            <time dateTime={christmas ? '2026-12-24' : '2026-12-20'}>
+              {t(christmas ? 'christmas_date' : 'date_label')}
+            </time>
+          </span>
+          <span className="inline-flex items-center gap-2" data-numeric>
+            <ClockIcon aria-hidden="true" />
+            {t('service_time')}
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <MapPinIcon aria-hidden="true" />
+            {t('hall')}
+          </span>
+        </>
+      }
+      actions={<StageLauncher index={props.index} onChange={props.onChange} />}
+    />
   );
 }
 
@@ -116,9 +116,7 @@ function WorkspacePage(props: {
   const [leader] = team;
   return (
     <>
-      <WorkspacePageHeader>
-        <h1 className="text-heading-1">{t(props.page)}</h1>
-      </WorkspacePageHeader>
+      <WorkspacePageHeader heading={t(props.page)} />
       <div className="grid gap-4 py-5">
         {props.page === 'settings' && <PlannerSettings />}
         {props.page === 'app_songs' && <SongList />}

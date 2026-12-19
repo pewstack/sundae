@@ -35,9 +35,10 @@ import { Input } from '@sundae/design-system/components/input';
 
 Start with the [service planner](?path=/story/templates-service-planner--overview) for a full-width application. Import `WorkspaceShell`, `WorkspaceSidebar`, `WorkspaceContent`, `WorkspacePageHeader` and `WorkspaceColumns` from `@sundae/design-system/components/workspace`.
 
-- Pass the wordmark and organization to `brand`, the app bar to `navigation` and account controls to `utilities`. Use `AppNavigation` from `@sundae/design-system/components/app-switcher` with the enabled apps and an ordered list of shortcut IDs. The full grid stays available at every width.
-- Pass `WorkspaceSidebar` to `sidebar`. Give the shell and sidebar the same translated `toggleLabel`. Put destinations and pins inside the sidebar and pass an optional decorative SVG URL to `illustration`.
-- Wrap the page header and columns in `WorkspaceContent`. Pass persistent controls such as the song player to the shell’s `footer`. The page scrolls independently on desktop.
+- `WorkspaceShell` renders the [workspace header](?path=/story/components-navigation-workspace-header--overview). Pass the wordmark and `WorkspaceOrganizationMenu` to `brand`. In a signed-in workspace, group accessible churches by organization. Choosing a church selects its organization too. Supply the church selector and current app to `compactContext` for narrow screens. Compose `utilities` with `WorkspaceSearch`, `WorkspaceNotifications` and `WorkspaceAccount`. These controls come from `@sundae/design-system/components/workspace-header`.
+- Pass `AppNavigation` from `@sundae/design-system/components/app-switcher` to `navigation`. Supply the enabled apps, the current app ID and an ordered list of shortcut IDs. The full grid stays available at every width. In the signed-in dashboard, one Organization tab groups the three platform packages.
+- Pass `WorkspaceSidebar` to `sidebar`. Give the shell and sidebar the same translated `toggleLabel`. Use `WorkspaceMenuItem` and `WorkspacePins` from `@sundae/design-system/components/workspace-menu`. Set `asChild` on a menu item to wrap a route link. Use `mobileContext` for the church selector in the drawer. Show the selected app’s sections, such as General, Churches and Users for Organization. The dashboard scopes pins to the user, church and app and keeps the primary links in place.
+- Wrap `WorkspacePageHeader` and the page content in `WorkspaceContent`. Give the header a translated `heading` and optional `badge`, `metadata` and `actions`. Metadata moves below the heading on narrow screens. Pass persistent controls such as the song player to the shell’s `footer`.
 
 Use the `workspace` story tag to show the full frame in the canvas. Keep the `fictional` tag on conceptual templates.
 

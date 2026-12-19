@@ -10,6 +10,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@/public/*": ["./public/*"],
+      "@sundae/first-light/*": ["../../docs/brand/first-light/*"],
       // The deployment configuration is a single file at the repository root,
       // outside every workspace, so it is reached through an alias
       "@sundae/config": ["../../sundae.config.ts"]

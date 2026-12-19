@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { useTranslations } from 'use-intl';
 import { UserAvatar } from './UserAvatar';
 
@@ -9,8 +10,8 @@ export const UserProfile = (props: {
   const t = useTranslations('UserProfile');
 
   return (
-    <div className="my-8 flex flex-wrap items-center gap-5">
-      <h1 className="basis-full text-heading-1 text-heading">{t('heading')}</h1>
+    <div className="mb-8 flex flex-wrap items-center gap-5">
+      <WorkspacePageHeader className="basis-full" heading={t('heading')} />
       <UserAvatar user={props.user} className="size-24 [&>span]:text-heading-2" />
       <dl className="grid min-w-0 flex-1 basis-48 grid-cols-[auto_1fr] gap-x-4 gap-y-1 wrap-anywhere">
         <dt className="text-subtle-foreground">{t('name_label')}</dt>

@@ -49,8 +49,16 @@ const RoleRow = (props: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const unsaved = props.resources.some((resource) =>
+    resource.actions.some(
+      (action) =>
+        Boolean(permissions[resource.key]?.includes(action)) !==
+        Boolean(props.role.permissions[resource.key]?.includes(action)),
+    ),
+  );
+
   return (
-    <Item className="flex-col items-stretch gap-3">
+    <Item data-unsaved={unsaved || undefined} className="flex-col items-stretch gap-3">
       <ItemContent>
         <ItemTitle>{props.role.name}</ItemTitle>
         {props.role.name === 'member' && (
@@ -166,6 +174,7 @@ export const RoleEditor = (props: {
         )}
       </ItemGroup>
       <form
+        data-unsaved={name.length > 0 || undefined}
         className="mt-5 grid gap-4"
         noValidate
         onSubmit={async (event) => {

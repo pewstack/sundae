@@ -1,12 +1,10 @@
-import { SignOutButton, UserAvatar } from '@sundae/app-users/ui/web';
-import { NavLink } from '@sundae/design-system/navigation';
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
-import { LocaleSwitcher } from '@/components/LocaleSwitcher';
-import { auth } from '@/libs/Auth';
+import { DashboardWorkspace } from '@/components/DashboardWorkspace';
+import { auth, getSession } from '@/libs/Auth';
+import { getDashboardMenu } from '@/libs/DashboardMenu';
 import { redirect } from '@/libs/I18nNavigation';
-import { BaseTemplate } from '@/templates/BaseTemplate';
 
 type DashboardLayoutProps = {
   children: React.ReactNode;
@@ -22,51 +20,34 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DashboardLayout(props: DashboardLayoutProps) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const requestHeaders = await headers();
+  const session = await getSession();
 
   if (!session) {
     const locale = await getLocale();
-    redirect({ href: '/sign-in', locale });
+    return redirect({ href: '/sign-in', locale });
   }
 
-  const t = await getTranslations('DashboardLayout');
+  const organizationId = session.session.activeOrganizationId ?? null;
+  const [menu, invitations] = await Promise.all([
+    getDashboardMenu(),
+    session.user.emailVerified ? auth.api.listUserInvitations({ headers: requestHeaders }) : [],
+  ]);
+  const { id, name, email, image } = session.user;
 
   return (
-    <BaseTemplate
-      leftNav={
-        <>
-          <li>
-            <NavLink href="/dashboard">{t('dashboard_link')}</NavLink>
-          </li>
-          <li>
-            <NavLink href="/dashboard/user-profile">
-              {session?.user.image && <UserAvatar user={session.user} className="size-7" />}
-              {t('user_profile_link')}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink href="/dashboard/organization">{t('organization_link')}</NavLink>
-          </li>
-          <li>
-            <NavLink href="/dashboard/churches">{t('churches_link')}</NavLink>
-          </li>
-        </>
-      }
-      rightNav={
-        <>
-          <li>
-            <SignOutButton className="inline-flex min-h-11 items-center hover:text-primary">
-              {t('sign_out')}
-            </SignOutButton>
-          </li>
-
-          <li>
-            <LocaleSwitcher />
-          </li>
-        </>
-      }
+    <DashboardWorkspace
+      key={JSON.stringify([id, organizationId, menu.activeChurchId])}
+      menu={menu}
+      user={{ id, name, email, image }}
+      invitations={invitations
+        .filter((invitation) => invitation.expiresAt > new Date())
+        .map((invitation) => ({
+          id: invitation.id,
+          organizationName: invitation.organizationName,
+        }))}
     >
       {props.children}
-    </BaseTemplate>
+    </DashboardWorkspace>
   );
 }

@@ -1,40 +1,34 @@
-import { listChurchesForUser, listChurchRoles } from '@sundae/app-churches/queries';
-import { ChurchDashboard } from '@sundae/app-churches/ui/web';
+import { listChurchRoles } from '@sundae/app-churches/queries';
 import { getTranslations } from 'next-intl/server';
-import { headers } from 'next/headers';
-import { churchCan, getActiveChurch, managesChurch } from '@/libs/ActiveChurch';
+import { ChurchDashboardHost } from '@/components/ChurchDashboardHost';
+import { getActiveChurch, getChurches } from '@/libs/ActiveChurch';
 import { appCatalog } from '@/libs/Apps';
-import { auth } from '@/libs/Auth';
-import {
-  createChurchAction,
-  setActiveChurchAction,
-  setChurchAppAction,
-} from '@/libs/ChurchActions';
-import { getEnabledApps } from '@/libs/ChurchApps';
+import { createChurchAction, setChurchAppAction } from '@/libs/ChurchActions';
+import { churchCan, getEnabledApps } from '@/libs/ChurchApps';
 import { deleteChurchRoleAction, saveChurchRoleAction } from '@/libs/ChurchRoleActions';
 import { db } from '@/libs/DB';
+import { getOrganizationId, organizationCan } from '@/libs/OrganizationPermissions';
 import { roleResourcesFor } from '@/libs/RoleResources';
 
 export default async function ChurchesPage() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  const organizationId = session?.session.activeOrganizationId ?? null;
-  const churches =
-    session && organizationId
-      ? await listChurchesForUser({ db, organizationId, userId: session.user.id })
-      : [];
+  const organizationId = await getOrganizationId();
+  const churches = await getChurches();
+  const canManageRoles = await churchCan('churches.roles', 'write');
 
   const activeChurch = await getActiveChurch();
   const enabledApps = await getEnabledApps();
   const running = new Set(enabledApps.map((app) => app.id));
   const t = await getTranslations();
-  const roles = activeChurch ? await listChurchRoles({ db, churchId: activeChurch.id }) : [];
+  const roles =
+    activeChurch && canManageRoles ? await listChurchRoles({ db, churchId: activeChurch.id }) : [];
 
   return (
-    <ChurchDashboard
+    <ChurchDashboardHost
       churches={churches}
       activeChurchId={activeChurch?.id ?? null}
-      canManage={activeChurch !== null && managesChurch(activeChurch.role)}
-      canManageRoles={await churchCan('churches.roles', 'write')}
+      canCreate={await organizationCan('churches.settings', 'write')}
+      canManage={await churchCan('churches.apps', 'write')}
+      canManageRoles={canManageRoles}
       hasOrganization={organizationId !== null}
       apps={appCatalog.apps.map((app) => ({
         id: app.id,
@@ -48,7 +42,6 @@ export default async function ChurchesPage() {
       resources={await roleResourcesFor(enabledApps)}
       actions={{
         createChurch: createChurchAction,
-        setActiveChurch: setActiveChurchAction,
         setChurchApp: setChurchAppAction,
       }}
       roleActions={{

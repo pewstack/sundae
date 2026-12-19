@@ -8,6 +8,8 @@ import { accountTable, sessionTable, userTable, verificationTable } from '@sunda
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { organization } from 'better-auth/plugins';
+import { headers } from 'next/headers';
+import { cache } from 'react';
 import { db } from '@/libs/DB';
 import { Env } from '@/libs/Env';
 import { logger } from '@/libs/Logger';
@@ -76,3 +78,8 @@ export const auth = betterAuth({
     }),
   ],
 });
+
+/** Shares the session lookup across the layout, church access checks and page in one request. */
+export const getSession = cache(
+  async () => await auth.api.getSession({ headers: await headers() }),
+);

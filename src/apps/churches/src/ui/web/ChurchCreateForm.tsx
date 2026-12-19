@@ -36,7 +36,12 @@ export const ChurchCreateForm = (props: { actions: ChurchActions }) => {
   return (
     <section>
       <h2 className="text-heading-2 text-heading">{t('create_heading')}</h2>
-      <form className="mt-5 grid max-w-sm gap-4" noValidate onSubmit={handleCreate}>
+      <form
+        className="mt-5 grid max-w-sm gap-4"
+        data-unsaved={form.formState.isDirty || undefined}
+        noValidate
+        onSubmit={handleCreate}
+      >
         <Field
           id="church-name"
           label={t('name_label')}
