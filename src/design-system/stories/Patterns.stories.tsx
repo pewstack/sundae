@@ -21,11 +21,11 @@ export const ServiceTimeline = meta.story({ render: () => <OrderOfService /> });
 
 export const TeamResponses = meta.story({
   render: () => <ServingTeam />,
-  async play({ canvas, canvasElement, globals, userEvent }) {
+  async play({ canvas, canvasElement, userEvent }) {
     const trigger = canvas.getByRole('button');
     await userEvent.click(trigger);
     const menu = await within(canvasElement.ownerDocument.body).findByRole('menu');
-    const labels = storyMessages(globals.locale).Stories;
+    const labels = storyMessages().Stories;
     const all = within(menu).getByRole('menuitemradio', { name: labels.all });
     const accepted = within(menu).getByRole('menuitemradio', { name: labels.accepted });
     await expect(all).toHaveAttribute('aria-checked', 'true');
@@ -46,8 +46,8 @@ export const InvalidSubmission = meta.story({
       },
     },
   },
-  async play({ canvas, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, userEvent }) {
+    const labels = storyMessages().Stories;
     const title = canvas.getByRole('textbox', { name: labels.title });
     await userEvent.clear(title);
     await userEvent.keyboard('{Enter}');

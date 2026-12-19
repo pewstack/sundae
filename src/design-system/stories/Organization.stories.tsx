@@ -26,8 +26,8 @@ export const Apps = meta.story({
   name: 'Workspace overview',
   tags: ['visual'],
   render: () => <OrganizationWorkspace />,
-  async play({ canvas, canvasElement, globals }) {
-    const labels = storyMessages(globals.locale);
+  async play({ canvas, canvasElement }) {
+    const labels = storyMessages();
     await expect(canvas.getByRole('heading', { name: labels.Organization.apps })).toBeVisible();
     await expect(canvas.getByText(labels.Stories.app_songs)).toBeVisible();
     await expect(canvas.getByText(labels.Stories.services)).toBeVisible();
@@ -38,7 +38,7 @@ export const Apps = meta.story({
 });
 
 export const MobileWorkspace = Apps.extend({
-  globals: { locale: 'fr', theme: 'stage', viewport: { value: 'mobile' } },
+  globals: { theme: 'stage', viewport: { value: 'mobile' } },
   render: () => <OrganizationWorkspace />,
 });
 
@@ -48,8 +48,8 @@ export const General = meta.story({
 
 export const Users = meta.story({
   render: () => <OrganizationSettings initial="users" />,
-  async play({ canvas, globals, userEvent }) {
-    const t = storyMessages(globals.locale).Organization;
+  async play({ canvas, userEvent }) {
+    const t = storyMessages().Organization;
     const search = canvas.getByRole('searchbox', { name: t.search });
     await userEvent.type(search, 'Daniel');
     const row = canvas.getByRole('button', { name: /Daniel Park/u });
@@ -69,13 +69,13 @@ export const Users = meta.story({
 
 export const MobileUsers = Users.extend({
   render: () => <OrganizationSettings initial="users" />,
-  globals: { locale: 'fr', viewport: { value: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
 });
 
 export const UserDetails = meta.story({
   render: () => <OrganizationSettings initial="details" />,
-  async play({ canvas, canvasElement, globals, userEvent }) {
-    const labels = storyMessages(globals.locale);
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = storyMessages();
     const church = canvas.getByRole('checkbox', {
       name: labels.UserDetails.riverside,
     });
@@ -102,8 +102,8 @@ export const UserDetails = meta.story({
 
 export const Invitations = meta.story({
   render: () => <OrganizationSettings initial="invitations" />,
-  async play({ canvas, globals, userEvent }) {
-    const t = storyMessages(globals.locale).Organization;
+  async play({ canvas, userEvent }) {
+    const t = storyMessages().Organization;
     const email = 'jordan@example.org';
     await userEvent.type(canvas.getByRole('textbox', { name: t.invite_email_label }), email);
     await userEvent.click(canvas.getByRole('button', { name: t.invite_button }));
@@ -119,8 +119,8 @@ export const Churches = meta.story({
 });
 export const RolesAndPermissions = meta.story({
   render: () => <OrganizationSettings initial="permissions" />,
-  async play({ canvas, globals, userEvent }) {
-    const t = storyMessages(globals.locale).UserDetails;
+  async play({ canvas, userEvent }) {
+    const t = storyMessages().UserDetails;
     const write = `${t.permission_write} ${t.organization_settings}`;
     await userEvent.click(canvas.getByRole('tab', { name: t.owner }));
     const fixed = canvas.getByRole('checkbox', { name: write });

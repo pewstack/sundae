@@ -24,8 +24,8 @@ Use the arrow keys to move between apps, Enter to select one or Escape to return
 export const AppGrid = meta.story({
   tags: ['visual'],
   render: () => <Workspace defaultOpen collapsible="icon" />,
-  async play({ canvas, canvasElement, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = storyMessages().Stories;
     const body = within(canvasElement.ownerDocument.body);
     if (!canvas.queryByRole('navigation')) {
       await userEvent.click(canvas.getByRole('button', { name: labels.sidebar_toggle }));
@@ -50,8 +50,8 @@ export const IconRail = meta.story({
   tags: ['visual'],
   globals: { theme: 'stage', viewport: { value: 'tablet' } },
   render: () => <Workspace defaultOpen={false} collapsible="icon" />,
-  async play({ canvas, canvasElement, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = storyMessages().Stories;
     const trigger = canvas.getByRole('button', {
       name: (name) => name.includes(labels.switch_apps),
     });
@@ -71,7 +71,7 @@ export const IconRail = meta.story({
 });
 
 export const MobileDrawer = AppGrid.extend({
-  globals: { locale: 'fr', viewport: { value: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
 });
 
 export const DisabledApp = meta.story({
@@ -85,8 +85,8 @@ export const DisabledApp = meta.story({
     },
   },
   render: () => <Workspace defaultOpen collapsible="icon" checkInsEnabled={false} />,
-  async play({ canvas, canvasElement, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = storyMessages().Stories;
     await userEvent.click(canvas.getByRole('button', { name: labels.people }));
     await expect(canvas.getByRole('searchbox')).toBeVisible();
     await expect(canvas.queryByRole('button', { name: labels.check_ins })).not.toBeInTheDocument();

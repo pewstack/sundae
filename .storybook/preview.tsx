@@ -17,7 +17,7 @@ function HandbookPage() {
   return (
     <>
       {preparedMeta.tags.includes('fictional') && (
-        <NextIntlClientProvider locale="en" messages={storyMessages('en')} timeZone="UTC">
+        <NextIntlClientProvider locale="en" messages={storyMessages()} timeZone="UTC">
           <div className="sb-unstyled">
             <FictionalNotice />
           </div>
@@ -42,18 +42,8 @@ export default definePreview({
         ],
       },
     },
-    locale: {
-      toolbar: {
-        icon: 'globe',
-        dynamicTitle: true,
-        items: [
-          { value: 'en', title: 'English' },
-          { value: 'fr', title: 'Français' },
-        ],
-      },
-    },
   },
-  initialGlobals: { theme: 'day', locale: 'en' },
+  initialGlobals: { theme: 'day' },
   parameters: {
     layout: 'fullscreen',
     backgrounds: { disable: true },
@@ -74,21 +64,15 @@ export default definePreview({
   },
   decorators: [
     (Story, context) => {
-      const locale = context.globals.locale === 'fr' ? 'fr' : 'en';
       const stage = context.globals.theme === 'stage';
       const workspace = context.tags.includes('workspace');
       const screenshot = context.tags.includes('screenshot');
       const padding = context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8';
 
       return (
-        <NextIntlClientProvider
-          key={locale}
-          locale={locale}
-          messages={storyMessages(locale)}
-          timeZone="UTC"
-        >
+        <NextIntlClientProvider locale="en" messages={storyMessages()} timeZone="UTC">
           <Surface
-            lang={locale}
+            lang="en"
             data-testid={screenshot || context.tags.includes('visual') ? 'visual' : undefined}
             data-screenshot={screenshot || undefined}
             data-theme={stage ? 'stage' : undefined}

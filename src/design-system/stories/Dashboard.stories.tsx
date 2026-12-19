@@ -59,7 +59,7 @@ export const Loading = meta.story({
 });
 export const EmptySearch = meta.story({
   tags: ['visual'],
-  globals: { locale: 'fr', viewport: { value: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
   render: () => <SundayDashboard initialSearch="Alex" />,
 });
 export const DirectoryError = meta.story({

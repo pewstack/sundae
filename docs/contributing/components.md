@@ -69,4 +69,4 @@ Run `mise run test -- --project storybook` to compare. For an intentional planne
 2. Follow the existing named exports, `data-slot` attributes and `cn` helper. Pass consumer classes last. Add a client boundary when the component uses browser behavior or hooks.
 3. Add stories for the component and its important states. Explain the design decision in the story’s Docs page. Use standalone MDX in the same directory for longer guides.
 4. Add a co-located browser test for keyboard behavior, form submission or focus management. Run `mise run test`, `mise run test:e2e`, `mise run lint`, `mise run check:types`, `mise run check:deps` and `mise run check:i18n`.
-5. Check the narrowest layout at 320px, long French labels, keyboard focus, 200% zoom, reduced motion and both surfaces.
+5. Check the narrowest layout at 320px, long labels, keyboard focus, 200% zoom, reduced motion and both surfaces.

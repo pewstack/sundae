@@ -117,8 +117,8 @@ export const RowSelection = meta.story({
       },
     },
   },
-  async play({ canvas, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, userEvent }) {
+    const labels = storyMessages().Stories;
     const all = canvas.getByRole('checkbox', { name: labels.select_all_members });
     await userEvent.click(all);
     await expect(all).toBeChecked();
@@ -131,11 +131,11 @@ export const RowSelection = meta.story({
   },
 });
 
-export const FrenchOnStage = meta.story({
+export const StageMobile = meta.story({
   render: TeamTable,
-  globals: { locale: 'fr', theme: 'stage', viewport: { value: 'mobile' } },
+  globals: { theme: 'stage', viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement }) {
-    const table = canvas.getByRole('table', { name: storyMessages('fr').Stories.team });
+    const table = canvas.getByRole('table', { name: storyMessages().Stories.team });
     await expect(table).toHaveStyle({ colorScheme: 'dark' });
     await expect(table.clientWidth).toBeLessThanOrEqual(canvasElement.clientWidth);
     await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth);
