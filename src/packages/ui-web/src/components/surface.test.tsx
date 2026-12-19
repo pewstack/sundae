@@ -51,16 +51,18 @@ describe(Surface, () => {
 
   it('scopes a portalled menu to the trigger and skips disabled actions', async () => {
     await render(
-      <Surface data-theme="stage">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button>Actions</Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuItem disabled>Delete</DropdownMenuItem>
-            <DropdownMenuItem>Rename</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <Surface data-palette="rose">
+        <Surface data-theme="stage">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button>Actions</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem disabled>Delete</DropdownMenuItem>
+              <DropdownMenuItem>Rename</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </Surface>
       </Surface>,
     );
 
@@ -68,6 +70,7 @@ describe(Surface, () => {
     await userEvent.tab();
     await userEvent.keyboard('{ArrowDown}');
     await expect.element(page.getByRole('menu')).toHaveAttribute('data-theme', 'stage');
+    await expect.element(page.getByRole('menu')).toHaveAttribute('data-palette', 'rose');
     await expect.element(page.getByRole('menuitem', { name: 'Rename' })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     await expect.element(trigger).toHaveFocus();

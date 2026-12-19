@@ -1,29 +1,20 @@
 import preview from '@sundae/storybook/preview';
-import { NextIntlClientProvider } from 'next-intl';
-import { expect } from 'storybook/test';
+import { expect, within } from 'storybook/test';
 import { Library } from './Library';
 import en from './locales/en.json';
 import fr from './locales/fr.json';
+import { songsPreview } from './Story';
 
 const meta = preview.meta({
-  title: 'Prototypes/Songs/Library',
+  ...songsPreview,
   tags: ['fictional'],
-  decorators: [
-    (Story, context) => {
-      const locale = context.globals.locale === 'fr' ? 'fr' : 'en';
-      return (
-        <NextIntlClientProvider locale={locale} messages={locale === 'fr' ? fr : en}>
-          <Story />
-        </NextIntlClientProvider>
-      );
-    },
-  ],
+  title: 'Prototypes/Songs/Library',
   parameters: {
-    controls: { disable: true },
+    ...songsPreview.parameters,
     docs: {
       description: {
         component:
-          'Find a song by title or a remembered lyric, select a result and switch between chords and lyrics. The three sample charts stay in this preview.',
+          'Explore the first release with sample music. Switch libraries, find lyrics across chord changes, open a chart or start a draft. Changes stay in this story.',
       },
     },
   },
@@ -37,8 +28,8 @@ export const LyricSearch = meta.story({
     const french = globals.locale === 'fr';
     const labels = french ? fr.SongsLibrary : en.SongsLibrary;
     await userEvent.type(canvas.getByRole('searchbox'), french ? 'frais sous' : 'beneath the');
-    await expect(canvas.getAllByRole('listitem')).toHaveLength(1);
-    await expect(canvas.getByRole('heading', { name: labels.river.title })).toBeVisible();
+    await expect(canvas.getByText(labels.river)).toBeVisible();
+    await expect(canvas.queryByText(labels.peace)).not.toBeInTheDocument();
   },
 });
 
@@ -46,10 +37,8 @@ export const Mobile = meta.story({
   globals: { locale: 'fr', viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement, userEvent }) {
     const labels = fr.SongsLibrary;
-    await userEvent.click(
-      canvas.getByRole('button', { name: (name) => name.includes(labels.peace.title) }),
-    );
-    await expect(canvas.getByRole('heading', { name: labels.peace.title })).toBeVisible();
+    await userEvent.click(canvas.getByText(labels.peace));
+    await expect(canvas.getByRole('heading', { name: labels.peace })).toBeVisible();
     const toggle = canvas.getByRole('switch', { name: labels.show_chords });
     await userEvent.click(toggle);
     await expect(toggle).not.toBeChecked();
@@ -59,4 +48,46 @@ export const Mobile = meta.story({
 
 export const NoResults = meta.story({
   render: () => <Library initialSearch="xyz" />,
+});
+
+export const PersonalLibrary = meta.story({
+  render: () => <Library library="personal" />,
+});
+
+export const SwitchLibraries = meta.story({
+  async play({ canvas, canvasElement, globals, userEvent }) {
+    const labels = (globals.locale === 'fr' ? fr : en).SongsLibrary;
+    await userEvent.type(canvas.getByRole('searchbox'), labels.morning);
+    await userEvent.click(
+      canvas.getByRole('button', { name: (name) => name.includes(labels.switch_library) }),
+    );
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: labels.choir }),
+    );
+    await expect(canvas.getByRole('searchbox')).toHaveValue('');
+    await expect(canvas.queryByText(labels.morning)).not.toBeInTheDocument();
+    await expect(canvas.getByText(labels.word)).toBeVisible();
+  },
+});
+
+export const ArchivedSongs = meta.story({ render: () => <Library screen="archive" /> });
+
+export const MobileLibrary = meta.story({
+  globals: { locale: 'fr', viewport: { value: 'mobile' } },
+  async play({ canvas, canvasElement }) {
+    await expect(canvas.getByText(fr.SongsLibrary.morning)).toBeVisible();
+    await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth);
+  },
+});
+
+export const FilteredFavorites = meta.story({
+  async play({ canvas, globals, userEvent }) {
+    const t = (globals.locale === 'fr' ? fr : en).SongsLibrary;
+    await userEvent.click(canvas.getByRole('tab', { name: t.favorites }));
+    await userEvent.click(canvas.getByRole('button', { name: t.filter }));
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: t.tag }), t.bright);
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: t.key }), 'G');
+    await expect(canvas.getByText(t.morning)).toBeVisible();
+    await expect(canvas.queryByText(t.peace)).not.toBeInTheDocument();
+  },
 });

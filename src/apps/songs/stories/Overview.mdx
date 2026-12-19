@@ -2,13 +2,27 @@ import { Meta } from '@storybook/addon-docs/blocks';
 
 <Meta title="Prototypes/Songs/Overview" />
 
-# Try the Songs library
+# Songs · First release
 
-These are fictional charts. Changes stay in the preview.
+[Open the song library](?path=/story/prototypes-songs-library--browse) to explore the whole app. Each story starts with fresh sample music. Switch between English and French or choose a phone, tablet or desktop in the Storybook toolbar.
 
-1. [Browse the library](?path=/story/prototypes-songs-library--browse). Find the song with the words “beneath the willows” and hide its chords.
-2. [Inspect a lyric match](?path=/story/prototypes-songs-library--lyric-search). The search spans a chord change. Check whether the excerpt gives you enough context to recognize the song.
-3. [Try the French phone layout](?path=/story/prototypes-songs-library--mobile). Turn the chords back on and check how they line up when a lyric wraps.
-4. [Clear an unsuccessful search](?path=/story/prototypes-songs-library--no-results) and choose another chart.
+## Try one rehearsal
 
-The [Songs roadmap](https://pewstack.github.io/sundae/apps/songs/roadmap) covers the next design questions, including how to change the key for one rehearsal.
+1. **Find a lyric.** Search for “beneath the willows” in [the library](?path=/story/prototypes-songs-library--browse). Open the result, hide the chords and go back. Switch from Grace Chapel to Harbor Choir to see another catalog.
+2. **Change Friday’s key.** Open [Friday rehearsal](?path=/story/prototypes-songs-rehearsal--friday). Choose **G** beside _Light of the morning_, change it to **A** and save. Open the chart and look for **E/G♯** and **F♯m7**. The recording is still in G. Compare **Last Sunday** in the sidebar.
+3. **Play guitar.** In [the transposed chart](?path=/story/prototypes-songs-rehearsal--transpose-friday), open **My part**, select **Guitar** and set the capo to 2. Compare the [guitarist’s chart](?path=/story/prototypes-songs-rehearsal--guitarist) and [print preview](?path=/story/prototypes-songs-sharing-and-print--guitar-part). Only this player sees the private note.
+4. **Rehearse.** Try a [passage loop](?path=/story/prototypes-songs-rehearsal--passage-loop) or the [metronome](?path=/story/prototypes-songs-rehearsal--metronome). In [stage mode](?path=/story/prototypes-songs-rehearsal--stage), use the arrow keys to advance through sections, skip to another song or press Escape to return.
+5. **Bring in a substitute.** [Preview a guest link](?path=/story/prototypes-songs-sharing-and-print--guest-link), select the take to include, create the link and revoke it. Check the [guest’s phone](?path=/story/prototypes-songs-sharing-and-print--mobile-guest) and the [revoked link](?path=/story/prototypes-songs-sharing-and-print--revoked-link).
+
+## Write, import and publish
+
+| Task                                     | Where to start                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Save an idea and reopen it               | [Personal library](?path=/story/prototypes-songs-library--personal-library) · [Phone recording](?path=/story/prototypes-songs-writing--private-idea) · [Draft recovery](?path=/story/prototypes-songs-writing--interrupted-draft)                                                                  |
+| Write a chart                            | [Visual editor](?path=/story/prototypes-songs-writing--arrangement) · [ChordPro](?path=/story/prototypes-songs-writing--chord-pro) · [Repeated sections](?path=/story/prototypes-songs-writing--repeated-chorus)                                                                                   |
+| Review a file, link or pasted chart      | [Import](?path=/story/prototypes-songs-import-and-details--paste) · [Scan comparison](?path=/story/prototypes-songs-import-and-details--review-scan) · [Credits and files](?path=/story/prototypes-songs-import-and-details--song-details)                                                         |
+| Give the band a copy                     | [Contribute one take](?path=/story/prototypes-songs-sharing-and-print--contribute-copy) · [Team permissions](?path=/story/prototypes-songs-sharing-and-print--team-permissions) · [Usage restrictions](?path=/story/prototypes-songs-sharing-and-print--restricted-song)                           |
+| Publish without changing an existing set | [Versions](?path=/story/prototypes-songs-writing--versions) · [A set after publication](?path=/story/prototypes-songs-rehearsal--pinned-revision) · [Conflicting drafts](?path=/story/prototypes-songs-writing--conflicting-edits) · [Setlists](?path=/story/prototypes-songs-rehearsal--setlists) |
+| Prepare music to take away               | [Set packet](?path=/story/prototypes-songs-sharing-and-print--set-packet) · [ChordPro download](?path=/story/prototypes-songs-sharing-and-print--chord-pro-export)                                                                                                                                 |
+
+Recording, playback, device sync, screen wake, document conversion, permissions and guest access are simulated. No music is sent to a service. Text and ChordPro downloads use the displayed sample data. To make a PDF, open the print preview in its own canvas and use the browser’s print dialog.

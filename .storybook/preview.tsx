@@ -75,6 +75,7 @@ export default definePreview({
     (Story, context) => {
       const locale = context.globals.locale === 'fr' ? 'fr' : 'en';
       const stage = context.globals.theme === 'stage';
+      const palette: unknown = context.parameters.surfacePalette;
 
       return (
         <NextIntlClientProvider
@@ -86,6 +87,7 @@ export default definePreview({
           <Surface
             lang={locale}
             data-testid={context.tags.includes('visual') ? 'visual' : undefined}
+            data-palette={typeof palette === 'string' ? palette : undefined}
             data-theme={stage ? 'stage' : undefined}
             className={context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8'}
           >

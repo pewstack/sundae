@@ -1,0 +1,50 @@
+/* The Songs preview and its portals share the same First Light controls. */
+[data-palette='songs'] {
+  --color-brand-pine: var(--color-app-songs);
+  --color-evergreen: #581e34;
+  --color-ink: #2c2026;
+  --color-stage: #251820;
+  --color-stage-soft: #3b2631;
+  --color-on-dark: #fff8fa;
+  --color-field: #fdf8fa;
+  --color-player: color-mix(in srgb, var(--color-app-songs) 9%, white);
+  --background: #fffcfd;
+  --foreground: var(--color-ink);
+  --heading: var(--color-evergreen);
+  --subtle-foreground: #604d55;
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --primary: var(--color-app-songs);
+  --primary-hover: #962c4c;
+  --secondary: #f8edf1;
+  --secondary-foreground: #61263c;
+  --muted: #f9f2f5;
+  --muted-foreground: #705d66;
+  --accent: color-mix(in srgb, var(--color-app-songs) 10%, white);
+  --accent-foreground: #852344;
+  --control-hover: var(--accent);
+  --border: #ebdce2;
+  --input: #947482;
+  --ring: var(--primary);
+  accent-color: var(--primary);
+}
+
+[data-palette='songs'][data-theme='stage'] {
+  --color-field: var(--color-stage-soft);
+  --background: var(--color-stage);
+  --foreground: var(--color-on-dark);
+  --heading: var(--foreground);
+  --subtle-foreground: #f2dee6;
+  --primary: color-mix(in srgb, var(--color-app-songs) 32%, var(--color-on-dark));
+  --primary-hover: var(--foreground);
+  --secondary: var(--color-stage-soft);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--color-stage-soft);
+  --muted-foreground: #e4cbd4;
+  --accent: color-mix(in srgb, var(--color-app-songs) 20%, var(--color-stage));
+  --accent-foreground: var(--primary);
+  --control-hover: var(--accent);
+  --border: rgb(255 248 250 / 18%);
+  --input: #e4cbd4;
+  --ring: var(--primary);
+}
