@@ -1,6 +1,5 @@
 {
   "RootLayout": {
-    "home_link": "Hem",
     "about_link": "Om oss",
     "portfolio_link": "Portfolio",
     "sign_in_link": "Logga in",
@@ -9,11 +8,6 @@
   "BaseTemplate": {
     "footer_text": "© {year} {name}. Skapad med <author></author>.",
     "main_navigation_label": "Huvudnavigering"
-  },
-  "Index": {
-    "meta_title": "Hem",
-    "meta_description": "Startsida",
-    "welcome_message": "Välkommen! Här visas innehållet på din startsida."
   },
   "About": {
     "meta_title": "Om oss",

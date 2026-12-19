@@ -12,6 +12,11 @@ export type SundaeConfig = {
     locales: string[];
     defaultLocale: string;
   };
-  /** Identifiers of the product apps this build ships. */
-  apps: string[];
+  /** What this deployment allows, beyond the product identity itself. */
+  settings: {
+    /** Whether a visitor may create their own account. */
+    allowSignup: boolean;
+    /** Identifiers of the product apps this build ships. */
+    apps: string[];
+  };
 };

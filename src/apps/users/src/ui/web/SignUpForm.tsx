@@ -7,11 +7,18 @@ import { useAppNavigation } from '@sundae/libs/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
+import type { AuthInvitation } from '../../contracts';
 import { SignUpValidation } from '../../validations/SignUpValidation';
 import { useUsersAuth } from '../AuthActions';
 import { AuthField } from './AuthField';
 
-export const SignUpForm = () => {
+/**
+ * Creates an account.
+ * @param props Component props.
+ * @param props.invitation The invitation this account answers, when the visitor arrived from one.
+ * @returns The sign-up form, bound to the invited address when there is an invitation.
+ */
+export const SignUpForm = (props: { invitation?: AuthInvitation }) => {
   const t = useTranslations('SignUp');
   const { router } = useAppNavigation();
   const auth = useUsersAuth();
@@ -20,14 +27,14 @@ export const SignUpForm = () => {
     resolver: zodResolver(SignUpValidation),
     defaultValues: {
       name: '',
-      email: '',
+      email: props.invitation?.email ?? '',
       password: '',
     },
   });
 
   const handleSignUp = form.handleSubmit(async (formData) => {
     setFormError(null);
-    const { error } = await auth.signUp(formData);
+    const { error } = await auth.signUp({ ...formData, invitationId: props.invitation?.id });
 
     if (error) {
       setFormError(
@@ -38,13 +45,18 @@ export const SignUpForm = () => {
       return;
     }
 
-    router.push('/dashboard');
+    router.push(props.invitation ? `/accept-invitation/${props.invitation.id}` : '/dashboard');
     router.refresh();
   });
 
   return (
     <form className="grid gap-5" noValidate onSubmit={handleSignUp}>
       <h1 className="text-heading-1 text-heading">{t('heading')}</h1>
+      {props.invitation && (
+        <p className="text-body-md text-subtle-foreground">
+          {t('invited_hint', { organization: props.invitation.organizationName })}
+        </p>
+      )}
       <AuthField
         registration={form.register('name')}
         label={t('name_label')}
@@ -57,6 +69,7 @@ export const SignUpForm = () => {
         label={t('email_label')}
         type="email"
         autoComplete="email"
+        readOnly={props.invitation !== undefined}
         error={form.formState.errors.email && t('email_error')}
       />
       <AuthField

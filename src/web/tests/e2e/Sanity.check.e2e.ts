@@ -9,16 +9,14 @@ import { expect, test } from '@playwright/test';
 
 test.describe('Sanity', () => {
   test.describe('Static pages', () => {
-    test('should display the homepage', async ({ page }) => {
+    test('should send the landing page to the dashboard', async ({ page }) => {
       await page.goto('/');
 
-      await expect(
-        page.getByText('Welcome! This is where your homepage content goes.'),
-      ).toBeVisible();
+      await expect(page).toHaveURL(/sign-in$/u);
     });
 
     test('should navigate to the about page', async ({ page }) => {
-      await page.goto('/');
+      await page.goto('/portfolio');
 
       await page.getByRole('link', { name: 'About' }).click();
 
@@ -28,7 +26,7 @@ test.describe('Sanity', () => {
     });
 
     test('should navigate to the portfolio page', async ({ page }) => {
-      await page.goto('/');
+      await page.goto('/about');
 
       await page.getByRole('link', { name: 'Portfolio' }).click();
 

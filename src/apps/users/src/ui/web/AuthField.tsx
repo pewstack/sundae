@@ -8,10 +8,17 @@ export function AuthField(props: {
   type: 'text' | 'email' | 'password';
   autoComplete: string;
   error?: string;
+  readOnly?: boolean;
 }) {
   return (
     <Field id={props.registration.name} label={props.label} error={props.error}>
-      <Input type={props.type} autoComplete={props.autoComplete} required {...props.registration} />
+      <Input
+        type={props.type}
+        autoComplete={props.autoComplete}
+        required
+        readOnly={props.readOnly}
+        {...props.registration}
+      />
     </Field>
   );
 }

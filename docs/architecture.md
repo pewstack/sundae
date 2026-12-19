@@ -24,7 +24,7 @@ Four layers sit behind that tree. The outermost one owns the environment it runs
 
 | Layer | Path | Owns |
 | --- | --- | --- |
-| Deployment configuration | `sundae.config.ts` | Product name, locales and the optional apps a deployment offers, read at build time |
+| Deployment configuration | `sundae.config.ts` | Product name, locales and the settings a deployment chooses, read at build time |
 | Clients | `src/web/`, `src/mobile/` | Routes, server actions, shell chrome and translations, environment variables and auth wiring |
 | Libs | `src/libs/` | App registry, database and logger factories, the navigation contract, the configuration contract. **No tables, no domain logic** |
 | Apps | `src/apps/<name>/` | Their own tables, stores, validations, translations and UI; never import from a client |
@@ -142,13 +142,17 @@ A church grant is narrowed to the apps that church runs, so a permission for an 
 export const sundaeConfig: SundaeConfig = {
   name: 'Sundae',
   i18n: { locales: ['en', 'fr', 'sv', 'ru'], defaultLocale: 'en' },
-  apps: ['counter'],
+  settings: { allowSignup: true, apps: ['counter'] },
 };
 ```
 
-It is read at **build time**, so changing it takes a rebuild. Clients import it as `@sundae/config`; its shape is `SundaeConfig` from `@sundae/libs/config`. `apps` lists the optional apps only — platform apps are always offered.
+It is read at **build time**, so changing it takes a rebuild. Clients import it as `@sundae/config`; its shape is `SundaeConfig` from `@sundae/libs/config`. `settings` holds what a deployment allows: `apps` lists the optional apps only — platform apps are always offered — and `allowSignup` decides whether a visitor may create their own account.
 
-The web server builds its catalog in `instrumentation.ts`, so it refuses to boot when `apps` names an app no installed package provides.
+The web server builds its catalog in `instrumentation.ts`, so it refuses to boot when `settings.apps` names an app no installed package provides.
+
+`allowSignup: false` closes self-service registration in three places at once: the sign-in page drops its sign-up button, the proxy sends `/sign-up` back to `/sign-in`, and the `guardSignUp` hook in `src/web/src/libs/Auth.ts` refuses the Better Auth endpoint.
+
+An invitation is the exception, since accepting one needs an account. An invitation link carries its identifier through the authentication pages: `/accept-invitation/<id>` sends a visitor without a session to `/sign-up?invitation=<id>` when the invited address has no account yet and to `/sign-in?invitation=<id>` when it has one, whatever the setting says. The invited address decides, not the deployment, so a first-time guest never lands on a password prompt it cannot answer, and the sign-up endpoint admits the request when that invitation is still open and was sent to the address being registered. Everything else stays closed, and the invited address is the only one the form will create.
 
 Environment variables are validated in `src/web/src/libs/Env.ts`, with local defaults in the `[env]` section of `mise.toml`. In production set `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_SECRET` (32+ characters, for example `openssl rand -base64 32`).
 

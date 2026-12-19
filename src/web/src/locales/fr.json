@@ -1,6 +1,5 @@
 {
   "RootLayout": {
-    "home_link": "Accueil",
     "about_link": "A propos",
     "portfolio_link": "Portfolio",
     "sign_in_link": "Se connecter",
@@ -9,11 +8,6 @@
   "BaseTemplate": {
     "footer_text": "© {year} {name}. Fait avec <author></author>.",
     "main_navigation_label": "Navigation principale"
-  },
-  "Index": {
-    "meta_title": "Accueil",
-    "meta_description": "Page d'accueil",
-    "welcome_message": "Bienvenue ! C'est ici que le contenu de votre page d'accueil s'affiche."
   },
   "About": {
     "meta_title": "A propos",

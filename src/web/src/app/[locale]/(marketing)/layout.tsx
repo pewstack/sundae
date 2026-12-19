@@ -1,3 +1,4 @@
+import { sundaeConfig } from '@sundae/config';
 import { NavLink } from '@sundae/design-system/navigation';
 import { getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
@@ -12,9 +13,6 @@ export default async function Layout(props: { children: React.ReactNode }) {
     <BaseTemplate
       leftNav={
         <>
-          <li>
-            <NavLink href="/">{t('RootLayout.home_link')}</NavLink>
-          </li>
           <li>
             <NavLink href="/about">{t('RootLayout.about_link')}</NavLink>
           </li>
@@ -41,14 +39,16 @@ export default async function Layout(props: { children: React.ReactNode }) {
             </Link>
           </li>
 
-          <li>
-            <Link
-              href="/sign-up/"
-              className="inline-flex min-h-11 min-w-11 items-center hover:text-primary"
-            >
-              {t('RootLayout.sign_up_link')}
-            </Link>
-          </li>
+          {sundaeConfig.settings.allowSignup && (
+            <li>
+              <Link
+                href="/sign-up/"
+                className="inline-flex min-h-11 min-w-11 items-center hover:text-primary"
+              >
+                {t('RootLayout.sign_up_link')}
+              </Link>
+            </li>
+          )}
 
           <li>
             <LocaleSwitcher />

@@ -12,6 +12,8 @@
     "email_label": "Adresse e-mail",
     "password_label": "Mot de passe",
     "submit_button": "Se connecter",
+    "sign_up_button": "Créer un compte",
+    "invited_hint": "{organization} vous a invité. Connectez-vous pour accepter l’invitation.",
     "invalid_credentials": "Adresse e-mail ou mot de passe incorrect.",
     "generic_error": "Connexion impossible."
   },
@@ -26,6 +28,7 @@
     "email_label": "Adresse e-mail",
     "password_label": "Mot de passe",
     "submit_button": "S'inscrire",
+    "invited_hint": "{organization} vous a invité. Créez votre compte pour accepter l’invitation.",
     "email_taken": "Un compte utilise déjà cette adresse e-mail.",
     "generic_error": "Impossible de créer votre compte."
   },

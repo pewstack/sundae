@@ -177,7 +177,7 @@ For web UI, follow the [component setup](/contributing/components#import-a-compo
 
 ```ts
 // sundae.config.ts
-apps: ['counter', 'people'],
+settings: { allowSignup: true, apps: ['counter', 'people'] },
 ```
 
 Rebuild after changing `sundae.config.ts`; duplicate installed IDs, unknown identifiers and missing dependencies fail the build.
@@ -190,7 +190,7 @@ Two gates decide whether an app runs, and both have to pass:
 
 | Gate | Where it lives | Who changes it |
 | --- | --- | --- |
-| Offered | `apps` in `sundae.config.ts`, read at build time | Whoever operates the deployment |
+| Offered | `settings.apps` in `sundae.config.ts`, read at build time | Whoever operates the deployment |
 | Enabled | A `church_app` row per church, read on each request | A church owner or admin, under **Churches** |
 
 The registry keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot; `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getEnabledApps()` in `src/web/src/libs/ChurchApps.ts` combines them for the active church, cached per request.

@@ -11,10 +11,10 @@ pnpm workspaces monorepo. All source lives under `src/`; the root holds configur
 - `@/` resolves inside the owning client only. Cross-workspace imports use `@sundae/…`.
 
 ## Configuration
-`sundae.config.ts` at the repository root holds what is true of the product (name, locales, offered apps); environment variables hold what is true of the machine.
+`sundae.config.ts` at the repository root holds what is true of the product (name, locales, and a `settings` object with the offered apps and the signup policy); environment variables hold what is true of the machine.
 - Read at build time. Clients import it as `@sundae/config`, a `paths` alias in each client's `tsconfig.json`.
 - Its shape is `SundaeConfig` in `@sundae/libs/config`; add a field there before using it.
-- `apps` lists optional apps only: a `required` app is offered whether or not it is named.
+- `settings.apps` lists optional apps only: a `required` app is offered whether or not it is named.
 
 ## Apps
 An app is a package that owns one domain. Platform apps (users, organizations, churches) set `required` and always run; product apps (counter, People, Services, …) a deployment can run or leave out.
@@ -23,7 +23,7 @@ An app is a package that owns one domain. Platform apps (users, organizations, c
 - Name table exports `<thing>Table`. No schema is bound to the connection: query with `db.select()`, never `db.query.<table>`.
 - Cross-app table references import the other package's `./db`.
 - An app never imports a router, an auth library, a transport or a server action: it names what it needs in `src/contracts/` and the client lends navigation, auth, actions and requests through a provider or props.
-- Installing the package makes an app available; `apps` in `sundae.config.ts` decides what a deployment offers, and a `church_app` row decides what each church runs. Required apps skip both.
+- Installing the package makes an app available; `settings.apps` in `sundae.config.ts` decides what a deployment offers, and a `church_app` row decides what each church runs. Required apps skip both.
 - An app's UI splits by platform: `src/ui/` holds portable providers, hooks and metadata builders (`./ui`), `src/ui/web/` holds the DOM renderer (`./ui/web`). Only `src/ui/web/` may import `@sundae/design-system` or `react-dom`; lint enforces it.
 - The shell owns routes and navigation in `src/web/src/app`, each guarded by `appCatalog.offers(...)`, and keeps page files thin wrappers around `./ui` and `./ui/web`.
 - Adding one touches `sundae.config.ts`, `src/web/package.json`, `src/web/src/libs/Apps.ts`, `src/web/src/libs/AppMenus.ts`, `src/web/next.config.ts`, `src/web/src/libs/I18n.ts`, `src/web/src/types/I18n.ts` and `mise.toml`, plus a route and layout under `src/web/src/app`. The checklist is in `docs/contributing/adding-an-app.md`.
