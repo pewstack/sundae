@@ -1,0 +1,37 @@
+{
+  "Users": {
+    "name": "Users",
+    "description": "Accounts, sessions and sign-in for everyone using Sundae."
+  },
+  "SignIn": {
+    "meta_title": "Sign in",
+    "meta_description": "Seamlessly sign in to your account with our user-friendly login process.",
+    "heading": "Welcome back",
+    "email_error": "Enter a valid email address.",
+    "password_error": "Enter your password.",
+    "email_label": "Email address",
+    "password_label": "Password",
+    "submit_button": "Sign in",
+    "invalid_credentials": "Incorrect email address or password.",
+    "generic_error": "Couldn’t sign in."
+  },
+  "SignUp": {
+    "meta_title": "Sign up",
+    "meta_description": "Effortlessly create an account through our intuitive sign-up process.",
+    "name_label": "Name",
+    "heading": "Create your account",
+    "name_error": "Enter your name.",
+    "email_error": "Enter a valid email address.",
+    "password_error": "Use at least 8 characters.",
+    "email_label": "Email address",
+    "password_label": "Password",
+    "submit_button": "Sign up",
+    "email_taken": "An account already uses this email address.",
+    "generic_error": "Couldn’t create your account."
+  },
+  "UserProfile": {
+    "heading": "Manage your account",
+    "name_label": "Name",
+    "email_label": "Email"
+  }
+}

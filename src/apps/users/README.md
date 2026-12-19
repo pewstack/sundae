@@ -10,6 +10,8 @@ it off.
 | --- | --- |
 | `./db` | `user`, `session`, `account` and `verification` |
 | `./definition` | The `AppDefinition` the registry reads |
+| `./locales` | The `Users`, `SignIn`, `SignUp` and `UserProfile` namespaces |
+| `./ui` | Sign-in, sign-up, sign-out, the avatar and the profile |
 | `./validations` | Zod schemas shared by forms and server actions |
 
 Better Auth owns these tables; keep their names and columns in sync with its
@@ -17,5 +19,7 @@ Better Auth owns these tables; keep their names and columns in sync with its
 `session` also carries `active_church_id`, declared to Better Auth as an
 additional field because a church sits below the organization the plugin knows.
 
-The package has no DOM: it holds tables and validations only. The web shell
-still owns the sign-in, sign-up and profile UI.
+The forms never import an auth library. A client mounts `UsersAuthProvider`
+with its own sign-in, sign-up and sign-out calls, and links go through
+`@sundae/ui-web/navigation`. Routes stay in the client: `src/web/src/app`
+keeps thin wrappers around `./ui`.

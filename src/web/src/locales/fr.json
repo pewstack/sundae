@@ -34,38 +34,6 @@
     "content": "Créé un ensemble de matériel promotionnel et d'éléments de marquage pour un événement d'entreprise. Conçu un thème visuellement unifié, englobant un logo, des affiches, des bannières et des actifs numériques. Intégrer l'identité de marque du client tout en l'insufflant à une approche contemporaine et innovante.",
     "code_review_powered_by": "Code review propulsé par"
   },
-  "SignIn": {
-    "meta_title": "Se connecter",
-    "meta_description": "Connectez-vous à votre compte avec facilité.",
-    "heading": "Connexion",
-    "email_error": "Saisissez une adresse e-mail valide.",
-    "password_error": "Saisissez votre mot de passe.",
-    "email_label": "Adresse e-mail",
-    "password_label": "Mot de passe",
-    "submit_button": "Se connecter",
-    "invalid_credentials": "Adresse e-mail ou mot de passe incorrect.",
-    "generic_error": "Connexion impossible."
-  },
-  "SignUp": {
-    "meta_title": "S'inscrire",
-    "meta_description": "Créez un compte facilement grâce à notre processus d'inscription intuitif.",
-    "name_label": "Nom",
-    "heading": "Créer un compte",
-    "name_error": "Saisissez votre nom.",
-    "email_error": "Saisissez une adresse e-mail valide.",
-    "password_error": "Utilisez au moins 8 caractères.",
-    "email_label": "Adresse e-mail",
-    "password_label": "Mot de passe",
-    "submit_button": "S'inscrire",
-    "email_taken": "Un compte utilise déjà cette adresse e-mail.",
-    "generic_error": "Impossible de créer votre compte."
-  },
-  "UserProfile": {
-    "name": "Utilisateurs",
-    "description": "Comptes, sessions et connexion pour toutes les personnes qui utilisent Sundae.",
-    "name_label": "Nom",
-    "email_label": "E-mail"
-  },
   "Dashboard": {
     "hello_message": "Bonjour {email}!"
   },

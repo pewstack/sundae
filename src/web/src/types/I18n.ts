@@ -1,4 +1,5 @@
 import type { Messages as CounterMessages } from '@sundae/app-counter/locales';
+import type { Messages as UsersMessages } from '@sundae/app-users/locales';
 import type { routing } from '@/libs/I18nRouting';
 import type { Messages as ShellMessages } from '@/locales';
 
@@ -7,6 +8,6 @@ declare module 'next-intl' {
   interface AppConfig {
     Locale: (typeof routing.locales)[number];
     // One member per installed app package, mirroring the merge in `I18n.ts`
-    Messages: ShellMessages & CounterMessages;
+    Messages: ShellMessages & UsersMessages & CounterMessages;
   }
 }

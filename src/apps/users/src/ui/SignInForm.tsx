@@ -1,19 +1,20 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { SignInValidation } from '@sundae/app-users/validations';
 import { Alert } from '@sundae/ui-web/components/alert';
 import { Button } from '@sundae/ui-web/components/button';
+import { useAppNavigation } from '@sundae/ui-web/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { authClient } from '@/libs/AuthClient';
-import { useRouter } from '@/libs/I18nNavigation';
+import { SignInValidation } from '../validations/SignInValidation';
+import { useUsersAuth } from './AuthActions';
 import { AuthField } from './AuthField';
 
 export const SignInForm = () => {
   const t = useTranslations('SignIn');
-  const router = useRouter();
+  const { router } = useAppNavigation();
+  const auth = useUsersAuth();
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm({
     resolver: zodResolver(SignInValidation),
@@ -25,7 +26,7 @@ export const SignInForm = () => {
 
   const handleSignIn = form.handleSubmit(async (formData) => {
     setFormError(null);
-    const { error } = await authClient.signIn.email(formData);
+    const { error } = await auth.signIn(formData);
 
     if (error) {
       setFormError(

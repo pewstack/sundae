@@ -1,13 +1,14 @@
 'use client';
 
-import { authClient } from '@/libs/AuthClient';
-import { useRouter } from '@/libs/I18nNavigation';
+import { useAppNavigation } from '@sundae/ui-web/navigation';
+import { useUsersAuth } from './AuthActions';
 
 export const SignOutButton = (props: { className?: string; children: React.ReactNode }) => {
-  const router = useRouter();
+  const { router } = useAppNavigation();
+  const auth = useUsersAuth();
 
   const handleSignOut = async () => {
-    await authClient.signOut();
+    await auth.signOut();
     router.push('/');
     router.refresh();
   };
