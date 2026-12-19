@@ -25,7 +25,29 @@
     "already_member": "Cette personne est déjà membre.",
     "already_invited": "Une invitation est déjà en attente pour cette personne.",
     "invite_email_error": "Saisissez une adresse e-mail valide.",
-    "role_owner": "Propriétaire"
+    "role_owner": "Propriétaire",
+    "roles_heading": "Rôles",
+    "roles_description": "Les administrateurs disposent de toutes les permissions. Décidez de ce que les autres peuvent faire.",
+    "role_default_hint": "Les membres ont ce rôle tant qu’un autre ne leur est pas attribué.",
+    "role_name_label": "Nom du rôle",
+    "role_name_error": "Utilisez des lettres minuscules, des chiffres ou des traits d’union.",
+    "role_name_reserved": "Ce nom appartient à un rôle intégré.",
+    "role_add_button": "Ajouter un rôle",
+    "role_save_button": "Enregistrer le rôle",
+    "role_delete_button": "Supprimer le rôle",
+    "no_roles": "Aucun rôle à configurer pour le moment.",
+    "permission_read": "Lecture",
+    "permission_write": "Écriture",
+    "permissions": {
+      "settings": "Paramètres de l’organisation",
+      "settings_description": "Renommer l’organisation et modifier sa configuration.",
+      "members": "Membres",
+      "members_description": "Modifier le rôle d’un membre et retirer des membres.",
+      "invitations": "Invitations",
+      "invitations_description": "Inviter des personnes par e-mail et annuler les invitations en attente.",
+      "roles": "Rôles",
+      "roles_description": "Créer des rôles et décider de ce que chacun peut faire."
+    }
   },
   "AcceptInvitation": {
     "meta_title": "Accepter l'invitation",

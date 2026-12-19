@@ -28,17 +28,55 @@ describe(createAppCatalog, () => {
     );
   });
 
-  it('rejects duplicate permission keys in one app', () => {
+  describe('permissions', () => {
     const view = {
       key: 'people.view',
+      actions: ['read'],
       titleTransKey: 'People.permissions.view',
       descrTransKey: 'People.permissions.view_description',
-    };
-    const app = { ...people, permissions: [view, { ...view, titleTransKey: 'People.other' }] };
+    } satisfies NonNullable<AppDefinition['permissions']>[number];
 
-    expect(() => createAppCatalog({ installed: [app] })).toThrow(
-      'Duplicate permission in "people": people.view',
-    );
+    it('rejects duplicate permission keys in one app', () => {
+      const app = { ...people, permissions: [view, { ...view, titleTransKey: 'People.other' }] };
+
+      expect(() => createAppCatalog({ installed: [app] })).toThrow(
+        'Duplicate permission in "people": people.view',
+      );
+    });
+
+    it('rejects a key another app could own', () => {
+      const app = { ...people, permissions: [{ ...view, key: 'contacts.view' }] };
+
+      expect(() => createAppCatalog({ installed: [app] })).toThrow(
+        'Permission in "people" must be namespaced to it: contacts.view',
+      );
+    });
+
+    it('rejects a resource offering no action', () => {
+      const app = { ...people, permissions: [{ ...view, actions: [] }] };
+
+      expect(() => createAppCatalog({ installed: [app] })).toThrow(
+        'Permission without actions in "people": people.view',
+      );
+    });
+
+    it('collects the resources of every offered app', () => {
+      const app = { ...people, permissions: [view, { ...view, key: 'people.edit' }] };
+      const catalog = createAppCatalog({ installed: [app, calendar] });
+
+      expect(catalog.statements).toStrictEqual({
+        'people.view': ['read'],
+        'people.edit': ['read'],
+      });
+      expect(catalog.fullPermissions).toStrictEqual(catalog.statements);
+    });
+
+    it('leaves out the resources of an app it does not offer', () => {
+      const app = { ...people, permissions: [view] };
+      const catalog = createAppCatalog({ installed: [app, calendar], offered: ['calendar'] });
+
+      expect(catalog.statements).toStrictEqual({});
+    });
   });
 
   describe('when no offered list is given', () => {

@@ -4,5 +4,4 @@
 export { organizationTable } from './schema/Organization';
 export { organizationInvitationTable } from './schema/OrganizationInvitation';
 export { organizationMemberTable } from './schema/OrganizationMember';
-export { teamTable } from './schema/Team';
-export { teamMemberTable } from './schema/TeamMember';
+export { organizationRoleTable } from './schema/OrganizationRole';

@@ -20,12 +20,12 @@ import hillside from '@sundae/first-light/hillside.svg';
 import organizationSettings from '@sundae/first-light/organization-settings.svg';
 import {
   ArrowLeftIcon,
+  ChurchIcon,
   CodeXmlIcon,
   ContactRoundIcon,
   LayoutGridIcon,
   SettingsIcon,
   ShieldCheckIcon,
-  UsersRoundIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
@@ -37,7 +37,7 @@ import {
 } from '../Workspace';
 import { appPalette, icons, organization, plannedApps, workspacePalettes } from '../WorkspaceApps';
 import { Invitations } from './Invitations';
-import { groups, useMembers } from './members';
+import { churches, useMembers } from './members';
 import { Roles } from './Roles';
 import { UserDetails } from './UserDetails';
 import { ApiKey, MemberPortrait } from './UserDetailsControls';
@@ -56,7 +56,7 @@ const sections = [
     title: 'access',
     items: [
       { id: 'users', icon: ContactRoundIcon },
-      { id: 'teams', icon: UsersRoundIcon },
+      { id: 'churches', icon: ChurchIcon },
       { id: 'permissions', icon: ShieldCheckIcon },
     ],
   },
@@ -339,14 +339,14 @@ export function OrganizationSettings(props: { initial: Section | 'details' | 'in
           </TabsContent>
         </Tabs>
       )}
-      {page === 'teams' && (
+      {page === 'churches' && (
         <ul className="divide-y divide-border">
-          {groups.map(({ id, icon: Icon }) => (
+          {churches.map(({ id, icon: Icon }) => (
             <li key={id} className="flex flex-wrap items-center gap-3 py-3">
               <Icon aria-hidden="true" className="size-5 text-primary" />
               <span className="grow text-heading-4">{details(id)}</span>
               {data.members
-                .filter((person) => !person.removed && person.groups.includes(id))
+                .filter((person) => !person.removed && person.churches.includes(id))
                 .map((person) => (
                   <Button
                     key={person.index}

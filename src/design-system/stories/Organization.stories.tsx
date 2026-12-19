@@ -76,13 +76,13 @@ export const UserDetails = meta.story({
   render: () => <OrganizationSettings initial="details" />,
   async play({ canvas, canvasElement, globals, userEvent }) {
     const labels = storyMessages(globals.locale);
-    const team = canvas.getByRole('checkbox', {
-      name: labels.UserDetails.worship,
+    const church = canvas.getByRole('checkbox', {
+      name: labels.UserDetails.riverside,
     });
-    await userEvent.click(team);
-    await expect(team).not.toBeChecked();
-    await userEvent.click(team);
-    await expect(team).toBeChecked();
+    await userEvent.click(church);
+    await expect(church).not.toBeChecked();
+    await userEvent.click(church);
+    await expect(church).toBeChecked();
     const page = within(canvasElement.ownerDocument.body);
     const avatar = canvas.getByRole('button', { name: labels.Organization.edit_avatar });
     await userEvent.click(avatar);
@@ -114,11 +114,24 @@ export const Invitations = meta.story({
     await expect(canvas.queryByText(email)).not.toBeInTheDocument();
   },
 });
-export const Teams = meta.story({
-  render: () => <OrganizationSettings initial="teams" />,
+export const Churches = meta.story({
+  render: () => <OrganizationSettings initial="churches" />,
 });
 export const RolesAndPermissions = meta.story({
   render: () => <OrganizationSettings initial="permissions" />,
+  async play({ canvas, globals, userEvent }) {
+    const t = storyMessages(globals.locale).UserDetails;
+    const write = `${t.permission_write} ${t.organization_settings}`;
+    await userEvent.click(canvas.getByRole('tab', { name: t.owner }));
+    const fixed = canvas.getByRole('checkbox', { name: write });
+    await expect(fixed).toBeChecked();
+    await expect(fixed).toBeDisabled();
+    await userEvent.click(canvas.getByRole('tab', { name: t.director }));
+    const editable = canvas.getByRole('checkbox', { name: write });
+    await expect(editable).not.toBeChecked();
+    await userEvent.click(editable);
+    await expect(editable).toBeChecked();
+  },
 });
 export const Developer = meta.story({
   render: () => <OrganizationSettings initial="developer" />,

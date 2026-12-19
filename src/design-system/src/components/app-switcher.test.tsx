@@ -1,4 +1,4 @@
-import { CalendarDaysIcon, ContactRoundIcon, MusicIcon, UsersIcon } from 'lucide-react';
+import { CalendarDaysIcon, ClipboardCheckIcon, ContactRoundIcon, MusicIcon } from 'lucide-react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -11,7 +11,7 @@ const apps = [
   { id: 'services', name: 'Services', icon: <CalendarDaysIcon /> },
   { id: 'people', name: 'People', icon: <ContactRoundIcon /> },
   { id: 'songs', name: 'Songs', icon: <MusicIcon /> },
-  { id: 'teams', name: 'Teams', icon: <UsersIcon /> },
+  { id: 'checkins', name: 'Check-ins', icon: <ClipboardCheckIcon /> },
 ];
 
 function Workspace(props: { defaultOpen?: boolean; apps?: typeof apps }) {
@@ -51,7 +51,7 @@ describe(AppSwitcher, () => {
     const people = menu.getByRole('menuitem', { name: 'People' });
     await expect.element(people).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
-    await expect.element(menu.getByRole('menuitem', { name: 'Teams' })).toHaveFocus();
+    await expect.element(menu.getByRole('menuitem', { name: 'Check-ins' })).toHaveFocus();
     await userEvent.keyboard('{ArrowUp}{Enter}');
     await expect.element(menu).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();
@@ -71,7 +71,7 @@ describe(AppSwitcher, () => {
     await userEvent.keyboard('{ArrowRight}{ArrowDown}');
     await expect.element(page.getByRole('menuitem', { name: 'Calendar' })).toHaveFocus();
     await userEvent.keyboard('{ArrowLeft}');
-    await expect.element(page.getByRole('menuitem', { name: 'Teams' })).toHaveFocus();
+    await expect.element(page.getByRole('menuitem', { name: 'Check-ins' })).toHaveFocus();
   });
 
   it('returns focus to the icon rail without switching apps on Escape', async () => {

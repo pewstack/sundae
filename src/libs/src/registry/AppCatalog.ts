@@ -1,11 +1,20 @@
 import type { AppDefinition } from './AppDefinition';
+import { fullPermissionSet, permissionStatements } from './Permissions';
 
 const checkPermissions = (app: AppDefinition) => {
   const keys = new Set<string>();
 
-  for (const { key } of app.permissions ?? []) {
+  for (const { key, actions } of app.permissions ?? []) {
     if (keys.has(key)) {
       throw new Error(`Duplicate permission in "${app.id}": ${key}`);
+    }
+
+    if (!key.startsWith(`${app.id}.`)) {
+      throw new Error(`Permission in "${app.id}" must be namespaced to it: ${key}`);
+    }
+
+    if (actions.length === 0) {
+      throw new Error(`Permission without actions in "${app.id}": ${key}`);
     }
 
     keys.add(key);
@@ -71,6 +80,10 @@ export const createAppCatalog = <TransKey extends string>(options: {
     /** Apps this deployment offers, in installation order */
     apps,
     offers,
+    /** Every resource the offered apps declare, with the actions it offers */
+    statements: permissionStatements(apps),
+    /** The grant an owner or an admin holds: everything the offered apps declare */
+    fullPermissions: fullPermissionSet(apps),
   };
 };
 

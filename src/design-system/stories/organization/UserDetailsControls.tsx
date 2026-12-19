@@ -43,7 +43,7 @@ import { useState } from 'react';
 import { AvatarEditor } from '../avatar/AvatarEditor';
 import { Portrait } from '../avatar/AvatarOptions';
 import type { DetailsProps, Role } from './members';
-import { groups, roles } from './members';
+import { administersOrganization, churches, roles } from './members';
 
 export function MemberPortrait(props: { member: DetailsProps['member']; className?: string }) {
   return (
@@ -229,7 +229,7 @@ export function ChangeRole(props: DetailsProps) {
             event.preventDefault();
             props.update({
               role,
-              hasKey: role === 'admin' && props.member.hasKey,
+              hasKey: administersOrganization(role) && props.member.hasKey,
             });
             setOpen(false);
           }}
@@ -256,7 +256,7 @@ export function ChangeRole(props: DetailsProps) {
               </Label>
             ))}
           </RadioGroup>
-          {props.member.hasKey && role !== 'admin' && (
+          {props.member.hasKey && !administersOrganization(role) && (
             <p role="alert" className="text-body-sm text-destructive">
               {t('key_warning')}
             </p>
@@ -268,16 +268,16 @@ export function ChangeRole(props: DetailsProps) {
   );
 }
 
-export function TeamList(props: DetailsProps) {
+export function ChurchList(props: DetailsProps) {
   const t = useTranslations('UserDetails');
-  const assigned = props.member.groups;
+  const joined = props.member.churches;
   return (
     <ul className="divide-y divide-border">
-      {groups.map(({ id, tone, icon: Icon }) => {
+      {churches.map(({ id, tone, icon: Icon }) => {
         const roster = props.members.filter(
-          (person) => !person.removed && person.groups.includes(id),
+          (person) => !person.removed && person.churches.includes(id),
         );
-        const checked = assigned.includes(id);
+        const checked = joined.includes(id);
         return (
           <li key={id}>
             <Label className="flex cursor-pointer gap-3 py-2.5 pe-2">
@@ -295,7 +295,7 @@ export function TeamList(props: DetailsProps) {
                 aria-label={t(id)}
                 onCheckedChange={() => {
                   props.update({
-                    groups: checked ? assigned.filter((item) => item !== id) : [...assigned, id],
+                    churches: checked ? joined.filter((item) => item !== id) : [...joined, id],
                   });
                 }}
               />

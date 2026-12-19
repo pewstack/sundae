@@ -18,6 +18,7 @@ const scheduling = {
   permissions: [
     {
       key: 'scheduling.manage',
+      actions: ['read', 'write'],
       titleTransKey: 'Scheduling.permissions.manage',
       descrTransKey: 'Scheduling.permissions.manage_description',
     },

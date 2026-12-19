@@ -24,7 +24,7 @@ export const peopleApp = {
 | `appearance` | Optional | [Icon name and accent token](./design-guidelines.md#app-identity) |
 | `required` | Platform apps only | Always offered, always running, never switchable per church |
 | `depends_on` | Needs another app to run | App IDs that must also be enabled |
-| `permissions` | Role-based actions | Actions this app owns, each with a stable `key` and a `titleTransKey` and `descrTransKey` |
+| `permissions` | Anything a role may be refused | Resources this app owns, declared in `src/permissions/` |
 
 A field ending in `TransKey` holds a translation key; everything else, `id` and `permissions[].key` included, is a stable identifier that never reaches a translation catalogue.
 
@@ -40,15 +40,30 @@ export const schedulingApp = {
   nameTransKey: 'Scheduling.name',
   descriptionTransKey: 'Scheduling.description',
   depends_on: ['services'],
-  permissions: [
-    {
-      key: 'scheduling.manage',
-      titleTransKey: 'Scheduling.permissions.manage',
-      descrTransKey: 'Scheduling.permissions.manage_description',
-    },
-  ],
+  permissions: schedulingPermissions,
 } as const satisfies AppDefinition;
 ```
+
+## Permissions
+
+Declare what a role may be refused in one file, `src/permissions/index.ts`, exported as `./permissions` and named from the definition. Each resource is namespaced to the app that owns it and separates reading from writing, so a grant is deterministic rather than a matter of interpretation.
+
+```ts
+export const schedulingPermissions = [
+  {
+    key: 'scheduling.assignments',
+    actions: ['read', 'write'],
+    titleTransKey: 'Scheduling.permissions.assignments',
+    descrTransKey: 'Scheduling.permissions.assignments_description',
+  },
+] as const satisfies readonly AppPermission<string>[];
+```
+
+The catalog rejects a duplicate key, a key another app could own and a resource offering no action. Declaring a resource is all it takes: it joins the access control the client builds, and it appears in the role editor for both organizations and churches. A resource whose app a church does not run grants nothing there.
+
+Owners and administrators hold every declared resource, derived rather than stored, so a new one needs no migration of existing roles. A resource is also what a navigation section's `permission` references, where it implies `read`.
+
+Add the `titleTransKey` and `descrTransKey` to the ignore list for this app in `mise.toml`'s `check:i18n`: the keys are named in the definition rather than called through `t(...)`, so the checker cannot see them.
 
 ## Routes and navigation
 
@@ -107,6 +122,7 @@ Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-peo
 | `./db`          | `drizzle-orm`                               | yes                      |
 | `./queries`     | `@sundae/libs/db`                           | yes                      |
 | `./contracts`   | nothing                                     | yes                      |
+| `./permissions` | `@sundae/libs/registry`                     | yes                      |
 | `./validations` | `zod`                                       | yes                      |
 | `./locales`     | nothing                                     | yes                      |
 | `./ui`          | React, `use-intl`, `@sundae/libs/registry`  | yes                      |

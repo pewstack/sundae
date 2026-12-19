@@ -1,8 +1,8 @@
-import { listChurchesForUser } from '@sundae/app-churches/queries';
+import { listChurchesForUser, listChurchRoles } from '@sundae/app-churches/queries';
 import { ChurchDashboard } from '@sundae/app-churches/ui/web';
 import { getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
-import { getActiveChurch, managesChurch } from '@/libs/ActiveChurch';
+import { churchCan, getActiveChurch, managesChurch } from '@/libs/ActiveChurch';
 import { appCatalog } from '@/libs/Apps';
 import { auth } from '@/libs/Auth';
 import {
@@ -11,7 +11,9 @@ import {
   setChurchAppAction,
 } from '@/libs/ChurchActions';
 import { getEnabledApps } from '@/libs/ChurchApps';
+import { deleteChurchRoleAction, saveChurchRoleAction } from '@/libs/ChurchRoleActions';
 import { db } from '@/libs/DB';
+import { roleResourcesFor } from '@/libs/RoleResources';
 
 export default async function ChurchesPage() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -25,12 +27,14 @@ export default async function ChurchesPage() {
   const enabledApps = await getEnabledApps();
   const running = new Set(enabledApps.map((app) => app.id));
   const t = await getTranslations();
+  const roles = activeChurch ? await listChurchRoles({ db, churchId: activeChurch.id }) : [];
 
   return (
     <ChurchDashboard
       churches={churches}
       activeChurchId={activeChurch?.id ?? null}
       canManage={activeChurch !== null && managesChurch(activeChurch.role)}
+      canManageRoles={await churchCan('churches.roles', 'write')}
       hasOrganization={organizationId !== null}
       apps={appCatalog.apps.map((app) => ({
         id: app.id,
@@ -40,10 +44,16 @@ export default async function ChurchesPage() {
         required: app.required,
         enabled: running.has(app.id),
       }))}
+      roles={roles}
+      resources={await roleResourcesFor(enabledApps)}
       actions={{
         createChurch: createChurchAction,
         setActiveChurch: setActiveChurchAction,
         setChurchApp: setChurchAppAction,
+      }}
+      roleActions={{
+        save: saveChurchRoleAction,
+        remove: deleteChurchRoleAction,
       }}
     />
   );

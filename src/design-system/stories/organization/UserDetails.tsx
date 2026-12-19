@@ -13,23 +13,23 @@ import type { DetailsProps } from './members';
 import {
   ApiKey,
   ChangeRole,
+  ChurchList,
   EditProfile,
   Facts,
   EditAvatar,
   Revoke,
   RoleBadge,
-  TeamList,
 } from './UserDetailsControls';
 
 const heading = 'text-heading-3 text-heading';
 const row = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-2';
 
-function TeamsTitle(props: DetailsProps) {
+function ChurchesTitle(props: DetailsProps) {
   const t = useTranslations('UserDetails');
   return (
     <h2 className={cn(heading, 'flex items-center gap-2')}>
-      {t('teams')}
-      <Badge variant="secondary">{props.member.groups.length}</Badge>
+      {t('churches')}
+      <Badge variant="secondary">{props.member.churches.length}</Badge>
     </h2>
   );
 }
@@ -108,9 +108,9 @@ export function UserDetails(props: DetailsProps) {
           </div>
         </section>
         <section className="border-t border-border pt-5">
-          <TeamsTitle {...props} />
+          <ChurchesTitle {...props} />
           <p className="mt-1 mb-2 text-body-sm text-subtle-foreground">{t('immediate')}</p>
-          <TeamList {...props} />
+          <ChurchList {...props} />
         </section>
         <AccessFooter {...props} />
       </div>

@@ -15,15 +15,22 @@ import type {
   ActiveOrganizationSummary,
   OrganizationActions,
   OrganizationSummary,
+  RoleActions,
+  RoleResource,
+  RoleSummary,
 } from '../../contracts';
 import { InviteMemberValidation } from '../../validations/InviteMemberValidation';
 import { OrganizationCreateValidation } from '../../validations/OrganizationCreateValidation';
 import { MemberRole } from './MemberRole';
+import { RoleEditor } from './RoleEditor';
 
 export const OrganizationDashboard = (props: {
   organizations: OrganizationSummary[];
   activeOrganization: ActiveOrganizationSummary | null;
+  roles: RoleSummary[];
+  resources: readonly RoleResource[];
   actions: OrganizationActions;
+  roleActions: RoleActions;
 }) => {
   const t = useTranslations('Organization');
   const [createError, setCreateError] = useState<string | null>(null);
@@ -193,6 +200,13 @@ export const OrganizationDashboard = (props: {
                 <NativeSelect {...inviteForm.register('role')}>
                   <NativeSelectOption value="member">{t('role_member')}</NativeSelectOption>
                   <NativeSelectOption value="admin">{t('role_admin')}</NativeSelectOption>
+                  {props.roles
+                    .filter((role) => role.name !== 'member')
+                    .map((role) => (
+                      <NativeSelectOption key={role.name} value={role.name}>
+                        {role.name}
+                      </NativeSelectOption>
+                    ))}
                 </NativeSelect>
               </Field>
               {inviteError && <Alert variant="destructive">{inviteError}</Alert>}
@@ -208,6 +222,9 @@ export const OrganizationDashboard = (props: {
           </section>
         )}
       </div>
+      {props.activeOrganization && (
+        <RoleEditor roles={props.roles} resources={props.resources} actions={props.roleActions} />
+      )}
     </div>
   );
 };

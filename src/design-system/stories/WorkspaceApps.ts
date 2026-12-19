@@ -24,6 +24,7 @@ const definitions = {
     permissions: [
       {
         key: 'services.edit',
+        actions: ['read', 'write'],
         titleTransKey: 'Stories.edit',
         descrTransKey: 'Stories.edit_service_description',
       },

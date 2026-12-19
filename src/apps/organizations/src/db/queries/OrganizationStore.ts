@@ -28,3 +28,67 @@ export const findOrganizationMembership = async (options: {
 
   return membership ?? null;
 };
+
+/**
+ * Hands an organization on to another of its members.
+ *
+ * An organization has exactly one owner, enforced by the database, so the
+ * outgoing and incoming owner change in one transaction: updating either
+ * alone would collide with that constraint rather than report a conflict.
+ * @param options Write settings.
+ * @param options.db Connection to the platform schema.
+ * @param options.organizationId Organization to hand on.
+ * @param options.toUserId Member who becomes the owner.
+ * @param options.demotedRole Role the outgoing owner keeps.
+ * @throws {Error} When the organization has no owner, or the new owner is not a member of it.
+ */
+export const transferOrganizationOwnership = async (options: {
+  db: Database;
+  organizationId: string;
+  toUserId: string;
+  demotedRole?: string;
+}) => {
+  const { db, organizationId, toUserId } = options;
+
+  await db.transaction(async (tx) => {
+    const [currentOwner] = await tx
+      .select({ id: organizationMemberTable.id, userId: organizationMemberTable.userId })
+      .from(organizationMemberTable)
+      .where(
+        and(
+          eq(organizationMemberTable.organizationId, organizationId),
+          eq(organizationMemberTable.role, 'owner'),
+        ),
+      )
+      .for('update')
+      .limit(1);
+
+    if (!currentOwner) {
+      throw new Error('This organization has no owner');
+    }
+
+    if (currentOwner.userId === toUserId) {
+      return;
+    }
+
+    await tx
+      .update(organizationMemberTable)
+      .set({ role: options.demotedRole ?? 'admin' })
+      .where(eq(organizationMemberTable.id, currentOwner.id));
+
+    const promoted = await tx
+      .update(organizationMemberTable)
+      .set({ role: 'owner' })
+      .where(
+        and(
+          eq(organizationMemberTable.organizationId, organizationId),
+          eq(organizationMemberTable.userId, toUserId),
+        ),
+      )
+      .returning({ id: organizationMemberTable.id });
+
+    if (promoted.length === 0) {
+      throw new Error('The new owner is not a member of this organization');
+    }
+  });
+};

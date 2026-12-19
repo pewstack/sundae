@@ -2,12 +2,11 @@
 
 import { createChurch, setChurchApp } from '@sundae/app-churches/queries';
 import { ChurchCreateValidation } from '@sundae/app-churches/validations';
-import { findOrganizationMembership } from '@sundae/app-organizations/queries';
 import { sessionTable } from '@sundae/app-users/db';
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
-import { getActiveChurch, managesChurch } from '@/libs/ActiveChurch';
+import { churchCan, getActiveChurch } from '@/libs/ActiveChurch';
 import { appCatalog } from '@/libs/Apps';
 import { auth } from '@/libs/Auth';
 import { db } from '@/libs/DB';
@@ -31,33 +30,43 @@ const openChurch = async (options: { sessionId: string; churchId: string }) => {
   revalidatePath('/dashboard', 'layout');
 };
 
-const requireManagedChurch = async () => {
+/**
+ * Requires a permission of the active organization.
+ *
+ * The check runs against the role the member holds there, built-in or custom,
+ * so a tenant can grant this without handing out administration.
+ * @param resource Resource key an app declared.
+ * @param action Action to take on it.
+ * @throws {Error} When the member's role does not allow it.
+ */
+const requireOrganizationPermission = async (resource: string, action: 'read' | 'write') => {
+  const { success } = await auth.api.hasPermission({
+    headers: await headers(),
+    body: { permissions: { [resource]: [action] } },
+  });
+
+  if (!success) {
+    throw new Error(`Not allowed to ${action} ${resource}`);
+  }
+};
+
+const requireChurchPermission = async (resource: string, action: 'read' | 'write') => {
   const church = await getActiveChurch();
 
-  if (!(church && managesChurch(church.role))) {
-    throw new Error('Not allowed to manage this church');
+  if (!(church && (await churchCan(resource, action)))) {
+    throw new Error(`Not allowed to ${action} ${resource}`);
   }
 
   return church;
 };
 
-const requireOrganizationMembership = async (options: {
-  organizationId: string;
-  userId: string;
-}) => {
-  const membership = await findOrganizationMembership({ db, ...options });
-
-  if (!membership) {
-    throw new Error('Not a member of this organization');
-  }
-};
-
 /**
  * Creates a church in the active organization and opens it.
  *
- * The creator becomes its owner and the deployment's apps start switched on,
- * so a new church is usable before anybody visits its settings.
+ * The creator administers it and the deployment's apps start switched on, so
+ * a new church is usable before anybody visits its settings.
  * @param input Name and slug for the church.
+ * @throws {Error} When no organization is active, or the member may not add churches to it.
  */
 export const createChurchAction = async (input: { name: string; slug: string }) => {
   const session = await requireSession();
@@ -67,7 +76,7 @@ export const createChurchAction = async (input: { name: string; slug: string }) 
     throw new Error('No active organization');
   }
 
-  await requireOrganizationMembership({ organizationId, userId: session.user.id });
+  await requireOrganizationPermission('churches.settings', 'write');
 
   const { name, slug } = ChurchCreateValidation.parse(input);
   const church = await createChurch({
@@ -75,7 +84,7 @@ export const createChurchAction = async (input: { name: string; slug: string }) 
     organizationId,
     name,
     slug,
-    ownerId: session.user.id,
+    creatorId: session.user.id,
     apps: appCatalog.apps,
   });
 
@@ -101,14 +110,14 @@ export const setActiveChurchAction = async (churchId: string) => {
  * @param input.churchId Church shown in the tab making the request.
  * @param input.appId App to switch.
  * @param input.enabled Whether the church runs the app.
- * @throws {Error} When the session's active church no longer matches `churchId`.
+ * @throws {Error} When the role may not administer this church's apps, or the session's active church no longer matches `churchId`.
  */
 export const setChurchAppAction = async (input: {
   churchId: string;
   appId: string;
   enabled: boolean;
 }) => {
-  const church = await requireManagedChurch();
+  const church = await requireChurchPermission('churches.apps', 'write');
 
   if (church.id !== input.churchId) {
     throw new Error('This church is no longer active');

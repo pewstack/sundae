@@ -19,6 +19,16 @@
     "disable_button": "Désactiver",
     "app_enabled": "Active",
     "app_disabled": "Inactive",
-    "generic_error": "Une erreur est survenue."
+    "generic_error": "Une erreur est survenue.",
+    "permissions": {
+      "settings": "Paramètres de l’église",
+      "settings_description": "Renommer l’église et modifier sa configuration.",
+      "members": "Membres",
+      "members_description": "Ajouter des personnes à l’église, modifier leur rôle et les retirer.",
+      "apps": "Applications",
+      "apps_description": "Choisir les applications proposées que cette église utilise.",
+      "roles": "Rôles",
+      "roles_description": "Créer des rôles et décider de ce que chacun peut faire dans cette église."
+    }
   }
 }

@@ -114,15 +114,16 @@ run = "knip"
 [tasks."check:i18n"]
 description = "Check each catalogue against the sources that use it: the shell owns its chrome, every app owns its own namespaces"
 run = [
-  # Keys the checker cannot see: an app's name and description are named in its
-  # `AppDefinition` rather than called through `t(...)`, and a page title is
-  # resolved through the `AppTranslator` the client hands in, which carries no
-  # namespace the checker can follow back to a catalogue.
+  # Keys the checker cannot see: an app's name, description and the resources
+  # it declares are named in its `AppDefinition` rather than called through
+  # `t(...)`, and a page title is resolved through the `AppTranslator` the
+  # client hands in, which carries no namespace the checker can follow back to
+  # a catalogue.
   "i18n-check -l src/web/src/locales -s en -u src/web/src -f next-intl",
   "i18n-check -l src/design-system/stories/locales -s en -u src/design-system/stories -f next-intl",
-  "i18n-check -l src/apps/churches/src/locales -s en -u src/apps/churches/src -f next-intl -i Churches.name Churches.description",
-  "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl -i Counter.description",
-  "i18n-check -l src/apps/organizations/src/locales -s en -u src/apps/organizations/src -f next-intl -i Organization.name Organization.description",
+  "i18n-check -l src/apps/churches/src/locales -s en -u src/apps/churches/src -f next-intl -i Churches.name Churches.description Churches.permissions.settings Churches.permissions.settings_description Churches.permissions.members Churches.permissions.members_description Churches.permissions.apps Churches.permissions.apps_description Churches.permissions.roles Churches.permissions.roles_description",
+  "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl -i Counter.description Counter.permissions.value Counter.permissions.value_description",
+  "i18n-check -l src/apps/organizations/src/locales -s en -u src/apps/organizations/src -f next-intl -i Organization.name Organization.description Organization.permissions.settings Organization.permissions.settings_description Organization.permissions.members Organization.permissions.members_description Organization.permissions.invitations Organization.permissions.invitations_description Organization.permissions.roles Organization.permissions.roles_description",
   "i18n-check -l src/apps/users/src/locales -s en -u src/apps/users/src -f next-intl -i Users.name Users.description SignIn.meta_title SignIn.meta_description SignUp.meta_title SignUp.meta_description",
 ]
 
