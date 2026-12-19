@@ -1,10 +1,13 @@
 import type enMessages from './en.json';
 
-/** Shape of a translation catalogue, derived from the default locale */
+/** Shape of the shell's translation catalogue, derived from the default locale */
 export type Messages = typeof enMessages;
 
 /**
- * Loads the translation catalogue for a locale.
+ * Loads the shell's translation catalogue for a locale.
+ *
+ * This holds the chrome the client owns. Every app package ships its own
+ * catalogue and the request config merges them.
  * @param locale The locale identifier to load messages for.
  * @returns The messages belonging to the locale.
  * @throws {Error} When no catalogue is bundled for the locale.

@@ -6,7 +6,6 @@
   "exports": {
     "./config": "./src/config/SundaeConfig.ts",
     "./db": "./src/db/index.ts",
-    "./locales": "./src/locales/index.ts",
     "./logger": "./src/logger/Logger.ts",
     "./registry": "./src/registry/index.ts"
   },

@@ -1,8 +1,8 @@
 import { loadMessages as loadCounterMessages } from '@sundae/app-counter/locales';
-import { loadMessages } from '@sundae/libs/locales';
 import { hasLocale } from 'next-intl';
 import { getRequestConfig } from 'next-intl/server';
 import { locale as rootParamsLocale } from 'next/root-params';
+import { loadMessages as loadShellMessages } from '@/locales';
 import { routing } from './I18nRouting';
 
 export default getRequestConfig(async () => {
@@ -12,10 +12,11 @@ export default getRequestConfig(async () => {
 
   return {
     locale,
-    // Every installed app contributes its own namespaces. A disabled app costs
-    // only its catalogue, because nothing renders the components that read it.
+    // The shell owns its chrome and every installed app contributes its own
+    // namespaces. A disabled app costs only its catalogue, because nothing
+    // renders the components that read it.
     messages: {
-      ...(await loadMessages(locale)),
+      ...(await loadShellMessages(locale)),
       ...(await loadCounterMessages(locale)),
     },
   };
