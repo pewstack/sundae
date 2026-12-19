@@ -25,8 +25,8 @@ export const CompactDesktop = meta.story({
   tags: ['workspace'],
   globals: { viewport: { value: 'laptop' } },
   render: ServicePlanner,
-  async play({ canvas, canvasElement, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = storyMessages().Stories;
     const rows = canvasElement.querySelectorAll('[data-slot="timeline-item"]');
     await expect(rows).toHaveLength(11);
     const title = canvas.getByRole('heading', { name: labels.service }).getBoundingClientRect();
@@ -60,8 +60,8 @@ export const ChangingSongs = meta.story({
       },
     },
   },
-  async play({ canvas, canvasElement, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = storyMessages().Stories;
     const trigger = canvas.getByRole('button', { name: labels.stage });
     await userEvent.click(trigger);
     const page = within(canvasElement.ownerDocument.body);
@@ -77,12 +77,12 @@ export const ChangingSongs = meta.story({
   },
 });
 
-export const FrenchOnStage = meta.story({
+export const StageMobile = meta.story({
   tags: ['workspace', 'visual'],
   render: ServicePlanner,
-  globals: { locale: 'fr', theme: 'stage', viewport: { value: 'mobile' } },
+  globals: { theme: 'stage', viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement, userEvent }) {
-    const labels = storyMessages('fr').Stories;
+    const labels = storyMessages().Stories;
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(canvas.getByRole('button', { name: labels.all_apps }));
     await userEvent.click(await body.findByRole('menuitem', { name: labels.app_songs }));

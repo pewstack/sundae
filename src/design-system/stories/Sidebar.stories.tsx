@@ -41,8 +41,8 @@ export const RestrictedSection = meta.story({
       },
     },
   },
-  async play({ canvas, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, userEvent }) {
+    const labels = storyMessages().Stories;
     await expect(canvas.queryByRole('button', { name: labels.settings })).not.toBeInTheDocument();
     const team = canvas.getByRole('button', { name: labels.team });
     await userEvent.click(team);
@@ -52,7 +52,7 @@ export const RestrictedSection = meta.story({
 });
 
 export const CrossAppNavigation = meta.story({
-  globals: { locale: 'fr', viewport: { value: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   parameters: {
     docs: {
       description: {
@@ -61,8 +61,8 @@ export const CrossAppNavigation = meta.story({
       },
     },
   },
-  async play({ canvas, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, userEvent }) {
+    const labels = storyMessages().Stories;
     await expect(canvas.getByRole('button', { name: labels.settings })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: labels.people }));
     const checkIns = canvas.getByRole('button', { name: labels.check_ins });
@@ -83,8 +83,8 @@ export const IconRail = meta.story({
 export const SubpageDropdown = meta.story({
   args: { defaultOpen: false },
   globals: { viewport: { value: 'tablet' } },
-  async play({ canvas, canvasElement, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = storyMessages().Stories;
     await userEvent.click(canvas.getByRole('button', { name: labels.planning }));
     const menu = await within(canvasElement.ownerDocument.body).findByRole('menu', {
       name: labels.planning,
@@ -109,8 +109,8 @@ export const Offcanvas = meta.story({
 export const KeyboardNavigation = meta.story({
   globals: { viewport: { value: 'tablet' } },
   args: { collapsible: 'offcanvas' },
-  async play({ canvas, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, userEvent }) {
+    const labels = storyMessages().Stories;
     const trigger = canvas.getByRole('button', { name: labels.sidebar_toggle });
     const people = canvas.getByRole('button', { name: labels.people });
     await userEvent.click(people);
@@ -133,9 +133,9 @@ export const KeyboardNavigation = meta.story({
 });
 
 export const MobileDrawer = meta.story({
-  globals: { locale: 'fr', viewport: { value: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement, userEvent }) {
-    const labels = storyMessages('fr').Stories;
+    const labels = storyMessages().Stories;
     const trigger = canvas.getByRole('button', { name: labels.sidebar_toggle });
     await userEvent.click(trigger);
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {

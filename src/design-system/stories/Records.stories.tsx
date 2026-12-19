@@ -29,8 +29,8 @@ export const People = meta.story({
 
 export const CheckIns = meta.story({
   render: () => <Directory mode="check-in" />,
-  async play({ canvas, globals, userEvent }) {
-    const label = storyMessages(globals.locale).Stories.checked_in;
+  async play({ canvas, userEvent }) {
+    const label = storyMessages().Stories.checked_in;
     const count = canvas.getByRole('progressbar', { name: label });
     const first = canvas.getByRole('checkbox', { name: /Amelia Brooks/u });
     await userEvent.click(first);

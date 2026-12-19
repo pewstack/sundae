@@ -35,8 +35,8 @@ const meta = preview.meta({
 
 export const Create = meta.story({
   render: AvatarPreview,
-  async play({ canvas, globals, userEvent }) {
-    const t = storyMessages(globals.locale).AvatarEditor;
+  async play({ canvas, userEvent }) {
+    const t = storyMessages().AvatarEditor;
     const portrait = canvas.getByRole('img', { name: t.preview });
     const initial = portrait.getAttribute('src');
     const undo = canvas.getByRole('button', { name: t.undo });

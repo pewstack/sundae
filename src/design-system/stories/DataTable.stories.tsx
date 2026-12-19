@@ -154,8 +154,8 @@ export const Directory = meta.story({
 
 export const NoMatches = meta.story({
   render: MemberDirectory,
-  async play({ canvas, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, userEvent }) {
+    const labels = storyMessages().Stories;
     await userEvent.selectOptions(
       canvas.getByRole('combobox', { name: labels.filter }),
       labels.waiting,
@@ -165,12 +165,12 @@ export const NoMatches = meta.story({
   },
 });
 
-export const FrenchOnStage = meta.story({
+export const StageMobile = meta.story({
   render: MemberDirectory,
   tags: ['visual'],
-  globals: { locale: 'fr', theme: 'stage', viewport: { value: 'mobile' } },
+  globals: { theme: 'stage', viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement, userEvent }) {
-    const labels = storyMessages('fr').Stories;
+    const labels = storyMessages().Stories;
     await userEvent.click(canvas.getByRole('button', { name: labels.columns }));
     const menu = within(canvasElement.ownerDocument.body);
     await userEvent.click(menu.getByRole('menuitemcheckbox', { name: labels.role }));
@@ -192,8 +192,8 @@ export const ServerPagination = meta.story({
       },
     },
   },
-  async play({ canvas, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, userEvent }) {
+    const labels = storyMessages().Stories;
     await userEvent.click(canvas.getByRole('button', { name: labels.next_page }));
     await expect(canvas.getByText('Maya Patel')).toBeVisible();
     await userEvent.type(canvas.getByRole('searchbox'), 'Léa');

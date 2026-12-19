@@ -28,9 +28,9 @@ const meta = preview.meta({
 export const Chart = meta.story({ tags: ['visual'] });
 
 export const LargePrint = meta.story({
-  globals: { viewport: { value: 'mobile' }, locale: 'fr', theme: 'stage' },
+  globals: { viewport: { value: 'mobile' }, theme: 'stage' },
   async play({ canvas, userEvent, canvasElement }) {
-    const labels = storyMessages('fr').Stories;
+    const labels = storyMessages().Stories;
     await userEvent.click(canvas.getByRole('switch'));
     await userEvent.click(canvas.getByRole('button', { name: labels.next_song }));
     await expect(canvas.getByText(labels.river)).toBeVisible();

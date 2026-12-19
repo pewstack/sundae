@@ -26,8 +26,8 @@ export const Overview = meta.story({});
 
 export const FindUnpinnedPage = meta.story({
   globals: { viewport: { value: 'desktop' } },
-  async play({ canvas, canvasElement, globals, userEvent }) {
-    const labels = storyMessages(globals.locale).Stories;
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = storyMessages().Stories;
     const body = within(canvasElement.ownerDocument.body);
     const pins = within(canvas.getByRole('list', { name: labels.pinned }));
     await userEvent.click(canvas.getByRole('button', { name: labels.edit_pins }));

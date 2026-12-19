@@ -11,7 +11,7 @@ import type { SundaeConfig } from '@sundae/libs/config';
 export const sundaeConfig: SundaeConfig = {
   name: 'Sundae',
   i18n: {
-    locales: ['en', 'fr'],
+    locales: ['en', 'fr', 'sv', 'ru'],
     defaultLocale: 'en',
   },
   apps: ['counter'],

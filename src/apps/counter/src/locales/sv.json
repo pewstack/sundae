@@ -1,0 +1,19 @@
+{
+  "Counter": {
+    "name": "Räknare",
+    "description": "Öka ett sparat antal med ett, två eller tre.",
+    "permissions": {
+      "value": "Antal",
+      "value_description": "Se det sparade antalet och öka det."
+    }
+  },
+  "CounterForm": {
+    "presentation": "Räknaren lagras i databasen och ökas med det värde du anger.",
+    "label_increment": "Öka med",
+    "button_increment": "Öka",
+    "error_increment_range": "Ange 1, 2 eller 3."
+  },
+  "CurrentCount": {
+    "count": "Antal: {count}"
+  }
+}

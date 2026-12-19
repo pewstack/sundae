@@ -24,6 +24,16 @@ export const loadMessages = async (locale: string): Promise<Messages> => {
 
       return messages;
     }
+    case 'sv': {
+      const { default: messages } = await import('./sv.json');
+
+      return messages;
+    }
+    case 'ru': {
+      const { default: messages } = await import('./ru.json');
+
+      return messages;
+    }
     default: {
       throw new Error(`No translations bundled for locale "${locale}"`);
     }

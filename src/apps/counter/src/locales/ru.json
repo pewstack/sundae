@@ -1,0 +1,19 @@
+{
+  "Counter": {
+    "name": "Счётчик",
+    "description": "Увеличивайте сохранённое значение на один, два или три.",
+    "permissions": {
+      "value": "Значение",
+      "value_description": "Просматривать сохранённое значение и увеличивать его."
+    }
+  },
+  "CounterForm": {
+    "presentation": "Счётчик хранится в базе данных и увеличивается на указанное вами значение.",
+    "label_increment": "Увеличить на",
+    "button_increment": "Увеличить",
+    "error_increment_range": "Введите 1, 2 или 3."
+  },
+  "CurrentCount": {
+    "count": "Значение: {count}"
+  }
+}
