@@ -4,7 +4,7 @@ An app is a `@sundae/app-<name>` package. Every domain is one, including the pla
 
 ## App schema
 
-Export one `AppDefinition` from `src/Definition.ts` through `./definition`, with `as const satisfies AppDefinition` so `next-intl` keeps the literal keys.
+Export one `AppDefinition` from `src/AppDefinition.ts` through `./definition`, with `as const satisfies AppDefinition` so `next-intl` keeps the literal keys.
 
 ```ts
 import type { AppDefinition } from '@sundae/libs/registry';

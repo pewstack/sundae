@@ -44,7 +44,7 @@ Every domain is an app package, and they all take the same shape:
 
 ```
 src/apps/<name>/
-  src/Definition.ts          # → ./definition
+  src/AppDefinition.ts       # → ./definition
   src/db/schema/<Table>.ts   # one file per table
   src/db/index.ts            # → ./db
   src/stores/                # → ./store

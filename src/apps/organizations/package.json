@@ -5,7 +5,7 @@
   "type": "module",
   "exports": {
     "./db": "./src/db/index.ts",
-    "./definition": "./src/Definition.ts",
+    "./definition": "./src/AppDefinition.ts",
     "./locales": "./src/locales/index.ts",
     "./store": "./src/stores/index.ts",
     "./ui": "./src/ui/index.ts",
