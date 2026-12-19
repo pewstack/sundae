@@ -1,6 +1,6 @@
 'use client';
 
-import { OrganizationDashboard } from '@sundae/app-organizations/ui';
+import { OrganizationDashboard } from '@sundae/app-organizations/ui/web';
 import { authClient } from '@/libs/AuthClient';
 
 /**

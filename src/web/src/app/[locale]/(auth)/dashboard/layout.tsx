@@ -1,4 +1,4 @@
-import { SignOutButton, UserAvatar } from '@sundae/app-users/ui';
+import { SignOutButton, UserAvatar } from '@sundae/app-users/ui/web';
 import { NavLink } from '@sundae/design-system/navigation';
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';

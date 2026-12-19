@@ -1,6 +1,7 @@
 import { counterApp } from '@sundae/app-counter/definition';
 import { readCounter } from '@sundae/app-counter/queries';
-import { createCounterMetadata, CounterPage } from '@sundae/app-counter/ui';
+import { createCounterMetadata } from '@sundae/app-counter/ui';
+import { CounterPage } from '@sundae/app-counter/ui/web';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';

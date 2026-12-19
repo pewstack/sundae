@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'use-intl';
-import type { ChurchActions, ChurchApp, ChurchSummary } from '../contracts';
+import type { ChurchActions, ChurchApp, ChurchSummary } from '../../contracts';
 import { ChurchAppList } from './ChurchAppList';
 import { ChurchCreateForm } from './ChurchCreateForm';
 import { ChurchList } from './ChurchList';

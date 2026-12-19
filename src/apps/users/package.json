@@ -9,6 +9,7 @@
     "./definition": "./src/AppDefinition.ts",
     "./locales": "./src/locales/index.ts",
     "./ui": "./src/ui/index.ts",
+    "./ui/web": "./src/ui/web/index.ts",
     "./validations": "./src/validations/index.ts"
   },
   "dependencies": {

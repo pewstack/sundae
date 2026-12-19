@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'use-intl';
-import type { CounterActions } from '../contracts';
+import type { CounterActions } from '../../contracts';
 import { CounterForm } from './CounterForm';
 import { CurrentCount } from './CurrentCount';
 

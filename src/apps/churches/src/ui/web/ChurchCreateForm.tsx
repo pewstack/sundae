@@ -8,8 +8,8 @@ import { Input } from '@sundae/design-system/components/input';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
-import type { ChurchActions } from '../contracts';
-import { ChurchCreateValidation } from '../validations/ChurchCreateValidation';
+import type { ChurchActions } from '../../contracts';
+import { ChurchCreateValidation } from '../../validations/ChurchCreateValidation';
 
 export const ChurchCreateForm = (props: { actions: ChurchActions }) => {
   const t = useTranslations('Churches');
