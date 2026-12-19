@@ -1,5 +1,6 @@
 import { Button } from '@sundae/design-system/components/button';
 import { Card, CardTitle } from '@sundae/design-system/components/card';
+import { WorkspaceColumns } from '@sundae/design-system/components/workspace';
 import { cn } from '@sundae/design-system/lib/utils';
 import preview from '@sundae/storybook/preview';
 import { CalendarIcon, MusicIcon, UsersIcon, SettingsIcon } from 'lucide-react';
@@ -92,13 +93,15 @@ function ResponsiveLayout() {
     <Card>
       <CardTitle>{t('layout')}</CardTitle>
       <p className="text-body-sm text-muted-foreground">
-        {t('sections')} <code>gap-9 sm:grid-cols-2</code>
+        {t('sections')} <code>WorkspaceColumns</code>
       </p>
-      <div className="grid gap-9 text-label sm:grid-cols-2">
-        <div className="rounded-md bg-muted p-5">{t('order')}</div>
-        <div className="rounded-md bg-muted p-5">{t('team')}</div>
-        <div className="rounded-md bg-accent p-5 text-accent-foreground sm:col-span-2">
-          {t('songs')}
+      <div className="@container rounded-xl bg-workspace p-2 text-label">
+        <div className="rounded-lg bg-sheet px-4 pb-4">
+          <WorkspaceColumns>
+            <div className="border-t border-border py-3">{t('order')}</div>
+            <div className="border-t border-border py-3">{t('team')}</div>
+          </WorkspaceColumns>
+          <div className="mt-4 rounded-lg bg-player px-4 py-2">{t('morning')}</div>
         </div>
       </div>
     </Card>

@@ -8,9 +8,10 @@
 
 ## Layout
 
-- Keep the [header](src/web/src/templates/BaseTemplate.tsx) compact. Place the [wordmark](src/web/src/components/Wordmark.tsx) on the left and utilities on the right. Use the page title as the main heading. Place metadata immediately below it.
+- Use [WorkspaceShell](src/design-system/src/components/workspace.tsx) for full-width workspaces. Put the wordmark and organization at the start, [AppNavigation](src/design-system/src/components/app-switcher.tsx) in the center and utilities at the end. The selected app joins the white content surface. Keep the public [site header](src/web/src/templates/BaseTemplate.tsx) compact.
+- Use an illustrated workspace sidebar with an app title, compact destinations, pins and settings. Collapse it to an icon rail on desktop and a drawer on mobile. Keep the sidebar and page independently scrollable.
 - Use open, flat sections. Align headings, rows and actions. Separate sections with space and rows with hairlines.
-- In the planner, show the service name and publication state above the date, time and venue. Stack the order of service and serving team below 640px. On larger screens, place them side by side with the player spanning both.
+- In the [planner](src/design-system/stories/Planner.tsx), keep the service name, publication state, date, time, venue and Stage mode on one row when space permits. Move metadata below the title on narrow screens. Use two columns from 42rem of available content width, with a little more room for the timeline. Keep all sections expanded initially and the player below both columns.
 
 ## Controls
 
@@ -19,7 +20,7 @@ Use `@sundae/design-system/components/*` and the semantic utilities from `@sunda
 - Give each task one primary action. Reserve the evergreen pill for Stage mode.
 - Use badges for metadata and reserve `published` for publication. Pair every response status with an icon and a translated label. Keep field labels visible and link inline errors to their inputs.
 - Use the [Sidebar](src/design-system/src/components/sidebar.tsx) for workspace navigation. Keep rows compact and mark the current destination with a heavier label and a soft tint of the workspace accent, including in the icon rail. Use pine by default.
-- Use [Tabs](src/design-system/src/components/tabs.tsx) for panels. Underline the active label with a 7px-high wave that repeats every 32px across the text. Keep the **32 × 7px wave** centred under the active [NavLink](src/web/src/components/NavLink.tsx) in the header. Keep the label weight fixed and the row free of a bottom divider.
+- Use [Tabs](src/design-system/src/components/tabs.tsx) for panels. Underline the active label with a 7px-high wave that repeats every 32px across the text. Keep the **32 × 7px wave** centred under the active [NavLink](src/design-system/src/navigation/NavLink.tsx) in the public header. Keep the label weight fixed and the row free of a bottom divider.
 - Switch panels immediately. The selected tab’s wave fades in and travels one cycle in the direction of the switch over 360ms. Use 150ms for control feedback and 200ms for dialogs. Disable motion on stage and when the user requests reduced motion.
 
 ## Accessibility
@@ -42,7 +43,7 @@ The Phase 0 [organization workspace](https://pewstack.github.io/sundae/design-sy
 
 Declare the app icon and accent by name in the manifest, for example `appearance: { icon: 'users', accent: 'orange' }`. Pass the matching [theme token](src/design-system/src/theme.css) to the [switcher](src/design-system/src/components/app-switcher.tsx) as `primaryColor`. Pair color with a distinct icon and a translated name.
 
-- On light surfaces, apply the accent to the icon, wordmark or cup and current menu label. Mix 10% accent with white for the icon tile and current row.
+- Keep the global wordmark pine on light surfaces. Apply the accent to app icons, the current menu label and branding inside the sidebar switcher. Mix 10% accent with white for the icon tile and current row.
 - On Stage, mix 32% accent with `--color-on-dark` for the brand and navigation. Mix 20% accent with `--color-stage` for the current row.
 
 Compare the [First Light palettes](https://pewstack.github.io/sundae/design-system/?path=/story/foundations-first-light--app-palettes) on both surfaces.

@@ -181,7 +181,7 @@ export function Workspace(props: {
   return (
     <SidebarProvider
       defaultOpen={props.defaultOpen}
-      className="min-h-0 md:h-[clamp(20rem,100dvh-4rem,42rem)] md:rounded-xl md:border md:border-border"
+      className="min-h-0 md:h-[clamp(20rem,100dvh-4rem,45rem)] md:rounded-xl md:border md:border-border"
     >
       <Sidebar
         aria-label={t('sidebar_navigation')}

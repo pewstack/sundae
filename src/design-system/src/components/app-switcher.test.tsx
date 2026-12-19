@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { AppSwitcher } from './app-switcher';
+import { AppNavigation, AppSwitcher } from './app-switcher';
 import { Sidebar, SidebarHeader, SidebarProvider, SidebarTrigger } from './sidebar';
 import { Surface } from './surface';
 
@@ -107,5 +107,41 @@ describe(AppSwitcher, () => {
     await expect.element(toggle).toHaveFocus();
     await toggle.click();
     await expect.element(trigger).toHaveAccessibleName(/People/u);
+  });
+});
+
+function HeaderNavigation() {
+  const [active, setActive] = useState('services');
+  return (
+    <AppNavigation
+      label="All apps"
+      apps={apps}
+      shortcuts={['services', 'unavailable', 'people']}
+      activeApp={active}
+      onAppChange={setActive}
+    />
+  );
+}
+
+describe(AppNavigation, () => {
+  it('keeps shortcuts and the keyboard app grid in sync', async () => {
+    await page.viewport(1280, 720);
+    await render(<HeaderNavigation />);
+    const people = page.getByRole('button', { name: 'People' });
+    const launcher = page.getByRole('button', { name: 'All apps' });
+    await expect.element(page.getByRole('button', { name: 'Songs' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'unavailable' })).not.toBeInTheDocument();
+    await people.click();
+    await expect.element(people).toHaveAttribute('aria-current', 'page');
+    await launcher.click();
+    await expect
+      .element(page.getByRole('menuitem', { name: 'People' }))
+      .toHaveAttribute('aria-current', 'true');
+    await userEvent.keyboard('{Home}{Enter}');
+    await expect.element(launcher).toHaveFocus();
+    await expect
+      .element(page.getByRole('button', { name: 'Services' }))
+      .toHaveAttribute('aria-current', 'page');
+    await expect.element(people).not.toHaveAttribute('aria-current');
   });
 });

@@ -4,15 +4,14 @@ import { Meta } from '@storybook/addon-docs/blocks';
 
 # Responsive design
 
-Keep the shell within 1080px. Use a fluid horizontal inset from 16px to 40px and let header utilities wrap. Use one main heading, then metadata and actions. Put each section title and its action on the same row when space permits.
+Use the available width for a workspace. The [planner](?path=/story/templates-service-planner--overview) uses a mint frame, a pale sidebar and a white content area. Keep one main heading and put the primary action at the end of its row.
 
-## Check three widths
+## Check the available space
 
-- **320px.** Stack the service order above the team. Let a role or response move to the next line. Keep any necessary horizontal scroll inside the table.
-- **768px.** From 640px, place the two planner sections side by side and span the player across both. Test the longest French headings near the breakpoint.
-- **1280px.** Keep rows aligned inside the content width. Use the remaining space as margins. Test at 200% zoom.
-
-Try the [mobile planner](?path=/story/templates-service-planner--french-on-stage) and compare the [desktop layout](?path=/story/templates-service-planner--overview).
+- **320px.** Keep the menu trigger and app grid accessible. Move the date, time and venue below the title. Stack the order above the serving team and let long roles and responses wrap. Check the [French mobile layout](?path=/story/templates-service-planner--french-on-stage).
+- **768px.** The sidebar becomes an icon rail or an expanded menu. The main area can change width without a window resize. Use `WorkspaceColumns` to place the order and team side by side once the content area reaches 42rem.
+- **1280 × 720px.** In the [laptop example](?path=/story/templates-service-planner--compact-desktop), check that all eleven entries fit above the player. Keep the service details on one line when the content area reaches 56rem.
+- **Larger screens.** Let the type and spacing grow within the workspace scale. The player spans both columns at the bottom of the workspace. At 200% zoom, allow the plan to scroll and reflow.
 
 ## From lectern to paper
 

@@ -33,6 +33,16 @@ import { Input } from '@sundae/design-system/components/input';
 
 ## Compose workspace navigation
 
+Start with the [service planner](?path=/story/templates-service-planner--overview) for a full-width application. Import `WorkspaceShell`, `WorkspaceSidebar`, `WorkspaceContent`, `WorkspacePageHeader` and `WorkspaceColumns` from `@sundae/design-system/components/workspace`.
+
+- Pass the wordmark and organization to `brand`, the app bar to `navigation` and account controls to `utilities`. Use `AppNavigation` from `@sundae/design-system/components/app-switcher` with the enabled apps and an ordered list of shortcut IDs. The full grid stays available at every width.
+- Pass `WorkspaceSidebar` to `sidebar`. Give the shell and sidebar the same translated `toggleLabel`. Put destinations and pins inside the sidebar and pass an optional decorative SVG URL to `illustration`.
+- Wrap the page header and columns in `WorkspaceContent`. Pass persistent controls such as the song player to the shell’s `footer`. The page scrolls independently on desktop.
+
+Use the `workspace` story tag to show the full frame in the canvas. Keep the `fictional` tag on conceptual templates.
+
+### Compose a standalone sidebar
+
 Use the [sidebar](?path=/docs/components-navigation-sidebar--docs) for destinations across a workspace. Use [tabs](?path=/docs/components-navigation-tabs--docs) for panels within a page. The shell supplies the links and the current path. Keep the trigger in the content area so it stays reachable when navigation is hidden.
 
 Put the [app switcher](?path=/story/components-navigation-app-switcher--app-grid) in the sidebar header. In the web shell, filter the active church’s enabled apps by access, translate each app’s `nameTransKey` and resolve its icon and accent. Use the [app menu](https://pewstack.github.io/sundae/contributing/adding-an-app#routes-and-navigation) to look up the landing path by app ID and derive the current app from the route.

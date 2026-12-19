@@ -24,7 +24,8 @@
   --color-stage: #102521;
   --color-stage-soft: #203c35;
 
-  /* Honey is the only warm highlight, and it carries ink rather than white. */
+  /* Cherry marks small details. Pair honey with ink for text. */
+  --color-cherry: #ffb843;
   --color-honey: #d98c35;
   --color-honey-soft: #fcf3e3;
 
@@ -32,7 +33,11 @@
   --color-canvas: #ffffff;
   --color-canvas-warm: #fbfcfb;
   --color-field: #f7f9f7;
+  --color-workspace: #e5efe9;
+  --color-sidebar: #f7faf7;
+  --color-sheet: var(--color-canvas);
   --color-player: #e4f0e9;
+  --color-timeline: #b8d2c1;
   --color-surface: #eff2ec;
   --color-surface-soft: #f5f7f2;
   --color-hairline: #dae5df;
@@ -135,6 +140,9 @@
   --text-stage-lyric: 28px;
   --text-stage-lyric--line-height: 1.85;
 
+  --spacing-timeline-row: 2rem;
+  --spacing-timeline-gap: 0.5rem;
+
   /* Compact form controls, softer panels and round stage controls. */
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -195,6 +203,11 @@
   --subtle-foreground: var(--color-on-dark);
   --control-hover: var(--color-stage);
   --color-field: var(--color-stage-soft);
+  --color-workspace: var(--color-stage-soft);
+  --color-sidebar: var(--color-stage-soft);
+  --color-sheet: var(--color-stage);
+  --color-player: var(--color-stage-soft);
+  --color-timeline: var(--color-on-dark-muted);
   --card: var(--color-stage-soft);
   --card-foreground: var(--color-on-dark);
   --popover: var(--color-stage-soft);
@@ -297,6 +310,51 @@
 @layer components {
   .inline-link {
     @apply text-primary underline underline-offset-4 hover:decoration-2;
+  }
+
+  /* Workspaces use the full canvas. Keep the compact scale local to that layout. */
+  .workspace {
+    --text-heading-1: clamp(1.625rem, 1.8vw, 2.25rem);
+    --text-heading-1--font-weight: 680;
+    --text-heading-2: clamp(1.3125rem, 1.35vw, 1.6875rem);
+    --text-heading-3: clamp(1rem, 1.05vw, 1.3125rem);
+    --text-body-sm: clamp(0.875rem, 0.925vw, 1.15625rem);
+    --text-label: var(--text-body-sm);
+    --text-caption: clamp(0.8125rem, 0.85vw, 1.0625rem);
+    --text-caption-bold: clamp(0.75rem, 0.8vw, 1rem);
+    --text-button-md: var(--text-body-sm);
+    --text-button-sm: var(--text-body-sm);
+
+    @media (width >= 48rem) {
+      --spacing-timeline-row: clamp(1.625rem, 3.55dvh, 2.4375rem);
+      --spacing-timeline-gap: clamp(0.375rem, 1.25dvh - 0.25rem, 0.625rem);
+    }
+  }
+
+  /* Two concave corners join the current app to the workspace below. */
+  [data-slot='app-navigation'] [aria-current='page'] {
+    background: var(--color-sheet);
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      width: var(--radius-xl);
+      height: var(--radius-xl);
+      background: inherit;
+      mask: radial-gradient(circle at 0 0, transparent 69%, black 72%);
+      pointer-events: none;
+    }
+
+    &::before {
+      right: 100%;
+    }
+
+    &::after {
+      left: 100%;
+      scale: -1 1;
+    }
   }
 
   /* Horizontal navigation and tabs share the same label styles. */

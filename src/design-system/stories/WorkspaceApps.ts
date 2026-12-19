@@ -58,7 +58,8 @@ export const organization = {
   appearance: { icon: 'settings', accent: 'blue' },
 } as const;
 
-export const plannedApps = [definitions.songs, definitions.services, definitions.people];
+export const serviceApp = definitions.services;
+export const plannedApps = [definitions.songs, serviceApp, definitions.people];
 export const workspacePalettes = [organization, ...plannedApps];
 const apps = Object.values(definitions);
 
