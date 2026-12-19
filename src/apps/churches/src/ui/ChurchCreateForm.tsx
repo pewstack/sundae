@@ -1,7 +1,6 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChurchCreateValidation } from '@sundae/app-churches/validations';
 import { Alert } from '@sundae/ui-web/components/alert';
 import { Button } from '@sundae/ui-web/components/button';
 import { Field } from '@sundae/ui-web/components/field';
@@ -9,9 +8,10 @@ import { Input } from '@sundae/ui-web/components/input';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { createChurchAction } from '@/libs/ChurchActions';
+import { ChurchCreateValidation } from '../validations/ChurchCreateValidation';
+import type { ChurchUiActions } from './Contract';
 
-export const ChurchCreateForm = () => {
+export const ChurchCreateForm = (props: { actions: ChurchUiActions }) => {
   const t = useTranslations('Churches');
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +24,7 @@ export const ChurchCreateForm = () => {
     setError(null);
 
     try {
-      await createChurchAction(formData);
+      await props.actions.createChurch(formData);
       // Keep the field refs: the React Compiler caches this form's JSX, so a
       // plain reset would drop them and later edits would never reach the form.
       form.reset(undefined, { keepFieldsRef: true });

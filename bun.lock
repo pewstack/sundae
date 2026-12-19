@@ -51,11 +51,19 @@
     "src/apps/churches": {
       "name": "@sundae/app-churches",
       "dependencies": {
+        "@hookform/resolvers": "5.9.2",
         "@sundae/app-organizations": "workspace:*",
         "@sundae/app-users": "workspace:*",
         "@sundae/libs": "workspace:*",
+        "@sundae/ui-web": "workspace:*",
         "drizzle-orm": "0.45.4",
+        "next-intl": "4.17.2",
+        "react": "19.3.1",
+        "react-hook-form": "7.93.0",
         "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@types/react": "19.3.3",
       },
     },
     "src/apps/counter": {
@@ -78,10 +86,18 @@
     "src/apps/organizations": {
       "name": "@sundae/app-organizations",
       "dependencies": {
+        "@hookform/resolvers": "5.9.2",
         "@sundae/app-users": "workspace:*",
         "@sundae/libs": "workspace:*",
+        "@sundae/ui-web": "workspace:*",
         "drizzle-orm": "0.45.4",
+        "next-intl": "4.17.2",
+        "react": "19.3.1",
+        "react-hook-form": "7.93.0",
         "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@types/react": "19.3.3",
       },
     },
     "src/apps/users": {
@@ -137,7 +153,6 @@
     "src/web": {
       "name": "@sundae/web",
       "dependencies": {
-        "@hookform/resolvers": "5.9.2",
         "@sentry/nextjs": "10.78.0",
         "@sundae/app-churches": "workspace:*",
         "@sundae/app-counter": "workspace:*",
@@ -151,7 +166,6 @@
         "next-intl": "4.17.2",
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "react-hook-form": "7.93.0",
         "translation-resilience": "0.5.0",
         "zod": "4.6.7",
       },

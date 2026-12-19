@@ -1,9 +1,15 @@
 import { listChurchesForUser } from '@sundae/app-churches/store';
+import { ChurchDashboard } from '@sundae/app-churches/ui';
+import { getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
-import { ChurchDashboard } from '@/components/ChurchDashboard';
 import { getActiveChurch, managesChurch } from '@/libs/ActiveChurch';
 import { appCatalog } from '@/libs/Apps';
 import { auth } from '@/libs/Auth';
+import {
+  createChurchAction,
+  setActiveChurchAction,
+  setChurchAppAction,
+} from '@/libs/ChurchActions';
 import { getEnabledApps } from '@/libs/ChurchApps';
 import { db } from '@/libs/DB';
 
@@ -18,6 +24,7 @@ export default async function ChurchesPage() {
   const activeChurch = await getActiveChurch();
   const enabledApps = await getEnabledApps();
   const running = new Set(enabledApps.map((app) => app.id));
+  const t = await getTranslations();
 
   return (
     <ChurchDashboard
@@ -25,16 +32,19 @@ export default async function ChurchesPage() {
       activeChurchId={activeChurch?.id ?? null}
       canManage={activeChurch !== null && managesChurch(activeChurch.role)}
       hasOrganization={organizationId !== null}
-      apps={appCatalog.apps
-        // Required apps carry the platform and cannot be switched, so church
-        // settings stay a list of the apps a church actually chooses
-        .filter((app) => app.required !== true)
-        .map((app) => ({
-          id: app.id,
-          nameTransKey: app.nameTransKey,
-          descriptionTransKey: app.descriptionTransKey,
-          enabled: running.has(app.id),
-        }))}
+      apps={appCatalog.apps.map((app) => ({
+        id: app.id,
+        // Each app owns its own catalogue, so the shell resolves the labels
+        name: t(app.nameTransKey),
+        description: t(app.descriptionTransKey),
+        required: app.required,
+        enabled: running.has(app.id),
+      }))}
+      actions={{
+        createChurch: createChurchAction,
+        setActiveChurch: setActiveChurchAction,
+        setChurchApp: setChurchAppAction,
+      }}
     />
   );
 }

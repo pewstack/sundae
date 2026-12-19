@@ -11,8 +11,12 @@ it off.
 | --- | --- |
 | `./db` | `church`, `church_member` and `church_app` |
 | `./definition` | The `AppDefinition` the registry reads |
+| `./locales` | The `Churches` namespace |
 | `./store` | Church access, church creation and per-church app enablement |
+| `./ui` | The church dashboard, its list, its create form and its app list |
 | `./validations` | Zod schemas shared by forms and server actions |
 
-The package has no DOM: it holds tables, queries and validations only. The web
-shell still owns the church UI and the `Churches` translation namespace.
+The UI takes the client's server actions as props, and the app list receives
+each app's name already translated, since an app's catalogue belongs to the
+package that owns it. Routes stay in the client: `src/web/src/app` keeps thin
+wrappers around `./ui`.

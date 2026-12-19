@@ -1,0 +1,24 @@
+{
+  "Churches": {
+    "name": "Churches",
+    "description": "Churches in your organization, each with its own members and apps.",
+    "churches_heading": "Your churches",
+    "no_churches": "You do not belong to a church yet.",
+    "no_organization": "Create an organization before adding churches.",
+    "active_badge": "Active",
+    "set_active_button": "Switch to this church",
+    "create_heading": "Add a church",
+    "name_label": "Name",
+    "error_name_required": "Enter a name",
+    "slug_label": "Slug",
+    "error_slug_invalid": "Use lowercase letters, numbers and hyphens",
+    "create_button": "Add church",
+    "apps_heading": "Apps",
+    "apps_description": "Each church runs its own apps.",
+    "enable_button": "Enable",
+    "disable_button": "Disable",
+    "app_enabled": "Running",
+    "app_disabled": "Not running",
+    "generic_error": "Something went wrong."
+  }
+}

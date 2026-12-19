@@ -5,11 +5,12 @@ import { Button } from '@sundae/ui-web/components/button';
 import { Item, ItemGroup, ItemTitle } from '@sundae/ui-web/components/item';
 import { Status } from '@sundae/ui-web/components/status';
 import { useTranslations } from 'next-intl';
-import { setActiveChurchAction } from '@/libs/ChurchActions';
+import type { ChurchSummary, ChurchUiActions } from './Contract';
 
 export const ChurchList = (props: {
-  churches: { id: string; name: string; role: string }[];
+  churches: ChurchSummary[];
   activeChurchId: string | null;
+  actions: ChurchUiActions;
 }) => {
   const t = useTranslations('Churches');
 
@@ -28,7 +29,7 @@ export const ChurchList = (props: {
                 variant="outline"
                 size="sm"
                 onClick={async () => {
-                  await setActiveChurchAction(church.id);
+                  await props.actions.setActiveChurch(church.id);
                 }}
               >
                 {t('set_active_button')}

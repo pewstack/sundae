@@ -1,3 +1,4 @@
+import { loadMessages as loadChurchesMessages } from '@sundae/app-churches/locales';
 import { loadMessages as loadCounterMessages } from '@sundae/app-counter/locales';
 import { loadMessages as loadOrganizationsMessages } from '@sundae/app-organizations/locales';
 import { loadMessages as loadUsersMessages } from '@sundae/app-users/locales';
@@ -21,6 +22,7 @@ export default getRequestConfig(async () => {
       ...(await loadShellMessages(locale)),
       ...(await loadUsersMessages(locale)),
       ...(await loadOrganizationsMessages(locale)),
+      ...(await loadChurchesMessages(locale)),
       ...(await loadCounterMessages(locale)),
     },
   };
