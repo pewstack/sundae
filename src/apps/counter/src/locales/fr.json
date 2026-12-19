@@ -5,6 +5,10 @@
     "permissions": {
       "value": "Compteur",
       "value_description": "Consulter la valeur enregistrée et l’augmenter."
+    },
+    "tools": {
+      "read_value": "Lire la valeur enregistrée.",
+      "increment_value": "Augmenter la valeur enregistrée de un, deux ou trois."
     }
   },
   "CounterForm": {

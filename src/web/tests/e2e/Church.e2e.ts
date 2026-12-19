@@ -34,6 +34,10 @@ const addChurch = async (page: Page, name: string) => {
   await expect(church.getByText('Active', { exact: true })).toBeVisible();
 };
 
+// The deployment offers more than one switchable app, so the app list is
+// addressed by the app each row names rather than by being the only row.
+const appRow = (page: Page, app: string) => page.getByRole('listitem').filter({ hasText: app });
+
 // Joining through the API keeps the browser session the invitation is
 // accepted in, which is what the church pages are then read with.
 const joinOrganization = async (options: {
@@ -89,7 +93,7 @@ test.describe('Church', () => {
     await expect(page.getByText('You do not belong to a church yet.')).toBeVisible();
     await addChurch(page, `Hillside ${faker.string.alphanumeric(6)}`);
 
-    await expect(page.getByText('Running', { exact: true })).toBeVisible();
+    await expect(appRow(page, 'Counter').getByText('Running', { exact: true })).toBeVisible();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(320);
   });
@@ -99,11 +103,13 @@ test.describe('Church', () => {
     await openChurches(page);
     await addChurch(page, `Riverside ${faker.string.alphanumeric(6)}`);
 
-    await page.getByRole('button', { name: 'Disable' }).click();
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    const counter = appRow(page, 'Counter');
 
-    await page.getByRole('button', { name: 'Enable' }).click();
-    await expect(page.getByText('Running', { exact: true })).toBeVisible();
+    await counter.getByRole('button', { name: 'Disable' }).click();
+    await expect(counter.getByText('Not running', { exact: true })).toBeVisible();
+
+    await counter.getByRole('button', { name: 'Enable' }).click();
+    await expect(counter.getByText('Running', { exact: true })).toBeVisible();
   });
 
   test('keeps one church app choice out of another church', async ({ page }) => {
@@ -112,12 +118,14 @@ test.describe('Church', () => {
 
     const first = `North ${faker.string.alphanumeric(6)}`;
 
+    const counter = appRow(page, 'Counter');
+
     await addChurch(page, first);
-    await page.getByRole('button', { name: 'Disable' }).click();
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await counter.getByRole('button', { name: 'Disable' }).click();
+    await expect(counter.getByText('Not running', { exact: true })).toBeVisible();
 
     await addChurch(page, `South ${faker.string.alphanumeric(6)}`);
-    await expect(page.getByText('Running', { exact: true })).toBeVisible();
+    await expect(counter.getByText('Running', { exact: true })).toBeVisible();
 
     await page
       .getByRole('listitem')
@@ -125,7 +133,7 @@ test.describe('Church', () => {
       .getByRole('button', { name: 'Switch to this church' })
       .click();
 
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await expect(counter.getByText('Not running', { exact: true })).toBeVisible();
   });
 
   test.describe('Reach from the organization', () => {

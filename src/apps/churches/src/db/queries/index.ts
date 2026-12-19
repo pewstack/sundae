@@ -5,4 +5,9 @@ export {
   listChurchRoles,
   upsertChurchRole,
 } from './ChurchRoleStore';
-export { createChurch, findChurchAccess, listChurchesForUser } from './ChurchStore';
+export {
+  createChurch,
+  findChurchAccess,
+  listAllChurchesForUser,
+  listChurchesForUser,
+} from './ChurchStore';

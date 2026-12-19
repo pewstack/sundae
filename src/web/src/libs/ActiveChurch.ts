@@ -1,7 +1,6 @@
-import { findChurchAccess, readChurchApps } from '@sundae/app-churches/queries';
-import { permissionsForChurchRole } from '@sundae/app-churches/roles';
+import { resolveChurchAccess } from '@sundae/app-churches/access';
 import type { PermissionAction, PermissionSet } from '@sundae/libs/registry';
-import { allows, resolveEnabledApps } from '@sundae/libs/registry';
+import { allows } from '@sundae/libs/registry';
 import { headers } from 'next/headers';
 import { cache } from 'react';
 import { appCatalog } from '@/libs/Apps';
@@ -11,14 +10,16 @@ import { db } from '@/libs/DB';
 export { managesChurch } from '@sundae/app-churches/roles';
 
 /**
- * Resolves the church the current request acts on.
+ * Resolves the church and permissions the current request acts on.
  *
- * Membership is checked on every request rather than trusted from the session,
- * so losing access to a church takes effect immediately in an open tab.
- * @returns The active church and the user's role in it, or `null` when the user
- * has no session, has chosen no church, or no longer belongs to it.
+ * This is the session half of church access: it turns a cookie into a user ID
+ * and hands the rest to the churches app, which decides the same way for any
+ * caller. Membership is checked on every request rather than trusted from the
+ * session, so losing access to a church takes effect immediately in an open tab.
+ * @returns The church access, or `null` when the user has no session, has
+ * chosen no church, or no longer belongs to it.
  */
-export const getActiveChurch = cache(async () => {
+export const getActiveChurchAccess = cache(async () => {
   const session = await auth.api.getSession({ headers: await headers() });
   const churchId = session?.session.activeChurchId;
 
@@ -26,35 +27,28 @@ export const getActiveChurch = cache(async () => {
     return null;
   }
 
-  const church = await findChurchAccess({ db, churchId, userId: session.user.id });
+  const access = await resolveChurchAccess({
+    db,
+    catalog: appCatalog,
+    churchId,
+    userId: session.user.id,
+  });
 
-  if (!church || church.organizationId !== session.session.activeOrganizationId) {
+  if (access?.church.organizationId !== session.session.activeOrganizationId) {
     return null;
   }
 
-  return church;
+  return access;
 });
 
 /**
- * Resolves what the current user may do in the active church.
- *
- * The grant is narrowed to the apps the church actually runs, so a permission
- * for an app it switched off decides nothing.
- * @returns The permissions to decide with, empty without an active church.
+ * Resolves the church the current request acts on.
+ * @returns The active church and the user's role in it, or `null` without one.
  */
-const getActiveChurchPermissions = cache(async (): Promise<PermissionSet> => {
-  const church = await getActiveChurch();
+export const getActiveChurch = cache(async () => {
+  const access = await getActiveChurchAccess();
 
-  if (!church) {
-    return {};
-  }
-
-  const apps = resolveEnabledApps({
-    catalog: appCatalog,
-    enabledIds: await readChurchApps({ db, churchId: church.id }),
-  });
-
-  return permissionsForChurchRole({ role: church.role, grant: church.grant, apps });
+  return access?.church ?? null;
 });
 
 /**
@@ -63,5 +57,9 @@ const getActiveChurchPermissions = cache(async (): Promise<PermissionSet> => {
  * @param action Action to take on it.
  * @returns Whether the user's role in the active church allows it.
  */
-export const churchCan = async (resource: string, action: PermissionAction) =>
-  allows(await getActiveChurchPermissions(), { [resource]: [action] });
+export const churchCan = async (resource: string, action: PermissionAction) => {
+  const access = await getActiveChurchAccess();
+  const permissions: PermissionSet = access?.permissions ?? {};
+
+  return allows(permissions, { [resource]: [action] });
+};

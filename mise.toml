@@ -104,6 +104,7 @@ run = [
   "tsc -p src/design-system --pretty",
   "tsc -p src/apps/churches --pretty",
   "tsc -p src/apps/counter --pretty",
+  "tsc -p src/apps/mcp --pretty",
   "tsc -p src/apps/organizations --pretty",
   "tsc -p src/apps/users --pretty",
 ]
@@ -122,7 +123,8 @@ run = [
   "i18n-check -l src/web/src/locales -s en -u src/web/src -f next-intl",
   "i18n-check -l src/design-system/stories/locales -s en -u src/design-system/stories -f next-intl",
   "i18n-check -l src/apps/churches/src/locales -s en -u src/apps/churches/src -f next-intl -i Churches.name Churches.description Churches.permissions.settings Churches.permissions.settings_description Churches.permissions.members Churches.permissions.members_description Churches.permissions.apps Churches.permissions.apps_description Churches.permissions.roles Churches.permissions.roles_description",
-  "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl -i Counter.description Counter.permissions.value Counter.permissions.value_description",
+  "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl -i Counter.description Counter.permissions.value Counter.permissions.value_description Counter.tools.read_value Counter.tools.increment_value",
+  "i18n-check -l src/apps/mcp/src/locales -s en -u src/apps/mcp/src -f next-intl -i Mcp.name Mcp.description Mcp.permissions.connector Mcp.permissions.connector_description McpConsent.meta_title McpConsent.meta_description",
   "i18n-check -l src/apps/organizations/src/locales -s en -u src/apps/organizations/src -f next-intl -i Organization.name Organization.description Organization.permissions.settings Organization.permissions.settings_description Organization.permissions.members Organization.permissions.members_description Organization.permissions.invitations Organization.permissions.invitations_description Organization.permissions.roles Organization.permissions.roles_description",
   "i18n-check -l src/apps/users/src/locales -s en -u src/apps/users/src -f next-intl -i Users.name Users.description SignIn.meta_title SignIn.meta_description SignUp.meta_title SignUp.meta_description",
 ]

@@ -55,6 +55,7 @@ src/apps/<name>/
   src/ui/                    # → ./ui (portable: providers, hooks, metadata)
   src/ui/web/                # → ./ui/web (the DOM renderer)
   src/api/                   # → ./api
+  src/mcp/                   # → ./mcp (tools for connected AI tools)
 ```
 
 [Adding a product app](./contributing/adding-an-app.md) walks through the pattern.
@@ -90,6 +91,23 @@ An app package never imports a router, an auth library, a transport or a server 
 | Page titles | A client's translator, passed to the app's metadata builder, which returns a `PageMetadata` |
 
 A contract is also where a transport goes. `CounterForm` once called `fetch('/api/counter')` — a relative URL only a browser on the same origin can resolve. It now takes a `CounterActions` and leaves the trip to the client, which drives it with a server action while `./api` still exposes the same write over HTTP.
+
+### The MCP connector
+
+An external AI tool reads church data over [Model Context Protocol](https://modelcontextprotocol.io), and the same split holds: an app declares capabilities, a client serves them.
+
+| Piece | Home | Why |
+| --- | --- | --- |
+| `McpTool`, `defineMcpTool`, `resolveMcpTools`, `authorizeMcpTool` | `@sundae/libs/mcp` | A contract every app and every host shares, with no DOM, transport or domain logic |
+| Tool declarations | each app's `./mcp` | A tool reads one domain's data, so it belongs to that domain |
+| `mcp.connector` permission and the connected-clients setting | `@sundae/app-mcp` | Connecting an outside model to a church is its own domain, with its own grant and its own settings UI |
+| JSON-RPC transport, token verification, server construction | the client (`src/web/src/libs/McpServer.ts`) | Only a client owns transport and authentication |
+
+A tool's `run` returns plain data and takes an `AppRuntime`; it never learns that MCP exists, exactly as `CounterForm` never learns which transport carries an increment. The host turns the result into MCP content.
+
+Authorization reuses the permission model rather than adding a second one. A tool names the resource and action it needs, the same pair a role is granted, and `authorizeMcpTool` refuses unless three things hold: the role grants `mcp.connector` read in that church, the church runs the tool's app, and the role grants the tool's own resource. Nothing is carried between calls — the token names a user, every tool names a church, and access is resolved again each time.
+
+Tokens come from Better Auth acting as an OAuth 2.1 provider (`@better-auth/mcp`), so a connected tool holds no password and an administrator can cut it off from **Organization**. Because the auth instance is mounted at `/api/auth` while the RFC 9728 and RFC 8414 discovery documents belong at the origin root, two thin routes under `src/web/src/app/.well-known/` hand those requests to it unchanged.
 
 ### What an app may import
 

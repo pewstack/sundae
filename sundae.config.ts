@@ -14,5 +14,5 @@ export const sundaeConfig: SundaeConfig = {
     locales: ['en', 'fr'],
     defaultLocale: 'en',
   },
-  apps: ['counter'],
+  apps: ['counter', 'mcp'],
 };

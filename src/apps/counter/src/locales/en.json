@@ -5,6 +5,10 @@
     "permissions": {
       "value": "Count",
       "value_description": "See the saved count and increase it."
+    },
+    "tools": {
+      "read_value": "Read the saved count.",
+      "increment_value": "Increase the saved count by one, two or three."
     }
   },
   "CounterForm": {

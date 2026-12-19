@@ -70,27 +70,16 @@ export const createChurch = async (options: {
   return { id, organizationId, name, slug };
 };
 
-/**
- * Lists the churches of an organization a user may open.
- *
- * Organization owners and admins see every church their organization runs;
- * everyone else sees the churches they belong to. A user may hold as many
- * church memberships within one organization as they are given.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
- * @param options.organizationId Organization to list.
- * @param options.userId User whose memberships decide what is listed.
- * @returns The churches the user may open, oldest first.
- */
-export const listChurchesForUser = async (options: {
+const selectChurchesForUser = async (options: {
   db: Database;
-  organizationId: string;
+  organizationId?: string;
   userId: string;
 }) => {
   const rows = await options.db
     .select({
       id: churchTable.id,
       name: churchTable.name,
+      organizationId: churchTable.organizationId,
       organizationRole: organizationMemberTable.role,
       churchRole: churchMemberTable.role,
     })
@@ -109,15 +98,52 @@ export const listChurchesForUser = async (options: {
         eq(churchMemberTable.userId, options.userId),
       ),
     )
-    .where(eq(churchTable.organizationId, options.organizationId))
+    .where(
+      options.organizationId === undefined
+        ? undefined
+        : eq(churchTable.organizationId, options.organizationId),
+    )
     .orderBy(churchTable.createdAt);
 
   return rows.flatMap((row) => {
     const role = resolveChurchRole(row);
 
-    return role === null ? [] : [{ id: row.id, name: row.name, role }];
+    return role === null
+      ? []
+      : [{ id: row.id, name: row.name, organizationId: row.organizationId, role }];
   });
 };
+
+/**
+ * Lists the churches of an organization a user may open.
+ *
+ * Organization owners and admins see every church their organization runs;
+ * everyone else sees the churches they belong to. A user may hold as many
+ * church memberships within one organization as they are given.
+ * @param options Lookup settings.
+ * @param options.db Connection to the platform schema.
+ * @param options.organizationId Organization to list.
+ * @param options.userId User whose memberships decide what is listed.
+ * @returns The churches the user may open, oldest first.
+ */
+export const listChurchesForUser = async (options: {
+  db: Database;
+  organizationId: string;
+  userId: string;
+}) => await selectChurchesForUser(options);
+
+/**
+ * Lists every church a user may open, whichever organization it belongs to.
+ *
+ * A caller that carries no active organization — a connected LLM tool holds
+ * only a user — starts here and names a church on every later call.
+ * @param options Lookup settings.
+ * @param options.db Connection to the platform schema.
+ * @param options.userId User whose memberships decide what is listed.
+ * @returns The churches the user may open, oldest first.
+ */
+export const listAllChurchesForUser = async (options: { db: Database; userId: string }) =>
+  await selectChurchesForUser(options);
 
 /**
  * Reads a user's access to one church, with what their role grants.

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./access": "./src/access/index.ts",
     "./contracts": "./src/contracts/index.ts",
     "./db": "./src/db/index.ts",
     "./definition": "./src/AppDefinition.ts",

@@ -1,0 +1,38 @@
+{
+  "Mcp": {
+    "name": "Connecteur IA",
+    "description": "Permettre aux membres d'accéder aux données de cette organisation depuis leurs propres outils d'IA.",
+    "permissions": {
+      "connector": "Connecteur IA",
+      "connector_description": "Accéder aux données d'une église depuis un outil d'IA connecté, et couper une connexion."
+    }
+  },
+  "ConnectedClients": {
+    "heading": "Outils d'IA connectés",
+    "description": "Les outils connectés par les membres. Tout ce qu'un outil lit quitte ce déploiement et atteint le fournisseur du modèle.",
+    "empty": "Aucun outil d'IA n'est connecté.",
+    "column_tool": "Outil",
+    "column_member": "Membre",
+    "column_connected": "Connexion",
+    "column_last_used": "Dernière utilisation",
+    "unnamed_tool": "Outil sans nom",
+    "never_used": "Jamais",
+    "revoke_button": "Révoquer",
+    "revoke_label": "Révoquer {tool} pour {member}",
+    "generic_error": "Impossible de révoquer cet outil."
+  },
+  "McpConsent": {
+    "heading": "Autoriser {tool} à lire vos données ?",
+    "description": "L'outil agira en votre nom, dans les églises que vous pouvez déjà ouvrir, et seulement là où votre rôle le permet.",
+    "data_leaves_warning": "Tout ce qu'il lit quitte ce déploiement et atteint le fournisseur du modèle derrière l'outil.",
+    "scopes_heading": "Il demande",
+    "client_uri": "Enregistré sur {uri}",
+    "unnamed_tool": "Un outil sans nom",
+    "allow_button": "Autoriser",
+    "deny_button": "Refuser",
+    "generic_error": "Impossible d'enregistrer votre réponse.",
+    "invalid_request": "Ce lien de consentement est absent ou expiré. Recommencez depuis votre outil d'IA.",
+    "meta_title": "Autoriser l'accès",
+    "meta_description": "Décidez si un outil d'IA peut lire vos données."
+  }
+}

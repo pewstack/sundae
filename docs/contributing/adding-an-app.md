@@ -65,6 +65,40 @@ Owners and administrators hold every declared resource, derived rather than stor
 
 Add the `titleTransKey` and `descrTransKey` to the ignore list for this app in `mise.toml`'s `check:i18n`: the keys are named in the definition rather than called through `t(...)`, so the checker cannot see them.
 
+## MCP tools
+
+An app can offer its data to a member's own AI tool. Declare the tools in `src/mcp/`, exported as `./mcp`, and build each one with `defineMcpTool` from `@sundae/libs/mcp`.
+
+```ts
+import { defineMcpTool } from '@sundae/libs/mcp';
+import * as z from 'zod';
+import { listPeople } from '../db/queries/PeopleStore';
+
+export const peopleMcpTools = [
+  defineMcpTool({
+    name: 'people.list',
+    descrTransKey: 'People.tools.list',
+    input: z.object({ churchId: z.string() }),
+    requires: { resource: 'people.records', action: 'read' },
+    run: async (input, context) => await listPeople({ db: context.runtime.db, churchId: input.churchId }),
+  }),
+] ;
+```
+
+| Field | Purpose |
+| --- | --- |
+| `name` | Namespaced to the owning app, like a permission key |
+| `descrTransKey` | What the model is told the tool does, from the app's own catalogue |
+| `input` | A schema including `churchId`; the handler receives it already parsed |
+| `requires` | The resource and action the host checks before `run` is called |
+| `run` | Plain data in, plain data out — an app never learns that MCP exists |
+
+The build fails when a tool is named outside its app, declared twice, or asks for a resource the app never declared. Reading and writing are separate tools, so a role granted only `read` can be refused the write without a second permission model: Counter ships `counter.read_value` and `counter.increment_value` over the one `counter.value` resource.
+
+Three gates decide each call, and all of them have to pass: the member holds `mcp.connector` read in the church they named, that church runs this app, and their role grants the tool's own resource. A church that has the AI connector switched off therefore reaches no tool at all.
+
+Mount the tools in the client, as routes are mounted: add the app to `mcpToolRegistry` in `src/web/src/libs/McpTools.ts`. An app absent there ships no tools, however many it declares. Add each `descrTransKey` to the app's `-i` ignore list in `mise.toml`'s `check:i18n`, for the same reason as a permission title: the key is named in a declaration rather than called through `t(...)`.
+
 ## Routes and navigation
 
 The client decides where each app is mounted. In the web client that is `src/web/src/libs/AppMenus.ts`, keyed by the app hosting the menu.
@@ -128,6 +162,7 @@ Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-peo
 | `./ui`          | React, `use-intl`, `@sundae/libs/registry`  | yes                      |
 | `./ui/web`      | `@sundae/design-system`, the DOM            | no — it is the renderer  |
 | `./api`         | the web `Request`/`Response` pair           | yes, as an HTTP handler  |
+| `./mcp`         | `@sundae/libs/mcp`, `zod`                   | yes                      |
 
 Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db` and `logger` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
 

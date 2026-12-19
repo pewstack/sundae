@@ -26,10 +26,11 @@ export default withMermaid(
       nav: [
         {
           text: 'Getting started',
-          activeMatch: '^/(local-setup|self-hosting)',
+          activeMatch: '^/(local-setup|self-hosting|connecting-ai-tools)',
           items: [
             { text: 'Locally', link: '/local-setup' },
             { text: 'Self-hosting', link: '/self-hosting' },
+            { text: 'Connecting AI tools', link: '/connecting-ai-tools' },
           ],
         },
         {
@@ -67,6 +68,7 @@ export default withMermaid(
           items: [
             { text: 'Locally', link: '/local-setup' },
             { text: 'Self-hosting', link: '/self-hosting' },
+            { text: 'Connecting AI tools', link: '/connecting-ai-tools' },
           ],
         },
         {
