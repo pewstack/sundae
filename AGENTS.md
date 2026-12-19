@@ -1,24 +1,28 @@
 # AGENTS
 
 ## Layout
-Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Shared code: `src/packages/core/` (pure TypeScript, no DOM, no React Native). Product apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
-- Core ships from its package root (`src/packages/core/apps/…`), app packages from their own `src/` (`src/apps/<name>/src/…`).
-- Put code in `src/packages/core` when a second client could reuse it: validations, platform Drizzle schema, DB and logger factories, shell locales, the `SundaeConfig` contract, app catalog.
-- Core exposes subpaths (`@sundae/core/apps`, `/apps/store`, `/churches`, `/db`, `/validations`, `/locales`, `/logger`, `/config`); add new ones to its `exports` map.
-- Core and app packages take configuration as arguments; clients own their `Env.ts` and inject the values. Apps receive `db` and `logger` as an `AppRuntime`.
+Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `migrations/`, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Framework: `src/packages/libs/` (pure TypeScript, no DOM, no React Native). Design system: `src/packages/ui-web/`. Apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
+- Every package ships from its own `src/` (`src/packages/libs/src/…`, `src/apps/<name>/src/…`).
+- `src/packages/libs` is the framework only: app registry, DB and logger factories, the `SundaeConfig` contract. **No tables, no domain logic, no translations.** It imports nothing from an app.
+- Libs exposes subpaths (`@sundae/libs/registry`, `/db`, `/logger`, `/config`); add new ones to its `exports` map.
+- Every domain is an app, including users, organizations and churches. Put code in an app package, not in libs.
+- Libs and app packages take configuration as arguments; clients own their `Env.ts` and inject the values. Apps receive `db` and `logger` as an `AppRuntime`.
 - `@/` resolves inside the owning client only. Cross-workspace imports use `@sundae/…`.
 
 ## Configuration
 `sundae.config.ts` at the repository root holds what is true of the product (name, locales, offered apps); environment variables hold what is true of the machine.
 - Read at build time. Clients import it as `@sundae/config`, a `paths` alias in each client's `tsconfig.json`.
-- Its shape is `SundaeConfig` in `@sundae/core/config`; add a field there before using it.
+- Its shape is `SundaeConfig` in `@sundae/libs/config`; add a field there before using it.
+- `apps` lists optional apps only: a `required` app is offered whether or not it is named.
 
-## Product apps
-A product app (People, Services, Calendar, …) is a package a deployment can run or leave out.
-- An app owns its tables (`src/db/Schema.ts`), validations, translations and UI. It never imports from `src/web/`.
-- App tables are not on the core connection: query with `db.select()`, not `db.query.<table>`.
-- Installing the package makes an app available; `apps` in `sundae.config.ts` decides what a deployment offers, and a `church_app` row decides what each church runs.
-- The shell owns routes and navigation in `src/web/src/app`, each guarded by `appCatalog.offers(...)`.
+## Apps
+An app is a package that owns one domain. Platform apps (users, organizations, churches) set `required` and always run; product apps (counter, People, Services, …) a deployment can run or leave out.
+- An app owns its tables (`src/db/schema/<Table>.ts`, one per file, re-exported from `src/db/index.ts`), stores, validations, translations and UI. It never imports from `src/web/`.
+- Name table exports `<thing>Table`. No schema is bound to the connection: query with `db.select()`, never `db.query.<table>`.
+- Cross-app table references import the other package's `./db`.
+- An app never imports a router, an auth library or a server action: the client lends it navigation, auth and actions through a provider or props.
+- Installing the package makes an app available; `apps` in `sundae.config.ts` decides what a deployment offers, and a `church_app` row decides what each church runs. Required apps skip both.
+- The shell owns routes and navigation in `src/web/src/app`, each guarded by `appCatalog.offers(...)`, and keeps page files thin wrappers around `./ui`.
 - Adding one touches `sundae.config.ts`, `src/web/package.json`, `src/web/src/libs/Apps.ts`, `src/web/src/libs/AppMenus.ts`, `src/web/next.config.ts`, `src/web/src/libs/I18n.ts`, `src/web/src/types/I18n.ts` and `mise.toml`, plus a route and layout under `src/web/src/app`. The checklist is in `docs/contributing/adding-an-app.md`.
 
 ## Principles
@@ -44,7 +48,7 @@ Only these `mise run` tasks: `build-local`, `lint`, `check:types`, `check:deps`,
 Conventional Commits: `type: summary` without scope. The summary should be a short, specific sentence that explains what changed and where or why, not a vague phrase. Types: `feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert`. `BREAKING CHANGE:` footer when needed.
 
 ## Env
-All env vars validated in each app's `Env.ts`; never read `process.env` directly, and never from `src/packages/core`.
+All env vars validated in each client's `Env.ts`; never read `process.env` directly, and never from `src/packages/libs` or an app package.
 
 ## Styling
 Tailwind v4 utility classes. Reuse shared components. Responsive. No unnecessary classes.
@@ -75,7 +79,7 @@ Tailwind v4 utility classes. Reuse shared components. Responsive. No unnecessary
 
 ## Tests
 - `*.test.ts` for unit tests; `*.integ.ts` for integration tests; `*.e2e.ts` for Playwright tests.
-- Keep core unit tests in `src/packages/core/tests/` and other unit tests beside their implementation.
+- Keep unit tests beside their implementation, in every package.
 - Keep `*.integ.ts` and `*.e2e.ts` in the client's `tests/` directory.
 - Top `describe` = subject; nested `describe` to group scenarios or contexts.
 - `it` titles: short, third-person present, `verb + object + context`. Sentence case, no period.

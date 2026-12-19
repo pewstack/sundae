@@ -8,8 +8,8 @@ Churches differ, so Sundae is modular by design:
 
 - **Administration belongs to the platform.** One account can belong to several churches. Each organization manages its own members and roles.
 - **Product apps are optional.** A deployment lists the apps it offers in `sundae.config.ts`. Each church chooses which of those apps to run. The roadmap proposes separate Songs, Services and People apps that work together when enabled.
-- **Logic is written once.** Validations, the platform database schema and the configuration contract live in a platform-neutral core that any client can reuse.
-- **Clients are interchangeable surfaces.** The web client exists today and a mobile client is planned, both reading the same core, apps and configuration.
+- **Every domain is an app.** Users, organizations and churches are packages like any other, each owning its own tables, logic, translations and UI. A platform-neutral framework holds only what carries them.
+- **Clients are interchangeable surfaces.** The web client exists today and a mobile client is planned, both reading the same apps, framework and configuration.
 
 See the [development roadmap](/roadmap) for the proposed path to v1.
 
