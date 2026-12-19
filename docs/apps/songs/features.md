@@ -8,10 +8,10 @@ Each proposal appears once, at its earliest stage in the [roadmap](./roadmap.md)
 
 | Stage | Proposals | How to read the list |
 | --- | ---: | --- |
-| [Prototype](#prototype) | 15 | Try these tasks with sample music. |
-| [First release](#first-release) | 37 | Add these features to the prototype workflows so musicians can use their own music. |
-| [Next](#next) | 62 | Choose follow-up work based on pilot feedback and dependencies. |
-| [Explore](#explore) | 22 | Investigate feasibility and demand before scheduling work. |
+| [Prototype](#prototype) | 18 | Try these tasks with sample music. |
+| [First release](#first-release) | 38 | Add these features to the prototype workflows so musicians can use their own music. |
+| [Next](#next) | 69 | Choose follow-up work based on pilot feedback and dependencies. |
+| [Explore](#explore) | 21 | Investigate feasibility and demand before scheduling work. |
 
 ## Prototype
 
@@ -41,6 +41,12 @@ Each proposal appears once, at its earliest stage in the [roadmap](./roadmap.md)
 - <a id="s087"></a>**S087. Stage mode** — Open a high-contrast chart in one tap. Adjust text size, disable motion and optionally keep the screen awake.
 - <a id="s106"></a>**S106. Sharing links** — Link directly to one song, arrangement or set in a phone browser. Keep the remaining library private.
 - <a id="s097"></a>**S097. Print one chart** — Preview A4 or Letter output with chosen view, title, arrangement, key, capo, tempo, credits and revision date.
+
+### Live sessions
+
+- <a id="s137"></a>**S137. Start or join a session** *(organization)* — Start from a setlist. Join through the team, a link or a QR code. See who’s connected, who’s following and who leads. Pass the lead or end the session.
+- <a id="s095"></a>**S095. Follow a leader** *(organization)* — Follow the leader to the same song and section, including the correct repeat. Keep personal chord shapes, capo, text size and notes. Look ahead independently, catch up or leave.
+- <a id="s138"></a>**S138. Live cues** *(organization)* — Signal “Repeat chorus”, “Bridge next”, “Hold” or “End quietly” to the band. Keep the current section visible until the leader moves on.
 
 ## First release
 
@@ -82,6 +88,10 @@ Each proposal appears once, at its earliest stage in the [roadmap](./roadmap.md)
 - <a id="s069"></a>**S069. Metronome and count-in** — Use the arrangement’s meter and tempo, with tap tempo, accents, visual pulse, count-in and temporary overrides.
 - <a id="s088"></a>**S088. Live navigation** — Navigate pages, sections and songs by touch or keyboard. Preview the next song and key. Preserve position on exit.
 - <a id="s089"></a>**S089. Private cues** — Anchor private notes to sections through key and font changes. Omit them from shared copies by default.
+
+### Collaborative setlists
+
+- <a id="s139"></a>**S139. Edit a set together** *(organization)* — See who’s editing and drag songs into order. Show changes to the running order, keys and arrangements as they happen. Flag conflicting edits and keep the current chart in place during a performance.
 
 ### Share the right music
 
@@ -166,6 +176,19 @@ Each proposal appears once, at its earliest stage in the [roadmap](./roadmap.md)
 - <a id="s082"></a>**S082. Services connection** *(organization)* — Let planners search Songs and save the title, revision and key. Preserve titles and order if access ends.
 - <a id="s083"></a>**S083. Review updates** *(organization)* — Compare library and scheduled revisions. Let planners adopt changes, republish and notify performers.
 
+### Review a set together
+
+- <a id="s140"></a>**S140. Song proposals** *(organization)* — Suggest songs and vote on them. Keep proposals separate from the running order until a planner accepts them.
+- <a id="s141"></a>**S141. Player readiness** *(organization)* — Let each musician mark a song as ready or ask to rehearse it. Show the team these responses and keep practice journals private.
+- <a id="s142"></a>**S142. Lock a set** *(organization)* — Lock the rehearsed order, arrangements, revisions and keys. Require a planner’s approval for later changes and [notify affected players](#s112) when approved.
+
+### Interactive rehearsals
+
+- <a id="s143"></a>**S143. Rehearsal queue** *(organization)* — Flag a section for another run and vote on passages to revisit while the band plays. Let the leader jump to a queued passage and mark it done.
+- <a id="s144"></a>**S144. Shared passage loops** *(organization)* — Select a passage for everyone to see and repeat. Let each player start or stop playback on their device without losing their own saved loop.
+- <a id="s145"></a>**S145. Try a key together** *(organization)* — Request a new concert key and preview it on everyone’s chart with their own capo and chord shapes. Revert or save it to this set only.
+- <a id="s146"></a>**S146. Shared annotations** *(organization)* — Mark an entrance, break or cutoff on a section for the band. Keep private notes separate and link [feedback](#s113) to the matching moment in a rehearsal take.
+
 ### Perform offline and control the chart
 
 - <a id="s092"></a>**S092. Offline preparation** — Download permitted charts, set order and media. Show missing files, storage and last sync. Verify playback in airplane mode.
@@ -188,7 +211,7 @@ Each proposal appears once, at its earliest stage in the [roadmap](./roadmap.md)
 - <a id="s110"></a>**S110. Link controls** — Create QR codes, set expiry and passcodes, and revoke individual links. Choose fixed or latest revisions. Explain that downloads persist.
 - <a id="s111"></a>**S111. Review and corrections** *(organization)* — Flag errors, compare proposed edits with published charts and approve or reject with feedback.
 - <a id="s112"></a>**S112. Targeted updates** *(organization)* — Notify affected players of changes to keys, charts, recordings or order. Allow acknowledgement.
-- <a id="s113"></a>**S113. Discussion in context** — Attach comments, mentions, files and resolved threads to songs, sets or passages. Customize notifications.
+- <a id="s113"></a>**S113. Discussion in context** — Attach comments, mentions and files to songs, sets, transitions, passages or recording timestamps. Jump to the music from a comment, resolve threads and customize notifications.
 
 ### Track usage and administer a library
 
@@ -221,7 +244,6 @@ Each proposal appears once, at its earliest stage in the [roadmap](./roadmap.md)
 
 - <a id="s086"></a>**S086. Set suggestions** — Suggest songs from the library by theme, occasion, duration, energy and available players. Explain recent rotation and surface overlooked songs. Let the musician choose the order.
 - <a id="s135"></a>**S135. Keys and transitions** — Flag vocal range, tuning and instrumentation conflicts. Suggest compatible keys and modulation chords between songs. Preview each transition before saving it.
-- <a id="s095"></a>**S095. Follow a leader** *(organization)* — Follow synchronized songs and sections with personal layouts. Leave, navigate independently or catch up.
 - <a id="s136"></a>**S136. Adaptive scrolling** — With microphone access, follow a live player through tempo changes, pauses and repeats. Hold position when uncertain and let the player take over or resume following.
 - <a id="s096"></a>**S096. Stage equipment** *(organization)* — Configure and disable MIDI triggers for song selection, patches, backing tracks and lighting.
 - <a id="s105"></a>**S105. Presentation integration** *(organization)* — Send sequences to presentation software or a second screen. Flag unmatched section names.
