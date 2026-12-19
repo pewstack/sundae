@@ -1,5 +1,6 @@
 import type { Messages as ChurchesMessages } from '@sundae/app-churches/locales';
 import type { Messages as CounterMessages } from '@sundae/app-counter/locales';
+import type { Messages as McpMessages } from '@sundae/app-mcp/locales';
 import type { Messages as OrganizationsMessages } from '@sundae/app-organizations/locales';
 import type { Messages as SongsMessages } from '@sundae/app-songs/locales';
 import type { Messages as UsersMessages } from '@sundae/app-users/locales';
@@ -16,6 +17,7 @@ declare module 'next-intl' {
       OrganizationsMessages &
       ChurchesMessages &
       CounterMessages &
-      SongsMessages;
+      SongsMessages &
+      McpMessages;
   }
 }

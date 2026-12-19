@@ -29,8 +29,13 @@ const config: KnipConfig = {
   compilers: {
     css: (text: string) => [...text.matchAll(/(?<=@)import[^;]+/gu)].join('\n'),
   },
-  // Loaded by Storybook’s docgenSpecifier.
-  ignoreDependencies: ['@typescript/typescript6'],
+  ignoreDependencies: [
+    // Loaded by Storybook’s docgenSpecifier.
+    '@typescript/typescript6',
+    // Reached by AppSeedCoverage.test.ts through a template literal import,
+    // which Knip does not trace. It has no seeder of its own.
+    '@sundae/app-mcp',
+  ],
   treatConfigHintsAsErrors: true,
 };
 

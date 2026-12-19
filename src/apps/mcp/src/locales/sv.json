@@ -1,0 +1,38 @@
+{
+  "Mcp": {
+    "name": "AI-anslutning",
+    "description": "Låt medlemmar nå organisationens data från sina egna AI-verktyg.",
+    "permissions": {
+      "connector": "AI-anslutning",
+      "connector_description": "Nå församlingsdata från ett anslutet AI-verktyg, och koppla bort en anslutning."
+    }
+  },
+  "ConnectedClients": {
+    "heading": "Anslutna AI-verktyg",
+    "description": "Verktyg som medlemmar har anslutit. Allt ett verktyg läser lämnar denna driftsättning och når leverantören bakom modellen.",
+    "empty": "Inget AI-verktyg är anslutet.",
+    "column_tool": "Verktyg",
+    "column_member": "Medlem",
+    "column_connected": "Anslutet",
+    "column_last_used": "Senast använt",
+    "unnamed_tool": "Namnlöst verktyg",
+    "never_used": "Aldrig",
+    "revoke_button": "Återkalla",
+    "revoke_label": "Återkalla {tool} för {member}",
+    "generic_error": "Kunde inte återkalla detta verktyg."
+  },
+  "McpConsent": {
+    "heading": "Tillåt {tool} att läsa dina data?",
+    "description": "Det agerar som du, i de församlingar du redan kan öppna, och endast där din roll tillåter det.",
+    "data_leaves_warning": "Allt det läser lämnar denna driftsättning och når leverantören bakom verktyget.",
+    "scopes_heading": "Det begär",
+    "client_uri": "Registrerat hos {uri}",
+    "unnamed_tool": "Ett namnlöst verktyg",
+    "allow_button": "Tillåt",
+    "deny_button": "Neka",
+    "generic_error": "Kunde inte spara ditt svar.",
+    "invalid_request": "Denna samtyckeslänk saknas eller har gått ut. Börja om från ditt AI-verktyg.",
+    "meta_title": "Tillåt åtkomst",
+    "meta_description": "Bestäm om ett AI-verktyg får läsa dina data."
+  }
+}
