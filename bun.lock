@@ -52,6 +52,7 @@
       "name": "@sundae/app-churches",
       "dependencies": {
         "@sundae/app-organizations": "workspace:*",
+        "@sundae/app-users": "workspace:*",
         "@sundae/libs": "workspace:*",
         "drizzle-orm": "0.45.4",
         "zod": "4.6.7",
@@ -77,6 +78,15 @@
     "src/apps/organizations": {
       "name": "@sundae/app-organizations",
       "dependencies": {
+        "@sundae/app-users": "workspace:*",
+        "@sundae/libs": "workspace:*",
+        "drizzle-orm": "0.45.4",
+        "zod": "4.6.7",
+      },
+    },
+    "src/apps/users": {
+      "name": "@sundae/app-users",
+      "dependencies": {
         "@sundae/libs": "workspace:*",
         "drizzle-orm": "0.45.4",
         "zod": "4.6.7",
@@ -89,7 +99,6 @@
         "@logtape/otel": "2.4.3",
         "drizzle-orm": "0.45.4",
         "pg": "8.23.1",
-        "zod": "4.6.7",
       },
       "devDependencies": {
         "@types/pg": "8.23.1",
@@ -125,6 +134,7 @@
         "@sundae/app-churches": "workspace:*",
         "@sundae/app-counter": "workspace:*",
         "@sundae/app-organizations": "workspace:*",
+        "@sundae/app-users": "workspace:*",
         "@sundae/libs": "workspace:*",
         "@sundae/ui-web": "workspace:*",
         "@t3-oss/env-nextjs": "0.13.11",
@@ -1189,6 +1199,8 @@
     "@sundae/app-counter": ["@sundae/app-counter@workspace:src/apps/counter"],
 
     "@sundae/app-organizations": ["@sundae/app-organizations@workspace:src/apps/organizations"],
+
+    "@sundae/app-users": ["@sundae/app-users@workspace:src/apps/users"],
 
     "@sundae/libs": ["@sundae/libs@workspace:src/packages/libs"],
 

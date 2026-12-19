@@ -8,15 +8,13 @@
     "./db": "./src/db/index.ts",
     "./locales": "./src/locales/index.ts",
     "./logger": "./src/logger/Logger.ts",
-    "./registry": "./src/registry/index.ts",
-    "./validations": "./src/validations/index.ts"
+    "./registry": "./src/registry/index.ts"
   },
   "dependencies": {
     "@logtape/logtape": "2.4.3",
     "@logtape/otel": "2.4.3",
     "drizzle-orm": "0.45.4",
-    "pg": "8.23.1",
-    "zod": "4.6.7"
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@types/pg": "8.23.1"

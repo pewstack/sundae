@@ -10,6 +10,7 @@ import type { AppDefinition } from '@sundae/libs/registry';
 export const organizationsApp = {
   id: 'organizations',
   required: true,
+  depends_on: ['users'],
   nameTransKey: 'Organization.name',
   descriptionTransKey: 'Organization.description',
   appearance: { icon: 'building', accent: 'slate' },

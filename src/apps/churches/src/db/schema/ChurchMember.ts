@@ -1,4 +1,4 @@
-import { userSchema } from '@sundae/libs/db';
+import { userTable } from '@sundae/app-users/db';
 import { index, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { churchTable } from './Church';
 
@@ -11,7 +11,7 @@ export const churchMemberTable = pgTable(
       .references(() => churchTable.id, { onDelete: 'cascade' }),
     userId: text('user_id')
       .notNull()
-      .references(() => userSchema.id, { onDelete: 'cascade' }),
+      .references(() => userTable.id, { onDelete: 'cascade' }),
     role: text('role').default('member').notNull(),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   },

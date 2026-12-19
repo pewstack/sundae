@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    // No DOM: this package holds tables and validations only, so it stays
+    // runnable on any JavaScript platform. See this package's README.
+    "lib": ["esnext"]
+  },
+  "exclude": ["node_modules"],
+  "include": ["**/*.ts"]
+}

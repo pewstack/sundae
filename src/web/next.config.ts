@@ -16,6 +16,8 @@ const baseConfig: NextConfig = {
     '@sundae/libs',
     '@sundae/app-churches',
     '@sundae/app-counter',
+    '@sundae/app-organizations',
+    '@sundae/app-users',
     '@sundae/ui-web',
   ],
   // Let file tracing reach workspace packages outside this app directory

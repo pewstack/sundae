@@ -61,6 +61,8 @@
     "generic_error": "Couldn’t create your account."
   },
   "UserProfile": {
+    "name": "Users",
+    "description": "Accounts, sessions and sign-in for everyone using Sundae.",
     "name_label": "Name",
     "email_label": "Email"
   },

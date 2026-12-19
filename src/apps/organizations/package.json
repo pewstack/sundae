@@ -10,6 +10,7 @@
     "./validations": "./src/validations/index.ts"
   },
   "dependencies": {
+    "@sundae/app-users": "workspace:*",
     "@sundae/libs": "workspace:*",
     "drizzle-orm": "0.45.4",
     "zod": "4.6.7"

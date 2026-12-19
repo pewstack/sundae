@@ -9,6 +9,7 @@
     "@sundae/app-churches": "workspace:*",
     "@sundae/app-counter": "workspace:*",
     "@sundae/app-organizations": "workspace:*",
+    "@sundae/app-users": "workspace:*",
     "@sundae/libs": "workspace:*",
     "@sundae/ui-web": "workspace:*",
     "@t3-oss/env-nextjs": "0.13.11",

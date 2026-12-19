@@ -1,4 +1,4 @@
-import { userSchema } from '@sundae/libs/db';
+import { userTable } from '@sundae/app-users/db';
 import { boolean, index, jsonb, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { churchTable } from './Church';
 
@@ -19,7 +19,7 @@ export const churchAppTable = pgTable(
     // Reserved for per-church app configuration, so the first setting needs no migration
     settings: jsonb('settings'),
     enabledAt: timestamp('enabled_at', { mode: 'date' }),
-    enabledBy: text('enabled_by').references(() => userSchema.id, { onDelete: 'set null' }),
+    enabledBy: text('enabled_by').references(() => userTable.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { mode: 'date' })
       .defaultNow()

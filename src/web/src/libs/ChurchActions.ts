@@ -3,7 +3,7 @@
 import { createChurch, setChurchApp } from '@sundae/app-churches/store';
 import { ChurchCreateValidation } from '@sundae/app-churches/validations';
 import { findOrganizationMembership } from '@sundae/app-organizations/store';
-import { sessionSchema } from '@sundae/libs/db';
+import { sessionTable } from '@sundae/app-users/db';
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
@@ -24,9 +24,9 @@ const requireSession = async () => {
 
 const openChurch = async (options: { sessionId: string; churchId: string }) => {
   await db
-    .update(sessionSchema)
+    .update(sessionTable)
     .set({ activeChurchId: options.churchId })
-    .where(eq(sessionSchema.id, options.sessionId));
+    .where(eq(sessionTable.id, options.sessionId));
 
   revalidatePath('/dashboard', 'layout');
 };

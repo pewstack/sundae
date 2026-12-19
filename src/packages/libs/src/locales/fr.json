@@ -61,6 +61,8 @@
     "generic_error": "Impossible de créer votre compte."
   },
   "UserProfile": {
+    "name": "Utilisateurs",
+    "description": "Comptes, sessions et connexion pour toutes les personnes qui utilisent Sundae.",
     "name_label": "Nom",
     "email_label": "E-mail"
   },
