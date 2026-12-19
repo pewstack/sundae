@@ -1,6 +1,6 @@
 # Working on the design system
 
-Sundae’s First Light components live in `src/packages/ui-web`. The library supplies React controls, interaction behavior and Tailwind tokens. Apps own their data, validation and translated copy.
+Sundae’s First Light components live in `src/ui-web`. The library supplies React controls, interaction behavior and Tailwind tokens. Apps own their data, validation and translated copy.
 
 ## Develop with Storybook
 
@@ -12,7 +12,7 @@ The [Fictional filter](https://pewstack.github.io/sundae/design-system/?tags=fic
 
 ## Write a story
 
-Add a `*.stories.tsx` file in `src/packages/ui-web/stories`. Import the shared preview so the story gets the same theme, font, translations and accessibility checks as the rest of the library. Give each meaningful state a named export.
+Add a `*.stories.tsx` file in `src/ui-web/stories`. Import the shared preview so the story gets the same theme, font, translations and accessibility checks as the rest of the library. Give each meaningful state a named export.
 
 ```tsx
 import preview from '@sundae/storybook/preview';
@@ -59,13 +59,13 @@ See [Getting started in Storybook](https://pewstack.github.io/sundae/design-syst
 
 ## Review visual changes
 
-A story with `tags: ['visual']` gets a Chromium screenshot comparison after its interactions. The Linux baselines live under `src/packages/ui-web/stories/__screenshots__`. The planner covers desktop and 320px French Stage layouts. The dashboard covers loading, empty search and error states. The Stage chart protects chord and lyric alignment.
+A story with `tags: ['visual']` gets a Chromium screenshot comparison after its interactions. The Linux baselines live under `src/ui-web/stories/__screenshots__`. The planner covers desktop and 320px French Stage layouts. The dashboard covers loading, empty search and error states. The Stage chart protects chord and lyric alignment.
 
 Run `mise run test -- --project storybook` to compare. For an intentional change on Linux, update only the affected file, for example `mise run test -- --project storybook Templates.stories --update`. Inspect the PNG changes and commit the reviewed baselines with the story. Other operating systems render text differently, so CI uses Linux Chromium as the reference.
 
 ## Extend the library
 
-1. Put shared controls in `src/packages/ui-web/src/components/<module>.tsx`. Keep app-specific compositions in the app. The package exports component subpaths automatically.
+1. Put shared controls in `src/ui-web/src/components/<module>.tsx`. Keep app-specific compositions in the app. The package exports component subpaths automatically.
 2. Follow the existing named exports, `data-slot` attributes and `cn` helper. Pass consumer classes last. Add a client boundary when the component uses browser behavior or hooks.
 3. Add stories for the component and its important states. Explain the design decision in the story’s Docs page. Use standalone MDX in the same directory for longer guides.
 4. Add a co-located browser test for keyboard behavior, form submission or focus management. Run `mise run test`, `mise run test:e2e`, `mise run lint`, `mise run check:types`, `mise run check:deps` and `mise run check:i18n`.

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import type { HashEntry } from 'storybook/manager-api';
 import { addons } from 'storybook/manager-api';
-import en from '../src/packages/ui-web/stories/locales/en.json';
+import en from '../src/ui-web/stories/locales/en.json';
 import { firstLight } from './theme';
 
 const badgeStyle = {

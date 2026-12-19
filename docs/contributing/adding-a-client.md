@@ -1,6 +1,6 @@
 # Adding a client
 
-A client is a surface that runs the product: `src/web/` today, `src/mobile/` (React Native) later. Clients are siblings and share code through `src/packages/` and `src/apps/`, never through each other.
+A client is a surface that runs the product: `src/web/` today, `src/mobile/` (React Native) later. Clients are siblings and share code through `src/libs/`, `src/ui-web/` and `src/apps/`, never through each other.
 
 ::: warning
 Only the web client exists, so these steps are the expected convention and have not been tried on a second client.

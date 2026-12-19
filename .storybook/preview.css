@@ -3,8 +3,8 @@
 @import 'tailwindcss' source(none);
 @import '@sundae/ui-web/theme.css';
 
-@source '../src/packages/ui-web/src';
-@source '../src/packages/ui-web/stories';
+@source '../src/ui-web/src';
+@source '../src/ui-web/stories';
 @source './preview.tsx';
 
 /* Match next/font's local face and size adjustment in the Vite canvas. */

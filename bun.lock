@@ -116,7 +116,7 @@
         "@types/react": "19.3.3",
       },
     },
-    "src/packages/libs": {
+    "src/libs": {
       "name": "@sundae/libs",
       "dependencies": {
         "@logtape/logtape": "2.4.3",
@@ -128,7 +128,7 @@
         "@types/pg": "8.23.1",
       },
     },
-    "src/packages/ui-web": {
+    "src/ui-web": {
       "name": "@sundae/ui-web",
       "dependencies": {
         "@tanstack/react-table": "8.21.3",
@@ -1224,9 +1224,9 @@
 
     "@sundae/app-users": ["@sundae/app-users@workspace:src/apps/users"],
 
-    "@sundae/libs": ["@sundae/libs@workspace:src/packages/libs"],
+    "@sundae/libs": ["@sundae/libs@workspace:src/libs"],
 
-    "@sundae/ui-web": ["@sundae/ui-web@workspace:src/packages/ui-web"],
+    "@sundae/ui-web": ["@sundae/ui-web@workspace:src/ui-web"],
 
     "@sundae/web": ["@sundae/web@workspace:src/web"],
 

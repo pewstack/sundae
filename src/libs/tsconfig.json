@@ -1,7 +1,7 @@
 {
-  "extends": "../../../tsconfig.base.json",
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    // No DOM and no React Native: core must stay runnable on any JavaScript platform.
+    // No DOM and no React Native: libs must stay runnable on any JavaScript platform.
     // Leaving `dom` out makes a stray `window` or `document` a compile error.
     "lib": ["esnext"]
   },

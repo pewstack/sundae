@@ -28,15 +28,20 @@ export default defineConfig({
   },
   test: {
     coverage: {
-      include: ['src/web/src/**/*', 'src/packages/*/src/**/*', 'src/apps/*/src/**/*'],
-      exclude: ['src/packages/*/*.config.ts', '**/*.test.{ts,tsx}', '**/*.json'],
+      include: [
+        'src/web/src/**/*',
+        'src/libs/src/**/*',
+        'src/ui-web/src/**/*',
+        'src/apps/*/src/**/*',
+      ],
+      exclude: ['**/*.test.{ts,tsx}', '**/*.json'],
     },
     projects: [
       {
         extends: true,
         test: {
           name: 'unit',
-          include: ['{src/web,src/packages/*,src/apps/*}/src/**/*.test.{js,ts}'],
+          include: ['{src/web,src/libs,src/ui-web,src/apps/*}/src/**/*.test.{js,ts}'],
           exclude: ['src/web/src/hooks/**/*.test.ts'],
           environment: 'node',
         },
@@ -47,7 +52,7 @@ export default defineConfig({
           name: 'ui',
           include: [
             'src/web/**/*.test.tsx',
-            'src/packages/ui-web/src/**/*.test.tsx',
+            'src/ui-web/src/**/*.test.tsx',
             'src/web/src/hooks/**/*.test.ts',
           ],
           browser: chromium(),

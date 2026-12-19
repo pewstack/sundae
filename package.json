@@ -6,7 +6,8 @@
   "type": "module",
   "workspaces": [
     "src/web",
-    "src/packages/*",
+    "src/libs",
+    "src/ui-web",
     "src/apps/*"
   ],
   "devDependencies": {

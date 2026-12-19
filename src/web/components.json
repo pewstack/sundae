@@ -5,7 +5,7 @@
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "../packages/ui-web/src/theme.css",
+    "css": "../ui-web/src/theme.css",
     "baseColor": "neutral",
     "cssVariables": true
   },

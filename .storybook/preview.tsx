@@ -7,8 +7,8 @@ import addonVitest from '@storybook/addon-vitest';
 import { definePreview } from '@storybook/react-vite';
 import { Surface } from '@sundae/ui-web/components/surface';
 import { NextIntlClientProvider } from 'next-intl';
-import { FictionalNotice } from '../src/packages/ui-web/stories/FictionalNotice';
-import { storyMessages } from '../src/packages/ui-web/stories/messages';
+import { FictionalNotice } from '../src/ui-web/stories/FictionalNotice';
+import { storyMessages } from '../src/ui-web/stories/messages';
 import { firstLight } from './theme';
 import './preview.css';
 

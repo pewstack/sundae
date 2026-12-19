@@ -23,7 +23,7 @@ NEXT_PUBLIC_LOGGING_LEVEL = "debug"
 production_app_url = "http://localhost:3008"
 production_auth_secret = "ci-only-secret-not-used-outside-ci-0123456789"
 web = "{{ config_root }}/src/web"
-libs = "{{ config_root }}/src/packages/libs"
+libs = "{{ config_root }}/src/libs"
 
 [tasks.dev]
 depends = ["db-server:file", "dev:next", "dev:spotlight", "dev:storybook"]
@@ -100,8 +100,8 @@ description = "Type-check every workspace plus the repository-level tooling conf
 run = [
   "tsc -p tsconfig.json --pretty",
   "tsc -p src/web --pretty",
-  "tsc -p src/packages/libs --pretty",
-  "tsc -p src/packages/ui-web --pretty",
+  "tsc -p src/libs --pretty",
+  "tsc -p src/ui-web --pretty",
   "tsc -p src/apps/churches --pretty",
   "tsc -p src/apps/counter --pretty",
   "tsc -p src/apps/organizations --pretty",
@@ -117,7 +117,7 @@ run = [
   # An app's name and description are named in its `AppDefinition` rather than
   # called through `t(...)`, so the checker cannot see them.
   "i18n-check -l src/web/src/locales -s en -u src/web/src -f next-intl",
-  "i18n-check -l src/packages/ui-web/stories/locales -s en -u src/packages/ui-web/stories -f next-intl",
+  "i18n-check -l src/ui-web/stories/locales -s en -u src/ui-web/stories -f next-intl",
   "i18n-check -l src/apps/churches/src/locales -s en -u src/apps/churches/src -f next-intl -i Churches.name Churches.description",
   "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl",
   "i18n-check -l src/apps/organizations/src/locales -s en -u src/apps/organizations/src -f next-intl -i Organization.name Organization.description",

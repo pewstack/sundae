@@ -4,10 +4,7 @@ import { mergeConfig } from 'vite';
 
 export default defineMain({
   framework: '@storybook/react-vite',
-  stories: [
-    '../src/packages/ui-web/stories/**/*.mdx',
-    '../src/packages/ui-web/stories/**/*.stories.tsx',
-  ],
+  stories: ['../src/ui-web/stories/**/*.mdx', '../src/ui-web/stories/**/*.stories.tsx'],
   addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-vitest'],
   features: { sidebarOnboardingChecklist: false },
   storySorts: [

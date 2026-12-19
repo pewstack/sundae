@@ -14,9 +14,8 @@ src/
     organizations/   # platform app: @sundae/app-organizations
     churches/        # platform app: @sundae/app-churches
     counter/         # product app:  @sundae/app-counter
-  packages/
-    ui-web/          # First Light theme, components, shared navigation and Storybook examples
-    libs/            # framework: app registry, database and logger factories, config contract
+  libs/              # framework: app registry, database and logger factories, config contract
+  ui-web/            # First Light theme, components, shared navigation and Storybook examples
 ```
 
 All source lives under `src/`; the repository root holds configuration, `docs/` and `scripts/`.
@@ -27,14 +26,14 @@ Four layers sit behind that tree. The outermost one owns the environment it runs
 | --- | --- | --- |
 | Deployment configuration | `sundae.config.ts` | Product name, locales and the optional apps a deployment offers, read at build time |
 | Clients | `src/web/`, `src/mobile/` | Routes, server actions, shell chrome and translations, environment variables and auth wiring |
-| Libs | `src/packages/libs/` | App registry, database and logger factories, the configuration contract. **No tables, no domain logic** |
+| Libs | `src/libs/` | App registry, database and logger factories, the configuration contract. **No tables, no domain logic** |
 | Apps | `src/apps/<name>/` | Their own tables, stores, validations, translations and UI; never import from a client |
 
 For web UI, see the [component guide](/contributing/components) and the [First Light Storybook](https://pewstack.github.io/sundae/design-system/).
 
 ## Libs
 
-`src/packages/libs` holds the framework any client can reuse: the app registry, the database and logger factories and the `SundaeConfig` contract. It is imported through subpaths such as `@sundae/libs/registry`, and it owns no tables and no domain logic, so nothing in it knows what a church or a user is. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile.
+`src/libs` holds the framework any client can reuse: the app registry, the database and logger factories and the `SundaeConfig` contract. It is imported through subpaths such as `@sundae/libs/registry`, and it owns no tables and no domain logic, so nothing in it knows what a church or a user is. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile.
 
 Platform-specific code stays in the client that owns it. `src/web/src/libs` validates environment variables and injects them into the libs factories, which never read `process.env`.
 

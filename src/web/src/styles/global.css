@@ -9,4 +9,4 @@
    automatic source detection does not reach, so their utility classes have to
    be registered explicitly */
 @source '../../../apps';
-@source '../../../packages/ui-web/src';
+@source '../../../ui-web/src';

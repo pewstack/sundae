@@ -1,9 +1,9 @@
 # AGENTS
 
 ## Layout
-Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `migrations/`, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Framework: `src/packages/libs/` (pure TypeScript, no DOM, no React Native). Design system: `src/packages/ui-web/`. Apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
-- Every package ships from its own `src/` (`src/packages/libs/src/…`, `src/apps/<name>/src/…`).
-- `src/packages/libs` is the framework only: app registry, DB and logger factories, the `SundaeConfig` contract. **No tables, no domain logic, no translations.** It imports nothing from an app.
+Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `migrations/`, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Framework: `src/libs/` (pure TypeScript, no DOM, no React Native). Design system: `src/ui-web/`. Apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
+- Every package ships from its own `src/` (`src/libs/src/…`, `src/apps/<name>/src/…`).
+- `src/libs` is the framework only: app registry, DB and logger factories, the `SundaeConfig` contract. **No tables, no domain logic, no translations.** It imports nothing from an app.
 - Libs exposes subpaths (`@sundae/libs/registry`, `/db`, `/logger`, `/config`); add new ones to its `exports` map.
 - Every domain is an app, including users, organizations and churches. Put code in an app package, not in libs.
 - Libs and app packages take configuration as arguments; clients own their `Env.ts` and inject the values. Apps receive `db` and `logger` as an `AppRuntime`.
@@ -48,7 +48,7 @@ Only these `mise run` tasks: `build-local`, `lint`, `check:types`, `check:deps`,
 Conventional Commits: `type: summary` without scope. The summary should be a short, specific sentence that explains what changed and where or why, not a vague phrase. Types: `feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert`. `BREAKING CHANGE:` footer when needed.
 
 ## Env
-All env vars validated in each client's `Env.ts`; never read `process.env` directly, and never from `src/packages/libs` or an app package.
+All env vars validated in each client's `Env.ts`; never read `process.env` directly, and never from `src/libs` or an app package.
 
 ## Styling
 Tailwind v4 utility classes. Reuse shared components. Responsive. No unnecessary classes.
