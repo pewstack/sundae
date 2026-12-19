@@ -14,14 +14,14 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, SearchXIcon } from 'lucid
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { DetailsProps } from './members';
-import { groups, roles } from './members';
+import { churches, roles } from './members';
 import { MemberPortrait, RoleBadge } from './UserDetailsControls';
 
 type Member = DetailsProps['member'];
 
 function UserRow(props: { member: Member; onSelect: (button: HTMLButtonElement) => void }) {
   const details = useTranslations('UserDetails');
-  const teams = props.member.groups.map((group) => details(group)).join(', ');
+  const memberOf = props.member.churches.map((church) => details(church)).join(', ');
   const format = useFormatter();
   return (
     <TableRow className="relative">
@@ -41,7 +41,7 @@ function UserRow(props: { member: Member; onSelect: (button: HTMLButtonElement) 
             </span>
             <span className="mt-1 flex flex-wrap items-center gap-2 @min-[600px]:hidden">
               <RoleBadge role={props.member.role} />
-              <span className="text-caption wrap-anywhere text-subtle-foreground">{teams}</span>
+              <span className="text-caption wrap-anywhere text-subtle-foreground">{memberOf}</span>
             </span>
           </span>
         </button>
@@ -50,7 +50,7 @@ function UserRow(props: { member: Member; onSelect: (button: HTMLButtonElement) 
         <RoleBadge role={props.member.role} />
       </TableCell>
       <TableCell className="hidden wrap-anywhere text-subtle-foreground @min-[600px]:table-cell">
-        {teams || '—'}
+        {memberOf || '—'}
       </TableCell>
       <TableCell className="hidden text-subtle-foreground @min-[780px]:table-cell">
         {format.dateTime(props.member.joined, { dateStyle: 'medium' })}
@@ -62,13 +62,13 @@ function UserRow(props: { member: Member; onSelect: (button: HTMLButtonElement) 
   );
 }
 
-const emptyFilters = { query: '', role: '', teamId: '' };
+const emptyFilters = { query: '', role: '', churchId: '' };
 type Filters = typeof emptyFilters;
 
 function UserFilters(props: { filters: Filters; onChange: (filters: Filters) => void }) {
   const t = useTranslations('Organization');
   const details = useTranslations('UserDetails');
-  const { query, role, teamId } = props.filters;
+  const { query, role, churchId } = props.filters;
   return (
     <div className="@container min-w-0 flex-1 basis-xl">
       <div className="flex flex-wrap items-center gap-2">
@@ -97,17 +97,17 @@ function UserFilters(props: { filters: Filters; onChange: (filters: Filters) => 
             ))}
           </NativeSelect>
           <NativeSelect
-            aria-label={t('filter_team')}
-            value={teamId}
+            aria-label={t('filter_church')}
+            value={churchId}
             className="@min-[560px]:max-w-44"
             onChange={(event) => {
-              props.onChange({ ...props.filters, teamId: event.target.value });
+              props.onChange({ ...props.filters, churchId: event.target.value });
             }}
           >
-            <NativeSelectOption value="">{t('all_teams')}</NativeSelectOption>
-            {groups.map((team) => (
-              <NativeSelectOption key={team.id} value={team.id}>
-                {details(team.id)}
+            <NativeSelectOption value="">{t('all_churches')}</NativeSelectOption>
+            {churches.map((church) => (
+              <NativeSelectOption key={church.id} value={church.id}>
+                {details(church.id)}
               </NativeSelectOption>
             ))}
           </NativeSelect>
@@ -124,7 +124,7 @@ export function Users(props: {
   const t = useTranslations('Organization');
   const locale = useLocale();
   const [filters, setFilters] = useState(emptyFilters);
-  const { query, role, teamId } = filters;
+  const { query, role, churchId } = filters;
   const [ascending, setAscending] = useState(true);
   const search = query.trim().toLocaleLowerCase(locale);
   const results = props.members
@@ -132,14 +132,14 @@ export function Users(props: {
       (member) =>
         !member.removed &&
         (!role || member.role === role) &&
-        (!teamId || member.groups.some((group) => group === teamId)) &&
+        (!churchId || member.churches.some((church) => church === churchId)) &&
         [member.name, member.email].some((value) =>
           value.toLocaleLowerCase(locale).includes(search),
         ),
     )
     .toSorted((a, b) => a.name.localeCompare(b.name, locale) * (ascending ? 1 : -1));
   const Arrow = ascending ? ArrowUpIcon : ArrowDownIcon;
-  const filtered = Boolean(query || teamId || role);
+  const filtered = Boolean(query || churchId || role);
   return (
     <div className="@container grid grid-cols-1 gap-2">
       <UserFilters filters={filters} onChange={setFilters} />
@@ -181,7 +181,7 @@ export function Users(props: {
               <TableHead className="hidden @min-[600px]:table-cell @min-[600px]:w-[24%] @min-[780px]:w-[20%]">
                 {t('invite_role_label')}
               </TableHead>
-              <TableHead className="hidden @min-[600px]:table-cell">{t('teams')}</TableHead>
+              <TableHead className="hidden @min-[600px]:table-cell">{t('churches')}</TableHead>
               <TableHead className="hidden w-[19%] @min-[780px]:table-cell">{t('added')}</TableHead>
               <TableHead className="w-10">
                 <span className="sr-only">{t('details')}</span>

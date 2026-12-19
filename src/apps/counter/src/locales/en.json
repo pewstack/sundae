@@ -1,7 +1,11 @@
 {
   "Counter": {
     "name": "Counter",
-    "description": "Increase a saved count by one, two or three."
+    "description": "Increase a saved count by one, two or three.",
+    "permissions": {
+      "value": "Count",
+      "value_description": "See the saved count and increase it."
+    }
   },
   "CounterForm": {
     "presentation": "The counter is stored in the database and incremented by the value you provide.",

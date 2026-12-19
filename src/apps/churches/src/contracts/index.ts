@@ -15,6 +15,10 @@ export type ChurchApp = {
 /** A church the current user belongs to, as the dashboard lists it. */
 export type ChurchSummary = { id: string; name: string; role: string };
 
+// A church role and an organization role carry a grant in the same shape, so
+// the editor and its contracts are shared rather than mirrored here.
+export type { RoleActions, RoleResource, RoleSummary } from '@sundae/app-organizations/contracts';
+
 /**
  * Church calls a client lends to this app. The client owns the request
  * lifecycle, so these arrive as its own server actions.

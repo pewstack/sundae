@@ -19,6 +19,16 @@
     "disable_button": "Disable",
     "app_enabled": "Running",
     "app_disabled": "Not running",
-    "generic_error": "Something went wrong."
+    "generic_error": "Something went wrong.",
+    "permissions": {
+      "settings": "Church settings",
+      "settings_description": "Rename the church and change how it is set up.",
+      "members": "Members",
+      "members_description": "Add people to the church, change their role and remove them.",
+      "apps": "Apps",
+      "apps_description": "Choose which of the offered apps this church runs.",
+      "roles": "Roles",
+      "roles_description": "Create roles and decide what each one may do in this church."
+    }
   }
 }

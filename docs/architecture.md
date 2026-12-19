@@ -101,17 +101,36 @@ A second client adds `src/ui/native/` beside it rather than bending the web one.
 
 ## Tenancy
 
-An organization groups the churches it runs, and a church owns its members, apps and data.
+An organization groups the churches it runs, and a church owns its members, apps and data. Nothing is limited to one of each: a user belongs to as many organizations as they are invited to, and to as many churches within one organization as they are given.
 
 | Table | Owner | Holds |
 | --- | --- | --- |
 | `user`, `session`, `account`, `verification` | `@sundae/app-users` | Better Auth's core schema, plus `active_church_id` on the session |
-| `organization`, `organization_member`, `organization_invitation`, `team`, `team_member` | `@sundae/app-organizations` | Better Auth's organization plugin, under clearer table names |
+| `organization`, `organization_member`, `organization_invitation` | `@sundae/app-organizations` | Better Auth's organization plugin, under clearer table names |
+| `organization_role` | `@sundae/app-organizations` | Custom roles a tenant defines, and the grant its default `member` carries |
 | `church` | `@sundae/app-churches` | A church within an organization, with its own slug and time zone |
 | `church_member` | `@sundae/app-churches` | Membership and role in one church; belonging to the organization grants nothing |
+| `church_role` | `@sundae/app-churches` | Custom roles one church defines, in the same grant shape |
 | `church_app` | `@sundae/app-churches` | Which optional apps that church runs, with the audit trail of who switched them on |
 
 The session holds only `active_church_id`: membership and role are re-read on each request, so revoked access applies to an open tab.
+
+### Roles and permissions
+
+Every permission is declared as code. An app lists the resources it owns in `src/permissions/`, each namespaced to the app and separating `read` from `write`, and the catalog folds them into the one vocabulary a deployment can grant. Declaring a resource is all it takes to make it grantable, and to put it in front of whoever edits a role.
+
+Two levels hold roles, and the roles are deliberately few:
+
+| Level | Built in | Configurable |
+| --- | --- | --- |
+| Organization | `owner`, `admin`, `member` | `member`, plus any custom role |
+| Church | `admin`, `member` | `member`, plus any custom role |
+
+An owner and an admin hold everything declared, derived rather than stored, so neither falls behind a newly declared resource. Everything below them is a grant: a set of resources and the actions allowed on each, evaluated by plain containment in `allows`. One shape and one rule carry both levels, which is why one editor serves either.
+
+Organization `owner` and `admin` resolve as church `admin` in every church their organization runs, so nobody can be locked out of a church their tenant owns. No other organization role reaches downward; a church is entered through `church_member`.
+
+A church grant is narrowed to the apps that church runs, so a permission for an app it switched off decides nothing while the stored grant survives switching it back on.
 
 ## Configuration
 

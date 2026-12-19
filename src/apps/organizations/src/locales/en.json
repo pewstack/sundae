@@ -25,7 +25,29 @@
     "already_member": "This person is already a member.",
     "already_invited": "This person already has a pending invitation.",
     "invite_email_error": "Enter a valid email address.",
-    "role_owner": "Owner"
+    "role_owner": "Owner",
+    "roles_heading": "Roles",
+    "roles_description": "Administrators hold every permission. Decide what everyone else may do.",
+    "role_default_hint": "Members hold this role unless they are given another.",
+    "role_name_label": "Role name",
+    "role_name_error": "Use lowercase letters, numbers or hyphens.",
+    "role_name_reserved": "This name belongs to a built-in role.",
+    "role_add_button": "Add role",
+    "role_save_button": "Save role",
+    "role_delete_button": "Delete role",
+    "no_roles": "No roles to configure yet.",
+    "permission_read": "Read",
+    "permission_write": "Write",
+    "permissions": {
+      "settings": "Organization settings",
+      "settings_description": "Rename the organization and change how it is set up.",
+      "members": "Members",
+      "members_description": "Change what role a member holds and remove members.",
+      "invitations": "Invitations",
+      "invitations_description": "Invite people by email and cancel invitations still waiting.",
+      "roles": "Roles",
+      "roles_description": "Create roles and decide what each one may do."
+    }
   },
   "AcceptInvitation": {
     "meta_title": "Accept invitation",

@@ -1,7 +1,15 @@
 'use client';
 
+import { RoleEditor } from '@sundae/app-organizations/ui/web';
 import { useTranslations } from 'use-intl';
-import type { ChurchActions, ChurchApp, ChurchSummary } from '../../contracts';
+import type {
+  ChurchActions,
+  ChurchApp,
+  ChurchSummary,
+  RoleActions,
+  RoleResource,
+  RoleSummary,
+} from '../../contracts';
 import { ChurchAppList } from './ChurchAppList';
 import { ChurchCreateForm } from './ChurchCreateForm';
 import { ChurchList } from './ChurchList';
@@ -10,9 +18,13 @@ export const ChurchDashboard = (props: {
   churches: ChurchSummary[];
   activeChurchId: string | null;
   canManage: boolean;
+  canManageRoles: boolean;
   hasOrganization: boolean;
   apps: ChurchApp[];
+  roles: RoleSummary[];
+  resources: readonly RoleResource[];
   actions: ChurchActions;
+  roleActions: RoleActions;
 }) => {
   const t = useTranslations('Churches');
 
@@ -37,6 +49,10 @@ export const ChurchDashboard = (props: {
           canManage={props.canManage}
           actions={props.actions}
         />
+      )}
+
+      {props.activeChurchId && props.canManageRoles && (
+        <RoleEditor roles={props.roles} resources={props.resources} actions={props.roleActions} />
       )}
     </div>
   );

@@ -12,7 +12,7 @@ The dashboard supports organization creation, switching, invitations and member 
 flowchart TB
   subgraph platform["Platform"]
     auth["Sign-in and<br>church switching"]
-    org["Organization settings:<br>teams, roles, permissions"]
+    org["Organization settings:<br>roles and permissions"]
   end
 
   subgraph apps["Apps with their own pages"]
@@ -68,7 +68,9 @@ Users can identify the church, search, open a record and return to results in bo
 
 ## Phase 2. Organization settings
 
-Each church manages its teams and roles and chooses which of the apps the deployment offers it runs. Use app definitions to list descriptions, settings and permissions. Check required dependencies for each church. Organization settings work with zero apps. Enforce church isolation on the server, even for stale tabs. Send invitations and password resets by email.
+Each church manages its roles and chooses which of the apps the deployment offers it runs. Use app definitions to list descriptions, settings and permissions. Check required dependencies for each church. Organization settings work with zero apps. Enforce church isolation on the server, even for stale tabs. Send invitations and password resets by email.
+
+Teams are not part of the product. If they are ever built, a team is a group of people **within a single church**, owned by `@sundae/app-churches` with a `church_id`, rather than the organization-scoped table Better Auth's plugin offers. Recording it here keeps the question from being reopened by the shape of a dependency.
 
 ::: tip Ready when
 One account can invite users in Church A as an administrator but lacks that permission in Church B. Revoking access to A blocks its links and API calls while B stays accessible. Test without People.

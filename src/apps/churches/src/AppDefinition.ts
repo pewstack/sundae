@@ -1,4 +1,5 @@
 import type { AppDefinition } from '@sundae/libs/registry';
+import { churchPermissions } from './permissions';
 
 /**
  * Declares Churches as a platform app. Every deployment runs it, since a
@@ -14,4 +15,5 @@ export const churchesApp = {
   nameTransKey: 'Churches.name',
   descriptionTransKey: 'Churches.description',
   appearance: { icon: 'church', accent: 'amber' },
+  permissions: churchPermissions,
 } as const satisfies AppDefinition;

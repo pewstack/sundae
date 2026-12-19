@@ -1,5 +1,6 @@
 import { userTable } from '@sundae/app-users/db';
-import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { index, pgTable, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import { organizationTable } from './Organization';
 
 // Named for what it holds: `member` alone reads ambiguously beside
@@ -20,5 +21,15 @@ export const organizationMemberTable = pgTable(
   (table) => [
     index('organization_member_organization_id_idx').on(table.organizationId),
     index('organization_member_user_id_idx').on(table.userId),
+    // One membership per user per organization; a user may hold as many
+    // memberships as there are organizations
+    unique('organization_member_organization_id_user_id_key').on(
+      table.organizationId,
+      table.userId,
+    ),
+    // An organization has exactly one owner, enforced where it cannot drift
+    uniqueIndex('organization_member_owner_key')
+      .on(table.organizationId)
+      .where(sql`${table.role} = 'owner'`),
   ],
 );

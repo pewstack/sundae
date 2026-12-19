@@ -4,7 +4,11 @@ import { expect, test } from '@playwright/test';
 
 const PASSWORD = 'password123';
 
-const signUp = async (context: APIRequestContext, name: string, email = faker.internet.email()) => {
+// Several tests run in parallel against one database, and `faker` draws from a
+// small pool, so an address that collides would fail a later sign-up
+const uniqueEmail = () => `${faker.string.alphanumeric(16).toLowerCase()}@example.com`;
+
+const signUp = async (context: APIRequestContext, name: string, email = uniqueEmail()) => {
   const response = await context.post('/api/auth/sign-up/email', {
     data: { email, password: PASSWORD, name },
   });
@@ -31,7 +35,7 @@ const addMember = async (options: {
   baseURL: string | undefined;
   ownerContext: APIRequestContext;
   organizationId: string;
-  role: 'member' | 'admin';
+  role: string;
 }) => {
   const origin = { Origin: options.baseURL ?? '' };
   const memberContext = await options.playwright.request.newContext({ baseURL: options.baseURL });
@@ -41,6 +45,8 @@ const addMember = async (options: {
     headers: origin,
     data: { email, role: options.role, organizationId: options.organizationId },
   });
+
+  expect(invite.status()).toBe(200);
   const invitation = await invite.json();
 
   const accept = await memberContext.post('/api/auth/organization/accept-invitation', {
@@ -51,6 +57,26 @@ const addMember = async (options: {
   expect(accept.status()).toBe(200);
 
   return { memberContext, email };
+};
+
+const hasPermission = async (options: {
+  context: APIRequestContext;
+  origin: Record<string, string>;
+  organizationId: string;
+  permissions: Record<string, string[]>;
+}) => {
+  const response = await options.context.post('/api/auth/organization/has-permission', {
+    headers: options.origin,
+    data: { organizationId: options.organizationId, permissions: options.permissions },
+  });
+
+  if (!response.ok()) {
+    return false;
+  }
+
+  const body = await response.json();
+
+  return body.success === true;
 };
 
 test.describe('Organization', () => {
@@ -65,7 +91,7 @@ test.describe('Organization', () => {
 
       const ownerSignUp = await ownerContext.post('/api/auth/sign-up/email', {
         data: {
-          email: faker.internet.email(),
+          email: uniqueEmail(),
           password: 'password123',
           name: 'Owner',
         },
@@ -84,7 +110,7 @@ test.describe('Organization', () => {
       expect(createOrganization.status()).toBe(200);
       const organization = await createOrganization.json();
 
-      const memberEmail = faker.internet.email();
+      const memberEmail = uniqueEmail();
 
       const inviteMember = await ownerContext.post('/api/auth/organization/invite-member', {
         headers: origin,
@@ -144,7 +170,7 @@ test.describe('Organization', () => {
 
       await ownerContext.post('/api/auth/sign-up/email', {
         data: {
-          email: faker.internet.email(),
+          email: uniqueEmail(),
           password: 'password123',
           name: 'Owner',
         },
@@ -162,7 +188,7 @@ test.describe('Organization', () => {
       const inviteMember = await ownerContext.post('/api/auth/organization/invite-member', {
         headers: origin,
         data: {
-          email: faker.internet.email(),
+          email: uniqueEmail(),
           role: 'member',
           organizationId: organization.id,
         },
@@ -171,7 +197,7 @@ test.describe('Organization', () => {
 
       await strangerContext.post('/api/auth/sign-up/email', {
         data: {
-          email: faker.internet.email(),
+          email: uniqueEmail(),
           password: 'password123',
           name: 'Stranger',
         },
@@ -209,7 +235,7 @@ test.describe('Organization', () => {
       const invite = await memberContext.post('/api/auth/organization/invite-member', {
         headers: origin,
         data: {
-          email: faker.internet.email(),
+          email: uniqueEmail(),
           role: 'member',
           organizationId,
         },
@@ -276,7 +302,7 @@ test.describe('Organization', () => {
       const invite = await adminContext.post('/api/auth/organization/invite-member', {
         headers: origin,
         data: {
-          email: faker.internet.email(),
+          email: uniqueEmail(),
           role: 'owner',
           organizationId,
         },
@@ -286,6 +312,153 @@ test.describe('Organization', () => {
 
       await ownerContext.dispose();
       await adminContext.dispose();
+    });
+
+    test('rejects promoting a second owner', async ({ playwright, baseURL }) => {
+      const origin = { Origin: baseURL ?? '' };
+      const ownerContext = await playwright.request.newContext({ baseURL });
+      await signUp(ownerContext, 'Owner');
+      const organizationId = await createOrg(ownerContext, origin);
+      const { memberContext, email } = await addMember({
+        playwright,
+        baseURL,
+        ownerContext,
+        organizationId,
+        role: 'member',
+      });
+
+      const promote = await ownerContext.post('/api/auth/organization/update-member-role', {
+        headers: origin,
+        data: { memberIdOrEmail: email, role: 'owner', organizationId },
+      });
+
+      expect(promote.ok()).toBe(false);
+
+      const listMembers = await ownerContext.get(
+        `/api/auth/organization/list-members?organizationId=${organizationId}`,
+      );
+      const { members } = await listMembers.json();
+      const owners = members.filter((member: { role: string }) => member.role === 'owner');
+
+      expect(owners).toHaveLength(1);
+
+      await ownerContext.dispose();
+      await memberContext.dispose();
+    });
+  });
+
+  test.describe('Custom roles', () => {
+    test('grants a custom role only the permissions it names', async ({ playwright, baseURL }) => {
+      const origin = { Origin: baseURL ?? '' };
+      const ownerContext = await playwright.request.newContext({ baseURL });
+      await signUp(ownerContext, 'Owner');
+      const organizationId = await createOrg(ownerContext, origin);
+
+      const createRole = await ownerContext.post('/api/auth/organization/create-role', {
+        headers: origin,
+        data: {
+          organizationId,
+          role: 'director',
+          permission: { 'churches.settings': ['read', 'write'] },
+        },
+      });
+
+      expect(createRole.status()).toBe(200);
+
+      const { memberContext: directorContext } = await addMember({
+        playwright,
+        baseURL,
+        ownerContext,
+        organizationId,
+        role: 'director',
+      });
+
+      await expect(
+        hasPermission({
+          context: directorContext,
+          origin,
+          organizationId,
+          permissions: { 'churches.settings': ['write'] },
+        }),
+      ).resolves.toBe(true);
+
+      await expect(
+        hasPermission({
+          context: directorContext,
+          origin,
+          organizationId,
+          permissions: { 'organizations.settings': ['write'] },
+        }),
+      ).resolves.toBe(false);
+
+      await ownerContext.dispose();
+      await directorContext.dispose();
+    });
+
+    test('grants a plain member nothing', async ({ playwright, baseURL }) => {
+      const origin = { Origin: baseURL ?? '' };
+      const ownerContext = await playwright.request.newContext({ baseURL });
+      await signUp(ownerContext, 'Owner');
+      const organizationId = await createOrg(ownerContext, origin);
+      const { memberContext } = await addMember({
+        playwright,
+        baseURL,
+        ownerContext,
+        organizationId,
+        role: 'member',
+      });
+
+      await expect(
+        hasPermission({
+          context: memberContext,
+          origin,
+          organizationId,
+          permissions: { 'churches.settings': ['read'] },
+        }),
+      ).resolves.toBe(false);
+
+      await ownerContext.dispose();
+      await memberContext.dispose();
+    });
+
+    test('rejects a custom role named after a built-in one', async ({ playwright, baseURL }) => {
+      const origin = { Origin: baseURL ?? '' };
+      const ownerContext = await playwright.request.newContext({ baseURL });
+      await signUp(ownerContext, 'Owner');
+      const organizationId = await createOrg(ownerContext, origin);
+
+      const createRole = await ownerContext.post('/api/auth/organization/create-role', {
+        headers: origin,
+        data: { organizationId, role: 'admin', permission: {} },
+      });
+
+      expect(createRole.ok()).toBe(false);
+
+      await ownerContext.dispose();
+    });
+
+    test('rejects a member creating a role', async ({ playwright, baseURL }) => {
+      const origin = { Origin: baseURL ?? '' };
+      const ownerContext = await playwright.request.newContext({ baseURL });
+      await signUp(ownerContext, 'Owner');
+      const organizationId = await createOrg(ownerContext, origin);
+      const { memberContext } = await addMember({
+        playwright,
+        baseURL,
+        ownerContext,
+        organizationId,
+        role: 'member',
+      });
+
+      const createRole = await memberContext.post('/api/auth/organization/create-role', {
+        headers: origin,
+        data: { organizationId, role: 'director', permission: {} },
+      });
+
+      expect(createRole.ok()).toBe(false);
+
+      await ownerContext.dispose();
+      await memberContext.dispose();
     });
   });
 });

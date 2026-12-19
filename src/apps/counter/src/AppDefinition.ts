@@ -1,4 +1,5 @@
 import type { AppDefinition } from '@sundae/libs/registry';
+import { counterPermissions } from './permissions';
 
 /** Declares Counter as a standalone app. Clients decide where to mount it. */
 export const counterApp = {
@@ -6,4 +7,5 @@ export const counterApp = {
   nameTransKey: 'Counter.name',
   descriptionTransKey: 'Counter.description',
   appearance: { icon: 'hash', accent: 'blue' },
+  permissions: counterPermissions,
 } as const satisfies AppDefinition;

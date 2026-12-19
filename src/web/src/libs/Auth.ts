@@ -1,9 +1,8 @@
 import {
   organizationInvitationTable,
   organizationMemberTable,
+  organizationRoleTable,
   organizationTable,
-  teamMemberTable,
-  teamTable,
 } from '@sundae/app-organizations/db';
 import { accountTable, sessionTable, userTable, verificationTable } from '@sundae/app-users/db';
 import { betterAuth } from 'better-auth';
@@ -12,6 +11,7 @@ import { organization } from 'better-auth/plugins';
 import { db } from '@/libs/DB';
 import { Env } from '@/libs/Env';
 import { logger } from '@/libs/Logger';
+import { organizationAccessControl, organizationAccessRoles } from '@/libs/OrganizationAccess';
 import { getBaseUrl } from '@/utils/Helpers';
 
 export const auth = betterAuth({
@@ -27,8 +27,7 @@ export const auth = betterAuth({
       organization: organizationTable,
       member: organizationMemberTable,
       invitation: organizationInvitationTable,
-      team: teamTable,
-      teamMember: teamMemberTable,
+      organizationRole: organizationRoleTable,
     },
   }),
   emailAndPassword: {
@@ -52,8 +51,14 @@ export const auth = betterAuth({
   },
   plugins: [
     organization({
-      teams: {
+      ac: organizationAccessControl,
+      roles: organizationAccessRoles,
+      // A tenant defines its own roles beyond owner, admin and member. Each
+      // stored role merges into the built-in of the same name, which is how
+      // the member role becomes configurable.
+      dynamicAccessControl: {
         enabled: true,
+        maximumRolesPerOrganization: 50,
       },
       async sendInvitationEmail(data) {
         const inviteLink = `${getBaseUrl()}/accept-invitation/${data.id}`;

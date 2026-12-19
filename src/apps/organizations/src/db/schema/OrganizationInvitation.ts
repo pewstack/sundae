@@ -11,7 +11,6 @@ export const organizationInvitationTable = pgTable(
       .references(() => organizationTable.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
     role: text('role'),
-    teamId: text('team_id'),
     status: text('status').default('pending').notNull(),
     expiresAt: timestamp('expires_at', { mode: 'date' }).notNull(),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),

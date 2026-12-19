@@ -1,41 +1,56 @@
-import { AudioLinesIcon, BabyIcon, CoffeeIcon, HandHeartIcon, Music2Icon } from 'lucide-react';
+import { AnchorIcon, BuildingIcon, MountainIcon, SproutIcon, WavesIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { defaultAvatar, starters } from '../avatar/artwork';
 import { team } from '../Patterns';
 
-export const groups = [
+export const churches = [
   {
-    id: 'worship',
-    icon: Music2Icon,
+    id: 'riverside',
+    icon: WavesIcon,
     tone: 'bg-accent text-primary',
   },
   {
-    id: 'production',
-    icon: AudioLinesIcon,
+    id: 'downtown',
+    icon: BuildingIcon,
     tone: 'bg-info-soft text-info',
   },
   {
-    id: 'welcome',
-    icon: HandHeartIcon,
+    id: 'northside',
+    icon: MountainIcon,
     tone: 'bg-warning-soft text-warning',
   },
-  { id: 'kids', icon: BabyIcon, tone: 'bg-danger-soft text-danger' },
+  { id: 'harbor', icon: AnchorIcon, tone: 'bg-danger-soft text-danger' },
   {
-    id: 'hospitality',
-    icon: CoffeeIcon,
+    id: 'hillside',
+    icon: SproutIcon,
     tone: 'bg-secondary text-secondary-foreground',
   },
 ] as const;
-type Group = (typeof groups)[number]['id'];
-export const roles = ['admin', 'coordinator', 'member'] as const;
+type Church = (typeof churches)[number]['id'];
+const builtInRoles = ['owner', 'admin', 'member'] as const;
+/** A role the organization defined itself, alongside the built-in three. */
+const customRoles = ['director'] as const;
+export const roles = [...builtInRoles, ...customRoles] as const;
 export type Role = (typeof roles)[number];
-const assignments: Group[][] = [
-  ['worship', 'production', 'welcome'],
-  ['worship', 'production'],
-  ['worship', 'kids'],
-  ['production', 'hospitality'],
-  ['welcome', 'hospitality'],
+/** Roles an invitation can carry: ownership moves by transfer, never by invite. */
+export const invitableRoles = roles.filter((role) => role !== 'owner');
+
+/**
+ * Tells whether a role holds every permission without being able to lose one.
+ * @param role Role assigned to a member of the organization.
+ * @returns True for the built-in roles that administer the organization.
+ */
+export function administersOrganization(role: Role) {
+  return role === 'owner' || role === 'admin';
+}
+
+const memberships: Church[][] = [
+  ['riverside', 'downtown', 'northside'],
+  ['riverside', 'downtown'],
+  ['riverside', 'harbor'],
+  ['downtown', 'hillside'],
+  ['northside', 'hillside'],
 ];
 const people = team.filter((person) => person.name !== null);
 
@@ -51,7 +66,7 @@ export function useMembers() {
       email: `${person.name.split(' ')[0]?.toLowerCase()}@grace.example`,
       phone: `+1 (415) 555-014${index}`,
       role: roles[index] ?? 'member',
-      groups: assignments[index] ?? [],
+      churches: memberships[index] ?? [],
       hasKey: index === 0,
       removed: false,
     })),

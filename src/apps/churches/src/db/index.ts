@@ -4,3 +4,4 @@
 export { churchTable } from './schema/Church';
 export { churchAppTable } from './schema/ChurchApp';
 export { churchMemberTable } from './schema/ChurchMember';
+export { churchRoleTable } from './schema/ChurchRole';

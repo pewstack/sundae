@@ -1,21 +1,26 @@
+import { organizationMemberTable } from '@sundae/app-organizations/db';
+import { parsePermissionSet } from '@sundae/app-organizations/validations';
 import type { Database } from '@sundae/libs/db';
 import type { AppDefinition } from '@sundae/libs/registry';
 import { and, eq } from 'drizzle-orm';
+import { resolveChurchRole } from '../../roles';
 import { churchTable } from '../schema/Church';
 import { churchAppTable } from '../schema/ChurchApp';
 import { churchMemberTable } from '../schema/ChurchMember';
+import { churchRoleTable } from '../schema/ChurchRole';
 
 /**
- * Creates a church and the membership and apps it starts with.
+ * Creates a church and the membership, role and apps it starts with.
  *
- * The church, its first member and its seeded apps are written together, so a
- * church never exists without an owner who can manage it.
+ * The church, its first member, its configurable `member` role and its seeded
+ * apps are written together, so a church never exists without an administrator
+ * who can manage it or a default role to configure.
  * @param options Creation settings.
  * @param options.db Connection to the platform schema.
  * @param options.organizationId Organization the church belongs to.
  * @param options.name Church name.
  * @param options.slug Church slug, unique within the organization.
- * @param options.ownerId User who owns the new church.
+ * @param options.creatorId User who creates the church and administers it first.
  * @param options.apps Apps to switch on, usually every app the deployment offers. Required apps always run, so they are not recorded.
  * @returns The church that was created.
  */
@@ -24,10 +29,10 @@ export const createChurch = async (options: {
   organizationId: string;
   name: string;
   slug: string;
-  ownerId: string;
+  creatorId: string;
   apps?: readonly AppDefinition[];
 }) => {
-  const { db, organizationId, name, slug, ownerId } = options;
+  const { db, organizationId, name, slug, creatorId } = options;
   const id = crypto.randomUUID();
   const appIds = [
     ...new Set((options.apps ?? []).filter((app) => app.required !== true).map((app) => app.id)),
@@ -38,8 +43,14 @@ export const createChurch = async (options: {
     await tx.insert(churchMemberTable).values({
       id: crypto.randomUUID(),
       churchId: id,
-      userId: ownerId,
-      role: 'owner',
+      userId: creatorId,
+      role: 'admin',
+    });
+    await tx.insert(churchRoleTable).values({
+      id: crypto.randomUUID(),
+      churchId: id,
+      name: 'member',
+      permission: JSON.stringify({}),
     });
 
     if (appIds.length > 0) {
@@ -50,7 +61,7 @@ export const createChurch = async (options: {
           appId,
           enabled: true,
           enabledAt: new Date(),
-          enabledBy: ownerId,
+          enabledBy: creatorId,
         })),
       );
     }
@@ -60,7 +71,11 @@ export const createChurch = async (options: {
 };
 
 /**
- * Lists the churches of an organization a user belongs to.
+ * Lists the churches of an organization a user may open.
+ *
+ * Organization owners and admins see every church their organization runs;
+ * everyone else sees the churches they belong to. A user may hold as many
+ * church memberships within one organization as they are given.
  * @param options Lookup settings.
  * @param options.db Connection to the platform schema.
  * @param options.organizationId Organization to list.
@@ -71,34 +86,50 @@ export const listChurchesForUser = async (options: {
   db: Database;
   organizationId: string;
   userId: string;
-}) =>
-  await options.db
+}) => {
+  const rows = await options.db
     .select({
       id: churchTable.id,
       name: churchTable.name,
-      slug: churchTable.slug,
-      role: churchMemberTable.role,
+      organizationRole: organizationMemberTable.role,
+      churchRole: churchMemberTable.role,
     })
     .from(churchTable)
-    .innerJoin(churchMemberTable, eq(churchMemberTable.churchId, churchTable.id))
-    .where(
+    .innerJoin(
+      organizationMemberTable,
       and(
-        eq(churchTable.organizationId, options.organizationId),
+        eq(organizationMemberTable.organizationId, churchTable.organizationId),
+        eq(organizationMemberTable.userId, options.userId),
+      ),
+    )
+    .leftJoin(
+      churchMemberTable,
+      and(
+        eq(churchMemberTable.churchId, churchTable.id),
         eq(churchMemberTable.userId, options.userId),
       ),
     )
+    .where(eq(churchTable.organizationId, options.organizationId))
     .orderBy(churchTable.createdAt);
 
+  return rows.flatMap((row) => {
+    const role = resolveChurchRole(row);
+
+    return role === null ? [] : [{ id: row.id, name: row.name, role }];
+  });
+};
+
 /**
- * Reads a user's access to one church.
+ * Reads a user's access to one church, with what their role grants.
  *
- * Membership is per church, so belonging to the organization above it grants
- * nothing on its own.
+ * Membership is per church, so belonging to the organization grants nothing
+ * on its own — except to its owner and admins, who administer every church
+ * their organization runs.
  * @param options Lookup settings.
  * @param options.db Connection to the platform schema.
  * @param options.churchId Church to open.
  * @param options.userId User asking for it.
- * @returns The church and the user's role in it, or `null` without membership.
+ * @returns The church, the user's role in it and the grant that role carries, or `null` without access.
  */
 export const findChurchAccess = async (options: {
   db: Database;
@@ -111,12 +142,51 @@ export const findChurchAccess = async (options: {
       organizationId: churchTable.organizationId,
       name: churchTable.name,
       slug: churchTable.slug,
-      role: churchMemberTable.role,
+      organizationRole: organizationMemberTable.role,
+      churchRole: churchMemberTable.role,
+      grant: churchRoleTable.permission,
     })
     .from(churchTable)
-    .innerJoin(churchMemberTable, eq(churchMemberTable.churchId, churchTable.id))
-    .where(and(eq(churchTable.id, options.churchId), eq(churchMemberTable.userId, options.userId)))
+    .innerJoin(
+      organizationMemberTable,
+      and(
+        eq(organizationMemberTable.organizationId, churchTable.organizationId),
+        eq(organizationMemberTable.userId, options.userId),
+      ),
+    )
+    .leftJoin(
+      churchMemberTable,
+      and(
+        eq(churchMemberTable.churchId, churchTable.id),
+        eq(churchMemberTable.userId, options.userId),
+      ),
+    )
+    .leftJoin(
+      churchRoleTable,
+      and(
+        eq(churchRoleTable.churchId, churchTable.id),
+        eq(churchRoleTable.name, churchMemberTable.role),
+      ),
+    )
+    .where(eq(churchTable.id, options.churchId))
     .limit(1);
 
-  return access ?? null;
+  if (!access) {
+    return null;
+  }
+
+  const role = resolveChurchRole(access);
+
+  if (role === null) {
+    return null;
+  }
+
+  return {
+    id: access.id,
+    organizationId: access.organizationId,
+    name: access.name,
+    slug: access.slug,
+    role,
+    grant: parsePermissionSet(access.grant),
+  };
 };

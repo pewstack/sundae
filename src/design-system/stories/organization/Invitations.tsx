@@ -5,7 +5,7 @@ import { NativeSelect, NativeSelectOption } from '@sundae/design-system/componen
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { Role } from './members';
-import { roles } from './members';
+import { invitableRoles } from './members';
 import { RoleBadge } from './UserDetailsControls';
 
 export function Invitations() {
@@ -14,14 +14,14 @@ export function Invitations() {
   const details = useTranslations('UserDetails');
   const [invitations, setInvitations] = useState<{ email: string; role: Role }[]>([
     { email: 'alex@example.org', role: 'member' },
-    { email: 'sam@example.org', role: 'coordinator' },
+    { email: 'sam@example.org', role: 'director' },
   ]);
 
   function invite(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const email = fields.get('email');
-    const role = roles.find((item) => item === fields.get('role'));
+    const role = invitableRoles.find((item) => item === fields.get('role'));
     if (typeof email === 'string' && role) {
       setInvitations([{ email, role }, ...invitations.filter((item) => item.email !== email)]);
       event.currentTarget.reset();
@@ -36,7 +36,7 @@ export function Invitations() {
         </Field>
         <Field label={t('invite_role_label')}>
           <NativeSelect name="role" defaultValue="member">
-            {roles.map((role) => (
+            {invitableRoles.map((role) => (
               <NativeSelectOption key={role} value={role}>
                 {details(role)}
               </NativeSelectOption>
