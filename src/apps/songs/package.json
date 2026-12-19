@@ -1,0 +1,13 @@
+{
+  "name": "@sundae/app-songs",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@sundae/ui-web": "workspace:*",
+    "@types/react": "19.3.3",
+    "lucide-react": "1.93.0",
+    "next-intl": "4.17.2",
+    "react": "19.3.1"
+  }
+}

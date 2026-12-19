@@ -103,6 +103,7 @@ run = [
   "tsc -p src/packages/core --pretty",
   "tsc -p src/packages/ui-web --pretty",
   "tsc -p src/apps/counter --pretty",
+  "tsc -p src/apps/songs --pretty",
 ]
 
 [tasks."check:deps"]
@@ -114,6 +115,7 @@ run = [
   "i18n-check -l src/packages/core/locales -s en -u src/web/src -f next-intl",
   "i18n-check -l src/packages/ui-web/stories/locales -s en -u src/packages/ui-web/stories -f next-intl",
   "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl",
+  "i18n-check -l src/apps/songs/stories/locales -s en -u src/apps/songs/stories -f next-intl",
 ]
 
 [tasks.commit]

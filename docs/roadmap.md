@@ -78,6 +78,8 @@ One account can invite users in Church A as an administrator but lacks that perm
 
 Songs ships as its own app package and works independently; the client mounts its page and menu.
 
+The [Songs overview](./apps/songs/index.md) follows one song from a private draft to a shared set. The [Songs roadmap](./apps/songs/roadmap.md) explains what to prototype, what the first release should include and what can wait.
+
 Charts become worth keeping in Sundae rather than in a shared drive. Songs are found by title, writer or lyric, arrangements carry their own key, tempo, time signature and sections, and ChordPro survives editing with chords still aligned over wrapped lyrics. Transposition has to be exactly right, roots and bass notes alike, so one chart serves a phone, a resized screen or paper.
 
 ::: tip Ready when

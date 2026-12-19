@@ -7,6 +7,7 @@ export default defineMain({
   stories: [
     '../src/packages/ui-web/stories/**/*.mdx',
     '../src/packages/ui-web/stories/**/*.stories.tsx',
+    '../src/apps/*/stories/**/*.@(mdx|stories.tsx)',
   ],
   addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-vitest'],
   features: { sidebarOnboardingChecklist: false },
@@ -22,6 +23,7 @@ export default defineMain({
         ['Actions', 'Forms', 'Navigation', 'Data display', 'Feedback', 'Overlays'],
         'Patterns',
         'Templates',
+        'Prototypes',
         'Guidelines',
         ['Accessibility', 'Responsive design', 'Internationalization', 'Contributing'],
       ],
