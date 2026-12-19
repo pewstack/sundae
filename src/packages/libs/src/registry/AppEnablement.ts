@@ -72,6 +72,7 @@ export const dependencyGroup = <TransKey extends string>(
  * app it depends on also runs. Dropping an app can leave another one without
  * its dependency, so the set is narrowed until it stops changing: switching
  * Services off stops Scheduling too, rather than leaving it half-running.
+ * A required app always runs, so no church records a choice about it.
  * @param options Resolution inputs.
  * @param options.catalog Apps this deployment offers.
  * @param options.enabledIds App identifiers the church enabled.
@@ -82,7 +83,7 @@ export const resolveEnabledApps = <TransKey extends string>(options: {
   enabledIds: Iterable<string>;
 }) => {
   const enabled = new Set(options.enabledIds);
-  let apps = options.catalog.apps.filter((app) => enabled.has(app.id));
+  let apps = options.catalog.apps.filter((app) => app.required === true || enabled.has(app.id));
   let settled = false;
 
   while (!settled) {

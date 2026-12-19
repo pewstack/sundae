@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/DbConnection';
 import { churchAppSchema, churchMemberSchema, churchSchema } from '../db/Schema';
+import type { AppDefinition } from '../registry/AppDefinition';
 
 /**
  * Creates a church and the membership and apps it starts with.
@@ -13,7 +14,7 @@ import { churchAppSchema, churchMemberSchema, churchSchema } from '../db/Schema'
  * @param options.name Church name.
  * @param options.slug Church slug, unique within the organization.
  * @param options.ownerId User who owns the new church.
- * @param options.appIds Apps to switch on, usually the deployment's defaults.
+ * @param options.apps Apps to switch on, usually every app the deployment offers. Required apps always run, so they are not recorded.
  * @returns The church that was created.
  */
 export const createChurch = async (options: {
@@ -22,11 +23,13 @@ export const createChurch = async (options: {
   name: string;
   slug: string;
   ownerId: string;
-  appIds?: readonly string[];
+  apps?: readonly AppDefinition[];
 }) => {
   const { db, organizationId, name, slug, ownerId } = options;
   const id = crypto.randomUUID();
-  const appIds = [...new Set(options.appIds)];
+  const appIds = [
+    ...new Set((options.apps ?? []).filter((app) => app.required !== true).map((app) => app.id)),
+  ];
 
   await db.transaction(async (tx) => {
     await tx.insert(churchSchema).values({ id, organizationId, name, slug });

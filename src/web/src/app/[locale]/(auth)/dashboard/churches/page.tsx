@@ -25,12 +25,16 @@ export default async function ChurchesPage() {
       activeChurchId={activeChurch?.id ?? null}
       canManage={activeChurch !== null && managesChurch(activeChurch.role)}
       hasOrganization={organizationId !== null}
-      apps={appCatalog.apps.map((app) => ({
-        id: app.id,
-        nameTransKey: app.nameTransKey,
-        descriptionTransKey: app.descriptionTransKey,
-        enabled: running.has(app.id),
-      }))}
+      apps={appCatalog.apps
+        // Required apps carry the platform and cannot be switched, so church
+        // settings stay a list of the apps a church actually chooses
+        .filter((app) => app.required !== true)
+        .map((app) => ({
+          id: app.id,
+          nameTransKey: app.nameTransKey,
+          descriptionTransKey: app.descriptionTransKey,
+          enabled: running.has(app.id),
+        }))}
     />
   );
 }

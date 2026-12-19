@@ -39,7 +39,7 @@ export const readChurchApps = async (options: { db: DbExecutor; churchId: string
  * @param options.appId App to switch.
  * @param options.enabled Whether the church runs the app.
  * @param options.actorId User making the change, recorded when switching on.
- * @throws {Error} When the deployment offers no such app, a dependency outside the group is off, or another enabled app outside the group depends on it.
+ * @throws {Error} When the deployment offers no such app, the app is required, a dependency outside the group is off, or another enabled app outside the group depends on it.
  */
 export const setChurchApp = async (options: {
   db: Database;
@@ -54,6 +54,10 @@ export const setChurchApp = async (options: {
 
   if (!app) {
     throw new Error(`This deployment does not offer: ${appId}`);
+  }
+
+  if (app.required === true) {
+    throw new Error(`Cannot switch a required app: ${appId}`);
   }
 
   const group = new Set(dependencyGroup(catalog.apps, appId));

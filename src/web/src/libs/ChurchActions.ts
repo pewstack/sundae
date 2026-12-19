@@ -1,6 +1,5 @@
 'use server';
 
-import { sundaeConfig } from '@sundae/config';
 import { createChurch } from '@sundae/libs/churches';
 import { memberSchema, sessionSchema } from '@sundae/libs/db';
 import { setChurchApp } from '@sundae/libs/registry/store';
@@ -86,7 +85,7 @@ export const createChurchAction = async (input: { name: string; slug: string }) 
     name,
     slug,
     ownerId: session.user.id,
-    appIds: sundaeConfig.apps,
+    apps: appCatalog.apps,
   });
 
   await openChurch({ sessionId: session.session.id, churchId: church.id });

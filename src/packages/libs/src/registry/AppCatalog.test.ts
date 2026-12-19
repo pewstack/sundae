@@ -100,6 +100,39 @@ describe(createAppCatalog, () => {
     });
   });
 
+  describe('required apps', () => {
+    const users = { ...people, id: 'users', required: true };
+
+    it('offers a required app the deployment leaves out', () => {
+      const catalog = createAppCatalog({ installed: [users, people], offered: ['people'] });
+
+      expect(catalog.apps).toStrictEqual([users, people]);
+      expect(catalog.offers('users')).toBeTruthy();
+    });
+
+    it('offers a required app when the deployment offers nothing else', () => {
+      const catalog = createAppCatalog({ installed: [users, people], offered: [] });
+
+      expect(catalog.apps).toStrictEqual([users]);
+    });
+
+    it('offers a required app once when the deployment also names it', () => {
+      const catalog = createAppCatalog({ installed: [users], offered: ['users'] });
+
+      expect(catalog.apps).toStrictEqual([users]);
+    });
+
+    it('offers an app that depends on a required app the deployment leaves out', () => {
+      const churches = { ...people, id: 'churches', depends_on: ['users'] };
+      const catalog = createAppCatalog({
+        installed: [users, churches],
+        offered: ['churches'],
+      });
+
+      expect(catalog.apps).toStrictEqual([users, churches]);
+    });
+  });
+
   it('reports an app nobody installed as withheld', () => {
     const catalog = createAppCatalog({ installed: [people] });
 

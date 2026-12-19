@@ -81,6 +81,26 @@ describe(resolveEnabledApps, () => {
 
     expect(catalog.apps).toHaveLength(4);
   });
+
+  describe('required apps', () => {
+    const users = { ...songs, id: 'users', required: true };
+
+    it('runs a required app for a church that enabled nothing', () => {
+      const withUsers = createAppCatalog({ installed: [users, songs] });
+
+      expect(resolveEnabledApps({ catalog: withUsers, enabledIds: [] }).map((app) => app.id)) //
+        .toStrictEqual(['users']);
+    });
+
+    it('runs an app depending on a required app the church never enabled', () => {
+      const churches = { ...songs, id: 'churches', depends_on: ['users'] };
+      const withUsers = createAppCatalog({ installed: [users, churches] });
+
+      expect(
+        resolveEnabledApps({ catalog: withUsers, enabledIds: ['churches'] }).map((app) => app.id),
+      ).toStrictEqual(['users', 'churches']);
+    });
+  });
 });
 
 describe(dependencyGroup, () => {

@@ -17,9 +17,11 @@ const checkPermissions = (app: AppDefinition) => {
  *
  * Offering an app says only that a church may run it. Which churches actually
  * do is per-church state, resolved by `resolveEnabledApps` on each request.
+ * Required apps carry the platform itself, so they are offered whether or not
+ * the deployment names them.
  * @param options Catalog settings.
  * @param options.installed Every app package the host has linked in.
- * @param options.offered Identifiers to offer, or `undefined` to offer every installed app.
+ * @param options.offered Identifiers to offer beyond the required apps, or `undefined` to offer every installed app.
  * @returns A catalog over the apps this deployment offers.
  * @throws {Error} When apps have invalid IDs, dependencies or permissions.
  */
@@ -44,7 +46,8 @@ export const createAppCatalog = <TransKey extends string>(options: {
     throw new Error(`No installed app package provides: ${unknown.join(', ')}`);
   }
 
-  const offeredIds = offered === undefined ? installedIds : new Set(offered);
+  const required = installed.filter((app) => app.required).map((app) => app.id);
+  const offeredIds = offered === undefined ? installedIds : new Set([...required, ...offered]);
 
   /**
    * Reports whether this deployment lets a church run the app.

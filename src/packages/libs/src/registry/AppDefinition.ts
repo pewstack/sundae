@@ -25,6 +25,12 @@ export type AppDefinition<TransKey extends string = string> = {
   nameTransKey: TransKey;
   descriptionTransKey: TransKey;
   appearance?: AppAppearance;
+  /**
+   * Marks a platform app every deployment runs. Required apps are offered
+   * without being listed in the deployment configuration and cannot be
+   * switched off for a church, so nothing records their state per church.
+   */
+  required?: boolean;
   /** Other apps that must be enabled for this app to run. */
   depends_on?: readonly string[];
   permissions?: readonly AppPermission<TransKey>[];
