@@ -1,0 +1,70 @@
+{
+  "RootLayout": {
+    "home_link": "Hem",
+    "about_link": "Om oss",
+    "portfolio_link": "Portfolio",
+    "sign_in_link": "Logga in",
+    "sign_up_link": "Skapa konto"
+  },
+  "BaseTemplate": {
+    "footer_text": "© {year} {name}. Skapad med <author></author>.",
+    "main_navigation_label": "Huvudnavigering"
+  },
+  "Index": {
+    "meta_title": "Hem",
+    "meta_description": "Startsida",
+    "welcome_message": "Välkommen! Här visas innehållet på din startsida."
+  },
+  "About": {
+    "meta_title": "Om oss",
+    "meta_description": "Beskrivning av sidan Om oss",
+    "about_paragraph": "Välkommen till vår sida Om oss! Vi är ett team av engagerade personer som brinner för att skapa fantastisk programvara."
+  },
+  "Portfolio": {
+    "meta_title": "Portfolio",
+    "meta_description": "Välkommen till min portfoliosida!",
+    "presentation": "Välkommen till min portfoliosida! Här hittar du en noggrant sammanställd samling av mitt arbete och mina meriter. Genom denna portfolio vill jag visa min expertis, kreativitet och det värde jag kan tillföra dina projekt.",
+    "portfolio_name": "Portfolio {name}",
+    "error_reporting_powered_by": "Felrapportering levereras av"
+  },
+  "PortfolioSlug": {
+    "meta_title": "Portfolio {slug}",
+    "meta_description": "Beskrivning av portfolio {slug}",
+    "header": "Portfolio {slug}",
+    "content": "Skapade ett paket med marknadsföringsmaterial och varumärkeselement för ett företagsevenemang. Utformade ett visuellt enhetligt tema med logotyp, affischer, banners och digitala tillgångar. Integrerade kundens varumärkesidentitet samtidigt som den fick en modern och innovativ känsla.",
+    "code_review_powered_by": "Kodgranskning levereras av"
+  },
+  "DashboardLayout": {
+    "meta_title": "Arbetsyta",
+    "meta_description": "Hantera din organisation, dina församlingar och användare.",
+    "user_profile_link": "Hantera ditt konto",
+    "sign_out": "Logga ut",
+    "sidebar_navigation": "Arbetsytans navigering",
+    "sidebar_toggle": "Visa eller dölj sidopanelen",
+    "sidebar_close": "Stäng navigeringen",
+    "pinned": "Fästa",
+    "edit_pins": "Redigera fästa sidor",
+    "all_apps": "Alla appar",
+    "search_workspace": "Sök i arbetsytan",
+    "search_landing": "{app} · {section}",
+    "no_destinations": "Inga matchande sidor.",
+    "notifications": "Aviseringar",
+    "pending_notifications": "Aviseringar ({count})",
+    "invitation": "Inbjudan att gå med i {organization}",
+    "no_notifications": "Inga nya aviseringar.",
+    "account_link": "Kontoinställningar",
+    "account_menu": "Kontomeny",
+    "choose_church": "Välj en församling",
+    "church_in_organization": "{church} · {organization}",
+    "church_menu": "Församling — {name}",
+    "discard_title": "Förkasta osparade ändringar?",
+    "discard_message": "Om du byter församling försvinner dina osparade ändringar.",
+    "stay": "Stanna kvar",
+    "discard_switch": "Förkasta och byt",
+    "switch_failed": "Det gick inte att byta församling",
+    "church_unavailable": "Denna församling är inte tillgänglig. Dina ändringar finns kvar."
+  },
+  "LocaleSwitcher": {
+    "change_language": "Byt språk"
+  }
+}

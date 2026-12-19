@@ -1,0 +1,34 @@
+{
+  "Churches": {
+    "name": "Församlingar",
+    "description": "Församlingar i din organisation, var och en med egna medlemmar och appar.",
+    "churches_heading": "Dina församlingar",
+    "no_churches": "Du tillhör ännu ingen församling.",
+    "no_organization": "Skapa en organisation innan du lägger till församlingar.",
+    "active_badge": "Aktiv",
+    "set_active_button": "Växla till denna församling",
+    "create_heading": "Lägg till en församling",
+    "name_label": "Namn",
+    "error_name_required": "Ange ett namn",
+    "slug_label": "Slug",
+    "error_slug_invalid": "Använd gemener, siffror och bindestreck",
+    "create_button": "Lägg till församling",
+    "apps_heading": "Appar",
+    "apps_description": "Varje församling kör sina egna appar.",
+    "enable_button": "Aktivera",
+    "disable_button": "Inaktivera",
+    "app_enabled": "Körs",
+    "app_disabled": "Körs inte",
+    "generic_error": "Något gick fel.",
+    "permissions": {
+      "settings": "Församlingsinställningar",
+      "settings_description": "Byt namn på församlingen och ändra hur den är konfigurerad.",
+      "members": "Medlemmar",
+      "members_description": "Lägg till personer i församlingen, ändra deras roll och ta bort dem.",
+      "apps": "Appar",
+      "apps_description": "Välj vilka av de erbjudna apparna denna församling kör.",
+      "roles": "Roller",
+      "roles_description": "Skapa roller och bestäm vad var och en får göra i denna församling."
+    }
+  }
+}

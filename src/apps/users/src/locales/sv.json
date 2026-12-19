@@ -1,0 +1,37 @@
+{
+  "Users": {
+    "name": "Användare",
+    "description": "Konton, sessioner och inloggning för alla som använder Sundae."
+  },
+  "SignIn": {
+    "meta_title": "Logga in",
+    "meta_description": "Logga in på ditt konto med vår användarvänliga inloggningsprocess.",
+    "heading": "Välkommen tillbaka",
+    "email_error": "Ange en giltig e-postadress.",
+    "password_error": "Ange ditt lösenord.",
+    "email_label": "E-postadress",
+    "password_label": "Lösenord",
+    "submit_button": "Logga in",
+    "invalid_credentials": "Felaktig e-postadress eller lösenord.",
+    "generic_error": "Det gick inte att logga in."
+  },
+  "SignUp": {
+    "meta_title": "Skapa konto",
+    "meta_description": "Skapa ett konto enkelt genom vår intuitiva registreringsprocess.",
+    "name_label": "Namn",
+    "heading": "Skapa ditt konto",
+    "name_error": "Ange ditt namn.",
+    "email_error": "Ange en giltig e-postadress.",
+    "password_error": "Använd minst 8 tecken.",
+    "email_label": "E-postadress",
+    "password_label": "Lösenord",
+    "submit_button": "Skapa konto",
+    "email_taken": "Ett konto använder redan denna e-postadress.",
+    "generic_error": "Det gick inte att skapa ditt konto."
+  },
+  "UserProfile": {
+    "heading": "Hantera ditt konto",
+    "name_label": "Namn",
+    "email_label": "E-post"
+  }
+}

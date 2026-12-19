@@ -51,7 +51,7 @@ src/apps/<name>/
   src/db/index.ts            # → ./db (schema only)
   src/contracts/             # → ./contracts
   src/validations/           # → ./validations
-  src/locales/{en,fr}.json   # → ./locales
+  src/locales/{en,fr,sv,ru}.json # → ./locales
   src/ui/                    # → ./ui (portable: providers, hooks, metadata)
   src/ui/web/                # → ./ui/web (the DOM renderer)
   src/api/                   # → ./api
@@ -141,7 +141,7 @@ A church grant is narrowed to the apps that church runs, so a permission for an 
 ```ts
 export const sundaeConfig: SundaeConfig = {
   name: 'Sundae',
-  i18n: { locales: ['en', 'fr'], defaultLocale: 'en' },
+  i18n: { locales: ['en', 'fr', 'sv', 'ru'], defaultLocale: 'en' },
   apps: ['counter'],
 };
 ```
