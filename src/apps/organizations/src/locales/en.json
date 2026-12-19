@@ -1,6 +1,10 @@
 {
   "Organization": {
-    "name": "Organizations",
+    "name": "Organization",
+    "general": "General",
+    "users": "Users",
+    "users_no_organization": "Choose or create an organization in <general></general> to see its users.",
+    "invite_heading": "Invite a user",
     "description": "The tenant your churches, members and invitations belong to.",
     "organizations_heading": "Your organizations",
     "no_organizations": "You are not a member of any organization yet.",

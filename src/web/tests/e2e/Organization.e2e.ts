@@ -10,9 +10,6 @@ test.describe('Organization', () => {
     await page.getByLabel('Password').fill('password123');
     await page.getByRole('button', { name: 'Sign up' }).click();
 
-    await expect(page).toHaveURL(/dashboard$/u);
-
-    await page.getByRole('link', { name: 'Organization' }).click();
     await expect(page).toHaveURL(/dashboard\/organization$/u);
 
     const organizationName = `Acme ${faker.string.alphanumeric(6)}`;
@@ -33,6 +30,15 @@ test.describe('Organization', () => {
       'This slug is already in use.',
     );
 
+    await expect(page.getByRole('button', { name: 'Send invitation' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Users' }).click();
+    await expect(page).toHaveURL(/dashboard\/users$/u);
+    await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: `Members of ${organizationName}` }),
+    ).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: owner })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0);
     const email = page.getByLabel('Email address');
     const invite = page.getByRole('button', { name: 'Send invitation' });
     await email.fill(owner);
@@ -59,9 +65,8 @@ test.describe('Organization', () => {
     await page.getByLabel('Password').fill('password123');
     await page.getByRole('button', { name: 'Sign up' }).click();
 
-    await expect(page).toHaveURL(/dashboard$/u);
+    await expect(page).toHaveURL(/dashboard\/organization$/u);
 
-    await page.getByRole('link', { name: 'Organization' }).click();
     await page.getByLabel('Name', { exact: true }).fill(`Acme ${faker.string.alphanumeric(6)}`);
     await page.getByLabel('Slug').fill(`acme-${faker.string.alphanumeric(10).toLowerCase()}`);
     await page.getByRole('button', { name: 'Create organization' }).click();

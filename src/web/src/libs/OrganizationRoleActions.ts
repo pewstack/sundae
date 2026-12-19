@@ -8,9 +8,8 @@ import {
 import { RoleValidation } from '@sundae/app-organizations/validations';
 import type { PermissionSet } from '@sundae/libs/registry';
 import { revalidatePath } from 'next/cache';
-import { headers } from 'next/headers';
-import { auth } from '@/libs/Auth';
 import { db } from '@/libs/DB';
+import { getOrganizationId, organizationCan } from '@/libs/OrganizationPermissions';
 
 /**
  * Requires that the caller may manage roles, and names the organization.
@@ -23,19 +22,13 @@ import { db } from '@/libs/DB';
  * @throws {Error} When no organization is active, or the role may not manage roles.
  */
 const requireRoleAdministration = async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  const organizationId = session?.session.activeOrganizationId;
+  const organizationId = await getOrganizationId();
 
   if (!organizationId) {
     throw new Error('No active organization');
   }
 
-  const { success } = await auth.api.hasPermission({
-    headers: await headers(),
-    body: { permissions: { ac: ['create'] } },
-  });
-
-  if (!success) {
+  if (!(await organizationCan('ac', 'create'))) {
     throw new Error('Not allowed to manage roles');
   }
 
@@ -51,10 +44,11 @@ const requireRoleAdministration = async () => {
  * @returns Each role with what it grants.
  */
 export const listOrganizationRolesAction = async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  const organizationId = session?.session.activeOrganizationId;
+  const organizationId = await getOrganizationId();
 
-  return organizationId ? await listOrganizationRoles({ db, organizationId }) : [];
+  return organizationId && (await organizationCan('organizations.settings', 'read'))
+    ? await listOrganizationRoles({ db, organizationId })
+    : [];
 };
 
 /**

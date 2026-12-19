@@ -34,17 +34,35 @@
     "content": "Created a set of promotional materials and branding elements for a corporate event. Crafted a visually unified theme, encompassing a logo, posters, banners, and digital assets. Integrated the client's brand identity while infusing it with a contemporary and innovative approach.",
     "code_review_powered_by": "Code review powered by"
   },
-  "Dashboard": {
-    "hello_message": "Hello {email}!"
-  },
   "DashboardLayout": {
-    "meta_title": "Dashboard",
-    "meta_description": "Manage your account from the dashboard.",
-    "dashboard_link": "Dashboard",
+    "meta_title": "Workspace",
+    "meta_description": "Manage your organization, churches and users.",
     "user_profile_link": "Manage your account",
-    "organization_link": "Organization",
     "sign_out": "Sign out",
-    "churches_link": "Churches"
+    "sidebar_navigation": "Workspace navigation",
+    "sidebar_toggle": "Toggle sidebar",
+    "sidebar_close": "Close navigation",
+    "pinned": "Pinned",
+    "edit_pins": "Edit pins",
+    "all_apps": "All apps",
+    "search_workspace": "Search workspace",
+    "search_landing": "{app} · {section}",
+    "no_destinations": "No matching pages.",
+    "notifications": "Notifications",
+    "pending_notifications": "Notifications ({count})",
+    "invitation": "Invitation to join {organization}",
+    "no_notifications": "No new notifications.",
+    "account_link": "Account settings",
+    "account_menu": "Account menu",
+    "choose_church": "Choose a church",
+    "church_in_organization": "{church} · {organization}",
+    "church_menu": "Church — {name}",
+    "discard_title": "Discard unsaved changes?",
+    "discard_message": "Switching churches will discard your unsaved changes.",
+    "stay": "Stay here",
+    "discard_switch": "Discard and switch",
+    "switch_failed": "Could not switch churches",
+    "church_unavailable": "This church is unavailable. Your changes are still here."
   },
   "LocaleSwitcher": {
     "change_language": "Change language"

@@ -4,6 +4,7 @@
 /* App switchers read these primary colors by token, even without a matching utility. */
 @theme static {
   --color-app-counter: var(--color-brand-pine);
+  --color-app-churches: #875713;
   --color-app-organization: #2663af;
   --color-app-songs: #b83d60;
   --color-app-services: #207346;

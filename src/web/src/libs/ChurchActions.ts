@@ -1,18 +1,20 @@
 'use server';
 
-import { createChurch, setChurchApp } from '@sundae/app-churches/queries';
+import { createChurch, findChurchAccess, setChurchApp } from '@sundae/app-churches/queries';
 import { ChurchCreateValidation } from '@sundae/app-churches/validations';
 import { sessionTable } from '@sundae/app-users/db';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { headers } from 'next/headers';
-import { churchCan, getActiveChurch } from '@/libs/ActiveChurch';
+import { getActiveChurch } from '@/libs/ActiveChurch';
 import { appCatalog } from '@/libs/Apps';
-import { auth } from '@/libs/Auth';
+import { getSession } from '@/libs/Auth';
+import { churchCan, getDashboardApps } from '@/libs/ChurchApps';
+import { churchLanding } from '@/libs/DashboardNavigation';
 import { db } from '@/libs/DB';
+import { organizationCan } from '@/libs/OrganizationPermissions';
 
 const requireSession = async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getSession();
 
   if (!session) {
     throw new Error('Not signed in');
@@ -21,33 +23,30 @@ const requireSession = async () => {
   return session;
 };
 
-const openChurch = async (options: { sessionId: string; churchId: string }) => {
-  await db
+const openChurch = async (options: {
+  session: { id: string; activeOrganizationId?: string | null };
+  church: { id: string; organizationId: string };
+}) => {
+  // Save the verified pair together, provided this request still owns the same context.
+  const previous = options.session.activeOrganizationId;
+  const [updated] = await db
     .update(sessionTable)
-    .set({ activeChurchId: options.churchId })
-    .where(eq(sessionTable.id, options.sessionId));
+    .set({ activeChurchId: options.church.id, activeOrganizationId: options.church.organizationId })
+    .where(
+      and(
+        eq(sessionTable.id, options.session.id),
+        previous
+          ? eq(sessionTable.activeOrganizationId, previous)
+          : isNull(sessionTable.activeOrganizationId),
+      ),
+    )
+    .returning({ id: sessionTable.id });
+
+  if (!updated) {
+    throw new Error('The active organization changed');
+  }
 
   revalidatePath('/dashboard', 'layout');
-};
-
-/**
- * Requires a permission of the active organization.
- *
- * The check runs against the role the member holds there, built-in or custom,
- * so a tenant can grant this without handing out administration.
- * @param resource Resource key an app declared.
- * @param action Action to take on it.
- * @throws {Error} When the member's role does not allow it.
- */
-const requireOrganizationPermission = async (resource: string, action: 'read' | 'write') => {
-  const { success } = await auth.api.hasPermission({
-    headers: await headers(),
-    body: { permissions: { [resource]: [action] } },
-  });
-
-  if (!success) {
-    throw new Error(`Not allowed to ${action} ${resource}`);
-  }
 };
 
 const requireChurchPermission = async (resource: string, action: 'read' | 'write') => {
@@ -76,7 +75,9 @@ export const createChurchAction = async (input: { name: string; slug: string }) 
     throw new Error('No active organization');
   }
 
-  await requireOrganizationPermission('churches.settings', 'write');
+  if (!(await organizationCan('churches.settings', 'write'))) {
+    throw new Error('Not allowed to add churches');
+  }
 
   const { name, slug } = ChurchCreateValidation.parse(input);
   const church = await createChurch({
@@ -88,20 +89,28 @@ export const createChurchAction = async (input: { name: string; slug: string }) 
     apps: appCatalog.apps,
   });
 
-  await openChurch({ sessionId: session.session.id, churchId: church.id });
+  await openChurch({ session: session.session, church });
 };
 
 /**
- * Opens a church for the current session.
- *
- * Only the identifier is stored; membership is checked on each request, so a
- * stale choice grants nothing.
- * @param churchId Church to open.
+ * Opens an accessible church and its organization after checking the user’s current access.
+ * @param input Church to open and the product app the user is leaving.
+ * @param input.churchId Church to open in any organization the user belongs to.
+ * @param input.appId Current product app, omitted on platform pages.
+ * @returns The new landing page, or null to remain on a platform page.
+ * @throws {Error} When membership or the active organization changed.
  */
-export const setActiveChurchAction = async (churchId: string) => {
+export const setActiveChurchAction = async (input: { churchId: string; appId?: string }) => {
   const session = await requireSession();
+  const church = await findChurchAccess({ db, churchId: input.churchId, userId: session.user.id });
 
-  await openChurch({ sessionId: session.session.id, churchId });
+  if (!church) {
+    throw new Error('Church unavailable');
+  }
+
+  const landing = input.appId ? churchLanding(await getDashboardApps(church), input.appId) : null;
+  await openChurch({ session: session.session, church });
+  return landing;
 };
 
 /**

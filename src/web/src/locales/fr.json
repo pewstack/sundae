@@ -34,17 +34,35 @@
     "content": "Créé un ensemble de matériel promotionnel et d'éléments de marquage pour un événement d'entreprise. Conçu un thème visuellement unifié, englobant un logo, des affiches, des bannières et des actifs numériques. Intégrer l'identité de marque du client tout en l'insufflant à une approche contemporaine et innovante.",
     "code_review_powered_by": "Code review propulsé par"
   },
-  "Dashboard": {
-    "hello_message": "Bonjour {email}!"
-  },
   "DashboardLayout": {
-    "meta_title": "Tableau de bord",
-    "meta_description": "Gérez votre compte depuis le tableau de bord.",
-    "dashboard_link": "Tableau de bord",
+    "meta_title": "Espace de travail",
+    "meta_description": "Gérez votre organisation, vos églises et vos utilisateurs.",
     "user_profile_link": "Gérer votre compte",
-    "organization_link": "Organisation",
     "sign_out": "Se déconnecter",
-    "churches_link": "Églises"
+    "sidebar_navigation": "Navigation de l’espace de travail",
+    "sidebar_toggle": "Afficher ou masquer la barre latérale",
+    "sidebar_close": "Fermer la navigation",
+    "pinned": "Épinglés",
+    "edit_pins": "Modifier les favoris",
+    "all_apps": "Toutes les applications",
+    "search_workspace": "Rechercher dans l’espace",
+    "search_landing": "{app} · {section}",
+    "no_destinations": "Aucune page trouvée.",
+    "notifications": "Notifications",
+    "pending_notifications": "Notifications ({count})",
+    "invitation": "Invitation à rejoindre {organization}",
+    "no_notifications": "Aucune nouvelle notification.",
+    "account_link": "Mon compte",
+    "account_menu": "Menu du compte",
+    "choose_church": "Choisir une église",
+    "church_in_organization": "{church} · {organization}",
+    "church_menu": "Église — {name}",
+    "discard_title": "Abandonner les modifications ?",
+    "discard_message": "Si vous changez d’église, vos modifications non enregistrées seront perdues.",
+    "stay": "Rester ici",
+    "discard_switch": "Abandonner et changer",
+    "switch_failed": "Changement d’église impossible",
+    "church_unavailable": "Cette église est indisponible. Vos modifications sont toujours présentes."
   },
   "LocaleSwitcher": {
     "change_language": "Changer de langue"

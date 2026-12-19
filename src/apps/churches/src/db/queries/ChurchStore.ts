@@ -1,4 +1,4 @@
-import { organizationMemberTable } from '@sundae/app-organizations/db';
+import { organizationMemberTable, organizationTable } from '@sundae/app-organizations/db';
 import { parsePermissionSet } from '@sundae/app-organizations/validations';
 import type { Database } from '@sundae/libs/db';
 import type { AppDefinition } from '@sundae/libs/registry';
@@ -71,30 +71,33 @@ export const createChurch = async (options: {
 };
 
 /**
- * Lists the churches of an organization a user may open.
+ * Lists the churches a user may open across their organizations.
  *
  * Organization owners and admins see every church their organization runs;
  * everyone else sees the churches they belong to. A user may hold as many
  * church memberships within one organization as they are given.
  * @param options Lookup settings.
  * @param options.db Connection to the platform schema.
- * @param options.organizationId Organization to list.
+ * @param options.organizationId Optional organization to limit the list to.
  * @param options.userId User whose memberships decide what is listed.
- * @returns The churches the user may open, oldest first.
+ * @returns Accessible churches with their organization, oldest first within each organization.
  */
 export const listChurchesForUser = async (options: {
   db: Database;
-  organizationId: string;
+  organizationId?: string;
   userId: string;
 }) => {
   const rows = await options.db
     .select({
       id: churchTable.id,
       name: churchTable.name,
+      organizationId: churchTable.organizationId,
+      organizationName: organizationTable.name,
       organizationRole: organizationMemberTable.role,
       churchRole: churchMemberTable.role,
     })
     .from(churchTable)
+    .innerJoin(organizationTable, eq(organizationTable.id, churchTable.organizationId))
     .innerJoin(
       organizationMemberTable,
       and(
@@ -109,13 +112,18 @@ export const listChurchesForUser = async (options: {
         eq(churchMemberTable.userId, options.userId),
       ),
     )
-    .where(eq(churchTable.organizationId, options.organizationId))
-    .orderBy(churchTable.createdAt);
+    .where(
+      options.organizationId === undefined
+        ? undefined
+        : eq(churchTable.organizationId, options.organizationId),
+    )
+    .orderBy(organizationTable.name, churchTable.organizationId, churchTable.createdAt);
 
   return rows.flatMap((row) => {
     const role = resolveChurchRole(row);
 
-    return role === null ? [] : [{ id: row.id, name: row.name, role }];
+    const { id, name, organizationId, organizationName } = row;
+    return role === null ? [] : [{ id, name, organizationId, organizationName, role }];
   });
 };
 

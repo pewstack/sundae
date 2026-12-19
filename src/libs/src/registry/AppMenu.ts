@@ -21,6 +21,7 @@ export type AppMenuManifest<TransKey extends string> = {
 };
 
 type AppMenu<TransKey extends string> = {
+  path: string;
   nameTransKey: TransKey;
   accent?: string;
   sections: AppMenuSection<TransKey>[];
@@ -114,6 +115,7 @@ export const createNavigationResolver = <TransKey extends string>(options: {
 
     checkDestinations(host.id, sections, permissions);
     menus.set(host.id, {
+      path: normalizeAppPath(manifest.path),
       nameTransKey: host.nameTransKey,
       accent: host.appearance?.accent,
       sections,
@@ -138,6 +140,10 @@ export const createNavigationResolver = <TransKey extends string>(options: {
           resolve.hasPermission?.(section.appId, section.permission)),
     );
 
-    return { ...menu, sections };
+    // A restricted landing section must not remain reachable through the app tile.
+    const landing = menu.sections.find((section) => section.path === menu.path);
+    const path = landing && !sections.includes(landing) ? sections[0]?.path : menu.path;
+
+    return path ? { ...menu, path, sections } : null;
   };
 };

@@ -72,7 +72,7 @@ src/apps/<name>/
 
 Users, Organizations and Churches carry the platform itself, so their definitions set `required`. A required app is offered whether or not `sundae.config.ts` names it, always runs for every church, cannot be switched off, and records no `church_app` row. Church settings therefore stay a list of the apps a church actually chooses.
 
-The web shell owns routes and navigation in `src/web/src/app`, declaring where each app mounts in [`AppMenus.ts`](./contributing/adding-an-app.md#routes-and-navigation), where a section may point at another app's page.
+The web shell owns routes in `src/web/src/app` and groups them into menus in [`AppMenus.ts`](./contributing/adding-an-app.md#routes-and-navigation). It presents the three required packages as one **Organization** tab with **General**, **Churches** and **Users** in its sidebar. Organizations owns General and the Users membership list. Churches owns the church directory. The Users package owns personal accounts, reached from the avatar menu.
 
 Offering and enabling are [two separate gates](./contributing/adding-an-app.md#enabling-an-app-for-a-church). Public pages carry no church, so they check `appCatalog.offers(...)` alone; anything behind a church resolves `getEnabledApps()` for the active one.
 
@@ -113,7 +113,9 @@ An organization groups the churches it runs, and a church owns its members, apps
 | `church_role` | `@sundae/app-churches` | Custom roles one church defines, in the same grant shape |
 | `church_app` | `@sundae/app-churches` | Which optional apps that church runs, with the audit trail of who switched them on |
 
-The session holds only `active_church_id`: membership and role are re-read on each request, so revoked access applies to an open tab.
+The church switcher lists every church the user can open, grouped by organization. The Churches page manages only the active organization’s churches. Both views use the same membership rules.
+
+The client sends a church ID. The server verifies access, derives the organization from the church and saves `active_church_id` and `active_organization_id` together on the session. A switch can start without an active organization. Each request checks that the church still belongs to the active organization and that the user still has access.
 
 ### Roles and permissions
 

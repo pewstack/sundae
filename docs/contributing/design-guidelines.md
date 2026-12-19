@@ -4,18 +4,18 @@ How a deployment composes several churches and several apps into one coherent pr
 
 ## Shared navigation
 
-One menu serves the desktop sidebar and the phone menu, in this order:
+The header selects an app. The sidebar and mobile drawer show the selected app’s sections.
 
-1. Active church, with a switcher for multi-church users.
-2. Dashboard, then permitted apps in a fixed order.
-3. Sections of the current app, only when it has several.
-4. Organization settings where permitted, personal settings, sign out.
+1. Keep the active church and its switcher next to the wordmark. Group all accessible churches by organization. Choosing a church also selects its organization.
+2. Show **Organization** first in the header, followed by permitted product apps in catalog order. Use the same apps in **All apps**.
+3. In Organization, show **General**, **Churches** and **Users**. General covers organization selection, creation and roles. Users lists members and offers invitations and removal according to the current user’s permissions. Selecting any section keeps the Organization tab active.
+4. Keep pins local to the current user, church and app. Put personal settings, language and sign out in the account menu.
 
 Keep the church and the app visible at every width, so nobody acts on the wrong church by mistake.
 
-An [app schema](./adding-an-app.md#app-schema) declares identity and permissions; the client declares where the app mounts and what its menu [lists](./adding-an-app.md#routes-and-navigation). Put sections pointing at another app's page after the host's own, under the host's accent.
+An [app schema](./adding-an-app.md#app-schema) declares identity and permissions; the client declares where the app mounts and what its menu [lists](./adding-an-app.md#routes-and-navigation). In product apps, put sections pointing at another app’s page after the host’s own. The Organization sidebar follows the fixed order above. Use the host’s accent throughout.
 
-Switching apps keeps the church. Switching churches warns about unsaved edits and offers to stay, never transfers drafts, and refreshes permissions, navigation and results, falling back to the dashboard if the app is unavailable.
+Switching apps keeps the church. Switching churches warns about unsaved edits and offers to stay, never transfers drafts, and refreshes permissions, navigation and results, returning to Organization if the app is unavailable.
 
 Back restores search, filters, scroll and focus, within the same church.
 

@@ -10,7 +10,7 @@ export type OrganizationSummary = { id: string; name: string };
 export type OrganizationMemberSummary = {
   id: string;
   role: string;
-  user: { email: string };
+  user: { name: string; email: string; image?: string | null };
 };
 
 /** The organization the current session acts on, with its members. */

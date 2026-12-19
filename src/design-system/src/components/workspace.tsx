@@ -10,23 +10,17 @@ import {
   SidebarTrigger,
   useSidebar,
 } from './sidebar';
+import { WorkspaceHeader } from './workspace-header';
 
-function MobileTrigger(props: { label: string }) {
-  const { isMobile } = useSidebar();
-  return isMobile ? <SidebarTrigger aria-label={props.label} /> : null;
-}
-
-export function WorkspaceShell(props: {
-  toggleLabel: string;
-  brand: React.ReactNode;
-  navigation: React.ReactNode;
-  utilities: React.ReactNode;
-  sidebar: React.ReactNode;
-  children: React.ReactNode;
-  footer?: React.ReactNode;
-  defaultOpen?: boolean;
-  className?: string;
-}) {
+export function WorkspaceShell(
+  props: React.ComponentProps<typeof WorkspaceHeader> & {
+    sidebar: React.ReactNode;
+    children: React.ReactNode;
+    footer?: React.ReactNode;
+    defaultOpen?: boolean;
+    className?: string;
+  },
+) {
   return (
     <SidebarProvider
       defaultOpen={props.defaultOpen}
@@ -35,17 +29,13 @@ export function WorkspaceShell(props: {
         props.className,
       )}
     >
-      <header
-        data-slot="workspace-header"
-        className="flex min-h-14 shrink-0 items-center gap-1 px-1 text-secondary-foreground sm:gap-3 sm:px-3 lg:grid lg:grid-cols-[1fr_auto_1fr] 2xl:min-h-[clamp(3.5rem,3.45vw,4.3125rem)] 2xl:px-4 print:hidden"
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-3 2xl:gap-4">
-          <MobileTrigger label={props.toggleLabel} />
-          {props.brand}
-        </div>
-        {props.navigation}
-        <div className="flex items-center justify-end gap-1 2xl:gap-2">{props.utilities}</div>
-      </header>
+      <WorkspaceHeader
+        toggleLabel={props.toggleLabel}
+        brand={props.brand}
+        navigation={props.navigation}
+        utilities={props.utilities}
+        compactContext={props.compactContext}
+      />
       <div
         data-slot="workspace-body"
         className="flex min-h-0 flex-1 overflow-clip rounded-lg bg-sheet 2xl:rounded-xl print:block print:overflow-visible"
@@ -71,6 +61,7 @@ export function WorkspaceSidebar(props: {
   title: string;
   icon: React.ReactNode;
   illustration?: string;
+  mobileContext?: React.ReactNode;
   style?: React.CSSProperties;
   children: React.ReactNode;
 }) {
@@ -80,21 +71,25 @@ export function WorkspaceSidebar(props: {
     <Sidebar
       aria-label={props.label}
       closeLabel={props.closeLabel}
-      className="group/workspace bg-sidebar md:w-[clamp(13rem,13.125vw,16.375rem)] dark:bg-sidebar"
+      className="group/workspace bg-sidebar 2xl:w-[clamp(15rem,13.125vw,16.375rem)] dark:bg-sidebar"
       style={props.style}
     >
+      {isMobile && props.mobileContext}
       <SidebarHeader
-        className={expanded ? 'gap-2.5 ps-4 pe-2 2xl:min-h-18 2xl:ps-5' : 'justify-center px-0'}
+        className={expanded ? 'ps-4 pe-2 2xl:min-h-18 2xl:ps-5' : 'justify-center px-0'}
       >
         {expanded && (
           <>
             <span
               aria-hidden="true"
-              className="rounded-md bg-accent p-1.5 text-primary 2xl:p-2 [&>svg]:size-4 2xl:[&>svg]:size-5"
+              className="me-2.5 rounded-md bg-accent p-1.5 text-primary 2xl:p-2 [&>svg]:size-4 2xl:[&>svg]:size-5"
             >
               {props.icon}
             </span>
-            <span className="flex-1 text-heading-3 wrap-anywhere text-heading 2xl:text-[1.4rem]">
+            <span
+              className="min-w-0 flex-1 truncate text-heading-3 text-heading"
+              title={props.title}
+            >
               {props.title}
             </span>
           </>
@@ -130,16 +125,39 @@ export function WorkspaceContent(props: React.ComponentProps<'div'>) {
   );
 }
 
-export function WorkspacePageHeader(props: React.ComponentProps<'header'>) {
+export function WorkspacePageHeader(
+  props: React.ComponentProps<'header'> & {
+    heading?: string;
+    badge?: React.ReactNode;
+    metadata?: React.ReactNode;
+    actions?: React.ReactNode;
+  },
+) {
+  const { heading, badge, metadata, actions, children, className, ...header } = props;
+
   return (
     <header
-      {...props}
+      {...header}
       data-slot="workspace-page-header"
       className={cn(
         'flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-border py-3 2xl:gap-x-8 @3xl:py-[clamp(0.625rem,4dvh-1.25rem,1.5rem)]',
-        props.className,
+        className,
       )}
-    />
+    >
+      {heading && (
+        <div className="flex max-w-full min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 @4xl:flex-none">
+          <h1 className="text-heading-1 wrap-anywhere">{heading}</h1>
+          {badge}
+        </div>
+      )}
+      {metadata && (
+        <div className="order-last flex w-full flex-wrap gap-x-5 gap-y-1 text-body-sm text-subtle-foreground 2xl:gap-x-6 @4xl:order-none @4xl:w-auto @4xl:border-s @4xl:border-border @4xl:ps-5 @6xl:ps-6 [&_svg]:size-[1em] [&_svg]:text-primary">
+          {metadata}
+        </div>
+      )}
+      {children}
+      {actions && <div className="ms-auto print:hidden">{actions}</div>}
+    </header>
   );
 }
 

@@ -125,6 +125,25 @@ describe(createNavigationResolver, () => {
     ]);
   });
 
+  it('uses the first visible section when the landing section is restricted', () => {
+    const navigationFor = createNavigationResolver({
+      apps,
+      menus: { services: { ...menus.services, path: `${volunteers.path}/` } },
+    });
+
+    expect(navigationFor(granted)?.path).toBe(volunteers.path);
+    expect(navigationFor(access)?.path).toBe('/services');
+  });
+
+  it('drops a menu whose only landing section is restricted', () => {
+    const navigationFor = createNavigationResolver({
+      apps,
+      menus: { services: { path: volunteers.path, sections: [volunteers] } },
+    });
+
+    expect(navigationFor(access)).toBeNull();
+  });
+
   it('normalizes trailing slashes while preserving the root', () => {
     const navigationFor = createNavigationResolver({
       apps,

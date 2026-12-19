@@ -20,6 +20,7 @@ export const ChurchDashboard = (props: {
   canManage: boolean;
   canManageRoles: boolean;
   hasOrganization: boolean;
+  canCreate: boolean;
   apps: ChurchApp[];
   roles: RoleSummary[];
   resources: readonly RoleResource[];
@@ -29,7 +30,7 @@ export const ChurchDashboard = (props: {
   const t = useTranslations('Churches');
 
   return (
-    <div className="my-8 grid gap-8 wrap-anywhere">
+    <div className="mb-8 grid gap-8 wrap-anywhere">
       <ChurchList
         churches={props.churches}
         activeChurchId={props.activeChurchId}
@@ -37,7 +38,7 @@ export const ChurchDashboard = (props: {
       />
 
       {props.hasOrganization ? (
-        <ChurchCreateForm actions={props.actions} />
+        props.canCreate && <ChurchCreateForm actions={props.actions} />
       ) : (
         <p className="text-subtle-foreground">{t('no_organization')}</p>
       )}

@@ -2,7 +2,9 @@
 
 import { InviteMemberValidation } from '@sundae/app-organizations/validations';
 import { APIError } from 'better-auth/api';
+import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
+import { organizationUsersSection } from '@/libs/AppMenus';
 import { auth } from '@/libs/Auth';
 
 /**
@@ -28,4 +30,13 @@ export const inviteMemberAction = async (input: { email: string; role: string })
 
     throw error;
   }
+};
+
+/**
+ * Removes a member from the active organization after Better Auth verifies access.
+ * @param memberId Identifier of the membership to remove.
+ */
+export const removeMemberAction = async (memberId: string) => {
+  await auth.api.removeMember({ headers: await headers(), body: { memberIdOrEmail: memberId } });
+  revalidatePath(organizationUsersSection.path, 'page');
 };
