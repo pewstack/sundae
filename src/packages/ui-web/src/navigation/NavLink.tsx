@@ -1,9 +1,9 @@
 'use client';
 
-import { Link, usePathname } from '@/libs/I18nNavigation';
+import { useAppNavigation } from './Navigation';
 
 export function NavLink(props: { href: string; title?: string; children: React.ReactNode }) {
-  const pathname = usePathname();
+  const { Link, pathname } = useAppNavigation();
 
   return (
     <Link

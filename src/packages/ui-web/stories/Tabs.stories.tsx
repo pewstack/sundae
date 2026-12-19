@@ -24,7 +24,7 @@ const meta = preview.meta({
   parameters: {
     docs: {
       description: {
-        component: `Use Tabs to switch panels on one page. For routes use the shell’s NavLink. The wave spans the selected label and repeats every 32px. It moves one cycle in the direction of the switch. Give the tab list an accessible name, keep labels short and let them wrap on a phone.
+        component: `Use Tabs to switch panels on one page. For routes use NavLink from @sundae/ui-web/navigation. The wave spans the selected label and repeats every 32px. It moves one cycle in the direction of the switch. Give the tab list an accessible name, keep labels short and let them wrap on a phone.
 
 Use Left and Right for horizontal tabs, Up and Down for vertical tabs. Arrow keys skip disabled panels. Tab moves into the selected panel.`,
       },

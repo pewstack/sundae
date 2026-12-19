@@ -1,8 +1,8 @@
+import { NavLink } from '@sundae/ui-web/navigation';
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
-import { NavLink } from '@/components/NavLink';
 import { SignOutButton } from '@/components/SignOutButton';
 import { UserAvatar } from '@/components/UserAvatar';
 import { auth } from '@/libs/Auth';

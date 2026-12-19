@@ -8,7 +8,8 @@
     "./components/*.test": null,
     "./components/*": "./src/components/*.tsx",
     "./lib/*.test": null,
-    "./lib/*": "./src/lib/*.ts"
+    "./lib/*": "./src/lib/*.ts",
+    "./navigation": "./src/navigation/index.ts"
   },
   "dependencies": {
     "@tanstack/react-table": "8.21.3",
