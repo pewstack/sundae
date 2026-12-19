@@ -77,6 +77,7 @@ export default definePreview({
       const locale = context.globals.locale === 'fr' ? 'fr' : 'en';
       const stage = context.globals.theme === 'stage';
       const workspace = context.tags.includes('workspace');
+      const screenshot = context.tags.includes('screenshot');
       const padding = context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8';
 
       return (
@@ -88,7 +89,8 @@ export default definePreview({
         >
           <Surface
             lang={locale}
-            data-testid={context.tags.includes('visual') ? 'visual' : undefined}
+            data-testid={screenshot || context.tags.includes('visual') ? 'visual' : undefined}
+            data-screenshot={screenshot || undefined}
             data-theme={stage ? 'stage' : undefined}
             className={workspace ? undefined : padding}
           >

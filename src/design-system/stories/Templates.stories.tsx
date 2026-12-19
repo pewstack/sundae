@@ -18,7 +18,7 @@ const meta = preview.meta({
 
 export const Overview = meta.story({
   render: ServicePlanner,
-  tags: ['workspace', 'visual'],
+  tags: ['workspace', 'screenshot'],
 });
 
 export const CompactDesktop = meta.story({
