@@ -7,7 +7,7 @@ on:
       - docs/**
       - .storybook/**
       - src/packages/ui-web/**
-      - src/packages/libs/src/apps/**
+      - src/packages/libs/src/registry/**
       - src/packages/libs/package.json
       - src/web/public/brand/**
       - src/web/src/fonts/**
@@ -23,7 +23,7 @@ on:
       - docs/**
       - .storybook/**
       - src/packages/ui-web/**
-      - src/packages/libs/src/apps/**
+      - src/packages/libs/src/registry/**
       - src/packages/libs/package.json
       - src/web/public/brand/**
       - src/web/src/fonts/**

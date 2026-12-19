@@ -1,4 +1,4 @@
-import type { AppMenuManifest } from '@sundae/libs/apps';
+import type { AppMenuManifest } from '@sundae/libs/registry';
 
 /**
  * Where this client mounts each app and what its menu lists. The shell owns

@@ -1,6 +1,7 @@
-import type { AppDefinition } from '@sundae/libs/apps';
-import { createAppCatalog, dependencyGroup, resolveEnabledApps } from '@sundae/libs/apps';
 import { describe, expect, it } from 'vitest';
+import { createAppCatalog } from './AppCatalog';
+import type { AppDefinition } from './AppDefinition';
+import { dependencyGroup, resolveEnabledApps } from './AppEnablement';
 
 const services = {
   id: 'services',

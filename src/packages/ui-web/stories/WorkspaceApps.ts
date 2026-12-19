@@ -1,5 +1,9 @@
-import type { AppDefinition, AppMenuManifest } from '@sundae/libs/apps';
-import { createAppCatalog, createNavigationResolver, resolveEnabledApps } from '@sundae/libs/apps';
+import type { AppDefinition, AppMenuManifest } from '@sundae/libs/registry';
+import {
+  createAppCatalog,
+  createNavigationResolver,
+  resolveEnabledApps,
+} from '@sundae/libs/registry';
 import {
   CalendarDaysIcon,
   ClipboardCheckIcon,

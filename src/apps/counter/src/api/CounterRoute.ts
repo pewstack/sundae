@@ -1,4 +1,4 @@
-import type { AppRuntime } from '@sundae/libs/apps';
+import type { AppRuntime } from '@sundae/libs/registry';
 import { sql } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';

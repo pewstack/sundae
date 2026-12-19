@@ -1,4 +1,4 @@
-import type { AppRuntime } from '@sundae/libs/apps';
+import type { AppRuntime } from '@sundae/libs/registry';
 import { getTranslations } from 'next-intl/server';
 import { CounterForm } from './CounterForm';
 import { CurrentCount } from './CurrentCount';

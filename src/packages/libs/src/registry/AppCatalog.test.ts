@@ -1,6 +1,6 @@
-import type { AppDefinition } from '@sundae/libs/apps';
-import { createAppCatalog } from '@sundae/libs/apps';
 import { describe, expect, it } from 'vitest';
+import { createAppCatalog } from './AppCatalog';
+import type { AppDefinition } from './AppDefinition';
 
 const people = {
   id: 'people',

@@ -1,4 +1,4 @@
-import type { AppRuntime } from '@sundae/libs/apps';
+import type { AppRuntime } from '@sundae/libs/registry';
 import { db } from './DB';
 import { logger } from './Logger';
 
