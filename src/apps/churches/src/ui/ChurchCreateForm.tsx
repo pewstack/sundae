@@ -1,10 +1,10 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert } from '@sundae/ui-web/components/alert';
-import { Button } from '@sundae/ui-web/components/button';
-import { Field } from '@sundae/ui-web/components/field';
-import { Input } from '@sundae/ui-web/components/input';
+import { Alert } from '@sundae/design-system/components/alert';
+import { Button } from '@sundae/design-system/components/button';
+import { Field } from '@sundae/design-system/components/field';
+import { Input } from '@sundae/design-system/components/input';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';

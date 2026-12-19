@@ -1,4 +1,4 @@
-import { Card } from '@sundae/ui-web/components/card';
+import { Card } from '@sundae/design-system/components/card';
 import { Wordmark } from '@/components/Wordmark';
 import { Link } from '@/libs/I18nNavigation';
 

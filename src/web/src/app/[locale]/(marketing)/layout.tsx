@@ -1,4 +1,4 @@
-import { NavLink } from '@sundae/ui-web/navigation';
+import { NavLink } from '@sundae/design-system/navigation';
 import { getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import { publicAppLinks } from '@/libs/Apps';

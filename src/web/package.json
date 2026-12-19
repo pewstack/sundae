@@ -10,7 +10,7 @@
     "@sundae/app-organizations": "workspace:*",
     "@sundae/app-users": "workspace:*",
     "@sundae/libs": "workspace:*",
-    "@sundae/ui-web": "workspace:*",
+    "@sundae/design-system": "workspace:*",
     "@t3-oss/env-nextjs": "0.13.11",
     "better-auth": "1.7.30",
     "next": "16.5.1",

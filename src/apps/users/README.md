@@ -21,5 +21,5 @@ additional field because a church sits below the organization the plugin knows.
 
 The forms never import an auth library. A client mounts `UsersAuthProvider`
 with its own sign-in, sign-up and sign-out calls, and links go through
-`@sundae/ui-web/navigation`. Routes stay in the client: `src/web/src/app`
+`@sundae/design-system/navigation`. Routes stay in the client: `src/web/src/app`
 keeps thin wrappers around `./ui`.

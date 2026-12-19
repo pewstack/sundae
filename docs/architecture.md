@@ -15,7 +15,7 @@ src/
     churches/        # platform app: @sundae/app-churches
     counter/         # product app:  @sundae/app-counter
   libs/              # framework: app registry, database and logger factories, config contract
-  ui-web/            # First Light theme, components, shared navigation and Storybook examples
+  design-system/            # First Light theme, components, shared navigation and Storybook examples
 ```
 
 All source lives under `src/`; the repository root holds configuration, `docs/` and `scripts/`.
@@ -78,7 +78,7 @@ An app package never imports a router, an auth library or a server action. The c
 | Need | How it arrives |
 | --- | --- |
 | Database and logger | `AppRuntime`, built in `src/web/src/libs/AppRuntime.ts` |
-| Localized links and redirects | `NavigationProvider` from `@sundae/ui-web/navigation`, mounted once by `ShellNavigation` |
+| Localized links and redirects | `NavigationProvider` from `@sundae/design-system/navigation`, mounted once by `ShellNavigation` |
 | Sign-in, sign-up and sign-out | `UsersAuthProvider` from `@sundae/app-users/ui`, mounted once by `ShellAuth` |
 | Reactive auth state | Props from a client host, as in `OrganizationDashboardHost` |
 | Server actions | Props from the server page, as on the churches dashboard |

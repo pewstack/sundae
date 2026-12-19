@@ -16,7 +16,7 @@
     "@sundae/app-organizations": "workspace:*",
     "@sundae/app-users": "workspace:*",
     "@sundae/libs": "workspace:*",
-    "@sundae/ui-web": "workspace:*",
+    "@sundae/design-system": "workspace:*",
     "drizzle-orm": "0.45.4",
     "next-intl": "4.17.2",
     "react": "19.3.1",

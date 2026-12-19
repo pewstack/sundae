@@ -1,6 +1,6 @@
 'use client';
 
-import { useAppNavigation } from '@sundae/ui-web/navigation';
+import { useAppNavigation } from '@sundae/design-system/navigation';
 import { useUsersAuth } from './AuthActions';
 
 export const SignOutButton = (props: { className?: string; children: React.ReactNode }) => {

@@ -18,7 +18,7 @@ const baseConfig: NextConfig = {
     '@sundae/app-counter',
     '@sundae/app-organizations',
     '@sundae/app-users',
-    '@sundae/ui-web',
+    '@sundae/design-system',
   ],
   // Let file tracing reach workspace packages outside this app directory
   outputFileTracingRoot: monorepoRoot,

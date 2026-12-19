@@ -1,8 +1,8 @@
 'use client';
 
-import { Alert } from '@sundae/ui-web/components/alert';
-import { Button } from '@sundae/ui-web/components/button';
-import { useAppNavigation } from '@sundae/ui-web/navigation';
+import { Alert } from '@sundae/design-system/components/alert';
+import { Button } from '@sundae/design-system/components/button';
+import { useAppNavigation } from '@sundae/design-system/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { InvitationActions } from './Contract';

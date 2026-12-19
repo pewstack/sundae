@@ -1,15 +1,15 @@
 'use client';
 
-import { Alert } from '@sundae/ui-web/components/alert';
-import { Button } from '@sundae/ui-web/components/button';
+import { Alert } from '@sundae/design-system/components/alert';
+import { Button } from '@sundae/design-system/components/button';
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemGroup,
   ItemTitle,
-} from '@sundae/ui-web/components/item';
-import { Status } from '@sundae/ui-web/components/status';
+} from '@sundae/design-system/components/item';
+import { Status } from '@sundae/design-system/components/status';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { ChurchApp, ChurchUiActions } from './Contract';

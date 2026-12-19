@@ -1,5 +1,5 @@
-import { Avatar, AvatarFallback, AvatarImage } from '@sundae/ui-web/components/avatar';
-import { cn } from '@sundae/ui-web/lib/utils';
+import { Avatar, AvatarFallback, AvatarImage } from '@sundae/design-system/components/avatar';
+import { cn } from '@sundae/design-system/lib/utils';
 
 const avatarColors = [
   'bg-accent text-primary',

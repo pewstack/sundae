@@ -1,9 +1,9 @@
 'use client';
 
 import { MemberRole } from '@sundae/app-organizations/ui';
-import { Button } from '@sundae/ui-web/components/button';
-import { Item, ItemGroup, ItemTitle } from '@sundae/ui-web/components/item';
-import { Status } from '@sundae/ui-web/components/status';
+import { Button } from '@sundae/design-system/components/button';
+import { Item, ItemGroup, ItemTitle } from '@sundae/design-system/components/item';
+import { Status } from '@sundae/design-system/components/status';
 import { useTranslations } from 'next-intl';
 import type { ChurchSummary, ChurchUiActions } from './Contract';
 

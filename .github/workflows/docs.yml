@@ -6,7 +6,7 @@ on:
     paths:
       - docs/**
       - .storybook/**
-      - src/ui-web/**
+      - src/design-system/**
       - src/libs/src/registry/**
       - src/libs/package.json
       - src/web/public/brand/**
@@ -22,7 +22,7 @@ on:
     paths:
       - docs/**
       - .storybook/**
-      - src/ui-web/**
+      - src/design-system/**
       - src/libs/src/registry/**
       - src/libs/package.json
       - src/web/public/brand/**

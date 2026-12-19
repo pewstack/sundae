@@ -5,10 +5,10 @@ import addonDocs from '@storybook/addon-docs';
 import { DocsPage, useOf } from '@storybook/addon-docs/blocks';
 import addonVitest from '@storybook/addon-vitest';
 import { definePreview } from '@storybook/react-vite';
-import { Surface } from '@sundae/ui-web/components/surface';
+import { Surface } from '@sundae/design-system/components/surface';
 import { NextIntlClientProvider } from 'next-intl';
-import { FictionalNotice } from '../src/ui-web/stories/FictionalNotice';
-import { storyMessages } from '../src/ui-web/stories/messages';
+import { FictionalNotice } from '../src/design-system/stories/FictionalNotice';
+import { storyMessages } from '../src/design-system/stories/messages';
 import { firstLight } from './theme';
 import './preview.css';
 

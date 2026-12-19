@@ -1,9 +1,9 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button } from '@sundae/ui-web/components/button';
-import { Field } from '@sundae/ui-web/components/field';
-import { Input } from '@sundae/ui-web/components/input';
+import { Button } from '@sundae/design-system/components/button';
+import { Field } from '@sundae/design-system/components/field';
+import { Input } from '@sundae/design-system/components/input';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';

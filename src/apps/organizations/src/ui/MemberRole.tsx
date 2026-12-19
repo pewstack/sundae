@@ -1,4 +1,4 @@
-import { Badge } from '@sundae/ui-web/components/badge';
+import { Badge } from '@sundae/design-system/components/badge';
 import { useTranslations } from 'next-intl';
 
 export function MemberRole(props: { role: string }) {

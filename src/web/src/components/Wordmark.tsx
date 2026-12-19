@@ -1,6 +1,6 @@
 import { sundaeConfig } from '@sundae/config';
-import { SundaeWordmark } from '@sundae/ui-web/components/wordmark';
-import { cn } from '@sundae/ui-web/lib/utils';
+import { SundaeWordmark } from '@sundae/design-system/components/wordmark';
+import { cn } from '@sundae/design-system/lib/utils';
 
 export function Wordmark(props: { className?: string }) {
   if (sundaeConfig.name === 'Sundae') {

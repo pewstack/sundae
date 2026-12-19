@@ -1,10 +1,10 @@
 @layer theme, base, components, utilities;
 
 @import 'tailwindcss' source(none);
-@import '@sundae/ui-web/theme.css';
+@import '@sundae/design-system/theme.css';
 
-@source '../src/ui-web/src';
-@source '../src/ui-web/stories';
+@source '../src/design-system/src';
+@source '../src/design-system/stories';
 @source './preview.tsx';
 
 /* Match next/font's local face and size adjustment in the Vite canvas. */

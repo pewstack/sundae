@@ -7,7 +7,7 @@
   "workspaces": [
     "src/web",
     "src/libs",
-    "src/ui-web",
+    "src/design-system",
     "src/apps/*"
   ],
   "devDependencies": {

@@ -1,5 +1,5 @@
-import { Field } from '@sundae/ui-web/components/field';
-import { Input } from '@sundae/ui-web/components/input';
+import { Field } from '@sundae/design-system/components/field';
+import { Input } from '@sundae/design-system/components/input';
 import type { UseFormRegisterReturn } from 'react-hook-form';
 
 export function AuthField(props: {

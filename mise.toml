@@ -101,7 +101,7 @@ run = [
   "tsc -p tsconfig.json --pretty",
   "tsc -p src/web --pretty",
   "tsc -p src/libs --pretty",
-  "tsc -p src/ui-web --pretty",
+  "tsc -p src/design-system --pretty",
   "tsc -p src/apps/churches --pretty",
   "tsc -p src/apps/counter --pretty",
   "tsc -p src/apps/organizations --pretty",
@@ -117,7 +117,7 @@ run = [
   # An app's name and description are named in its `AppDefinition` rather than
   # called through `t(...)`, so the checker cannot see them.
   "i18n-check -l src/web/src/locales -s en -u src/web/src -f next-intl",
-  "i18n-check -l src/ui-web/stories/locales -s en -u src/ui-web/stories -f next-intl",
+  "i18n-check -l src/design-system/stories/locales -s en -u src/design-system/stories -f next-intl",
   "i18n-check -l src/apps/churches/src/locales -s en -u src/apps/churches/src -f next-intl -i Churches.name Churches.description",
   "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl",
   "i18n-check -l src/apps/organizations/src/locales -s en -u src/apps/organizations/src -f next-intl -i Organization.name Organization.description",
