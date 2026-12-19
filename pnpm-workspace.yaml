@@ -1,0 +1,19 @@
+packages:
+  - src/web
+  - src/libs
+  - src/design-system
+  - src/apps/*
+
+nodeLinker: hoisted
+hoistWorkspacePackages: false
+
+overrides:
+  hono: 4.12.31
+
+allowBuilds:
+  '@parcel/watcher': true
+  '@sentry/cli': true
+  '@swc/core': true
+  esbuild: true
+  lefthook: true
+  protobufjs: true

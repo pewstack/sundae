@@ -4,13 +4,9 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "src/web",
-    "src/libs",
-    "src/design-system",
-    "src/apps/*"
-  ],
   "devDependencies": {
+    "@sundae/design-system": "workspace:*",
+    "@sundae/libs": "workspace:*",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@commitlint/prompt-cli": "21.3.0",
@@ -47,14 +43,11 @@
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "ultracite": "7.12.4",
-    "vite": "8.2.1",
+    "vite": "8.4.4",
     "vitepress": "1.6.4",
     "vitepress-plugin-mermaid": "2.0.17",
     "vitest": "4.1.12",
     "vitest-browser-react": "2.3.0"
-  },
-  "overrides": {
-    "hono": "4.12.31"
   },
   "release": {
     "branches": [

@@ -150,7 +150,7 @@ Define `People.name`, `People.description`, section labels and permission titles
 
 ### 4. Wire it into the web client
 
-1. Add `"@sundae/app-people": "workspace:*"` to `src/web/package.json` and run `bun install`.
+1. Add `"@sundae/app-people": "workspace:*"` to `src/web/package.json` and run `pnpm install`.
 2. Add People to `installedApps` in `src/web/src/libs/Apps.ts`. Reserve `publicApps` for apps with pages outside the dashboard; only those enter the marketing menu and sitemap.
 3. Add `'@sundae/app-people'` to `transpilePackages` in `src/web/next.config.ts`.
 4. Spread `await loadPeopleMessages(locale)` into `messages` in `src/web/src/libs/I18n.ts` and intersect `Messages` in `src/web/src/types/I18n.ts`.
