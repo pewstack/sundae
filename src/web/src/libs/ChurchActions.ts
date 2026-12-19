@@ -1,8 +1,8 @@
 'use server';
 
-import { createChurch, setChurchApp } from '@sundae/app-churches/store';
+import { createChurch, setChurchApp } from '@sundae/app-churches/queries';
 import { ChurchCreateValidation } from '@sundae/app-churches/validations';
-import { findOrganizationMembership } from '@sundae/app-organizations/store';
+import { findOrganizationMembership } from '@sundae/app-organizations/queries';
 import { sessionTable } from '@sundae/app-users/db';
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';

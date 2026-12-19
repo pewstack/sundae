@@ -12,7 +12,7 @@ it off.
 | `./db` | `organization`, `organization_member`, `organization_invitation`, `team`, `team_member` |
 | `./definition` | The `AppDefinition` the registry reads |
 | `./locales` | The `Organization` and `AcceptInvitation` namespaces |
-| `./store` | Organization membership lookups |
+| `./queries` | Organization membership lookups |
 | `./ui` | The organization dashboard, member roles and the invitation form |
 | `./validations` | Zod schemas shared by forms and server actions |
 

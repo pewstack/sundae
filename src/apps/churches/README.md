@@ -12,7 +12,7 @@ it off.
 | `./db` | `church`, `church_member` and `church_app` |
 | `./definition` | The `AppDefinition` the registry reads |
 | `./locales` | The `Churches` namespace |
-| `./store` | Church access, church creation and per-church app enablement |
+| `./queries` | Church access, church creation and per-church app enablement |
 | `./ui` | The church dashboard, its list, its create form and its app list |
 | `./validations` | Zod schemas shared by forms and server actions |
 

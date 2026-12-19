@@ -105,7 +105,7 @@ Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-peo
 | --------------- | --------------------------- | ------------------------ |
 | `./definition`  | `@sundae/libs/registry`     | yes                      |
 | `./db`          | `drizzle-orm`               | yes                      |
-| `./store`       | `@sundae/libs/db`           | yes                      |
+| `./queries`     | `@sundae/libs/db`           | yes                      |
 | `./validations` | `zod`                       | yes                      |
 | `./locales`     | nothing                     | yes                      |
 | `./ui`          | React, Next.js, `next-intl` | no                       |

@@ -1,4 +1,4 @@
-import { readChurchApps } from '@sundae/app-churches/store';
+import { readChurchApps } from '@sundae/app-churches/queries';
 import { resolveEnabledApps } from '@sundae/libs/registry';
 import { cache } from 'react';
 import { getActiveChurch } from '@/libs/ActiveChurch';

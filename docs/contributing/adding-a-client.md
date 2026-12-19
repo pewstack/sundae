@@ -11,7 +11,7 @@ Only the web client exists, so these steps are the expected convention and have 
 - The client owns its routes or screens, its `Env.ts` and its `@/` alias.
 - Environment variables are validated in the client and injected into the libs factories and apps. Nothing else reads `process.env`.
 - Shared code comes from `@sundae/libs` subpaths, the root `sundae.config.ts` (via `@sundae/config`) and `@sundae/app-*` packages.
-- Non-web clients can use an app's `./definition`, `./db`, `./store`, `./validations` and `./locales`. `./ui` and `./api` depend on Next.js.
+- Non-web clients can use an app's `./definition`, `./db`, `./queries`, `./validations` and `./locales`. `./ui` and `./api` depend on Next.js.
 - The client lends apps what only it has: an `AppRuntime`, navigation through `NavigationProvider`, and its auth calls through each app's provider or props.
 
 ## Steps
