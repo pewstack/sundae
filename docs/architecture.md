@@ -154,6 +154,8 @@ Environment variables are validated in `src/web/src/libs/Env.ts`, with local def
 
 ## Database
 
+`DATABASE_POOL_MAX` optionally limits the number of database connections per web server process. Playwright sets it to `1` because PGlite shares one PostgreSQL session across clients. This lets browser tests run in parallel while the pool queues their queries.
+
 Every table belongs to an app package, one file per table under `src/apps/<name>/src/db/schema/`. The repository-level `drizzle.config.ts` globs them all and writes one migration history in `migrations/`: edit a schema file, then run `mise run db:generate` and `mise run db:migrate`.
 
 No schema is bound to the connection, so the relational query API (`db.query.<table>`) is unavailable everywhere. Stores pass the tables they own to `db.select()` and the rest of the query builder.

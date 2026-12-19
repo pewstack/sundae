@@ -6,18 +6,19 @@ declare global {
   var cachedDrizzle: ReturnType<typeof createDbConnection> | undefined;
 }
 
-// Stores the db connection in the global scope to prevent multiple instances due to hot reloading with Next.js
 const db =
   globalThis.cachedDrizzle ??
   createDbConnection({
     connectionString: Env.DATABASE_URL,
+    maxConnections: Env.DATABASE_POOL_MAX,
     onError: (error) => {
       logger.error(`Database pool error: ${error.message}`);
     },
   });
 
-// Only store in global during development to prevent hot reload issues
-if (Env.NODE_ENV !== 'production') {
+// Share the pool across hot reloads and across Next.js route bundles when
+// a connection limit is set, so each bundle doesn't get its own allowance.
+if (Env.NODE_ENV !== 'production' || Env.DATABASE_POOL_MAX !== undefined) {
   globalThis.cachedDrizzle = db;
 }
 
