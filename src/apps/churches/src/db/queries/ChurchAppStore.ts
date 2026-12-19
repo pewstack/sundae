@@ -2,8 +2,8 @@ import type { Database, DbExecutor } from '@sundae/libs/db';
 import type { AppEnablementCatalog } from '@sundae/libs/registry';
 import { dependencyGroup } from '@sundae/libs/registry';
 import { and, eq } from 'drizzle-orm';
-import { churchTable } from '../db/schema/Church';
-import { churchAppTable } from '../db/schema/ChurchApp';
+import { churchTable } from '../schema/Church';
+import { churchAppTable } from '../schema/ChurchApp';
 
 /**
  * Reads the apps a church switched on.

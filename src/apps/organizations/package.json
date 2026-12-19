@@ -7,7 +7,7 @@
     "./db": "./src/db/index.ts",
     "./definition": "./src/AppDefinition.ts",
     "./locales": "./src/locales/index.ts",
-    "./store": "./src/stores/index.ts",
+    "./store": "./src/db/queries/index.ts",
     "./ui": "./src/ui/index.ts",
     "./validations": "./src/validations/index.ts"
   },

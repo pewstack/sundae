@@ -17,7 +17,7 @@ Bun workspaces monorepo. All source lives under `src/`; the root holds configura
 
 ## Apps
 An app is a package that owns one domain. Platform apps (users, organizations, churches) set `required` and always run; product apps (counter, People, Services, …) a deployment can run or leave out.
-- An app owns its tables (`src/db/schema/<Table>.ts`, one per file, re-exported from `src/db/index.ts`), stores, validations, translations and UI. It never imports from `src/web/`.
+- An app owns its tables (`src/db/schema/<Table>.ts`, one per file, re-exported from `src/db/index.ts`), its queries (`src/db/queries/`, exported as `./store`), validations, translations and UI. It never imports from `src/web/`.
 - Name table exports `<thing>Table`. No schema is bound to the connection: query with `db.select()`, never `db.query.<table>`.
 - Cross-app table references import the other package's `./db`.
 - An app never imports a router, an auth library or a server action: the client lends it navigation, auth and actions through a provider or props.

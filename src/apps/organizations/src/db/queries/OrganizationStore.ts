@@ -1,6 +1,6 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq } from 'drizzle-orm';
-import { organizationMemberTable } from '../db/schema/OrganizationMember';
+import { organizationMemberTable } from '../schema/OrganizationMember';
 
 /**
  * Reads a user's membership of one organization.
