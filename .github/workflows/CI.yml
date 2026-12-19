@@ -144,10 +144,54 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v7
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      - name: Upload coverage summary
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-summary
+          path: coverage/coverage-summary.json
+          retention-days: 7
+
+  # Publishes the README badge to the `badges` branch, which carries a single
+  # generated file and no history. Separate from the test job so only this one
+  # needs write access, and only for pushes to main.
+  coverage-badge:
+    name: Publish coverage badge
+    needs: [unit]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The badge script runs on Node alone, so install the tools without the dependencies
+      - name: Install mise and project tools
+        uses: jdx/mise-action@v5
+        with:
+          github_token: ${{ github.token }}
+
+      - name: Download coverage summary
+        uses: actions/download-artifact@v7
+        with:
+          name: coverage-summary
+          path: coverage
+
+      - name: Render badge
+        run: node scripts/coverage-badge.ts
+
+      - name: Publish badge
+        run: |
+          mv coverage/coverage.svg "$RUNNER_TEMP/coverage.svg"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --orphan badges
+          mv "$RUNNER_TEMP/coverage.svg" coverage.svg
+          git add coverage.svg
+          git commit --message "chore: coverage badge for ${GITHUB_SHA}"
+          git push --force origin badges
 
   e2e:
     name: Run E2E tests
