@@ -12,7 +12,7 @@ on:
       - src/web/public/brand/**
       - src/web/src/fonts/**
       - package.json
-      - bun.lock
+      - pnpm-lock.yaml
       - tsconfig.base.json
       - mise.toml
       - .github/actions/setup-project/**
@@ -28,7 +28,7 @@ on:
       - src/web/public/brand/**
       - src/web/src/fonts/**
       - package.json
-      - bun.lock
+      - pnpm-lock.yaml
       - tsconfig.base.json
       - mise.toml
       - .github/actions/setup-project/**

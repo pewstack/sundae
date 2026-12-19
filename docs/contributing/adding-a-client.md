@@ -18,7 +18,7 @@ Only the web client exists, so these steps are the expected convention and have 
 ## Steps
 
 1. Create the directory (for example `src/mobile/`) with a `package.json` that depends on `@sundae/libs` as `workspace:*`, plus the `@sundae/app-*` packages it renders. The platform apps — users, organizations and churches — are not optional.
-2. Add the directory to `workspaces` in the root `package.json` and run `bun install`.
+2. Add the directory to `packages` in `pnpm-workspace.yaml` and run `pnpm install`.
 3. Add a `tsconfig.json` extending `../../tsconfig.base.json`, with `@sundae/config` mapped to `../../sundae.config.ts` in `paths`. Mirror that alias in the bundler (Metro or Babel for React Native). Include `dom` in `lib` only for browser clients.
 4. Add an `Env.ts` that validates the client's variables, and build `db`, `logger` and an `AppRuntime` from the libs factories. See `src/web/src/libs/` for the web version.
 5. Build the app catalog from `sundaeConfig.apps`, as in `src/web/src/libs/Apps.ts`, and guard every app-provided screen with `appCatalog.offers(...)`.

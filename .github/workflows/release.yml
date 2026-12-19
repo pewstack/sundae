@@ -27,7 +27,7 @@ jobs:
         run: npm audit signatures
 
       - name: Release
-        run: bunx semantic-release
+        run: pnpm exec semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

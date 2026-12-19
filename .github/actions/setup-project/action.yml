@@ -1,5 +1,5 @@
 name: Setup project and dependencies
-description: Install mise-managed tools (Node.js, Bun) and project dependencies
+description: Install mise-managed tools (Node.js, pnpm) and project dependencies
 
 inputs:
   restore-nextjs-cache:
@@ -20,12 +20,12 @@ runs:
       uses: actions/cache@v5
       with:
         path: node_modules
-        key: node-modules-${{ hashFiles('bun.lock') }}
+        key: node-modules-${{ hashFiles('pnpm-lock.yaml') }}
 
     - name: Install dependencies
       if: steps.cache-node-modules.outputs.cache-hit != 'true'
       shell: bash
-      run: bun install --frozen-lockfile
+      run: pnpm install --frozen-lockfile
 
     - name: Restore Next.js build output
       if: inputs.restore-nextjs-cache == 'true'

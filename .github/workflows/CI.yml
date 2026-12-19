@@ -33,7 +33,7 @@ jobs:
               - '*.config.ts'
               - 'tsconfig*.json'
               - 'package.json'
-              - 'bun.lock'
+              - 'pnpm-lock.yaml'
               - 'mise.toml'
               - '.github/actions/**'
               - '.github/workflows/CI.yml'
@@ -57,7 +57,7 @@ jobs:
           path: |
             src/web/.next/cache
           # Generate a new cache whenever packages or source files change.
-          key: nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('src/web/src/**', 'src/libs/src/**', 'src/design-system/src/**', 'src/apps/*/src/**') }}
+          key: nextjs-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ hashFiles('src/web/src/**', 'src/libs/src/**', 'src/design-system/src/**', 'src/apps/*/src/**') }}
 
       - name: Build Next.js
         run: mise run build-local
@@ -94,7 +94,7 @@ jobs:
 
       - if: github.event_name == 'pull_request'
         name: Validate all commits from PR
-        run: bunx commitlint --from $BASE_SHA --to $HEAD_SHA --verbose
+        run: pnpm exec commitlint --from $BASE_SHA --to $HEAD_SHA --verbose
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}

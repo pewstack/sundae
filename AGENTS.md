@@ -1,7 +1,7 @@
 # AGENTS
 
 ## Layout
-Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `migrations/`, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Framework: `src/libs/` (pure TypeScript, no DOM, no React Native). Design system: `src/design-system/`. Apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
+pnpm workspaces monorepo. All source lives under `src/`; the root holds configuration, `migrations/`, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Framework: `src/libs/` (pure TypeScript, no DOM, no React Native). Design system: `src/design-system/`. Apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
 - Every package ships from its own `src/` (`src/libs/src/…`, `src/apps/<name>/src/…`).
 - `src/libs` is the framework only: app registry, DB and logger factories, the navigation and `SundaeConfig` contracts. **No tables, no domain logic, no translations.** It imports nothing from an app.
 - Libs exposes subpaths (`@sundae/libs/registry`, `/db`, `/logger`, `/navigation`, `/config`); add new ones to its `exports` map.
