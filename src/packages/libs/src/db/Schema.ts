@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 // This file defines the structure of your database tables using the Drizzle ORM.
 
@@ -83,92 +83,4 @@ export const verificationSchema = pgTable(
     updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow(),
   },
   (table) => [index('verification_identifier_idx').on(table.identifier)],
-);
-
-// Organization plugin tables (multi-tenancy): organizations are tenants,
-// members hold a role within an organization, teams group members within one.
-// https://www.better-auth.com/docs/plugins/organization
-export const organizationSchema = pgTable('organization', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  slug: text('slug').notNull().unique(),
-  logo: text('logo'),
-  metadata: text('metadata'),
-  createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-});
-
-export const teamSchema = pgTable(
-  'team',
-  {
-    id: text('id').primaryKey(),
-    name: text('name').notNull(),
-    memberCount: integer('member_count').default(0).notNull(),
-    organizationId: text('organization_id')
-      .notNull()
-      .references(() => organizationSchema.id, { onDelete: 'cascade' }),
-    createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-    updatedAt: timestamp('updated_at', { mode: 'date' }).$onUpdate(() => new Date()),
-  },
-  (table) => [index('team_organization_id_idx').on(table.organizationId)],
-);
-
-export const teamMemberSchema = pgTable(
-  'team_member',
-  {
-    id: text('id').primaryKey(),
-    teamId: text('team_id')
-      .notNull()
-      .references(() => teamSchema.id, { onDelete: 'cascade' }),
-    userId: text('user_id')
-      .notNull()
-      .references(() => userSchema.id, { onDelete: 'cascade' }),
-    membershipKey: text('membership_key').unique(),
-    createdAt: timestamp('created_at', { mode: 'date' }).defaultNow(),
-  },
-  (table) => [
-    index('team_member_team_id_idx').on(table.teamId),
-    index('team_member_user_id_idx').on(table.userId),
-  ],
-);
-
-export const memberSchema = pgTable(
-  'member',
-  {
-    id: text('id').primaryKey(),
-    organizationId: text('organization_id')
-      .notNull()
-      .references(() => organizationSchema.id, { onDelete: 'cascade' }),
-    userId: text('user_id')
-      .notNull()
-      .references(() => userSchema.id, { onDelete: 'cascade' }),
-    role: text('role').default('member').notNull(),
-    createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-  },
-  (table) => [
-    index('member_organization_id_idx').on(table.organizationId),
-    index('member_user_id_idx').on(table.userId),
-  ],
-);
-
-export const invitationSchema = pgTable(
-  'invitation',
-  {
-    id: text('id').primaryKey(),
-    organizationId: text('organization_id')
-      .notNull()
-      .references(() => organizationSchema.id, { onDelete: 'cascade' }),
-    email: text('email').notNull(),
-    role: text('role'),
-    teamId: text('team_id'),
-    status: text('status').default('pending').notNull(),
-    expiresAt: timestamp('expires_at', { mode: 'date' }).notNull(),
-    createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-    inviterId: text('inviter_id')
-      .notNull()
-      .references(() => userSchema.id, { onDelete: 'cascade' }),
-  },
-  (table) => [
-    index('invitation_organization_id_idx').on(table.organizationId),
-    index('invitation_email_idx').on(table.email),
-  ],
 );

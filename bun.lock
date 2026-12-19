@@ -51,6 +51,7 @@
     "src/apps/churches": {
       "name": "@sundae/app-churches",
       "dependencies": {
+        "@sundae/app-organizations": "workspace:*",
         "@sundae/libs": "workspace:*",
         "drizzle-orm": "0.45.4",
         "zod": "4.6.7",
@@ -71,6 +72,14 @@
       },
       "devDependencies": {
         "@types/react": "19.3.3",
+      },
+    },
+    "src/apps/organizations": {
+      "name": "@sundae/app-organizations",
+      "dependencies": {
+        "@sundae/libs": "workspace:*",
+        "drizzle-orm": "0.45.4",
+        "zod": "4.6.7",
       },
     },
     "src/packages/libs": {
@@ -115,6 +124,7 @@
         "@sentry/nextjs": "10.78.0",
         "@sundae/app-churches": "workspace:*",
         "@sundae/app-counter": "workspace:*",
+        "@sundae/app-organizations": "workspace:*",
         "@sundae/libs": "workspace:*",
         "@sundae/ui-web": "workspace:*",
         "@t3-oss/env-nextjs": "0.13.11",
@@ -1177,6 +1187,8 @@
     "@sundae/app-churches": ["@sundae/app-churches@workspace:src/apps/churches"],
 
     "@sundae/app-counter": ["@sundae/app-counter@workspace:src/apps/counter"],
+
+    "@sundae/app-organizations": ["@sundae/app-organizations@workspace:src/apps/organizations"],
 
     "@sundae/libs": ["@sundae/libs@workspace:src/packages/libs"],
 

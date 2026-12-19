@@ -1,4 +1,4 @@
-import { organizationSchema } from '@sundae/libs/db';
+import { organizationTable } from '@sundae/app-organizations/db';
 import { index, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
 
 // Churches sit below the organization: an organization groups the churches it
@@ -9,7 +9,7 @@ export const churchTable = pgTable(
     id: text('id').primaryKey(),
     organizationId: text('organization_id')
       .notNull()
-      .references(() => organizationSchema.id, { onDelete: 'cascade' }),
+      .references(() => organizationTable.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     slug: text('slug').notNull(),
     // Service plans belong to a local date and time, so the church carries its own zone

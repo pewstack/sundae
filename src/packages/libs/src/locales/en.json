@@ -77,6 +77,8 @@
     "churches_link": "Churches"
   },
   "Organization": {
+    "name": "Organizations",
+    "description": "The tenant your churches, members and invitations belong to.",
     "organizations_heading": "Your organizations",
     "no_organizations": "You are not a member of any organization yet.",
     "active_badge": "Active",

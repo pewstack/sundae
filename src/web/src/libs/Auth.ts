@@ -1,14 +1,11 @@
 import {
-  accountSchema,
-  invitationSchema,
-  memberSchema,
-  organizationSchema,
-  sessionSchema,
-  teamMemberSchema,
-  teamSchema,
-  userSchema,
-  verificationSchema,
-} from '@sundae/libs/db';
+  organizationInvitationTable,
+  organizationMemberTable,
+  organizationTable,
+  teamMemberTable,
+  teamTable,
+} from '@sundae/app-organizations/db';
+import { accountSchema, sessionSchema, userSchema, verificationSchema } from '@sundae/libs/db';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { organization } from 'better-auth/plugins';
@@ -27,11 +24,11 @@ export const auth = betterAuth({
       session: sessionSchema,
       account: accountSchema,
       verification: verificationSchema,
-      organization: organizationSchema,
-      member: memberSchema,
-      invitation: invitationSchema,
-      team: teamSchema,
-      teamMember: teamMemberSchema,
+      organization: organizationTable,
+      member: organizationMemberTable,
+      invitation: organizationInvitationTable,
+      team: teamTable,
+      teamMember: teamMemberTable,
     },
   }),
   emailAndPassword: {

@@ -77,6 +77,8 @@
     "churches_link": "Églises"
   },
   "Organization": {
+    "name": "Organisations",
+    "description": "Le locataire auquel appartiennent vos églises, membres et invitations.",
     "organizations_heading": "Vos organisations",
     "no_organizations": "Vous n'êtes membre d'aucune organisation pour le moment.",
     "active_badge": "Active",

@@ -2,8 +2,9 @@
 
 import { createChurch, setChurchApp } from '@sundae/app-churches/store';
 import { ChurchCreateValidation } from '@sundae/app-churches/validations';
-import { memberSchema, sessionSchema } from '@sundae/libs/db';
-import { and, eq } from 'drizzle-orm';
+import { findOrganizationMembership } from '@sundae/app-organizations/store';
+import { sessionSchema } from '@sundae/libs/db';
+import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { getActiveChurch, managesChurch } from '@/libs/ActiveChurch';
@@ -44,16 +45,7 @@ const requireOrganizationMembership = async (options: {
   organizationId: string;
   userId: string;
 }) => {
-  const [membership] = await db
-    .select({ id: memberSchema.id })
-    .from(memberSchema)
-    .where(
-      and(
-        eq(memberSchema.organizationId, options.organizationId),
-        eq(memberSchema.userId, options.userId),
-      ),
-    )
-    .limit(1);
+  const membership = await findOrganizationMembership({ db, ...options });
 
   if (!membership) {
     throw new Error('Not a member of this organization');

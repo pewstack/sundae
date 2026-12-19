@@ -8,6 +8,7 @@
     "@sentry/nextjs": "10.78.0",
     "@sundae/app-churches": "workspace:*",
     "@sundae/app-counter": "workspace:*",
+    "@sundae/app-organizations": "workspace:*",
     "@sundae/libs": "workspace:*",
     "@sundae/ui-web": "workspace:*",
     "@t3-oss/env-nextjs": "0.13.11",

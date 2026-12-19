@@ -1,7 +1,10 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { InviteMemberValidation, OrganizationCreateValidation } from '@sundae/libs/validations';
+import {
+  InviteMemberValidation,
+  OrganizationCreateValidation,
+} from '@sundae/app-organizations/validations';
 import { Alert } from '@sundae/ui-web/components/alert';
 import { Button } from '@sundae/ui-web/components/button';
 import { Field } from '@sundae/ui-web/components/field';
