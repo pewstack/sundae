@@ -7,33 +7,30 @@ import { useAppNavigation } from '@sundae/libs/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
-import { SignUpValidation } from '../validations/SignUpValidation';
-import { useUsersAuth } from './AuthActions';
+import { SignInValidation } from '../../validations/SignInValidation';
+import { useUsersAuth } from '../AuthActions';
 import { AuthField } from './AuthField';
 
-export const SignUpForm = () => {
-  const t = useTranslations('SignUp');
+export const SignInForm = () => {
+  const t = useTranslations('SignIn');
   const { router } = useAppNavigation();
   const auth = useUsersAuth();
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm({
-    resolver: zodResolver(SignUpValidation),
+    resolver: zodResolver(SignInValidation),
     defaultValues: {
-      name: '',
       email: '',
       password: '',
     },
   });
 
-  const handleSignUp = form.handleSubmit(async (formData) => {
+  const handleSignIn = form.handleSubmit(async (formData) => {
     setFormError(null);
-    const { error } = await auth.signUp(formData);
+    const { error } = await auth.signIn(formData);
 
     if (error) {
       setFormError(
-        error.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL'
-          ? t('email_taken')
-          : t('generic_error'),
+        error.code === 'INVALID_EMAIL_OR_PASSWORD' ? t('invalid_credentials') : t('generic_error'),
       );
       return;
     }
@@ -43,15 +40,8 @@ export const SignUpForm = () => {
   });
 
   return (
-    <form className="grid gap-5" noValidate onSubmit={handleSignUp}>
+    <form className="grid gap-5" noValidate onSubmit={handleSignIn}>
       <h1 className="text-heading-1 text-heading">{t('heading')}</h1>
-      <AuthField
-        registration={form.register('name')}
-        label={t('name_label')}
-        type="text"
-        autoComplete="name"
-        error={form.formState.errors.name && t('name_error')}
-      />
       <AuthField
         registration={form.register('email')}
         label={t('email_label')}
@@ -63,7 +53,7 @@ export const SignUpForm = () => {
         registration={form.register('password')}
         label={t('password_label')}
         type="password"
-        autoComplete="new-password"
+        autoComplete="current-password"
         error={form.formState.errors.password && t('password_error')}
       />
       {formError && <Alert variant="destructive">{formError}</Alert>}

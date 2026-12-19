@@ -12,7 +12,7 @@ import {
 import { Status } from '@sundae/design-system/components/status';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { ChurchActions, ChurchApp } from '../contracts';
+import type { ChurchActions, ChurchApp } from '../../contracts';
 
 export const ChurchAppList = (props: {
   churchId: string;

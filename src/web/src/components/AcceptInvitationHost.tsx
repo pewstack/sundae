@@ -1,6 +1,6 @@
 'use client';
 
-import { AcceptInvitationForm } from '@sundae/app-organizations/ui';
+import { AcceptInvitationForm } from '@sundae/app-organizations/ui/web';
 import { authClient } from '@/libs/AuthClient';
 
 /**

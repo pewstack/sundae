@@ -1,5 +1,5 @@
 import { listChurchesForUser } from '@sundae/app-churches/queries';
-import { ChurchDashboard } from '@sundae/app-churches/ui';
+import { ChurchDashboard } from '@sundae/app-churches/ui/web';
 import { getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
 import { getActiveChurch, managesChurch } from '@/libs/ActiveChurch';

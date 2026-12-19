@@ -52,7 +52,8 @@ src/apps/<name>/
   src/contracts/             # → ./contracts
   src/validations/           # → ./validations
   src/locales/{en,fr}.json   # → ./locales
-  src/ui/                    # → ./ui
+  src/ui/                    # → ./ui (portable: providers, hooks, metadata)
+  src/ui/web/                # → ./ui/web (the DOM renderer)
   src/api/                   # → ./api
 ```
 
@@ -94,7 +95,9 @@ A contract is also where a transport goes. `CounterForm` once called `fetch('/ap
 
 An app depends on neither `next` nor `next-intl`: it translates through [`use-intl`](https://next-intl.dev/docs/environments/core-library), next-intl's framework-agnostic core, which the web client's existing provider already serves. `src/apps/**` is linted against both, so the rule holds rather than merely being written down.
 
-What is left in `src/ui/` is the painting: DOM elements, Tailwind classes and `@sundae/design-system`, which is shadcn and Radix and therefore web-only. Those folders are web-rendered today. Making them universal is the Tamagui migration, not a matter of where the files sit.
+The painting lives one level down, in `src/ui/web/`: DOM elements, Tailwind classes and `@sundae/design-system`, which is shadcn and Radix and therefore web-only. An app ships a portable core plus one renderer per platform, and the renderer names its platform in the export path. `src/ui/` itself stays portable — providers, hooks and metadata builders — and `src/apps/**` is linted against importing the design system anywhere but `src/ui/web/`.
+
+A second client adds `src/ui/native/` beside it rather than bending the web one. Collapsing the two into a single universal renderer is the Tamagui question, and it is worth asking once there are two renderers to compare.
 
 ## Tenancy
 

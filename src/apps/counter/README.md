@@ -11,8 +11,9 @@ mounted in `src/web/src/libs/AppMenus.ts` and shows the section menu once a seco
 | `./db`         | `drizzle-orm`               | yes                      |
 | `./definition` | `@sundae/libs/registry`     | yes                      |
 | `./locales`    | nothing                     | yes                      |
-| `./ui`         | React, Next.js, `next-intl` | no                       |
-| `./api`        | Next.js                     | no                       |
+| `./ui`         | `@sundae/libs/registry`     | yes                      |
+| `./ui/web`     | `@sundae/design-system`     | no — it is the renderer  |
+| `./api`        | `Request` and `Response`    | yes, as an HTTP handler  |
 
 `src/validations/` is portable too, and is kept internal until a second client
 needs it.

@@ -24,7 +24,8 @@ An app is a package that owns one domain. Platform apps (users, organizations, c
 - Cross-app table references import the other package's `./db`.
 - An app never imports a router, an auth library, a transport or a server action: it names what it needs in `src/contracts/` and the client lends navigation, auth, actions and requests through a provider or props.
 - Installing the package makes an app available; `apps` in `sundae.config.ts` decides what a deployment offers, and a `church_app` row decides what each church runs. Required apps skip both.
-- The shell owns routes and navigation in `src/web/src/app`, each guarded by `appCatalog.offers(...)`, and keeps page files thin wrappers around `./ui`.
+- An app's UI splits by platform: `src/ui/` holds portable providers, hooks and metadata builders (`./ui`), `src/ui/web/` holds the DOM renderer (`./ui/web`). Only `src/ui/web/` may import `@sundae/design-system` or `react-dom`; lint enforces it.
+- The shell owns routes and navigation in `src/web/src/app`, each guarded by `appCatalog.offers(...)`, and keeps page files thin wrappers around `./ui` and `./ui/web`.
 - Adding one touches `sundae.config.ts`, `src/web/package.json`, `src/web/src/libs/Apps.ts`, `src/web/src/libs/AppMenus.ts`, `src/web/next.config.ts`, `src/web/src/libs/I18n.ts`, `src/web/src/types/I18n.ts` and `mise.toml`, plus a route and layout under `src/web/src/app`. The checklist is in `docs/contributing/adding-an-app.md`.
 
 ## Principles

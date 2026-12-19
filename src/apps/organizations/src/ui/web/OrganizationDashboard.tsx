@@ -15,9 +15,9 @@ import type {
   ActiveOrganizationSummary,
   OrganizationActions,
   OrganizationSummary,
-} from '../contracts';
-import { InviteMemberValidation } from '../validations/InviteMemberValidation';
-import { OrganizationCreateValidation } from '../validations/OrganizationCreateValidation';
+} from '../../contracts';
+import { InviteMemberValidation } from '../../validations/InviteMemberValidation';
+import { OrganizationCreateValidation } from '../../validations/OrganizationCreateValidation';
 import { MemberRole } from './MemberRole';
 
 export const OrganizationDashboard = (props: {

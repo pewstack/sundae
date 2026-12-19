@@ -1,4 +1,5 @@
-import { createSignUpMetadata, SignUpForm } from '@sundae/app-users/ui';
+import { createSignUpMetadata } from '@sundae/app-users/ui';
+import { SignUpForm } from '@sundae/app-users/ui/web';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 

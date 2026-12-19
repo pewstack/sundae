@@ -47,12 +47,46 @@ export default defineConfig({
           {
             patterns: [
               {
-                group: ['next', 'next/*'],
+                group: ['next', 'next/**'],
                 message:
                   'Apps stay client-agnostic: take what Next provides as a prop or an action contract, and use PageMetadata from @sundae/libs/registry instead of Metadata.',
               },
               {
-                group: ['next-intl', 'next-intl/*'],
+                group: ['next-intl', 'next-intl/**'],
+                message: 'Apps translate through use-intl, which runs on any React renderer.',
+              },
+              {
+                group: [
+                  '@sundae/design-system',
+                  '@sundae/design-system/**',
+                  'react-dom',
+                  'react-dom/**',
+                ],
+                message:
+                  'The design system paints the DOM, so it belongs to a renderer: put the component under src/ui/web/ and export it from ./ui/web.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // A renderer is bound to one platform by definition. `src/ui/web/` is
+      // where an app is allowed to reach for the DOM; everything above it,
+      // including `./ui` itself, stays portable.
+      files: ['src/apps/*/src/ui/web/**'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: ['next', 'next/**'],
+                message:
+                  'Apps stay client-agnostic: take what Next provides as a prop or an action contract, and use PageMetadata from @sundae/libs/registry instead of Metadata.',
+              },
+              {
+                group: ['next-intl', 'next-intl/**'],
                 message: 'Apps translate through use-intl, which runs on any React renderer.',
               },
             ],

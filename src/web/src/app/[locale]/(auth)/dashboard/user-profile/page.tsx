@@ -1,4 +1,4 @@
-import { UserProfile } from '@sundae/app-users/ui';
+import { UserProfile } from '@sundae/app-users/ui/web';
 import { setRequestLocale } from 'next-intl/server';
 import { headers } from 'next/headers';
 import { auth } from '@/libs/Auth';

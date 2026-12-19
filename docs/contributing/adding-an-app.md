@@ -109,12 +109,13 @@ Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-peo
 | `./contracts`   | nothing                                     | yes                      |
 | `./validations` | `zod`                                       | yes                      |
 | `./locales`     | nothing                                     | yes                      |
-| `./ui`          | React, `use-intl`, `@sundae/design-system`  | not yet — see below      |
+| `./ui`          | React, `use-intl`, `@sundae/libs/registry`  | yes                      |
+| `./ui/web`      | `@sundae/design-system`, the DOM            | no — it is the renderer  |
 | `./api`         | the web `Request`/`Response` pair           | yes, as an HTTP handler  |
 
 Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db` and `logger` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
 
-No app package depends on `next` or `next-intl`, and `src/apps/**` is linted against both. What keeps `./ui` web-only is the painting — DOM elements, Tailwind classes and the shadcn and Radix components behind `@sundae/design-system`. Everything else a screen needs is already portable: translations through `use-intl`, page titles as a `PageMetadata`, and navigation, auth, server actions and requests through `./contracts`.
+No app package depends on `next` or `next-intl`, and `src/apps/**` is linted against both. The same lint confines `@sundae/design-system` and `react-dom` to `src/ui/web/`, so the one web-bound export names its platform instead of hiding inside a portable one. Put providers, hooks and metadata builders in `src/ui/`; put anything that paints in `src/ui/web/`. An app with no portable UI ships only `./ui/web`, as `churches` does.
 
 ### 2. Add tables
 

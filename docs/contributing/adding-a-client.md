@@ -11,7 +11,7 @@ Only the web client exists, so these steps are the expected convention and have 
 - The client owns its routes or screens, its `Env.ts` and its `@/` alias.
 - Environment variables are validated in the client and injected into the libs factories and apps. Nothing else reads `process.env`.
 - Shared code comes from `@sundae/libs` subpaths, the root `sundae.config.ts` (via `@sundae/config`) and `@sundae/app-*` packages.
-- Every app export is portable except `./ui`, which paints with DOM elements, Tailwind classes and `@sundae/design-system` and so needs a web renderer. A non-web client takes `./definition`, `./db`, `./queries`, `./contracts`, `./validations`, `./locales` and `./api` as they are, and brings its own screens.
+- Every app export is portable. The one platform-bound export names its platform: `./ui/web` paints with DOM elements, Tailwind classes and `@sundae/design-system`. A non-web client takes `./definition`, `./db`, `./queries`, `./contracts`, `./validations`, `./locales`, `./api` and `./ui` as they are, skips `./ui/web`, and adds a `./ui/<platform>` of its own.
 - The client lends apps what only it has: an `AppRuntime`, navigation through `NavigationProvider` from `@sundae/libs/navigation`, and its auth calls, server actions and requests through each app's `./contracts`.
 - Apps translate with `use-intl`. A web client's next-intl provider already serves them; any other client mounts use-intl's `IntlProvider` itself.
 
