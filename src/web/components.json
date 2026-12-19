@@ -5,15 +5,15 @@
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "../packages/ui-web/src/theme.css",
+    "css": "../design-system/src/theme.css",
     "baseColor": "neutral",
     "cssVariables": true
   },
   "iconLibrary": "lucide",
   "aliases": {
     "components": "@/components",
-    "utils": "@sundae/ui-web/lib/utils",
-    "ui": "@sundae/ui-web/components",
+    "utils": "@sundae/design-system/lib/utils",
+    "ui": "@sundae/design-system/components",
     "lib": "@/libs",
     "hooks": "@/hooks"
   }

@@ -6,9 +6,9 @@ on:
     paths:
       - docs/**
       - .storybook/**
-      - src/packages/ui-web/**
-      - src/packages/core/apps/**
-      - src/packages/core/package.json
+      - src/design-system/**
+      - src/libs/src/registry/**
+      - src/libs/package.json
       - src/web/public/brand/**
       - src/web/src/fonts/**
       - package.json
@@ -22,9 +22,9 @@ on:
     paths:
       - docs/**
       - .storybook/**
-      - src/packages/ui-web/**
-      - src/packages/core/apps/**
-      - src/packages/core/package.json
+      - src/design-system/**
+      - src/libs/src/registry/**
+      - src/libs/package.json
       - src/web/public/brand/**
       - src/web/src/fonts/**
       - package.json

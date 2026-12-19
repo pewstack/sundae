@@ -54,7 +54,7 @@ next-env.d.ts
 
 # Generated migrations are source and must be committed, even when a global
 # gitignore excludes *.sql
-!src/packages/core/migrations/**/*.sql
+!migrations/**/*.sql
 
 build-archive.log
 

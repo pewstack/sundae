@@ -2,9 +2,9 @@
 
 **First Light** uses [Outfit](src/web/src/libs/Fonts.ts) throughout, with ink text on near-white, evergreen headings and pine for actions and selection.
 
-[Planner reference](docs/brand/first-light.png) · [Illustrations](docs/brand/first-light) · [Theme tokens](src/packages/ui-web/src/theme.css) · [Shared shadcn/ui components](src/packages/ui-web/src/components)
+[Planner reference](docs/brand/first-light.png) · [Illustrations](docs/brand/first-light) · [Theme tokens](src/design-system/src/theme.css) · [Shared shadcn/ui components](src/design-system/src/components)
 
-[Storybook](https://pewstack.github.io/sundae/design-system/) owns visual guidance, component examples and conceptual templates. Use the [component guide](docs/contributing/components.md) to run it locally. Keep shared controls in `@sundae/ui-web` and product workflows in their app.
+[Storybook](https://pewstack.github.io/sundae/design-system/) owns visual guidance, component examples and conceptual templates. Use the [component guide](docs/contributing/components.md) to run it locally. Keep shared controls in `@sundae/design-system` and product workflows in their app.
 
 ## Layout
 
@@ -14,12 +14,12 @@
 
 ## Controls
 
-Use `@sundae/ui-web/components/*` and the semantic utilities from `@sundae/ui-web/theme.css`. Keep labels in sentence case.
+Use `@sundae/design-system/components/*` and the semantic utilities from `@sundae/design-system/theme.css`. Keep labels in sentence case.
 
 - Give each task one primary action. Reserve the evergreen pill for Stage mode.
 - Use badges for metadata and reserve `published` for publication. Pair every response status with an icon and a translated label. Keep field labels visible and link inline errors to their inputs.
-- Use the [Sidebar](src/packages/ui-web/src/components/sidebar.tsx) for workspace navigation. Keep rows compact and mark the current destination with a heavier label and a soft tint of the workspace accent, including in the icon rail. Use pine by default.
-- Use [Tabs](src/packages/ui-web/src/components/tabs.tsx) for panels. Underline the active label with a 7px-high wave that repeats every 32px across the text. Keep the **32 × 7px wave** centred under the active [NavLink](src/web/src/components/NavLink.tsx) in the header. Keep the label weight fixed and the row free of a bottom divider.
+- Use the [Sidebar](src/design-system/src/components/sidebar.tsx) for workspace navigation. Keep rows compact and mark the current destination with a heavier label and a soft tint of the workspace accent, including in the icon rail. Use pine by default.
+- Use [Tabs](src/design-system/src/components/tabs.tsx) for panels. Underline the active label with a 7px-high wave that repeats every 32px across the text. Keep the **32 × 7px wave** centred under the active [NavLink](src/web/src/components/NavLink.tsx) in the header. Keep the label weight fixed and the row free of a bottom divider.
 - Switch panels immediately. The selected tab’s wave fades in and travels one cycle in the direction of the switch over 360ms. Use 150ms for control feedback and 200ms for dialogs. Disable motion on stage and when the user requests reduced motion.
 
 ## Accessibility
@@ -40,7 +40,7 @@ The Phase 0 [organization workspace](https://pewstack.github.io/sundae/design-sy
 | 4 | Services | Green | `--color-app-services` |
 | 5 | People | Orange | `--color-app-people` |
 
-Declare the app icon and accent by name in the manifest, for example `appearance: { icon: 'users', accent: 'orange' }`. Pass the matching [theme token](src/packages/ui-web/src/theme.css) to the [switcher](src/packages/ui-web/src/components/app-switcher.tsx) as `primaryColor`. Pair color with a distinct icon and a translated name.
+Declare the app icon and accent by name in the manifest, for example `appearance: { icon: 'users', accent: 'orange' }`. Pass the matching [theme token](src/design-system/src/theme.css) to the [switcher](src/design-system/src/components/app-switcher.tsx) as `primaryColor`. Pair color with a distinct icon and a translated name.
 
 - On light surfaces, apply the accent to the icon, wordmark or cup and current menu label. Mix 10% accent with white for the icon tile and current row.
 - On Stage, mix 32% accent with `--color-on-dark` for the brand and navigation. Mix 20% accent with `--color-stage` for the current row.

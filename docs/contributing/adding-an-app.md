@@ -1,13 +1,13 @@
 # Adding a product app
 
-A product app is an optional `@sundae/app-<name>` package. Use `src/apps/counter` as a working example. The steps below add a hypothetical People app.
+An app is a `@sundae/app-<name>` package. Every domain is one, including the platform apps the product cannot run without. Use `src/apps/counter` as a working example of an optional app, or `src/apps/churches` for one with its own stores and UI. The steps below add a hypothetical People app.
 
 ## App schema
 
-Export one `AppDefinition` from `src/Definition.ts` through `./definition`, with `as const satisfies AppDefinition` so `next-intl` keeps the literal keys.
+Export one `AppDefinition` from `src/AppDefinition.ts` through `./definition`, with `as const satisfies AppDefinition` so `next-intl` keeps the literal keys.
 
 ```ts
-import type { AppDefinition } from '@sundae/core/apps';
+import type { AppDefinition } from '@sundae/libs/registry';
 
 export const peopleApp = {
   id: 'people',
@@ -22,6 +22,7 @@ export const peopleApp = {
 | `id` | Always | Stable, unique ID for configuration and dependencies |
 | `nameTransKey`, `descriptionTransKey` | Always | Fully qualified keys in the app's translations |
 | `appearance` | Optional | [Icon name and accent token](./design-guidelines.md#app-identity) |
+| `required` | Platform apps only | Always offered, always running, never switchable per church |
 | `depends_on` | Needs another app to run | App IDs that must also be enabled |
 | `permissions` | Role-based actions | Actions this app owns, each with a stable `key` and a `titleTransKey` and `descrTransKey` |
 
@@ -98,20 +99,28 @@ Counter mounts a single destination, so the shell hides its menu until a second 
 
 ### 1. Create the package
 
-Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-people` and use the `peopleApp` definition above. Depend on `@sundae/core` as `workspace:*` and export only the entry points you need.
+Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-people` and use the `peopleApp` definition above. Depend on `@sundae/libs` as `workspace:*` and export only the entry points you need.
 
-| Export         | Depends on                  | Portable to React Native |
-| -------------- | --------------------------- | ------------------------ |
-| `./definition` | `@sundae/core/apps`         | yes                      |
-| `./locales`    | nothing                     | yes                      |
-| `./ui`         | React, Next.js, `next-intl` | no                       |
-| `./api`        | Next.js                     | no                       |
+| Export          | Depends on                                  | Portable to React Native |
+| --------------- | ------------------------------------------- | ------------------------ |
+| `./definition`  | `@sundae/libs/registry`                     | yes                      |
+| `./db`          | `drizzle-orm`                               | yes                      |
+| `./queries`     | `@sundae/libs/db`                           | yes                      |
+| `./contracts`   | nothing                                     | yes                      |
+| `./validations` | `zod`                                       | yes                      |
+| `./locales`     | nothing                                     | yes                      |
+| `./ui`          | React, `use-intl`, `@sundae/design-system`  | not yet — see below      |
+| `./api`         | the web `Request`/`Response` pair           | yes, as an HTTP handler  |
 
 Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db` and `logger` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
 
+No app package depends on `next` or `next-intl`, and `src/apps/**` is linted against both. What keeps `./ui` web-only is the painting — DOM elements, Tailwind classes and the shadcn and Radix components behind `@sundae/design-system`. Everything else a screen needs is already portable: translations through `use-intl`, page titles as a `PageMetadata`, and navigation, auth, server actions and requests through `./contracts`.
+
 ### 2. Add tables
 
-Drizzle discovers tables in `src/db/Schema.ts`. Query them with `db.select()`, since the core connection registers platform tables only. Migrate after each schema change.
+Put one table per file under `src/db/schema/` and re-export them from `src/db/index.ts`. The repository-level `drizzle.config.ts` globs `src/apps/*/src/db/schema/*.ts`, so a new file is picked up without configuration. Name the export `<thing>Table`.
+
+Reference another app's table by importing it from that package's `./db`, as `church` does with `organization`. No schema is bound to the connection, so query with `db.select()` rather than `db.query.<table>`. Migrate after each schema change.
 
 ```shell
 mise run db:generate
@@ -134,14 +143,14 @@ Define `People.name`, `People.description`, section labels and permission titles
 
 For the [app switcher](https://pewstack.github.io/sundae/design-system/?path=/docs/components-navigation-app-switcher--docs), start with `getEnabledApps()` for the active church and keep the apps the user can access. Use each app's `id` to look up its landing path in `appMenus`. Translate `nameTransKey` and resolve `appearance.icon` and `appearance.accent` in the web shell.
 
-For example, the shell can map People's `users` icon to an SVG and its `orange` accent to `primaryColor: 'var(--color-app-people)'`. Define the color in `src/packages/ui-web/src/theme.css`. Check the icon and active logo on both the light and Stage surfaces.
+For example, the shell can map People's `users` icon to an SVG and its `orange` accent to `primaryColor: 'var(--color-app-people)'`. Define the color in `src/design-system/src/theme.css`. Check the icon and active logo on both the light and Stage surfaces.
 
 For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
 
 ### 5. Register it in `mise.toml`
 
 - `check:types`: add `tsc -p src/apps/people --pretty`.
-- `check:i18n`: add `i18n-check -l src/apps/people/src/locales -s en -u src/apps/people/src -f next-intl`.
+- `check:i18n`: add `i18n-check -l src/apps/people/src/locales -s en -u src/apps/people/src -f next-intl`. Ignore with `-i` any key the checker cannot see: `People.name` and `People.description` are named in the `AppDefinition` rather than called through `t(...)`, and a page title resolved through an `AppTranslator` carries no namespace the checker can follow back to a catalogue.
 
 ### 6. Offer it to churches
 
@@ -163,13 +172,15 @@ Two gates decide whether an app runs, and both have to pass:
 | Offered | `apps` in `sundae.config.ts`, read at build time | Whoever operates the deployment |
 | Enabled | A `church_app` row per church, read on each request | A church owner or admin, under **Churches** |
 
-Core keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot; `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getEnabledApps()` in `src/web/src/libs/ChurchApps.ts` combines them for the active church, cached per request.
+The registry keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot; `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getEnabledApps()` in `src/web/src/libs/ChurchApps.ts` combines them for the active church, cached per request.
 
 A new church starts with the deployment's apps switched on. Membership and role come from `church_member` and are re-read on every request, so losing access to a church takes effect in an open tab.
 
+An app whose definition sets `required` skips both gates: it is offered without being listed, runs for every church, writes no `church_app` row, and `setChurchApp` refuses to switch it. Mark only the platform apps this way.
+
 ## Testing
 
-Keep app unit tests (`*.test.ts`) beside the code and core tests in `src/packages/core/tests/`. Web integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
+Keep unit tests (`*.test.ts`) beside the code they cover, in every package. Web integration (`*.integ.ts`) and end-to-end (`*.e2e.ts`) tests go in `src/web/tests/`.
 
 Test the app alone, with its required dependencies, and disabled. Check localized links and direct page and API access in each case, and that switching it off in one church leaves another untouched, as `src/web/tests/e2e/Church.e2e.ts` does.
 

@@ -1,11 +1,10 @@
 'use server';
 
-import { sundaeConfig } from '@sundae/config';
-import { setChurchApp } from '@sundae/core/apps/store';
-import { createChurch } from '@sundae/core/churches';
-import { memberSchema, sessionSchema } from '@sundae/core/db';
-import { ChurchCreateValidation } from '@sundae/core/validations';
-import { and, eq } from 'drizzle-orm';
+import { createChurch, setChurchApp } from '@sundae/app-churches/queries';
+import { ChurchCreateValidation } from '@sundae/app-churches/validations';
+import { findOrganizationMembership } from '@sundae/app-organizations/queries';
+import { sessionTable } from '@sundae/app-users/db';
+import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { getActiveChurch, managesChurch } from '@/libs/ActiveChurch';
@@ -25,9 +24,9 @@ const requireSession = async () => {
 
 const openChurch = async (options: { sessionId: string; churchId: string }) => {
   await db
-    .update(sessionSchema)
+    .update(sessionTable)
     .set({ activeChurchId: options.churchId })
-    .where(eq(sessionSchema.id, options.sessionId));
+    .where(eq(sessionTable.id, options.sessionId));
 
   revalidatePath('/dashboard', 'layout');
 };
@@ -46,16 +45,7 @@ const requireOrganizationMembership = async (options: {
   organizationId: string;
   userId: string;
 }) => {
-  const [membership] = await db
-    .select({ id: memberSchema.id })
-    .from(memberSchema)
-    .where(
-      and(
-        eq(memberSchema.organizationId, options.organizationId),
-        eq(memberSchema.userId, options.userId),
-      ),
-    )
-    .limit(1);
+  const membership = await findOrganizationMembership({ db, ...options });
 
   if (!membership) {
     throw new Error('Not a member of this organization');
@@ -86,7 +76,7 @@ export const createChurchAction = async (input: { name: string; slug: string }) 
     name,
     slug,
     ownerId: session.user.id,
-    appIds: sundaeConfig.apps,
+    apps: appCatalog.apps,
   });
 
   await openChurch({ sessionId: session.session.id, churchId: church.id });

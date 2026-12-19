@@ -1,14 +1,14 @@
+import { createSignInMetadata, SignInForm } from '@sundae/app-users/ui';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { SignInForm } from '@/components/SignInForm';
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('SignIn');
+export async function generateMetadata(props: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await props.params;
+  const t = await getTranslations({ locale, namespace: 'SignIn' });
 
-  return {
-    title: t('meta_title'),
-    description: t('meta_description'),
-  };
+  return createSignInMetadata({ t });
 }
 
 export default function SignInPage() {

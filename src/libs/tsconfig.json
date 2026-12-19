@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No DOM and no React Native: libs must stay runnable on any JavaScript platform.
+    // Leaving `dom` out makes a stray `window` or `document` a compile error, and
+    // a host element such as `<div>` one too. The React here is contracts only:
+    // providers and hooks that render their children and paint nothing.
+    "lib": ["esnext"],
+    "jsx": "react-jsx"
+  },
+  "exclude": ["node_modules"],
+  "include": ["**/*.ts", "**/*.tsx"]
+}

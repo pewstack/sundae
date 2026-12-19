@@ -1,0 +1,27 @@
+{
+  "name": "@sundae/libs",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./config": "./src/config/SundaeConfig.ts",
+    "./db": "./src/db/index.ts",
+    "./logger": "./src/logger/Logger.ts",
+    "./navigation": "./src/navigation/index.ts",
+    "./registry": "./src/registry/index.ts"
+  },
+  "dependencies": {
+    "@logtape/logtape": "2.4.3",
+    "@logtape/otel": "2.4.3",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "react": "19.3.1"
+  }
+}

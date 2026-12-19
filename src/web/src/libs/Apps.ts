@@ -1,13 +1,26 @@
+import { churchesApp } from '@sundae/app-churches/definition';
 import { counterApp } from '@sundae/app-counter/definition';
+import { organizationsApp } from '@sundae/app-organizations/definition';
+import { usersApp } from '@sundae/app-users/definition';
 import { sundaeConfig } from '@sundae/config';
-import { createAppCatalog, createNavigationResolver, normalizeAppPath } from '@sundae/core/apps';
+import {
+  createAppCatalog,
+  createNavigationResolver,
+  normalizeAppPath,
+} from '@sundae/libs/registry';
 import { appMenus } from '@/libs/AppMenus';
 
 // Only the shell decides which apps belong in public navigation and the sitemap.
 const publicApps = [counterApp];
 
+/**
+ * Platform apps every deployment runs. They are offered whether or not
+ * `sundae.config.ts` names them, and no church can switch them off.
+ */
+const platformApps = [usersApp, organizationsApp, churchesApp];
+
 /** Every app package linked into this client, public or behind a church. */
-const installedApps = [...publicApps];
+const installedApps = [...platformApps, ...publicApps];
 
 /**
  * Apps this build offers. Installing a package makes an app available and

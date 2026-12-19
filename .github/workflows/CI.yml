@@ -57,7 +57,7 @@ jobs:
           path: |
             src/web/.next/cache
           # Generate a new cache whenever packages or source files change.
-          key: nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('src/web/src/**', 'src/packages/*/**', 'src/apps/*/src/**') }}
+          key: nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('src/web/src/**', 'src/libs/src/**', 'src/design-system/src/**', 'src/apps/*/src/**') }}
 
       - name: Build Next.js
         run: mise run build-local
@@ -134,7 +134,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: storybook-visual-diffs
-          path: .vitest-attachments/src/packages/ui-web/stories/
+          path: .vitest-attachments/src/design-system/stories/
           if-no-files-found: ignore
           retention-days: 7
 

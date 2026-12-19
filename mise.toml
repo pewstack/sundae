@@ -23,7 +23,7 @@ NEXT_PUBLIC_LOGGING_LEVEL = "debug"
 production_app_url = "http://localhost:3008"
 production_auth_secret = "ci-only-secret-not-used-outside-ci-0123456789"
 web = "{{ config_root }}/src/web"
-core = "{{ config_root }}/src/packages/core"
+libs = "{{ config_root }}/src/libs"
 
 [tasks.dev]
 depends = ["db-server:file", "dev:next", "dev:spotlight", "dev:storybook"]
@@ -100,9 +100,12 @@ description = "Type-check every workspace plus the repository-level tooling conf
 run = [
   "tsc -p tsconfig.json --pretty",
   "tsc -p src/web --pretty",
-  "tsc -p src/packages/core --pretty",
-  "tsc -p src/packages/ui-web --pretty",
+  "tsc -p src/libs --pretty",
+  "tsc -p src/design-system --pretty",
+  "tsc -p src/apps/churches --pretty",
   "tsc -p src/apps/counter --pretty",
+  "tsc -p src/apps/organizations --pretty",
+  "tsc -p src/apps/users --pretty",
 ]
 
 [tasks."check:deps"]
@@ -111,9 +114,16 @@ run = "knip"
 [tasks."check:i18n"]
 description = "Check each catalogue against the sources that use it: the shell owns its chrome, every app owns its own namespaces"
 run = [
-  "i18n-check -l src/packages/core/locales -s en -u src/web/src -f next-intl",
-  "i18n-check -l src/packages/ui-web/stories/locales -s en -u src/packages/ui-web/stories -f next-intl",
-  "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl",
+  # Keys the checker cannot see: an app's name and description are named in its
+  # `AppDefinition` rather than called through `t(...)`, and a page title is
+  # resolved through the `AppTranslator` the client hands in, which carries no
+  # namespace the checker can follow back to a catalogue.
+  "i18n-check -l src/web/src/locales -s en -u src/web/src -f next-intl",
+  "i18n-check -l src/design-system/stories/locales -s en -u src/design-system/stories -f next-intl",
+  "i18n-check -l src/apps/churches/src/locales -s en -u src/apps/churches/src -f next-intl -i Churches.name Churches.description",
+  "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl -i Counter.description",
+  "i18n-check -l src/apps/organizations/src/locales -s en -u src/apps/organizations/src -f next-intl -i Organization.name Organization.description",
+  "i18n-check -l src/apps/users/src/locales -s en -u src/apps/users/src -f next-intl -i Users.name Users.description SignIn.meta_title SignIn.meta_description SignUp.meta_title SignUp.meta_description",
 ]
 
 [tasks.commit]
@@ -127,15 +137,15 @@ dir = "{{vars.web}}"
 run = "playwright test"
 
 [tasks."db:generate"]
-dir = "{{vars.core}}"
+dir = "{{ config_root }}"
 run = "drizzle-kit generate"
 
 [tasks."db:migrate"]
-dir = "{{vars.core}}"
+dir = "{{ config_root }}"
 run = "dotenv -c -- drizzle-kit migrate"
 
 [tasks."db:studio"]
-dir = "{{vars.core}}"
+dir = "{{ config_root }}"
 run = "drizzle-kit studio"
 
 [tasks."docs:dev"]

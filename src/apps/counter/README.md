@@ -6,22 +6,23 @@ mounted in `src/web/src/libs/AppMenus.ts` and shows the section menu once a seco
 
 ## Entry points
 
-| Export         | Depends on                 | Portable to React Native |
-| -------------- | -------------------------- | ------------------------ |
-| `./definition` | `@sundae/core/apps`         | yes                      |
-| `./locales`    | nothing                    | yes                      |
+| Export         | Depends on                  | Portable to React Native |
+| -------------- | --------------------------- | ------------------------ |
+| `./db`         | `drizzle-orm`               | yes                      |
+| `./definition` | `@sundae/libs/registry`     | yes                      |
+| `./locales`    | nothing                     | yes                      |
 | `./ui`         | React, Next.js, `next-intl` | no                       |
-| `./api`        | Next.js                    | no                       |
+| `./api`        | Next.js                     | no                       |
 
-`src/db/Schema.ts` and `src/validations/` are portable too, and are kept
-internal until a second client needs them.
+`src/validations/` is portable too, and is kept internal until a second client
+needs it.
 
 ## Rules
 
 - The app never reads `process.env` and never imports from `src/web/`. Everything
   it needs at runtime arrives as an `AppRuntime` (`db`, `logger`) passed in by
   the host.
-- Its tables are not registered on the core Drizzle connection, so queries use
-  the query builder (`db.select()`) rather than `db.query.<table>`.
-- Its translations live here, not in `@sundae/core/locales`. The host merges
+- No schema is bound to the Drizzle connection, so queries use the query
+  builder (`db.select()`) rather than `db.query.<table>`.
+- Its translations live here, not in the shell's catalogue. The host merges
   the catalogues.

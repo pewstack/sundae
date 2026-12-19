@@ -1,4 +1,4 @@
-import { createDbConnection } from '@sundae/core/db';
+import { createDbConnection } from '@sundae/libs/db';
 import { Env } from './Env';
 import { logger } from './Logger';
 

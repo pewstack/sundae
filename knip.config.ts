@@ -9,8 +9,13 @@ const config: KnipConfig = {
       vitepress: {
         config: ['docs/.vitepress/config.ts'],
       },
-      // Imported from docs/changelog.md, which Knip does not parse
-      entry: ['docs/.vitepress/loaders/*.data.ts'],
+      entry: [
+        // Imported from docs/changelog.md, which Knip does not parse
+        'docs/.vitepress/loaders/*.data.ts',
+        // vitest.config.ts only wires this in as a setupFile on Linux; off
+        // Linux it's otherwise unreferenced, so only declare it there
+        ...(process.platform === 'linux' ? [] : ['.storybook/visual.ts']),
+      ],
     },
     'src/web': {
       // Include custom Playwright test file suffixes
@@ -22,8 +27,8 @@ const config: KnipConfig = {
   compilers: {
     css: (text: string) => [...text.matchAll(/(?<=@)import[^;]+/gu)].join('\n'),
   },
-  // Loaded by mise tasks and Storybook’s docgenSpecifier, respectively.
-  ignoreDependencies: ['dotenv-cli', '@typescript/typescript6'],
+  // Loaded by Storybook’s docgenSpecifier.
+  ignoreDependencies: ['@typescript/typescript6'],
   treatConfigHintsAsErrors: true,
 };
 

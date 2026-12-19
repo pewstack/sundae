@@ -1,6 +1,6 @@
 'use client';
 
-import { NativeSelect, NativeSelectOption } from '@sundae/ui-web/components/native-select';
+import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ChangeEventHandler } from 'react';
 import { usePathname, useRouter } from '@/libs/I18nNavigation';

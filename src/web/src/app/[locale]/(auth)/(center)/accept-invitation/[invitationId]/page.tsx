@@ -1,7 +1,8 @@
+import { createAcceptInvitationMetadata } from '@sundae/app-organizations/ui';
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
-import { AcceptInvitationForm } from '@/components/AcceptInvitationForm';
+import { AcceptInvitationHost } from '@/components/AcceptInvitationHost';
 import { auth } from '@/libs/Auth';
 import { redirect } from '@/libs/I18nNavigation';
 
@@ -10,11 +11,10 @@ type AcceptInvitationPageProps = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('AcceptInvitation');
+  const locale = await getLocale();
+  const t = await getTranslations({ locale, namespace: 'AcceptInvitation' });
 
-  return {
-    title: t('meta_title'),
-  };
+  return createAcceptInvitationMetadata({ t });
 }
 
 export default async function AcceptInvitationPage(props: AcceptInvitationPageProps) {
@@ -26,5 +26,5 @@ export default async function AcceptInvitationPage(props: AcceptInvitationPagePr
     redirect({ href: '/sign-in', locale });
   }
 
-  return <AcceptInvitationForm invitationId={invitationId} />;
+  return <AcceptInvitationHost invitationId={invitationId} />;
 }

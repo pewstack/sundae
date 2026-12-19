@@ -1,4 +1,4 @@
-import type { SundaeConfig } from '@sundae/core/config';
+import type { SundaeConfig } from '@sundae/libs/config';
 
 /**
  * Configuration for this deployment, read at build time by every client.

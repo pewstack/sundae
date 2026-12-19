@@ -1,10 +1,9 @@
+import { SignOutButton, UserAvatar } from '@sundae/app-users/ui';
+import { NavLink } from '@sundae/design-system/navigation';
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
-import { NavLink } from '@/components/NavLink';
-import { SignOutButton } from '@/components/SignOutButton';
-import { UserAvatar } from '@/components/UserAvatar';
 import { auth } from '@/libs/Auth';
 import { redirect } from '@/libs/I18nNavigation';
 import { BaseTemplate } from '@/templates/BaseTemplate';

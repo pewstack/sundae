@@ -3,10 +3,10 @@
 @import 'tailwindcss';
 
 /* The design tokens, shared by every web surface. See DESIGN.md */
-@import '@sundae/ui-web/theme.css';
+@import '@sundae/design-system/theme.css';
 
 /* App packages and the shared UI package sit outside this workspace, where
    automatic source detection does not reach, so their utility classes have to
    be registered explicitly */
 @source '../../../apps';
-@source '../../../packages/ui-web/src';
+@source '../../../design-system/src';

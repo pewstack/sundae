@@ -1,0 +1,38 @@
+{
+  "Organization": {
+    "name": "Organisations",
+    "description": "Le locataire auquel appartiennent vos églises, membres et invitations.",
+    "organizations_heading": "Vos organisations",
+    "no_organizations": "Vous n'êtes membre d'aucune organisation pour le moment.",
+    "active_badge": "Active",
+    "set_active_button": "Passer à cette organisation",
+    "create_heading": "Créer une organisation",
+    "name_label": "Nom",
+    "slug_label": "Identifiant",
+    "create_button": "Créer l'organisation",
+    "members_heading": "Membres de {organization}",
+    "remove_button": "Retirer",
+    "invite_email_label": "Adresse e-mail",
+    "invite_role_label": "Rôle",
+    "role_member": "Membre",
+    "role_admin": "Administrateur",
+    "invite_button": "Envoyer l'invitation",
+    "invite_sent": "Invitation envoyée.",
+    "generic_error": "Impossible d’effectuer cette action.",
+    "name_error": "Saisissez le nom de l’organisation.",
+    "slug_error": "Utilisez des lettres minuscules, des chiffres ou des traits d’union.",
+    "slug_taken": "Cet identifiant est déjà utilisé.",
+    "already_member": "Cette personne est déjà membre.",
+    "already_invited": "Une invitation est déjà en attente pour cette personne.",
+    "invite_email_error": "Saisissez une adresse e-mail valide.",
+    "role_owner": "Propriétaire"
+  },
+  "AcceptInvitation": {
+    "meta_title": "Accepter l'invitation",
+    "prompt": "Vous avez été invité à rejoindre une organisation.",
+    "accept_button": "Accepter l'invitation",
+    "invalid_invitation": "Cette invitation n’est plus valide.",
+    "wrong_account": "Connectez-vous avec l’adresse e-mail qui a reçu cette invitation.",
+    "generic_error": "Impossible d’accepter cette invitation."
+  }
+}
