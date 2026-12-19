@@ -103,6 +103,8 @@
     "role_owner": "Owner"
   },
   "Churches": {
+    "name": "Churches",
+    "description": "Churches in your organization, each with its own members and apps.",
     "churches_heading": "Your churches",
     "no_churches": "You do not belong to a church yet.",
     "no_organization": "Create an organization before adding churches.",

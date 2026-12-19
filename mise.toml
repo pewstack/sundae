@@ -102,6 +102,7 @@ run = [
   "tsc -p src/web --pretty",
   "tsc -p src/packages/libs --pretty",
   "tsc -p src/packages/ui-web --pretty",
+  "tsc -p src/apps/churches --pretty",
   "tsc -p src/apps/counter --pretty",
 ]
 
@@ -111,7 +112,9 @@ run = "knip"
 [tasks."check:i18n"]
 description = "Check each catalogue against the sources that use it: the shell owns its chrome, every app owns its own namespaces"
 run = [
-  "i18n-check -l src/packages/libs/src/locales -s en -u src/web/src -f next-intl",
+  # An app's name and description are named in its `AppDefinition` rather than
+  # called through `t(...)`, so the checker cannot see them.
+  "i18n-check -l src/packages/libs/src/locales -s en -u src/web/src -f next-intl -i Churches.name Churches.description",
   "i18n-check -l src/packages/ui-web/stories/locales -s en -u src/packages/ui-web/stories -f next-intl",
   "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl",
 ]

@@ -1,8 +1,8 @@
+import { createDbConnection } from '@sundae/libs/db';
+import type { AppDefinition } from '@sundae/libs/registry';
+import { createAppCatalog } from '@sundae/libs/registry';
 import { describe, expect, it } from 'vitest';
-import { createDbConnection } from '../db/DbConnection';
-import { createAppCatalog } from './AppCatalog';
-import type { AppDefinition } from './AppDefinition';
-import { setChurchApp } from './AppEnablementStore';
+import { setChurchApp } from './ChurchAppStore';
 
 const songs = {
   id: 'songs',

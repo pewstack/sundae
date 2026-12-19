@@ -1,8 +1,9 @@
+import type { Database, DbExecutor } from '@sundae/libs/db';
+import type { AppEnablementCatalog } from '@sundae/libs/registry';
+import { dependencyGroup } from '@sundae/libs/registry';
 import { and, eq } from 'drizzle-orm';
-import type { Database, DbExecutor } from '../db/DbConnection';
-import { churchAppSchema, churchSchema } from '../db/Schema';
-import type { AppEnablementCatalog } from './AppEnablement';
-import { dependencyGroup } from './AppEnablement';
+import { churchTable } from '../db/schema/Church';
+import { churchAppTable } from '../db/schema/ChurchApp';
 
 /**
  * Reads the apps a church switched on.
@@ -16,9 +17,9 @@ import { dependencyGroup } from './AppEnablement';
  */
 export const readChurchApps = async (options: { db: DbExecutor; churchId: string }) => {
   const rows = await options.db
-    .select({ appId: churchAppSchema.appId })
-    .from(churchAppSchema)
-    .where(and(eq(churchAppSchema.churchId, options.churchId), eq(churchAppSchema.enabled, true)));
+    .select({ appId: churchAppTable.appId })
+    .from(churchAppTable)
+    .where(and(eq(churchAppTable.churchId, options.churchId), eq(churchAppTable.enabled, true)));
 
   return rows.map((row) => row.appId);
 };
@@ -64,9 +65,9 @@ export const setChurchApp = async (options: {
 
   await db.transaction(async (tx) => {
     await tx
-      .select({ id: churchSchema.id })
-      .from(churchSchema)
-      .where(eq(churchSchema.id, churchId))
+      .select({ id: churchTable.id })
+      .from(churchTable)
+      .where(eq(churchTable.id, churchId))
       .for('update');
 
     const current = new Set(await readChurchApps({ db: tx, churchId }));
@@ -109,7 +110,7 @@ export const setChurchApp = async (options: {
     const enablement = enabled ? { enabledAt: new Date(), enabledBy: options.actorId ?? null } : {};
 
     await tx
-      .insert(churchAppSchema)
+      .insert(churchAppTable)
       .values(
         [...group].map((id) => ({
           id: crypto.randomUUID(),
@@ -120,7 +121,7 @@ export const setChurchApp = async (options: {
         })),
       )
       .onConflictDoUpdate({
-        target: [churchAppSchema.churchId, churchAppSchema.appId],
+        target: [churchAppTable.churchId, churchAppTable.appId],
         set: { enabled, updatedAt: new Date(), ...enablement },
       });
   });

@@ -1,7 +1,9 @@
+import type { Database } from '@sundae/libs/db';
+import type { AppDefinition } from '@sundae/libs/registry';
 import { and, eq } from 'drizzle-orm';
-import type { Database } from '../db/DbConnection';
-import { churchAppSchema, churchMemberSchema, churchSchema } from '../db/Schema';
-import type { AppDefinition } from '../registry/AppDefinition';
+import { churchTable } from '../db/schema/Church';
+import { churchAppTable } from '../db/schema/ChurchApp';
+import { churchMemberTable } from '../db/schema/ChurchMember';
 
 /**
  * Creates a church and the membership and apps it starts with.
@@ -32,8 +34,8 @@ export const createChurch = async (options: {
   ];
 
   await db.transaction(async (tx) => {
-    await tx.insert(churchSchema).values({ id, organizationId, name, slug });
-    await tx.insert(churchMemberSchema).values({
+    await tx.insert(churchTable).values({ id, organizationId, name, slug });
+    await tx.insert(churchMemberTable).values({
       id: crypto.randomUUID(),
       churchId: id,
       userId: ownerId,
@@ -41,7 +43,7 @@ export const createChurch = async (options: {
     });
 
     if (appIds.length > 0) {
-      await tx.insert(churchAppSchema).values(
+      await tx.insert(churchAppTable).values(
         appIds.map((appId) => ({
           id: crypto.randomUUID(),
           churchId: id,
@@ -72,20 +74,20 @@ export const listChurchesForUser = async (options: {
 }) =>
   await options.db
     .select({
-      id: churchSchema.id,
-      name: churchSchema.name,
-      slug: churchSchema.slug,
-      role: churchMemberSchema.role,
+      id: churchTable.id,
+      name: churchTable.name,
+      slug: churchTable.slug,
+      role: churchMemberTable.role,
     })
-    .from(churchSchema)
-    .innerJoin(churchMemberSchema, eq(churchMemberSchema.churchId, churchSchema.id))
+    .from(churchTable)
+    .innerJoin(churchMemberTable, eq(churchMemberTable.churchId, churchTable.id))
     .where(
       and(
-        eq(churchSchema.organizationId, options.organizationId),
-        eq(churchMemberSchema.userId, options.userId),
+        eq(churchTable.organizationId, options.organizationId),
+        eq(churchMemberTable.userId, options.userId),
       ),
     )
-    .orderBy(churchSchema.createdAt);
+    .orderBy(churchTable.createdAt);
 
 /**
  * Reads a user's access to one church.
@@ -105,17 +107,15 @@ export const findChurchAccess = async (options: {
 }) => {
   const [access] = await options.db
     .select({
-      id: churchSchema.id,
-      organizationId: churchSchema.organizationId,
-      name: churchSchema.name,
-      slug: churchSchema.slug,
-      role: churchMemberSchema.role,
+      id: churchTable.id,
+      organizationId: churchTable.organizationId,
+      name: churchTable.name,
+      slug: churchTable.slug,
+      role: churchMemberTable.role,
     })
-    .from(churchSchema)
-    .innerJoin(churchMemberSchema, eq(churchMemberSchema.churchId, churchSchema.id))
-    .where(
-      and(eq(churchSchema.id, options.churchId), eq(churchMemberSchema.userId, options.userId)),
-    )
+    .from(churchTable)
+    .innerJoin(churchMemberTable, eq(churchMemberTable.churchId, churchTable.id))
+    .where(and(eq(churchTable.id, options.churchId), eq(churchMemberTable.userId, options.userId)))
     .limit(1);
 
   return access ?? null;

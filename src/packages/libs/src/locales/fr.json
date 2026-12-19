@@ -103,6 +103,8 @@
     "role_owner": "Propriétaire"
   },
   "Churches": {
+    "name": "Églises",
+    "description": "Les églises de votre organisation, chacune avec ses membres et ses applications.",
     "churches_heading": "Vos églises",
     "no_churches": "Vous n'appartenez encore à aucune église.",
     "no_organization": "Créez une organisation avant d'ajouter des églises.",

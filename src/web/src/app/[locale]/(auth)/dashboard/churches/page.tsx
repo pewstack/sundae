@@ -1,4 +1,4 @@
-import { listChurchesForUser } from '@sundae/libs/churches';
+import { listChurchesForUser } from '@sundae/app-churches/store';
 import { headers } from 'next/headers';
 import { ChurchDashboard } from '@/components/ChurchDashboard';
 import { getActiveChurch, managesChurch } from '@/libs/ActiveChurch';

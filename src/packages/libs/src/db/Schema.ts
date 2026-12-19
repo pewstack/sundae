@@ -1,13 +1,4 @@
-import {
-  boolean,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  timestamp,
-  unique,
-} from 'drizzle-orm/pg-core';
+import { boolean, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 // This file defines the structure of your database tables using the Drizzle ORM.
 
@@ -179,79 +170,5 @@ export const invitationSchema = pgTable(
   (table) => [
     index('invitation_organization_id_idx').on(table.organizationId),
     index('invitation_email_idx').on(table.email),
-  ],
-);
-
-// Churches sit below the organization: an organization groups the churches it
-// runs, and each church keeps its own members, apps and data.
-export const churchSchema = pgTable(
-  'church',
-  {
-    id: text('id').primaryKey(),
-    organizationId: text('organization_id')
-      .notNull()
-      .references(() => organizationSchema.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    slug: text('slug').notNull(),
-    // Service plans belong to a local date and time, so the church carries its own zone
-    timezone: text('timezone').default('UTC').notNull(),
-    createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-    updatedAt: timestamp('updated_at', { mode: 'date' })
-      .defaultNow()
-      .notNull()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    index('church_organization_id_idx').on(table.organizationId),
-    unique('church_organization_id_slug_key').on(table.organizationId, table.slug),
-  ],
-);
-
-export const churchMemberSchema = pgTable(
-  'church_member',
-  {
-    id: text('id').primaryKey(),
-    churchId: text('church_id')
-      .notNull()
-      .references(() => churchSchema.id, { onDelete: 'cascade' }),
-    userId: text('user_id')
-      .notNull()
-      .references(() => userSchema.id, { onDelete: 'cascade' }),
-    role: text('role').default('member').notNull(),
-    createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-  },
-  (table) => [
-    index('church_member_church_id_idx').on(table.churchId),
-    index('church_member_user_id_idx').on(table.userId),
-    unique('church_member_church_id_user_id_key').on(table.churchId, table.userId),
-  ],
-);
-
-// Which apps a church runs. One row per app the church has ever been offered,
-// so settings and the audit trail survive switching an app off and on again.
-export const churchAppSchema = pgTable(
-  'church_app',
-  {
-    id: text('id').primaryKey(),
-    churchId: text('church_id')
-      .notNull()
-      .references(() => churchSchema.id, { onDelete: 'cascade' }),
-    // Holds an `AppDefinition` identifier. Apps ship as code rather than rows,
-    // so a row left behind by an uninstalled package is ignored, not fatal
-    appId: text('app_id').notNull(),
-    enabled: boolean('enabled').default(false).notNull(),
-    // Reserved for per-church app configuration, so the first setting needs no migration
-    settings: jsonb('settings'),
-    enabledAt: timestamp('enabled_at', { mode: 'date' }),
-    enabledBy: text('enabled_by').references(() => userSchema.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-    updatedAt: timestamp('updated_at', { mode: 'date' })
-      .defaultNow()
-      .notNull()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    index('church_app_church_id_idx').on(table.churchId),
-    unique('church_app_church_id_app_id_key').on(table.churchId, table.appId),
   ],
 );

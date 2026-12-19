@@ -6,6 +6,7 @@
   "dependencies": {
     "@hookform/resolvers": "5.9.2",
     "@sentry/nextjs": "10.78.0",
+    "@sundae/app-churches": "workspace:*",
     "@sundae/app-counter": "workspace:*",
     "@sundae/libs": "workspace:*",
     "@sundae/ui-web": "workspace:*",
