@@ -46,34 +46,6 @@
     "sign_out": "Sign out",
     "churches_link": "Churches"
   },
-  "Organization": {
-    "name": "Organizations",
-    "description": "The tenant your churches, members and invitations belong to.",
-    "organizations_heading": "Your organizations",
-    "no_organizations": "You are not a member of any organization yet.",
-    "active_badge": "Active",
-    "set_active_button": "Switch to this organization",
-    "create_heading": "Create an organization",
-    "name_label": "Name",
-    "slug_label": "Slug",
-    "create_button": "Create organization",
-    "members_heading": "Members of {organization}",
-    "remove_button": "Remove",
-    "invite_email_label": "Email address",
-    "invite_role_label": "Role",
-    "role_member": "Member",
-    "role_admin": "Admin",
-    "invite_button": "Send invitation",
-    "invite_sent": "Invitation sent.",
-    "generic_error": "Couldn’t complete this action.",
-    "name_error": "Enter an organization name.",
-    "slug_error": "Use lowercase letters, numbers or hyphens.",
-    "slug_taken": "This slug is already in use.",
-    "already_member": "This person is already a member.",
-    "already_invited": "This person already has a pending invitation.",
-    "invite_email_error": "Enter a valid email address.",
-    "role_owner": "Owner"
-  },
   "Churches": {
     "name": "Churches",
     "description": "Churches in your organization, each with its own members and apps.",
@@ -95,14 +67,6 @@
     "app_enabled": "Running",
     "app_disabled": "Not running",
     "generic_error": "Something went wrong."
-  },
-  "AcceptInvitation": {
-    "meta_title": "Accept invitation",
-    "prompt": "You have been invited to join an organization.",
-    "accept_button": "Accept invitation",
-    "invalid_invitation": "This invitation is no longer valid.",
-    "wrong_account": "Sign in with the email address that received this invitation.",
-    "generic_error": "Couldn’t accept this invitation."
   },
   "LocaleSwitcher": {
     "change_language": "Change language"

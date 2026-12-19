@@ -1,10 +1,6 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  InviteMemberValidation,
-  OrganizationCreateValidation,
-} from '@sundae/app-organizations/validations';
 import { Alert } from '@sundae/ui-web/components/alert';
 import { Button } from '@sundae/ui-web/components/button';
 import { Field } from '@sundae/ui-web/components/field';
@@ -15,14 +11,21 @@ import { Status } from '@sundae/ui-web/components/status';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { authClient } from '@/libs/AuthClient';
+import { InviteMemberValidation } from '../validations/InviteMemberValidation';
+import { OrganizationCreateValidation } from '../validations/OrganizationCreateValidation';
+import type {
+  ActiveOrganizationSummary,
+  OrganizationActions,
+  OrganizationSummary,
+} from './Contract';
 import { MemberRole } from './MemberRole';
 
-export const OrganizationDashboard = () => {
+export const OrganizationDashboard = (props: {
+  organizations: OrganizationSummary[];
+  activeOrganization: ActiveOrganizationSummary | null;
+  actions: OrganizationActions;
+}) => {
   const t = useTranslations('Organization');
-  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
-  const { data: activeOrganization, refetch: refetchActiveOrganization } =
-    authClient.useActiveOrganization();
   const [createError, setCreateError] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
@@ -34,7 +37,7 @@ export const OrganizationDashboard = () => {
 
   const handleCreate = createForm.handleSubmit(async (formData) => {
     setCreateError(null);
-    const { error } = await authClient.organization.create(formData);
+    const { error } = await props.actions.create(formData);
 
     if (error?.code === 'ORGANIZATION_ALREADY_EXISTS') {
       createForm.setError(
@@ -52,7 +55,6 @@ export const OrganizationDashboard = () => {
     // Keep the field refs: the React Compiler caches this form's JSX, so a
     // plain reset would drop them and later edits would never reach the form.
     createForm.reset(undefined, { keepFieldsRef: true });
-    await Promise.all([refetchOrganizations(), refetchActiveOrganization()]);
   });
 
   const inviteForm = useForm({
@@ -63,7 +65,7 @@ export const OrganizationDashboard = () => {
   const handleInvite = inviteForm.handleSubmit(async (formData) => {
     setInviteError(null);
     setInviteSuccess(null);
-    const { error } = await authClient.organization.inviteMember(formData);
+    const { error } = await props.actions.invite(formData);
 
     if (error?.code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION') {
       inviteForm.setError(
@@ -89,18 +91,7 @@ export const OrganizationDashboard = () => {
     // Keep the field refs, as above.
     inviteForm.reset(undefined, { keepFieldsRef: true });
     setInviteSuccess(t('invite_sent'));
-    await refetchActiveOrganization();
   });
-
-  const handleSetActive = async (organizationId: string) => {
-    await authClient.organization.setActive({ organizationId });
-    await refetchActiveOrganization();
-  };
-
-  const handleRemoveMember = async (memberIdOrEmail: string) => {
-    await authClient.organization.removeMember({ memberIdOrEmail });
-    await refetchActiveOrganization();
-  };
 
   const slugError = createForm.formState.errors.slug;
   const emailError = inviteForm.formState.errors.email;
@@ -110,17 +101,17 @@ export const OrganizationDashboard = () => {
       <section>
         <h1 className="text-heading-1 text-heading">{t('organizations_heading')}</h1>
         <ItemGroup className="mt-4">
-          {organizations?.map((organization) => (
+          {props.organizations.map((organization) => (
             <Item key={organization.id}>
               <ItemTitle>{organization.name}</ItemTitle>
-              {activeOrganization?.id === organization.id ? (
+              {props.activeOrganization?.id === organization.id ? (
                 <Status variant="success">{t('active_badge')}</Status>
               ) : (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={async () => {
-                    await handleSetActive(organization.id);
+                    await props.actions.setActive(organization.id);
                   }}
                 >
                   {t('set_active_button')}
@@ -129,7 +120,7 @@ export const OrganizationDashboard = () => {
               )}
             </Item>
           ))}
-          {organizations?.length === 0 && (
+          {props.organizations.length === 0 && (
             <Item className="text-subtle-foreground">{t('no_organizations')}</Item>
           )}
         </ItemGroup>
@@ -162,13 +153,13 @@ export const OrganizationDashboard = () => {
             </Button>
           </form>
         </section>
-        {activeOrganization && (
+        {props.activeOrganization && (
           <section>
             <h2 className="text-heading-2 text-heading">
-              {t('members_heading', { organization: activeOrganization.name })}
+              {t('members_heading', { organization: props.activeOrganization.name })}
             </h2>
             <ItemGroup className="mt-3">
-              {activeOrganization.members.map((member) => (
+              {props.activeOrganization.members.map((member) => (
                 <Item key={member.id}>
                   <ItemTitle>{member.user.email}</ItemTitle>
                   <MemberRole role={member.role} />
@@ -177,7 +168,7 @@ export const OrganizationDashboard = () => {
                       variant="destructive-ghost"
                       size="sm"
                       onClick={async () => {
-                        await handleRemoveMember(member.id);
+                        await props.actions.removeMember(member.id);
                       }}
                     >
                       {t('remove_button')}

@@ -2,23 +2,24 @@
 
 import { Alert } from '@sundae/ui-web/components/alert';
 import { Button } from '@sundae/ui-web/components/button';
+import { useAppNavigation } from '@sundae/ui-web/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { authClient } from '@/libs/AuthClient';
-import { useRouter } from '@/libs/I18nNavigation';
+import type { InvitationActions } from './Contract';
 
-export const AcceptInvitationForm = (props: { invitationId: string }) => {
+export const AcceptInvitationForm = (props: {
+  invitationId: string;
+  actions: InvitationActions;
+}) => {
   const t = useTranslations('AcceptInvitation');
-  const router = useRouter();
+  const { router } = useAppNavigation();
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
 
   const handleAccept = async () => {
     setIsPending(true);
     setError(null);
-    const { error: acceptError } = await authClient.organization.acceptInvitation({
-      invitationId: props.invitationId,
-    });
+    const { error: acceptError } = await props.actions.accept(props.invitationId);
     setIsPending(false);
 
     if (acceptError) {

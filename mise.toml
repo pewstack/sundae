@@ -116,9 +116,10 @@ description = "Check each catalogue against the sources that use it: the shell o
 run = [
   # An app's name and description are named in its `AppDefinition` rather than
   # called through `t(...)`, so the checker cannot see them.
-  "i18n-check -l src/web/src/locales -s en -u src/web/src -f next-intl -i Churches.name Churches.description Organization.name Organization.description",
+  "i18n-check -l src/web/src/locales -s en -u src/web/src -f next-intl -i Churches.name Churches.description",
   "i18n-check -l src/packages/ui-web/stories/locales -s en -u src/packages/ui-web/stories -f next-intl",
   "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl",
+  "i18n-check -l src/apps/organizations/src/locales -s en -u src/apps/organizations/src -f next-intl -i Organization.name Organization.description",
   "i18n-check -l src/apps/users/src/locales -s en -u src/apps/users/src -f next-intl -i Users.name Users.description",
 ]
 

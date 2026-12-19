@@ -1,4 +1,5 @@
 import { loadMessages as loadCounterMessages } from '@sundae/app-counter/locales';
+import { loadMessages as loadOrganizationsMessages } from '@sundae/app-organizations/locales';
 import { loadMessages as loadUsersMessages } from '@sundae/app-users/locales';
 import { hasLocale } from 'next-intl';
 import { getRequestConfig } from 'next-intl/server';
@@ -19,6 +20,7 @@ export default getRequestConfig(async () => {
     messages: {
       ...(await loadShellMessages(locale)),
       ...(await loadUsersMessages(locale)),
+      ...(await loadOrganizationsMessages(locale)),
       ...(await loadCounterMessages(locale)),
     },
   };
