@@ -15,15 +15,23 @@ runs:
       with:
         github_token: ${{ github.token }}
 
-    - name: Restore or cache node_modules
-      id: cache-node-modules
+    - name: Get pnpm store directory
+      id: pnpm-store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    # Caches the content-addressable pnpm store rather than node_modules: the store is
+    # append-only and safe for parallel jobs to share, while node_modules is a build
+    # output whose symlinks race when several jobs save the same key at once.
+    - name: Restore pnpm store
       uses: actions/cache@v5
       with:
-        path: node_modules
-        key: node-modules-${{ hashFiles('pnpm-lock.yaml') }}
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-store-
 
     - name: Install dependencies
-      if: steps.cache-node-modules.outputs.cache-hit != 'true'
       shell: bash
       run: pnpm install --frozen-lockfile
 
