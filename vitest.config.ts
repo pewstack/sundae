@@ -28,6 +28,8 @@ export default defineConfig({
   },
   test: {
     coverage: {
+      // `json-summary` feeds scripts/coverage-badge.ts; `html` is the local report.
+      reporter: ['text', 'html', 'json-summary'],
       include: [
         'src/web/src/**/*',
         'src/libs/src/**/*',
