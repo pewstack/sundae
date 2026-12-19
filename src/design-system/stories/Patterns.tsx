@@ -35,92 +35,91 @@ import {
   TableRow,
 } from '@sundae/design-system/components/table';
 import { Timeline, TimelineItem } from '@sundae/design-system/components/timeline';
-import gathering from '@sundae/first-light/gathering.svg';
 import amelia from '@sundae/first-light/portrait-ab.svg';
 import daniel from '@sundae/first-light/portrait-dp.svg';
 import lea from '@sundae/first-light/portrait-lm.svg';
 import maya from '@sundae/first-light/portrait-mp.svg';
 import noah from '@sundae/first-light/portrait-nw.svg';
-import sending from '@sundae/first-light/sending.svg';
-import word from '@sundae/first-light/word.svg';
 import { ListFilterIcon, UserRoundIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { plan, songs } from './ServicePlan';
 
-const plan = [
-  {
-    title: 'gathering',
-    art: gathering,
-    start: '10:00',
-    duration: 15,
-    items: [
-      { time: '10:00', label: 'welcome', minutes: 3 },
-      { time: '10:03', label: 'morning', minutes: 5, key: 'G' },
-      { time: '10:08', label: 'river', minutes: 4, key: 'D' },
-      { time: '10:12', label: 'prayer', minutes: 3 },
-    ],
-  },
-  {
-    title: 'word',
-    art: word,
-    start: '10:15',
-    duration: 30,
-    items: [
-      { time: '10:15', label: 'reading', minutes: 5 },
-      { time: '10:20', label: 'message', minutes: 25 },
-    ],
-  },
-  {
-    title: 'sending',
-    art: sending,
-    start: '10:45',
-    duration: 15,
-    items: [
-      { time: '10:45', label: 'peace', minutes: 5, key: 'A' },
-      { time: '10:50', label: 'blessing', minutes: 10 },
-    ],
-  },
-] as const;
+type PlanItem = (typeof plan)[number]['items'][number];
 
-export function OrderOfService() {
+function SongTitle(props: {
+  index: Extract<PlanItem, { song: number }>['song'];
+  onSelect?: (index: number) => void;
+}) {
+  const song = songs[props.index];
+  const t = useTranslations('Stories');
+  const title = (
+    <>
+      {t(song.title)}{' '}
+      <Badge className="ms-1 rounded-xs border border-border bg-field px-1.5 py-0 align-middle text-subtle-foreground">
+        {song.key}
+      </Badge>
+    </>
+  );
+  return props.onSelect ? (
+    <button
+      type="button"
+      className="min-h-6 cursor-pointer text-start font-semibold text-balance text-primary hover:underline pointer-coarse:min-h-11"
+      onClick={() => {
+        props.onSelect?.(props.index);
+      }}
+    >
+      {title}
+    </button>
+  ) : (
+    <span className="font-semibold text-balance text-primary">{title}</span>
+  );
+}
+
+export function OrderOfService(props: {
+  currentSong?: number;
+  onSelectSong?: (index: number) => void;
+}) {
   const t = useTranslations('Stories');
 
   return (
-    <Card>
+    <Card className="gap-1 2xl:gap-1.5">
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-3">
           {t('order')}
           <Badge className="rounded-sm">{t('duration', { minutes: 60 })}</Badge>
         </CardTitle>
       </CardHeader>
-      <Accordion type="multiple" defaultValue={['gathering']}>
+      <Accordion type="multiple" defaultValue={plan.map((section) => section.title)}>
         {plan.map((section) => (
           <AccordionItem key={section.title} value={section.title}>
-            <AccordionTrigger>
+            <AccordionTrigger className="gap-2.5 py-timeline-gap data-[state=open]:text-foreground hover:data-[state=open]:text-primary 2xl:gap-3 2xl:pe-1.5 2xl:[&>svg]:size-5">
               <span
                 aria-hidden="true"
-                className="size-11 shrink-0 bg-contain bg-center bg-no-repeat"
+                className="size-9 shrink-0 bg-contain bg-center bg-no-repeat 2xl:size-11"
                 style={{ backgroundImage: `url("${section.art}")` }}
               />
-              <span className="grid gap-0.5">
-                <span className="text-heading-3">{t(section.title)}</span>
+              <span className="grid">
+                <span
+                  className="text-heading-3 data-[current=true]:text-primary"
+                  data-current={section.items.some(
+                    (item) => 'song' in item && item.song === props.currentSong,
+                  )}
+                >
+                  {t(section.title)}
+                </span>
                 <span className="text-caption font-normal text-muted-foreground" data-numeric>
                   {t('section_time', { start: section.start, minutes: section.duration })}
                 </span>
               </span>
             </AccordionTrigger>
-            <AccordionContent>
-              <Timeline>
+            <AccordionContent className="pb-timeline-gap">
+              <Timeline aria-label={t(section.title)}>
                 {section.items.map((item) => (
-                  <TimelineItem key={item.time} highlighted={'key' in item}>
+                  <TimelineItem key={item.time} highlighted={'song' in item}>
                     <time>{item.time}</time>
-                    {'key' in item ? (
-                      <span className="font-semibold text-primary">
-                        {t(item.label)}{' '}
-                        <Badge className="ms-1 rounded-xs px-1 py-0" variant="outline">
-                          {item.key}
-                        </Badge>
-                      </span>
+                    {'song' in item ? (
+                      <SongTitle index={item.song} onSelect={props.onSelectSong} />
                     ) : (
                       <span className="font-medium">{t(item.label)}</span>
                     )}
@@ -162,7 +161,7 @@ export function ServingTeam() {
   const count = team.filter((person) => person.status === 'accepted').length;
 
   return (
-    <Card>
+    <Card className="gap-1 2xl:gap-1.5">
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-3">
           {t('team')}
@@ -174,7 +173,7 @@ export function ServingTeam() {
             {count}/{team.length}
           </span>
         </CardTitle>
-        <CardAction>
+        <CardAction className="row-span-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -182,7 +181,7 @@ export function ServingTeam() {
                 size="icon"
                 aria-label={t('filter')}
               >
-                <ListFilterIcon aria-hidden="true" className="size-5" />
+                <ListFilterIcon aria-hidden="true" className="size-5 2xl:size-6" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
@@ -201,22 +200,31 @@ export function ServingTeam() {
         {team
           .filter((person) => filter === 'all' || person.status === filter)
           .map((person) => (
-            <Item key={person.role}>
-              <Avatar aria-hidden="true">
+            <Item key={person.role} className="py-2 pe-1 2xl:min-h-16 2xl:gap-x-3.5">
+              <Avatar
+                aria-hidden="true"
+                className="size-8 data-[role=keys]:bg-danger-soft data-[role=speaker]:bg-info-soft 2xl:size-10"
+                data-role={person.role}
+              >
                 {person.art ? (
                   <AvatarImage alt="" src={person.art} />
                 ) : (
-                  <AvatarFallback className="rounded-full border border-dashed border-input bg-background">
-                    <UserRoundIcon className="size-4" />
+                  <AvatarFallback className="rounded-full border border-dashed border-input bg-sheet text-muted-foreground">
+                    <UserRoundIcon className="size-4 2xl:size-5" />
                   </AvatarFallback>
                 )}
               </Avatar>
               <ItemContent>
-                <ItemTitle>{person.name ?? t('vacant')}</ItemTitle>
-                <ItemDescription>{t(person.role)}</ItemDescription>
+                <ItemTitle className="leading-tight">{person.name ?? t('vacant')}</ItemTitle>
+                <ItemDescription className="mt-0 leading-tight">{t(person.role)}</ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Status variant={tones[person.status]}>{t(person.status)}</Status>
+                <Status
+                  className="text-caption font-medium data-[variant=neutral]:text-muted-foreground [&_svg]:size-[1.05em]"
+                  variant={tones[person.status]}
+                >
+                  {t(person.status)}
+                </Status>
               </ItemActions>
             </Item>
           ))}
@@ -225,8 +233,8 @@ export function ServingTeam() {
   );
 }
 
-const songs = plan.flatMap((section) => section.items.filter((item) => 'key' in item));
-const totalMinutes = songs.reduce((sum, song) => sum + song.minutes, 0);
+const songItems = plan.flatMap((section) => section.items.filter((item) => 'song' in item));
+const totalMinutes = songItems.reduce((sum, song) => sum + song.minutes, 0);
 
 export function SongList() {
   const t = useTranslations('Stories');
@@ -243,12 +251,12 @@ export function SongList() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {songs.map((song) => (
-            <TableRow key={song.label}>
-              <TableHead scope="row">{t(song.label)}</TableHead>
-              <TableCell>{song.key}</TableCell>
+          {songItems.map((item) => (
+            <TableRow key={item.time}>
+              <TableHead scope="row">{t(songs[item.song].title)}</TableHead>
+              <TableCell>{songs[item.song].key}</TableCell>
               <TableCell className="text-end whitespace-nowrap" data-numeric>
-                {t('duration', { minutes: song.minutes })}
+                {t('duration', { minutes: item.minutes })}
               </TableCell>
             </TableRow>
           ))}

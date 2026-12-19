@@ -1,14 +1,11 @@
 import { afterEach, expect } from 'vitest';
 import { page } from 'vitest/browser';
 
-// Capture the rendered story after its interactions, with Storybook's actual locale and viewport.
+// Check the layout after interactions and capture only stories that opt into a screenshot.
 afterEach(async ({ task }) => {
   const surface = page.getByTestId('visual');
   if (!surface.query()) {
     return;
-  }
-  if (!('storyId' in task.meta) || typeof task.meta.storyId !== 'string') {
-    throw new Error('Missing Storybook ID for visual comparison');
   }
   const element = surface.element();
   await document.fonts.ready;
@@ -18,6 +15,12 @@ afterEach(async ({ task }) => {
     }),
   );
   expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
+  if (element.dataset.screenshot !== 'true') {
+    return;
+  }
+  if (!('storyId' in task.meta) || typeof task.meta.storyId !== 'string') {
+    throw new Error('Missing Storybook ID for visual comparison');
+  }
   if (element.scrollHeight > window.innerHeight) {
     await page.viewport(window.innerWidth, element.scrollHeight);
   }

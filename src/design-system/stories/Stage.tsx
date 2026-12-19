@@ -2,70 +2,49 @@ import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Label } from '@sundae/design-system/components/label';
 import { Switch } from '@sundae/design-system/components/switch';
-import morning from '@sundae/first-light/morning.svg';
-import peace from '@sundae/first-light/peace.svg';
-import river from '@sundae/first-light/river.svg';
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { songs } from './ServicePlan';
 
-const songs = [
-  {
-    title: 'morning',
-    key: 'G',
-    second: 'D',
-    art: morning,
-    verse: 'morning_verse',
-    chorus: 'morning_chorus',
-  },
-  {
-    title: 'river',
-    key: 'D',
-    second: 'A',
-    art: river,
-    verse: 'river_verse',
-    chorus: 'river_chorus',
-  },
-  {
-    title: 'peace',
-    key: 'A',
-    second: 'E',
-    art: peace,
-    verse: 'peace_verse',
-    chorus: 'peace_chorus',
-  },
-] as const;
-
-type PlayerProps = { index: number; onChange: (index: number) => void };
+export type PlayerProps = { index: number; onChange: (index: number) => void };
 
 export function SongPlayer(props: PlayerProps & { children?: React.ReactNode }) {
   const song = songs[props.index] ?? songs[0];
   const t = useTranslations('Stories');
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-accent p-4 text-foreground sm:gap-5 print:bg-transparent print:p-0">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-player px-3 py-2 text-foreground sm:px-4 2xl:gap-x-4 2xl:px-5 2xl:py-3 print:bg-transparent print:p-0">
       <span
-        className="size-12 shrink-0 rounded-sm bg-cover print:hidden"
         aria-hidden="true"
-        style={{ backgroundImage: `url("${song.art}")` }}
-      />
+        className="relative me-3 size-10 shrink-0 before:absolute before:inset-y-0.5 before:-end-3.5 before:aspect-square before:rounded-full before:bg-[repeating-radial-gradient(var(--color-stage-soft)_0_2px,var(--color-brand-pine)_2px_3px)] 2xl:size-12 print:hidden"
+      >
+        <span
+          className="relative block size-full rounded-sm bg-cover"
+          style={{ backgroundImage: `url("${song.art}")` }}
+        />
+      </span>
       <output aria-atomic="true" className="min-w-0 flex-1 basis-36">
-        <span className="block text-caption text-subtle-foreground print:text-black" data-numeric>
+        <span
+          className="block text-caption leading-tight text-subtle-foreground print:text-black"
+          data-numeric
+        >
           {t('song_position', {
             current: props.index + 1,
             total: songs.length,
           })}
         </span>
-        <span className="flex flex-wrap items-center gap-2 text-heading-3 print:text-black">
+        <span className="flex flex-wrap items-center gap-2 text-label leading-tight font-semibold print:text-black">
           {t(song.title)}
-          <Badge className="rounded-xs bg-card px-1.5 py-0.5 text-primary print:text-black">
+          <Badge className="rounded-xs bg-sheet px-1.5 py-0 text-primary print:text-black">
             {song.key}
           </Badge>
         </span>
       </output>
-      <div className="ms-auto flex items-center gap-2 print:hidden">
+      <div className="ms-auto flex items-center gap-1 text-primary print:hidden">
         <Button
           size="icon"
           variant="ghost"
+          className="text-primary disabled:bg-transparent [&_svg]:size-5"
           aria-label={t('previous_song')}
           disabled={props.index === 0}
           onClick={() => {
@@ -77,6 +56,7 @@ export function SongPlayer(props: PlayerProps & { children?: React.ReactNode }) 
         <Button
           size="icon"
           variant="ghost"
+          className="text-primary disabled:bg-transparent [&_svg]:size-5"
           aria-label={t('next_song')}
           disabled={props.index === songs.length - 1}
           onClick={() => {

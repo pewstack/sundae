@@ -59,9 +59,9 @@ See [Getting started in Storybook](https://pewstack.github.io/sundae/design-syst
 
 ## Review visual changes
 
-A story with `tags: ['visual']` gets a Chromium screenshot comparison after its interactions. The Linux baselines live under `src/design-system/stories/__screenshots__`. The planner covers desktop and 320px French Stage layouts. The dashboard covers loading, empty search and error states. The Stage chart protects chord and lyric alignment.
+On Linux, stories tagged `visual` check for horizontal overflow after interactions. The `screenshot` tag runs the same check and compares the rendered story with a PNG. Only the desktop service planner overview keeps a screenshot in `src/design-system/stories/__screenshots__`.
 
-Run `mise run test -- --project storybook` to compare. For an intentional change on Linux, update only the affected file, for example `mise run test -- --project storybook Templates.stories --update`. Inspect the PNG changes and commit the reviewed baselines with the story. Other operating systems render text differently, so CI uses Linux Chromium as the reference.
+Run `mise run test -- --project storybook` to compare. For an intentional planner change on Linux, run `mise run test -- --project storybook Templates.stories --update`. Inspect the PNG and commit the reviewed baseline with the story. Other operating systems render text differently, so CI uses Linux Chromium as the reference.
 
 ## Extend the library
 

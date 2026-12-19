@@ -67,6 +67,7 @@ export default definePreview({
       options: {
         mobile: { name: 'Mobile', styles: { width: '320px', height: '720px' }, type: 'mobile' },
         tablet: { name: 'Tablet', styles: { width: '768px', height: '1024px' }, type: 'tablet' },
+        laptop: { name: 'Laptop', styles: { width: '1280px', height: '720px' }, type: 'desktop' },
         desktop: { name: 'Desktop', styles: { width: '1280px', height: '900px' }, type: 'desktop' },
       },
     },
@@ -75,6 +76,9 @@ export default definePreview({
     (Story, context) => {
       const locale = context.globals.locale === 'fr' ? 'fr' : 'en';
       const stage = context.globals.theme === 'stage';
+      const workspace = context.tags.includes('workspace');
+      const screenshot = context.tags.includes('screenshot');
+      const padding = context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8';
 
       return (
         <NextIntlClientProvider
@@ -85,16 +89,21 @@ export default definePreview({
         >
           <Surface
             lang={locale}
-            data-testid={context.tags.includes('visual') ? 'visual' : undefined}
+            data-testid={screenshot || context.tags.includes('visual') ? 'visual' : undefined}
+            data-screenshot={screenshot || undefined}
             data-theme={stage ? 'stage' : undefined}
-            className={context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8'}
+            className={workspace ? undefined : padding}
           >
-            <div className="mx-auto max-w-[1000px]">
-              {context.viewMode === 'story' && context.tags.includes('fictional') && (
-                <FictionalNotice />
-              )}
+            {workspace ? (
               <Story />
-            </div>
+            ) : (
+              <div className="mx-auto max-w-[1000px]">
+                {context.viewMode === 'story' && context.tags.includes('fictional') && (
+                  <FictionalNotice />
+                )}
+                <Story />
+              </div>
+            )}
           </Surface>
         </NextIntlClientProvider>
       );
