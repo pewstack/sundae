@@ -1,6 +1,6 @@
 'use client';
 
-import type { UsersAuthActions } from '@sundae/app-users/ui';
+import type { UsersAuthActions } from '@sundae/app-users/contracts';
 import { UsersAuthProvider } from '@sundae/app-users/ui';
 import { authClient } from '@/libs/AuthClient';
 

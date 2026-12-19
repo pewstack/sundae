@@ -1,10 +1,12 @@
-import { getTranslations } from 'next-intl/server';
+'use client';
+
+import { useTranslations } from 'use-intl';
 import { UserAvatar } from './UserAvatar';
 
-export const UserProfile = async (props: {
+export const UserProfile = (props: {
   user: { name: string; email: string; image?: string | null };
 }) => {
-  const t = await getTranslations('UserProfile');
+  const t = useTranslations('UserProfile');
 
   return (
     <div className="my-8 flex flex-wrap items-center gap-5">

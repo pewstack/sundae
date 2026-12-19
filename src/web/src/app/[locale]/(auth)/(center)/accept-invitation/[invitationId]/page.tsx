@@ -1,6 +1,6 @@
 import { createAcceptInvitationMetadata } from '@sundae/app-organizations/ui';
 import type { Metadata } from 'next';
-import { getLocale } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { headers } from 'next/headers';
 import { AcceptInvitationHost } from '@/components/AcceptInvitationHost';
 import { auth } from '@/libs/Auth';
@@ -12,8 +12,9 @@ type AcceptInvitationPageProps = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
+  const t = await getTranslations({ locale, namespace: 'AcceptInvitation' });
 
-  return await createAcceptInvitationMetadata({ locale });
+  return createAcceptInvitationMetadata({ t });
 }
 
 export default async function AcceptInvitationPage(props: AcceptInvitationPageProps) {

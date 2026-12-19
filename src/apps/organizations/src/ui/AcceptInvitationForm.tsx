@@ -2,10 +2,10 @@
 
 import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
-import { useAppNavigation } from '@sundae/design-system/navigation';
-import { useTranslations } from 'next-intl';
+import { useAppNavigation } from '@sundae/libs/navigation';
 import { useState } from 'react';
-import type { InvitationActions } from './Contract';
+import { useTranslations } from 'use-intl';
+import type { InvitationActions } from '../contracts';
 
 export const AcceptInvitationForm = (props: {
   invitationId: string;

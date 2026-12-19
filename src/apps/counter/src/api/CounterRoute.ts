@@ -1,15 +1,12 @@
 import type { AppRuntime } from '@sundae/libs/registry';
-import { sql } from 'drizzle-orm';
-import { headers } from 'next/headers';
-import { NextResponse } from 'next/server';
 import * as z from 'zod';
-import { counterTable } from '../db';
+import { incrementCounter } from '../db/queries/CounterStore';
 import { CounterValidation } from '../validations/CounterValidation';
 
 /**
  * Builds the HTTP handlers backing the counter app.
  * @param runtime Platform services provided by the host application.
- * @returns Handlers for the host to re-export from a Next.js route file.
+ * @returns Handlers for the host to re-export from its own route file.
  */
 export const createCounterRoute = (runtime: AppRuntime) => ({
   PUT: async (request: Request) => {
@@ -17,27 +14,21 @@ export const createCounterRoute = (runtime: AppRuntime) => ({
     const parse = CounterValidation.safeParse(json);
 
     if (!parse.success) {
-      return NextResponse.json(z.treeifyError(parse.error), { status: 422 });
+      return Response.json(z.treeifyError(parse.error), { status: 422 });
     }
 
     // `x-e2e-random-id` is used for end-to-end testing to make isolated requests
     // The default value is 0 when there is no `x-e2e-random-id` header
-    const headersList = await headers();
-    const id = Number(headersList.get('x-e2e-random-id')) || 0;
+    const id = Number(request.headers.get('x-e2e-random-id')) || 0;
 
-    const count = await runtime.db
-      .insert(counterTable)
-      .values({ id, count: parse.data.increment })
-      .onConflictDoUpdate({
-        target: counterTable.id,
-        set: { count: sql`${counterTable.count} + ${parse.data.increment}` },
-      })
-      .returning();
+    const count = await incrementCounter({
+      db: runtime.db,
+      id,
+      increment: parse.data.increment,
+    });
 
     runtime.logger.info('Counter has been incremented');
 
-    return NextResponse.json({
-      count: count[0]?.count,
-    });
+    return Response.json({ count });
   },
 });

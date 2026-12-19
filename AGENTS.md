@@ -3,8 +3,9 @@
 ## Layout
 Bun workspaces monorepo. All source lives under `src/`; the root holds configuration, `migrations/`, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Framework: `src/libs/` (pure TypeScript, no DOM, no React Native). Design system: `src/design-system/`. Apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
 - Every package ships from its own `src/` (`src/libs/src/…`, `src/apps/<name>/src/…`).
-- `src/libs` is the framework only: app registry, DB and logger factories, the `SundaeConfig` contract. **No tables, no domain logic, no translations.** It imports nothing from an app.
-- Libs exposes subpaths (`@sundae/libs/registry`, `/db`, `/logger`, `/config`); add new ones to its `exports` map.
+- `src/libs` is the framework only: app registry, DB and logger factories, the navigation and `SundaeConfig` contracts. **No tables, no domain logic, no translations.** It imports nothing from an app.
+- Libs exposes subpaths (`@sundae/libs/registry`, `/db`, `/logger`, `/navigation`, `/config`); add new ones to its `exports` map.
+- Libs may hold React contracts (providers, hooks) but never a component: its tsconfig omits `dom`, so a host element fails to compile.
 - Every domain is an app, including users, organizations and churches. Put code in an app package, not in libs.
 - Libs and app packages take configuration as arguments; clients own their `Env.ts` and inject the values. Apps receive `db` and `logger` as an `AppRuntime`.
 - `@/` resolves inside the owning client only. Cross-workspace imports use `@sundae/…`.
@@ -17,10 +18,11 @@ Bun workspaces monorepo. All source lives under `src/`; the root holds configura
 
 ## Apps
 An app is a package that owns one domain. Platform apps (users, organizations, churches) set `required` and always run; product apps (counter, People, Services, …) a deployment can run or leave out.
-- An app owns its tables (`src/db/schema/<Table>.ts`, one per file, re-exported from `src/db/index.ts`), its queries (`src/db/queries/`, exported as `./queries`), validations, translations and UI. It never imports from `src/web/`.
+- An app owns its tables (`src/db/schema/<Table>.ts`, one per file, re-exported from `src/db/index.ts`), its queries (`src/db/queries/`, exported as `./queries`), contracts (`src/contracts/`, exported as `./contracts`), validations, translations and UI. It never imports from `src/web/`.
+- An app depends on neither `next` nor `next-intl`; `src/apps/**` is linted against both. Translate with `use-intl`, and return a `PageMetadata` from `@sundae/libs/registry` instead of Next's `Metadata`.
 - Name table exports `<thing>Table`. No schema is bound to the connection: query with `db.select()`, never `db.query.<table>`.
 - Cross-app table references import the other package's `./db`.
-- An app never imports a router, an auth library or a server action: the client lends it navigation, auth and actions through a provider or props.
+- An app never imports a router, an auth library, a transport or a server action: it names what it needs in `src/contracts/` and the client lends navigation, auth, actions and requests through a provider or props.
 - Installing the package makes an app available; `apps` in `sundae.config.ts` decides what a deployment offers, and a `church_app` row decides what each church runs. Required apps skip both.
 - The shell owns routes and navigation in `src/web/src/app`, each guarded by `appCatalog.offers(...)`, and keeps page files thin wrappers around `./ui`.
 - Adding one touches `sundae.config.ts`, `src/web/package.json`, `src/web/src/libs/Apps.ts`, `src/web/src/libs/AppMenus.ts`, `src/web/next.config.ts`, `src/web/src/libs/I18n.ts`, `src/web/src/types/I18n.ts` and `mise.toml`, plus a route and layout under `src/web/src/app`. The checklist is in `docs/contributing/adding-an-app.md`.

@@ -8,16 +8,16 @@ import { Input } from '@sundae/design-system/components/input';
 import { Item, ItemGroup, ItemTitle } from '@sundae/design-system/components/item';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Status } from '@sundae/design-system/components/status';
-import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { InviteMemberValidation } from '../validations/InviteMemberValidation';
-import { OrganizationCreateValidation } from '../validations/OrganizationCreateValidation';
+import { useTranslations } from 'use-intl';
 import type {
   ActiveOrganizationSummary,
   OrganizationActions,
   OrganizationSummary,
-} from './Contract';
+} from '../contracts';
+import { InviteMemberValidation } from '../validations/InviteMemberValidation';
+import { OrganizationCreateValidation } from '../validations/OrganizationCreateValidation';
 import { MemberRole } from './MemberRole';
 
 export const OrganizationDashboard = (props: {

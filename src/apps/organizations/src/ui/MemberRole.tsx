@@ -1,5 +1,7 @@
+'use client';
+
 import { Badge } from '@sundae/design-system/components/badge';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export function MemberRole(props: { role: string }) {
   const t = useTranslations('Organization');

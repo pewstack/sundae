@@ -1,10 +1,10 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
+import type { ChurchActions, ChurchApp, ChurchSummary } from '../contracts';
 import { ChurchAppList } from './ChurchAppList';
 import { ChurchCreateForm } from './ChurchCreateForm';
 import { ChurchList } from './ChurchList';
-import type { ChurchApp, ChurchSummary, ChurchUiActions } from './Contract';
 
 export const ChurchDashboard = (props: {
   churches: ChurchSummary[];
@@ -12,7 +12,7 @@ export const ChurchDashboard = (props: {
   canManage: boolean;
   hasOrganization: boolean;
   apps: ChurchApp[];
-  actions: ChurchUiActions;
+  actions: ChurchActions;
 }) => {
   const t = useTranslations('Churches');
 

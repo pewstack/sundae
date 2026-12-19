@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./contracts": "./src/contracts/index.ts",
     "./db": "./src/db/index.ts",
     "./definition": "./src/AppDefinition.ts",
     "./locales": "./src/locales/index.ts",
@@ -17,9 +18,9 @@
     "@sundae/libs": "workspace:*",
     "@sundae/design-system": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "next-intl": "4.17.2",
     "react": "19.3.1",
     "react-hook-form": "7.93.0",
+    "use-intl": "4.16.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

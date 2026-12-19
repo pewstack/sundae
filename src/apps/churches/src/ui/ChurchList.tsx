@@ -4,13 +4,13 @@ import { MemberRole } from '@sundae/app-organizations/ui';
 import { Button } from '@sundae/design-system/components/button';
 import { Item, ItemGroup, ItemTitle } from '@sundae/design-system/components/item';
 import { Status } from '@sundae/design-system/components/status';
-import { useTranslations } from 'next-intl';
-import type { ChurchSummary, ChurchUiActions } from './Contract';
+import { useTranslations } from 'use-intl';
+import type { ChurchActions, ChurchSummary } from '../contracts';
 
 export const ChurchList = (props: {
   churches: ChurchSummary[];
   activeChurchId: string | null;
-  actions: ChurchUiActions;
+  actions: ChurchActions;
 }) => {
   const t = useTranslations('Churches');
 

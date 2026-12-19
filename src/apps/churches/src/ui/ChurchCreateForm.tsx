@@ -5,13 +5,13 @@ import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
-import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useTranslations } from 'use-intl';
+import type { ChurchActions } from '../contracts';
 import { ChurchCreateValidation } from '../validations/ChurchCreateValidation';
-import type { ChurchUiActions } from './Contract';
 
-export const ChurchCreateForm = (props: { actions: ChurchUiActions }) => {
+export const ChurchCreateForm = (props: { actions: ChurchActions }) => {
   const t = useTranslations('Churches');
   const [error, setError] = useState<string | null>(null);
 

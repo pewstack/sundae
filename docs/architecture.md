@@ -14,8 +14,8 @@ src/
     organizations/   # platform app: @sundae/app-organizations
     churches/        # platform app: @sundae/app-churches
     counter/         # product app:  @sundae/app-counter
-  libs/              # framework: app registry, database and logger factories, config contract
-  design-system/            # First Light theme, components, shared navigation and Storybook examples
+  libs/              # framework: app registry, db and logger factories, navigation and config contracts
+  design-system/     # First Light theme, web components and Storybook examples
 ```
 
 All source lives under `src/`; the repository root holds configuration, `docs/` and `scripts/`.
@@ -26,14 +26,16 @@ Four layers sit behind that tree. The outermost one owns the environment it runs
 | --- | --- | --- |
 | Deployment configuration | `sundae.config.ts` | Product name, locales and the optional apps a deployment offers, read at build time |
 | Clients | `src/web/`, `src/mobile/` | Routes, server actions, shell chrome and translations, environment variables and auth wiring |
-| Libs | `src/libs/` | App registry, database and logger factories, the configuration contract. **No tables, no domain logic** |
+| Libs | `src/libs/` | App registry, database and logger factories, the navigation contract, the configuration contract. **No tables, no domain logic** |
 | Apps | `src/apps/<name>/` | Their own tables, stores, validations, translations and UI; never import from a client |
 
 For web UI, see the [component guide](/contributing/components) and the [First Light Storybook](https://pewstack.github.io/sundae/design-system/).
 
 ## Libs
 
-`src/libs` holds the framework any client can reuse: the app registry, the database and logger factories and the `SundaeConfig` contract. It is imported through subpaths such as `@sundae/libs/registry`, and it owns no tables and no domain logic, so nothing in it knows what a church or a user is. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile.
+`src/libs` holds the framework any client can reuse: the app registry, the database and logger factories, the navigation contract and the `SundaeConfig` contract. It is imported through subpaths such as `@sundae/libs/registry`, and it owns no tables and no domain logic, so nothing in it knows what a church or a user is.
+
+The React it holds is contracts only — `@sundae/libs/navigation` is a provider and a hook that render their children and paint nothing. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile, and so does a stray `<div>`: libs cannot grow a component.
 
 Platform-specific code stays in the client that owns it. `src/web/src/libs` validates environment variables and injects them into the libs factories, which never read `process.env`.
 
@@ -47,6 +49,7 @@ src/apps/<name>/
   src/db/schema/<Table>.ts   # one file per table
   src/db/queries/            # → ./queries
   src/db/index.ts            # → ./db (schema only)
+  src/contracts/             # → ./contracts
   src/validations/           # → ./validations
   src/locales/{en,fr}.json   # → ./locales
   src/ui/                    # → ./ui
@@ -62,6 +65,7 @@ src/apps/<name>/
 | `AppCatalog` | Libs checks IDs, dependencies and permissions once, over the apps a deployment offers. |
 | `church_app` | Each church records which offered apps it runs; `resolveEnabledApps` drops any whose dependency is off. |
 | `AppRuntime` | The host supplies `db` and `logger` to the app. |
+| `PageMetadata` | The app describes a page's head; the host decides what to do with it. |
 
 ### Platform apps
 
@@ -73,15 +77,24 @@ Offering and enabling are [two separate gates](./contributing/adding-an-app.md#e
 
 ### What a client lends an app
 
-An app package never imports a router, an auth library or a server action. The client passes what only it can supply:
+An app package never imports a router, an auth library, a transport or a server action. Each app names what it needs in `src/contracts/`, and the client passes what only it can supply:
 
 | Need | How it arrives |
 | --- | --- |
 | Database and logger | `AppRuntime`, built in `src/web/src/libs/AppRuntime.ts` |
-| Localized links and redirects | `NavigationProvider` from `@sundae/design-system/navigation`, mounted once by `ShellNavigation` |
+| Localized links and redirects | `NavigationProvider` from `@sundae/libs/navigation`, mounted once by `ShellNavigation` |
 | Sign-in, sign-up and sign-out | `UsersAuthProvider` from `@sundae/app-users/ui`, mounted once by `ShellAuth` |
 | Reactive auth state | Props from a client host, as in `OrganizationDashboardHost` |
-| Server actions | Props from the server page, as on the churches dashboard |
+| Server actions | Props from the server page, as on the churches dashboard and the counter |
+| Page titles | A client's translator, passed to the app's metadata builder, which returns a `PageMetadata` |
+
+A contract is also where a transport goes. `CounterForm` once called `fetch('/api/counter')` — a relative URL only a browser on the same origin can resolve. It now takes a `CounterActions` and leaves the trip to the client, which drives it with a server action while `./api` still exposes the same write over HTTP.
+
+### What an app may import
+
+An app depends on neither `next` nor `next-intl`: it translates through [`use-intl`](https://next-intl.dev/docs/environments/core-library), next-intl's framework-agnostic core, which the web client's existing provider already serves. `src/apps/**` is linted against both, so the rule holds rather than merely being written down.
+
+What is left in `src/ui/` is the painting: DOM elements, Tailwind classes and `@sundae/design-system`, which is shadcn and Radix and therefore web-only. Those folders are web-rendered today. Making them universal is the Tamagui migration, not a matter of where the files sit.
 
 ## Tenancy
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { NavigationProvider } from '@sundae/design-system/navigation';
+import { NavigationProvider } from '@sundae/libs/navigation';
 import { Link, usePathname, useRouter } from '@/libs/I18nNavigation';
 
 /**

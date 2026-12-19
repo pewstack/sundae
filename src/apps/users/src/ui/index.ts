@@ -1,4 +1,3 @@
-export type { AuthResult, UsersAuthActions } from './AuthActions';
 export { UsersAuthProvider, useUsersAuth } from './AuthActions';
 export { createSignInMetadata, createSignUpMetadata } from './AuthMetadata';
 export { SignInForm } from './SignInForm';

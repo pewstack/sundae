@@ -1,6 +1,6 @@
 'use client';
 
-import { useAppNavigation } from './Navigation';
+import { useAppNavigation } from '@sundae/libs/navigation';
 
 export function NavLink(props: { href: string; title?: string; children: React.ReactNode }) {
   const { Link, pathname } = useAppNavigation();

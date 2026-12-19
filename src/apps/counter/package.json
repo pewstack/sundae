@@ -5,20 +5,22 @@
   "type": "module",
   "exports": {
     "./api": "./src/api/CounterRoute.ts",
+    "./contracts": "./src/contracts/index.ts",
     "./db": "./src/db/index.ts",
     "./definition": "./src/AppDefinition.ts",
     "./locales": "./src/locales/index.ts",
-    "./ui": "./src/ui/index.ts"
+    "./queries": "./src/db/queries/index.ts",
+    "./ui": "./src/ui/index.ts",
+    "./validations": "./src/validations/index.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "5.9.2",
     "@sundae/libs": "workspace:*",
     "@sundae/design-system": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "next": "16.5.1",
-    "next-intl": "4.17.2",
     "react": "19.3.1",
     "react-hook-form": "7.93.0",
+    "use-intl": "4.16.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

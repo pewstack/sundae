@@ -4,12 +4,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@sundae/design-system/components/button';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
+import { useTranslations } from 'use-intl';
+import type { CounterActions } from '../contracts';
 import { CounterValidation } from '../validations/CounterValidation';
 
-export const CounterForm = () => {
+export const CounterForm = (props: { actions: CounterActions }) => {
   const t = useTranslations('CounterForm');
   const form = useForm({
     resolver: zodResolver(CounterValidation),
@@ -17,19 +17,9 @@ export const CounterForm = () => {
       increment: 1,
     },
   });
-  const router = useRouter();
 
   const handleIncrement = form.handleSubmit(async (formData) => {
-    const response = await fetch(`/api/counter`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(formData),
-    });
-    await response.json();
-
-    router.refresh();
+    await props.actions.increment(formData);
   });
 
   return (

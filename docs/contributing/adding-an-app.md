@@ -101,17 +101,20 @@ Counter mounts a single destination, so the shell hides its menu until a second 
 
 Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-people` and use the `peopleApp` definition above. Depend on `@sundae/libs` as `workspace:*` and export only the entry points you need.
 
-| Export          | Depends on                  | Portable to React Native |
-| --------------- | --------------------------- | ------------------------ |
-| `./definition`  | `@sundae/libs/registry`     | yes                      |
-| `./db`          | `drizzle-orm`               | yes                      |
-| `./queries`     | `@sundae/libs/db`           | yes                      |
-| `./validations` | `zod`                       | yes                      |
-| `./locales`     | nothing                     | yes                      |
-| `./ui`          | React, Next.js, `next-intl` | no                       |
-| `./api`         | Next.js                     | no                       |
+| Export          | Depends on                                  | Portable to React Native |
+| --------------- | ------------------------------------------- | ------------------------ |
+| `./definition`  | `@sundae/libs/registry`                     | yes                      |
+| `./db`          | `drizzle-orm`                               | yes                      |
+| `./queries`     | `@sundae/libs/db`                           | yes                      |
+| `./contracts`   | nothing                                     | yes                      |
+| `./validations` | `zod`                                       | yes                      |
+| `./locales`     | nothing                                     | yes                      |
+| `./ui`          | React, `use-intl`, `@sundae/design-system`  | not yet — see below      |
+| `./api`         | the web `Request`/`Response` pair           | yes, as an HTTP handler  |
 
 Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db` and `logger` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
+
+No app package depends on `next` or `next-intl`, and `src/apps/**` is linted against both. What keeps `./ui` web-only is the painting — DOM elements, Tailwind classes and the shadcn and Radix components behind `@sundae/design-system`. Everything else a screen needs is already portable: translations through `use-intl`, page titles as a `PageMetadata`, and navigation, auth, server actions and requests through `./contracts`.
 
 ### 2. Add tables
 
@@ -147,7 +150,7 @@ For web UI, follow the [component setup](/contributing/components#import-a-compo
 ### 5. Register it in `mise.toml`
 
 - `check:types`: add `tsc -p src/apps/people --pretty`.
-- `check:i18n`: add `i18n-check -l src/apps/people/src/locales -s en -u src/apps/people/src -f next-intl`. Add `-i People.name People.description` when nothing inside the package renders them: those keys are named in the `AppDefinition` rather than called through `t(...)`, so the checker cannot see them.
+- `check:i18n`: add `i18n-check -l src/apps/people/src/locales -s en -u src/apps/people/src -f next-intl`. Ignore with `-i` any key the checker cannot see: `People.name` and `People.description` are named in the `AppDefinition` rather than called through `t(...)`, and a page title resolved through an `AppTranslator` carries no namespace the checker can follow back to a catalogue.
 
 ### 6. Offer it to churches
 

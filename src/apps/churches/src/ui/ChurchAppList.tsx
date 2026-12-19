@@ -10,15 +10,15 @@ import {
   ItemTitle,
 } from '@sundae/design-system/components/item';
 import { Status } from '@sundae/design-system/components/status';
-import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import type { ChurchApp, ChurchUiActions } from './Contract';
+import { useTranslations } from 'use-intl';
+import type { ChurchActions, ChurchApp } from '../contracts';
 
 export const ChurchAppList = (props: {
   churchId: string;
   apps: ChurchApp[];
   canManage: boolean;
-  actions: ChurchUiActions;
+  actions: ChurchActions;
 }) => {
   const t = useTranslations('Churches');
   const [error, setError] = useState<string | null>(null);

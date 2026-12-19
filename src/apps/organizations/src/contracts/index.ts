@@ -19,7 +19,7 @@ export type ActiveOrganizationSummary = {
 };
 
 /**
- * Organization calls a client lends to this app's UI. The client owns the auth
+ * Organization calls a client lends to this app. The client owns the auth
  * library and decides when to re-read, so each call also refreshes whatever it
  * changed.
  */

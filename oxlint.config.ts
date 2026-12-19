@@ -35,6 +35,32 @@ export default defineConfig({
     'jsdoc/require-returns': 'error',
     'jsdoc/require-returns-description': 'error',
   },
+  overrides: [
+    {
+      // An app package runs on every client, so it may not reach for one
+      // client's framework. Bun hoists `node_modules`, so these would resolve
+      // at runtime without the ban.
+      files: ['src/apps/**'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: ['next', 'next/*'],
+                message:
+                  'Apps stay client-agnostic: take what Next provides as a prop or an action contract, and use PageMetadata from @sundae/libs/registry instead of Metadata.',
+              },
+              {
+                group: ['next-intl', 'next-intl/*'],
+                message: 'Apps translate through use-intl, which runs on any React renderer.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
   options: {
     reportUnusedDisableDirectives: 'error',
   },

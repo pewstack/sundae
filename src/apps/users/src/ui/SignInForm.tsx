@@ -3,10 +3,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
-import { useAppNavigation } from '@sundae/design-system/navigation';
-import { useTranslations } from 'next-intl';
+import { useAppNavigation } from '@sundae/libs/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useTranslations } from 'use-intl';
 import { SignInValidation } from '../validations/SignInValidation';
 import { useUsersAuth } from './AuthActions';
 import { AuthField } from './AuthField';

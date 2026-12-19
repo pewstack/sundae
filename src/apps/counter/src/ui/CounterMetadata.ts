@@ -1,17 +1,14 @@
-import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import type { AppTranslator, PageMetadata } from '@sundae/libs/registry';
 
 /**
  * Builds the page metadata for the counter app.
  * @param options Metadata settings.
- * @param options.locale The locale the page renders in.
- * @returns Metadata for the host route to return from `generateMetadata`.
+ * @param options.t Resolver for the `Counter` namespace, supplied by the client.
+ * @returns Metadata for the host route to present.
  */
-export const createCounterMetadata = async (options: { locale: string }): Promise<Metadata> => {
-  const t = await getTranslations({ locale: options.locale, namespace: 'Counter' });
-
-  return {
-    title: t('name'),
-    description: t('description'),
-  };
-};
+export const createCounterMetadata = (options: {
+  t: AppTranslator<'name' | 'description'>;
+}): PageMetadata => ({
+  title: options.t('name'),
+  description: options.t('description'),
+});

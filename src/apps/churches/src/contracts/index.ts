@@ -16,10 +16,10 @@ export type ChurchApp = {
 export type ChurchSummary = { id: string; name: string; role: string };
 
 /**
- * Church calls a client lends to this app's UI. The client owns the request
+ * Church calls a client lends to this app. The client owns the request
  * lifecycle, so these arrive as its own server actions.
  */
-export type ChurchUiActions = {
+export type ChurchActions = {
   createChurch: (input: { name: string; slug: string }) => Promise<void>;
   setActiveChurch: (churchId: string) => Promise<void>;
   setChurchApp: (input: { churchId: string; appId: string; enabled: boolean }) => Promise<void>;
