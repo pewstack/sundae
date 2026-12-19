@@ -12,7 +12,7 @@ const baseConfig: NextConfig = {
     position: 'bottom-right',
   },
   // Workspace packages ship TypeScript sources rather than a build output
-  transpilePackages: ['@sundae/core', '@sundae/app-counter', '@sundae/ui-web'],
+  transpilePackages: ['@sundae/libs', '@sundae/app-counter', '@sundae/ui-web'],
   // Let file tracing reach workspace packages outside this app directory
   outputFileTracingRoot: monorepoRoot,
   poweredByHeader: false,
@@ -31,7 +31,7 @@ const baseConfig: NextConfig = {
     browserToTerminal: process.env.BROWSER_TO_TERMINAL_DISABLED !== 'true',
   },
   outputFileTracingIncludes: {
-    '/': ['../packages/core/migrations/**/*'],
+    '/': ['../../migrations/**/*'],
   },
 };
 

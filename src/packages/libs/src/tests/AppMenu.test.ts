@@ -1,5 +1,5 @@
-import type { AppDefinition, AppMenuManifest } from '@sundae/core/apps';
-import { createNavigationResolver } from '@sundae/core/apps';
+import type { AppDefinition, AppMenuManifest } from '@sundae/libs/apps';
+import { createNavigationResolver } from '@sundae/libs/apps';
 import { describe, expect, it } from 'vitest';
 
 const services = {

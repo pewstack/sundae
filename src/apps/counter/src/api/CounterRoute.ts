@@ -1,9 +1,9 @@
-import type { AppRuntime } from '@sundae/core/apps';
+import type { AppRuntime } from '@sundae/libs/apps';
 import { sql } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import * as z from 'zod';
-import { counterSchema } from '../db/Schema';
+import { counterTable } from '../db';
 import { CounterValidation } from '../validations/CounterValidation';
 
 /**
@@ -26,11 +26,11 @@ export const createCounterRoute = (runtime: AppRuntime) => ({
     const id = Number(headersList.get('x-e2e-random-id')) || 0;
 
     const count = await runtime.db
-      .insert(counterSchema)
+      .insert(counterTable)
       .values({ id, count: parse.data.increment })
       .onConflictDoUpdate({
-        target: counterSchema.id,
-        set: { count: sql`${counterSchema.count} + ${parse.data.increment}` },
+        target: counterTable.id,
+        set: { count: sql`${counterTable.count} + ${parse.data.increment}` },
       })
       .returning();
 

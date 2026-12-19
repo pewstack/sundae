@@ -1,4 +1,4 @@
-import { findChurchAccess } from '@sundae/core/churches';
+import { findChurchAccess } from '@sundae/libs/churches';
 import { headers } from 'next/headers';
 import { cache } from 'react';
 import { auth } from '@/libs/Auth';

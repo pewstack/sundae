@@ -8,7 +8,7 @@ import {
   teamSchema,
   userSchema,
   verificationSchema,
-} from '@sundae/core/db';
+} from '@sundae/libs/db';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { organization } from 'better-auth/plugins';

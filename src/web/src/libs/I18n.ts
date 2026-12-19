@@ -1,5 +1,5 @@
 import { loadMessages as loadCounterMessages } from '@sundae/app-counter/locales';
-import { loadMessages } from '@sundae/core/locales';
+import { loadMessages } from '@sundae/libs/locales';
 import { hasLocale } from 'next-intl';
 import { getRequestConfig } from 'next-intl/server';
 import { locale as rootParamsLocale } from 'next/root-params';

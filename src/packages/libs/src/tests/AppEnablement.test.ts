@@ -1,5 +1,5 @@
-import type { AppDefinition } from '@sundae/core/apps';
-import { createAppCatalog, dependencyGroup, resolveEnabledApps } from '@sundae/core/apps';
+import type { AppDefinition } from '@sundae/libs/apps';
+import { createAppCatalog, dependencyGroup, resolveEnabledApps } from '@sundae/libs/apps';
 import { describe, expect, it } from 'vitest';
 
 const services = {

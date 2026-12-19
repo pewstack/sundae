@@ -1,10 +1,10 @@
 'use server';
 
 import { sundaeConfig } from '@sundae/config';
-import { setChurchApp } from '@sundae/core/apps/store';
-import { createChurch } from '@sundae/core/churches';
-import { memberSchema, sessionSchema } from '@sundae/core/db';
-import { ChurchCreateValidation } from '@sundae/core/validations';
+import { setChurchApp } from '@sundae/libs/apps/store';
+import { createChurch } from '@sundae/libs/churches';
+import { memberSchema, sessionSchema } from '@sundae/libs/db';
+import { ChurchCreateValidation } from '@sundae/libs/validations';
 import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';

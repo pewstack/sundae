@@ -1,4 +1,4 @@
-import { loadMessages } from '@sundae/core/locales';
+import { loadMessages } from '@sundae/libs/locales';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';

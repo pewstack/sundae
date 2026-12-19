@@ -22,8 +22,8 @@ import {
 // Need a database for production? Check out https://get.neon.com/BMFYNtx
 // Tested and compatible with Next.js Boilerplate
 
-// Tables owned by a product app live in that app's package, under
-// `src/apps/<app>/src/db/Schema.ts`. Only platform tables belong here.
+// Tables owned by a product app live in that app's package, one file each under
+// `src/apps/<app>/src/db/schema/`. Only platform tables belong here.
 
 // Core tables required by better-auth. Keep names/columns in sync with
 // https://www.better-auth.com/docs/concepts/database#core-schema

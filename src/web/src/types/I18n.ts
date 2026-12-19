@@ -1,5 +1,5 @@
 import type { Messages as CounterMessages } from '@sundae/app-counter/locales';
-import type { Messages as CoreMessages } from '@sundae/core/locales';
+import type { Messages as CoreMessages } from '@sundae/libs/locales';
 import type { routing } from '@/libs/I18nRouting';
 
 declare module 'next-intl' {

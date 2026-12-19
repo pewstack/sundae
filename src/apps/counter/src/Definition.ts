@@ -1,4 +1,4 @@
-import type { AppDefinition } from '@sundae/core/apps';
+import type { AppDefinition } from '@sundae/libs/apps';
 
 /** Declares Counter as a standalone app. Clients decide where to mount it. */
 export const counterApp = {

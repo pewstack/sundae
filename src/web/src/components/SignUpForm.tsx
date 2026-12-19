@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { SignUpValidation } from '@sundae/core/validations';
+import { SignUpValidation } from '@sundae/libs/validations';
 import { Alert } from '@sundae/ui-web/components/alert';
 import { Button } from '@sundae/ui-web/components/button';
 import { useTranslations } from 'next-intl';

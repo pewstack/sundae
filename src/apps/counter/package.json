@@ -5,13 +5,14 @@
   "type": "module",
   "exports": {
     "./api": "./src/api/CounterRoute.ts",
+    "./db": "./src/db/index.ts",
     "./definition": "./src/Definition.ts",
     "./locales": "./src/locales/index.ts",
     "./ui": "./src/ui/index.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "5.9.2",
-    "@sundae/core": "workspace:*",
+    "@sundae/libs": "workspace:*",
     "@sundae/ui-web": "workspace:*",
     "drizzle-orm": "0.45.4",
     "next": "16.5.1",

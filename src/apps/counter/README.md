@@ -8,7 +8,7 @@ mounted in `src/web/src/libs/AppMenus.ts` and shows the section menu once a seco
 
 | Export         | Depends on                 | Portable to React Native |
 | -------------- | -------------------------- | ------------------------ |
-| `./definition` | `@sundae/core/apps`         | yes                      |
+| `./definition` | `@sundae/libs/apps`         | yes                      |
 | `./locales`    | nothing                    | yes                      |
 | `./ui`         | React, Next.js, `next-intl` | no                       |
 | `./api`        | Next.js                    | no                       |
@@ -23,5 +23,5 @@ internal until a second client needs them.
   the host.
 - Its tables are not registered on the core Drizzle connection, so queries use
   the query builder (`db.select()`) rather than `db.query.<table>`.
-- Its translations live here, not in `@sundae/core/locales`. The host merges
+- Its translations live here, not in `@sundae/libs/locales`. The host merges
   the catalogues.

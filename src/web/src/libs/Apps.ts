@@ -1,6 +1,6 @@
 import { counterApp } from '@sundae/app-counter/definition';
 import { sundaeConfig } from '@sundae/config';
-import { createAppCatalog, createNavigationResolver, normalizeAppPath } from '@sundae/core/apps';
+import { createAppCatalog, createNavigationResolver, normalizeAppPath } from '@sundae/libs/apps';
 import { appMenus } from '@/libs/AppMenus';
 
 // Only the shell decides which apps belong in public navigation and the sitemap.

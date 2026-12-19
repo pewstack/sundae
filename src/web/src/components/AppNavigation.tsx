@@ -1,6 +1,6 @@
 'use client';
 
-import { normalizeAppPath } from '@sundae/core/apps';
+import { normalizeAppPath } from '@sundae/libs/apps';
 import { useTranslations } from 'next-intl';
 import type { navigationFor } from '@/libs/Apps';
 import { Link, usePathname } from '@/libs/I18nNavigation';
