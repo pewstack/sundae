@@ -55,7 +55,7 @@ test.describe('Dashboard workspace', () => {
     await expect(organization).toHaveAttribute('aria-current', 'page');
     await expect(apps.getByRole('button', { name: /Dashboard|Churches|Users/u })).toHaveCount(0);
     const sections = sidebar.getByRole('list', { name: 'Organization' });
-    await expect(sections.getByRole('link')).toHaveText(['General', 'Apps', 'Users', 'Churches']);
+    await expect(sections.getByRole('link')).toHaveText(['General', 'Users', 'Churches']);
     await expect(sections.getByRole('link', { name: 'General' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -104,14 +104,6 @@ test.describe('Dashboard workspace', () => {
     await users.click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Users');
     await expect(search).toHaveCount(0);
-  });
-
-  test('links app setup to General before an organization is selected', async ({ page }) => {
-    await page.getByRole('link', { name: 'Apps', exact: true }).click();
-    await expect(page.getByText('Available', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^(Enable|Disable)/u })).toHaveCount(0);
-    await page.getByText('Choose or create an organization in').getByRole('link').click();
-    await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
   });
 
   test('restores workspace scroll and focus on Back with URL filters', async ({ page }) => {
