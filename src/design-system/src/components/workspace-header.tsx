@@ -2,11 +2,18 @@
 
 import { cn } from '@sundae/design-system/lib/utils';
 import { BellIcon, ChevronDownIcon, SearchIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Button } from './button';
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from './command';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './dropdown-menu';
-import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from './popover';
-import { SearchField } from './search-field';
+import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { SidebarTrigger, useSidebar } from './sidebar';
 
 export function WorkspaceHeader(props: {
@@ -95,52 +102,119 @@ export function WorkspaceOrganizationMenu(props: {
   );
 }
 
-export function WorkspaceSearch<Id extends string>(props: {
+/** One entry of the workspace command palette. */
+export type WorkspaceCommand = {
+  id: string;
+  name: string;
+  icon?: React.ReactNode;
+  /** Query the user typed to reach this entry, so the caller can restore it. */
+  onSelect: (query: string) => void;
+};
+
+export type WorkspaceCommandGroup = {
+  id: string;
+  name: string;
+  items: readonly WorkspaceCommand[];
+};
+
+const subscribeToNothing = () => () => {
+  // The platform cannot change while the page is open.
+};
+
+// The server does not know which modifier the visitor's keyboard carries.
+function useShortcutModifier() {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => (navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl+'),
+    () => '',
+  );
+}
+
+// The palette answers the shortcut from anywhere in the workspace, so the
+// listener sits on the window rather than on the trigger.
+function useCommandShortcut(setOpen: (open: boolean) => void) {
+  useEffect(() => {
+    function open(event: KeyboardEvent) {
+      if (event.key === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey) {
+        event.preventDefault();
+        setOpen(true);
+      }
+    }
+    window.addEventListener('keydown', open);
+    return () => {
+      window.removeEventListener('keydown', open);
+    };
+  }, [setOpen]);
+}
+
+export function WorkspaceSearch(props: {
   label: string;
+  description: string;
+  placeholder: string;
   emptyLabel: string;
-  destinations: readonly { id: Id; name: string }[];
+  groups: readonly WorkspaceCommandGroup[];
   initialQuery?: string;
-  onNavigate: (id: Id, query: string) => void;
 }) {
+  const [open, setOpen] = useState(props.initialQuery !== undefined);
   const [query, setQuery] = useState(props.initialQuery ?? '');
-  const term = query.trim().toLowerCase();
-  const results = props.destinations.filter((item) => item.name.toLowerCase().includes(term));
+  const modifier = useShortcutModifier();
+  useCommandShortcut(setOpen);
+
+  function close() {
+    setOpen(false);
+    setQuery('');
+  }
 
   return (
-    <Popover
-      defaultOpen={props.initialQuery !== undefined}
-      onOpenChange={() => {
-        setQuery('');
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={props.label}
-          className="text-secondary-foreground"
-        >
-          <SearchIcon aria-hidden="true" className="size-4.5 stroke-[1.8]" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" aria-label={props.label} className="gap-1">
-        <SearchField label={props.label} value={query} onChange={setQuery} />
-        {results.map((item) => (
-          <PopoverClose asChild key={item.id}>
-            <Button
-              variant="ghost"
-              className="justify-start text-start"
-              onClick={() => {
-                props.onNavigate(item.id, query);
-              }}
-            >
-              {item.name}
-            </Button>
-          </PopoverClose>
-        ))}
-        {!results.length && <output>{props.emptyLabel}</output>}
-      </PopoverContent>
-    </Popover>
+    <>
+      <Button
+        size="icon"
+        variant="ghost"
+        aria-label={props.label}
+        aria-keyshortcuts="Meta+K Control+K"
+        title={modifier ? `${props.label} (${modifier}K)` : props.label}
+        className="text-secondary-foreground"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        <SearchIcon aria-hidden="true" className="size-4.5 stroke-[1.8]" />
+      </Button>
+      <CommandDialog
+        open={open}
+        title={props.label}
+        description={props.description}
+        onOpenChange={(next) => {
+          if (next) {
+            setOpen(true);
+          } else {
+            close();
+          }
+        }}
+      >
+        <CommandInput value={query} placeholder={props.placeholder} onValueChange={setQuery} />
+        <CommandList>
+          <CommandEmpty>{props.emptyLabel}</CommandEmpty>
+          {props.groups.map((group) => (
+            <CommandGroup key={group.id} heading={group.name}>
+              {group.items.map((item) => (
+                <CommandItem
+                  key={item.id}
+                  value={`${item.name} ${group.name}`}
+                  onSelect={() => {
+                    close();
+                    item.onSelect(query);
+                  }}
+                >
+                  {item.icon}
+                  <span className="truncate">{item.name}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ))}
+        </CommandList>
+      </CommandDialog>
+    </>
   );
 }
 
