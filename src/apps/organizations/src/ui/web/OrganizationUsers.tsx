@@ -20,11 +20,7 @@ import { MemberDetails } from './MemberDetails';
 import { MemberRole } from './MemberRole';
 import { MemberTable } from './MemberTable';
 
-function InviteMemberForm(props: {
-  organization: string;
-  roles: RoleSummary[];
-  invite: OrganizationActions['invite'];
-}) {
+function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationActions['invite'] }) {
   const t = useTranslations('Organization');
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
@@ -68,50 +64,48 @@ function InviteMemberForm(props: {
   const emailError = inviteForm.formState.errors.email;
 
   return (
-    <div className="grid max-w-lg grid-cols-1 gap-5">
-      <p className="text-subtle-foreground">
-        {t('add_member_description', { organization: props.organization })}
-      </p>
-      <form
-        className="grid grid-cols-1 gap-5"
-        data-unsaved={inviteForm.formState.isDirty || undefined}
-        noValidate
-        onSubmit={handleInvite}
+    <form
+      className="flex flex-wrap items-end gap-3"
+      data-unsaved={inviteForm.formState.isDirty || undefined}
+      noValidate
+      onSubmit={handleInvite}
+    >
+      <Field
+        className="grow"
+        label={t('invite_email_label')}
+        error={
+          emailError?.type === 'server' ? emailError.message : emailError && t('invite_email_error')
+        }
       >
-        <Field
-          label={t('invite_email_label')}
-          error={
-            emailError?.type === 'server'
-              ? emailError.message
-              : emailError && t('invite_email_error')
-          }
-        >
-          <Input required type="email" {...inviteForm.register('email')} />
-        </Field>
-        <Field label={t('invite_role_label')}>
-          <NativeSelect {...inviteForm.register('role')}>
-            <NativeSelectOption value="member">{t('role_member')}</NativeSelectOption>
-            <NativeSelectOption value="admin">{t('role_admin')}</NativeSelectOption>
-            {props.roles
-              .filter((role) => role.name !== 'member')
-              .map((role) => (
-                <NativeSelectOption key={role.name} value={role.name}>
-                  {role.name}
-                </NativeSelectOption>
-              ))}
-          </NativeSelect>
-        </Field>
-        {inviteError && <Alert variant="destructive">{inviteError}</Alert>}
-        {inviteSuccess && <Alert variant="success">{inviteSuccess}</Alert>}
-        <Button
-          type="submit"
-          className="justify-self-start"
-          loading={inviteForm.formState.isSubmitting}
-        >
-          {t('invite_button')}
-        </Button>
-      </form>
-    </div>
+        <Input required type="email" {...inviteForm.register('email')} />
+      </Field>
+      <Field label={t('invite_role_label')}>
+        <NativeSelect {...inviteForm.register('role')}>
+          <NativeSelectOption value="member">{t('role_member')}</NativeSelectOption>
+          <NativeSelectOption value="admin">{t('role_admin')}</NativeSelectOption>
+          {props.roles
+            .filter((role) => role.name !== 'member')
+            .map((role) => (
+              <NativeSelectOption key={role.name} value={role.name}>
+                {role.name}
+              </NativeSelectOption>
+            ))}
+        </NativeSelect>
+      </Field>
+      <Button type="submit" loading={inviteForm.formState.isSubmitting}>
+        {t('invite_button')}
+      </Button>
+      {inviteError && (
+        <Alert className="basis-full" variant="destructive">
+          {inviteError}
+        </Alert>
+      )}
+      {inviteSuccess && (
+        <Alert className="basis-full" variant="success">
+          {inviteSuccess}
+        </Alert>
+      )}
+    </form>
   );
 }
 
@@ -139,7 +133,6 @@ export function OrganizationUsers(props: {
         <>
           <Button
             variant="link"
-            className="justify-self-start"
             onClick={() => {
               setSelected(undefined);
               setError(false);
@@ -168,10 +161,7 @@ export function OrganizationUsers(props: {
           <TabsList aria-label={t('users')}>
             <TabsTrigger value="users">{t('all_users')}</TabsTrigger>
             {props.actions.invite && (
-              <>
-                <TabsTrigger value="add-member">{t('add_member')}</TabsTrigger>
-                <TabsTrigger value="invitations">{t('invitations')}</TabsTrigger>
-              </>
+              <TabsTrigger value="invitations">{t('invitations')}</TabsTrigger>
             )}
           </TabsList>
           <TabsContent forceMount value="users" className="data-[state=inactive]:hidden">
@@ -188,16 +178,12 @@ export function OrganizationUsers(props: {
             />
           </TabsContent>
           {props.actions.invite && (
-            <TabsContent forceMount value="add-member" className="data-[state=inactive]:hidden">
-              <InviteMemberForm
-                organization={props.organization.name}
-                roles={props.roles}
-                invite={props.actions.invite}
-              />
-            </TabsContent>
-          )}
-          {props.actions.invite && (
-            <TabsContent value="invitations">
+            <TabsContent
+              value="invitations"
+              forceMount
+              className="grid gap-6 data-[state=inactive]:hidden"
+            >
+              <InviteMemberForm roles={props.roles} invite={props.actions.invite} />
               <ul className="divide-y divide-border">
                 {props.organization.invitations.map((invite) => (
                   <li key={invite.id} className="flex flex-wrap items-center gap-3 py-3">

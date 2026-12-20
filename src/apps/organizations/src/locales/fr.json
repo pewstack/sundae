@@ -107,9 +107,7 @@
     "no_apps": "Aucune application facultative disponible",
     "apps_read_only": "Vous pouvez voir les applications actives pour <church>{name}</church>. Seuls les membres autorisés peuvent les modifier.",
     "apps_choose_church": "Sélectionnez ou ajoutez une église dans <link>Églises</link> pour gérer ses applications.",
-    "apps_choose_organization": "Sélectionnez ou créez une organisation dans <link>Général</link> avant de configurer les applications des églises.",
-    "add_member": "Ajouter un membre",
-    "add_member_description": "Invitez une personne à rejoindre {organization} par e-mail. Elle aura accès à l’organisation une fois l’invitation acceptée."
+    "apps_choose_organization": "Sélectionnez ou créez une organisation dans <link>Général</link> avant de configurer les applications des églises."
   },
   "AcceptInvitation": {
     "meta_title": "Accepter l'invitation",

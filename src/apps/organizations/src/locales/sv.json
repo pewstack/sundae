@@ -107,9 +107,7 @@
     "no_apps": "Inga valfria appar är tillgängliga",
     "apps_read_only": "Här ser du vilka appar som är aktiva i <church>{name}</church>. Endast medlemmar med rätt behörighet kan ändra inställningarna.",
     "apps_choose_church": "Välj eller lägg till en församling under <link>Församlingar</link> för att hantera dess appar.",
-    "apps_choose_organization": "Välj eller skapa en organisation under <link>Allmänt</link> innan du konfigurerar församlingens appar.",
-    "add_member": "Lägg till medlem",
-    "add_member_description": "Bjud in någon till {organization} via e-post. Personen får åtkomst när inbjudan har accepterats."
+    "apps_choose_organization": "Välj eller skapa en organisation under <link>Allmänt</link> innan du konfigurerar församlingens appar."
   },
   "AcceptInvitation": {
     "meta_title": "Acceptera inbjudan",

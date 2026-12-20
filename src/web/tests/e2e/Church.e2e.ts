@@ -214,6 +214,7 @@ test.describe('Church', () => {
     await expect(pinned.getByRole('link', { name: 'Users' })).toBeVisible();
 
     await page.setViewportSize({ width: 320, height: 720 });
+    await page.getByRole('tab', { name: 'Add role' }).click();
     const name = page.getByLabel('Role name', { exact: true });
     await name.fill('Unfinished draft');
     await active.click();
@@ -222,6 +223,7 @@ test.describe('Church', () => {
     await expect(name).toHaveValue('Unfinished draft');
     await expect(active).toBeVisible();
     await name.clear();
+    await page.getByRole('tab', { name: 'Member' }).click();
 
     const permission = page.getByRole('checkbox', { name: 'Read Church settings' });
     await permission.check();

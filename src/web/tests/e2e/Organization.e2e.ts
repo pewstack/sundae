@@ -73,10 +73,11 @@ test.describe('Organization', () => {
     await page.getByRole('row').filter({ hasText: owner }).getByRole('button').click();
     await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Back to users' }).click();
-    const addMember = page.getByRole('tab', { name: 'Add member' });
+    await expect(page.getByRole('tab')).toHaveText(['All users', 'Invitations']);
     const invitations = page.getByRole('tab', { name: 'Invitations' });
     await expect(page.getByRole('button', { name: 'Send invitation' })).toHaveCount(0);
-    await addMember.click();
+    await invitations.click();
+    await expect(page.getByText('No outstanding invitations')).toBeVisible();
     const email = page.getByLabel('Email address');
     const invite = page.getByRole('button', { name: 'Send invitation' });
     await email.fill(owner);
@@ -85,10 +86,9 @@ test.describe('Organization', () => {
 
     const guest = faker.internet.email();
     await email.fill(guest);
-    await invitations.click();
+    await page.getByRole('tab', { name: 'All users' }).click();
     await expect(invite).toHaveCount(0);
-    await expect(page.getByText('No outstanding invitations')).toBeVisible();
-    await addMember.click();
+    await invitations.click();
     await expect(email).toHaveValue(guest);
     await page.getByLabel('Role', { exact: true }).selectOption('member');
     await invite.click();
@@ -99,7 +99,6 @@ test.describe('Organization', () => {
     await expect(email).toHaveAccessibleDescription(
       'This person already has a pending invitation.',
     );
-    await invitations.click();
     const cancellation = page.getByRole('button', { name: `Cancel invitation ${guest}` });
     await cancellation.click();
     await expect(page.getByText('No outstanding invitations')).toBeVisible();
@@ -159,7 +158,7 @@ test.describe('Organization', () => {
     await expect(field).toHaveValue(second);
   });
 
-  test('shows the add member form in French on a narrow screen', async ({ page }) => {
+  test('shows invitations and role creation in French on a narrow screen', async ({ page }) => {
     await page.goto('/sign-up');
     await page.getByLabel('Name', { exact: true }).fill('Owner');
     await page.getByLabel('Email address').fill(faker.internet.email());
@@ -173,9 +172,17 @@ test.describe('Organization', () => {
 
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto('/fr/dashboard/users');
-    await page.getByRole('tab', { name: 'Ajouter un membre' }).click();
+    await page.getByRole('tab', { name: 'Invitations' }).click();
     await expect(page.getByRole('textbox', { name: 'Adresse e-mail', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: "Envoyer l'invitation" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+
+    await page.goto('/fr/dashboard/permissions');
+    await page.getByRole('tab', { name: 'Ajouter un rôle' }).click();
+    await expect(page.getByRole('textbox', { name: 'Nom du rôle' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ajouter un rôle' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
@@ -196,6 +203,9 @@ test.describe('Organization', () => {
 
     await page.getByRole('link', { name: 'Roles & permissions' }).click();
     const roleName = page.getByLabel('Role name');
+    const addRole = page.getByRole('tab', { name: 'Add role' });
+    await expect(addRole).toBeVisible();
+    await expect(roleName).toBeHidden();
 
     await page.getByRole('tab', { name: 'Admin' }).click();
     const churches = page.getByRole('button', { name: /^Churches /u });
@@ -215,8 +225,23 @@ test.describe('Organization', () => {
     await expect(member.getByText('Unsaved changes')).toBeVisible();
     await member.getByRole('button', { name: 'Save role' }).click();
     await expect(member.getByText('Saved', { exact: true })).toBeVisible();
+    await addRole.click();
+    await expect(member).toBeHidden();
+    const create = page.getByRole('button', { name: 'Add role' });
+    await roleName.fill('member');
+    await create.click();
+    await expect(roleName).toHaveAccessibleDescription('This role name is already in use.');
     await roleName.fill('director');
-    await page.getByRole('button', { name: 'Add role' }).click();
+    await page.getByRole('tab', { name: 'Member' }).click();
+    await expect(roleName).toBeHidden();
+    await addRole.click();
+    await expect(roleName).toHaveValue('director');
+    await create.click();
+    await expect(page.getByRole('tab', { name: 'director' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(roleName).toBeHidden();
 
     const director = page.getByRole('tabpanel', { name: 'director' });
 

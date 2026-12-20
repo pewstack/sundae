@@ -17,10 +17,12 @@ import { SettingsHeading, SettingsPage } from '@sundae/design-system/components/
 import { Status } from '@sundae/design-system/components/status';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
 import type { PermissionAction, PermissionSet } from '@sundae/libs/registry';
+import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { RoleActions, RoleResource, RoleSummary } from '../../contracts';
 import { administersOrganization, builtInOrganizationRoles } from '../../roles/OrganizationRoles';
+import { RoleValidation } from '../../validations/RoleValidation';
 import { useRoleLabel } from './MemberRole';
 
 const toggle = (
@@ -208,6 +210,70 @@ const RoleRow = (props: {
   );
 };
 
+// Role names cannot contain underscores, so the tab never shadows a custom role.
+const addRoleTab = 'add_role';
+
+function AddRoleForm(props: {
+  roles: RoleSummary[];
+  save: RoleActions['save'];
+  onCreated: (name: string) => void;
+}) {
+  const t = useTranslations('Organization');
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  return (
+    <form
+      data-unsaved={name.length > 0 || undefined}
+      className="grid max-w-lg grid-cols-1 gap-5"
+      noValidate
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setError(null);
+
+        if (!RoleValidation.shape.name.safeParse(name).success) {
+          setError(t('role_name_error'));
+          return;
+        }
+
+        if (props.roles.some((role) => role.name === name)) {
+          setError(t('role_name_reserved'));
+          return;
+        }
+        setAdding(true);
+        try {
+          await props.save({ name, permissions: {} });
+          props.onCreated(name);
+          setName('');
+        } catch {
+          setError(t('generic_error'));
+        }
+        setAdding(false);
+      }}
+    >
+      <Field
+        label={t('role_name_label')}
+        description={error ? undefined : t('role_name_error')}
+        error={error ?? undefined}
+      >
+        <Input
+          required
+          disabled={adding}
+          value={name}
+          onChange={(event) => {
+            setName(event.target.value);
+            setError(null);
+          }}
+        />
+      </Field>
+      <Button type="submit" loading={adding} className="justify-self-start">
+        {t('role_add_button')}
+      </Button>
+    </form>
+  );
+}
+
 /**
  * Lists the roles an organization or a church defines and lets them be changed.
  *
@@ -223,8 +289,6 @@ export const RoleEditor = (props: {
   actions: RoleActions;
 }) => {
   const t = useTranslations('Organization');
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
 
   const roles = props.standalone
     ? [
@@ -239,8 +303,10 @@ export const RoleEditor = (props: {
     : props.roles;
   const [selected, setSelected] = useState('member');
   const label = useRoleLabel();
-  const [adding, setAdding] = useState(false);
-  const current = roles.find((role) => role.name === selected) ?? roles[0];
+  const current =
+    selected === addRoleTab || roles.some((role) => role.name === selected)
+      ? selected
+      : (roles[0]?.name ?? addRoleTab);
   const content = (
     <>
       {props.standalone ? (
@@ -249,75 +315,38 @@ export const RoleEditor = (props: {
         <h2 className="text-heading-2 text-heading">{t('roles_heading')}</h2>
       )}
       <p className="text-body-sm text-subtle-foreground">{t('roles_description')}</p>
-      {current ? (
-        <Tabs value={current.name} onValueChange={setSelected}>
-          <TabsList className="max-w-full flex-wrap" aria-label={t('roles_heading')}>
-            {roles.map((role) => (
-              <TabsTrigger key={role.name} value={role.name}>
-                {label(role.name)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+      <Tabs value={current} onValueChange={setSelected}>
+        <TabsList className="max-w-full flex-wrap" aria-label={t('roles_heading')}>
           {roles.map((role) => (
-            <TabsContent
-              key={role.name}
-              value={role.name}
-              forceMount
-              className="data-[state=inactive]:hidden"
-            >
-              <RoleRow
-                fixed={!!props.standalone && administersOrganization(role.name)}
-                role={role}
-                resources={props.resources}
-                actions={props.actions}
-              />
-            </TabsContent>
+            <TabsTrigger key={role.name} value={role.name}>
+              {label(role.name)}
+            </TabsTrigger>
           ))}
-        </Tabs>
-      ) : (
-        <p className="text-subtle-foreground">{t('no_roles')}</p>
-      )}
-      <form
-        data-unsaved={name.length > 0 || undefined}
-        className="flex max-w-lg flex-wrap items-end gap-3 border-t border-border pt-5"
-        noValidate
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setError(null);
-
-          if (!/^[a-z0-9-]+$/u.test(name)) {
-            setError(t('role_name_error'));
-            return;
-          }
-
-          if (roles.some((role) => role.name === name)) {
-            setError(t('role_name_reserved'));
-            return;
-          }
-          setAdding(true);
-          try {
-            await props.actions.save({ name, permissions: {} });
-            setSelected(name);
-            setName('');
-          } catch {
-            setError(t('generic_error'));
-          }
-          setAdding(false);
-        }}
-      >
-        <Field className="grow" label={t('role_name_label')} error={error ?? undefined}>
-          <Input
-            required
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-            }}
-          />
-        </Field>
-        <Button type="submit" loading={adding}>
-          {t('role_add_button')}
-        </Button>
-      </form>
+          <TabsTrigger value={addRoleTab}>
+            <PlusIcon aria-hidden="true" className="size-4" />
+            {t('role_add_button')}
+          </TabsTrigger>
+        </TabsList>
+        {roles.map((role) => (
+          <TabsContent
+            key={role.name}
+            value={role.name}
+            forceMount
+            className="data-[state=inactive]:hidden"
+          >
+            <RoleRow
+              fixed={!!props.standalone && administersOrganization(role.name)}
+              role={role}
+              resources={props.resources}
+              actions={props.actions}
+            />
+          </TabsContent>
+        ))}
+        <TabsContent value={addRoleTab} forceMount className="data-[state=inactive]:hidden">
+          {!roles.length && <p className="mb-4 text-subtle-foreground">{t('no_roles')}</p>}
+          <AddRoleForm roles={roles} save={props.actions.save} onCreated={setSelected} />
+        </TabsContent>
+      </Tabs>
     </>
   );
   return props.standalone ? (
