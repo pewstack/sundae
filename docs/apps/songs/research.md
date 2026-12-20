@@ -1,14 +1,28 @@
 # Songs product research
 
-The [roadmap](./roadmap.md) sets out the proposed order of work. This page explains the ideas behind it. Each feature ID links to its description in the [feature list](./features.md).
+The [roadmap](./roadmap.md) sets out the proposed order of work. This page collects questions for musicians and examples from other products. Each feature ID links to the [feature inventory](./features.md).
+
+## Pilot observations
+
+For the [M4 pilot](./roadmap.md#m4), follow one or two churches through four consecutive rehearsals. Start by asking a leader to show how they prepared last week’s set and which chart formats they used. Observe the same tasks in Songs before offering help.
+
+| Task | What to observe |
+| --- | --- |
+| Find a song from a remembered lyric. | Time to the correct arrangement, missed matches and search terms they had to change. |
+| Bring in one of their own charts and prepare a five-song set. | Source format, corrections, preparation time and any steps completed outside Songs. |
+| Move one song from G to A and prepare a capo 2 part. | What each player expects to change, what they hear and whether the printout agrees. |
+| Open the set on another device and jump to the final chorus. | Wrong versions, missed repeats, readability problems and connection failures. |
+| Use the set again after a library edit. | Whether the rehearsed version survives and whether the leader can deliberately adopt a change. |
+
+After each rehearsal, ask what the band would use again and what still required a workaround. Record the device, frequency and effect of each problem alongside its feature ID. Use those observations to choose between [preparation, performance and collaboration](./roadmap.md#next).
 
 ## What to test in Songs
+
+We reviewed public documentation, release notes and listings for 29 products on 18 December 2026. Features may depend on plans, devices or integrations. We did not test paid accounts.
 
 - **Can a band share one arrangement while each player reads it differently?** [New chord apps](#new-chord-apps-and-design-trends) offer examples of shared navigation, personal keys and independent text sizes.
 - **Does changing a key affect the right set?** [Planning Center](#planning-center) separates reusable arrangements from choices for a single plan.
 - **Does the chart survive rehearsal?** Compare [other products](#other-products) and [chart formats](#chart-formats), then try the [specific problems musicians report](#what-musicians-report).
-
-We reviewed public documentation, release notes and listings for 29 products on 18 December 2026. Features may depend on plans, devices or integrations. We did not test paid accounts.
 
 ## New chord apps and design trends
 
@@ -82,7 +96,7 @@ Services connects the library to service plans. The Music Stand add-on provides 
 
 ## What musicians report
 
-These individual accounts suggest tests for the prototype.
+These individual accounts suggest tests for present and future prototypes.
 
 - [Scattered recordings](https://www.reddit.com/r/Songwriting/comments/1kydgwy/does_anyone_else_have_difficulty_keeping_track_of/) ([S037](./features.md#s037)) — Find an untitled voice memo from one remembered lyric.
 - [Small print](https://www.reddit.com/r/WorshipGuitar/comments/1rcw0tk/planning_center_music_stand/) ([S060](./features.md#s060)) — Enlarge a two-column chart and read it at arm’s length.

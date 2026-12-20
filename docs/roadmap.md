@@ -4,7 +4,7 @@
 
 ## Where we are
 
-The dashboard supports organization creation, switching, invitations and member removal. Invitations still go to server logs. [Counter](./contributing/adding-an-app.md) is the only app in the [build-time registry](./architecture.md#product-apps).
+The dashboard supports organization creation, church switching, invitations and member removal. Invitations still go to server logs. The [Songs prototype](./apps/songs/index.md) uses sample charts. A shared library is the [first development milestone](./apps/songs/development.md).
 
 ## What belongs where
 
@@ -33,7 +33,7 @@ flowchart TB
   class more future
 ```
 
-- Guests use Songs without a directory entry, and directory entries need no login.
+- Songs 1.0 links are for authorized members. [Guest access](./apps/songs/features.md#s108) is a later proposal that would require no People record. Directory entries need no login.
 - Revoking access leaves the directory entry in place.
 - Services stores titles, chart revision references and performance keys, and planners opt into library revisions. Disabling Songs hides charts but keeps titles and order.
 - Songs checks access itself rather than trusting Services.
@@ -78,14 +78,12 @@ One account can invite users in Church A as an administrator but lacks that perm
 
 ## Phase 3. Song library and chord charts
 
-Songs ships as its own app package and works independently; the client mounts its page and menu.
+[Songs](./apps/songs/index.md) works independently of Services. The [Songs roadmap](./apps/songs/roadmap.md#first-release) starts with a [shared church library](./apps/songs/development.md) (M1), adds editable ChordPro charts and printing (M2), then standalone rehearsal sets with a revision and key for each song (M3).
 
-The [Songs overview](./apps/songs/index.md) follows one song from a private draft to a shared set. The [Songs roadmap](./apps/songs/roadmap.md) explains what to prototype, what the first release should include and what can wait.
-
-Charts become worth keeping in Sundae rather than in a shared drive. Songs are found by title, writer or lyric, arrangements carry their own key, tempo, time signature and sections, and ChordPro survives editing with chords still aligned over wrapped lyrics. Transposition has to be exactly right, roots and bass notes alike, so one chart serves a phone, a resized screen or paper.
+Pilot this workflow with one or two churches (M4) before releasing Songs 1.0. Services can build on the M3 chart and set choices while the pilot runs. The wider [Sundae v1 pilot](#pilot-and-release-v1) comes after scheduling.
 
 ::: tip Ready when
-Transposing G to A on a phone turns D/F♯ into E/G♯ and Em7 into F♯m7. Saved arrangements stay unchanged and private to the church.
+Authorized musicians can find the same chart by a lyric and rehearse it on separate devices. Moving Friday’s song from G to A turns D/F♯ into E/G♯ and Em7 into F♯m7. The library and last week’s set stay in G.
 :::
 
 ## Phase 4. Service plans and sets
@@ -123,6 +121,6 @@ Musicians rehearse in published keys on phones, coordinators fill schedules unai
 
 Prioritize with pilot churches.
 
-- **More apps** — Anything else a church runs ships as another app in the [registry](./architecture.md#product-apps), enabled per deployment. Calendar (standalone events, optionally linked to service plans) and Check-Ins (standalone attendance and corrections, with safeguarding and pickup settled before child check-in) are the first candidates.
+- **More apps** — Anything else a church runs ships as another app in the [registry](./architecture.md#apps), enabled per deployment. Calendar (standalone events, optionally linked to service plans) and Check-Ins (standalone attendance and corrections, with safeguarding and pickup settled before child check-in) are the first candidates.
 - **People** — Households, tags and custom fields.
 - **Mobile** — Offline sets and charts. Assess native client needs during rehearsals.
