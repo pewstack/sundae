@@ -127,6 +127,13 @@ test.describe('Dashboard workspace', () => {
     await expect.poll(async () => await content.evaluate((element) => element.scrollTop)).toBe(top);
   });
 
+  test('refuses church detail and permissions outside an organization URL', async ({ page }) => {
+    const permissions = await page.goto('/permissions');
+    expect(permissions?.status()).toBe(404);
+    const church = await page.goto(`/churches/${faker.string.uuid()}`);
+    expect(church?.status()).toBe(404);
+  });
+
   test('opens the mobile drawer, changes language and signs out from the account menu', async ({
     page,
   }) => {

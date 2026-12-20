@@ -7,12 +7,13 @@ import { appCatalog } from '@/libs/Apps';
 import { getSession } from '@/libs/Auth';
 import type { ChurchTarget } from '@/libs/ChurchApps';
 import { getDashboardApps, requireChurchWrite } from '@/libs/ChurchApps';
-import { rememberWorkspace, revalidateDashboard } from '@/libs/DashboardContext';
+import { revalidateDashboard } from '@/libs/DashboardContext';
 import { churchLanding } from '@/libs/DashboardNavigation';
 import { workspacePath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { redirect } from '@/libs/I18nNavigation';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
+import { rememberWorkspace } from '@/libs/WorkspaceSelection';
 
 const requireSession = async () => {
   const session = await getSession();

@@ -1,7 +1,8 @@
 import { setRequestLocale } from 'next-intl/server';
 import { appMenus } from '@/libs/AppMenus';
-import { getDashboardSession, getLandingPath } from '@/libs/DashboardContext';
+import { getDashboardSession } from '@/libs/DashboardContext';
 import { redirect } from '@/libs/I18nNavigation';
+import { getLandingPath } from '@/libs/WorkspaceSelection';
 
 export default async function DashboardPage(props: { params: Promise<{ locale: string }> }) {
   const { locale } = await props.params;
