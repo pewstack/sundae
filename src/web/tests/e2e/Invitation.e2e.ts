@@ -20,7 +20,9 @@ const createOrganization = async (page: Page) => {
   await page.getByLabel('Name', { exact: true }).fill(organizationName);
   await page.getByLabel('Slug').fill(`acme-${faker.string.alphanumeric(10).toLowerCase()}`);
   await page.getByRole('button', { name: 'Create organization' }).click();
-  await expect(page.getByText('Active', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: `Switch organization — ${organizationName}` }),
+  ).toBeVisible();
 
   return organizationName;
 };
@@ -68,7 +70,9 @@ test.describe('Invitation', () => {
     await page.getByRole('button', { name: 'Accept invitation' }).click();
 
     await expect(page).toHaveURL(/dashboard\/organization$/u);
-    await expect(page.getByRole('listitem').filter({ hasText: organizationName })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: `Switch organization — ${organizationName}` }),
+    ).toBeVisible();
   });
 
   test('signs an invited address that already has an account in to accept', async ({ page }) => {
@@ -97,6 +101,8 @@ test.describe('Invitation', () => {
     await page.getByRole('button', { name: 'Accept invitation' }).click();
 
     await expect(page).toHaveURL(/dashboard\/organization$/u);
-    await expect(page.getByRole('listitem').filter({ hasText: organizationName })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: `Switch organization — ${organizationName}` }),
+    ).toBeVisible();
   });
 });

@@ -5,12 +5,21 @@ import type { AppMenuManifest } from '@sundae/libs/registry';
 export const accountPath = '/dashboard/user-profile';
 
 const organizationPath = '/dashboard/organization';
-const churchesSection = {
+export const churchesSection = {
   id: 'churches',
   appId: churchesApp.id,
   labelTransKey: churchesApp.nameTransKey,
   path: '/dashboard/churches',
   icon: churchesApp.appearance.icon,
+} as const;
+
+export const organizationRolesSection = {
+  id: 'permissions',
+  appId: organizationsApp.id,
+  labelTransKey: 'Organization.roles_heading',
+  path: '/dashboard/permissions',
+  icon: 'shield',
+  permission: 'organizations.roles',
 } as const;
 
 export const organizationUsersSection = {
@@ -37,8 +46,16 @@ export const appMenus = {
         path: organizationPath,
         icon: 'settings',
       },
-      churchesSection,
+      {
+        id: 'apps',
+        appId: organizationsApp.id,
+        labelTransKey: 'Organization.apps',
+        path: '/dashboard/apps',
+        icon: 'grid',
+      },
       organizationUsersSection,
+      churchesSection,
+      organizationRolesSection,
     ],
   },
   counter: { path: '/counter' },

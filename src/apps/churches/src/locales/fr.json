@@ -29,6 +29,12 @@
       "apps_description": "Choisir les applications proposées que cette église utilise.",
       "roles": "Rôles",
       "roles_description": "Créer des rôles et décider de ce que chacun peut faire dans cette église."
-    }
+    },
+    "cancel": "Annuler",
+    "create_description": "La nouvelle église deviendra votre église active.",
+    "member_count": "{count, plural, one {# membre} other {# membres}}",
+    "back_to_churches": "Retour aux églises",
+    "no_apps": "Aucune application facultative disponible",
+    "app_update_error": "Impossible de mettre à jour {app}."
   }
 }

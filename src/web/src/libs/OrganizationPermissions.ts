@@ -1,7 +1,7 @@
 import { APIError } from 'better-auth/api';
 import { headers } from 'next/headers';
 import { cache } from 'react';
-import { organizationUsersSection } from '@/libs/AppMenus';
+import { organizationRolesSection, organizationUsersSection } from '@/libs/AppMenus';
 import { auth, getSession } from '@/libs/Auth';
 
 export const getOrganizationId = cache(async () => {
@@ -11,7 +11,10 @@ export const getOrganizationId = cache(async () => {
 
 /** Checks the organization grant independently of the selected church. */
 export const organizationCan = cache(
-  async (resource: string, action: 'read' | 'write' | 'create' | 'delete') => {
+  async (
+    resource: string,
+    action: 'read' | 'write' | 'create' | 'delete' | 'update' | 'cancel',
+  ) => {
     if (!(await getOrganizationId())) {
       return false;
     }
@@ -38,5 +41,11 @@ export async function canOpenOrganizationSection(section: { path: string; permis
     return section.path === organizationUsersSection.path;
   }
 
+  if (section.path === organizationRolesSection.path) {
+    return (
+      (await organizationCan('organizations.settings', 'read')) &&
+      (await organizationCan('ac', 'create'))
+    );
+  }
   return await organizationCan(section.permission, 'read');
 }

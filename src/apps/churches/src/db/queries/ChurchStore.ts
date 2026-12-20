@@ -1,8 +1,10 @@
 import { organizationMemberTable, organizationTable } from '@sundae/app-organizations/db';
+import { administersOrganization } from '@sundae/app-organizations/roles';
 import { parsePermissionSet } from '@sundae/app-organizations/validations';
+import { userTable } from '@sundae/app-users/db';
 import type { Database } from '@sundae/libs/db';
 import type { AppDefinition } from '@sundae/libs/registry';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql, lte } from 'drizzle-orm';
 import { resolveChurchRole } from '../../roles';
 import { churchTable } from '../schema/Church';
 import { churchAppTable } from '../schema/ChurchApp';
@@ -198,3 +200,129 @@ export const findChurchAccess = async (options: {
     grant: parsePermissionSet(access.grant),
   };
 };
+
+/**
+ * Lists explicit church memberships for the organization’s user directory.
+ * @param options Directory scope.
+ * @param options.db Database connection.
+ * @param options.organizationId Organization whose churches to include.
+ * @param options.churchIds Churches visible to the viewer.
+ * @returns Church names and identifiers for each member, sorted by church name.
+ */
+export async function listChurchMemberships(options: {
+  db: Database;
+  organizationId: string;
+  churchIds: string[];
+}) {
+  return await options.db
+    .select({ userId: churchMemberTable.userId, id: churchTable.id, name: churchTable.name })
+    .from(churchMemberTable)
+    .innerJoin(churchTable, eq(churchMemberTable.churchId, churchTable.id))
+    .innerJoin(
+      organizationMemberTable,
+      and(
+        eq(organizationMemberTable.organizationId, churchTable.organizationId),
+        eq(organizationMemberTable.userId, churchMemberTable.userId),
+      ),
+    )
+    .where(
+      and(
+        eq(churchTable.organizationId, options.organizationId),
+        inArray(churchTable.id, options.churchIds),
+      ),
+    )
+    .orderBy(churchTable.name);
+}
+
+/**
+ * Returns at most four portraits per church and the full count of current members.
+ * @param options Directory scope.
+ * @param options.db Database connection.
+ * @param options.organizationId Organization to list.
+ * @returns Member previews grouped by church identifier.
+ */
+export async function churchMemberPreviews(options: { db: Database; organizationId: string }) {
+  const members = options.db
+    .select({
+      churchId: churchMemberTable.churchId,
+      name: userTable.name,
+      image: userTable.image,
+      count: sql<number>`count(*) over (partition by ${churchMemberTable.churchId})`
+        .mapWith(Number)
+        .as('member_count'),
+      position:
+        sql<number>`row_number() over (partition by ${churchMemberTable.churchId} order by ${userTable.name}, ${userTable.id})`.as(
+          'position',
+        ),
+    })
+    .from(churchMemberTable)
+    .innerJoin(churchTable, eq(churchTable.id, churchMemberTable.churchId))
+    .innerJoin(
+      organizationMemberTable,
+      and(
+        eq(organizationMemberTable.organizationId, churchTable.organizationId),
+        eq(organizationMemberTable.userId, churchMemberTable.userId),
+      ),
+    )
+    .innerJoin(userTable, eq(userTable.id, churchMemberTable.userId))
+    .where(eq(churchTable.organizationId, options.organizationId))
+    .as('members');
+  const rows = await options.db
+    .select()
+    .from(members)
+    .where(lte(members.position, 4))
+    .orderBy(members.position);
+  return Object.groupBy(rows, (row) => row.churchId);
+}
+
+/**
+ * Changes one direct membership after matching the church and member to the same organization.
+ * @param options Membership change.
+ * @param options.db Database connection.
+ * @param options.organizationId Active organization.
+ * @param options.memberId Organization membership identifier.
+ * @param options.churchId Church receiving the change.
+ * @param options.assigned Whether to add or remove the membership.
+ * @throws {Error} When the member or church is unavailable or access is inherited.
+ */
+export async function setChurchMembership(options: {
+  db: Database;
+  organizationId: string;
+  memberId: string;
+  churchId: string;
+  assigned: boolean;
+}) {
+  const { db, memberId, organizationId, churchId, assigned } = options;
+  await db.transaction(async (tx) => {
+    const [member] = await tx
+      .select({ userId: organizationMemberTable.userId, role: organizationMemberTable.role })
+      .from(organizationMemberTable)
+      .innerJoin(
+        churchTable,
+        eq(churchTable.organizationId, organizationMemberTable.organizationId),
+      )
+      .where(
+        and(
+          eq(organizationMemberTable.id, memberId),
+          eq(organizationMemberTable.organizationId, organizationId),
+          eq(churchTable.id, churchId),
+        ),
+      )
+      .for('update');
+    if (!member || administersOrganization(member.role)) {
+      throw new Error('Membership cannot be changed');
+    }
+    if (assigned) {
+      await tx
+        .insert(churchMemberTable)
+        .values({ id: crypto.randomUUID(), churchId, userId: member.userId, role: 'member' })
+        .onConflictDoNothing({ target: [churchMemberTable.churchId, churchMemberTable.userId] });
+      return;
+    }
+    await tx
+      .delete(churchMemberTable)
+      .where(
+        and(eq(churchMemberTable.churchId, churchId), eq(churchMemberTable.userId, member.userId)),
+      );
+  });
+}

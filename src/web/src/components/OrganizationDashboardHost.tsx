@@ -1,53 +1,76 @@
 'use client';
 
-import type { RoleActions, RoleResource, RoleSummary } from '@sundae/app-organizations/contracts';
 import { OrganizationDashboard } from '@sundae/app-organizations/ui/web';
+import hillside from '@sundae/first-light/hillside.svg';
+import * as z from 'zod';
 import { authClient } from '@/libs/AuthClient';
 import { useRouter } from '@/libs/I18nNavigation';
 
-/**
- * Feeds the organizations app this client's Better Auth state and calls.
- *
- * The reactive hooks stay here, so the app package renders the dashboard
- * without knowing which auth library the client runs. Roles arrive from the
- * server page instead: they are read and written through server actions.
- * @param props Roles of the active organization and the calls that change them.
- * @returns The organization dashboard, wired to this client.
- */
-export const OrganizationDashboardHost = (props: {
+const metadataSchema = z.record(z.string(), z.unknown());
+
+export function OrganizationDashboardHost(props: {
   organizationId: string | null;
-  canManageRoles: boolean;
-  roles: RoleSummary[];
-  resources: readonly RoleResource[];
-  roleActions: RoleActions;
-}) => {
+  canUpdate: boolean;
+}) {
   const router = useRouter();
-  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: organizations, refetch, isPending } = authClient.useListOrganizations();
+  const active = organizations?.find((item) => item.id === props.organizationId);
+  const raw: unknown = active?.metadata;
+  const metadata = metadataSchema.parse(typeof raw === 'string' ? JSON.parse(raw) : (raw ?? {}));
+  const timeZone = typeof metadata.timeZone === 'string' ? metadata.timeZone : 'UTC';
+  const weekStart = metadata.weekStart === 'monday' ? 'monday' : 'sunday';
+
+  async function refresh() {
+    await refetch();
+    router.refresh();
+  }
 
   return (
     <OrganizationDashboard
+      key={props.organizationId}
+      loading={isPending}
+      illustration={hillside.src}
       organizations={organizations ?? []}
       activeOrganizationId={props.organizationId}
-      canManageRoles={props.canManageRoles}
-      roles={props.roles}
-      resources={props.resources}
-      roleActions={props.roleActions}
+      settings={
+        active && props.canUpdate
+          ? { name: active.name, slug: active.slug, timeZone, weekStart, logo: active.logo ?? null }
+          : undefined
+      }
       actions={{
         create: async (input) => {
           const result = await authClient.organization.create(input);
-
           if (!result.error) {
-            await refetchOrganizations();
-            router.refresh();
+            await refresh();
           }
-
+          return result;
+        },
+        update: async (input) => {
+          if (!active) {
+            return { error: {} };
+          }
+          const result = await authClient.organization.update({
+            organizationId: active.id,
+            data: {
+              name: input.name,
+              slug: input.slug,
+              logo: input.logo,
+              metadata: { ...metadata, timeZone: input.timeZone, weekStart: input.weekStart },
+            },
+          });
+          if (!result.error) {
+            await refresh();
+          }
           return result;
         },
         setActive: async (organizationId) => {
-          await authClient.organization.setActive({ organizationId });
-          router.refresh();
+          const result = await authClient.organization.setActive({ organizationId });
+          if (!result.error) {
+            router.refresh();
+          }
+          return result;
         },
       }}
     />
   );
-};
+}

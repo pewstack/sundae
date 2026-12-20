@@ -13,8 +13,9 @@ import {
 import { Button } from '@sundae/design-system/components/button';
 import { useTranslations } from 'next-intl';
 import { createContext, use, useState } from 'react';
+import { churchesSection } from '@/libs/AppMenus';
 import { setActiveChurchAction } from '@/libs/ChurchActions';
-import { useRouter } from '@/libs/I18nNavigation';
+import { usePathname, useRouter } from '@/libs/I18nNavigation';
 
 const ChurchSwitchContext = createContext<((churchId: string) => Promise<void>) | null>(null);
 
@@ -28,6 +29,7 @@ export function useChurchSwitch() {
 
 function useSwitchHandler(appId?: string) {
   const router = useRouter();
+  const pathname = usePathname();
   const [requested, setRequested] = useState<string>();
   const [switching, setSwitching] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -41,6 +43,8 @@ function useSwitchHandler(appId?: string) {
       const landing = await setActiveChurchAction({ churchId, appId });
       if (landing) {
         router.replace(landing);
+      } else if (pathname.startsWith(`${churchesSection.path}/`)) {
+        router.replace(`${churchesSection.path}/${churchId}`);
       }
     } catch {
       setFailed(true);
