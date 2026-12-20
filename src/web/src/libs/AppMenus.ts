@@ -39,7 +39,6 @@ export const appMenus = {
   organizations: {
     path: organizationPath,
     sections: [
-      churchesSection,
       {
         id: 'general',
         appId: organizationsApp.id,
@@ -47,6 +46,7 @@ export const appMenus = {
         path: organizationPath,
         icon: 'settings',
       },
+      churchesSection,
       organizationRolesSection,
       organizationUsersSection,
     ],
