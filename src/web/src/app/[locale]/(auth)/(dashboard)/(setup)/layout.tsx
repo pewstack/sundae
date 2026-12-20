@@ -1,8 +1,10 @@
-import { headers } from 'next/headers';
 import { DashboardWorkspace } from '@/components/DashboardWorkspace';
-import { auth } from '@/libs/Auth';
 import type { DashboardParams } from '@/libs/DashboardContext';
-import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
+import {
+  getDashboardInvitations,
+  getDashboardSession,
+  getWorkspace,
+} from '@/libs/DashboardContext';
 import { getDashboardMenu } from '@/libs/DashboardMenu';
 
 type WorkspaceLayoutProps = {
@@ -12,14 +14,13 @@ type WorkspaceLayoutProps = {
 
 export default async function WorkspaceLayout(props: WorkspaceLayoutProps) {
   const params = await props.params;
-  const [session, context, requestHeaders] = await Promise.all([
+  const [session, context] = await Promise.all([
     getDashboardSession(params.locale),
     getWorkspace(params),
-    headers(),
   ]);
   const [menu, invitations] = await Promise.all([
     getDashboardMenu(context),
-    session.user.emailVerified ? auth.api.listUserInvitations({ headers: requestHeaders }) : [],
+    getDashboardInvitations(session.user),
   ]);
   const { id, name, email, image } = session.user;
 
@@ -28,12 +29,7 @@ export default async function WorkspaceLayout(props: WorkspaceLayoutProps) {
       key={JSON.stringify([id, context.organizationId, menu.activeChurchId])}
       menu={menu}
       user={{ id, name, email, image }}
-      invitations={invitations
-        .filter((invitation) => invitation.expiresAt > new Date())
-        .map((invitation) => ({
-          id: invitation.id,
-          organizationName: invitation.organizationName,
-        }))}
+      invitations={invitations}
     >
       {props.children}
     </DashboardWorkspace>

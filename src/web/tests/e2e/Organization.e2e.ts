@@ -1,16 +1,13 @@
 import { faker } from '@faker-js/faker';
 import { expect, test } from '@playwright/test';
+import { createFirstOrganization, signUp } from './Onboarding';
 
 test.describe('Organization', () => {
   test('protects reserved slugs and opens account settings outside the workspace', async ({
     page,
   }) => {
-    await page.goto('/sign-up');
-    await page.getByLabel('Name').fill('Owner');
-    await page.getByLabel('Email address').fill(faker.internet.email());
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
-    await expect(page).toHaveURL('/organization');
+    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await page.goto('/organization');
     await page.getByLabel('Name', { exact: true }).fill('Admin');
     await page.getByRole('button', { name: 'Create organization' }).click();
     await expect(page.getByLabel('Slug')).toHaveValue(/^admin-[0-9]+$/u);
@@ -30,23 +27,10 @@ test.describe('Organization', () => {
   });
 
   test('signs up, creates an organization, and invites a member', async ({ page }) => {
-    await page.goto('/sign-up');
-    await page.getByLabel('Name').fill('Owner');
     const owner = faker.internet.email();
-    await page.getByLabel('Email address').fill(owner);
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
+    await signUp(page, { name: 'Owner', email: owner });
+    const organizationName = await createFirstOrganization(page);
 
-    await expect(page).toHaveURL('/organization');
-
-    const organizationName = `Acme ${faker.string.alphanumeric(6)}`;
-
-    await page.getByLabel('Name', { exact: true }).fill(organizationName);
-    await page.getByRole('button', { name: 'Create organization' }).click();
-
-    await expect(page.getByLabel('Organization name', { exact: true })).toHaveValue(
-      organizationName,
-    );
     await expect(page.getByRole('button', { name: /Switch organization/u })).toHaveCount(0);
     const slug = await page.getByLabel('Slug').inputValue();
     const organization = page.getByRole('button', {
@@ -131,12 +115,8 @@ test.describe('Organization', () => {
 
   test('discards edits only after confirming an organization switch', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
-    await page.goto('/sign-up');
-    await page.getByLabel('Name', { exact: true }).fill('Owner');
-    await page.getByLabel('Email address').fill(faker.internet.email());
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
-    await expect(page).toHaveURL('/organization');
+    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await page.goto('/organization');
 
     const first = 'A very long organization name for a small screen';
     const second = 'Second organization';
@@ -173,15 +153,8 @@ test.describe('Organization', () => {
   });
 
   test('shows invitations and role creation in French on a narrow screen', async ({ page }) => {
-    await page.goto('/sign-up');
-    await page.getByLabel('Name', { exact: true }).fill('Owner');
-    await page.getByLabel('Email address').fill(faker.internet.email());
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
-    await expect(page).toHaveURL('/organization');
-    await page.getByLabel('Name', { exact: true }).fill('Riverside');
-    await page.getByRole('button', { name: 'Create organization' }).click();
-    await expect(page.getByLabel('Organization name')).toHaveValue('Riverside');
+    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await createFirstOrganization(page, 'Riverside');
 
     await page.setViewportSize({ width: 320, height: 720 });
     const slug = await page.getByLabel('Slug').inputValue();
@@ -203,16 +176,8 @@ test.describe('Organization', () => {
   });
 
   test('configures the default member role and adds a custom one', async ({ page }) => {
-    await page.goto('/sign-up');
-    await page.getByLabel('Name', { exact: true }).fill('Owner');
-    await page.getByLabel('Email address').fill(faker.internet.email());
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
-
-    await expect(page).toHaveURL('/organization');
-
-    await page.getByLabel('Name', { exact: true }).fill(`Acme ${faker.string.alphanumeric(6)}`);
-    await page.getByRole('button', { name: 'Create organization' }).click();
+    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await createFirstOrganization(page);
 
     await page.getByRole('link', { name: 'Roles & permissions' }).click();
     const roleName = page.getByLabel('Role name');

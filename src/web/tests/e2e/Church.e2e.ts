@@ -1,6 +1,7 @@
 import { faker } from '@faker-js/faker';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { createFirstOrganization, signUp } from './Onboarding';
 
 const createOrganization = async (page: Page) => {
   const name = `Acme ${faker.string.alphanumeric(6)}`;
@@ -12,15 +13,8 @@ const createOrganization = async (page: Page) => {
 };
 
 const signUpAndCreateOrganization = async (page: Page, email = faker.internet.email()) => {
-  await page.goto('/sign-up');
-  await page.getByLabel('Name').fill('Owner');
-  await page.getByLabel('Email address').fill(email);
-  await page.getByLabel('Password').fill('password123');
-  await page.getByRole('button', { name: 'Sign up' }).click();
-
-  await expect(page).toHaveURL('/organization');
-
-  return await createOrganization(page);
+  await signUp(page, { name: 'Owner', email });
+  return await createFirstOrganization(page);
 };
 
 const openChurches = async (page: Page) => {
@@ -55,12 +49,7 @@ const joinOrganization = async (options: {
   // `faker` draws addresses from a small pool, and these tests run in parallel
   const email = `${faker.string.alphanumeric(16).toLowerCase()}@example.com`;
 
-  await options.page.goto('/sign-up');
-  await options.page.getByLabel('Name', { exact: true }).fill('Guest');
-  await options.page.getByLabel('Email address').fill(email);
-  await options.page.getByLabel('Password').fill('password123');
-  await options.page.getByRole('button', { name: 'Sign up' }).click();
-  await expect(options.page).toHaveURL('/organization');
+  await signUp(options.page, { name: 'Guest', email });
 
   const invite = await options.ownerPage.request.post('/api/auth/organization/invite-member', {
     headers: origin,
@@ -101,8 +90,8 @@ test.describe('Church', () => {
     await other.goto(southDetails);
     await other.getByRole('button', { name: 'Church — South' }).click();
     await other.getByRole('menuitemradio', { name: 'North' }).click();
-    await expect(other).toHaveURL(`${north}/churches`);
-    await openDetails(other, 'North');
+    await expect(other).toHaveURL(new RegExp(`${new URL(north).pathname}/churches/[^/]+$`, 'u'));
+    await expect(other.getByRole('heading', { level: 1 })).toHaveText('North');
     await page.getByRole('button', { name: 'Disable Counter' }).click();
     await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
     await page.reload();

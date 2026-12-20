@@ -2,11 +2,11 @@ import { sundaeConfig } from '@sundae/config';
 import { accountPath, appMenus, churchesSection } from './AppMenus';
 
 const sections = new Set(appMenus.organizations.sections.map(({ path }) => path.slice(1)));
-const account = accountPath.slice(1);
+const globalPages = new Set([accountPath.slice(1), 'onboarding']);
 const reserved = new Set([
   ...sections,
   ...sundaeConfig.i18n.locales,
-  account,
+  ...globalPages,
   'sign-in',
   'sign-up',
   'accept-invitation',
@@ -76,7 +76,9 @@ export function singleOrganizationLanding(options: {
 // Only the first segment can collide with public routes and locale prefixes.
 export function isDashboardPath(path: string) {
   const [, first] = path.split('/');
-  return !first || first === account || sections.has(first) || !isReservedOrganizationSlug(first);
+  return (
+    !first || globalPages.has(first) || sections.has(first) || !isReservedOrganizationSlug(first)
+  );
 }
 
 /**

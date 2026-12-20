@@ -63,6 +63,7 @@ describe(isReservedOrganizationSlug, () => {
       'admin',
       'settings',
       'account',
+      'onboarding',
       'organization',
       'sign-up',
       'sign-in',
@@ -89,6 +90,7 @@ describe(dashboardReturnTo, () => {
     const link = '/acme/north/users?name=Alex%20Martin';
     expect(dashboardReturnTo(link)).toBe(link);
     expect(dashboardReturnTo('/account')).toBe('/account');
+    expect(dashboardReturnTo('/onboarding')).toBe('/onboarding');
   });
 
   it('rejects external links, public routes, system paths and traversal', () => {

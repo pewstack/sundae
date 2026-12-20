@@ -23,17 +23,18 @@ const requireSession = async () => {
 };
 
 /**
- * Creates a church in the organization shown in this tab and opens its church list.
+ * Creates a church in the organization shown in this tab.
  * @param context Route context.
  * @param context.organizationId Organization shown in the church list.
  * @param context.locale Locale to preserve after creation.
+ * @param context.onboarding Opens app selection after the first church is ready.
  * @param input New church details.
  * @param input.name Church name.
- * @returns A redirect to the scoped church list.
+ * @returns A redirect to the new church’s settings or the scoped list.
  * @throws {Error} When the member cannot create a church.
  */
 export async function createChurchAction(
-  context: { organizationId: string | null; locale: string },
+  context: { organizationId: string | null; locale: string; onboarding?: boolean },
   input: { name: string },
 ) {
   const { organizationId, locale } = context;
@@ -59,7 +60,10 @@ export async function createChurchAction(
     church,
   });
   revalidateDashboard();
-  return redirect({ href: workspacePath(root, churchesSection.path), locale });
+  const section = context.onboarding
+    ? `${churchesSection.path}/${church.id}`
+    : churchesSection.path;
+  return redirect({ href: workspacePath(root, section), locale });
 }
 
 /**

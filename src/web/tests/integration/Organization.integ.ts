@@ -88,7 +88,7 @@ test.describe('Organization', () => {
     await signUp(request, 'Owner');
     const organizationId = await createOrg(request, headers);
     const slugs = [
-      ...['api', 'admin', 'account', 'sv', 'about', 'counter'].map((slug) => ({
+      ...['api', 'admin', 'account', 'onboarding', 'sv', 'about', 'counter'].map((slug) => ({
         slug,
         code: 'ORGANIZATION_SLUG_RESERVED',
       })),

@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { getChurches, getChurchInOrganization } from './ActiveChurch';
 import { churchesSection } from './AppMenus';
-import { getSession } from './Auth';
+import { auth, getSession } from './Auth';
 import {
   churchSegment,
   dashboardReturnTo,
@@ -37,7 +37,17 @@ export const getDashboardSession = cache(async (locale: string) => {
   return session;
 });
 
-const getOrganizations = cache(
+export async function getDashboardInvitations(user: { emailVerified: boolean }) {
+  if (!user.emailVerified) {
+    return [];
+  }
+  const invitations = await auth.api.listUserInvitations({ headers: await headers() });
+  return invitations
+    .filter((invitation) => invitation.expiresAt > new Date())
+    .map(({ id, organizationName }) => ({ id, organizationName }));
+}
+
+export const getOrganizations = cache(
   async (userId: string) => await listOrganizationSlugs({ db, userId }),
 );
 
@@ -72,13 +82,16 @@ export async function rememberWorkspace(options: {
  * Chooses the landing page without changing the saved selection.
  * @param userId Signed-in user.
  * @param section Destination selected from the setup or account menu.
- * @returns A verified destination, or null for organization setup or selection.
+ * @returns A verified destination, or null when no workspace can be selected.
  */
 export async function getLandingPath(userId: string, section?: string) {
   const [organizations, preference] = await Promise.all([
     getOrganizations(userId),
     readWorkspacePreference({ db, userId }),
   ]);
+  if (!organizations.length && !section) {
+    return '/onboarding';
+  }
   const [only] = organizations;
   if (only && organizations.length === 1) {
     return singleOrganizationLanding({

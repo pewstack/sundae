@@ -99,11 +99,15 @@ export const transferOrganizationOwnership = async (options: {
  * @param options Membership lookup.
  * @param options.db Database connection.
  * @param options.userId User requesting a workspace.
- * @returns Identifiers and current slugs of the user's organizations.
+ * @returns Identifiers, names and current slugs of the user's organizations.
  */
 export async function listOrganizationSlugs(options: { db: Database; userId: string }) {
   return await options.db
-    .select({ id: organizationTable.id, slug: organizationTable.slug })
+    .select({
+      id: organizationTable.id,
+      name: organizationTable.name,
+      slug: organizationTable.slug,
+    })
     .from(organizationTable)
     .innerJoin(
       organizationMemberTable,

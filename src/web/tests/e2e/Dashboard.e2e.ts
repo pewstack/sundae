@@ -1,14 +1,14 @@
 import { faker } from '@faker-js/faker';
 import { expect, test } from '@playwright/test';
+import { signUp } from './Onboarding';
 
 test.describe('Dashboard workspace', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/sign-up');
-    await page.getByLabel('Name').fill('Alex Martin');
-    await page.getByLabel('Email address').fill(`${faker.string.alphanumeric(16)}@example.com`);
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
-    await expect(page).toHaveURL('/organization');
+    await signUp(page, {
+      name: 'Alex Martin',
+      email: `${faker.string.alphanumeric(16)}@example.com`,
+    });
+    await page.goto('/organization');
   });
 
   test('fits the full organization title on one line beside the sidebar toggle', async ({

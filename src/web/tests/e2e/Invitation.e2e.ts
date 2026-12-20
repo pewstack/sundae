@@ -1,28 +1,9 @@
 import { faker } from '@faker-js/faker';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { createFirstOrganization, signUp } from './Onboarding';
 
 const password = 'password123';
-
-const signUp = async (page: Page, options: { name: string; email: string }) => {
-  await page.goto('/sign-up');
-  await page.getByLabel('Name').fill(options.name);
-  await page.getByLabel('Email address').fill(options.email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign up' }).click();
-
-  await expect(page).toHaveURL('/organization');
-};
-
-const createOrganization = async (page: Page) => {
-  const organizationName = `Acme ${faker.string.alphanumeric(6)}`;
-
-  await page.getByLabel('Name', { exact: true }).fill(organizationName);
-  await page.getByRole('button', { name: 'Create organization' }).click();
-  await expect(page.getByLabel('Organization name', { exact: true })).toHaveValue(organizationName);
-
-  return organizationName;
-};
 
 // The invitation link is emailed, so the test asks the API for the invitation
 // the owner would have sent from the Users page
@@ -46,7 +27,7 @@ test.describe('Invitation', () => {
   }) => {
     await signUp(page, { name: 'Owner', email: faker.internet.email() });
 
-    const organizationName = await createOrganization(page);
+    const organizationName = await createFirstOrganization(page);
     const guest = faker.internet.email().toLowerCase();
     const invitationId = await inviteMember(page, { email: guest, role: 'member' });
 
@@ -69,13 +50,17 @@ test.describe('Invitation', () => {
     await expect(page).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+$/u);
     await expect(page.getByRole('heading', { name: organizationName })).toBeVisible();
     await expect(page.getByRole('button', { name: /Switch organization/u })).toHaveCount(0);
+
+    const home = page.url();
+    await page.goto('/onboarding');
+    await expect(page).toHaveURL(home);
   });
 
   test('opens the only church after accepting an admin invitation and signing back in', async ({
     page,
   }) => {
     await signUp(page, { name: 'Owner', email: faker.internet.email() });
-    await createOrganization(page);
+    await createFirstOrganization(page);
     const root = `${page.url()}/north`;
     await page.getByRole('link', { name: 'Churches' }).click();
     await page.getByRole('button', { name: 'Add a church' }).click();
@@ -114,7 +99,7 @@ test.describe('Invitation', () => {
 
     await signUp(page, { name: 'Owner', email: faker.internet.email() });
 
-    const organizationName = await createOrganization(page);
+    const organizationName = await createFirstOrganization(page);
     const invitationId = await inviteMember(page, { email: guest, role: 'member' });
 
     await page.context().clearCookies();

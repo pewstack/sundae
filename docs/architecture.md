@@ -117,7 +117,7 @@ The church switcher lists accessible churches across organizations. The Churches
 
 The URL selects the workspace for each tab. Acme’s organization home is `/acme` and its directory is `/acme/users`. Selecting North from the directory changes the address to `/acme/north/users`. The directory still belongs to Acme, and the header and app links keep North selected. Personal settings live at `/account` across all workspaces.
 
-The entrance at `/` sends signed-out visitors to `/sign-in`. After sign-in it opens the saved workspace or the organization chooser and setup at `/organization`. Locale prefixes still come first, as in `/fr/acme/north`.
+The entrance at `/` sends signed-out visitors to `/sign-in`. Signed-in users without an organization start at `/onboarding`. They can follow an invitation or create an organization, then add a first church and choose its apps in church settings. They can also defer church setup and open the organization home. The onboarding page derives the current step from membership and church access, so refreshing after creation keeps the organization. Returning users go straight to their workspace or the organization chooser at `/organization`. Locale prefixes still come first, as in `/fr/acme/north`.
 
 Organization and church URLs are generated from names. A numeric suffix avoids occupied addresses and reserved organization routes. Church slugs that match organization sections get a `~` prefix, so `/acme/~users` opens the church named `Users` and `/acme/users` opens the directory. Manage apps on the individual church’s settings page.
 
