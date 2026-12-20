@@ -5,7 +5,7 @@ import { userTable } from '@sundae/app-users/db';
 import type { Database } from '@sundae/libs/db';
 import type { AppDefinition } from '@sundae/libs/registry';
 import { and, eq, inArray, like, lte, sql } from 'drizzle-orm';
-import { resolveChurchRole } from '../../roles';
+import { inheritsChurchAdmin, resolveChurchRole } from '../../roles';
 import { churchTable } from '../schema/Church';
 import { churchAppTable } from '../schema/ChurchApp';
 import { churchMemberTable } from '../schema/ChurchMember';
@@ -155,7 +155,10 @@ export const listChurchesForUser = async (options: {
     const role = resolveChurchRole(row);
 
     const { id, name, slug, organizationId, organizationName } = row;
-    return role === null ? [] : [{ id, name, slug, organizationId, organizationName, role }];
+    const inherited = inheritsChurchAdmin(row.organizationRole);
+    return role === null
+      ? []
+      : [{ id, name, slug, organizationId, organizationName, role, inherited }];
   });
 };
 
@@ -227,6 +230,7 @@ export const findChurchAccess = async (options: {
     name: access.name,
     slug: access.slug,
     role,
+    inherited: inheritsChurchAdmin(access.organizationRole),
     grant: parsePermissionSet(access.grant),
   };
 };

@@ -8,5 +8,5 @@ export const InviteMemberValidation = z.object({
   role: z
     .string()
     .min(1)
-    .regex(/^[a-z0-9-]+$/u),
+    .regex(/^[a-z0-9 -]+$/iu),
 });

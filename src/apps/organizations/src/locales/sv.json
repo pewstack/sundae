@@ -31,7 +31,7 @@
     "roles_description": "Administratörer har alla behörigheter. Bestäm vad alla andra får göra.",
     "role_default_hint": "Medlemmar har denna roll om de inte tilldelas en annan.",
     "role_name_label": "Rollnamn",
-    "role_name_error": "Använd gemener, siffror eller bindestreck.",
+    "role_name_error": "Använd bokstäver, siffror, mellanslag eller bindestreck.",
     "role_name_reserved": "Rollnamnet används redan.",
     "role_add_button": "Lägg till roll",
     "role_save_button": "Spara roll",

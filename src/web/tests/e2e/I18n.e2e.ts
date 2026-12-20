@@ -12,7 +12,8 @@ test.describe('I18n', () => {
       // The switcher only navigates once React has hydrated it, which the
       // server-rendered English text above does not guarantee.
       await expect(async () => {
-        await page.getByLabel('Change language').selectOption('fr');
+        await page.getByLabel('Change language').click();
+        await page.getByRole('option', { name: 'FR' }).click();
 
         await expect(page).toHaveURL(/\/fr\/about$/u);
       }).toPass();
