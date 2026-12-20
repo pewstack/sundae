@@ -1,5 +1,6 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq } from 'drizzle-orm';
+import { organizationTable } from '../schema/Organization';
 import { organizationMemberTable } from '../schema/OrganizationMember';
 
 /**
@@ -92,3 +93,21 @@ export const transferOrganizationOwnership = async (options: {
     }
   });
 };
+
+/**
+ * Lists the user's route slugs without loading organization logos or member directories.
+ * @param options Membership lookup.
+ * @param options.db Database connection.
+ * @param options.userId User requesting a workspace.
+ * @returns Identifiers and current slugs of the user's organizations.
+ */
+export async function listOrganizationSlugs(options: { db: Database; userId: string }) {
+  return await options.db
+    .select({ id: organizationTable.id, slug: organizationTable.slug })
+    .from(organizationTable)
+    .innerJoin(
+      organizationMemberTable,
+      eq(organizationTable.id, organizationMemberTable.organizationId),
+    )
+    .where(eq(organizationMemberTable.userId, options.userId));
+}

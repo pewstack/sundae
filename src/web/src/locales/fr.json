@@ -49,6 +49,7 @@
     "account_link": "Mon compte",
     "account_menu": "Menu du compte",
     "choose_church": "Choisir une église",
+    "open_church": "Ouvrir {name}",
     "church_in_organization": "{church} · {organization}",
     "church_menu": "Église — {name}",
     "discard_title": "Abandonner les modifications ?",

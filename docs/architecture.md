@@ -105,7 +105,7 @@ An organization groups the churches it runs, and a church owns its members, apps
 
 | Table | Owner | Holds |
 | --- | --- | --- |
-| `user`, `session`, `account`, `verification` | `@sundae/app-users` | Better Auth's core schema, plus `active_church_id` on the session |
+| `user`, `session`, `account`, `verification` | `@sundae/app-users` | Better Auth's core schema and the user's last workspace selection |
 | `organization`, `organization_member`, `organization_invitation` | `@sundae/app-organizations` | Better Auth's organization plugin, under clearer table names |
 | `organization_role` | `@sundae/app-organizations` | Custom roles a tenant defines, and the grant its default `member` carries |
 | `church` | `@sundae/app-churches` | A church within an organization, with its own slug and time zone |
@@ -113,9 +113,19 @@ An organization groups the churches it runs, and a church owns its members, apps
 | `church_role` | `@sundae/app-churches` | Custom roles one church defines, in the same grant shape |
 | `church_app` | `@sundae/app-churches` | Which optional apps that church runs, with the audit trail of who switched them on |
 
-The church switcher lists every church the user can open, grouped by organization. The Churches page manages only the active organization’s churches. Both views use the same membership rules.
+The church switcher lists accessible churches across organizations. The Churches page lists only churches the user can open in the current organization. With one accessible church, the header shows its name as text. An organization-level link keeps its original scope and offers a button to open the church. With one organization, General offers a direct creation button in place of the organization switcher.
 
-The client sends a church ID. The server verifies access, derives the organization from the church and saves `active_church_id` and `active_organization_id` together on the session. A switch can start without an active organization. Each request checks that the church still belongs to the active organization and that the user still has access.
+The URL selects the workspace for each tab. Acme’s organization home is `/acme` and its directory is `/acme/users`. Selecting North from the directory changes the address to `/acme/north/users`. The directory still belongs to Acme, and the header and app links keep North selected. Personal settings live at `/account` across all workspaces.
+
+The entrance at `/` sends signed-out visitors to `/sign-in`. After sign-in it opens the saved workspace or the organization chooser and setup at `/organization`. Old `/dashboard/…` bookmarks redirect to the new routes. Locale prefixes still come first, as in `/fr/acme/north`.
+
+Organization creation and renaming reserve public pages, system paths, dashboard sections and configured locale names. Existing organizations with those slugs stay reachable through a `~` prefix. For example, `/~fr` opens the organization named `fr`. Church slugs that collide with organization sections use the same prefix, so `/acme/~apps/apps` opens the Apps page for the church named `apps`.
+
+Better Auth identifies the user. The server resolves slugs against their current memberships, checks church access within that organization and passes explicit identifiers to permission checks and writes. The church settings page can target a different church in the same organization without changing the selection. Server actions verify the target again when saving.
+
+An explicit switch or creation saves `last_organization_id` and `last_church_id` together on the user. Choosing an organization alone clears the saved church. Direct links, prefetches and automatic choices leave the preference unchanged. The entrance and old unscoped links resolve saved IDs to current slugs after verifying access.
+
+For a user with one organization, `/` opens the saved church if it is still accessible. Otherwise it opens the only accessible church, shows the Churches page for a choice of several, or opens the organization home if there are none. Access includes churches granted through an administrative role. Unscoped bookmarks keep their requested section. With several organizations, the app restores the saved workspace or shows the organization chooser if the saved organization is unavailable.
 
 ### Roles and permissions
 

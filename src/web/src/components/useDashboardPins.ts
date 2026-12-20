@@ -40,5 +40,7 @@ export function useDashboardPins(options: {
     }
   }
 
-  return { pins: temporary ?? (saved ? saved.split(',') : []), updatePins };
+  // Pins saved before workspace URLs included the old dashboard prefix.
+  const pins = saved?.split(',').map((path) => path.replace(/^\/dashboard\//u, '/')) ?? [];
+  return { pins: temporary ?? pins, updatePins };
 }

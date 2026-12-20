@@ -19,7 +19,7 @@ export const AcceptInvitationForm = (props: {
   const handleAccept = async () => {
     setIsPending(true);
     setError(null);
-    const { error: acceptError } = await props.actions.accept(props.invitationId);
+    const { error: acceptError, path } = await props.actions.accept(props.invitationId);
     setIsPending(false);
 
     if (acceptError) {
@@ -35,7 +35,7 @@ export const AcceptInvitationForm = (props: {
       return;
     }
 
-    router.push('/dashboard/organization');
+    router.push(path ?? '/');
     router.refresh();
   };
 

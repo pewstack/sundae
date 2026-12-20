@@ -35,46 +35,46 @@ const apps: AppDefinition[] = [
 const navigationFor = createNavigationResolver({
   apps,
   menus: {
-    users: { path: '/dashboard/user-profile' },
+    users: { path: '/account' },
     counter: { path: '/counter' },
     services: {
-      path: '/dashboard/services/',
+      path: '/services/',
       sections: [
         {
           id: 'charts',
           appId: 'songs',
-          path: '/dashboard/services/charts',
+          path: '/services/charts',
           labelTransKey: 'Songs.charts',
           permission: 'songs.charts',
         },
         {
           id: 'plans',
           appId: 'services',
-          path: '/dashboard/services',
+          path: '/services',
           labelTransKey: 'Services.plans',
         },
         {
           id: 'schedule',
           appId: 'services',
-          path: '/dashboard/services/schedule',
+          path: '/services/schedule',
           labelTransKey: 'Services.schedule',
         },
       ],
     },
     songs: {
-      path: '/dashboard/songs/',
+      path: '/songs/',
       sections: [
         {
           id: 'library',
           appId: 'songs',
-          path: '/dashboard/songs',
+          path: '/songs',
           labelTransKey: 'Songs.library',
           permission: 'songs.library',
         },
         {
           id: 'charts',
           appId: 'songs',
-          path: '/dashboard/songs/charts',
+          path: '/songs/charts',
           labelTransKey: 'Songs.charts',
           permission: 'songs.charts',
         },
@@ -103,13 +103,13 @@ describe(resolveDashboardApps, () => {
   it('orders host sections before permitted cross-app sections', () => {
     const menu = resolve({ 'songs.charts': ['read'] });
     expect(menu.map((app) => app.id)).toStrictEqual(['services', 'songs']);
-    expect(menu[0]).toMatchObject({ appearance: services.appearance, path: '/dashboard/services' });
+    expect(menu[0]).toMatchObject({ appearance: services.appearance, path: '/services' });
     expect(menu[0]?.sections.map((section) => section.id)).toStrictEqual([
       'plans',
       'schedule',
       'charts',
     ]);
-    expect(menu[1]?.path).toBe('/dashboard/songs/charts');
+    expect(menu[1]?.path).toBe('/songs/charts');
   });
 
   it('checks enabled owners and individual read grants independently', () => {
@@ -125,21 +125,19 @@ describe(resolveDashboardApps, () => {
 
 describe(churchLanding, () => {
   it('keeps an accessible app and falls back to Organization after access changes', () => {
-    expect(churchLanding(resolve({ 'songs.charts': ['read'] }), 'songs')).toBe(
-      '/dashboard/songs/charts',
-    );
-    expect(churchLanding(resolve({}), 'songs')).toBe('/dashboard/organization');
+    expect(churchLanding(resolve({ 'songs.charts': ['read'] }), 'songs')).toBe('/songs/charts');
+    expect(churchLanding(resolve({}), 'songs')).toBe('/organization');
   });
 });
 
 describe(activeDestination, () => {
   it('matches nested records on segment boundaries', () => {
     const items = [
-      { name: 'Root', path: '/dashboard' },
-      { name: 'Songs', path: '/dashboard/songs' },
+      { name: 'Root', path: '/acme/north' },
+      { name: 'Songs', path: '/acme/north/songs' },
     ];
-    expect(activeDestination(items, '/dashboard/songs/42/')?.name).toBe('Songs');
-    expect(activeDestination(items, '/dashboard/songs-extra')?.name).toBe('Root');
+    expect(activeDestination(items, '/acme/north/songs/42/')?.name).toBe('Songs');
+    expect(activeDestination(items, '/acme/north/songs-extra')?.name).toBe('Root');
     expect(activeDestination(items, '/other')).toBeUndefined();
   });
 });
@@ -149,28 +147,33 @@ describe(dashboardView, () => {
     const organization = {
       id: 'organizations',
       name: 'Organization',
-      path: '/dashboard/organization',
+      path: '/acme/north',
       sections: [
-        { name: 'Churches', path: '/dashboard/churches' },
-        { name: 'Users', path: '/dashboard/users' },
+        { name: 'Churches', path: '/acme/north/churches', pinId: '/churches' },
+        { name: 'Users', path: '/acme/north/users', pinId: '/users' },
       ],
     };
-    const library = { id: 'songs', name: 'Songs', path: '/dashboard/songs', sections: [] };
-    const planner = { id: 'services', name: 'Services', path: '/dashboard/services', sections: [] };
+    const library = { id: 'songs', name: 'Songs', path: '/acme/north/songs', sections: [] };
+    const planner = {
+      id: 'services',
+      name: 'Services',
+      path: '/acme/north/services',
+      sections: [],
+    };
     const directory = {
       id: 'people',
       name: 'People',
-      path: '/dashboard/people',
-      sections: [{ name: 'Visitors', path: '/dashboard/visitors' }],
+      path: '/acme/north/people',
+      sections: [{ name: 'Visitors', path: '/acme/north/visitors', pinId: '/visitors' }],
     };
     const menu = [organization, library, planner, directory] as const;
-    const view = dashboardView(menu, '/dashboard/visitors/42');
+    const view = dashboardView(menu, '/acme/north/visitors/42');
 
-    expect(dashboardView(menu, '/dashboard/churches').app).toBe(organization);
-    expect(dashboardView(menu, '/dashboard/users/42').app).toBe(organization);
+    expect(dashboardView(menu, '/acme/north/churches').app).toBe(organization);
+    expect(dashboardView(menu, '/acme/north/users/42').app).toBe(organization);
     expect(view.app).toBe(directory);
     expect(view.shortcuts).toStrictEqual([organization, library, directory]);
-    expect(dashboardView(menu, '/dashboard/services').shortcuts).toStrictEqual([
+    expect(dashboardView(menu, '/acme/north/services').shortcuts).toStrictEqual([
       organization,
       library,
       planner,

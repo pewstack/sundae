@@ -49,6 +49,7 @@
     "account_link": "Настройки аккаунта",
     "account_menu": "Меню аккаунта",
     "choose_church": "Выберите церковь",
+    "open_church": "Открыть {name}",
     "church_in_organization": "{church} · {organization}",
     "church_menu": "Церковь — {name}",
     "discard_title": "Отменить несохранённые изменения?",

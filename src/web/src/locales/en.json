@@ -49,6 +49,7 @@
     "account_link": "Account settings",
     "account_menu": "Account menu",
     "choose_church": "Choose a church",
+    "open_church": "Open {name}",
     "church_in_organization": "{church} · {organization}",
     "church_menu": "Church — {name}",
     "discard_title": "Discard unsaved changes?",

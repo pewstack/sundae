@@ -8,6 +8,9 @@ export const userTable = pgTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
+  // Only used to choose a landing page. Membership is checked again on every visit.
+  lastOrganizationId: text('last_organization_id'),
+  lastChurchId: text('last_church_id'),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
 });

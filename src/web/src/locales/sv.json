@@ -49,6 +49,7 @@
     "account_link": "Kontoinställningar",
     "account_menu": "Kontomeny",
     "choose_church": "Välj en församling",
+    "open_church": "Öppna {name}",
     "church_in_organization": "{church} · {organization}",
     "church_menu": "Församling — {name}",
     "discard_title": "Förkasta osparade ändringar?",

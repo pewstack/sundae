@@ -3,53 +3,51 @@ import { getSessionCookie } from 'better-auth/cookies';
 import createMiddleware from 'next-intl/middleware';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { isDashboardPath, legacyDashboardPath } from './libs/DashboardPaths';
 import { routing } from './libs/I18nRouting';
 
 const handleI18nRouting = createMiddleware(routing);
 
-const protectedRoutePattern = /^(?:\/[a-z]{2})?\/dashboard(?:\/.*)?$/u;
-
-const signUpRoutePattern = /^(?:\/[a-z]{2})?\/sign-up\/?$/u;
-
-/** Matches the landing page, with or without a locale prefix. */
-const landingRoutePattern = new RegExp(`^(?:/(?:${routing.locales.join('|')}))?/?$`, 'u');
-
-/**
- * Reads the locale prefix a path carries.
- * @param pathname Path to read.
- * @returns The prefix, such as `/fr`, or an empty string when the path carries none.
- */
-const localePrefixOf = (pathname: string) => pathname.match(/^\/[a-z]{2}(?=\/|$)/u)?.at(0) ?? '';
-
 export default function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  const locale = localePrefixOf(pathname);
+  const { pathname, search } = request.nextUrl;
+  const locale = routing.locales.find(
+    (item) => pathname === `/${item}` || pathname.startsWith(`/${item}/`),
+  );
+  const prefix = locale ? `/${locale}` : '';
+  const path = pathname.slice(prefix.length) || '/';
 
-  if (landingRoutePattern.test(pathname)) {
-    return NextResponse.redirect(new URL(`${locale}/dashboard`, request.url));
+  const legacy = legacyDashboardPath(path);
+  if (legacy) {
+    const target = request.nextUrl.clone();
+    target.pathname = legacy === '/' && prefix ? prefix : prefix + legacy;
+    return NextResponse.redirect(target);
   }
 
-  if (protectedRoutePattern.test(pathname) && !getSessionCookie(request)) {
-    return NextResponse.redirect(new URL(`${locale}/sign-in`, request.url));
+  if (isDashboardPath(path)) {
+    if (!getSessionCookie(request)) {
+      const signIn = new URL(`${prefix}/sign-in`, request.url);
+      if (path !== '/' || search) {
+        signIn.searchParams.set('returnTo', path + search);
+      }
+      return NextResponse.redirect(signIn);
+    }
+    // Preserve the link even when the session cookie has expired on the server.
+    request.headers.set('x-dashboard-path', path + search);
   }
 
-  // A closed deployment still lets an invitation create the account it was
-  // sent to. Whether the invitation is real is for the page to say: this runs
-  // before the database is in reach.
+  // The sign-up page verifies the invitation against the database.
   if (
-    signUpRoutePattern.test(pathname) &&
+    /^\/sign-up\/?$/u.test(path) &&
     !sundaeConfig.settings.allowSignup &&
     !request.nextUrl.searchParams.has('invitation')
   ) {
-    return NextResponse.redirect(new URL(`${locale}/sign-in`, request.url));
+    return NextResponse.redirect(new URL(`${prefix}/sign-in`, request.url));
   }
 
   return handleI18nRouting(request);
 }
 
 export const config = {
-  // Match all pathnames except for
-  // - … if they start with `/_next`, `/_vercel` or `monitoring`
-  // - … the ones containing a dot (e.g. `favicon.ico`)
-  matcher: '/((?!_next|_vercel|monitoring|api|.*\\..*).*)',
+  // Exclude whole system segments, leaving organization names like "apiary" routable.
+  matcher: '/((?!(?:_next|_vercel|monitoring|api)(?:/|$)|.*\\..*).*)',
 };

@@ -122,6 +122,7 @@ export const listChurchesForUser = async (options: {
     .select({
       id: churchTable.id,
       name: churchTable.name,
+      slug: churchTable.slug,
       organizationId: churchTable.organizationId,
       organizationName: organizationTable.name,
       organizationRole: organizationMemberTable.role,
@@ -153,8 +154,8 @@ export const listChurchesForUser = async (options: {
   return rows.flatMap((row) => {
     const role = resolveChurchRole(row);
 
-    const { id, name, organizationId, organizationName } = row;
-    return role === null ? [] : [{ id, name, organizationId, organizationName, role }];
+    const { id, name, slug, organizationId, organizationName } = row;
+    return role === null ? [] : [{ id, name, slug, organizationId, organizationName, role }];
   });
 };
 

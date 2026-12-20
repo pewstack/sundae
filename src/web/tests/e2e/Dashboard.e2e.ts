@@ -8,7 +8,7 @@ test.describe('Dashboard workspace', () => {
     await page.getByLabel('Email address').fill(`${faker.string.alphanumeric(16)}@example.com`);
     await page.getByLabel('Password').fill('password123');
     await page.getByRole('button', { name: 'Sign up' }).click();
-    await expect(page).toHaveURL(/dashboard\/organization$/u);
+    await expect(page).toHaveURL('/organization');
   });
 
   test('fits the full organization title on one line beside the sidebar toggle', async ({
@@ -108,7 +108,7 @@ test.describe('Dashboard workspace', () => {
 
   test('restores workspace scroll and focus on Back with URL filters', async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 360 });
-    await page.goto('/dashboard/organization?filter=active');
+    await page.goto('/organization?filter=active');
     const content = page.locator('[data-slot="workspace-content"]');
     const field = page.getByLabel('Name', { exact: true });
     await field.focus();
@@ -149,7 +149,7 @@ test.describe('Dashboard workspace', () => {
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('combobox', { name: 'Change language' }).selectOption('fr');
-    await expect(page).toHaveURL(/fr\/dashboard\/user-profile$/u);
+    await expect(page).toHaveURL('/fr/account');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gérer votre compte');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,

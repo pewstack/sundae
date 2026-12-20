@@ -1,20 +1,23 @@
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import { getTranslations } from 'next-intl/server';
-import { getActiveChurch, getChurchGroups } from '@/libs/ActiveChurch';
+import { getChurchGroups } from '@/libs/ActiveChurch';
 import { accountPath, appMenus } from '@/libs/AppMenus';
 import { appCatalog, navigationFor } from '@/libs/Apps';
 import { getDashboardApps } from '@/libs/ChurchApps';
+import type { DashboardContext } from '@/libs/DashboardContext';
 import type { WorkspaceApp } from '@/libs/DashboardNavigation';
-import { canOpenOrganizationSection } from '@/libs/OrganizationPermissions';
+import { workspacePath } from '@/libs/DashboardPaths';
+import { organizationPermissions } from '@/libs/OrganizationPermissions';
 
 // Resolve the manifest's read checks before calling the synchronous menu resolver.
-async function getOrganizationNavigation() {
+async function getOrganizationNavigation(organizationId: string | null) {
+  const { canOpen } = organizationPermissions(organizationId);
   const restricted = appMenus.organizations.sections.filter((section) => 'permission' in section);
   const access = await Promise.all(
     restricted.map(async (section) => ({
       owner: section.appId,
       permission: section.permission,
-      allowed: await canOpenOrganizationSection(section),
+      allowed: await canOpen(section),
     })),
   );
 
@@ -28,15 +31,16 @@ async function getOrganizationNavigation() {
 
 /**
  * Composes the Organization workspace and the church's permitted product apps.
+ * @param context Verified organization and church from the route.
  * @returns Translated destinations and the active church for the signed-in workspace.
  * @throws {Error} When the required Organization menu is missing.
  */
-export async function getDashboardMenu() {
-  const [churchGroups, activeChurch, products, platform, t] = await Promise.all([
+export async function getDashboardMenu(context: DashboardContext) {
+  const { root, church: activeChurch, organizationId } = context;
+  const [churchGroups, products, platform, t] = await Promise.all([
     getChurchGroups(),
-    getActiveChurch(),
-    getDashboardApps(),
-    getOrganizationNavigation(),
+    getDashboardApps(activeChurch),
+    getOrganizationNavigation(organizationId),
     getTranslations(),
   ]);
   if (!platform) {
@@ -45,11 +49,13 @@ export async function getDashboardMenu() {
 
   const translateApp = (app: (typeof products)[number]): WorkspaceApp => ({
     id: app.id,
-    path: app.path,
+    path: workspacePath(root, app.path),
     name: t(app.nameTransKey),
     ...app.appearance,
     sections: app.sections.map((section) => ({
-      path: section.path,
+      // Pins use the stable manifest path, even when a workspace slug changes.
+      pinId: section.path,
+      path: workspacePath(root, section.path),
       name: t(section.labelTransKey),
       icon: section.icon ?? app.appearance?.icon,
     })),
@@ -74,8 +80,8 @@ export async function getDashboardMenu() {
   }
   destinations.set(accountPath, t('DashboardLayout.account_link'));
 
-  const groups = Array.from(churchGroups, ([organizationId, group]) => ({
-    id: organizationId,
+  const groups = Array.from(churchGroups, ([groupId, group]) => ({
+    id: groupId,
     name: group.name,
     churches: group.churches.map(({ id, name }) => ({ id, name })),
   }));
@@ -89,6 +95,7 @@ export async function getDashboardMenu() {
     );
 
   return {
+    root,
     activeChurchId: activeChurch?.id ?? null,
     activeChurchName:
       current && duplicateName

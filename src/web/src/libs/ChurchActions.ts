@@ -2,72 +2,48 @@
 
 import { createChurch, findChurchAccess, setChurchApp } from '@sundae/app-churches/queries';
 import { ChurchCreateValidation } from '@sundae/app-churches/validations';
-import { sessionTable } from '@sundae/app-users/db';
-import { and, eq, isNull } from 'drizzle-orm';
-import { revalidatePath } from 'next/cache';
+import { appMenus, churchesSection } from '@/libs/AppMenus';
 import { appCatalog } from '@/libs/Apps';
 import { getSession } from '@/libs/Auth';
+import type { ChurchTarget } from '@/libs/ChurchApps';
 import { getDashboardApps, requireChurchWrite } from '@/libs/ChurchApps';
+import { rememberWorkspace, revalidateDashboard } from '@/libs/DashboardContext';
 import { churchLanding } from '@/libs/DashboardNavigation';
+import { workspacePath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
-import { organizationCan } from '@/libs/OrganizationPermissions';
+import { redirect } from '@/libs/I18nNavigation';
+import { organizationPermissions } from '@/libs/OrganizationPermissions';
 
 const requireSession = async () => {
   const session = await getSession();
-
   if (!session) {
     throw new Error('Not signed in');
   }
-
   return session;
 };
 
-const openChurch = async (options: {
-  session: { id: string; activeOrganizationId?: string | null };
-  church: { id: string; organizationId: string };
-}) => {
-  // Save the verified pair together, provided this request still owns the same context.
-  const previous = options.session.activeOrganizationId;
-  const [updated] = await db
-    .update(sessionTable)
-    .set({ activeChurchId: options.church.id, activeOrganizationId: options.church.organizationId })
-    .where(
-      and(
-        eq(sessionTable.id, options.session.id),
-        previous
-          ? eq(sessionTable.activeOrganizationId, previous)
-          : isNull(sessionTable.activeOrganizationId),
-      ),
-    )
-    .returning({ id: sessionTable.id });
-
-  if (!updated) {
-    throw new Error('The active organization changed');
-  }
-
-  revalidatePath('/dashboard', 'layout');
-};
-
 /**
- * Creates a church in the active organization and opens it.
- *
- * The creator administers it and the deployment's apps start switched on, so
- * a new church is usable before anybody visits its settings.
- * @param input Name for the church.
- * @throws {Error} When no organization is active, or the member may not add churches to it.
+ * Creates a church in the organization shown in this tab and opens its church list.
+ * @param context Route context.
+ * @param context.organizationId Organization shown in the church list.
+ * @param context.locale Locale to preserve after creation.
+ * @param input New church details.
+ * @param input.name Church name.
+ * @returns A redirect to the scoped church list.
+ * @throws {Error} When the member cannot create a church.
  */
-export const createChurchAction = async (input: { name: string }) => {
+export async function createChurchAction(
+  context: { organizationId: string | null; locale: string },
+  input: { name: string },
+) {
+  const { organizationId, locale } = context;
   const session = await requireSession();
-  const organizationId = session.session.activeOrganizationId;
-
-  if (!organizationId) {
-    throw new Error('No active organization');
-  }
-
-  if (!(await organizationCan('churches.settings', 'write'))) {
+  if (
+    !organizationId ||
+    !(await organizationPermissions(organizationId).can('churches.settings', 'write'))
+  ) {
     throw new Error('Not allowed to add churches');
   }
-
   const { name } = ChurchCreateValidation.parse(input);
   const church = await createChurch({
     db,
@@ -77,46 +53,65 @@ export const createChurchAction = async (input: { name: string }) => {
     apps: appCatalog.apps,
   });
 
-  await openChurch({ session: session.session, church });
-};
+  const root = await rememberWorkspace({
+    userId: session.user.id,
+    organizationId: church.organizationId,
+    church,
+  });
+  revalidateDashboard();
+  return redirect({ href: workspacePath(root, churchesSection.path), locale });
+}
 
 /**
- * Opens an accessible church and its organization after checking the user’s current access.
- * @param input Church to open and the product app the user is leaving.
- * @param input.churchId Church to open in any organization the user belongs to.
- * @param input.appId Current product app, omitted on platform pages.
- * @returns The new landing page, or null to remain on a platform page.
- * @throws {Error} When membership or the active organization changed.
+ * Verifies the selection before remembering it and returning a destination for this tab.
+ * @param input Requested switch.
+ * @param input.churchId Church to open.
+ * @param input.appId Current product app, if any.
+ * @param input.section Current organization section, if any.
+ * @param input.details Whether to open the new church's settings.
+ * @returns The scoped destination without the old record or filters.
+ * @throws {Error} When the church is unavailable.
  */
-export const setActiveChurchAction = async (input: { churchId: string; appId?: string }) => {
+export async function setActiveChurchAction(input: {
+  churchId: string;
+  appId?: string;
+  section?: string;
+  details?: boolean;
+}) {
   const session = await requireSession();
   const church = await findChurchAccess({ db, churchId: input.churchId, userId: session.user.id });
-
   if (!church) {
     throw new Error('Church unavailable');
   }
 
-  const landing = input.appId ? churchLanding(await getDashboardApps(church), input.appId) : null;
-  await openChurch({ session: session.session, church });
-  return landing;
-};
+  const root = await rememberWorkspace({
+    userId: session.user.id,
+    organizationId: church.organizationId,
+    church,
+  });
+  if (input.appId) {
+    return workspacePath(root, churchLanding(await getDashboardApps(church), input.appId));
+  }
+  if (input.details) {
+    return workspacePath(root, `${churchesSection.path}/${church.id}`);
+  }
+  const section = appMenus.organizations.sections.find((item) => item.id === input.section);
+  return workspacePath(root, section?.path ?? appMenus.organizations.path);
+}
 
-/**
- * Switches one app on or off for the church shown in settings.
- * @param input App to switch and the state to leave it in.
- * @param input.churchId Church shown in the tab making the request.
- * @param input.appId App to switch.
- * @param input.enabled Whether the church runs the app.
- * @throws {Error} When the caller cannot administer this church in the current organization.
- */
-export const setChurchAppAction = async (input: {
-  churchId: string;
-  appId: string;
-  enabled: boolean;
-}) => {
-  const church = await requireChurchWrite(input.churchId, 'churches.apps');
+export async function setChurchAppAction(
+  target: ChurchTarget,
+  input: {
+    churchId: string;
+    appId: string;
+    enabled: boolean;
+  },
+) {
+  if (target.churchId !== input.churchId) {
+    throw new Error('Church unavailable');
+  }
+  const church = await requireChurchWrite(target, 'churches.apps');
   const session = await requireSession();
-
   await setChurchApp({
     db,
     catalog: appCatalog,
@@ -126,5 +121,5 @@ export const setChurchAppAction = async (input: {
     actorId: session.user.id,
   });
 
-  revalidatePath('/dashboard', 'layout');
-};
+  revalidateDashboard();
+}

@@ -1,12 +1,11 @@
 'use client';
 
-import type { OrganizationResult } from '@sundae/app-organizations/contracts';
 import { OrganizationDashboard } from '@sundae/app-organizations/ui/web';
 import hillside from '@sundae/first-light/hillside.svg';
 import * as z from 'zod';
-import { authClient } from '@/libs/AuthClient';
+import { authClient, createOrganization } from '@/libs/AuthClient';
 import { useRouter } from '@/libs/I18nNavigation';
-import { slugify } from '@/libs/Slug';
+import { selectOrganizationAction } from '@/libs/OrganizationActions';
 
 const metadataSchema = z.record(z.string(), z.unknown());
 
@@ -22,9 +21,9 @@ export function OrganizationDashboardHost(props: {
   const timeZone = typeof metadata.timeZone === 'string' ? metadata.timeZone : 'UTC';
   const weekStart = metadata.weekStart === 'monday' ? 'monday' : 'sunday';
 
-  async function refresh() {
-    await refetch();
-    router.refresh();
+  async function select(organizationId: string) {
+    router.push(await selectOrganizationAction(organizationId));
+    return {};
   }
 
   return (
@@ -41,19 +40,12 @@ export function OrganizationDashboardHost(props: {
       }
       actions={{
         create: async (input) => {
-          const base = slugify(input.name);
-          const attempt = async (slug: string, suffix: number): Promise<OrganizationResult> => {
-            const result = await authClient.organization.create({ name: input.name, slug });
-            if (!result.error) {
-              await refresh();
-              return result;
-            }
-            if (result.error.code !== 'ORGANIZATION_ALREADY_EXISTS') {
-              return result;
-            }
-            return await attempt(`${base}-${suffix}`, suffix + 1);
-          };
-          return await attempt(base, 2);
+          const result = await createOrganization(input.name);
+          if (!result.error) {
+            await refetch();
+            await select(result.data.id);
+          }
+          return result;
         },
         update: async (input) => {
           if (!active) {
@@ -69,17 +61,12 @@ export function OrganizationDashboardHost(props: {
             },
           });
           if (!result.error) {
-            await refresh();
-          }
-          return result;
-        },
-        setActive: async (organizationId) => {
-          const result = await authClient.organization.setActive({ organizationId });
-          if (!result.error) {
+            await refetch();
             router.refresh();
           }
           return result;
         },
+        setActive: select,
       }}
     />
   );

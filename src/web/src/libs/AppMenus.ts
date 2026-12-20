@@ -2,14 +2,14 @@ import { churchesApp } from '@sundae/app-churches/definition';
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import type { AppMenuManifest } from '@sundae/libs/registry';
 
-export const accountPath = '/dashboard/user-profile';
+export const accountPath = '/account';
 
-const organizationPath = '/dashboard/organization';
+const organizationPath = '/organization';
 export const churchesSection = {
   id: 'churches',
   appId: churchesApp.id,
   labelTransKey: churchesApp.nameTransKey,
-  path: '/dashboard/churches',
+  path: '/churches',
   icon: churchesApp.appearance.icon,
 } as const;
 
@@ -17,7 +17,7 @@ export const organizationRolesSection = {
   id: 'permissions',
   appId: organizationsApp.id,
   labelTransKey: 'Organization.roles_heading',
-  path: '/dashboard/permissions',
+  path: '/permissions',
   icon: 'shield',
   permission: 'organizations.roles',
 } as const;
@@ -26,7 +26,7 @@ export const organizationUsersSection = {
   id: 'users',
   appId: organizationsApp.id,
   labelTransKey: 'Organization.users',
-  path: '/dashboard/users',
+  path: '/users',
   icon: 'users',
   permission: 'organizations.members',
 } as const;

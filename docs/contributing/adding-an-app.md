@@ -160,7 +160,11 @@ Define `People.name`, `People.description`, section labels and permission titles
 
 [DashboardMenu](https://github.com/pewstack/sundae/blob/main/src/web/src/libs/DashboardMenu.ts) supplies one translated menu to the header, sidebar, phone drawer, search and pins. The header lists Organization followed by permitted product apps. Organization hosts General, Churches and Users. The Users section manages organization membership, so its owner is `organizations` and its permission is `organizations.members`. The menu and the route both check that permission for the active organization. Before setup, the page only links to the organization chooser. The sidebar shows the selected app’s sections and pins. Public apps stay in the marketing menu. The [app switcher](https://pewstack.github.io/sundae/design-system/?path=/docs/components-navigation-app-switcher--docs) follows catalog order.
 
-The shell starts with `getEnabledApps()` for the active church. For an app that declares permissions, the user needs a read grant on at least one of its resources. Each restricted section also needs its own read grant. If the landing section is hidden, the first accessible section becomes the landing page. An app with no visible destinations stays out of the menu. Keep the route and API checks in place.
+Mount church pages under `src/web/src/app/[locale]/(auth)/(dashboard)/[organizationSlug]/[churchSlug]/`. Keep menu paths independent of slugs, for example `/people`. The shell adds the workspace prefix with `workspacePath` to produce links such as `/acme/north/people`. Call `getWorkspace(await props.params)` in each page and bind its verified IDs to actions. Recheck permissions for those IDs on every write.
+
+When adding a public route, reserve its first path segment in `src/web/src/libs/DashboardPaths.ts` so it stays public and cannot be claimed as an organization slug.
+
+The shell calls `getDashboardApps(church)` for the church in the URL. For an app that declares permissions, the user needs a read grant on at least one of its resources. Each restricted section also needs its own read grant. If the landing section is hidden, the first accessible section becomes the landing page. An app with no visible destinations stays out of the menu. Keep the route and API checks in place.
 
 Resolve new `appearance.icon` and `appearance.accent` names in the web client's `AppAppearance.tsx`. Keep search and filters in the URL, and give links and fields stable destinations, names or IDs so Back can restore focus. Mark a form or editor with `data-unsaved="true"` while it holds a draft. The shell asks before switching churches and clears the previous church's page state on confirmation.
 
@@ -193,7 +197,7 @@ Two gates decide whether an app runs, and both have to pass:
 | Offered | `settings.apps` in `sundae.config.ts`, read at build time | Whoever operates the deployment |
 | Enabled | A `church_app` row per church, read on each request | A church owner or admin, under **Churches** |
 
-The registry keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot; `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getEnabledApps()` in `src/web/src/libs/ChurchApps.ts` combines them for the active church, cached per request.
+The registry keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot; `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getChurchApps(churchId)` in `src/web/src/libs/ChurchApps.ts` combines them for the requested church, cached per request.
 
 A new church starts with the deployment's apps switched on. Membership and role come from `church_member` and are re-read on every request, so losing access to a church takes effect in an open tab.
 

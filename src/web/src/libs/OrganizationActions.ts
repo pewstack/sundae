@@ -1,15 +1,23 @@
 'use server';
 
 import { setChurchMembership } from '@sundae/app-churches/queries';
+import { findPendingInvitation } from '@sundae/app-organizations/queries';
 import { InviteMemberValidation, RoleValidation } from '@sundae/app-organizations/validations';
 import { APIError } from 'better-auth/api';
-import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { getChurchInOrganization } from '@/libs/ActiveChurch';
-import { organizationUsersSection } from '@/libs/AppMenus';
-import { auth } from '@/libs/Auth';
+import { auth, getSession } from '@/libs/Auth';
+import { rememberWorkspace, revalidateDashboard } from '@/libs/DashboardContext';
 import { db } from '@/libs/DB';
-import { organizationCan } from '@/libs/OrganizationPermissions';
+import { organizationPermissions } from '@/libs/OrganizationPermissions';
+
+export async function selectOrganizationAction(organizationId: string) {
+  const session = await getSession();
+  if (!session) {
+    throw new Error('Not signed in');
+  }
+  return await rememberWorkspace({ userId: session.user.id, organizationId });
+}
 
 /**
  * Invites someone to the active organization in a role it defines.
@@ -17,16 +25,26 @@ import { organizationCan } from '@/libs/OrganizationPermissions';
  * This runs on the server because the role may be a custom one the tenant
  * created, which only the server knows about. Better Auth decides whether the
  * inviter may hand that role out.
+ * @param organizationId Organization shown in the directory.
  * @param input Email address to invite and the role to grant.
  * @returns Nothing on success, or the error code the UI reacts to.
  */
-export const inviteMemberAction = async (input: { email: string; role: string }) => {
+export const inviteMemberAction = async (
+  organizationId: string,
+  input: { email: string; role: string },
+) => {
+  if (!organizationId) {
+    throw new Error('Organization required');
+  }
   const { email, role } = InviteMemberValidation.parse(input);
 
   try {
-    await auth.api.createInvitation({ headers: await headers(), body: { email, role } });
+    await auth.api.createInvitation({
+      headers: await headers(),
+      body: { email, role, organizationId },
+    });
 
-    revalidatePath(organizationUsersSection.path, 'page');
+    revalidateDashboard();
     return {};
   } catch (error) {
     if (error instanceof APIError) {
@@ -39,42 +57,63 @@ export const inviteMemberAction = async (input: { email: string; role: string })
 
 /**
  * Removes a member from the active organization after Better Auth verifies access.
+ * @param organizationId Organization shown in the directory.
  * @param memberId Identifier of the membership to remove.
  */
-export const removeMemberAction = async (memberId: string) => {
-  await auth.api.removeMember({ headers: await headers(), body: { memberIdOrEmail: memberId } });
-  revalidatePath(organizationUsersSection.path, 'page');
+export const removeMemberAction = async (organizationId: string, memberId: string) => {
+  if (!organizationId) {
+    throw new Error('Organization required');
+  }
+  await auth.api.removeMember({
+    headers: await headers(),
+    body: { memberIdOrEmail: memberId, organizationId },
+  });
+  revalidateDashboard();
 };
 
-export async function cancelInvitationAction(invitationId: string) {
+export async function cancelInvitationAction(organizationId: string, invitationId: string) {
+  const invitation = await findPendingInvitation({ db, invitationId });
+  if (invitation?.organizationId !== organizationId) {
+    throw new Error('Invitation unavailable');
+  }
   await auth.api.cancelInvitation({ headers: await headers(), body: { invitationId } });
-  revalidatePath(organizationUsersSection.path, 'page');
+  revalidateDashboard();
 }
 
-export async function changeMemberRoleAction(input: { memberId: string; role: string }) {
+export async function changeMemberRoleAction(
+  organizationId: string,
+  input: { memberId: string; role: string },
+) {
   const role = RoleValidation.shape.name.parse(input.role);
-  if (role === 'owner' || !(await organizationCan('organizations.members', 'read'))) {
+  if (
+    role === 'owner' ||
+    !(await organizationPermissions(organizationId).can('organizations.members', 'read'))
+  ) {
     throw new Error('Role unavailable');
   }
   await auth.api.updateMemberRole({
     headers: await headers(),
-    body: { memberId: input.memberId, role },
+    body: { organizationId, memberId: input.memberId, role },
   });
-  revalidatePath('/dashboard', 'layout');
+  revalidateDashboard();
 }
 
-export async function assignChurchAction(input: {
-  memberId: string;
-  churchId: string;
-  assigned: boolean;
-}) {
-  const church = await getChurchInOrganization(input.churchId);
+export async function assignChurchAction(
+  organizationId: string,
+  input: {
+    memberId: string;
+    churchId: string;
+    assigned: boolean;
+  },
+) {
+  const { can } = organizationPermissions(organizationId);
+  const church = await getChurchInOrganization(organizationId, input.churchId);
   if (
     !church ||
     typeof input.assigned !== 'boolean' ||
-    !(await organizationCan('organizations.members', 'read')) ||
-    !(await organizationCan('churches.members', 'read')) ||
-    !(await organizationCan('churches.members', 'write'))
+    !(await can('organizations.members', 'read')) ||
+    !(await can('churches.members', 'read')) ||
+    !(await can('churches.members', 'write'))
   ) {
     throw new Error('Not allowed to change this membership');
   }
@@ -85,5 +124,5 @@ export async function assignChurchAction(input: {
     memberId: input.memberId,
     assigned: input.assigned,
   });
-  revalidatePath('/dashboard', 'layout');
+  revalidateDashboard();
 }

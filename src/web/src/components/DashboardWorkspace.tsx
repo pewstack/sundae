@@ -20,6 +20,7 @@ import {
   WorkspaceAccount,
   WorkspaceNotifications,
   WorkspaceOrganizationMenu,
+  WorkspaceOrganizationName,
   WorkspaceSearch,
 } from '@sundae/design-system/components/workspace-header';
 import { WorkspaceMenuItem, WorkspacePins } from '@sundae/design-system/components/workspace-menu';
@@ -47,6 +48,24 @@ function ChurchMenu(props: { menu: DashboardMenu; className: string }) {
   const { activeChurchId, activeChurchName, churchGroups } = props.menu;
   if (!churchGroups.length) {
     return null;
+  }
+
+  const churches = churchGroups.length === 1 ? churchGroups[0]?.churches : undefined;
+  const only = churches?.length === 1 ? churches[0] : undefined;
+  if (only) {
+    return (
+      <WorkspaceOrganizationName
+        className={props.className}
+        name={activeChurchName ?? t('open_church', { name: only.name })}
+        onOpen={
+          activeChurchId
+            ? undefined
+            : async () => {
+                await changeChurch(only.id);
+              }
+        }
+      />
+    );
   }
 
   const name = activeChurchName ?? t('choose_church');
@@ -158,7 +177,7 @@ function DashboardSidebar(props: {
   };
   const { sections } = props.app;
   const activeSection = activeDestination(sections, props.pathname);
-  const options = sections.map((item) => ({ id: item.path, name: item.name }));
+  const options = sections.map((item) => ({ id: item.pinId, name: item.name }));
 
   function destination(item: Destination) {
     return (
@@ -202,7 +221,7 @@ function DashboardSidebar(props: {
           pins={pins}
           onChange={updatePins}
         >
-          {sections.filter((item) => pins.includes(item.path)).map(destination)}
+          {sections.filter((item) => pins.includes(item.pinId)).map(destination)}
         </WorkspacePins>
       )}
     </WorkspaceSidebar>
@@ -223,7 +242,7 @@ export function DashboardWorkspace(props: {
   const { app, shortcuts } = dashboardView(apps, pathname);
 
   return (
-    <ChurchSwitch appId={app.id === apps[0].id ? undefined : app.id}>
+    <ChurchSwitch root={props.menu.root} appId={app.id === apps[0].id ? undefined : app.id}>
       <WorkspaceShell
         toggleLabel={t('sidebar_toggle')}
         brand={

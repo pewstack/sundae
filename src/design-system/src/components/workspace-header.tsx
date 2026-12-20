@@ -42,6 +42,35 @@ export function WorkspaceHeader(props: {
   );
 }
 
+const organizationClasses =
+  'hidden min-h-11 min-w-0 items-center gap-1.5 text-label font-medium before:me-2 before:h-[1.25em] before:w-px before:shrink-0 before:bg-primary/25 sm:flex';
+
+export function WorkspaceOrganizationName(props: {
+  name: string;
+  className?: string;
+  onOpen?: () => void;
+}) {
+  const name = <span className="truncate">{props.name}</span>;
+  const className = cn(organizationClasses, props.className);
+  if (props.onOpen) {
+    return (
+      <button
+        type="button"
+        title={props.name}
+        className={cn(className, 'cursor-pointer hover:text-primary')}
+        onClick={props.onOpen}
+      >
+        {name}
+      </button>
+    );
+  }
+  return (
+    <span className={className} title={props.name}>
+      {name}
+    </span>
+  );
+}
+
 export function WorkspaceOrganizationMenu(props: {
   name: string;
   label?: string;
@@ -55,10 +84,7 @@ export function WorkspaceOrganizationMenu(props: {
           type="button"
           title={props.name}
           aria-label={props.label}
-          className={cn(
-            'hidden min-h-11 min-w-0 cursor-pointer items-center gap-1.5 text-label font-medium before:me-2 before:h-[1.25em] before:w-px before:shrink-0 before:bg-primary/25 hover:text-primary sm:flex',
-            props.className,
-          )}
+          className={cn(organizationClasses, 'cursor-pointer hover:text-primary', props.className)}
         >
           <span className="truncate">{props.name}</span>
           <ChevronDownIcon className="size-4 shrink-0" aria-hidden="true" />

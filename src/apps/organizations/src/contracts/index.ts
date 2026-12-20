@@ -16,7 +16,7 @@ export type OrganizationMemberSummary = {
   user: { name: string; email: string; image?: string | null };
 };
 
-/** The organization the current session acts on, with its members. */
+/** The organization shown in this workspace, with its members. */
 export type ActiveOrganizationSummary = {
   id: string;
   name: string;
@@ -76,5 +76,5 @@ export type OrganizationActions = {
 
 /** The call behind the invitation page. */
 export type InvitationActions = {
-  accept: (invitationId: string) => Promise<OrganizationResult>;
+  accept: (invitationId: string) => Promise<OrganizationResult & { path?: string }>;
 };

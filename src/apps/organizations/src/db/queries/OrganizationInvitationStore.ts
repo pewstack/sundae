@@ -20,6 +20,7 @@ export const findPendingInvitation = async (options: { db: Database; invitationI
       id: organizationInvitationTable.id,
       email: organizationInvitationTable.email,
       expiresAt: organizationInvitationTable.expiresAt,
+      organizationId: organizationTable.id,
       organizationName: organizationTable.name,
     })
     .from(organizationInvitationTable)
@@ -42,6 +43,7 @@ export const findPendingInvitation = async (options: { db: Database; invitationI
   return {
     id: invitation.id,
     email: invitation.email,
+    organizationId: invitation.organizationId,
     organizationName: invitation.organizationName,
   };
 };

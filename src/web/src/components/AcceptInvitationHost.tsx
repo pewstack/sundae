@@ -2,6 +2,7 @@
 
 import { AcceptInvitationForm } from '@sundae/app-organizations/ui/web';
 import { authClient } from '@/libs/AuthClient';
+import { selectOrganizationAction } from '@/libs/OrganizationActions';
 
 /**
  * Feeds the organizations app this client's invitation call.
@@ -13,8 +14,14 @@ export const AcceptInvitationHost = (props: { invitationId: string }) => (
   <AcceptInvitationForm
     invitationId={props.invitationId}
     actions={{
-      accept: async (invitationId) =>
-        await authClient.organization.acceptInvitation({ invitationId }),
+      accept: async (invitationId) => {
+        const result = await authClient.organization.acceptInvitation({ invitationId });
+        if (result.error) {
+          return result;
+        }
+        const path = await selectOrganizationAction(result.data.member.organizationId);
+        return { path };
+      },
     }}
   />
 );
