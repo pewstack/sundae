@@ -128,40 +128,6 @@ test.describe('Church', () => {
     await expect(page.getByText('Running', { exact: true })).toBeVisible();
   });
 
-  test('manages the selected church’s apps from the Apps page', async ({ page }) => {
-    await signUpAndCreateOrganization(page);
-    await openChurches(page);
-    await addChurch(page, 'North');
-    await addChurch(page, 'South');
-    await page.getByRole('link', { name: 'Apps', exact: true }).click();
-    await expect(page).toHaveURL(/dashboard\/apps$/u);
-    await expect(page.getByText('Choose which apps run at South.')).toBeVisible();
-    const disable = page.getByRole('button', { name: 'Disable Counter' });
-    const enable = page.getByRole('button', { name: 'Enable Counter' });
-    await disable.click();
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
-    await page.reload();
-    await expect(enable).toBeVisible();
-
-    await page.getByRole('button', { name: 'Church — South' }).click();
-    await page.getByRole('menuitemradio', { name: 'North' }).click();
-    await expect(page.getByText('Choose which apps run at North.')).toBeVisible();
-    await expect(disable).toBeVisible();
-    await page.getByRole('button', { name: 'Church — North' }).click();
-    await page.getByRole('menuitemradio', { name: 'South' }).click();
-    await expect(enable).toBeVisible();
-    await page.setViewportSize({ width: 320, height: 720 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      320,
-    );
-    await enable.click();
-    await expect(page.getByText('Running', { exact: true })).toBeVisible();
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await openChurches(page);
-    await openDetails(page, 'South');
-    await expect(disable).toBeVisible();
-  });
-
   test('keeps one church app choice out of another church', async ({ page }) => {
     await signUpAndCreateOrganization(page);
     await openChurches(page);
@@ -444,14 +410,8 @@ test.describe('Church', () => {
       await expect(membership).toBeChecked();
       await guest.goto(path);
       await expect(guest.getByRole('heading', { level: 1 })).toHaveText('Riverside');
-      await expect(guest.getByRole('button', { name: 'Disable' })).toHaveCount(0);
-      await guest.getByRole('link', { name: 'Apps', exact: true }).click();
-      await expect(guest).toHaveURL(/dashboard\/apps$/u);
-      await guest.getByRole('button', { name: 'Choose a church' }).click();
-      await guest.getByRole('menuitemradio', { name: 'Riverside' }).click();
       await expect(guest.getByText('Running', { exact: true })).toBeVisible();
       await expect(guest.getByRole('button', { name: /^(Enable|Disable)/u })).toHaveCount(0);
-      await guest.goto(path);
       await membership.click();
       await expect(membership).not.toBeChecked();
       await guest.reload();
