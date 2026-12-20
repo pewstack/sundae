@@ -232,8 +232,8 @@ test.describe('Church', () => {
     const drawer = page.getByRole('dialog', { name: 'Workspace navigation' });
     await expect(drawer.getByRole('button', { name: 'Church — North' })).toBeVisible();
     await expect(pinned.getByRole('link')).toHaveCount(0);
-    await drawer.getByRole('link', { name: 'General' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('General');
+    await drawer.getByRole('link', { name: 'Preferences' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Preferences');
     await expect(page.getByRole('button', { name: 'Church — North' })).toBeVisible();
   });
 
@@ -246,7 +246,7 @@ test.describe('Church', () => {
     await page.getByRole('button', { name: 'Disable' }).click();
     await expect(page.getByText('Not running', { exact: true })).toBeVisible();
 
-    await page.getByRole('link', { name: 'General' }).click();
+    await page.getByRole('link', { name: 'Preferences' }).click();
     await page.getByRole('button', { name: /Switch organization/u }).click();
     await page.getByRole('menuitem', { name: 'Create an organization' }).click();
     const second = await createOrganization(page);
@@ -272,7 +272,7 @@ test.describe('Church', () => {
     await trigger.click();
     await expect(firstGroup.getByRole('menuitemradio', { name: 'Central' })).toBeChecked();
     await page.keyboard.press('Escape');
-    await page.getByRole('link', { name: 'General' }).click();
+    await page.getByRole('link', { name: 'Preferences' }).click();
     await expect(
       page.getByRole('button', { name: `Switch organization — ${first}` }),
     ).toBeVisible();
@@ -360,7 +360,7 @@ test.describe('Church', () => {
       await header.click();
       await expect(visiting).toHaveCount(0);
       await guest.keyboard.press('Escape');
-      await guest.getByRole('link', { name: 'General' }).click();
+      await guest.getByRole('link', { name: 'Preferences' }).click();
       await expect(
         guest.getByRole('button', { name: `Switch organization — ${home}` }),
       ).toBeVisible();

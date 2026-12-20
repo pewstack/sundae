@@ -55,8 +55,13 @@ test.describe('Dashboard workspace', () => {
     await expect(organization).toHaveAttribute('aria-current', 'page');
     await expect(apps.getByRole('button', { name: /Dashboard|Churches|Users/u })).toHaveCount(0);
     const sections = sidebar.getByRole('list', { name: 'Organization' });
-    await expect(sections.getByRole('link')).toHaveText(['General', 'Apps', 'Users', 'Churches']);
-    await expect(sections.getByRole('link', { name: 'General' })).toHaveAttribute(
+    await expect(sections.getByRole('link')).toHaveText([
+      'Apps',
+      'Churches',
+      'Preferences',
+      'Users',
+    ]);
+    await expect(sections.getByRole('link', { name: 'Preferences' })).toHaveAttribute(
       'aria-current',
       'page',
     );
