@@ -1,14 +1,14 @@
 import { foreignKey, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
 import type { Key } from '../../Chart';
+import { songCollectionTable } from './SongCollection';
 import { songRevisionTable } from './SongRevision';
-import { songSetlistTable } from './SongSetlist';
 
-export const songSetEntryTable = pgTable(
-  'song_set_entry',
+export const songCollectionEntryTable = pgTable(
+  'song_collection_entry',
   {
     churchId: text('church_id').notNull(),
     id: text('id').notNull(),
-    setId: text('set_id').notNull(),
+    collectionId: text('collection_id').notNull(),
     revisionId: text('revision_id').notNull(),
     key: text('key').$type<Key>().notNull(),
     position: integer('position').notNull(),
@@ -16,15 +16,19 @@ export const songSetEntryTable = pgTable(
   (table) => [
     primaryKey({ columns: [table.churchId, table.id] }),
     foreignKey({
-      name: 'song_set_entry_set_fk',
-      columns: [table.churchId, table.setId],
-      foreignColumns: [songSetlistTable.churchId, songSetlistTable.id],
+      name: 'song_collection_entry_collection_fk',
+      columns: [table.churchId, table.collectionId],
+      foreignColumns: [songCollectionTable.churchId, songCollectionTable.id],
     }).onDelete('cascade'),
     foreignKey({
-      name: 'song_set_entry_revision_fk',
+      name: 'song_collection_entry_revision_fk',
       columns: [table.churchId, table.revisionId],
       foreignColumns: [songRevisionTable.churchId, songRevisionTable.id],
     }),
-    unique('song_set_entry_position_key').on(table.churchId, table.setId, table.position),
+    unique('song_collection_entry_position_key').on(
+      table.churchId,
+      table.collectionId,
+      table.position,
+    ),
   ],
 );

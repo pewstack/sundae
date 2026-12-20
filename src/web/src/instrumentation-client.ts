@@ -42,7 +42,7 @@ if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED) {
     enableLogs: true,
 
     dataCollection: {
-      // Server actions can contain private drafts and return entire church collections.
+      // Server actions can contain unpublished lyrics and return entire church collections.
       httpBodies: [],
     },
 

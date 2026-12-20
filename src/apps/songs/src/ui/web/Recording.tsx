@@ -180,7 +180,7 @@ export function Recording(props: {
         <Button
           size="icon"
           variant="ghost"
-          className="aria-pressed:bg-brand-pine/15"
+          className="aria-pressed:bg-primary/15"
           aria-pressed={loop}
           aria-label={t('loop')}
           title={t('loop')}

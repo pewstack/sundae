@@ -9,5 +9,5 @@ export const usersApp = {
   required: true,
   nameTransKey: 'Users.name',
   descriptionTransKey: 'Users.description',
-  appearance: { icon: 'user', accent: 'slate' },
+  appearance: { icon: 'user', palette: 'slate' },
 } as const satisfies AppDefinition;

@@ -30,16 +30,9 @@ describe('Songs changes', () => {
     expect(data).toStrictEqual({ type: 'publish', song });
   });
 
-  it('allows an untitled draft only when it has text', () => {
-    const untitled = { ...song, title: '  ' };
-    expect(songsChangeSchema.safeParse({ type: 'draft', song: untitled }).success).toBeTruthy();
-    expect(songsChangeSchema.safeParse({ type: 'publish', song: untitled }).success).toBeFalsy();
-    expect(
-      songsChangeSchema.safeParse({ type: 'draft', song: { ...untitled, chart: ' ' } }).success,
-    ).toBeFalsy();
-  });
-
   it.each([
+    { title: ' ' },
+    { chart: ' ' },
     { chart: 'bad\0text' },
     { chart: 'x'.repeat(maxChartLength + 1) },
     { tempo: 301 },
@@ -54,12 +47,33 @@ describe('Songs changes', () => {
     ).toBeFalsy();
   });
 
+  it('defaults to private and ignores caller-supplied collection ownership', () => {
+    const collection = { id, title: 'Friday', version: 0, entries: [] };
+    expect(
+      songsChangeSchema.parse({
+        type: 'collection',
+        collection: { ...collection, ownerId: 'other', isOwner: true },
+      }),
+    ).toStrictEqual({ type: 'collection', collection: { ...collection, isPublic: false } });
+    expect(
+      songsChangeSchema.safeParse({
+        type: 'collection',
+        collection: { ...collection, isPublic: 'false' },
+      }).success,
+    ).toBeFalsy();
+  });
+
   it('rejects duplicate appearance identifiers while accepting repeated revisions', () => {
     const entry = { id, revisionId: crypto.randomUUID(), key: 'G' };
-    const set = { id: crypto.randomUUID(), version: 0, title: 'Friday', entries: [entry, entry] };
-    expect(songsChangeSchema.safeParse({ type: 'set', set }).success).toBeFalsy();
-    set.entries[1] = { ...entry, id: crypto.randomUUID() };
-    expect(songsChangeSchema.safeParse({ type: 'set', set }).success).toBeTruthy();
+    const collection = {
+      id: crypto.randomUUID(),
+      version: 0,
+      title: 'Friday',
+      entries: [entry, entry],
+    };
+    expect(songsChangeSchema.safeParse({ type: 'collection', collection }).success).toBeFalsy();
+    collection.entries[1] = { ...entry, id: crypto.randomUUID() };
+    expect(songsChangeSchema.safeParse({ type: 'collection', collection }).success).toBeTruthy();
   });
 
   it('rejects unsupported capo positions', () => {

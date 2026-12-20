@@ -1,73 +1,21 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, DrizzleQueryError, eq, inArray, sql } from 'drizzle-orm';
-import type { Setlist, SongEdit, SongsChange } from '../../contracts';
+import { and, DrizzleQueryError, eq, inArray, or, sql } from 'drizzle-orm';
+import type { CollectionEdit, SongsChange } from '../../contracts';
 import { songsChangeSchema } from '../../validations';
 import {
-  songDraftTable as draft,
+  songCollectionEntryTable as entry,
+  songCollectionTable as collectionTable,
   songPreferencesTable as preference,
   songRevisionTable as revision,
-  songSetEntryTable as entry,
-  songSetlistTable as setlist,
   songTable as song,
 } from '../index';
 import { publish } from './Publish';
 
 type Scope = { db: DbExecutor; churchId: string; userId: string };
 
-async function saveDraft(scope: Scope, edit: SongEdit) {
+async function saveCollection(scope: Scope, collection: CollectionEdit) {
   const { db, churchId, userId } = scope;
-  const { id, songId, version, ...fields } = edit;
-  if (!version) {
-    await db.insert(draft).values({ churchId, id, authorId: userId, fields });
-    return 'ok';
-  }
-  const [updated] = await db
-    .update(draft)
-    .set({ fields, version: version + 1 })
-    .where(
-      and(
-        eq(draft.churchId, churchId),
-        eq(draft.authorId, userId),
-        eq(draft.id, songId),
-        eq(draft.version, version),
-      ),
-    )
-    .returning({ id: draft.id });
-  return updated ? 'ok' : 'conflict';
-}
-
-async function copyDraft(scope: Scope, change: Extract<SongsChange, { type: 'copy' }>) {
-  const { db, churchId, userId } = scope;
-  const [original] = await db
-    .select({ fields: draft.fields })
-    .from(draft)
-    .where(
-      and(
-        eq(draft.churchId, churchId),
-        eq(draft.authorId, userId),
-        eq(draft.id, change.id),
-        eq(draft.version, change.version),
-      ),
-    )
-    .for('share');
-  if (!original) {
-    return 'conflict';
-  }
-  return await publish({
-    ...scope,
-    edit: {
-      ...original.fields,
-      title: change.title,
-      id: change.arrangementId,
-      songId: change.songId,
-      version: 0,
-    },
-  });
-}
-
-async function saveSet(scope: Scope, set: Setlist) {
-  const { db, churchId } = scope;
-  const { id, title, version, entries } = set;
+  const { id, title, isPublic, version, entries } = collection;
   if (entries.length) {
     const rows = await db
       .select({ id: revision.id, key: sql<string>`${revision.fields}->>'key'` })
@@ -88,22 +36,33 @@ async function saveSet(scope: Scope, set: Setlist) {
   }
 
   if (version === 0) {
-    await db.insert(setlist).values({ churchId, id, title });
+    await db.insert(collectionTable).values({ churchId, id, title, ownerId: userId, isPublic });
   } else {
     const [updated] = await db
-      .update(setlist)
-      .set({ title, version: version + 1 })
-      .where(and(eq(setlist.churchId, churchId), eq(setlist.id, id), eq(setlist.version, version)))
-      .returning({ id: setlist.id });
+      .update(collectionTable)
+      .set({ title, isPublic, version: version + 1 })
+      .where(
+        and(
+          eq(collectionTable.churchId, churchId),
+          eq(collectionTable.id, id),
+          eq(collectionTable.version, version),
+          // Other editors can only update a collection that stays public.
+          or(
+            eq(collectionTable.ownerId, userId),
+            isPublic ? eq(collectionTable.isPublic, true) : undefined,
+          ),
+        ),
+      )
+      .returning({ id: collectionTable.id });
     if (!updated) {
       return 'conflict';
     }
-    await db.delete(entry).where(and(eq(entry.churchId, churchId), eq(entry.setId, id)));
+    await db.delete(entry).where(and(eq(entry.churchId, churchId), eq(entry.collectionId, id)));
   }
   if (entries.length) {
     await db
       .insert(entry)
-      .values(entries.map((item, position) => ({ ...item, churchId, setId: id, position })));
+      .values(entries.map((item, position) => ({ ...item, churchId, collectionId: id, position })));
   }
   return 'ok';
 }
@@ -114,14 +73,8 @@ async function applyChange(scope: Scope, change: SongsChange) {
     case 'publish': {
       return await publish({ ...scope, edit: change.song });
     }
-    case 'copy': {
-      return await copyDraft(scope, change);
-    }
-    case 'draft': {
-      return await saveDraft(scope, change.song);
-    }
-    case 'set': {
-      return await saveSet(scope, change.set);
+    case 'collection': {
+      return await saveCollection(scope, change.collection);
     }
     case 'preferences': {
       const { preferences } = change;
@@ -159,7 +112,7 @@ async function applyChange(scope: Scope, change: SongsChange) {
  * @param options Database, verified access and untrusted change.
  * @returns The outcome after all dependent changes commit or roll back.
  */
-export async function changeCollection(options: {
+export async function changeSongs(options: {
   db: Database;
   churchId: string;
   userId: string;
@@ -172,7 +125,7 @@ export async function changeCollection(options: {
     return 'invalid';
   }
   const change = parsed.data;
-  if (!canEdit && change.type !== 'draft' && change.type !== 'preferences') {
+  if (!canEdit && change.type !== 'preferences') {
     return 'unavailable';
   }
   try {

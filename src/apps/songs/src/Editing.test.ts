@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Song } from './contracts';
 import { editSource, finishedEdit, newEdit, recoverEdit } from './Editing';
 
-const base = newEdit({ draft: false, defaultName: 'Acoustic' });
+const base = newEdit({ defaultName: 'Acoustic' });
 const song: Song = {
   ...finishedEdit(base),
   title: 'Dawn',
@@ -16,8 +16,8 @@ const song: Song = {
 };
 
 describe(newEdit, () => {
-  it('keeps edits on the same record and assigns fresh identities to new arrangements and drafts', () => {
-    const options = { draft: false, song, defaultName: 'Acoustic' };
+  it('keeps edits on the same record and assigns fresh identities to new arrangements and songs', () => {
+    const options = { song, defaultName: 'Acoustic' };
     const separate = newEdit({ ...options, addArrangement: true });
     expect(separate).toMatchObject({
       version: 3,
@@ -27,8 +27,7 @@ describe(newEdit, () => {
     });
     expect(separate.id).not.toBe(song.id);
     expect(newEdit(options)).toMatchObject({ version: 3, id: song.id, songId: song.songId });
-    const draft = newEdit({ draft: true, defaultName: 'Acoustic' });
-    expect(draft.id).toBe(draft.songId);
+    expect(base.id).not.toBe(base.songId);
   });
 });
 
@@ -45,7 +44,7 @@ describe(editSource, () => {
 
 describe(recoverEdit, () => {
   it('retains the original version of interrupted work even when a newer edit exists', () => {
-    const options = { draft: false, defaultName: 'Acoustic' };
+    const options = { defaultName: 'Acoustic' };
     const edit = { ...newEdit({ ...options, song }), chart: 'New text', tempo: '' };
     const current = newEdit({ ...options, song: { ...song, version: 4 } });
     expect(recoverEdit(JSON.stringify(edit), current)).toStrictEqual(edit);

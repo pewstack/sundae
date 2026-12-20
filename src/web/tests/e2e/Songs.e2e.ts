@@ -34,13 +34,16 @@ async function publish(page: Page, title: string) {
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
 }
 
-async function prepareSet(page: Page, titles: string[]) {
-  await page.getByRole('link', { name: 'Setlists' }).click();
+async function prepareCollection(page: Page, titles: string[]) {
+  await page.getByRole('link', { name: 'Collections' }).click();
+  await expect(page.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
+  await expect(page.getByText('No collections yet')).toBeVisible();
   const dialog = page.getByRole('dialog');
-  await page.getByRole('button', { name: 'New setlist' }).click();
-  await dialog.getByLabel('Setlist name').fill('Friday');
-  await dialog.getByRole('button', { name: 'Create setlist' }).click();
-  // Each selection updates the set version required by the next one.
+  await page.getByRole('button', { name: 'New collection' }).click();
+  await expect(dialog.getByRole('radio', { name: 'Private' })).toBeChecked();
+  await dialog.getByLabel('Collection name').fill('Friday');
+  await dialog.getByRole('button', { name: 'Create collection' }).click();
+  // Each selection updates the collection version required by the next one.
   /* oxlint-disable no-await-in-loop */
   for (const title of titles) {
     await page.getByRole('button', { name: 'Add from library' }).click();
@@ -61,21 +64,23 @@ test.describe('Songs', () => {
     await openLibrary(page);
     await publish(page, 'New dawn');
     await publish(page, 'River song');
-    await prepareSet(page, ['New dawn', 'River song', 'New dawn']);
+    await prepareCollection(page, ['New dawn', 'River song', 'New dawn']);
     const dialog = page.getByRole('dialog');
-    await page.getByRole('button', { name: 'Duplicate setlist' }).click();
-    await dialog.getByLabel('Setlist name').fill('Last week');
-    await dialog.getByRole('button', { name: 'Duplicate setlist' }).click();
-    const set = page.getByRole('combobox', { name: 'Setlist' });
-    await expect(set.locator('option:checked')).toHaveText('Last week');
-    await set.selectOption({ label: 'Friday' });
+    await page.getByRole('button', { name: 'Duplicate collection' }).click();
+    await expect(dialog.getByRole('radio', { name: 'Private' })).toBeChecked();
+    await dialog.getByRole('radio', { name: 'Public' }).click();
+    await dialog.getByLabel('Collection name').fill('Last week');
+    await dialog.getByRole('button', { name: 'Duplicate collection' }).click();
+    const collection = page.getByRole('combobox', { name: 'Collection' });
+    await expect(collection.locator('option:checked')).toHaveText('Last week · Public');
+    await collection.selectOption({ label: 'Friday · Private' });
     const key = page.getByRole('combobox', { name: 'Key', exact: true });
     await key.selectOption('A');
     await expect(page.getByText('E/G♯', { exact: true })).toBeVisible();
     await expect(page.getByText('F♯m7', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Save to this set' }).click();
+    await page.getByRole('button', { name: 'Save to this collection' }).click();
     await expect(page.getByRole('button', { name: /^1 New dawn/u })).toContainText('A');
-    await expect(page.getByRole('button', { name: 'Save to this set' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Save to this collection' })).toBeHidden();
     await page.reload();
     await expect(key).toHaveValue('A');
     await page.getByRole('combobox', { name: 'Capo' }).selectOption('2');
@@ -95,7 +100,7 @@ test.describe('Songs', () => {
     await dialog.getByRole('button', { name: 'Open print preview' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-printed', 'yes');
     await page.emulateMedia({ media: 'print' });
-    await expect(set).toBeHidden();
+    await expect(collection).toBeHidden();
     await expect(part).toBeVisible();
     await expect(page.getByText(/Acoustic · Original key G/u)).toBeVisible();
     await page.emulateMedia({ media: 'screen' });
@@ -111,7 +116,7 @@ test.describe('Songs', () => {
       'aria-pressed',
       'true',
     );
-    await set.selectOption({ label: 'Last week' });
+    await collection.selectOption({ label: 'Last week · Public' });
     await expect(key).toHaveValue('G');
     await page.getByRole('link', { name: 'Song library' }).click();
     await expect(key).toHaveValue('G');
@@ -275,7 +280,7 @@ test.describe('Songs', () => {
     await editor.getByRole('button', { name: 'Save song' }).click();
     const dialog = page.getByRole('dialog');
     await expect(page.getByRole('heading', { name: 'New dawn' })).toBeVisible();
-    await prepareSet(page, ['New dawn']);
+    await prepareCollection(page, ['New dawn']);
     await page.getByRole('link', { name: 'Song library' }).click();
     await page.getByRole('button', { name: 'Edit song' }).click();
     const revision = page.getByRole('form', { name: 'Edit song' });
@@ -286,16 +291,16 @@ test.describe('Songs', () => {
     await revision.getByLabel('Title', { exact: true }).fill('Morning glow');
     await revision.getByRole('button', { name: 'Publish revision' }).click();
     await expect(page.getByRole('heading', { name: 'Morning glow' })).toBeVisible();
-    await page.getByRole('link', { name: 'Setlists' }).click();
+    await page.getByRole('link', { name: 'Collections' }).click();
     await expect(page.getByRole('heading', { name: 'New dawn' })).toBeVisible();
     await page.getByRole('button', { name: 'Options for New dawn' }).click();
     await page.getByRole('menuitem', { name: 'Change version' }).click();
     await dialog.getByRole('combobox').selectOption({ label: 'Acoustic · v2 · G' });
-    await dialog.getByRole('button', { name: 'Apply to this set' }).click();
+    await dialog.getByRole('button', { name: 'Apply to this collection' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Morning glow' })).toBeVisible();
     await page.getByRole('button', { name: 'Options for Morning glow' }).click();
-    await page.getByRole('menuitem', { name: 'Remove from set' }).click();
+    await page.getByRole('menuitem', { name: 'Remove from collection' }).click();
     await expect(page.getByText('No songs yet')).toBeVisible();
   });
 
@@ -378,7 +383,9 @@ test.describe('Songs', () => {
     await expect(page.getByRole('button', { name: /Matin.*Acoustic/u })).toBeFocused();
   });
 
-  test('keeps favorites across reloads and opens the selected setlist entry', async ({ page }) => {
+  test('keeps favorites across reloads and opens the selected collection entry', async ({
+    page,
+  }) => {
     await openLibrary(page);
     const source = '{title: Dawn}\n{composer: Sam}\n{key: D}\n[D]Rise';
     await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
@@ -413,11 +420,15 @@ test.describe('Songs', () => {
     await expect(favorite).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('heading', { name: 'Dawn' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Evening/u })).toHaveCount(0);
-    await prepareSet(page, ['Evening']);
+    await prepareCollection(page, ['Evening']);
     await page.getByRole('link', { name: 'Song library' }).click();
-    await page.getByRole('button', { name: 'Add to setlist' }).click();
-    await page.getByRole('button', { name: 'Friday', exact: true }).click();
+    await page.getByRole('button', { name: 'Add to collection' }).click();
+    await page.getByRole('button', { name: 'Friday Private' }).click();
     await page.getByRole('link', { name: /Friday D/u }).click();
+    const entry = new URL(page.url());
+    expect(entry.pathname).toMatch(/\/songs\/collections$/u);
+    expect(entry.searchParams.get('collection')).toBeTruthy();
+    expect(entry.searchParams.get('song')).toBeTruthy();
     await expect(page.getByRole('button', { name: /^2 Dawn/u })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -492,7 +503,7 @@ test.describe('Songs', () => {
     await other.close();
   });
 
-  test('shares one five-song set across three sessions and rejects a stale member after revocation', async ({
+  test('shares one five-song collection across three sessions and rejects a stale member after revocation', async ({
     browser,
     page,
     baseURL,
@@ -501,14 +512,21 @@ test.describe('Songs', () => {
     const root = await openLibrary(page);
     await publish(page, 'Daybreak');
     await publish(page, 'Evergreen');
-    await prepareSet(page, ['Daybreak', 'Evergreen', 'Daybreak', 'Evergreen', 'Daybreak']);
+    await prepareCollection(page, ['Daybreak', 'Evergreen', 'Daybreak', 'Evergreen', 'Daybreak']);
     const url = new URL(page.url());
     url.searchParams.delete('song');
+    const share = page.getByRole('button', { name: 'Share link' });
+    await expect(share).toHaveCount(0);
+    const edit = page.getByRole('button', { name: 'Edit collection' });
+    const dialog = page.getByRole('dialog');
+    await edit.click();
+    await dialog.getByRole('radio', { name: 'Public' }).click();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
     // Simulate a browser that denies clipboard access and exercise the selectable link.
     await page.evaluate(() => {
       Object.defineProperty(navigator, 'clipboard', { value: undefined });
     });
-    await page.getByRole('button', { name: 'Share link' }).click();
+    await share.click();
     await expect(page.getByRole('dialog')).toContainText('already have access to Songs in North');
     await page.getByRole('dialog').getByRole('button', { name: 'Copy link' }).click();
     const copied = page.getByRole('dialog').getByRole('status');
@@ -549,8 +567,12 @@ test.describe('Songs', () => {
     const another = await browser.newPage();
     await joinOrganization({ page: another, ownerPage: page, role: 'admin', baseURL });
     await another.goto(link);
+    await another.getByRole('button', { name: 'Edit collection' }).click();
+    await expect(another.getByRole('dialog')).toBeVisible();
+    await expect(another.getByRole('radio')).toHaveCount(0);
+    await another.keyboard.press('Escape');
     await reader.goto(link);
-    await expect(reader.getByRole('button', { name: 'New setlist' })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'New collection' })).toHaveCount(0);
     await reader.getByRole('button', { name: /^1 Daybreak/u }).click();
     await reader.getByRole('button', { name: 'Stage mode' }).click();
     await another.getByRole('button', { name: 'Stage mode' }).click();
@@ -561,72 +583,47 @@ test.describe('Songs', () => {
     await expect(page.getByRole('dialog')).toContainText('Song 5 of 5');
     await checkWidth(reader);
 
-    await reader.goto(`${root}/songs/drafts`);
-    await reader.getByRole('button', { name: 'New draft' }).click();
-    await expect(reader.getByRole('dialog')).toHaveAttribute('data-private', '');
-    await reader.getByLabel('Lyrics and chords').fill('My private refrain');
-    await reader.getByRole('button', { name: 'Save draft' }).click();
-    await expect(reader.getByRole('heading', { name: 'Untitled idea' })).toBeVisible();
-    await expect(reader.getByRole('button', { name: 'Copy to library' })).toHaveCount(0);
-    await reader.getByRole('button', { name: 'Back to list' }).click();
-    await reader.getByRole('searchbox').fill('private refrain');
-    await reader.getByRole('button', { name: /Untitled idea/u }).click();
-    expect(new URL(reader.url()).searchParams.has('q')).toBe(false);
-    await another.goto(reader.url());
-    await expect(another.getByText(/chart or setlist is unavailable/u)).toBeVisible();
-    await expect(another.getByText('My private refrain')).toHaveCount(0);
-    await reader.getByRole('button', { name: 'Edit song' }).click();
-    await reader.getByRole('textbox', { name: 'Lyrics, line 1' }).fill('Denied edit');
     await read.uncheck();
     await save.click();
     await expect(member.getByText('Saved', { exact: true })).toBeVisible();
-    await reader.getByRole('button', { name: 'Save draft' }).click();
-    await expect(
-      reader.getByRole('alert').filter({ hasText: 'Songs is unavailable' }),
-    ).toBeVisible();
-    await expect(reader.getByText('My private refrain')).toHaveCount(0);
     const afterRevoke = await reader.request.get(link);
     expect(afterRevoke.status()).toBe(404);
+    await page.keyboard.press('Escape');
+    await edit.click();
+    await expect(dialog.getByRole('radio', { name: 'Public' })).toBeChecked();
+    await dialog.getByRole('radio', { name: 'Private' }).click();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(share).toHaveCount(0);
+    await another.reload();
+    await expect(
+      another.getByText('This chart or collection is unavailable in this church.'),
+    ).toBeVisible();
+    await expect(another.getByText(/Friday/u)).toHaveCount(0);
     await reader.close();
     await another.close();
     await settings.close();
   });
 
-  test('isolates Songs drafts and app access by church', async ({ page }) => {
+  test('isolates library songs and app access by church', async ({ page }) => {
     await signUpAndCreateOrganization(page);
     await openChurches(page);
     await addChurch(page, 'North');
     await addChurch(page, 'South');
     const songs = page.getByRole('button', { name: 'Songs', exact: true });
     await songs.click();
-    const drafts = page.getByRole('link', { name: 'My drafts' });
-    await drafts.click();
-    await page.getByRole('button', { name: 'New draft' }).click();
-    await page.getByLabel('Title', { exact: true }).fill('South song');
-    await page.getByLabel('Lyrics and chords').fill('[G]Here we sing');
-    await page.getByRole('button', { name: 'Save draft' }).click();
-    await expect(page.getByRole('heading', { name: 'South song' })).toBeVisible();
+    await publish(page, 'South song');
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'South song' })).toBeVisible();
-    await page.getByRole('button', { name: 'Copy to library' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Copy to library' }).click();
-    await expect(page.getByRole('button', { name: 'Copied to library' })).toBeVisible();
-    await page.getByRole('button', { name: 'Edit song' }).click();
-    await page.getByLabel('Title', { exact: true }).fill('Later private title');
-    await page.getByRole('button', { name: 'Save draft' }).click();
-    await expect(page.getByRole('heading', { name: 'Later private title' })).toBeVisible();
-    await page.getByRole('link', { name: 'Song library' }).click();
     await expect(page.getByRole('heading', { name: 'South song' })).toBeVisible();
     await page.getByRole('button', { name: 'Church — South' }).click();
     await page.getByRole('menuitemradio', { name: 'North' }).click();
     await expect(page.getByRole('button', { name: 'Church — North' })).toBeVisible();
     await expect(page.getByText('South song')).toHaveCount(0);
-    await drafts.click();
-    await expect(page.getByRole('heading', { name: 'My drafts' })).toBeVisible();
     await expect(page.getByText('No songs yet')).toBeVisible();
     const north = await page.context().newPage();
     await north.goto(page.url());
-    await north.getByRole('button', { name: 'New draft' }).click();
+    await north.getByRole('button', { name: 'New song' }).click();
+    await north.getByLabel('Title', { exact: true }).fill('North song');
+    await north.getByRole('button', { name: 'ChordPro source editor' }).click();
     await north.getByLabel('Lyrics and chords').fill('Unpublished');
     await page.getByRole('button', { name: 'Organization', exact: true }).click();
     await openChurches(page);
@@ -634,14 +631,14 @@ test.describe('Songs', () => {
     await page.getByRole('link', { name: 'North', exact: true }).click();
     await page.getByRole('button', { name: 'Disable Songs' }).click();
     await expect(songs).toHaveCount(0);
-    await north.getByRole('button', { name: 'Save draft' }).click();
+    await north.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
     await expect(
       north.getByRole('alert').filter({ hasText: 'Songs is unavailable' }),
     ).toBeVisible();
     await north.close();
-    const disabled = await page.goto(`${root}/songs/setlists`);
+    const disabled = await page.goto(`${root}/songs/collections`);
     expect(disabled?.status()).toBe(404);
-    await expect(page.getByRole('heading', { name: 'Setlists' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Collections', exact: true })).toHaveCount(0);
     await page.goto(`${root}/churches`);
     await page.getByRole('button', { name: 'Church — North' }).click();
     await page.getByRole('menuitemradio', { name: 'South' }).click();

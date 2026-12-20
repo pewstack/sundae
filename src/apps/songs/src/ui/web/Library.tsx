@@ -4,52 +4,44 @@ import { Alert } from '@sundae/design-system/components/alert';
 import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
-import { SearchField } from '@sundae/design-system/components/search-field';
 import { Spinner } from '@sundae/design-system/components/spinner';
 import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { cn } from '@sundae/design-system/lib/utils';
-import { ListMusicIcon, MusicIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
+import { ListMusicIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
 import type {
   Collection,
-  Setlist,
   Song,
   SongEdit,
   SongsActions,
   SongsFailure,
   SongsNavigation,
   SongsSection,
+  SongsSnapshot,
 } from '../../contracts';
 import { editorTarget, initialFilters, libraryPage, selection } from '../../Library';
-import { Cover } from './Chart';
-import { Highlight, LibraryIndex } from './LibraryIndex';
+import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
+import { LibraryIndex } from './LibraryIndex';
 import { SaveError, SaveErrorContext } from './SaveError';
-import { AddSong, EntryActions, NewSet, SetPicker } from './Setlists';
 import { CopyLink } from './SongActions';
 import { SongDetail } from './SongDetail';
 import { SongEditor } from './SongEditor';
-import { useCollection } from './useCollection';
+import { useSongsSnapshot } from './useSongsSnapshot';
 
-function SongList(
+function CollectionSongList(
   props: SongsNavigation &
     ReturnType<typeof selection> & {
       canEdit: boolean;
-      section: SongsSection;
-      collection: Collection;
+      snapshot: SongsSnapshot;
       onChoose: (id: string) => void;
-      onSaveSet: (set: Setlist) => Promise<boolean>;
+      onSaveCollection: (collection: Collection) => Promise<boolean>;
     },
 ) {
   const t = useTranslations('Songs');
-  const { set, collection } = props;
-  function search(value: string) {
-    props.onNavigate({ search: value, archived: props.archived }, { replace: true });
-  }
-  const setlists = props.section === 'setlists';
-  const empty = setlists && !set ? 'no_sets' : 'empty';
+  const { collection, snapshot } = props;
   return (
     <div
       className={cn(
@@ -57,18 +49,15 @@ function SongList(
         props.selected && 'hidden @3xl:grid',
       )}
     >
-      {set && (
-        <SetPicker
-          sets={collection.sets}
-          current={set}
+      {collection && (
+        <CollectionPicker
+          collections={snapshot.collections}
+          current={collection}
           onChange={(id) => {
-            props.onNavigate({ set: id });
+            props.onNavigate({ collection: id });
           }}
-          onSave={props.canEdit ? props.onSaveSet : undefined}
+          onSave={props.canEdit ? props.onSaveCollection : undefined}
         />
-      )}
-      {!setlists && (
-        <SearchField label={t('search')} value={props.view.search ?? ''} onChange={search} />
       )}
       <output className="text-label text-subtle-foreground">
         {t('count', { count: props.count })}
@@ -86,24 +75,18 @@ function SongList(
                   props.onChoose(item.id);
                 }}
               >
-                {set ? (
-                  <span data-numeric className="text-caption">
-                    {index + 1}
-                  </span>
-                ) : (
-                  <Cover id={item.song.id} />
-                )}
+                <span data-numeric className="text-caption">
+                  {index + 1}
+                </span>
                 <span className="grid min-w-0 flex-1 gap-0.5">
                   <span className="line-clamp-2 text-heading-4 text-foreground">
-                    <Highlight text={item.song.title || t('untitled')} query={props.query} />
+                    {item.song.title}
                   </span>
                   {item.snippet && (
-                    <span className="line-clamp-2 text-body-sm font-normal">
-                      <Highlight text={item.snippet} query={props.query} />
-                    </span>
+                    <span className="line-clamp-2 text-body-sm font-normal">{item.snippet}</span>
                   )}
                   <span className="line-clamp-1 text-caption font-normal">
-                    {t('set_version', {
+                    {t('arrangement_revision', {
                       name: item.song.arrangement,
                       revision: item.song.revision,
                     })}
@@ -113,14 +96,14 @@ function SongList(
                   {item.key}
                 </Badge>
               </Button>
-              {set && props.canEdit && (
+              {collection && props.canEdit && (
                 <EntryActions
-                  set={set}
+                  collection={collection}
                   index={index}
                   title={item.song.title}
-                  library={collection.library}
-                  history={collection.history}
-                  onChange={props.onSaveSet}
+                  library={snapshot.library}
+                  history={snapshot.history}
+                  onChange={props.onSaveCollection}
                 />
               )}
             </li>
@@ -128,32 +111,21 @@ function SongList(
         </ul>
       ) : (
         <Empty>
-          {setlists ? <ListMusicIcon aria-hidden="true" /> : <MusicIcon aria-hidden="true" />}
+          <ListMusicIcon aria-hidden="true" />
           <h2 className="text-heading-3 text-foreground">
-            {t(props.query ? 'no_results' : empty)}
+            {t(collection ? 'empty' : 'no_collections')}
           </h2>
-          {props.query ? (
-            <Button
-              variant="outline"
-              onClick={() => {
-                search('');
-              }}
-            >
-              {t('clear_search')}
-            </Button>
-          ) : (
-            props.canEdit && !set && <p>{t(setlists ? 'set_hint' : 'draft_empty_hint')}</p>
-          )}
+          {props.canEdit && !collection && <p>{t('collection_hint')}</p>}
         </Empty>
       )}
-      {set && props.canEdit && (
+      {collection && props.canEdit && (
         <AddSong
-          set={set}
-          library={collection.library}
+          collection={collection}
+          library={snapshot.library}
           onSave={async (next) => {
-            const saved = await props.onSaveSet(next);
+            const saved = await props.onSaveCollection(next);
             if (saved) {
-              props.onNavigate({ set: next.id, song: next.entries.at(-1)?.id });
+              props.onNavigate({ collection: next.id, song: next.entries.at(-1)?.id });
             }
             return saved;
           }}
@@ -173,18 +145,15 @@ type WorkspaceProps = SongsNavigation & {
 
 function WorkspaceActions(props: {
   workspace: WorkspaceProps;
-  set?: Setlist;
+  collection?: Collection;
   canEdit: boolean;
-  library: Song[];
   onRefresh: () => void;
   onVerify: () => Promise<boolean>;
-  onSaveSet: (set: Setlist) => Promise<boolean>;
-  onSaveSong: (song: SongEdit) => Promise<boolean>;
+  onSaveCollection: (collection: Collection) => Promise<boolean>;
 }) {
   const t = useTranslations('Songs');
-  const { workspace, set, canEdit, library } = props;
-  const draft = workspace.section === 'drafts';
-  const setlists = workspace.section === 'setlists';
+  const { workspace, collection, canEdit } = props;
+  const inCollections = workspace.section === 'collections';
   return (
     <div className="flex flex-wrap items-center gap-1">
       <Button
@@ -196,23 +165,16 @@ function WorkspaceActions(props: {
       >
         <RefreshCwIcon aria-hidden="true" />
       </Button>
-      {set && workspace.getLink && (
+      {collection?.isPublic && workspace.getLink && (
         <CopyLink
           churchName={workspace.churchName}
-          title={set.title}
-          getLink={() => workspace.getLink?.({ set: set.id }) ?? ''}
+          title={collection.title}
+          getLink={() => workspace.getLink?.({ collection: collection.id }) ?? ''}
           onVerify={props.onVerify}
         />
       )}
-      {setlists && canEdit && <NewSet churchName={workspace.churchName} onSave={props.onSaveSet} />}
-      {draft && (
-        <SongEditor
-          draft
-          library={library}
-          storageKey={workspace.storageKey}
-          churchName={workspace.churchName}
-          onSave={props.onSaveSong}
-        />
+      {inCollections && canEdit && (
+        <NewCollection churchName={workspace.churchName} onSave={props.onSaveCollection} />
       )}
     </div>
   );
@@ -274,9 +236,6 @@ function WorkspaceFrame(props: {
           actions={props.actions}
         />
       )}
-      {workspace.section === 'drafts' && (
-        <p className="mt-3 text-body-sm text-subtle-foreground print:hidden">{t('private_hint')}</p>
-      )}
       <SaveError />
       {props.unavailable ? (
         <Empty>
@@ -324,7 +283,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
   const [previewId, setPreviewId] = useState<string>();
   const [detailsOpen, setDetailsOpen] = useState(true);
   const focusAfterNavigation = useChartFocus(props.view.song);
-  const { data, error, refresh, save, verify, savePreferences, preferences } = useCollection(
+  const { data, error, refresh, save, verify, savePreferences, preferences } = useSongsSnapshot(
     props.actions,
   );
   if (!data || !preferences) {
@@ -334,23 +293,22 @@ export function SongsWorkspace(props: WorkspaceProps) {
       </WorkspaceFrame>
     );
   }
-  const { collection, canEdit } = data;
-  const draft = props.section === 'drafts';
-  const result = selection({ view: props.view, section: props.section, collection });
-  const { set, archived } = result;
+  const { snapshot, canEdit } = data;
+  const result = selection({ view: props.view, section: props.section, snapshot });
+  const { collection, archived } = result;
   const favorites = new Set(preferences.favorites);
   const page =
     props.section === 'library'
       ? libraryPage({ result, filters, favorites, previewId })
       : undefined;
   const { items, selected, active } = page ?? result;
-  const library = collection.library.filter((song) => !song.archived);
+  const library = snapshot.library.filter((song) => !song.archived);
   function choose(id: string) {
     if (page) {
       setFilters(page.filters);
     }
     focusAfterNavigation(id);
-    props.onNavigate({ ...props.view, song: id, set: set?.id });
+    props.onNavigate({ ...props.view, song: id, collection: collection?.id });
   }
 
   function select(id?: string) {
@@ -369,24 +327,25 @@ export function SongsWorkspace(props: WorkspaceProps) {
       props.onNavigate({ song: id, archived }, { replace: true });
       return;
     }
-    props.onNavigate({ ...props.view, song: id, set: set?.id }, { replace: true });
+    props.onNavigate({ ...props.view, song: id, collection: collection?.id }, { replace: true });
   }
 
   async function saveSong(song: SongEdit) {
-    const saved = await save({ type: draft ? 'draft' : 'publish', song });
+    const saved = await save({ type: 'publish', song });
     if (saved) {
       setFilters(initialFilters);
       props.onNavigate({ song: song.id }, { replace: true });
     }
     return saved;
   }
-  async function saveSet(next: Setlist) {
-    const saved = await save({ type: 'set', set: next });
+  async function saveCollection(next: Collection) {
+    const saved = await save({ type: 'collection', collection: next });
     if (
       saved &&
-      (next.id !== set?.id || (selected && !next.entries.some((entry) => entry.id === selected.id)))
+      (next.id !== collection?.id ||
+        (selected && !next.entries.some((entry) => entry.id === selected.id)))
     ) {
-      props.onNavigate({ set: next.id }, { replace: true });
+      props.onNavigate({ collection: next.id }, { replace: true });
     }
     return saved;
   }
@@ -395,10 +354,12 @@ export function SongsWorkspace(props: WorkspaceProps) {
     if (!active) {
       return false;
     }
-    if (set) {
-      return await saveSet({
-        ...set,
-        entries: set.entries.map((entry) => (entry.id === active.id ? { ...entry, key } : entry)),
+    if (collection) {
+      return await saveCollection({
+        ...collection,
+        entries: collection.entries.map((entry) =>
+          entry.id === active.id ? { ...entry, key } : entry,
+        ),
       });
     }
     const { song } = active;
@@ -421,7 +382,6 @@ export function SongsWorkspace(props: WorkspaceProps) {
         <SongEditor
           key={target.song?.id}
           song={target.song}
-          draft={draft}
           editDetails={props.view.editor === 'details'}
           library={library}
           storageKey={props.storageKey}
@@ -444,13 +404,11 @@ export function SongsWorkspace(props: WorkspaceProps) {
         actions={
           <WorkspaceActions
             workspace={props}
-            set={set}
+            collection={collection}
             canEdit={canEdit}
-            library={library}
             onRefresh={refresh}
             onVerify={verify}
-            onSaveSet={saveSet}
-            onSaveSong={saveSong}
+            onSaveCollection={saveCollection}
           />
         }
       >
@@ -504,20 +462,19 @@ export function SongsWorkspace(props: WorkspaceProps) {
               }}
             />
           ) : (
-            <SongList
+            <CollectionSongList
               view={props.view}
-              section={props.section}
               onNavigate={props.onNavigate}
               {...result}
-              collection={collection}
-              canEdit={canEdit || draft}
+              snapshot={snapshot}
+              canEdit={canEdit}
               onChoose={choose}
-              onSaveSet={saveSet}
+              onSaveCollection={saveCollection}
             />
           )}
           {active && (
             <div
-              key={`${set?.id}:${active.id}:${active.song.revisionId}:${active.song.version}`}
+              key={`${collection?.id}:${active.id}:${active.song.revisionId}:${active.song.version}`}
               className={cn(
                 page
                   ? 'min-w-0 @3xl:contents'
@@ -533,15 +490,14 @@ export function SongsWorkspace(props: WorkspaceProps) {
                   setDetailsOpen((open) => !open);
                 }}
                 sample={props.samples?.find((sample) => sample.id === active.song.id)}
-                draft={draft}
-                set={set}
+                collection={collection}
                 churchName={props.churchName}
                 storageKey={props.storageKey}
                 canEdit={canEdit}
-                library={archived ? collection.library : library}
-                sets={collection.sets}
-                getSetEntryLink={props.getSetEntryLink}
-                history={collection.history}
+                library={archived ? snapshot.library : library}
+                collections={snapshot.collections}
+                getCollectionEntryLink={props.getCollectionEntryLink}
+                history={snapshot.history}
                 preferences={preferences}
                 onPreferences={savePreferences}
                 onSelect={select}

@@ -6,33 +6,34 @@ The first three [roadmap milestones](./roadmap.md#first-release) are implemented
 
 | Milestone | What to exercise | Where to check |
 | --- | --- | --- |
-| [M1 · Library](./roadmap.md#m1) | Publish in North, find the chart from a second account, copy a private draft, archive and restore the song. Reject South references, stale writes and requests after revocation. | `Library.test.ts`, `Songs.integ.ts` and `Songs.e2e.ts` |
+| [M1 · Library](./roadmap.md#m1) | Publish in North, find the chart from a second account, archive and restore the song. Reject South references, stale writes and requests after revocation. | `Library.test.ts`, `Songs.integ.ts` and `Songs.e2e.ts` |
 | [M2 · Charts](./roadmap.md#m2) | Import, edit, transpose, print and export. Preserve syllables, accented words, unfamiliar directives and earlier versions. Recover from a failed save and a stale tab. | Chart, ChordPro and editing unit tests, `Chart.stories.tsx` and `Songs.e2e.ts` |
-| [M3 · Rehearsal](./roadmap.md#m3) | Share a five-entry set across three sessions. Repeat a song, change only that entry’s key and deliberately adopt a newer revision. Check stage controls and personal settings. | Rehearsal and wake lock unit tests, `Rehearsal.stories.tsx`, `Songs.integ.ts` and `Songs.e2e.ts` |
-| [M4 · Recovery](./roadmap.md#m4) | Restore two churches into a fresh database and compare authorized collections after restart. | Restore integration test and [PostgreSQL backup drill](../../self-hosting.md#restore) |
+| [M3 · Rehearsal](./roadmap.md#m3) | Share a five-entry collection across three sessions. Repeat a song, change only that entry’s key and deliberately adopt a newer revision. Check stage controls and personal settings. | Rehearsal and wake lock unit tests, `Rehearsal.stories.tsx`, `Songs.integ.ts` and `Songs.e2e.ts` |
+| [M4 · Recovery](./roadmap.md#m4) | Restore two churches into a fresh database and compare the Songs data each member can access after restart. | Restore integration test and [PostgreSQL backup drill](../../self-hosting.md#restore) |
 
 Run `mise run test` for unit, component and Storybook tests. Use `mise run test:e2e` for the integrated flows. Test files live with the implementation in `src/apps/songs` and under `src/web/tests` for the web client. Run `mise run build-local` separately from the browser suite because both start a temporary database.
 
 ### Ownership and access
 
-The [web client](../../architecture.md#what-a-client-lends-an-app) supplies actions, navigation and the authenticated workspace. `SongsAccess.ts` verifies the original account, organization, church, deployment offering, enabled app and permissions on requests. The app validates changes at the store boundary. Reads are scoped to one church and restrict drafts and preferences to the signed-in user.
+The [web client](../../architecture.md#what-a-client-lends-an-app) supplies actions, navigation and the authenticated workspace. `SongsAccess.ts` verifies the original account, organization, church, deployment offering, enabled app and permissions on requests. The app validates changes at the store boundary. Reads return the church’s public collections, the signed-in user’s private collections and their own preferences.
 
 - A song owns shared details and a version counter for concurrent writes. Each named arrangement points to its latest immutable revision. A shared credit change publishes matching revisions of sibling arrangements.
-- Every set entry has its own ID, revision and key. Changing an entry requires the expected set version. Archiving a song preserves rehearsed charts.
-- A saved draft is a separate record. Copying checks the author and draft version and creates a new library song. Interrupted edits stay in session storage scoped to the account, church and editor. They are outside database backups.
+- New collections and duplicates default to private. The server assigns ownership to the signed-in creator. Only the creator can change visibility. Other editors can update a public collection while it stays public.
+- Every collection entry has its own ID, revision and key. Changing an entry requires the expected collection version. Archiving a song preserves rehearsed charts.
+- Interrupted edits stay in session storage scoped to the account, church and editor. They are outside database backups.
 - An open editor or stage chart keeps its working version during background access checks. Use **Refresh** to fetch later changes. A lost session or revoked permission blocks new requests. Access changes cannot recall material already downloaded or printed.
 
 The dashboard never seeds production data from the prototype. Storybook uses fictional charts and in-memory actions.
 
 ## Four-rehearsal pilot {#pilot}
 
-Use the [setup guide](../../self-hosting.md) and agree on an observer and a leader at each participating church. Gather music the church may use, a five-song rehearsal set, an editor, two readers, their normal devices and a permitted paper fallback. Ask the leader to show their previous preparation process. Observe each rehearsal before offering help.
+Use the [setup guide](../../self-hosting.md) and agree on an observer and a leader at each participating church. Gather music the church may use, a five-song rehearsal collection, an editor, two readers, their normal devices and a permitted paper fallback. Ask the leader to show their previous preparation process. Observe each rehearsal before offering help.
 
-| Rehearsal | In addition to preparing, sharing and playing the whole set |
+| Rehearsal | In addition to preparing, sharing and playing the whole collection |
 | --- | --- |
-| 1 | Import a real chart, find it by a remembered lyric on a phone and verify draft privacy. Record preparation time, corrections and tasks that required help. |
-| 2 | Duplicate the set and repeat an arrangement in a different key. Compare the guitarist’s capo, the pianist’s sounding key and the vocalist’s lyrics on screen and on paper. |
-| 3 | Publish a revision after distributing the set. Confirm the old part still opens, then adopt the update deliberately. Have three musicians navigate independently and find a late section. |
+| 1 | Import a real chart, find it by a remembered lyric on a phone and verify reader permissions. Record preparation time, corrections and tasks that required help. |
+| 2 | Duplicate the collection and repeat an arrangement in a different key. Compare the guitarist’s capo, the pianist’s sounding key and the vocalist’s lyrics on screen and on paper. |
+| 3 | Publish a revision after distributing the collection. Confirm the old part still opens, then adopt the update deliberately. Have three musicians navigate independently and find a late section. |
 | 4 | Repeat the weekly workflow unaided, including any previous trouble spots. Review the [observations](./research.md#pilot-observations) with the musicians and agree on remaining problems. |
 
 During the pilot, verify English and French charts on real phones, tablets and desktops. Include 320 px, 200% zoom, keyboard-only navigation, a screen reader and a physical A4 or Letter print. Confirm section names, control labels, focus, chord order, page breaks and screen wake behavior on supported devices. Test access changes and interrupted saves with designated test records outside rehearsal.

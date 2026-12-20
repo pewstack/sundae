@@ -14,11 +14,10 @@ export type Edit = z.infer<typeof recoverySchema>;
 
 export function newEdit(options: {
   song?: Song;
-  draft: boolean;
   addArrangement?: boolean;
   defaultName: string;
 }): Edit {
-  const { song, draft, addArrangement } = options;
+  const { song, addArrangement } = options;
   if (song) {
     return {
       id: addArrangement ? crypto.randomUUID() : song.id,
@@ -37,10 +36,9 @@ export function newEdit(options: {
       meter: song.meter,
     };
   }
-  const id = crypto.randomUUID();
   return {
-    id,
-    songId: draft ? id : crypto.randomUUID(),
+    id: crypto.randomUUID(),
+    songId: crypto.randomUUID(),
     version: 0,
     title: '',
     writer: '',

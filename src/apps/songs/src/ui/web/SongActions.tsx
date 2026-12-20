@@ -9,14 +9,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@sundae/design-system/components/dialog';
-import { Field } from '@sundae/design-system/components/field';
-import { Input } from '@sundae/design-system/components/input';
-import { ArchiveIcon, ArchiveRestoreIcon, CopyIcon, Share2Icon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon, Share2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { Song, SongsChange } from '../../contracts';
-import { maxDetailLength } from '../../Limits';
-import { Chart } from './Chart';
 import { SaveError } from './SaveError';
 
 type Save = (change: SongsChange) => Promise<boolean>;
@@ -34,75 +30,6 @@ export function Credits(props: { song: Song }) {
         </p>
       )}
     </div>
-  );
-}
-
-export function Contribute(props: { song: Song; churchName: string; onSave: Save }) {
-  const t = useTranslations('Songs');
-  const [copied, setCopied] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [title, setTitle] = useState(props.song.title);
-  async function copy() {
-    setPending(true);
-    const saved = await props.onSave({
-      type: 'copy',
-      id: props.song.id,
-      version: props.song.version,
-      songId: crypto.randomUUID(),
-      arrangementId: crypto.randomUUID(),
-      title: title.trim(),
-    });
-    setPending(false);
-    if (saved) {
-      setOpen(false);
-      setCopied(true);
-    }
-  }
-  return (
-    <Dialog open={open} onOpenChange={pending ? undefined : setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" disabled={copied}>
-          <CopyIcon aria-hidden="true" />
-          {t(copied ? 'copied' : 'contribute')}
-        </Button>
-      </DialogTrigger>
-      <DialogContent data-private="">
-        <DialogHeader>
-          <DialogTitle>{t('contribute')}</DialogTitle>
-          <DialogDescription>{t('copy_hint', { church: props.churchName })}</DialogDescription>
-        </DialogHeader>
-        <Field label={t('title')}>
-          <Input
-            required
-            maxLength={maxDetailLength}
-            value={title}
-            onChange={(event) => {
-              setTitle(event.target.value);
-            }}
-          />
-        </Field>
-        <div className="grid gap-1">
-          <p>{props.song.writer}</p>
-          <Credits song={props.song} />
-          <p className="text-label">
-            {props.song.arrangement} · {props.song.key}
-          </p>
-        </div>
-        <Chart chart={props.song.chart} chords />
-        <SaveError />
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline" disabled={pending}>
-              {t('cancel')}
-            </Button>
-          </DialogClose>
-          <Button onClick={copy} loading={pending} disabled={!title.trim()}>
-            {t('contribute')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

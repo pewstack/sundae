@@ -28,15 +28,15 @@ import {
 import { useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { transposeChart } from '../../Chart';
-import type { SetEntry, Setlist, Song } from '../../contracts';
-import { maxSetEntries } from '../../Limits';
+import type { Collection, CollectionEntry, Song } from '../../contracts';
+import { maxCollectionEntries } from '../../Limits';
 import { changeEntry, revisionKey } from '../../Rehearsal';
 import { Chart } from './Chart';
 import { SaveError } from './SaveError';
 
 function VersionPicker(props: {
-  entry: SetEntry;
-  set: Setlist;
+  entry: CollectionEntry;
+  collection: Collection;
   library: Song[];
   history: Song[];
   onSave: (revision: Song) => void;
@@ -55,8 +55,8 @@ function VersionPicker(props: {
       <DialogHeader>
         <DialogTitle>{t('change_version')}</DialogTitle>
         <DialogDescription>
-          {t(key === props.entry.key ? 'set_version_hint' : 'set_mode_hint', {
-            title: props.set.title,
+          {t(key === props.entry.key ? 'collection_version_hint' : 'collection_mode_hint', {
+            title: props.collection.title,
             key,
           })}
         </DialogDescription>
@@ -72,7 +72,8 @@ function VersionPicker(props: {
           >
             {options.map((song) => (
               <NativeSelectOption key={song.revisionId} value={song.revisionId}>
-                {t('set_version', { name: song.arrangement, revision: song.revision })} · {song.key}
+                {t('arrangement_revision', { name: song.arrangement, revision: song.revision })} ·{' '}
+                {song.key}
               </NativeSelectOption>
             ))}
           </NativeSelect>
@@ -85,7 +86,10 @@ function VersionPicker(props: {
           <div>
             <h3 className="text-heading-4">{selected.title}</h3>
             <p className="text-caption text-subtle-foreground">
-              {t('set_version', { name: selected.arrangement, revision: selected.revision })}
+              {t('arrangement_revision', {
+                name: selected.arrangement,
+                revision: selected.revision,
+              })}
               {selected.publishedAt && (
                 <> · {format.dateTime(new Date(selected.publishedAt), { dateStyle: 'medium' })}</>
               )}
@@ -129,21 +133,21 @@ function VersionPicker(props: {
 export function EntryActions(props: {
   title: string;
   index: number;
-  set: Setlist;
+  collection: Collection;
   library: Song[];
   history: Song[];
-  onChange: (set: Setlist) => Promise<boolean>;
+  onChange: (collection: Collection) => Promise<boolean>;
 }) {
   const t = useTranslations('Songs');
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const entry = props.set.entries[props.index];
+  const entry = props.collection.entries[props.index];
   if (!entry) {
     return null;
   }
 
-  async function save(next: Setlist) {
+  async function save(next: Collection) {
     setPending(true);
     const saved = await props.onChange(next);
     setPending(false);
@@ -183,9 +187,9 @@ export function EntryActions(props: {
             {t('change_version')}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={props.set.entries.length >= maxSetEntries}
+            disabled={props.collection.entries.length >= maxCollectionEntries}
             onSelect={async () => {
-              await save(changeEntry(props.set, { id: entry.id, type: 'repeat' }));
+              await save(changeEntry(props.collection, { id: entry.id, type: 'repeat' }));
             }}
           >
             <Repeat1Icon aria-hidden="true" />
@@ -195,16 +199,16 @@ export function EntryActions(props: {
           <DropdownMenuItem
             disabled={props.index === 0}
             onSelect={async () => {
-              await save(changeEntry(props.set, { id: entry.id, type: 'up' }));
+              await save(changeEntry(props.collection, { id: entry.id, type: 'up' }));
             }}
           >
             <ArrowUpIcon aria-hidden="true" />
             {t('move_up')}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={props.index === props.set.entries.length - 1}
+            disabled={props.index === props.collection.entries.length - 1}
             onSelect={async () => {
-              await save(changeEntry(props.set, { id: entry.id, type: 'down' }));
+              await save(changeEntry(props.collection, { id: entry.id, type: 'down' }));
             }}
           >
             <ArrowDownIcon aria-hidden="true" />
@@ -214,7 +218,7 @@ export function EntryActions(props: {
           <DropdownMenuItem
             variant="destructive"
             onSelect={async () => {
-              await save(changeEntry(props.set, { id: entry.id, type: 'remove' }));
+              await save(changeEntry(props.collection, { id: entry.id, type: 'remove' }));
             }}
           >
             <MinusCircleIcon aria-hidden="true" />
@@ -232,12 +236,14 @@ export function EntryActions(props: {
         >
           <VersionPicker
             entry={entry}
-            set={props.set}
+            collection={props.collection}
             library={props.library}
             history={props.history}
             pending={pending}
             onSave={async (revision) => {
-              await save(changeEntry(props.set, { id: entry.id, type: 'version', revision }));
+              await save(
+                changeEntry(props.collection, { id: entry.id, type: 'version', revision }),
+              );
             }}
           />
         </DialogContent>

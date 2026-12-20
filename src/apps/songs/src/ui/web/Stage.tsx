@@ -32,7 +32,7 @@ type StageProps = {
   performanceKey: Key;
   preferences: Preferences;
   onPreferences: (preferences: Preferences) => void;
-  inSet: boolean;
+  inCollection: boolean;
   onSelect: (id: string) => void;
 };
 
@@ -181,7 +181,7 @@ function StageChart(
   }
   function changeSong(offset: number) {
     const target = props.items[index + offset];
-    if (props.inSet && target) {
+    if (props.inCollection && target) {
       jump({ id: target.id });
     }
   }
@@ -190,7 +190,7 @@ function StageChart(
       return;
     }
     const { key: pressed } = event;
-    if (props.inSet && (pressed === 'ArrowLeft' || pressed === 'ArrowRight')) {
+    if (props.inCollection && (pressed === 'ArrowLeft' || pressed === 'ArrowRight')) {
       event.preventDefault();
       changeSong(pressed === 'ArrowLeft' ? -1 : 1);
     }
@@ -226,7 +226,7 @@ function StageChart(
           <div className="min-w-0 flex-1" aria-live="polite" aria-atomic="true">
             <DialogTitle className="text-heading-2">{song.title || t('untitled')}</DialogTitle>
             <p className="text-body-sm">
-              {t('set_version', { name: song.arrangement, revision: song.revision })}
+              {t('arrangement_revision', { name: song.arrangement, revision: song.revision })}
             </p>
             <p className="text-label text-primary">{t('part', { shapes, capo, key })}</p>
             {key !== item.key && <p className="text-caption">{t('personal_hint')}</p>}
@@ -289,7 +289,7 @@ function StageChart(
           section={section}
         />
       </section>
-      {props.inSet && (
+      {props.inCollection && (
         <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
           <Button
             variant="outline"

@@ -36,7 +36,7 @@ export function Cover(props: {
       )}
     >
       {src && <AvatarImage src={src} alt="" />}
-      <AvatarFallback className="bg-app-songs/10 text-app-songs dark:text-on-dark">
+      <AvatarFallback className="bg-accent text-primary">
         <MusicIcon aria-hidden="true" />
       </AvatarFallback>
     </Avatar>

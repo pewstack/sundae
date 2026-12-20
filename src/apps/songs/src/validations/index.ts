@@ -3,10 +3,10 @@ import { keys } from '../Chart';
 import type { SongsChange } from '../contracts';
 import {
   maxChartLength,
+  maxCollectionEntries,
   maxCreditsLength,
   maxDetailLength,
   maxMeterLength,
-  maxSetEntries,
   maxTempo,
   minTempo,
 } from '../Limits';
@@ -41,13 +41,14 @@ export const songEditSchema = z.object({
   meter: text(maxMeterLength).trim(),
 });
 
-const set = z.object({
+const collection = z.object({
   id,
   title,
+  isPublic: z.boolean().default(false),
   version,
   entries: z
     .array(z.object({ id, revisionId: id, key }))
-    .max(maxSetEntries)
+    .max(maxCollectionEntries)
     .refine((items) => new Set(items.map((entry) => entry.id)).size === items.length),
 });
 
@@ -59,25 +60,13 @@ const preferences = z.object({
 });
 
 export const songsChangeSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('draft'),
-    song: songEditSchema.refine((value) => value.id === value.songId),
-  }),
   z.object({ type: z.literal('publish'), song: songEditSchema.extend({ title }) }),
-  z.object({
-    type: z.literal('copy'),
-    id,
-    version: version.positive(),
-    songId: id,
-    arrangementId: id,
-    title,
-  }),
   z.object({
     type: z.literal('archive'),
     songId: id,
     version: version.positive(),
     archived: z.boolean(),
   }),
-  z.object({ type: z.literal('set'), set }),
+  z.object({ type: z.literal('collection'), collection }),
   z.object({ type: z.literal('preferences'), preferences }),
 ]) satisfies z.ZodType<SongsChange>;

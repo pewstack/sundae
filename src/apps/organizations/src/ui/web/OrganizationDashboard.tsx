@@ -10,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@sundae/design-system/componen
 import { SettingsHeading, SettingsPage } from '@sundae/design-system/components/settings-page';
 import { Spinner } from '@sundae/design-system/components/spinner';
 import { Status } from '@sundae/design-system/components/status';
+import { WorkspaceIllustration } from '@sundae/design-system/components/workspace';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
@@ -59,11 +60,7 @@ function CreateOrganization(props: {
     >
       {props.illustration && (
         <>
-          <div
-            aria-hidden="true"
-            style={{ backgroundImage: `url("${props.illustration}")` }}
-            className="aspect-[256/94] rounded-lg bg-cover bg-bottom"
-          />
+          <WorkspaceIllustration src={props.illustration} className="aspect-[256/94] rounded-lg" />
           <SettingsHeading title={t('create_heading')} />
           <p className="text-subtle-foreground">{t('create_description')}</p>
         </>

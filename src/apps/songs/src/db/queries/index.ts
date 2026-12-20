@@ -1,2 +1,2 @@
-export { changeCollection } from './ChangeCollection';
-export { readCollection } from './ReadCollection';
+export { changeSongs } from './ChangeSongs';
+export { readSongs } from './ReadSongs';

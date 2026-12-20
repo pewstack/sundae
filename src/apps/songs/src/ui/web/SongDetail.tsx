@@ -13,8 +13,8 @@ import { useFormatter, useTranslations } from 'use-intl';
 import type { Key } from '../../Chart';
 import { shapesFor, transposeChart } from '../../Chart';
 import type {
+  Collection,
   Preferences,
-  Setlist,
   Song,
   SongEdit,
   SongsChange,
@@ -24,7 +24,7 @@ import { Chart, Cover } from './Chart';
 import { PersonalControls } from './PersonalControls';
 import { ExportChart, PrintChart } from './PrintChart';
 import { Recording, tracks } from './Recording';
-import { ArchiveSong, Contribute, CopyLink, Credits } from './SongActions';
+import { ArchiveSong, CopyLink, Credits } from './SongActions';
 import { EditSongButton } from './SongEditor';
 import type { SongEditor } from './SongEditor';
 import { SongInspector } from './SongInspector';
@@ -37,14 +37,13 @@ type DetailProps = {
   items: Selection[];
   detailsOpen: boolean;
   onToggleDetails: () => void;
-  set?: Setlist;
-  draft: boolean;
+  collection?: Collection;
   canEdit: boolean;
   sample?: Song;
   library: Song[];
   history: Song[];
-  sets: Setlist[];
-  getSetEntryLink?: SongsNavigation['getSetEntryLink'];
+  collections: Collection[];
+  getCollectionEntryLink?: SongsNavigation['getCollectionEntryLink'];
   churchName: string;
   storageKey: string;
   preferences: Preferences;
@@ -70,7 +69,7 @@ function SongTools(
   const { song } = props;
   const { song: current, id } = props.active;
   const previous = song.revisionId !== current.revisionId;
-  const inLibrary = !props.set && !props.draft;
+  const inLibrary = !props.collection;
   const DetailsIcon = props.detailsOpen ? PanelRightCloseIcon : PanelRightOpenIcon;
   const detailsLabel = t(props.detailsOpen ? 'hide_details' : 'show_details');
   return (
@@ -111,9 +110,6 @@ function SongTools(
           </PopoverContent>
         </Popover>
       )}
-      {props.draft && props.canEdit && (
-        <Contribute song={song} churchName={props.churchName} onSave={props.onSave} />
-      )}
       {inLibrary && (
         <Button
           variant="ghost"
@@ -132,20 +128,18 @@ function SongTools(
 }
 
 function KeyPreview(props: {
-  set?: Setlist;
-  draft: boolean;
+  collection?: Collection;
   editable: boolean;
   saving: boolean;
   onSave: () => void;
   onReset: () => void;
 }) {
   const t = useTranslations('Songs');
-  const saveLabel = props.draft ? 'save_draft' : 'save_key';
   return (
     <div className="flex flex-wrap items-center gap-2 print:hidden">
       <p className="min-w-0 flex-1 basis-44 text-body-sm">
-        {props.editable && props.set
-          ? t('set_key_hint', { title: props.set.title })
+        {props.editable && props.collection
+          ? t('collection_key_hint', { title: props.collection.title })
           : t(props.editable ? 'preview_hint' : 'personal_hint')}
       </p>
       <Button variant="ghost" disabled={props.saving} onClick={props.onReset}>
@@ -153,7 +147,7 @@ function KeyPreview(props: {
       </Button>
       {props.editable && (
         <Button loading={props.saving} onClick={props.onSave}>
-          {t(props.set ? 'save_set_key' : saveLabel)}
+          {t(props.collection ? 'save_collection_key' : 'save_key')}
         </Button>
       )}
     </div>
@@ -291,16 +285,14 @@ function DisplaySettings(
 }
 
 function canChangeChart(
-  options: Pick<DetailProps, 'canEdit' | 'draft' | 'set'> & { song: Song; previous: boolean },
+  options: Pick<DetailProps, 'canEdit' | 'collection'> & { song: Song; previous: boolean },
 ) {
   return (
-    (options.canEdit || options.draft) &&
-    !options.previous &&
-    (!options.song.archived || Boolean(options.set))
+    options.canEdit && !options.previous && (!options.song.archived || Boolean(options.collection))
   );
 }
 
-function SongBack(props: Pick<DetailProps, 'set' | 'onSelect'> & { id: string }) {
+function SongBack(props: Pick<DetailProps, 'collection' | 'onSelect'> & { id: string }) {
   const t = useTranslations('Songs');
   return (
     <Button
@@ -312,7 +304,7 @@ function SongBack(props: Pick<DetailProps, 'set' | 'onSelect'> & { id: string })
       }}
     >
       <ArrowLeftIcon aria-hidden="true" />
-      {props.set?.title ?? t('back')}
+      {props.collection?.title ?? t('back')}
     </Button>
   );
 }
@@ -336,8 +328,7 @@ export function SongDetail(props: DetailProps) {
     song,
     previous,
     canEdit: props.canEdit,
-    draft: props.draft,
-    set: props.set,
+    collection: props.collection,
   });
 
   async function saveKey() {
@@ -348,12 +339,11 @@ export function SongDetail(props: DetailProps) {
     setSaving(false);
   }
 
-  const inLibrary = !props.set && !props.draft;
+  const inLibrary = !props.collection;
   const editor =
-    editable && !props.set
+    editable && !props.collection
       ? {
           song,
-          draft: props.draft,
           storageKey: props.storageKey,
           churchName: props.churchName,
           library: props.library,
@@ -365,7 +355,7 @@ export function SongDetail(props: DetailProps) {
   );
   const heading = (
     <>
-      <SongBack id={id} set={props.set} onSelect={props.onSelect} />
+      <SongBack id={id} collection={props.collection} onSelect={props.onSelect} />
       <SongHeading song={song} inLibrary={inLibrary} previous={previous}>
         <div className="flex flex-wrap items-center gap-1 print:hidden">
           {inLibrary && tools}
@@ -375,7 +365,7 @@ export function SongDetail(props: DetailProps) {
             performanceKey={key}
             preferences={props.preferences}
             onPreferences={props.onPreferences}
-            inSet={Boolean(props.set)}
+            inCollection={Boolean(props.collection)}
             onSelect={props.onSelect}
           />
         </div>
@@ -423,8 +413,7 @@ export function SongDetail(props: DetailProps) {
           >
             {key !== baseKey && (
               <KeyPreview
-                set={props.set}
-                draft={props.draft}
+                collection={props.collection}
                 editable={editable}
                 saving={saving}
                 onSave={saveKey}

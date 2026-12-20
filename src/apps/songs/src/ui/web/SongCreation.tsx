@@ -28,7 +28,6 @@ type HeaderProps = {
 type CreationProps = HeaderProps & {
   edit: Edit;
   initial: Edit;
-  draft: boolean;
   editDetails?: boolean;
   onSubmit: (event: React.SubmitEvent<HTMLFormElement>) => void;
   onChange: (patch: Partial<Edit>) => void;
@@ -85,7 +84,6 @@ function CreationHeader(
 }
 
 function TitleField(props: {
-  draft: boolean;
   title: string;
   source: boolean;
   sourceOnly: boolean;
@@ -103,10 +101,10 @@ function TitleField(props: {
       <input
         id={id}
         className="min-w-0 flex-1 bg-transparent text-heading-1 placeholder:text-muted-foreground/65"
-        required={!props.draft}
+        required
         maxLength={maxDetailLength}
         value={props.title}
-        placeholder={t(props.draft ? 'untitled' : 'add_title')}
+        placeholder={t('add_title')}
         onChange={(event) => {
           props.onTitle(event.target.value);
         }}
@@ -241,12 +239,7 @@ export function SongCreation(props: CreationProps) {
             setPreview(!preview);
           }}
         />
-        <div className="max-h-[45dvh] shrink-0 overflow-y-auto empty:hidden">
-          {props.draft && (
-            <p className="py-2 text-caption text-subtle-foreground">{t('private_hint')}</p>
-          )}
-          {props.children}
-        </div>
+        <div className="max-h-[45dvh] shrink-0 overflow-y-auto empty:hidden">{props.children}</div>
         {tooLong && (
           <Alert variant="destructive">{t('chart_too_long', { max: maxChartLength })}</Alert>
         )}
@@ -284,7 +277,6 @@ export function SongCreation(props: CreationProps) {
             ) : (
               <>
                 <TitleField
-                  draft={props.draft}
                   title={edit.title}
                   source={raw}
                   sourceOnly={!outline}

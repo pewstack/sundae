@@ -16,7 +16,7 @@ const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
   enableLogs: true,
 
   dataCollection: {
-    // Server actions can contain private drafts and return entire church collections.
+    // Server actions can contain unpublished lyrics and return entire church collections.
     httpBodies: [],
   },
 

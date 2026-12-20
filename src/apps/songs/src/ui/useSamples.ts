@@ -1,5 +1,5 @@
 import { useTranslations } from 'use-intl';
-import type { Setlist, Song } from '../contracts';
+import type { Collection, Song } from '../contracts';
 
 export function useSamples() {
   const t = useTranslations('Songs');
@@ -40,14 +40,16 @@ export function useSamples() {
     ].join('\n'),
   }));
   const entries = music.map((song) => ({ id: song.id, revisionId: song.id, key: song.key }));
-  const sets: Setlist[] = [
-    { id: 'friday', version: 1, title: t('friday'), entries },
+  const collections: Collection[] = [
+    { id: 'friday', version: 1, title: t('friday'), isPublic: true, isOwner: true, entries },
     {
       id: 'last-week',
       version: 1,
+      isPublic: true,
+      isOwner: false,
       title: t('last_week'),
       entries: entries.toReversed().map((entry) => ({ ...entry, id: `past-${entry.id}` })),
     },
   ];
-  return { songs, sets };
+  return { songs, collections };
 }

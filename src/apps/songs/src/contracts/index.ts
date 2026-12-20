@@ -1,18 +1,18 @@
 import type { Key } from '../Chart';
 
-export type SongsSection = 'library' | 'setlists' | 'drafts';
+export type SongsSection = 'library' | 'collections';
 
 export type SongsView = {
   editor?: 'new' | 'song' | 'details';
   search?: string;
   song?: string;
-  set?: string;
+  collection?: string;
   archived?: boolean;
 };
 
 export type SongsNavigation = {
   view: SongsView;
-  getSetEntryLink?: (setId: string, entryId: string) => string;
+  getCollectionEntryLink?: (collectionId: string, entryId: string) => string;
   getLink?: (view: SongsView) => string;
   onNavigate: (view: SongsView, options?: { replace: boolean }) => void;
 };
@@ -31,7 +31,7 @@ export type SongFields = {
   meter: string;
 };
 
-/** One published arrangement or private draft. Version protects the whole song on write. */
+/** One published arrangement. Version protects the whole song on write. */
 export type Song = SongFields & {
   id: string;
   songId: string;
@@ -43,18 +43,21 @@ export type Song = SongFields & {
   archived: boolean;
 };
 
-export type SetEntry = {
+export type CollectionEntry = {
   id: string;
   revisionId: string;
   key: Key;
 };
 
-export type Setlist = {
+export type CollectionEdit = {
   id: string;
   title: string;
+  isPublic: boolean;
   version: number;
-  entries: SetEntry[];
+  entries: CollectionEntry[];
 };
+
+export type Collection = CollectionEdit & { isOwner: boolean };
 
 export type Preferences = {
   chords: boolean;
@@ -63,11 +66,10 @@ export type Preferences = {
   favorites?: string[];
 };
 
-export type Collection = {
+export type SongsSnapshot = {
   library: Song[];
   history: Song[];
-  drafts: Song[];
-  sets: Setlist[];
+  collections: Collection[];
   preferences: Preferences;
 };
 
@@ -78,22 +80,14 @@ export type SongEdit = SongFields & {
 };
 
 export type SongsChange =
-  | { type: 'publish' | 'draft'; song: SongEdit }
-  | {
-      type: 'copy';
-      id: string;
-      version: number;
-      songId: string;
-      arrangementId: string;
-      title: string;
-    }
+  | { type: 'publish'; song: SongEdit }
   | { type: 'archive'; songId: string; version: number; archived: boolean }
-  | { type: 'set'; set: Setlist }
+  | { type: 'collection'; collection: CollectionEdit }
   | { type: 'preferences'; preferences: Preferences };
 
 export type SongsFailure = 'invalid' | 'conflict' | 'unavailable' | 'failed';
 export type SongsResult =
-  | { status: 'ok'; collection: Collection; canEdit: boolean }
+  | { status: 'ok'; snapshot: SongsSnapshot; canEdit: boolean }
   | { status: SongsFailure };
 export type SongsActions = {
   read: () => Promise<SongsResult>;

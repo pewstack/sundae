@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Collection, Setlist, Song } from './contracts';
+import type { Collection, Song, SongsSnapshot } from './contracts';
 import {
-  addToSet,
+  addToCollection,
+  collectionSongs,
   editorTarget,
   initialFilters,
   libraryPage,
   selection,
-  setSongs,
   songAppearances,
 } from './Library';
 
@@ -31,12 +31,18 @@ const song: Song = {
   source: '',
   meter: '4/4',
 };
-const friday: Setlist = { id: 'friday', title: 'Friday', entries: [], version: 1 };
-const collection: Collection = {
-  sets: [addToSet(friday, song)],
+const friday: Collection = {
+  id: 'friday',
+  title: 'Friday',
+  isPublic: false,
+  isOwner: true,
+  entries: [],
+  version: 1,
+};
+const snapshot: SongsSnapshot = {
+  collections: [addToCollection(friday, song)],
   library: [{ ...song, title: 'Daybreak', revision: 2, revisionId: 'second', archived: true }],
   history: [song],
-  drafts: [],
   preferences: { chords: true, large: false, capos: {} },
 };
 
@@ -57,23 +63,23 @@ describe(editorTarget, () => {
     expect(editorTarget({ ...options, selected: { ...song, id: 'other' } })).toBeUndefined();
     expect(editorTarget({ ...options, selected: { ...song, archived: true } })).toBeUndefined();
     expect(editorTarget({ ...options, canEdit: false })).toBeUndefined();
-    expect(editorTarget({ ...options, section: 'setlists' })).toBeUndefined();
+    expect(editorTarget({ ...options, section: 'collections' })).toBeUndefined();
   });
 
-  it('allows a reader to edit a private draft', () => {
-    expect(editorTarget({ ...options, section: 'drafts', canEdit: false })?.song).toBe(song);
+  it('prevents readers from creating songs', () => {
+    expect(editorTarget({ ...options, view: { editor: 'new' }, canEdit: false })).toBeUndefined();
   });
 });
 
-describe(addToSet, () => {
+describe(addToCollection, () => {
   it('gives each repeat its own performance key', () => {
-    const set = addToSet(addToSet(friday, song), song);
-    const [first, second] = set.entries;
+    const collection = addToCollection(addToCollection(friday, song), song);
+    const [first, second] = collection.entries;
     expect(first?.id).not.toBe(second?.id);
     if (first) {
       first.key = 'A';
     }
-    expect(setSongs(set, [song]).map((entry) => entry.key)).toStrictEqual(['A', 'G']);
+    expect(collectionSongs(collection, [song]).map((entry) => entry.key)).toStrictEqual(['A', 'G']);
     expect(song.key).toBe('G');
     expect(friday.entries).toHaveLength(0);
   });
@@ -81,13 +87,13 @@ describe(addToSet, () => {
 
 describe(selection, () => {
   it('keeps the rehearsed revision after publication and archive', () => {
-    const result = selection({ collection, section: 'setlists', view: { set: 'friday' } });
+    const result = selection({ snapshot, section: 'collections', view: { collection: 'friday' } });
     expect(result.active?.song).toStrictEqual(song);
     expect(result.unavailable).toBeFalsy();
   });
 
   it('excludes archived arrangements and older revisions from normal searches', () => {
-    const options = { collection, section: 'library' } as const;
+    const options = { snapshot, section: 'library' } as const;
     expect(selection({ ...options, view: { search: 'hello' } }).items).toHaveLength(0);
     expect(selection({ ...options, view: { archived: true } }).active?.song.title).toBe('Daybreak');
     expect(selection({ ...options, view: { archived: true, search: 'Dawn' } }).items).toHaveLength(
@@ -96,30 +102,30 @@ describe(selection, () => {
   });
 
   it.each([
-    { set: 'missing' },
-    { set: '' },
-    { set: 'friday', song: '' },
-    { set: 'friday', song: 'missing' },
+    { collection: 'missing' },
+    { collection: '' },
+    { collection: 'friday', song: '' },
+    { collection: 'friday', song: 'missing' },
   ])('rejects a stale link to %o', (view) => {
-    const result = selection({ collection, section: 'setlists', view });
+    const result = selection({ snapshot, section: 'collections', view });
     expect(result.unavailable).toBeTruthy();
     expect(result.active).toBeUndefined();
   });
 
-  it('counts distinct songs in the library and every appearance in a set', () => {
+  it('counts distinct songs in the library and every appearance in a collection', () => {
     const choir = { ...song, id: 'choir', arrangement: 'Choir', revisionId: 'choir-first' };
-    const set = addToSet(addToSet(friday, song), song);
-    const library = { ...collection, library: [song, choir], sets: [set] };
-    const result = selection({ collection: library, section: 'library', view: {} });
+    const collection = addToCollection(addToCollection(friday, song), song);
+    const library = { ...snapshot, library: [song, choir], collections: [collection] };
+    const result = selection({ snapshot: library, section: 'library', view: {} });
     expect(result.items).toHaveLength(2);
     expect(result.count).toBe(1);
-    expect(selection({ collection: library, section: 'setlists', view: {} }).count).toBe(2);
+    expect(selection({ snapshot: library, section: 'collections', view: {} }).count).toBe(2);
   });
 
-  it('keeps an empty setlist view separate from the library', () => {
+  it('keeps an empty collection view separate from the library', () => {
     const result = selection({
-      collection: { ...collection, sets: [], library: [song] },
-      section: 'setlists',
+      snapshot: { ...snapshot, collections: [], library: [song] },
+      section: 'collections',
       view: {},
     });
     expect(result.items).toHaveLength(0);
@@ -146,7 +152,7 @@ describe(libraryPage, () => {
   };
   const options = {
     section: 'library' as const,
-    collection: { ...collection, library: [song, dusk, choir] },
+    snapshot: { ...snapshot, library: [song, dusk, choir] },
   };
   const favorites = new Set([song.songId]);
 
@@ -211,7 +217,7 @@ describe(libraryPage, () => {
     }));
     const result = selection({
       section: 'library',
-      collection: { ...collection, library },
+      snapshot: { ...snapshot, library },
       view: { song: '18' },
     });
     expect(libraryPage({ result, filters: initialFilters, favorites })).toMatchObject({
@@ -236,10 +242,10 @@ describe(songAppearances, () => {
   it('preserves performance keys for repeated entries from earlier revisions', () => {
     const first = { id: 'first', revisionId: song.revisionId, key: 'G' } as const;
     const second = { ...first, id: 'second', key: 'A' } as const;
-    const set = { ...friday, entries: [first, second] };
-    expect(songAppearances(song.songId, { ...collection, sets: [set] })).toStrictEqual([
-      { set, entry: first },
-      { set, entry: second },
+    const collection = { ...friday, entries: [first, second] };
+    expect(songAppearances(song.songId, { ...snapshot, collections: [collection] })).toStrictEqual([
+      { collection, entry: first },
+      { collection, entry: second },
     ]);
   });
 });

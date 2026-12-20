@@ -12,8 +12,8 @@ const services = {
   id: 'services',
   nameTransKey: 'Services.name',
   descriptionTransKey: 'Services.description',
-  appearance: { icon: 'calendar', accent: 'green' },
-};
+  appearance: { icon: 'calendar', palette: 'green' },
+} as const satisfies AppDefinition;
 const songs = {
   id: 'songs',
   nameTransKey: 'Songs.name',

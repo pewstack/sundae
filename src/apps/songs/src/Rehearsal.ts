@@ -1,12 +1,19 @@
 import type { Key } from './Chart';
-import type { Setlist, Song } from './contracts';
-import { maxSetEntries } from './Limits';
+import type { Collection, Song } from './contracts';
+import { maxCollectionEntries } from './Limits';
 
-export function createSet(title: string, original?: Setlist): Setlist {
+export function createCollection(options: {
+  title: string;
+  isPublic?: boolean;
+  original?: Collection;
+}): Collection {
+  const { title, isPublic = false, original } = options;
   return {
     id: crypto.randomUUID(),
     version: 0,
     title,
+    isPublic,
+    isOwner: true,
     entries: original?.entries.map((entry) => ({ ...entry, id: crypto.randomUUID() })) ?? [],
   };
 }
@@ -20,13 +27,13 @@ type EntryChange = { id: string } & (
   | { type: 'version'; revision: Pick<Song, 'revisionId' | 'key'> }
 );
 
-export function changeEntry(set: Setlist, change: EntryChange) {
-  const index = set.entries.findIndex((entry) => entry.id === change.id);
-  const entry = set.entries[index];
+export function changeEntry(collection: Collection, change: EntryChange) {
+  const index = collection.entries.findIndex((entry) => entry.id === change.id);
+  const entry = collection.entries[index];
   if (!entry) {
-    return set;
+    return collection;
   }
-  const entries = [...set.entries];
+  const entries = [...collection.entries];
   switch (change.type) {
     case 'remove': {
       entries.splice(index, 1);
@@ -41,8 +48,8 @@ export function changeEntry(set: Setlist, change: EntryChange) {
       break;
     }
     case 'repeat': {
-      if (entries.length >= maxSetEntries) {
-        return set;
+      if (entries.length >= maxCollectionEntries) {
+        return collection;
       }
       entries.splice(index + 1, 0, { ...entry, id: crypto.randomUUID() });
       break;
@@ -51,15 +58,15 @@ export function changeEntry(set: Setlist, change: EntryChange) {
     case 'down': {
       const target = index + (change.type === 'up' ? -1 : 1);
       if (!entries[target]) {
-        return set;
+        return collection;
       }
       entries.splice(index, 1);
       entries.splice(target, 0, entry);
       break;
     }
     default: {
-      return set;
+      return collection;
     }
   }
-  return { ...set, entries };
+  return { ...collection, entries };
 }

@@ -123,7 +123,7 @@
     "details": "About this preview",
     "colors": "Semantic colors",
     "app_palettes": "App color palettes",
-    "app_palette_description": "First Light sets the type, spacing, layout and controls for every workspace. Only the palette changes. Use the accent for the icon, logo and current menu item. Keep actions, focus and status colors consistent.",
+    "app_palette_description": "The active app sets the colors of the workspace, navigation, controls and dialogs. Stage uses a lighter shade for contrast. Status colors keep their meaning across apps.",
     "app_accent": "Accent",
     "app_soft_tint": "Soft tint",
     "app_stage_tint": "Stage tint",

@@ -2,6 +2,7 @@ export type { AppCatalog } from './AppCatalog';
 export { createAppCatalog } from './AppCatalog';
 export type {
   AppDefinition,
+  AppPalette,
   AppPermission,
   PermissionAction,
   PermissionSet,

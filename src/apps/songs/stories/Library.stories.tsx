@@ -2,6 +2,7 @@ import preview from '@sundae/storybook/preview';
 import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
 import { IntlProvider, useTranslations } from 'use-intl';
+import { songsApp } from '../src/AppDefinition';
 import { transposeChart } from '../src/Chart';
 import type { Song, SongsActions, SongsSection, SongsView } from '../src/contracts';
 import en from '../src/locales/en.json';
@@ -28,7 +29,7 @@ function Library(props: {
   withArrangements?: boolean;
 }) {
   const t = useTranslations('Songs');
-  const { songs, sets } = useSamples();
+  const { songs, collections } = useSamples();
   const [story, setStory] = useState<{ view: SongsView; actions: SongsActions }>(() => {
     const library = [...songs];
     const [morning, river] = songs;
@@ -41,7 +42,7 @@ function Library(props: {
     }
     return {
       view: { search: props.initialSearch },
-      actions: sampleActions({ songs: library, sets, canEdit: !props.readOnly }),
+      actions: sampleActions({ songs: library, collections, canEdit: !props.readOnly }),
     };
   });
   return (
@@ -73,6 +74,7 @@ const meta = preview.meta({
     },
   ],
   parameters: {
+    palette: songsApp.appearance.palette,
     controls: { disable: true },
     docs: {
       description: {
@@ -311,7 +313,7 @@ export const NoResults = meta.story({
 });
 
 export const Friday = meta.story({
-  render: () => <Library section="setlists" />,
+  render: () => <Library section="collections" />,
   async play({ canvas, userEvent }) {
     const labels = en.Songs;
     await userEvent.click(await canvas.findByRole('button', { name: /^1 Light of the morning/u }));
@@ -319,15 +321,11 @@ export const Friday = meta.story({
     await userEvent.selectOptions(key, 'A');
     await expect(canvas.getByText('E/G♯')).toBeVisible();
     await expect(canvas.getAllByText('F♯m7')[0]).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: labels.save_set_key }));
+    await userEvent.click(canvas.getByRole('button', { name: labels.save_collection_key }));
     await userEvent.selectOptions(canvas.getByRole('combobox', { name: labels.capo }), '2');
     await expect(canvas.getByText('D/F♯')).toBeVisible();
     await expect(canvas.getByText('G shapes · Capo 2 · Sounds in A')).toBeVisible();
   },
-});
-
-export const Drafts = meta.story({
-  render: () => <Library section="drafts" />,
 });
 
 export const ReadOnly = meta.story({

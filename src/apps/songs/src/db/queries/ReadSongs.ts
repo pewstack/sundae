@@ -1,13 +1,12 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, desc, eq } from 'drizzle-orm';
-import type { Collection, Setlist, Song } from '../../contracts';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
+import type { Collection, Song, SongsSnapshot } from '../../contracts';
 import {
   songArrangementTable as arrangement,
-  songDraftTable as draft,
+  songCollectionEntryTable as entry,
+  songCollectionTable as collectionTable,
   songPreferencesTable as preference,
   songRevisionTable as revision,
-  songSetEntryTable as entry,
-  songSetlistTable as setlist,
   songTable as song,
 } from '../index';
 
@@ -43,74 +42,65 @@ async function readRevisions(db: DbExecutor, churchId: string) {
   return { library, history };
 }
 
-async function readSets(db: DbExecutor, churchId: string) {
+async function readCollections(options: { db: DbExecutor; churchId: string; userId: string }) {
+  const { db, churchId, userId } = options;
+  const isOwner = sql<boolean>`coalesce(${collectionTable.ownerId} = ${userId}, false)`;
   const rows = await db
     .select({
-      id: setlist.id,
-      title: setlist.title,
-      version: setlist.version,
+      id: collectionTable.id,
+      title: collectionTable.title,
+      isPublic: collectionTable.isPublic,
+      isOwner,
+      version: collectionTable.version,
       entry: { id: entry.id, key: entry.key, revisionId: entry.revisionId },
     })
-    .from(setlist)
-    .leftJoin(entry, and(eq(entry.churchId, setlist.churchId), eq(entry.setId, setlist.id)))
-    .where(eq(setlist.churchId, churchId))
-    .orderBy(desc(setlist.updatedAt), setlist.id, entry.position);
+    .from(collectionTable)
+    .leftJoin(
+      entry,
+      and(eq(entry.churchId, collectionTable.churchId), eq(entry.collectionId, collectionTable.id)),
+    )
+    .where(
+      and(eq(collectionTable.churchId, churchId), or(isOwner, eq(collectionTable.isPublic, true))),
+    )
+    .orderBy(desc(collectionTable.updatedAt), collectionTable.id, entry.position);
 
-  const sets = new Map<string, Setlist>();
+  const collections = new Map<string, Collection>();
   for (const { entry: appearance, ...row } of rows) {
-    const set = sets.get(row.id) ?? { ...row, entries: [] };
+    const collection = collections.get(row.id) ?? { ...row, entries: [] };
     if (appearance) {
-      set.entries.push(appearance);
+      collection.entries.push(appearance);
     }
-    sets.set(row.id, set);
+    collections.set(row.id, collection);
   }
-  return [...sets.values()];
+  return [...collections.values()];
 }
 
-async function readPrivate(options: { db: DbExecutor; churchId: string; userId: string }) {
+async function readPreferences(options: { db: DbExecutor; churchId: string; userId: string }) {
   const { db, churchId, userId } = options;
-  const rows = await db
-    .select()
-    .from(draft)
-    .where(and(eq(draft.churchId, churchId), eq(draft.authorId, userId)))
-    .orderBy(desc(draft.updatedAt), draft.id);
   const [settings] = await db
     .select()
     .from(preference)
     .where(and(eq(preference.churchId, churchId), eq(preference.userId, userId)));
 
-  return {
-    drafts: rows.map(({ fields, id, version, updatedAt }) => ({
-      ...fields,
-      id,
-      songId: id,
-      version,
-      archived: false,
-      revision: version,
-      revisionId: id,
-      publishedAt: updatedAt.toISOString(),
-      publishedBy: '',
-    })),
-    preferences: settings?.preferences ?? { chords: true, large: false, capos: {} },
-  };
+  return settings?.preferences ?? { chords: true, large: false, capos: {} };
 }
 
 /**
- * Reads one consistent snapshot so a concurrent set edit cannot reference a missing revision.
+ * Reads one consistent snapshot so a concurrent collection edit cannot reference a missing revision.
  * @param options Database, verified church and signed-in musician.
- * @returns The church's arrangements and setlists plus just this musician's private records.
+ * @returns The church's arrangements, visible collections and the musician's preferences.
  */
-export async function readCollection(options: {
+export async function readSongs(options: {
   db: Database;
   churchId: string;
   userId: string;
-}): Promise<Collection> {
+}): Promise<SongsSnapshot> {
   const { db, churchId, userId } = options;
   return await db.transaction(
     async (tx) => ({
       ...(await readRevisions(tx, churchId)),
-      sets: await readSets(tx, churchId),
-      ...(await readPrivate({ db: tx, churchId, userId })),
+      collections: await readCollections({ db: tx, churchId, userId }),
+      preferences: await readPreferences({ db: tx, churchId, userId }),
     }),
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );

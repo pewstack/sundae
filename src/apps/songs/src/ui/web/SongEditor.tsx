@@ -35,7 +35,6 @@ import { SongCreation } from './SongCreation';
 
 type EditorProps = {
   onBack?: () => void;
-  draft: boolean;
   song?: Song;
   addArrangement?: boolean;
   editDetails?: boolean;
@@ -54,7 +53,7 @@ function readRecovery(key: string, initial: Edit): Edit | undefined {
   }
 }
 
-function Details(props: { edit: Edit; draft: boolean; onChange: (patch: Partial<Edit>) => void }) {
+function Details(props: { edit: Edit; onChange: (patch: Partial<Edit>) => void }) {
   const t = useTranslations('Songs');
   const { edit } = props;
   return (
@@ -63,8 +62,7 @@ function Details(props: { edit: Edit; draft: boolean; onChange: (patch: Partial<
         <Input
           maxLength={maxDetailLength}
           value={edit.title}
-          placeholder={props.draft ? t('untitled') : undefined}
-          required={!props.draft}
+          required
           onChange={(event) => {
             props.onChange({ title: event.target.value });
           }}
@@ -204,7 +202,6 @@ function CopyText(props: { chart: string }) {
 
 function hasDuplicate(props: EditorProps, edit: Edit) {
   return (
-    !props.draft &&
     !props.song &&
     edit.title.trim() &&
     props.library?.some(
@@ -229,7 +226,7 @@ function useSongEdit(props: EditorProps) {
   const { initial, edit } = state;
   const key = [
     props.storageKey,
-    props.draft ? 'draft' : 'song',
+    'song',
     props.addArrangement ? 'add' : 'edit',
     props.song?.id ?? 'new',
   ].join('.');
@@ -319,9 +316,6 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
   }
 
   function saveLabel() {
-    if (props.draft) {
-      return t('save_draft');
-    }
     return t(props.song && !props.addArrangement ? 'publish_revision' : 'save_song');
   }
 
@@ -335,7 +329,7 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
       return;
     }
     if (
-      (!edit.title.trim() && !props.draft) ||
+      !edit.title.trim() ||
       !edit.chart.trim() ||
       !edit.arrangement.trim() ||
       (props.onBack && !chartSections(edit.chart).some((section) => section.lines.length))
@@ -402,7 +396,6 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
         heading={t(props.song ? 'edit' : 'new_song')}
         saveLabel={saveLabel()}
         stale={stale}
-        draft={props.draft}
         editDetails={props.editDetails}
         edit={edit}
         initial={initial}
@@ -430,7 +423,7 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
       {conflict}
       <fieldset className="grid min-w-0 gap-4" disabled={props.saving}>
         <ImportChart hasText={Boolean(edit.chart)} onImport={applyImport} />
-        <Details edit={edit} draft={props.draft} onChange={update} />
+        <Details edit={edit} onChange={update} />
         {hasDuplicate(props, edit) && <Alert variant="warning">{t('possible_duplicate')}</Alert>}
         <ChartEditor
           value={edit.chart}
@@ -508,28 +501,25 @@ export function SongEditor(props: EditorProps) {
   if (props.onBack) {
     return form;
   }
-  const createLabel = props.draft ? 'new_draft' : 'new_song';
-  const label = t(props.addArrangement ? 'add_arrangement' : createLabel);
+  const label = t(props.addArrangement ? 'add_arrangement' : 'new_song');
   return (
     <Dialog open={open} onOpenChange={saving ? undefined : setOpen}>
       <DialogTrigger asChild>
-        {props.addArrangement ? (
-          <Button size="icon" variant="ghost" aria-label={label} title={label}>
-            <PlusIcon aria-hidden="true" />
-          </Button>
-        ) : (
-          <Button size={props.draft ? 'default' : 'icon'} aria-label={label} title={label}>
-            <PlusIcon aria-hidden="true" />
-            {props.draft && label}
-          </Button>
-        )}
+        <Button
+          size="icon"
+          variant={props.addArrangement ? 'ghost' : 'default'}
+          aria-label={label}
+          title={label}
+        >
+          <PlusIcon aria-hidden="true" />
+        </Button>
       </DialogTrigger>
       <DialogContent data-private="" className="p-4 sm:max-w-4xl sm:p-6">
         <DialogHeader>
           <DialogTitle>
             {label} · {props.churchName}
           </DialogTitle>
-          <DialogDescription>{t(props.draft ? 'private_hint' : 'library_hint')}</DialogDescription>
+          <DialogDescription>{t('library_hint')}</DialogDescription>
         </DialogHeader>
         {form}
       </DialogContent>

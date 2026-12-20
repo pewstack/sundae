@@ -12,45 +12,88 @@ import {
 } from '@sundae/design-system/components/dialog';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
+import { Label } from '@sundae/design-system/components/label';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
+import { RadioGroup, RadioGroupItem } from '@sundae/design-system/components/radio-group';
 import { SearchField } from '@sundae/design-system/components/search-field';
 import { CopyPlusIcon, ListPlusIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { findSongs } from '../../Chart';
-import type { Setlist, Song } from '../../contracts';
-import { addToSet } from '../../Library';
-import { maxDetailLength, maxSetEntries } from '../../Limits';
-import { createSet } from '../../Rehearsal';
+import type { Collection, Song } from '../../contracts';
+import { addToCollection } from '../../Library';
+import { maxCollectionEntries, maxDetailLength } from '../../Limits';
+import { createCollection } from '../../Rehearsal';
 import { SaveError } from './SaveError';
 
 export { EntryActions } from './EntryActions';
 
-type SaveSet = (set: Setlist) => Promise<boolean>;
+type SaveCollection = (collection: Collection) => Promise<boolean>;
 
-type SetAction =
+type CollectionAction =
   | { action: 'new'; churchName: string }
-  | { action: 'rename' | 'duplicate'; set: Setlist };
+  | { action: 'edit' | 'duplicate'; collection: Collection };
 
-function SetEditor(props: SetAction & { onSave: SaveSet }) {
+function CollectionVisibility(props: {
+  isPublic: boolean;
+  disabled: boolean;
+  onChange: (isPublic: boolean) => void;
+}) {
+  const t = useTranslations('Songs');
+  return (
+    <RadioGroup
+      aria-label={t('collection_visibility')}
+      value={props.isPublic ? 'public' : 'private'}
+      onValueChange={(value) => {
+        props.onChange(value === 'public');
+      }}
+      disabled={props.disabled}
+      className="gap-2"
+    >
+      {(['private', 'public'] as const).map((visibility) => (
+        <Label
+          key={visibility}
+          className="cursor-pointer gap-3 rounded-md border border-border p-3 has-[[data-state=checked]]:border-primary"
+        >
+          <RadioGroupItem value={visibility} aria-label={t(`collection_${visibility}`)} />
+          <span>
+            {t(`collection_${visibility}`)}
+            <span className="mt-1 block font-normal text-subtle-foreground">
+              {t(`collection_${visibility}_hint`)}
+            </span>
+          </span>
+        </Label>
+      ))}
+    </RadioGroup>
+  );
+}
+
+function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) {
   const t = useTranslations('Songs');
   const [title, setTitle] = useState('');
+  const [isPublic, setIsPublic] = useState(false);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const rename = props.action === 'rename';
-  const label = rename ? t('rename_set') : t('duplicate_set');
-  const Icon = rename ? PencilIcon : CopyPlusIcon;
+  const edit = props.action === 'edit';
+  const label = edit ? t('edit_collection') : t('duplicate_collection');
+  const saveLabel = edit ? t('save_collection') : label;
+  const hint =
+    props.action === 'duplicate'
+      ? t('duplicate_collection_hint', { title: props.collection.title })
+      : t('edit_collection_hint');
+  const Icon = edit ? PencilIcon : CopyPlusIcon;
 
   function show(next: boolean) {
     if (pending) {
       return;
     }
+    setIsPublic(edit && props.collection.isPublic);
     if (next && props.action !== 'new') {
-      const current = props.set.title;
+      const current = props.collection.title;
       setTitle(
-        rename
+        edit
           ? current
-          : t('set_copy_name', { title: current }).slice(0, maxDetailLength).toWellFormed(),
+          : t('collection_copy_name', { title: current }).slice(0, maxDetailLength).toWellFormed(),
       );
     } else {
       setTitle('');
@@ -65,11 +108,14 @@ function SetEditor(props: SetAction & { onSave: SaveSet }) {
       return;
     }
     setPending(true);
-    const set =
-      props.action === 'rename'
-        ? { ...props.set, title: name }
-        : createSet(name, props.action === 'duplicate' ? props.set : undefined);
-    const saved = await props.onSave(set);
+    const collection = edit
+      ? { ...props.collection, title: name, isPublic }
+      : createCollection({
+          title: name,
+          isPublic,
+          original: props.action === 'duplicate' ? props.collection : undefined,
+        });
+    const saved = await props.onSave(collection);
     setPending(false);
     if (saved) {
       setOpen(false);
@@ -82,7 +128,7 @@ function SetEditor(props: SetAction & { onSave: SaveSet }) {
         {props.action === 'new' ? (
           <Button>
             <PlusIcon aria-hidden="true" />
-            {t('new_set')}
+            {t('new_collection')}
           </Button>
         ) : (
           <Button size="icon" variant="ghost" className="size-11" aria-label={label} title={label}>
@@ -92,19 +138,19 @@ function SetEditor(props: SetAction & { onSave: SaveSet }) {
       </DialogTrigger>
       <DialogContent data-private="">
         <DialogHeader>
-          <DialogTitle>{props.action === 'new' ? t('new_set') : label}</DialogTitle>
+          <DialogTitle>{props.action === 'new' ? t('new_collection') : label}</DialogTitle>
           <DialogDescription>
             {props.action === 'new' ? (
               <>
-                {props.churchName} · {t('set_hint')}
+                {props.churchName} · {t('collection_hint')}
               </>
             ) : (
-              t(rename ? 'rename_set_hint' : 'duplicate_set_hint', { title: props.set.title })
+              hint
             )}
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-5" data-unsaved="true" onSubmit={submit}>
-          <Field label={t('set_name')}>
+          <Field label={t('collection_name')}>
             <Input
               required
               maxLength={maxDetailLength}
@@ -115,6 +161,9 @@ function SetEditor(props: SetAction & { onSave: SaveSet }) {
               }}
             />
           </Field>
+          {(!edit || props.collection.isOwner) && (
+            <CollectionVisibility isPublic={isPublic} disabled={pending} onChange={setIsPublic} />
+          )}
           <SaveError />
           <DialogFooter>
             <DialogClose asChild>
@@ -123,7 +172,7 @@ function SetEditor(props: SetAction & { onSave: SaveSet }) {
               </Button>
             </DialogClose>
             <Button type="submit" disabled={!title.trim()} loading={pending}>
-              {props.action === 'new' ? t('create_set') : label}
+              {props.action === 'new' ? t('create_collection') : saveLabel}
             </Button>
           </DialogFooter>
         </form>
@@ -132,36 +181,37 @@ function SetEditor(props: SetAction & { onSave: SaveSet }) {
   );
 }
 
-export function NewSet(props: { churchName: string; onSave: SaveSet }) {
-  return <SetEditor action="new" {...props} />;
+export function NewCollection(props: { churchName: string; onSave: SaveCollection }) {
+  return <CollectionEditor action="new" {...props} />;
 }
 
-export function SetPicker(props: {
-  sets: Setlist[];
-  current: Setlist;
+export function CollectionPicker(props: {
+  collections: Collection[];
+  current: Collection;
   onChange: (id: string) => void;
-  onSave?: SaveSet;
+  onSave?: SaveCollection;
 }) {
   const t = useTranslations('Songs');
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center">
       <NativeSelect
-        aria-label={t('setlist')}
+        aria-label={t('collection')}
         value={props.current.id}
         onChange={(event) => {
           props.onChange(event.target.value);
         }}
       >
-        {props.sets.map((set) => (
-          <NativeSelectOption key={set.id} value={set.id}>
-            {set.title}
+        {props.collections.map((collection) => (
+          <NativeSelectOption key={collection.id} value={collection.id}>
+            {collection.title} ·{' '}
+            {t(collection.isPublic ? 'collection_public' : 'collection_private')}
           </NativeSelectOption>
         ))}
       </NativeSelect>
       {props.onSave && (
         <>
-          <SetEditor action="rename" set={props.current} onSave={props.onSave} />
-          <SetEditor action="duplicate" set={props.current} onSave={props.onSave} />
+          <CollectionEditor action="edit" collection={props.current} onSave={props.onSave} />
+          <CollectionEditor action="duplicate" collection={props.current} onSave={props.onSave} />
         </>
       )}
     </div>
@@ -169,7 +219,7 @@ export function SetPicker(props: {
 }
 
 function SongPicker(props: {
-  set: Setlist;
+  collection: Collection;
   library: Song[];
   pending?: string;
   onAdd: (song: Song) => void;
@@ -182,7 +232,9 @@ function SongPicker(props: {
     <>
       <DialogHeader>
         <DialogTitle>{t('add_song')}</DialogTitle>
-        <DialogDescription>{t('add_song_hint', { title: props.set.title })}</DialogDescription>
+        <DialogDescription>
+          {t('add_song_hint', { title: props.collection.title })}
+        </DialogDescription>
       </DialogHeader>
       {available.length ? (
         <>
@@ -203,7 +255,10 @@ function SongPicker(props: {
                   <span className="grid min-w-0 flex-1 gap-1">
                     <span className="text-heading-4 text-foreground">{song.title}</span>
                     <span className="text-body-sm font-normal">
-                      {t('set_version', { name: song.arrangement, revision: song.revision })}
+                      {t('arrangement_revision', {
+                        name: song.arrangement,
+                        revision: song.revision,
+                      })}
                     </span>
                     {snippet && <span className="line-clamp-2 text-caption">{snippet}</span>}
                   </span>
@@ -219,7 +274,7 @@ function SongPicker(props: {
           </div>
         </>
       ) : (
-        <p>{t('set_library_empty')}</p>
+        <p>{t('collection_library_empty')}</p>
       )}
       <SaveError />
       <DialogFooter>
@@ -233,16 +288,20 @@ function SongPicker(props: {
   );
 }
 
-export function AddSong(props: { set: Setlist; library: Song[]; onSave: SaveSet }) {
+export function AddSong(props: {
+  collection: Collection;
+  library: Song[];
+  onSave: SaveCollection;
+}) {
   const t = useTranslations('Songs');
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string>();
-  if (props.set.entries.length >= maxSetEntries) {
-    return <p className="text-body-sm">{t('set_full', { count: maxSetEntries })}</p>;
+  if (props.collection.entries.length >= maxCollectionEntries) {
+    return <p className="text-body-sm">{t('collection_full', { count: maxCollectionEntries })}</p>;
   }
   async function add(song: Song) {
     setPending(song.id);
-    const saved = await props.onSave(addToSet(props.set, song));
+    const saved = await props.onSave(addToCollection(props.collection, song));
     setPending(undefined);
     if (saved) {
       setOpen(false);
@@ -257,7 +316,12 @@ export function AddSong(props: { set: Setlist; library: Song[]; onSave: SaveSet 
         </Button>
       </DialogTrigger>
       <DialogContent data-private="">
-        <SongPicker set={props.set} library={props.library} pending={pending} onAdd={add} />
+        <SongPicker
+          collection={props.collection}
+          library={props.library}
+          pending={pending}
+          onAdd={add}
+        />
       </DialogContent>
     </Dialog>
   );

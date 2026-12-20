@@ -4,15 +4,15 @@ The [roadmap](./roadmap.md) sets out the proposed order of work. This page colle
 
 ## Pilot observations
 
-For the [M4 pilot](./roadmap.md#m4), follow one or two churches through four consecutive rehearsals. Start by asking a leader to show how they prepared last week’s set and which chart formats they used. Observe the same tasks in Songs before offering help.
+For the [M4 pilot](./roadmap.md#m4), follow one or two churches through four consecutive rehearsals. Start by asking a leader to show how they prepared last week’s collection and which chart formats they used. Observe the same tasks in Songs before offering help.
 
 | Task | What to observe |
 | --- | --- |
 | Find a song from a remembered lyric. | Time to the correct arrangement, missed matches and search terms they had to change. |
-| Bring in one of their own charts and prepare a five-song set. | Source format, corrections, preparation time and any steps completed outside Songs. |
+| Bring in one of their own charts and prepare a five-song collection. | Source format, corrections, preparation time and any steps completed outside Songs. |
 | Move one song from G to A and prepare a capo 2 part. | What each player expects to change, what they hear and whether the printout agrees. |
-| Open the set on another device and jump to the final chorus. | Wrong versions, missed repeats, readability problems and connection failures. |
-| Use the set again after a library edit. | Whether the rehearsed version survives and whether the leader can deliberately adopt a change. |
+| Open the collection on another device and jump to the final chorus. | Wrong versions, missed repeats, readability problems and connection failures. |
+| Use the collection again after a library edit. | Whether the rehearsed version survives and whether the leader can deliberately adopt a change. |
 
 After each rehearsal, ask what the band would use again and what still required a workaround. Record the device, frequency and effect of each problem alongside its feature ID. Use those observations to choose between [preparation, performance and collaboration](./roadmap.md#next).
 
@@ -21,7 +21,7 @@ After each rehearsal, ask what the band would use again and what still required 
 We reviewed public documentation, release notes and listings for 29 products on 18 December 2026. Features may depend on plans, devices or integrations. We did not test paid accounts.
 
 - **Can a band share one arrangement while each player reads it differently?** [New chord apps](#new-chord-apps-and-design-trends) offer examples of shared navigation, personal keys and independent text sizes.
-- **Does changing a key affect the right set?** [Planning Center](#planning-center) separates reusable arrangements from choices for a single plan.
+- **Does changing a key affect the right collection?** [Planning Center](#planning-center) separates reusable arrangements from choices for a single plan.
 - **Does the chart survive rehearsal?** Compare [other products](#other-products) and [chart formats](#chart-formats), then try the [specific problems musicians report](#what-musicians-report).
 
 ## New chord apps and design trends

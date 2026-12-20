@@ -12,9 +12,9 @@ const openEditorOrDialog = '[role="dialog"], [data-song-editor]';
 /**
  * Keeps one account and church in memory until the host switches workspaces.
  * @param actions Authenticated operations for the current church.
- * @returns The latest collection and controls for saving or refreshing it.
+ * @returns The latest snapshot and controls for saving or refreshing it.
  */
-export function useCollection(actions: SongsActions) {
+export function useSongsSnapshot(actions: SongsActions) {
   const [data, setData] = useState<Extract<SongsResult, { status: 'ok' }>>();
   const [error, setError] = useState<SongsFailure>();
   const [pending, setPending] = useState<Preferences>();
@@ -109,13 +109,13 @@ export function useCollection(actions: SongsActions) {
         if (change.type !== 'preferences') {
           return fail('failed');
         }
-        // Keep the open rehearsal on its chosen chart even if another editor just changed the set.
+        // Keep the open rehearsal on its chosen chart even if another editor just changed the collection.
         setData(
           (current) =>
             current && {
               ...current,
               canEdit: result.canEdit,
-              collection: { ...current.collection, preferences: change.preferences },
+              snapshot: { ...current.snapshot, preferences: change.preferences },
             },
         );
       } else if (result.status === 'ok') {
@@ -142,6 +142,6 @@ export function useCollection(actions: SongsActions) {
     save,
     verify,
     savePreferences,
-    preferences: pending ?? data?.collection.preferences,
+    preferences: pending ?? data?.snapshot.preferences,
   };
 }

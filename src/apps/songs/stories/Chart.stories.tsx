@@ -2,6 +2,7 @@ import preview from '@sundae/storybook/preview';
 import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
 import { IntlProvider } from 'use-intl';
+import { songsApp } from '../src/AppDefinition';
 import type { SongEdit } from '../src/contracts';
 import en from '../src/locales/en.json';
 import fr from '../src/locales/fr.json';
@@ -12,6 +13,7 @@ import { sampleActions } from './SampleActions';
 const meta = preview.meta({
   title: 'Prototypes/Songs/Chart',
   tags: ['fictional', 'visual'],
+  parameters: { palette: songsApp.appearance.palette },
   decorators: [
     (Story, context) => {
       const french = context.globals.locale === 'fr';
@@ -67,14 +69,13 @@ function Editor() {
   return (
     <>
       <SongEditor
-        draft={false}
         churchName="First Light"
         storageKey="sundae.songs.chart-preview"
         onSave={async (edit) => {
-          const actions = sampleActions({ songs: [], sets: [], canEdit: true });
+          const actions = sampleActions({ songs: [], collections: [], canEdit: true });
           const result = await actions.change({ type: 'publish', song: edit });
           if (result.status === 'ok') {
-            setSong(result.collection.library[0]);
+            setSong(result.snapshot.library[0]);
           }
           return result.status === 'ok';
         }}

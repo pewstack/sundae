@@ -11,7 +11,7 @@ function linkTo(view: SongsView, path = window.location.pathname) {
     new: view.editor === 'new' ? '1' : undefined,
     edit: view.editor === 'new' ? undefined : view.editor,
     song: view.song,
-    set: view.set,
+    collection: view.collection,
     archived: view.archived ? '1' : undefined,
   })) {
     if (value) {
@@ -38,14 +38,14 @@ function Workspace(props: HostProps) {
     <SongsWorkspace
       {...props}
       getLink={linkTo}
-      getSetEntryLink={(set, song) =>
-        linkTo({ set, song }, `${window.location.pathname.replace(/\/$/u, '')}/setlists`)
+      getCollectionEntryLink={(collection, song) =>
+        linkTo({ collection, song }, `${window.location.pathname.replace(/\/$/u, '')}/collections`)
       }
       view={{
         search,
         editor: params.get('new') === '1' ? 'new' : editing,
         song: params.get('song') ?? undefined,
-        set: params.get('set') ?? undefined,
+        collection: params.get('collection') ?? undefined,
         archived: params.get('archived') === '1',
       }}
       onNavigate={(view, options) => {

@@ -23,7 +23,7 @@ const source = [
   '{eoc}',
   '',
 ].join('\r\n');
-const initial = newEdit({ defaultName: 'Acoustic', draft: false });
+const initial = newEdit({ defaultName: 'Acoustic' });
 const song = finishedEdit(importChart(initial, source));
 
 describe(chartMetadata, () => {

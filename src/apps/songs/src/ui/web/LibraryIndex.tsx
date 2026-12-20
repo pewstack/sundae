@@ -31,7 +31,7 @@ import { initialFilters } from '../../Library';
 import type { LibraryFilters, libraryPage } from '../../Library';
 import { Cover } from './Chart';
 
-export function Highlight(props: { text: string; query: string }) {
+function Highlight(props: { text: string; query: string }) {
   const match = highlightRange(props.text, props.query);
   if (!match) {
     return props.text;
@@ -327,7 +327,7 @@ function LibraryRow(props: {
             <span className="sr-only">
               {multiple
                 ? t('arrangements')
-                : t('set_version', { name: song.arrangement, revision: song.revision })}
+                : t('arrangement_revision', { name: song.arrangement, revision: song.revision })}
             </span>
           </span>
           {multiple ? (

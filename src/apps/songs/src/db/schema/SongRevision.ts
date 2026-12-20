@@ -13,7 +13,7 @@ import type { SongFields } from '../../contracts';
 import { songArrangementTable } from './SongArrangement';
 
 // Revisions snapshot the credits and title too. Neither a rename nor an account deletion
-// changes a musician's printed part or a set prepared from an earlier publication.
+// changes a musician's printed part or a collection prepared from an earlier publication.
 export const songRevisionTable = pgTable(
   'song_revision',
   {

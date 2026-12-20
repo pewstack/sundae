@@ -23,7 +23,7 @@ export type AppMenuManifest<TransKey extends string> = {
 type AppMenu<TransKey extends string> = {
   path: string;
   nameTransKey: TransKey;
-  accent?: string;
+  appearance: AppDefinition['appearance'];
   sections: AppMenuSection<TransKey>[];
 };
 
@@ -117,7 +117,7 @@ export const createNavigationResolver = <TransKey extends string>(options: {
     menus.set(host.id, {
       path: normalizeAppPath(manifest.path),
       nameTransKey: host.nameTransKey,
-      accent: host.appearance?.accent,
+      appearance: host.appearance,
       sections,
     });
   }

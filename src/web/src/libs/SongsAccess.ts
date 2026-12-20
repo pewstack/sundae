@@ -1,6 +1,6 @@
 import type { SongsActions, SongsChange } from '@sundae/app-songs/contracts';
 import { songsApp } from '@sundae/app-songs/definition';
-import { changeCollection, readCollection } from '@sundae/app-songs/queries';
+import { changeSongs, readSongs } from '@sundae/app-songs/queries';
 import { allows } from '@sundae/libs/registry';
 import { notFound } from 'next/navigation';
 import { appRuntime } from '@/libs/AppRuntime';
@@ -46,22 +46,22 @@ async function resolveAccess(target: Target) {
   };
 }
 
-async function requestCollection(target: Target): ReturnType<SongsActions['read']>;
-async function requestCollection(
+async function requestSongs(target: Target): ReturnType<SongsActions['read']>;
+async function requestSongs(
   target: Target,
   change: SongsChange,
 ): ReturnType<SongsActions['change']>;
-async function requestCollection(target: Target, change?: SongsChange) {
+async function requestSongs(target: Target, change?: SongsChange) {
   try {
     const access = await resolveAccess(target);
     if (!access) {
       return { status: 'unavailable' } as const;
     }
     if (change !== undefined) {
-      if (!access.canEdit && change?.type !== 'draft' && change?.type !== 'preferences') {
+      if (!access.canEdit && change?.type !== 'preferences') {
         return { status: 'unavailable' } as const;
       }
-      const status = await changeCollection({ ...access, change });
+      const status = await changeSongs({ ...access, change });
       if (status !== 'ok') {
         return { status };
       }
@@ -71,11 +71,11 @@ async function requestCollection(target: Target, change?: SongsChange) {
     }
     return {
       status: 'ok',
-      collection: await readCollection(access),
+      snapshot: await readSongs(access),
       canEdit: access.canEdit,
     } as const;
   } catch {
-    // Drizzle errors can include the entire private chart in their query parameters.
+    // Drizzle errors can include the entire chart in their query parameters.
     appRuntime.logger.error('Songs request failed');
     return { status: 'failed' } as const;
   }
@@ -100,11 +100,11 @@ export async function getSongsAccess(params: DashboardParams) {
   const actions: SongsActions = {
     read: async () => {
       'use server';
-      return await requestCollection(target);
+      return await requestSongs(target);
     },
     change: async (change) => {
       'use server';
-      return await requestCollection(target, change);
+      return await requestSongs(target, change);
     },
     verify: async () => {
       'use server';

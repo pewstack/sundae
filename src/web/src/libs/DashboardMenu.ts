@@ -62,7 +62,7 @@ export async function getDashboardMenu(context: DashboardContext) {
   });
 
   const apps: [WorkspaceApp, ...WorkspaceApp[]] = [
-    translateApp({ ...platform, id: organizationsApp.id, appearance: organizationsApp.appearance }),
+    translateApp({ ...platform, id: organizationsApp.id }),
     ...products.map(translateApp),
   ];
 

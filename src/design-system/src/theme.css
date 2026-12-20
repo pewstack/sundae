@@ -1,18 +1,6 @@
 /* First Light. The web client supplies --font-outfit in src/web/src/libs/Fonts.ts.
    See DESIGN.md for the component specifications and the approved reference. */
 
-/* App switchers read these primary colors by token, even without a matching utility. */
-@theme static {
-  --color-app-counter: var(--color-brand-pine);
-  --color-app-churches: #875713;
-  --color-app-organization: #2663af;
-  --color-app-songs: #b83d60;
-  --color-app-services: #207346;
-  --color-app-people: #ae4a0b;
-  --color-app-calendar: #526933;
-  --color-app-checkins: #7351a3;
-}
-
 @theme {
   /* Pine carries white text at 7.95:1. Use light pine for chords and
      focus rings on both stage surfaces. */
@@ -160,38 +148,112 @@
   --shadow-overlay: 0 16px 48px -8px rgb(16 37 33 / 0.18);
 }
 
-/* Keep shadcn roles local to the surface, including embedded stage previews. */
+/* The registry names palettes. Keep their web colors here, independent of app IDs. */
+:root,
+[data-palette='pine'] {
+  --palette-base: var(--color-brand-pine);
+}
+
+[data-palette='blue'] {
+  --palette-base: #2663af;
+}
+
+[data-palette='rose'] {
+  --palette-base: #b83d60;
+}
+
+[data-palette='amber'] {
+  --palette-base: #875713;
+}
+
+[data-palette='slate'] {
+  --palette-base: #4e6078;
+}
+
+[data-palette='green'] {
+  --palette-base: #207346;
+}
+
+[data-palette='orange'] {
+  --palette-base: #ae4a0b;
+}
+
+[data-palette='violet'] {
+  --palette-base: #7351a3;
+}
+
+/* Unscoped pages keep the original First Light colors. */
 :root {
+  --palette-heading: var(--color-evergreen);
+  --palette-deep: var(--color-brand-pine-deep);
+  --palette-soft: var(--color-brand-pine-soft);
+  --palette-light: var(--color-brand-pine-light);
+}
+
+/* Tint the frame and controls while keeping the content sheet white and statuses distinct. */
+[data-palette] {
+  --palette-heading: color-mix(in srgb, var(--palette-base) 58%, #10121a);
+  --palette-deep: color-mix(in srgb, var(--palette-base) 78%, black);
+  --palette-soft: color-mix(in srgb, var(--palette-base) 10%, white);
+  --palette-light: color-mix(in srgb, var(--palette-base) 26%, white);
+  --color-wordmark: var(--palette-base);
+  --color-canvas-warm: color-mix(in srgb, var(--palette-base) 2%, white);
+  --color-field: color-mix(in srgb, var(--palette-base) 3%, white);
+  --color-workspace: color-mix(in srgb, var(--palette-base) 12%, white);
+  --color-sidebar: color-mix(in srgb, var(--palette-base) 4%, white);
+  --color-player: color-mix(in srgb, var(--palette-base) 8%, white);
+  --color-timeline: color-mix(in srgb, var(--palette-base) 28%, white);
+  --color-surface: color-mix(in srgb, var(--palette-base) 6%, white);
+  --color-surface-soft: var(--color-field);
+  --color-hairline: color-mix(in srgb, var(--palette-base) 16%, white);
+  --color-hairline-strong: color-mix(in srgb, var(--palette-base) 23%, #8b9098);
+  --color-ink: color-mix(in srgb, var(--palette-base) 17%, #171a20);
+  --color-charcoal: color-mix(in srgb, var(--palette-base) 22%, #30343b);
+  --color-slate: color-mix(in srgb, var(--palette-base) 18%, #50555d);
+  --color-steel: color-mix(in srgb, var(--palette-base) 14%, #60656d);
+  --color-stage: color-mix(in srgb, var(--palette-base) 17%, #101218);
+  --color-stage-soft: color-mix(in srgb, var(--palette-base) 20%, #22252a);
+  --palette-stage-accent: color-mix(in srgb, var(--palette-base) 32%, var(--color-stage));
+  --color-on-dark: color-mix(in srgb, var(--palette-base) 3%, white);
+  --color-on-dark-muted: color-mix(in srgb, var(--palette-base) 12%, #d7dbe2);
+  accent-color: var(--primary);
+}
+
+/* Resolve aliases where the palette changes, including in portalled surfaces. */
+:root,
+[data-palette] {
   --radius: var(--radius-sm);
   --background: var(--color-canvas-warm);
   --foreground: var(--color-ink);
-  --heading: var(--color-evergreen);
+  --heading: var(--palette-heading);
   --subtle-foreground: var(--color-slate);
-  --control-hover: var(--color-brand-pine-soft);
+  --control-hover: var(--palette-soft);
   --card: var(--color-canvas);
   --card-foreground: var(--color-ink);
   --popover: var(--color-canvas);
   --popover-foreground: var(--color-ink);
-  --primary: var(--color-brand-pine);
+  --primary: var(--palette-base);
   --primary-foreground: var(--color-canvas);
-  --primary-hover: var(--color-brand-pine-deep);
+  --primary-hover: var(--palette-deep);
   --secondary: var(--color-surface);
   --secondary-foreground: var(--color-charcoal);
   --muted: var(--color-surface);
   --muted-foreground: var(--color-steel);
-  --accent: var(--color-brand-pine-soft);
-  --accent-foreground: var(--color-brand-pine-deep);
+  --accent: var(--palette-soft);
+  --accent-foreground: var(--palette-deep);
   --destructive: var(--color-danger);
   --destructive-foreground: var(--color-canvas);
   --border: var(--color-hairline);
   --input: var(--color-hairline-strong);
-  --ring: var(--color-brand-pine);
+  --ring: var(--palette-base);
   --motion-feedback: 150ms ease-out;
   --motion-dialog: 200ms ease-out;
 }
 
-[data-theme='stage'] {
+[data-theme='stage'],
+:where([data-theme='stage']) [data-palette] {
   color-scheme: dark;
+  --color-wordmark: var(--palette-light);
   --color-success: var(--color-success-on-dark);
   --color-published: var(--color-success-on-dark);
   --color-danger: var(--color-danger-on-dark);
@@ -216,20 +278,20 @@
   --card-foreground: var(--color-on-dark);
   --popover: var(--color-stage-soft);
   --popover-foreground: var(--color-on-dark);
-  --primary: var(--color-brand-pine-light);
+  --primary: var(--palette-light);
   --primary-foreground: var(--color-ink);
   --primary-hover: var(--color-on-dark);
   --secondary: var(--color-stage-soft);
   --secondary-foreground: var(--color-on-dark);
   --muted: var(--color-stage-soft);
   --muted-foreground: var(--color-on-dark-muted);
-  --accent: var(--color-stage-soft);
+  --accent: var(--palette-stage-accent, var(--color-stage-soft));
   --accent-foreground: var(--color-on-dark);
   --destructive: var(--color-danger-on-dark);
   --destructive-foreground: var(--color-ink);
   --border: var(--color-hairline-dark);
   --input: var(--color-on-dark-muted);
-  --ring: var(--color-brand-pine-light);
+  --ring: var(--palette-light);
 }
 
 @custom-variant dark (&:where([data-theme='stage'], [data-theme='stage'] *));
@@ -282,6 +344,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  [data-palette] ::selection {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+
   /* Focus is mandatory on every interactive element, on both surfaces. */
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -290,7 +357,7 @@
 
   .bg-stage :focus-visible,
   .bg-stage-soft :focus-visible {
-    outline-color: var(--color-brand-pine-light);
+    outline-color: var(--palette-light);
   }
 
   /* Times, durations, counts and tempos keep a fixed column width. */
@@ -321,6 +388,11 @@
 @layer components {
   .inline-link {
     @apply text-primary underline underline-offset-4 hover:decoration-2;
+  }
+
+  [data-palette] [data-slot='workspace-illustration'] {
+    background-color: color-mix(in srgb, var(--palette-base) 58%, gray);
+    background-blend-mode: luminosity;
   }
 
   /* Two concave corners join the current app to the workspace below. */
@@ -516,6 +588,51 @@
     [data-slot='dialog-content'][data-state='closed'] {
       animation: dismiss var(--motion-dialog);
     }
+  }
+}
+
+/* A feathered circle reveals the same UI in the destination palette. */
+@property --palette-radius {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+:root:active-view-transition-type(app-palette) {
+  &::view-transition {
+    pointer-events: none;
+  }
+
+  &::view-transition-group(root),
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  &::view-transition-new(root) {
+    mask-image: radial-gradient(
+      circle farthest-corner at var(--palette-origin),
+      black calc(var(--palette-radius) - 22%),
+      transparent var(--palette-radius)
+    );
+    animation: palette-reveal 280ms ease-out both;
+  }
+
+  /* Let the reveal control the timing of buttons and navigation rows too. */
+  [data-slot='surface'] * {
+    transition: none;
+  }
+
+  /* Keep a loading message from lingering over content as it arrives. */
+  [data-slot='workspace-content'] output:has(> [data-slot='spinner']) {
+    opacity: 0;
+  }
+}
+
+@keyframes palette-reveal {
+  to {
+    --palette-radius: 122%;
   }
 }
 

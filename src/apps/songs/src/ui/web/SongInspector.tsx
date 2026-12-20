@@ -11,20 +11,27 @@ import {
   HistoryIcon,
   ListMusicIcon,
   ListPlusIcon,
+  LockKeyholeIcon,
   PaperclipIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { chartMetadata } from '../../ChartFile';
-import type { Collection, Setlist, Song, SongsChange, SongsNavigation } from '../../contracts';
-import { addToSet, songAppearances } from '../../Library';
-import { maxSetEntries } from '../../Limits';
+import type {
+  Collection,
+  Song,
+  SongsChange,
+  SongsNavigation,
+  SongsSnapshot,
+} from '../../contracts';
+import { addToCollection, songAppearances } from '../../Library';
+import { maxCollectionEntries } from '../../Limits';
 import { ExportChart } from './PrintChart';
 import { tracks } from './Recording';
 import { SaveError } from './SaveError';
 import { EditSongButton, SongEditor } from './SongEditor';
 
-type InspectorProps = Pick<Collection, 'library' | 'history' | 'sets'> & {
+type InspectorProps = Pick<SongsSnapshot, 'library' | 'history' | 'collections'> & {
   detailsId: string;
   detailsOpen: boolean;
   current: Song;
@@ -36,7 +43,7 @@ type InspectorProps = Pick<Collection, 'library' | 'history' | 'sets'> & {
   onRevision: (id: string) => void;
   onVerify: () => Promise<boolean>;
   onSave: (change: SongsChange) => Promise<boolean>;
-  getSetEntryLink?: SongsNavigation['getSetEntryLink'];
+  getCollectionEntryLink?: SongsNavigation['getCollectionEntryLink'];
 };
 
 function KeyBadge(props: { children: string }) {
@@ -111,35 +118,52 @@ function SongInformation(props: { song: Song; children?: React.ReactNode }) {
   );
 }
 
-function AddToSetlist(props: { song: Song; sets: Setlist[]; onSave: InspectorProps['onSave'] }) {
+function AddToCollection(props: {
+  song: Song;
+  collections: Collection[];
+  onSave: InspectorProps['onSave'];
+}) {
   const t = useTranslations('Songs');
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string>();
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="icon" variant="ghost" title={t('add_to_set')} aria-label={t('add_to_set')}>
+        <Button
+          size="icon"
+          variant="ghost"
+          title={t('add_to_collection')}
+          aria-label={t('add_to_collection')}
+        >
           <ListPlusIcon aria-hidden="true" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label={t('add_to_set')} data-private="">
-        <h4 className="text-heading-4">{t('add_to_set')}</h4>
-        {props.sets.map((set) => (
+      <PopoverContent align="end" aria-label={t('add_to_collection')} data-private="">
+        <h4 className="text-heading-4">{t('add_to_collection')}</h4>
+        {props.collections.map((collection) => (
           <Button
-            key={set.id}
+            key={collection.id}
             variant="ghost"
             className="justify-start text-start"
-            disabled={Boolean(pending) || set.entries.length >= maxSetEntries}
-            loading={pending === set.id}
+            disabled={Boolean(pending) || collection.entries.length >= maxCollectionEntries}
+            loading={pending === collection.id}
             onClick={async () => {
-              setPending(set.id);
-              if (await props.onSave({ type: 'set', set: addToSet(set, props.song) })) {
+              setPending(collection.id);
+              if (
+                await props.onSave({
+                  type: 'collection',
+                  collection: addToCollection(collection, props.song),
+                })
+              ) {
                 setOpen(false);
               }
               setPending(undefined);
             }}
           >
-            {set.title}
+            <span className="min-w-0 flex-1">{collection.title}</span>
+            <span className="text-caption text-subtle-foreground">
+              {t(collection.isPublic ? 'collection_public' : 'collection_private')}
+            </span>
           </Button>
         ))}
         <SaveError />
@@ -201,7 +225,7 @@ export function SongInspector(props: InspectorProps) {
   const { song, current, sample } = props;
   const arrangements = props.library.filter((item) => item.songId === song.songId);
   const appearances = songAppearances(song.songId, props);
-  const canAddToSet = Boolean(props.editor) && props.sets.length > 0;
+  const canAddToCollection = Boolean(props.editor) && props.collections.length > 0;
   const track = sample && tracks.get(sample.id);
   return (
     <aside
@@ -223,7 +247,7 @@ export function SongInspector(props: InspectorProps) {
                 key={item.id}
                 variant="ghost"
                 aria-pressed={active}
-                className="min-h-9.5 w-full justify-start gap-2 px-1.5 text-start hover:bg-brand-pine-soft/80 aria-pressed:bg-brand-pine/8 dark:hover:bg-accent dark:aria-pressed:bg-accent"
+                className="min-h-9.5 w-full justify-start gap-2 px-1.5 text-start hover:bg-primary/5 aria-pressed:bg-primary/10"
                 onClick={() => {
                   if (active) {
                     props.onRevision(current.revisionId);
@@ -266,7 +290,7 @@ export function SongInspector(props: InspectorProps) {
             >
               <HeadphonesIcon
                 aria-hidden="true"
-                className="size-8 shrink-0 rounded-sm bg-brand-pine/5 p-2 text-primary"
+                className="size-8 shrink-0 rounded-sm bg-primary/5 p-2 text-primary"
               />
               <span className="grid flex-1 text-label">
                 {t('guide_track')}
@@ -280,7 +304,7 @@ export function SongInspector(props: InspectorProps) {
           <ExportChart song={song} onVerify={props.onVerify}>
             <FileMusicIcon
               aria-hidden="true"
-              className="size-8 rounded-sm bg-brand-pine/5 p-2 text-primary"
+              className="size-8 rounded-sm bg-primary/5 p-2 text-primary"
             />
             <span className="grid flex-1 text-label text-foreground">
               {t('source_file')}
@@ -290,25 +314,36 @@ export function SongInspector(props: InspectorProps) {
             </span>
           </ExportChart>
         </section>
-        <section className="py-4" hidden={!appearances.length && !canAddToSet}>
+        <section className="py-4" hidden={!appearances.length && !canAddToCollection}>
           <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-heading-3 text-heading">{t('in_sets')}</h3>
-            {canAddToSet && <AddToSetlist song={song} sets={props.sets} onSave={props.onSave} />}
+            <h3 className="text-heading-3 text-heading">{t('in_collections')}</h3>
+            {canAddToCollection && (
+              <AddToCollection song={song} collections={props.collections} onSave={props.onSave} />
+            )}
           </div>
-          {appearances.length === 0 && <p className="text-subtle-foreground">{t('not_in_sets')}</p>}
-          {appearances.map(({ set, entry }) => {
-            const href = props.getSetEntryLink?.(set.id, entry.id);
+          {appearances.length === 0 && (
+            <p className="text-subtle-foreground">{t('not_in_collections')}</p>
+          )}
+          {appearances.map(({ collection, entry }) => {
+            const href = props.getCollectionEntryLink?.(collection.id, entry.id);
             return (
               <a
                 key={entry.id}
                 href={href}
                 className="flex min-h-control items-center gap-2 rounded-sm text-foreground [&:any-link]:hover:bg-accent"
               >
-                <ListMusicIcon
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-subtle-foreground"
-                />
-                <span className="flex-1">{set.title}</span>
+                {collection.isPublic ? (
+                  <ListMusicIcon
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-subtle-foreground"
+                  />
+                ) : (
+                  <LockKeyholeIcon
+                    aria-label={t('collection_private')}
+                    className="size-4 shrink-0 text-subtle-foreground"
+                  />
+                )}
+                <span className="flex-1">{collection.title}</span>
                 <KeyBadge>{entry.key}</KeyBadge>
               </a>
             );

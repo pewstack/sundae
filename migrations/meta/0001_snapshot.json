@@ -1,6 +1,4 @@
 {
-  "id": "88a3492d-5d73-42f3-8937-82741af1420a",
-  "prevId": "64e778cc-8c3e-4c96-8a62-9e20f61daa62",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1052,8 +1050,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.song_draft": {
-      "name": "song_draft",
+    "public.song_collection": {
+      "name": "song_collection",
       "schema": "",
       "columns": {
         "church_id": {
@@ -1068,15 +1066,22 @@
           "primaryKey": false,
           "notNull": true
         },
-        "author_id": {
-          "name": "author_id",
+        "owner_id": {
+          "name": "owner_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
-        "fields": {
-          "name": "fields",
-          "type": "jsonb",
+        "is_public": {
+          "name": "is_public",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -1095,33 +1100,11 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "song_draft_author_idx": {
-          "name": "song_draft_author_idx",
-          "columns": [
-            {
-              "expression": "church_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "author_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
-        "song_draft_church_id_church_id_fk": {
-          "name": "song_draft_church_id_church_id_fk",
-          "tableFrom": "song_draft",
+        "song_collection_church_id_church_id_fk": {
+          "name": "song_collection_church_id_church_id_fk",
+          "tableFrom": "song_collection",
           "tableTo": "church",
           "columnsFrom": [
             "church_id"
@@ -1132,23 +1115,23 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "song_draft_author_id_user_id_fk": {
-          "name": "song_draft_author_id_user_id_fk",
-          "tableFrom": "song_draft",
+        "song_collection_owner_id_user_id_fk": {
+          "name": "song_collection_owner_id_user_id_fk",
+          "tableFrom": "song_collection",
           "tableTo": "user",
           "columnsFrom": [
-            "author_id"
+            "owner_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
-        "song_draft_church_id_id_pk": {
-          "name": "song_draft_church_id_id_pk",
+        "song_collection_church_id_id_pk": {
+          "name": "song_collection_church_id_id_pk",
           "columns": [
             "church_id",
             "id"
@@ -1156,6 +1139,104 @@
         }
       },
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.song_collection_entry": {
+      "name": "song_collection_entry",
+      "schema": "",
+      "columns": {
+        "church_id": {
+          "name": "church_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collection_id": {
+          "name": "collection_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision_id": {
+          "name": "revision_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "song_collection_entry_collection_fk": {
+          "name": "song_collection_entry_collection_fk",
+          "tableFrom": "song_collection_entry",
+          "tableTo": "song_collection",
+          "columnsFrom": [
+            "church_id",
+            "collection_id"
+          ],
+          "columnsTo": [
+            "church_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "song_collection_entry_revision_fk": {
+          "name": "song_collection_entry_revision_fk",
+          "tableFrom": "song_collection_entry",
+          "tableTo": "song_revision",
+          "columnsFrom": [
+            "church_id",
+            "revision_id"
+          ],
+          "columnsTo": [
+            "church_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "song_collection_entry_church_id_id_pk": {
+          "name": "song_collection_entry_church_id_id_pk",
+          "columns": [
+            "church_id",
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "song_collection_entry_position_key": {
+          "name": "song_collection_entry_position_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "church_id",
+            "collection_id",
+            "position"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1331,171 +1412,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.song_set_entry": {
-      "name": "song_set_entry",
-      "schema": "",
-      "columns": {
-        "church_id": {
-          "name": "church_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "set_id": {
-          "name": "set_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision_id": {
-          "name": "revision_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "song_set_entry_set_fk": {
-          "name": "song_set_entry_set_fk",
-          "tableFrom": "song_set_entry",
-          "tableTo": "song_setlist",
-          "columnsFrom": [
-            "church_id",
-            "set_id"
-          ],
-          "columnsTo": [
-            "church_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "song_set_entry_revision_fk": {
-          "name": "song_set_entry_revision_fk",
-          "tableFrom": "song_set_entry",
-          "tableTo": "song_revision",
-          "columnsFrom": [
-            "church_id",
-            "revision_id"
-          ],
-          "columnsTo": [
-            "church_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "song_set_entry_church_id_id_pk": {
-          "name": "song_set_entry_church_id_id_pk",
-          "columns": [
-            "church_id",
-            "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {
-        "song_set_entry_position_key": {
-          "name": "song_set_entry_position_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "church_id",
-            "set_id",
-            "position"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.song_setlist": {
-      "name": "song_setlist",
-      "schema": "",
-      "columns": {
-        "church_id": {
-          "name": "church_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "song_setlist_church_id_church_id_fk": {
-          "name": "song_setlist_church_id_church_id_fk",
-          "tableFrom": "song_setlist",
-          "tableTo": "church",
-          "columnsFrom": [
-            "church_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "song_setlist_church_id_id_pk": {
-          "name": "song_setlist_church_id_id_pk",
-          "columns": [
-            "church_id",
-            "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1883,8 +1799,10 @@
   "policies": {},
   "views": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
-  }
+    "tables": {},
+    "columns": {}
+  },
+  "id": "88a3492d-5d73-42f3-8937-82741af1420a",
+  "prevId": "64e778cc-8c3e-4c96-8a62-9e20f61daa62"
 }

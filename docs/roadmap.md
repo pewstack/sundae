@@ -4,7 +4,7 @@
 
 ## Where we are
 
-The dashboard supports organization creation, church switching, invitations and member removal. Invitations still go to server logs. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal sets. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending.
+The dashboard supports organization creation, church switching, invitations and member removal. Invitations still go to server logs. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending.
 
 ## What belongs where
 
@@ -78,12 +78,12 @@ One account can invite users in Church A as an administrator but lacks that perm
 
 ## Phase 3. Song library and chord charts
 
-[Songs](./apps/songs/index.md) works independently of Services. The [Songs roadmap](./apps/songs/roadmap.md#first-release) starts with a [shared church library](./apps/songs/development.md) (M1), adds editable ChordPro charts and printing (M2), then standalone rehearsal sets with a revision and key for each song (M3).
+[Songs](./apps/songs/index.md) works independently of Services. The [Songs roadmap](./apps/songs/roadmap.md#first-release) starts with a [shared church library](./apps/songs/development.md) (M1), adds editable ChordPro charts and printing (M2), then standalone rehearsal collections with a revision and key for each song (M3).
 
-Pilot this workflow with one or two churches (M4) before releasing Songs 1.0. Services can build on the M3 chart and set choices while the pilot runs. The wider [Sundae v1 pilot](#pilot-and-release-v1) comes after scheduling.
+Pilot this workflow with one or two churches (M4) before releasing Songs 1.0. Services can build on the M3 charts and collections while the pilot runs. The wider [Sundae v1 pilot](#pilot-and-release-v1) comes after scheduling.
 
 ::: tip Ready when
-Authorized musicians can find the same chart by a lyric and rehearse it on separate devices. Moving Friday’s song from G to A turns D/F♯ into E/G♯ and Em7 into F♯m7. The library and last week’s set stay in G.
+Authorized musicians can find the same chart by a lyric and rehearse it on separate devices. Moving Friday’s song from G to A turns D/F♯ into E/G♯ and Em7 into F♯m7. The library and last week’s collection stay in G.
 :::
 
 ## Phase 4. Service plans and sets
@@ -114,7 +114,7 @@ Pilot for several weeks with two churches on one deployment and a musician servi
 - Document configuration, email, migrations, upgrades, backups and recovery in the [self-hosting guide](./self-hosting.md).
 
 ::: tip Ready for v1 when
-Musicians rehearse in published keys on phones, coordinators fill schedules unaided and another operator can install, upgrade and restore Sundae with charts, sets and assignments intact.
+Musicians rehearse in published keys on phones, coordinators fill schedules unaided and another operator can install, upgrade and restore Sundae with charts, collections and assignments intact.
 :::
 
 ## After v1
@@ -123,4 +123,4 @@ Prioritize with pilot churches.
 
 - **More apps** — Anything else a church runs ships as another app in the [registry](./architecture.md#apps), enabled per deployment. Calendar (standalone events, optionally linked to service plans) and Check-Ins (standalone attendance and corrections, with safeguarding and pickup settled before child check-in) are the first candidates.
 - **People** — Households, tags and custom fields.
-- **Mobile** — Offline sets and charts. Assess native client needs during rehearsals.
+- **Mobile** — Offline collections and charts. Assess native client needs during rehearsals.

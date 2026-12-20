@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Setlist } from './contracts';
-import { maxSetEntries } from './Limits';
-import { changeEntry, createSet } from './Rehearsal';
+import type { Collection } from './contracts';
+import { maxCollectionEntries } from './Limits';
+import { changeEntry, createCollection } from './Rehearsal';
 
-const friday: Setlist = {
+const friday: Collection = {
   id: 'friday',
   title: 'Friday',
+  isPublic: true,
+  isOwner: false,
   version: 3,
   entries: [
     { id: 'first', key: 'G', revisionId: 'published' },
@@ -13,17 +15,19 @@ const friday: Setlist = {
   ],
 };
 
-describe(createSet, () => {
-  it('creates an empty set with a unique ID', () => {
-    const set = createSet('Morning');
-    expect(set.entries).toStrictEqual([]);
-    expect(set.id).not.toBe(createSet('Morning').id);
+describe(createCollection, () => {
+  it('creates a private collection by default', () => {
+    const collection = createCollection({ title: 'Morning' });
+    expect(collection).toMatchObject({ isPublic: false, isOwner: true, entries: [] });
+    expect(collection.id).not.toBe(createCollection({ title: 'Morning' }).id);
   });
 
-  it('duplicates a set with new occurrence IDs and the rehearsed revisions and keys', () => {
-    const copy = createSet('Saturday', friday);
+  it('duplicates a collection with new occurrence IDs and the rehearsed revisions and keys', () => {
+    const copy = createCollection({ title: 'Saturday', original: friday });
     expect(copy).toMatchObject({
       title: 'Saturday',
+      isPublic: false,
+      isOwner: true,
       version: 0,
       entries: [
         { key: 'G', revisionId: 'published' },
@@ -88,10 +92,10 @@ describe(changeEntry, () => {
     expect(changeEntry(friday, { id: 'second', type: 'down' })).toBe(friday);
   });
 
-  it('prevents repeating a song in a full set', () => {
+  it('prevents repeating a song in a full collection', () => {
     const full = {
       ...friday,
-      entries: Array.from({ length: maxSetEntries }, (_, index) => ({
+      entries: Array.from({ length: maxCollectionEntries }, (_, index) => ({
         id: String(index),
         key: 'G' as const,
         revisionId: 'same',

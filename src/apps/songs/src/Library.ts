@@ -1,43 +1,45 @@
 import { findSongs } from './Chart';
-import type { Collection, Setlist, Song, SongsSection, SongsView } from './contracts';
+import type { Collection, Song, SongsSection, SongsSnapshot, SongsView } from './contracts';
 
-export function setSongs(set: Setlist | undefined, revisions: Song[]) {
-  if (!set) {
+export function collectionSongs(collection: Collection | undefined, revisions: Song[]) {
+  if (!collection) {
     return [];
   }
   const byId = new Map(revisions.map((song) => [song.revisionId, song]));
-  return set.entries.flatMap((entry) => {
+  return collection.entries.flatMap((entry) => {
     const song = byId.get(entry.revisionId);
     return song ? [{ song, id: entry.id, key: entry.key, snippet: song.writer }] : [];
   });
 }
 
-export function addToSet(set: Setlist, song: Song): Setlist {
+export function addToCollection(collection: Collection, song: Song): Collection {
   const entry = { id: crypto.randomUUID(), revisionId: song.revisionId, key: song.key };
-  return { ...set, entries: [...set.entries, entry] };
+  return { ...collection, entries: [...collection.entries, entry] };
 }
 
 /**
  * Resolves explicit links without substituting another chart if a target is missing.
  * @param options Current section, requested view and authorized records.
- * @returns Visible results and the selected arrangement or set entry.
+ * @returns Visible results and the selected arrangement or collection entry.
  */
 export function selection(options: {
   section: SongsSection;
   view: SongsView;
-  collection: Collection;
+  snapshot: SongsSnapshot;
 }) {
-  const { section, view, collection } = options;
-  const { sets, history, drafts, library } = collection;
-  const setlists = section === 'setlists';
-  const requestedSet = view.set === undefined ? sets[0] : sets.find((item) => item.id === view.set);
-  const set = setlists ? requestedSet : undefined;
+  const { section, view, snapshot } = options;
+  const { collections, history, library } = snapshot;
+  const inCollections = section === 'collections';
+  const requestedCollection =
+    view.collection === undefined
+      ? collections[0]
+      : collections.find((item) => item.id === view.collection);
+  const collection = inCollections ? requestedCollection : undefined;
   const archived = section === 'library' && Boolean(view.archived);
-  const query = setlists ? '' : (view.search?.trim() ?? '');
-  const songs =
-    section === 'drafts' ? drafts : library.filter((item) => item.archived === archived);
-  const items = setlists
-    ? setSongs(set, [...library, ...history])
+  const query = inCollections ? '' : (view.search?.trim() ?? '');
+  const songs = library.filter((item) => item.archived === archived);
+  const items = inCollections
+    ? collectionSongs(collection, [...library, ...history])
     : findSongs(songs, query).map(({ song, snippet }) => ({
         song,
         snippet,
@@ -46,13 +48,13 @@ export function selection(options: {
       }));
   const selected = items.find((item) => item.id === view.song);
   const unavailable =
-    (setlists && view.set !== undefined && !set) ||
+    (inCollections && view.collection !== undefined && !collection) ||
     (view.song !== undefined && !selected) ||
-    (set !== undefined && set.entries.length !== items.length);
+    (collection !== undefined && collection.entries.length !== items.length);
   const active = unavailable ? undefined : (selected ?? items[0]);
 
-  const count = setlists ? items.length : new Set(items.map((item) => item.song.songId)).size;
-  return { set, items, selected, active, query, unavailable, archived, count };
+  const count = inCollections ? items.length : new Set(items.map((item) => item.song.songId)).size;
+  return { collection, items, selected, active, query, unavailable, archived, count };
 }
 
 export function editorTarget(options: {
@@ -62,11 +64,11 @@ export function editorTarget(options: {
   selected?: Song;
 }): { song?: Song } | undefined {
   const { section, view, canEdit, selected } = options;
-  if (!view.editor || section === 'setlists' || (section === 'library' && !canEdit)) {
+  if (!view.editor || section !== 'library' || !canEdit) {
     return undefined;
   }
   if (view.editor === 'new') {
-    return section === 'library' ? { song: undefined } : undefined;
+    return { song: undefined };
   }
   if (!selected || selected.archived || selected.id !== view.song) {
     return undefined;
@@ -148,21 +150,23 @@ export function libraryPage(options: {
 }
 
 /**
- * Finds setlist appearances across all arrangements, including superseded revisions.
+ * Finds collection appearances across all arrangements, including superseded revisions.
  * @param songId Shared song ID.
- * @param collection Published songs, history and setlists available to the member.
- * @returns Each matching set and entry in rehearsal order.
+ * @param snapshot Published songs, history and collections available to the member.
+ * @returns Each matching collection and entry in rehearsal order.
  */
 export function songAppearances(
   songId: string,
-  collection: Pick<Collection, 'library' | 'history' | 'sets'>,
+  snapshot: Pick<SongsSnapshot, 'library' | 'history' | 'collections'>,
 ) {
   const revisions = new Set(
-    [...collection.library, ...collection.history]
+    [...snapshot.library, ...snapshot.history]
       .filter((song) => song.songId === songId)
       .map((song) => song.revisionId),
   );
-  return collection.sets.flatMap((set) =>
-    set.entries.filter((entry) => revisions.has(entry.revisionId)).map((entry) => ({ set, entry })),
+  return snapshot.collections.flatMap((collection) =>
+    collection.entries
+      .filter((entry) => revisions.has(entry.revisionId))
+      .map((entry) => ({ collection, entry })),
   );
 }
