@@ -1,8 +1,7 @@
 'use client';
 
-import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
+import { Select, SelectOption } from '@sundae/design-system/components/select';
 import { useLocale, useTranslations } from 'next-intl';
-import type { ChangeEventHandler } from 'react';
 import { usePathname, useRouter } from '@/libs/I18nNavigation';
 import { routing } from '@/libs/I18nRouting';
 
@@ -12,9 +11,7 @@ export const LocaleSwitcher = () => {
   const pathname = usePathname();
   const locale = useLocale();
 
-  const handleChange: ChangeEventHandler<HTMLSelectElement> = (event) => {
-    const newLocale = event.target.value;
-
+  const handleChange = (newLocale: string) => {
     if (newLocale === locale) {
       return;
     }
@@ -24,17 +21,17 @@ export const LocaleSwitcher = () => {
   };
 
   return (
-    <NativeSelect
+    <Select
       value={locale}
-      onChange={handleChange}
-      className="border-transparent bg-transparent pr-8 pl-1 text-label text-subtle-foreground hover:bg-accent sm:text-label"
+      onValueChange={handleChange}
+      className="w-auto shrink-0 border-transparent bg-transparent px-2 text-label text-subtle-foreground hover:bg-accent sm:text-label"
       aria-label={t('change_language')}
     >
       {routing.locales.map((elt) => (
-        <NativeSelectOption key={elt} value={elt}>
+        <SelectOption key={elt} value={elt}>
           {elt.toUpperCase()}
-        </NativeSelectOption>
+        </SelectOption>
       ))}
-    </NativeSelect>
+    </Select>
   );
 };
