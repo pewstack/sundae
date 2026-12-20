@@ -1,6 +1,6 @@
 import type { SongsActions, SongsChange } from '@sundae/app-songs/contracts';
 import { songsApp } from '@sundae/app-songs/definition';
-import { changeSongs, readSongs } from '@sundae/app-songs/queries';
+import { changeSongs, readPublicCollectionIds, readSongs } from '@sundae/app-songs/queries';
 import { allows } from '@sundae/libs/registry';
 import { notFound } from 'next/navigation';
 import { appRuntime } from '@/libs/AppRuntime';
@@ -62,12 +62,12 @@ async function requestSongs(target: Target, change?: SongsChange) {
       if (!access.canEdit && change?.type !== 'preferences') {
         return { status: 'unavailable' } as const;
       }
-      const status = await changeSongs({ ...access, change });
-      if (status !== 'ok') {
-        return { status };
+      const result = await changeSongs({ ...access, change });
+      if (typeof result === 'object') {
+        return { status: 'preferences', canEdit: access.canEdit, ...result } as const;
       }
-      if (change.type === 'preferences') {
-        return { status: 'preferences', canEdit: access.canEdit } as const;
+      if (result !== 'ok') {
+        return { status: result };
       }
     }
     return {
@@ -109,7 +109,8 @@ export async function getSongsAccess(params: DashboardParams) {
     },
     verify: async () => {
       'use server';
-      return Boolean(await resolveAccess(target));
+      const access = await resolveAccess(target);
+      return access ? { publicCollectionIds: await readPublicCollectionIds(access) } : null;
     },
   };
   return {

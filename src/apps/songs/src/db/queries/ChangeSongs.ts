@@ -1,6 +1,7 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, DrizzleQueryError, eq, inArray, or, sql } from 'drizzle-orm';
-import type { CollectionEdit, SongsChange } from '../../contracts';
+import type { CollectionEdit, PreferenceEdit, Preferences, SongsChange } from '../../contracts';
+import { applyPreference, defaultPreferences } from '../../Preferences';
 import { songsChangeSchema } from '../../validations';
 import {
   songCollectionEntryTable as entry,
@@ -67,8 +68,25 @@ async function saveCollection(scope: Scope, collection: CollectionEdit) {
   return 'ok';
 }
 
-async function applyChange(scope: Scope, change: SongsChange) {
+async function savePreference(scope: Scope, edit: PreferenceEdit) {
   const { db, churchId, userId } = scope;
+  // Concurrent first saves must also lock the same row before reading the latest settings.
+  await db
+    .insert(preference)
+    .values({ churchId, userId, preferences: defaultPreferences })
+    .onConflictDoNothing();
+  const owner = and(eq(preference.churchId, churchId), eq(preference.userId, userId));
+  const [current] = await db.select().from(preference).where(owner).for('update');
+  if (!current) {
+    return 'unavailable';
+  }
+  const preferences = applyPreference(current.preferences, edit);
+  await db.update(preference).set({ preferences }).where(owner);
+  return { preferences };
+}
+
+async function applyChange(scope: Scope, change: SongsChange) {
+  const { db, churchId } = scope;
   switch (change.type) {
     case 'publish': {
       return await publish({ ...scope, edit: change.song });
@@ -77,15 +95,7 @@ async function applyChange(scope: Scope, change: SongsChange) {
       return await saveCollection(scope, change.collection);
     }
     case 'preferences': {
-      const { preferences } = change;
-      await db
-        .insert(preference)
-        .values({ churchId, userId, preferences })
-        .onConflictDoUpdate({
-          target: [preference.churchId, preference.userId],
-          set: { preferences },
-        });
-      return 'ok';
+      return await savePreference(scope, change.edit);
     }
     case 'archive': {
       const [updated] = await db
@@ -118,7 +128,7 @@ export async function changeSongs(options: {
   userId: string;
   canEdit: boolean;
   change: unknown;
-}): Promise<'ok' | 'invalid' | 'conflict' | 'unavailable'> {
+}): Promise<'ok' | 'invalid' | 'conflict' | 'unavailable' | { preferences: Preferences }> {
   const { db, churchId, userId, canEdit } = options;
   const parsed = songsChangeSchema.safeParse(options.change);
   if (!parsed.success) {

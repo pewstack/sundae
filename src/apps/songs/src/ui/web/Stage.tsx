@@ -20,7 +20,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { shapesFor, transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
-import type { Preferences, Song } from '../../contracts';
+import type { PreferenceEdit, Preferences, Song } from '../../contracts';
 import { Chart, useChartSections } from './Chart';
 import { PersonalControls } from './PersonalControls';
 import { SaveError } from './SaveError';
@@ -31,7 +31,7 @@ type StageProps = {
   selected: string;
   performanceKey: Key;
   preferences: Preferences;
-  onPreferences: (preferences: Preferences) => void;
+  onPreferences: (edit: PreferenceEdit) => void;
   inCollection: boolean;
   onSelect: (id: string) => void;
 };

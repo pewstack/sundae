@@ -1,2 +1,2 @@
 export { changeSongs } from './ChangeSongs';
-export { readSongs } from './ReadSongs';
+export { readPublicCollectionIds, readSongs } from './ReadSongs';

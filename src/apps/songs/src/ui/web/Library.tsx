@@ -148,7 +148,7 @@ function WorkspaceActions(props: {
   collection?: Collection;
   canEdit: boolean;
   onRefresh: () => void;
-  onVerify: () => Promise<boolean>;
+  onVerify: (collectionId: string) => Promise<boolean>;
   onSaveCollection: (collection: Collection) => Promise<boolean>;
 }) {
   const t = useTranslations('Songs');
@@ -167,10 +167,11 @@ function WorkspaceActions(props: {
       </Button>
       {collection?.isPublic && workspace.getLink && (
         <CopyLink
+          key={collection.id}
           churchName={workspace.churchName}
           title={collection.title}
           getLink={() => workspace.getLink?.({ collection: collection.id }) ?? ''}
-          onVerify={props.onVerify}
+          onVerify={async () => await props.onVerify(collection.id)}
         />
       )}
       {inCollections && canEdit && (
@@ -449,20 +450,20 @@ export function SongsWorkspace(props: WorkspaceProps) {
                 );
               }}
               onFavorite={(songId) => {
-                const next = new Set(favorites);
-                if (next.has(songId)) {
-                  next.delete(songId);
-                  if (page.filters.tab === 'favorites' && selected?.song.songId === songId) {
-                    select();
-                  }
-                } else {
-                  next.add(songId);
+                const value = !favorites.has(songId);
+                if (
+                  !value &&
+                  page.filters.tab === 'favorites' &&
+                  selected?.song.songId === songId
+                ) {
+                  select();
                 }
-                void savePreferences({ ...preferences, favorites: [...next] });
+                void savePreferences({ setting: 'favorite', songId, value });
               }}
             />
           ) : (
             <CollectionSongList
+              key={collection?.id}
               view={props.view}
               onNavigate={props.onNavigate}
               {...result}

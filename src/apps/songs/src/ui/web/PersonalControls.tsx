@@ -6,7 +6,7 @@ import { cn } from '@sundae/design-system/lib/utils';
 import { CaseSensitiveIcon, MinusIcon, PlusIcon } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { Key } from '../../Chart';
-import type { Preferences } from '../../contracts';
+import type { PreferenceEdit, Preferences } from '../../contracts';
 import { KeySelect } from './Chart';
 
 type KeyPreview =
@@ -19,7 +19,7 @@ export function PersonalControls(
     compact?: boolean;
     preferences: Preferences;
     children?: React.ReactNode;
-    onPreferences: (preferences: Preferences) => void;
+    onPreferences: (edit: PreferenceEdit) => void;
   },
 ) {
   const t = useTranslations('Songs');
@@ -46,8 +46,11 @@ export function PersonalControls(
           aria-label={t('capo')}
           value={preferences.capos[props.id] ?? 0}
           onChange={(event) => {
-            const capos = { ...preferences.capos, [props.id]: Number(event.target.value) };
-            props.onPreferences({ ...preferences, capos });
+            props.onPreferences({
+              setting: 'capo',
+              id: props.id,
+              value: Number(event.target.value),
+            });
           }}
         >
           {Array.from({ length: 12 }, (_, fret) => (
@@ -72,7 +75,7 @@ export function PersonalControls(
           }
           checked={preferences.chords}
           onCheckedChange={(chords) => {
-            props.onPreferences({ ...preferences, chords });
+            props.onPreferences({ setting: 'chords', value: chords });
           }}
         />
         {t(compact ? 'chords' : 'show_chords')}
@@ -87,7 +90,7 @@ export function PersonalControls(
             title={t('standard_text')}
             disabled={!preferences.large}
             onClick={() => {
-              props.onPreferences({ ...preferences, large: false });
+              props.onPreferences({ setting: 'large', value: false });
             }}
           >
             <MinusIcon aria-hidden="true" />
@@ -104,7 +107,7 @@ export function PersonalControls(
             title={t('large')}
             disabled={preferences.large}
             onClick={() => {
-              props.onPreferences({ ...preferences, large: true });
+              props.onPreferences({ setting: 'large', value: true });
             }}
           >
             <PlusIcon aria-hidden="true" />
@@ -115,7 +118,7 @@ export function PersonalControls(
           <Switch
             checked={preferences.large}
             onCheckedChange={(large) => {
-              props.onPreferences({ ...preferences, large });
+              props.onPreferences({ setting: 'large', value: large });
             }}
           />
           {t('large')}

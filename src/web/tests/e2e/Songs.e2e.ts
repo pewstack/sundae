@@ -58,6 +58,47 @@ async function checkWidth(page: Page) {
 }
 
 test.describe('Songs', () => {
+  test('restores a chart outside the latest search on browser Back', async ({ page }) => {
+    await openLibrary(page);
+    await publish(page, 'Dawn');
+    await publish(page, 'Evening');
+    await page.getByRole('button', { name: /^Dawn/u }).click();
+    await expect(page.getByRole('heading', { name: 'Dawn' })).toBeVisible();
+    await page.getByRole('button', { name: /^Evening/u }).click();
+    await expect(page.getByRole('heading', { name: 'Evening' })).toBeVisible();
+    const search = page.getByRole('searchbox');
+    await search.fill('Evening');
+    await expect(page.getByRole('button', { name: /^Dawn/u })).toBeHidden();
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Dawn' })).toBeVisible();
+    await expect(search).toHaveValue('');
+  });
+
+  test('closes the public collection editor when Back selects a private collection', async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await prepareCollection(page, []);
+    const dialog = page.getByRole('dialog');
+    const picker = page.getByRole('combobox', { name: 'Collection' });
+    await page.getByRole('button', { name: 'New collection' }).click();
+    await dialog.getByLabel('Collection name').fill('Sunday');
+    await dialog.getByRole('radio', { name: 'Public' }).click();
+    await dialog.getByRole('button', { name: 'Create collection' }).click();
+    await expect(picker.locator('option:checked')).toHaveText('Sunday · Public');
+    await picker.selectOption({ label: 'Friday · Private' });
+    await expect(page.getByRole('button', { name: 'Share link' })).toBeHidden();
+    await picker.selectOption({ label: 'Sunday · Public' });
+    const edit = page.getByRole('button', { name: 'Edit collection' });
+    await edit.click();
+    await expect(dialog.getByRole('radio', { name: 'Public' })).toBeChecked();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await edit.click();
+    await expect(dialog.getByLabel('Collection name')).toHaveValue('Friday');
+    await expect(dialog.getByRole('radio', { name: 'Private' })).toBeChecked();
+  });
+
   test('rehearses a repeat in another key and keeps a duplicate and the library unchanged', async ({
     page,
   }) => {
@@ -373,6 +414,11 @@ test.describe('Songs', () => {
     await expect(page.getByRole('heading', { name: 'Matin' })).toBeVisible();
     await checkWidth(page);
     await expect(page.getByRole('button', { name: 'Retour à la liste' })).toBeFocused();
+    await expect(page.getByRole('article')).toContainText('Accords en D · Capodastre 0 · Son en D');
+    await page.getByRole('button', { name: 'Mes réglages d’affichage' }).click();
+    await page.getByLabel('Capodastre').selectOption('2');
+    await page.getByRole('button', { name: 'Mes réglages d’affichage' }).click();
+    await expect(page.getByText('Accords en C · Capodastre 2 · Son en D')).toBeVisible();
     await page.getByRole('button', { name: 'Mes réglages d’affichage' }).click();
     await page.getByRole('switch', { name: 'Afficher les accords' }).click();
     await expect(
@@ -594,7 +640,9 @@ test.describe('Songs', () => {
     await dialog.getByRole('radio', { name: 'Private' }).click();
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(share).toHaveCount(0);
-    await another.reload();
+    // Rechecking access must close the revoked stage view without a full reload.
+    await another.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(another.getByRole('dialog')).toBeHidden();
     await expect(
       another.getByText('This chart or collection is unavailable in this church.'),
     ).toBeVisible();

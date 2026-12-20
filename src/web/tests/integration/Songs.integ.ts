@@ -3,7 +3,12 @@ import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { expect, test } from '@playwright/test';
 import { findChurchAccess, readChurchApps } from '@sundae/app-churches/queries';
-import type { CollectionEdit, SongEdit, SongsChange } from '@sundae/app-songs/contracts';
+import type {
+  CollectionEdit,
+  PreferenceEdit,
+  SongEdit,
+  SongsChange,
+} from '@sundae/app-songs/contracts';
 import { changeSongs, readSongs } from '@sundae/app-songs/queries';
 import { createDbConnection } from '@sundae/libs/db';
 
@@ -101,8 +106,9 @@ test.describe('Songs store', () => {
   });
 
   test('restricts display settings to one musician in one church', async () => {
-    const preferences = { chords: false, large: true, capos: { [song.id]: 2 } };
-    expect(await store.save({ type: 'preferences', preferences }, reader)).toBe('ok');
+    const preferences = { chords: false, large: false, capos: {} };
+    const edit = { setting: 'chords', value: false } as const;
+    expect(await store.save({ type: 'preferences', edit }, reader)).toEqual({ preferences });
     expect(await store.read(reader)).toMatchObject({
       preferences,
     });
@@ -113,6 +119,27 @@ test.describe('Songs store', () => {
       preferences: { chords: true },
     });
     expect(await store.save({ type: 'publish', song }, reader)).toBe('unavailable');
+  });
+
+  test('preserves independent preference changes from two devices', async () => {
+    const save = async (edit: PreferenceEdit) =>
+      await store.save({ type: 'preferences', edit }, reader);
+    const second = crypto.randomUUID();
+    const favorite = { setting: 'favorite', songId: song.songId, value: true } as const;
+    await Promise.all([save(favorite), save({ setting: 'large', value: true })]);
+    await save({ setting: 'capo', id: song.id, value: 2 });
+    await save({ setting: 'capo', id: second, value: 4 });
+    await save({ ...favorite, songId: second });
+    const preferences = {
+      chords: true,
+      large: true,
+      capos: { [song.id]: 2, [second]: 4 },
+      favorites: [song.songId, second],
+    };
+    expect(await save(favorite)).toEqual({ preferences });
+    await save({ ...favorite, value: false });
+    const updated = await store.read(reader);
+    expect(updated.preferences).toEqual({ ...preferences, favorites: [second] });
   });
 
   test('restricts private collections and visibility changes to their owner', async () => {
@@ -237,6 +264,34 @@ test.describe('Songs store', () => {
       { id: song.id, version: 5, archived: false },
       { id: second.id, version: 5, archived: false },
     ]);
+  });
+
+  test('limits archived charts for readers to revisions pinned in visible collections', async () => {
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      library: [first],
+    } = await store.read();
+    if (!first) {
+      throw new Error('Missing publication');
+    }
+    const collection = rehearsal(first.revisionId);
+    expect(await store.save({ type: 'collection', collection })).toBe('ok');
+    expect(await store.save({ type: 'publish', song: { ...first, chart: 'New text' } })).toBe('ok');
+    expect(
+      await store.save({ type: 'archive', songId: song.songId, archived: true, version: 2 }),
+    ).toBe('ok');
+    expect(await store.read(reader)).toMatchObject({ library: [], history: [] });
+    expect(await store.read()).toMatchObject({ library: [{ chart: 'New text' }] });
+    expect(
+      await store.save({
+        type: 'collection',
+        collection: { ...collection, version: 1, isPublic: true },
+      }),
+    ).toBe('ok');
+    expect(await store.read(reader)).toMatchObject({
+      library: [],
+      history: [{ revisionId: first.revisionId, chart: song.chart }],
+    });
   });
 
   test('preserves archived collection parts and rejects entry IDs reused from another collection', async () => {

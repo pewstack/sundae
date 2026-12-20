@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type {
-  Preferences,
+  PreferenceEdit,
   SongsActions,
   SongsChange,
   SongsFailure,
   SongsResult,
 } from '../../contracts';
+import { applyPreference } from '../../Preferences';
 
 const openEditorOrDialog = '[role="dialog"], [data-song-editor]';
 
@@ -17,21 +18,41 @@ const openEditorOrDialog = '[role="dialog"], [data-song-editor]';
 export function useSongsSnapshot(actions: SongsActions) {
   const [data, setData] = useState<Extract<SongsResult, { status: 'ok' }>>();
   const [error, setError] = useState<SongsFailure>();
-  const [pending, setPending] = useState<Preferences>();
+  const [pending, setPending] = useState<PreferenceEdit[]>([]);
   const requests = useRef(0);
 
   function fail(status: SongsFailure) {
     setError(status);
     if (status === 'unavailable') {
       setData(undefined);
-      setPending(undefined);
+      setPending([]);
     }
     return false;
   }
 
-  async function verify() {
+  async function verify(sharedId?: string) {
     try {
-      return (await actions.verify()) || fail('unavailable');
+      const access = await actions.verify();
+      if (!access) {
+        return fail('unavailable');
+      }
+      const shared = new Set(access.publicCollectionIds);
+      const previous = data?.snapshot.collections;
+      if (previous?.some((item) => item.isPublic && !shared.has(item.id))) {
+        // Drop revoked collections without replacing an open chart with a newer revision.
+        const collections = previous.flatMap((item) => {
+          if (!item.isPublic || shared.has(item.id)) {
+            return [item];
+          }
+          return item.isOwner ? [{ ...item, isPublic: false }] : [];
+        });
+        setData((current) =>
+          current?.snapshot.collections === previous
+            ? { ...current, snapshot: { ...current.snapshot, collections } }
+            : current,
+        );
+      }
+      return sharedId === undefined || shared.has(sharedId);
     } catch {
       return fail('failed');
     }
@@ -64,7 +85,7 @@ export function useSongsSnapshot(actions: SongsActions) {
 
   const onReturn = useEffectEvent(() => {
     // Background refresh must not replace an editor's base version or an open stage chart.
-    if (data && (document.querySelector(openEditorOrDialog) || error || pending)) {
+    if (data && (document.querySelector(openEditorOrDialog) || error || pending.length)) {
       void verify();
     } else {
       void refresh();
@@ -115,7 +136,7 @@ export function useSongsSnapshot(actions: SongsActions) {
             current && {
               ...current,
               canEdit: result.canEdit,
-              snapshot: { ...current.snapshot, preferences: change.preferences },
+              snapshot: { ...current.snapshot, preferences: result.preferences },
             },
         );
       } else if (result.status === 'ok') {
@@ -129,10 +150,17 @@ export function useSongsSnapshot(actions: SongsActions) {
     }
   }
 
-  async function savePreferences(preferences: Preferences) {
-    setPending(preferences);
-    await save({ type: 'preferences', preferences });
-    setPending((current) => (current === preferences ? undefined : current));
+  async function savePreferences(edit: PreferenceEdit) {
+    setPending((current) => [...current, edit]);
+    await save({ type: 'preferences', edit });
+    setPending((current) => current.filter((item) => item !== edit));
+  }
+
+  let preferences = data?.snapshot.preferences;
+  if (preferences) {
+    for (const edit of pending) {
+      preferences = applyPreference(preferences, edit);
+    }
   }
 
   return {
@@ -142,6 +170,6 @@ export function useSongsSnapshot(actions: SongsActions) {
     save,
     verify,
     savePreferences,
-    preferences: pending ?? data?.snapshot.preferences,
+    preferences,
   };
 }

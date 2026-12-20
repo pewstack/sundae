@@ -52,12 +52,11 @@ const collection = z.object({
     .refine((items) => new Set(items.map((entry) => entry.id)).size === items.length),
 });
 
-const preferences = z.object({
-  chords: z.boolean(),
-  large: z.boolean(),
-  capos: z.record(id, z.int().min(0).max(11)),
-  favorites: z.array(id).optional(),
-});
+const preferenceEdit = z.discriminatedUnion('setting', [
+  z.object({ setting: z.enum(['chords', 'large']), value: z.boolean() }),
+  z.object({ setting: z.literal('capo'), id, value: z.int().min(0).max(11) }),
+  z.object({ setting: z.literal('favorite'), songId: id, value: z.boolean() }),
+]);
 
 export const songsChangeSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('publish'), song: songEditSchema.extend({ title }) }),
@@ -68,5 +67,5 @@ export const songsChangeSchema = z.discriminatedUnion('type', [
     archived: z.boolean(),
   }),
   z.object({ type: z.literal('collection'), collection }),
-  z.object({ type: z.literal('preferences'), preferences }),
+  z.object({ type: z.literal('preferences'), edit: preferenceEdit }),
 ]) satisfies z.ZodType<SongsChange>;

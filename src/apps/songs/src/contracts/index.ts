@@ -66,6 +66,11 @@ export type Preferences = {
   favorites?: string[];
 };
 
+export type PreferenceEdit =
+  | { setting: 'chords' | 'large'; value: boolean }
+  | { setting: 'capo'; id: string; value: number }
+  | { setting: 'favorite'; songId: string; value: boolean };
+
 export type SongsSnapshot = {
   library: Song[];
   history: Song[];
@@ -83,7 +88,7 @@ export type SongsChange =
   | { type: 'publish'; song: SongEdit }
   | { type: 'archive'; songId: string; version: number; archived: boolean }
   | { type: 'collection'; collection: CollectionEdit }
-  | { type: 'preferences'; preferences: Preferences };
+  | { type: 'preferences'; edit: PreferenceEdit };
 
 export type SongsFailure = 'invalid' | 'conflict' | 'unavailable' | 'failed';
 export type SongsResult =
@@ -93,6 +98,6 @@ export type SongsActions = {
   read: () => Promise<SongsResult>;
   change: (
     change: SongsChange,
-  ) => Promise<SongsResult | { status: 'preferences'; canEdit: boolean }>;
-  verify: () => Promise<boolean>;
+  ) => Promise<SongsResult | { status: 'preferences'; canEdit: boolean; preferences: Preferences }>;
+  verify: () => Promise<{ publicCollectionIds: string[] } | null>;
 };

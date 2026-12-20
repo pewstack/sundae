@@ -14,6 +14,7 @@ import type { Key } from '../../Chart';
 import { shapesFor, transposeChart } from '../../Chart';
 import type {
   Collection,
+  PreferenceEdit,
   Preferences,
   Song,
   SongEdit,
@@ -47,7 +48,7 @@ type DetailProps = {
   churchName: string;
   storageKey: string;
   preferences: Preferences;
-  onPreferences: (preferences: Preferences) => void;
+  onPreferences: (edit: PreferenceEdit) => void;
   onSelect: (id?: string) => void;
   onSaveKey: (key: Key) => Promise<boolean>;
   onSave: (change: SongsChange) => Promise<boolean>;
@@ -206,6 +207,11 @@ function SongHeading(props: {
             {byline}
           </p>
         )}
+        {inLibrary && (
+          <p className="text-caption text-subtle-foreground @3xl/workspace:hidden print:hidden">
+            {t('arrangement_revision', { name: song.arrangement, revision: song.revision })}
+          </p>
+        )}
         <div className={inLibrary ? 'hidden print:block' : undefined}>
           {song.writer && (
             <p className="text-body-sm text-subtle-foreground print:text-black">{song.writer}</p>
@@ -274,7 +280,7 @@ function DisplaySettings(
       <output
         className={cn(
           'text-label text-primary print:text-black',
-          inLibrary && 'hidden print:block',
+          inLibrary && '@md:hidden print:block',
         )}
       >
         {t('part', { shapes, capo, key })}

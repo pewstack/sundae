@@ -3,7 +3,7 @@
 import type { SongsActions, SongsSection, SongsView } from '@sundae/app-songs/contracts';
 import { SongsWorkspace } from '@sundae/app-songs/ui/web';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 function linkTo(view: SongsView, path = window.location.pathname) {
   const url = new URL(path, window.location.origin);
@@ -34,6 +34,16 @@ function Workspace(props: HostProps) {
   const editing = edit === 'song' || edit === 'details' ? edit : undefined;
   // Keep fragments of private lyrics out of browser history and server logs.
   const [search, setSearch] = useState('');
+  useEffect(() => {
+    // A restored arrangement may not match the search from the page we just left.
+    function clearSearch() {
+      setSearch('');
+    }
+    window.addEventListener('popstate', clearSearch);
+    return () => {
+      window.removeEventListener('popstate', clearSearch);
+    };
+  }, []);
   return (
     <SongsWorkspace
       {...props}

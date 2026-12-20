@@ -76,8 +76,14 @@ describe('Songs changes', () => {
     expect(songsChangeSchema.safeParse({ type: 'collection', collection }).success).toBeTruthy();
   });
 
-  it('rejects unsupported capo positions', () => {
-    const preferences = { chords: false, large: true, capos: { [id]: 12 } };
-    expect(songsChangeSchema.safeParse({ type: 'preferences', preferences }).success).toBeFalsy();
+  it.each([
+    { setting: 'capo', id, value: 12 },
+    { setting: 'capo', id: 'bad', value: 1 },
+    { setting: 'favorite', songId: 'bad', value: true },
+    { setting: 'chords', value: 1 },
+    { setting: 'large', value: 'false' },
+    { setting: 'other', value: true },
+  ])('rejects invalid preference changes in case %#', (edit) => {
+    expect(songsChangeSchema.safeParse({ type: 'preferences', edit }).success).toBeFalsy();
   });
 });

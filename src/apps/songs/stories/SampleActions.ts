@@ -1,4 +1,5 @@
 import type { Collection, Song, SongsActions, SongsSnapshot } from '../src/contracts';
+import { applyPreference, defaultPreferences } from '../src/Preferences';
 
 function replace<T extends { id: string }>(items: T[], next: T) {
   return [next, ...items.filter((item) => item.id !== next.id)];
@@ -15,12 +16,17 @@ export function sampleActions(options: {
     library: songs,
     collections,
     history: [],
-    preferences: { chords: true, large: false, capos: {} },
+    preferences: defaultPreferences,
   };
   const read = async () => await Promise.resolve({ status: 'ok' as const, snapshot, canEdit });
   return {
     read,
-    verify: async () => await Promise.resolve(true),
+    verify: async () =>
+      await Promise.resolve({
+        publicCollectionIds: snapshot.collections
+          .filter((item) => item.isPublic)
+          .map((item) => item.id),
+      }),
     async change(change) {
       switch (change.type) {
         case 'collection': {
@@ -30,8 +36,9 @@ export function sampleActions(options: {
           break;
         }
         case 'preferences': {
-          snapshot = { ...snapshot, preferences: change.preferences };
-          break;
+          const preferences = applyPreference(snapshot.preferences, change.edit);
+          snapshot = { ...snapshot, preferences };
+          return { status: 'preferences', canEdit, preferences };
         }
         case 'archive': {
           const library = snapshot.library.map((item) =>
