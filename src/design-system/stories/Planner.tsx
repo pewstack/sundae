@@ -30,17 +30,13 @@ function StageLauncher(props: PlayerProps & { compact?: boolean }) {
     <Dialog>
       <DialogTrigger asChild>
         {props.compact ? (
-          <Button
-            size="icon"
-            className="ms-2 rounded-full 2xl:size-10.5"
-            aria-label={t('stage_player')}
-          >
+          <Button size="icon" className="ms-1 rounded-full" aria-label={t('stage_player')}>
             <MonitorPlayIcon aria-hidden="true" className="size-5" />
           </Button>
         ) : (
           <Button
             variant="stage"
-            className="max-sm:size-11 max-sm:p-0 2xl:min-h-11 2xl:px-4.5 2xl:text-[1.125rem]"
+            className="max-sm:size-control max-sm:p-0"
             aria-label={t('stage')}
           >
             <MonitorPlayIcon aria-hidden="true" className="size-[1.05em]" />
@@ -72,23 +68,23 @@ function PlannerHeader(props: PlayerProps & { service: 'service' | 'christmas' }
     <WorkspacePageHeader
       heading={t(props.service)}
       badge={
-        <Badge variant="published" className="px-2.5 leading-tight font-semibold">
+        <Badge variant="published" className="font-semibold">
           {t('published')}
         </Badge>
       }
       metadata={
         <>
-          <span className="inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5">
             <CalendarDaysIcon aria-hidden="true" />
             <time dateTime={christmas ? '2026-12-24' : '2026-12-20'}>
               {t(christmas ? 'christmas_date' : 'date_label')}
             </time>
           </span>
-          <span className="inline-flex items-center gap-2" data-numeric>
+          <span className="inline-flex items-center gap-1.5" data-numeric>
             <ClockIcon aria-hidden="true" />
             {t('service_time')}
           </span>
-          <span className="inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5">
             <MapPinIcon aria-hidden="true" />
             {t('hall')}
           </span>
@@ -101,7 +97,7 @@ function PlannerHeader(props: PlayerProps & { service: 'service' | 'christmas' }
 
 export function PlannerSettings() {
   return (
-    <div className="grid gap-10 sm:grid-cols-2 sm:gap-16">
+    <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
       <ServiceForm />
       <SelectionControls />
     </div>
@@ -117,7 +113,7 @@ function WorkspacePage(props: {
   return (
     <>
       <WorkspacePageHeader heading={t(props.page)} />
-      <div className="grid gap-4 py-5">
+      <div className="grid gap-3 py-3">
         {props.page === 'settings' && <PlannerSettings />}
         {props.page === 'app_songs' && <SongList />}
         {props.page === 'people' && <Directory />}

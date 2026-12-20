@@ -19,7 +19,7 @@ function StartingPoints(props: { onChange: (design: AvatarDesign) => void }) {
             onClick={() => {
               props.onChange(design);
             }}
-            className="size-11 cursor-pointer rounded-full hover:ring-2 hover:ring-primary hover:ring-offset-2 lg:size-12"
+            className="size-9 cursor-pointer rounded-full hover:ring-2 hover:ring-primary hover:ring-offset-2 pointer-coarse:size-11"
           >
             <Portrait
               design={design}
@@ -76,7 +76,7 @@ function useAvatarHistory(initial: AvatarDesign) {
 function Preview(props: ReturnType<typeof useAvatarHistory>) {
   const t = useTranslations('AvatarEditor');
   return (
-    <div className="sticky top-0 z-10 flex items-center justify-center gap-5 bg-background py-3 max-md:-mx-2 max-md:gap-[6vw] max-md:px-2 md:static md:flex-col md:pt-4">
+    <div className="sticky top-0 z-10 flex items-center justify-center gap-3 bg-background py-2 max-md:-mx-2 max-md:gap-[6vw] max-md:px-2 md:static md:flex-col md:pt-4">
       <div className="relative size-[min(42vw,22dvh)] shrink-0 md:size-[clamp(220px,29vw,264px)]">
         <svg
           aria-hidden="true"
@@ -97,7 +97,7 @@ function Preview(props: ReturnType<typeof useAvatarHistory>) {
       <div className="grid grid-cols-2 justify-items-center gap-2 md:flex md:items-center">
         <Button
           size="icon"
-          className="size-11 rounded-full"
+          className="rounded-full"
           variant="ghost"
           aria-label={t('undo')}
           disabled={!props.handleUndo}
@@ -106,7 +106,7 @@ function Preview(props: ReturnType<typeof useAvatarHistory>) {
           <Undo2Icon aria-hidden="true" className="size-5" />
         </Button>
         <Button
-          className="min-h-11 max-md:col-span-2 max-md:row-start-1"
+          className="max-md:col-span-2 max-md:row-start-1"
           variant="outline"
           onClick={() => {
             props.handleChange(randomAvatar());
@@ -117,7 +117,7 @@ function Preview(props: ReturnType<typeof useAvatarHistory>) {
         </Button>
         <Button
           size="icon"
-          className="size-11 rounded-full"
+          className="rounded-full"
           variant="ghost"
           aria-label={t('redo')}
           disabled={!props.handleRedo}
@@ -140,7 +140,7 @@ export function AvatarEditor(props: {
 
   return (
     <>
-      <div className="mt-2 grid md:mt-4 md:grid-cols-[40%_1fr] md:grid-rows-[auto_1fr] md:gap-x-10 lg:gap-x-16">
+      <div className="mt-2 grid md:mt-4 md:grid-cols-[40%_1fr] md:grid-rows-[auto_1fr] md:gap-x-6">
         <Preview {...history} />
         <div className="min-w-0 md:col-start-2 md:row-span-2 md:row-start-1">
           <AvatarOptions design={history.design} onChange={history.handleChange} />
@@ -149,11 +149,10 @@ export function AvatarEditor(props: {
           <StartingPoints onChange={history.handleChange} />
         </div>
       </div>
-      <footer className="sticky bottom-0 z-10 mt-6 border-t border-border bg-background py-3 max-md:-mx-2 max-md:px-2 md:static md:py-4">
+      <footer className="sticky bottom-0 z-10 mt-4 border-t border-border bg-background py-2 max-md:-mx-2 max-md:px-2 md:static">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button
             variant="ghost"
-            className="min-h-11"
             onClick={() => {
               history.handleChange(initial);
             }}

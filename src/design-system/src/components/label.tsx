@@ -9,7 +9,7 @@ export function Label(props: React.ComponentProps<typeof LabelPrimitive.Root>) {
       {...props}
       data-slot="label"
       className={cn(
-        'inline-flex items-center gap-2 has-[[role=checkbox],[role=radio],[role=switch]]:min-h-11 text-caption font-[550] text-secondary-foreground',
+        'inline-flex items-center gap-1.5 has-[[role=checkbox],[role=radio],[role=switch]]:min-h-control text-caption font-[550] text-secondary-foreground',
         props.className,
       )}
     />

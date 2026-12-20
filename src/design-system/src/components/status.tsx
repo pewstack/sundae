@@ -23,7 +23,7 @@ export function Status(
       {...statusProps}
       data-slot="status"
       data-variant={variant}
-      className={cn('inline-flex items-center gap-1.5 text-caption-bold', color, className)}
+      className={cn('inline-flex items-center gap-1 text-caption-bold', color, className)}
     >
       <Icon aria-hidden="true" className="size-3.5 shrink-0" />
       {children}

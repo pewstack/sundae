@@ -38,12 +38,12 @@ function UserRow(props: {
       <TableCell>
         <button
           type="button"
-          className="flex cursor-pointer items-center gap-3 text-start after:absolute after:inset-0"
+          className="flex cursor-pointer items-center gap-2.5 text-start after:absolute after:inset-0"
           onClick={(event) => {
             props.onSelect(props.member.id, event.currentTarget);
           }}
         >
-          <UserAvatar user={props.member.user} className="size-8" />
+          <UserAvatar user={props.member.user} />
           <span className="grid min-w-0">
             <span className="text-label wrap-anywhere">{props.member.user.name}</span>
             <span className="text-caption wrap-anywhere text-muted-foreground">
@@ -170,12 +170,12 @@ export function MemberTable(props: {
           <TableHeader>
             <TableRow>
               <TableHead
-                className="@min-[600px]:w-[44%] @min-[780px]:w-[37%]"
+                className="py-0 @min-[600px]:w-[44%] @min-[780px]:w-[37%]"
                 aria-sort={ascending ? 'ascending' : 'descending'}
               >
                 <button
                   type="button"
-                  className="relative flex cursor-pointer items-center gap-1.5 after:absolute after:inset-x-0 after:-inset-y-3 hover:text-primary"
+                  className="-mx-1.5 flex min-h-control min-w-target cursor-pointer items-center gap-1.5 rounded-sm px-1.5 hover:text-primary focus-visible:-outline-offset-2"
                   onClick={() => {
                     setAscending(!ascending);
                   }}

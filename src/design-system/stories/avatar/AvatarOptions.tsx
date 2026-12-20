@@ -157,7 +157,7 @@ export function AvatarOptions(props: EditorProps) {
         ))}
       </TabsList>
       {panels.map(({ id, fields }) => (
-        <TabsContent key={id} value={id} className="grid content-start gap-5">
+        <TabsContent key={id} value={id} className="grid content-start gap-3">
           {fields.map((field) => (
             <Choices key={field} field={field} {...props} />
           ))}

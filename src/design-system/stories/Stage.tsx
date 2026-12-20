@@ -13,10 +13,10 @@ export function SongPlayer(props: PlayerProps & { children?: React.ReactNode }) 
   const song = songs[props.index] ?? songs[0];
   const t = useTranslations('Stories');
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-player px-3 py-2 text-foreground sm:px-4 2xl:gap-x-4 2xl:px-5 2xl:py-3 print:bg-transparent print:p-0">
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md bg-player px-3 py-1.5 text-foreground print:bg-transparent print:p-0">
       <span
         aria-hidden="true"
-        className="relative me-3 size-10 shrink-0 before:absolute before:inset-y-0.5 before:-end-3.5 before:aspect-square before:rounded-full before:bg-[repeating-radial-gradient(var(--color-stage-soft)_0_2px,var(--color-brand-pine)_2px_3px)] 2xl:size-12 print:hidden"
+        className="relative me-2 size-8 shrink-0 before:absolute before:inset-y-0.5 before:-end-2.5 before:aspect-square before:rounded-full before:bg-[repeating-radial-gradient(var(--color-stage-soft)_0_2px,var(--color-brand-pine)_2px_3px)] print:hidden"
       >
         <span
           className="relative block size-full rounded-sm bg-cover"
@@ -102,7 +102,7 @@ export function StageChart(props: PlayerProps) {
           <p
             className={
               large
-                ? 'text-heading-1 leading-relaxed print:text-chart-lyric'
+                ? 'text-[2rem] leading-relaxed font-semibold print:text-chart-lyric'
                 : 'text-stage-lyric print:text-chart-lyric'
             }
           >

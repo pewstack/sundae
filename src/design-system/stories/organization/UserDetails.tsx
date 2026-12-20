@@ -79,22 +79,22 @@ export function UserDetails(props: DetailsProps) {
   }
   return (
     <div className="grid grid-cols-1 @min-[660px]:grid-cols-[clamp(16rem,32%,24rem)_minmax(0,1fr)]">
-      <div className="grid grid-cols-1 content-start gap-5 border-b border-border p-5 @min-[660px]:border-e @min-[660px]:border-b-0 @min-[660px]:py-6 @min-[960px]:px-6">
+      <div className="grid grid-cols-1 content-start gap-3 border-b border-border p-3 @min-[660px]:border-e @min-[660px]:border-b-0">
         <div className="grid justify-items-center gap-2 text-center">
           <EditAvatar {...props} />
           <h1 className="text-heading-2 wrap-anywhere text-heading">{props.member.name}</h1>
           <p className="text-body-sm wrap-anywhere text-subtle-foreground">{props.member.title}</p>
           <RoleBadge role={props.member.role} />
         </div>
-        <div className="border-t border-border pt-5">
+        <div className="border-t border-border pt-3">
           <Facts {...props} />
         </div>
         <EditProfile {...props} />
       </div>
-      <div className="grid grid-cols-1 content-start gap-5 p-5 @min-[660px]:p-6 @min-[960px]:px-8">
+      <div className="grid grid-cols-1 content-start gap-4 p-3 @min-[660px]:p-4">
         <section>
           <h2 className={heading}>{t('role')}</h2>
-          <div className={cn(row, 'mt-4')}>
+          <div className={cn(row, 'mt-3')}>
             <div className="flex flex-1 basis-44 items-start gap-3">
               <ShieldCheckIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
               <div>
@@ -107,7 +107,7 @@ export function UserDetails(props: DetailsProps) {
             <ChangeRole {...props} />
           </div>
         </section>
-        <section className="border-t border-border pt-5">
+        <section className="border-t border-border pt-3">
           <ChurchesTitle {...props} />
           <p className="mt-1 mb-2 text-body-sm text-subtle-foreground">{t('immediate')}</p>
           <ChurchList {...props} />

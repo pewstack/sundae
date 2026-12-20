@@ -15,11 +15,11 @@ export function SearchField(props: {
     <div data-slot="search-field" className={cn('relative min-w-0', props.className)}>
       <SearchIcon
         aria-hidden="true"
-        className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
       />
       <Input
         type="search"
-        className="ps-10"
+        className="ps-8"
         aria-label={props.label}
         placeholder={props.placeholder ?? props.label}
         value={props.value}

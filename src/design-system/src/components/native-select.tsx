@@ -8,11 +8,11 @@ export function NativeSelect(props: React.ComponentProps<'select'>) {
       <select
         {...props}
         data-slot="native-select"
-        className={cn(inputStyles, 'cursor-pointer appearance-none pr-10', props.className)}
+        className={cn(inputStyles, 'cursor-pointer appearance-none pe-8', props.className)}
       />
       <ChevronDownIcon
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute end-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
       />
     </div>
   );

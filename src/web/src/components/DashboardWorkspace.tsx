@@ -127,7 +127,7 @@ function DashboardAccount(props: { user: DashboardUser; accountPath: string }) {
         {language('change_language')}
         <LocaleSwitcher />
       </div>
-      <SignOutButton className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-border px-2 text-label text-subtle-foreground hover:text-primary">
+      <SignOutButton className="flex min-h-control cursor-pointer items-center gap-2 border-t border-border px-2 text-label text-subtle-foreground hover:text-primary">
         <LogOutIcon aria-hidden="true" className="size-4" />
         {t('sign_out')}
       </SignOutButton>
@@ -247,7 +247,7 @@ export function DashboardWorkspace(props: {
         toggleLabel={t('sidebar_toggle')}
         brand={
           <>
-            <Wordmark className="w-24 min-w-0 2xl:w-30" />
+            <Wordmark className="w-22 min-w-0" />
             <ChurchMenu menu={props.menu} className="sm:hidden lg:flex" />
           </>
         }

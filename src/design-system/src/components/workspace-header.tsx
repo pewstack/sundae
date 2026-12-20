@@ -21,14 +21,14 @@ export function WorkspaceHeader(props: {
     <>
       <header
         data-slot="workspace-header"
-        className="flex min-h-14 shrink-0 items-center gap-1 px-1 text-secondary-foreground sm:gap-3 sm:px-3 lg:grid lg:grid-cols-[minmax(13rem,1fr)_auto_1fr] 2xl:min-h-[clamp(3.5rem,3.45vw,4.3125rem)] 2xl:px-4 print:hidden"
+        className="flex min-h-12 shrink-0 items-center gap-1 px-1 text-secondary-foreground sm:gap-2 sm:px-2 lg:grid lg:grid-cols-[minmax(13rem,1fr)_auto_1fr] print:hidden"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-3 2xl:gap-4 sm:[&>[data-slot=wordmark]]:shrink-0">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:[&>[data-slot=wordmark]]:shrink-0">
           {isMobile && <SidebarTrigger aria-label={props.toggleLabel} />}
           {props.brand}
         </div>
         {props.navigation}
-        <div className="flex items-center justify-end gap-1 2xl:gap-2">{props.utilities}</div>
+        <div className="flex items-center justify-end gap-1">{props.utilities}</div>
       </header>
       {props.compactContext && (
         <div
@@ -43,7 +43,7 @@ export function WorkspaceHeader(props: {
 }
 
 const organizationClasses =
-  'hidden min-h-11 min-w-0 items-center gap-1.5 text-label font-medium before:me-2 before:h-[1.25em] before:w-px before:shrink-0 before:bg-primary/25 sm:flex';
+  'hidden min-h-control min-w-0 items-center gap-1.5 text-label font-medium before:me-1 before:h-[1.25em] before:w-px before:shrink-0 before:bg-primary/25 sm:flex';
 
 export function WorkspaceOrganizationName(props: {
   name: string;
@@ -120,7 +120,7 @@ export function WorkspaceSearch<Id extends string>(props: {
           aria-label={props.label}
           className="text-secondary-foreground"
         >
-          <SearchIcon aria-hidden="true" className="size-5 stroke-[1.8] 2xl:size-6" />
+          <SearchIcon aria-hidden="true" className="size-4.5 stroke-[1.8]" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={props.label} className="gap-1">
@@ -159,9 +159,9 @@ export function WorkspaceNotifications(props: {
           aria-label={props.label}
           className="relative text-secondary-foreground"
         >
-          <BellIcon aria-hidden="true" className="size-5 stroke-[1.8] 2xl:size-6" />
+          <BellIcon aria-hidden="true" className="size-4.5 stroke-[1.8]" />
           {props.unread && (
-            <span className="absolute end-2 top-2 size-2 rounded-full bg-cherry ring-2 ring-workspace" />
+            <span className="absolute start-1/2 top-1/2 size-2 translate-x-0.5 -translate-y-2.5 rounded-full bg-cherry ring-2 ring-workspace" />
           )}
         </Button>
       </PopoverTrigger>
@@ -181,7 +181,7 @@ export function WorkspaceAccount(props: {
     <Popover>
       <PopoverTrigger asChild>
         <Button size="icon" variant="ghost" className="rounded-full" aria-label={props.label}>
-          <span className="flex size-8 overflow-hidden rounded-full border-2 border-sheet ring-1 ring-border 2xl:size-10 [&>[data-slot=avatar]]:size-full">
+          <span className="flex size-7 overflow-hidden rounded-full border-2 border-sheet ring-1 ring-border [&>[data-slot=avatar]]:size-full">
             {props.avatar}
           </span>
         </Button>

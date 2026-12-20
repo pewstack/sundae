@@ -8,7 +8,10 @@ export function Tabs(props: React.ComponentProps<typeof TabsPrimitive.Root>) {
     <TabsPrimitive.Root
       {...props}
       data-slot="tabs"
-      className={cn('flex gap-4 data-[orientation=horizontal]:flex-col sm:gap-5', props.className)}
+      className={cn(
+        'flex gap-3 text-body-sm data-[orientation=horizontal]:flex-col',
+        props.className,
+      )}
     />
   );
 }

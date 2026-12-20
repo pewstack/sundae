@@ -99,7 +99,7 @@ function ChangeRole(props: {
           {roles.map((item) => (
             <Label
               key={item}
-              className="cursor-pointer gap-3 rounded-md border border-border p-3 has-[[data-state=checked]]:border-primary"
+              className="cursor-pointer gap-2 rounded-md border border-border p-2 has-[[data-state=checked]]:border-primary"
             >
               <RadioGroupItem value={item} aria-label={label(item)} />
               <span>
@@ -152,7 +152,7 @@ function ChurchAssignments(props: {
   const joined = new Set(props.member.churches?.map((item) => item.id));
   const churches = inherited || props.assign ? props.churches : (props.member.churches ?? []);
   return (
-    <section className="border-t border-border pt-5">
+    <section className="border-t border-border pt-3">
       <h2 className="flex items-center gap-2 text-heading-3 text-heading">
         {t('churches')}
         <Badge variant="secondary">{inherited ? churches.length : joined.size}</Badge>
@@ -168,10 +168,10 @@ function ChurchAssignments(props: {
       {churches.length ? (
         <ul className="mt-2 divide-y divide-border">
           {churches.map((church) => (
-            <li key={church.id} className="flex items-center gap-3 py-3">
+            <li key={church.id} className="flex items-center gap-2.5 py-1.5">
               <ChurchIcon
                 aria-hidden="true"
-                className="size-9 shrink-0 rounded-lg bg-accent p-2 text-primary"
+                className="size-8 shrink-0 rounded-md bg-accent p-1.5 text-primary"
               />
               <span className="min-w-0 flex-1 text-heading-4">{church.name}</span>
               {props.assign && !inherited && (
@@ -282,22 +282,22 @@ export function MemberDetails(props: {
   const editable = props.member.role !== 'owner' && !props.member.isCurrentUser;
   return (
     <div className="grid grid-cols-1 @min-[660px]:grid-cols-[clamp(16rem,32%,24rem)_minmax(0,1fr)]">
-      <div className="grid grid-cols-1 content-start justify-items-center gap-2 border-b border-border p-5 text-center @min-[660px]:border-e @min-[660px]:border-b-0">
-        <UserAvatar user={props.member.user} className="size-20" />
+      <div className="grid grid-cols-1 content-start justify-items-center gap-2 border-b border-border p-3 text-center @min-[660px]:border-e @min-[660px]:border-b-0">
+        <UserAvatar user={props.member.user} className="size-16 [&>span]:text-heading-3" />
         <h1 className="text-heading-2 text-heading">{props.member.user.name}</h1>
         <p className="text-body-sm text-subtle-foreground">{props.member.user.email}</p>
         <MemberRole role={props.member.role} />
-        <dl className="mt-3 w-full border-t border-border pt-5 text-start text-body-sm">
+        <dl className="mt-3 w-full border-t border-border pt-3 text-start text-body-sm">
           <dt className="text-subtle-foreground">{t('added')}</dt>
           <dd>
             {format.dateTime(props.member.createdAt, { dateStyle: 'medium', timeZone: 'UTC' })}
           </dd>
         </dl>
       </div>
-      <div className="grid grid-cols-1 content-start gap-5 p-5 @min-[660px]:p-6">
+      <div className="grid grid-cols-1 content-start gap-4 p-3 @min-[660px]:p-4">
         <section>
           <h2 className="text-heading-3 text-heading">{t('invite_role_label')}</h2>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-1 basis-44 items-start gap-3">
               <ShieldCheckIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
               <div>

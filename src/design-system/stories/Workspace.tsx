@@ -111,7 +111,7 @@ export function WorkspaceSwitcher<Id extends string>(props: {
           <SundaeWordmark
             src="./brand/sundae.svg"
             label={t('Stories.sidebar_brand')}
-            className="h-6.5 w-auto"
+            className="h-6 w-auto"
           />
         }
         compactBrand={<SundaeCup src="./brand/sundae.svg" />}
@@ -136,7 +136,7 @@ export function WorkspaceSwitcher<Id extends string>(props: {
 export function WorkspaceToolbar(props: { children: React.ReactNode; disabled?: boolean }) {
   const t = useTranslations('Stories');
   return (
-    <header className="flex min-h-14 items-center gap-2 border-b border-border md:px-4">
+    <header className="flex min-h-12 items-center gap-2 border-b border-border md:px-4">
       <SidebarTrigger aria-label={t('sidebar_toggle')} disabled={props.disabled} />
       <Separator
         orientation="vertical"
@@ -153,7 +153,7 @@ export function WorkspaceProfile() {
   const [leader] = team;
   return (
     <SidebarFooter className="flex items-center justify-center gap-2.5">
-      <Avatar className="size-8">
+      <Avatar>
         <AvatarImage src={leader.art} alt="" />
       </Avatar>
       <div className={isMobile || open ? 'grid flex-1' : 'sr-only'}>
@@ -226,7 +226,7 @@ export function Workspace(props: {
             {service && <Badge variant="published">{t('published')}</Badge>}
           </div>
         </WorkspaceToolbar>
-        <div key={current.path} className="py-5 md:overflow-y-auto md:p-8">
+        <div key={current.path} className="py-4 md:overflow-y-auto md:p-4">
           {current.id === 'directory' && <Directory />}
           {current.id === 'checkins' && <Directory mode="check-in" />}
           {current.id === 'order' && <OrderOfService />}

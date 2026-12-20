@@ -40,7 +40,7 @@ export const AcceptInvitationForm = (props: {
   };
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-3">
       <h1 className="text-heading-1 text-heading">{t('meta_title')}</h1>
       <p className="text-body-md text-subtle-foreground">{t('prompt')}</p>
       {error && <Alert variant="destructive">{error}</Alert>}

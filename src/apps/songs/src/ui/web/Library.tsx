@@ -51,7 +51,7 @@ function ChartPreview(props: { song: Song }) {
   const [chords, setChords] = useState(true);
 
   return (
-    <section className="grid content-start gap-5 border-t border-border pt-6 md:border-s md:border-t-0 md:ps-8 md:pt-0">
+    <section className="grid content-start gap-3 border-t border-border pt-4 md:border-s md:border-t-0 md:ps-5 md:pt-0">
       <div className="flex items-center gap-4">
         <Avatar className="size-16 rounded-sm sm:size-20">
           <AvatarImage src={props.song.art} alt="" />
@@ -101,7 +101,7 @@ export function Library(props: { initialSearch?: string }) {
   const active = matches.find((match) => match.song === selected) ?? matches[0];
 
   return (
-    <div className="grid gap-6 wrap-anywhere">
+    <div className="grid gap-4 wrap-anywhere">
       <header className="grid gap-2">
         <p className="flex items-center gap-2 text-label text-subtle-foreground">
           <MusicIcon
@@ -110,11 +110,11 @@ export function Library(props: { initialSearch?: string }) {
           />
           {t('workspace')}
         </p>
-        <h1 className="text-display-lg text-heading">{t('title')}</h1>
+        <h1 className="text-heading-1 text-heading">{t('title')}</h1>
       </header>
       <SearchField label={t('search')} value={search} onChange={setSearch} />
       {active ? (
-        <div className="grid gap-6 md:grid-cols-[2fr_3fr] md:gap-8">
+        <div className="grid gap-5 md:grid-cols-[2fr_3fr]">
           <div className="grid content-start gap-3">
             <output className="text-label text-subtle-foreground">
               {t('count', { count: matches.length })}
@@ -124,16 +124,16 @@ export function Library(props: { initialSearch?: string }) {
                 <li key={song.id}>
                   <Button
                     variant="ghost"
-                    className="w-full justify-start gap-3 px-3 py-3 text-start aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                    className="w-full justify-start gap-2.5 px-2.5 py-2 text-start aria-pressed:bg-accent aria-pressed:text-accent-foreground"
                     aria-pressed={song === active.song}
                     onClick={() => {
                       setSelected(song);
                     }}
                   >
-                    <Avatar className="size-11 rounded-sm">
+                    <Avatar className="size-8 rounded-sm">
                       <AvatarImage src={song.art} alt="" />
                     </Avatar>
-                    <span className="grid flex-1 gap-1">
+                    <span className="grid flex-1 gap-0.5">
                       <span className="text-heading-4">
                         <Highlight text={title} query={query} />
                       </span>

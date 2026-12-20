@@ -20,7 +20,7 @@ export function SundaeCup(props: { src: string }) {
       aria-hidden="true"
       data-slot="cup"
       viewBox="248 -933.5 1000 1000"
-      className="size-8 fill-current"
+      className="size-6 fill-current"
     >
       <use href={`${props.src}#cup`} />
     </svg>

@@ -6,6 +6,7 @@ import { extendTailwindMerge } from 'tailwind-merge';
 const merge = extendTailwindMerge({
   extend: {
     theme: {
+      spacing: ['control', 'target', 'timeline-row', 'timeline-gap'],
       shadow: ['raised', 'floating', 'overlay'],
       text: [
         'display-xl',

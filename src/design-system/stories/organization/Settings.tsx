@@ -2,6 +2,7 @@ import { Button } from '@sundae/design-system/components/button';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
+import { SettingsPage } from '@sundae/design-system/components/settings-page';
 import {
   Sidebar,
   SidebarContent,
@@ -130,7 +131,7 @@ export function OrganizationForm(props: { create?: boolean }) {
   const [saved, setSaved] = useState(false);
   return (
     <form
-      className="grid max-w-lg gap-5"
+      className="grid max-w-lg gap-3"
       onChange={() => {
         setSaved(false);
       }}
@@ -159,7 +160,7 @@ export function OrganizationForm(props: { create?: boolean }) {
         <Input required defaultValue={props.create ? '' : 'grace-chapel'} />
       </Field>
       {!props.create && (
-        <fieldset className="grid gap-4 border-t border-border pt-4">
+        <fieldset className="grid gap-3 border-t border-border pt-3">
           <legend className="text-heading-3 text-heading">{t('regional')}</legend>
           <Field label={t('time_zone')}>
             <NativeSelect>
@@ -210,7 +211,9 @@ function SettingsLayout(props: {
             </p>
           </div>
         </WorkspaceToolbar>
-        <div className="@container grid grid-cols-1 gap-5 py-5 md:p-8">{props.children}</div>
+        <div className="md:px-4">
+          <SettingsPage>{props.children}</SettingsPage>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );
@@ -227,10 +230,10 @@ function Apps() {
           const Icon = icons[app.appearance.icon];
           const palette = appPalette(app.appearance.accent);
           return (
-            <li key={app.id} className="flex items-start gap-3 py-4">
+            <li key={app.id} className="flex items-start gap-2.5 py-2">
               <Icon
                 aria-hidden="true"
-                className="size-10 shrink-0 rounded-lg p-2"
+                className="size-8 shrink-0 rounded-md p-1.5"
                 style={{ color: palette.color, backgroundColor: palette.soft }}
               />
               <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
@@ -342,7 +345,7 @@ export function OrganizationSettings(props: { initial: Section | 'details' | 'in
       {page === 'churches' && (
         <ul className="divide-y divide-border">
           {churches.map(({ id, icon: Icon }) => (
-            <li key={id} className="flex flex-wrap items-center gap-3 py-3">
+            <li key={id} className="flex flex-wrap items-center gap-2.5 py-2">
               <Icon aria-hidden="true" className="size-5 text-primary" />
               <span className="grow text-heading-4">{details(id)}</span>
               {data.members

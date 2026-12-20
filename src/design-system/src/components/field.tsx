@@ -30,7 +30,7 @@ export function Field(props: {
     .join(' ');
 
   return (
-    <div data-slot="field" className={cn('grid min-w-0 gap-2', props.className)}>
+    <div data-slot="field" className={cn('grid min-w-0 gap-1', props.className)}>
       <Label htmlFor={id}>{props.label}</Label>
       {/* oxlint-disable-next-line react/no-clone-element -- Slot lets a child's aria-invalid override a visible field error. */}
       {cloneElement(props.children, {

@@ -78,19 +78,19 @@
   --text-display-lg--line-height: 1.08;
   --text-display-lg--font-weight: 600;
   --text-display-lg--letter-spacing: -0.048em;
-  --text-heading-1: 32px;
+  --text-heading-1: 1.5rem;
   --text-heading-1--line-height: 1.15;
-  --text-heading-1--font-weight: 600;
+  --text-heading-1--font-weight: 650;
   --text-heading-1--letter-spacing: -0.043em;
-  --text-heading-2: clamp(22px, 3.35vw, 30px);
-  --text-heading-2--line-height: 1.18;
+  --text-heading-2: 1.125rem;
+  --text-heading-2--line-height: 1.3;
   --text-heading-2--font-weight: 610;
-  --text-heading-2--letter-spacing: -0.03655em;
-  --text-heading-3: 18px;
+  --text-heading-2--letter-spacing: -0.025em;
+  --text-heading-3: 1rem;
   --text-heading-3--line-height: 1.3;
   --text-heading-3--font-weight: 600;
   --text-heading-3--letter-spacing: -0.4px;
-  --text-heading-4: 15px;
+  --text-heading-4: 0.875rem;
   --text-heading-4--line-height: 1.4;
   --text-heading-4--font-weight: 550;
   --text-heading-4--letter-spacing: -0.2px;
@@ -98,27 +98,27 @@
   --text-body-lg--line-height: 1.6;
   --text-body-md: 16px;
   --text-body-md--line-height: 1.6;
-  --text-body-sm: 14px;
-  --text-body-sm--line-height: 1.5;
-  --text-label: 14px;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.45;
+  --text-label: 0.8125rem;
   --text-label--line-height: 1.4;
   --text-label--font-weight: 550;
-  --text-caption: 13px;
+  --text-caption: 0.75rem;
   --text-caption--line-height: 1.4;
-  --text-caption-bold: 12px;
+  --text-caption-bold: 0.75rem;
   --text-caption-bold--line-height: 1.4;
   --text-caption-bold--font-weight: 500;
   --text-micro-uppercase: 11px;
   --text-micro-uppercase--line-height: 1.4;
   --text-micro-uppercase--font-weight: 600;
   --text-micro-uppercase--letter-spacing: 1px;
-  --text-button-lg: 16px;
+  --text-button-lg: 0.875rem;
   --text-button-lg--line-height: 1.2;
   --text-button-lg--font-weight: 600;
-  --text-button-md: 13.5px;
+  --text-button-md: 0.8125rem;
   --text-button-md--line-height: 1.2;
   --text-button-md--font-weight: 550;
-  --text-button-sm: 13px;
+  --text-button-sm: 0.75rem;
   --text-button-sm--line-height: 1.2;
   --text-button-sm--font-weight: 550;
   --text-mono-md: 14px;
@@ -141,8 +141,11 @@
   --text-stage-lyric: 28px;
   --text-stage-lyric--line-height: 1.85;
 
-  --spacing-timeline-row: 2rem;
-  --spacing-timeline-gap: 0.5rem;
+  /* Controls align in toolbars. Smaller marks use a separate hit area. */
+  --spacing-control: 2rem;
+  --spacing-target: 1.5rem;
+  --spacing-timeline-row: 1.625rem;
+  --spacing-timeline-gap: 0.25rem;
 
   /* Compact form controls, softer panels and round stage controls. */
   --radius-xs: 4px;
@@ -258,6 +261,13 @@
 }
 
 @layer base {
+  @media (pointer: coarse) {
+    :root {
+      --spacing-control: 2.75rem;
+      --spacing-target: 2.75rem;
+    }
+  }
+
   @media (width < 40rem) {
     :root {
       --text-display-lg: clamp(25px, 7.7vw, 35px);
@@ -313,25 +323,6 @@
     @apply text-primary underline underline-offset-4 hover:decoration-2;
   }
 
-  /* Workspaces use the full canvas. Keep the compact scale local to that layout. */
-  .workspace {
-    --text-heading-1: clamp(1.625rem, 1.8vw, 2.25rem);
-    --text-heading-1--font-weight: 680;
-    --text-heading-2: clamp(1.3125rem, 1.35vw, 1.6875rem);
-    --text-heading-3: clamp(1rem, 1.05vw, 1.3125rem);
-    --text-body-sm: clamp(0.875rem, 0.925vw, 1.15625rem);
-    --text-label: var(--text-body-sm);
-    --text-caption: clamp(0.8125rem, 0.85vw, 1.0625rem);
-    --text-caption-bold: clamp(0.75rem, 0.8vw, 1rem);
-    --text-button-md: var(--text-body-sm);
-    --text-button-sm: var(--text-body-sm);
-
-    @media (width >= 48rem) {
-      --spacing-timeline-row: clamp(1.625rem, 3.55dvh, 2.4375rem);
-      --spacing-timeline-gap: clamp(0.375rem, 1.25dvh - 0.25rem, 0.625rem);
-    }
-  }
-
   /* Two concave corners join the current app to the workspace below. */
   [data-slot='app-navigation'] [aria-current='page'] {
     background: var(--color-sheet);
@@ -361,28 +352,18 @@
   /* Horizontal navigation and tabs share the same label styles. */
   .view-tabs {
     @apply inline-flex max-w-full flex-wrap items-center;
-    column-gap: clamp(11px, 4.2vw, 24px);
-
-    @media (width >= 40rem) {
-      column-gap: clamp(17px, 3.6vw, 36px);
-    }
+    column-gap: clamp(0.75rem, 3vw, 1.25rem);
   }
 
   .view-tab {
-    @apply relative inline-flex min-h-[54px] min-w-8 items-center justify-center gap-2 text-muted-foreground;
-    font-size: clamp(12px, 3.65vw, 14px);
+    @apply relative inline-flex min-h-10 min-w-8 items-center justify-center gap-1.5 text-label text-muted-foreground;
     font-weight: 580;
-    line-height: 1.4;
     letter-spacing: -0.12px;
     transition: color var(--motion-feedback);
 
-    @media (width >= 40rem) {
-      min-height: 61px;
-      font-size: clamp(14px, 1.95vw, 16px);
-    }
-
     @media (pointer: coarse) {
-      min-width: 44px;
+      min-height: var(--spacing-target);
+      min-width: var(--spacing-target);
     }
 
     &:hover:not(:disabled),
@@ -400,7 +381,7 @@
     }
 
     &[aria-current='page']::after {
-      top: calc(50% + 13px);
+      top: calc(50% + 10px);
       left: 50%;
       translate: -50% 0;
       width: 32px;

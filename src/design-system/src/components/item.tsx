@@ -16,7 +16,7 @@ export function Item(props: React.ComponentProps<'li'>) {
       {...props}
       data-slot="item"
       className={cn(
-        'flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3 text-body-sm wrap-anywhere',
+        'flex flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5 text-body-sm wrap-anywhere',
         props.className,
       )}
     />
@@ -38,7 +38,7 @@ export function ItemTitle(props: React.ComponentProps<'div'>) {
     <div
       {...props}
       data-slot="item-title"
-      className={cn('text-label text-foreground', props.className)}
+      className={cn('text-label leading-tight text-foreground', props.className)}
     />
   );
 }
@@ -48,7 +48,7 @@ export function ItemDescription(props: React.ComponentProps<'div'>) {
     <div
       {...props}
       data-slot="item-description"
-      className={cn('mt-0.5 text-caption text-muted-foreground', props.className)}
+      className={cn('text-caption leading-tight text-muted-foreground', props.className)}
     />
   );
 }
@@ -58,7 +58,7 @@ export function ItemActions(props: React.ComponentProps<'div'>) {
     <div
       {...props}
       data-slot="item-actions"
-      className={cn('ms-auto flex flex-wrap items-center gap-2', props.className)}
+      className={cn('ms-auto flex flex-wrap items-center gap-1.5', props.className)}
     />
   );
 }

@@ -16,7 +16,7 @@ function Invitation() {
       <CardTitle>{t('invitation')}</CardTitle>
       <CardDescription>{t('invitation_detail')}</CardDescription>
       <form
-        className="grid gap-5"
+        className="grid gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           setState('sent');

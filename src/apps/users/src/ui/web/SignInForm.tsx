@@ -63,7 +63,7 @@ export const SignInForm = (props: {
   });
 
   return (
-    <form className="grid gap-5" noValidate onSubmit={handleSignIn}>
+    <form className="grid gap-3" noValidate onSubmit={handleSignIn}>
       <h1 className="text-heading-1 text-heading">{t('heading')}</h1>
       {props.invitation && (
         <p className="text-body-md text-subtle-foreground">

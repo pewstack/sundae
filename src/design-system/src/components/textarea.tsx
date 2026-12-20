@@ -7,7 +7,7 @@ export function Textarea(props: React.ComponentProps<'textarea'>) {
       rows={3}
       {...props}
       data-slot="textarea"
-      className={cn(inputStyles, 'min-h-24 resize-y read-only:bg-muted', props.className)}
+      className={cn(inputStyles, 'min-h-18 resize-y read-only:bg-muted', props.className)}
     />
   );
 }

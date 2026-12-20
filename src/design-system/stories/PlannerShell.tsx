@@ -61,7 +61,7 @@ function Brand(props: Pick<NavigationProps, 'onNavigate'>) {
       <SundaeWordmark
         src="./brand/sundae.svg"
         label={t('sidebar_brand')}
-        className="w-24 min-w-0 text-wordmark 2xl:w-30 dark:text-on-dark"
+        className="w-22 min-w-0 text-wordmark dark:text-on-dark"
       />
       <WorkspaceOrganizationMenu name={t('organization')}>
         <DropdownMenuItem

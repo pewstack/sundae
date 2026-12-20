@@ -121,7 +121,7 @@ export function EditAvatar(props: DetailsProps) {
           className="group relative inline-flex cursor-pointer rounded-full"
           aria-label={t('edit_avatar')}
         >
-          <MemberPortrait member={props.member} className="size-20" />
+          <MemberPortrait member={props.member} className="size-16" />
           <span className="absolute end-0 bottom-0 grid size-7 place-items-center rounded-full border-2 border-background bg-primary text-primary-foreground group-hover:bg-primary-hover">
             <PencilIcon aria-hidden="true" className="size-3.5" />
           </span>
@@ -157,7 +157,7 @@ export function EditProfile(props: DetailsProps) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="min-h-11 min-w-11">
+        <Button variant="outline">
           <PencilIcon aria-hidden="true" />
           {t('edit_profile')}
         </Button>
@@ -168,7 +168,7 @@ export function EditProfile(props: DetailsProps) {
           <DialogDescription>{props.member.name}</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-5"
+          className="grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
@@ -216,7 +216,7 @@ export function ChangeRole(props: DetailsProps) {
       }}
     >
       <DialogTrigger asChild>
-        <Button className="min-h-11">{t('change_role')}</Button>
+        <Button>{t('change_role')}</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -224,7 +224,7 @@ export function ChangeRole(props: DetailsProps) {
           <DialogDescription>{props.member.name}</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-5"
+          className="grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             props.update({
@@ -244,7 +244,7 @@ export function ChangeRole(props: DetailsProps) {
             {roles.map((item) => (
               <Label
                 key={item}
-                className="cursor-pointer gap-3 rounded-md border border-border p-3 has-[[data-state=checked]]:border-primary"
+                className="cursor-pointer gap-2 rounded-md border border-border p-2 has-[[data-state=checked]]:border-primary"
               >
                 <RadioGroupItem value={item} />
                 <span>
@@ -280,8 +280,8 @@ export function ChurchList(props: DetailsProps) {
         const checked = joined.includes(id);
         return (
           <li key={id}>
-            <Label className="flex cursor-pointer gap-3 py-2.5 pe-2">
-              <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg', tone)}>
+            <Label className="flex cursor-pointer gap-2.5 py-1.5 pe-2">
+              <span className={cn('grid size-8 shrink-0 place-items-center rounded-md', tone)}>
                 <Icon aria-hidden="true" className="size-5" />
               </span>
               <span className="min-w-0 flex-1 text-heading-4 wrap-anywhere">
@@ -314,7 +314,7 @@ export function Revoke(props: DetailsProps & { apiKey?: boolean }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="destructive-ghost" className="min-h-11 px-2">
+        <Button variant="destructive-ghost" className="px-2">
           {!props.apiKey && <UserRoundMinusIcon aria-hidden="true" />}
           {label}
         </Button>

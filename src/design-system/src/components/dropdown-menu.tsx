@@ -36,7 +36,7 @@ export function DropdownMenuLabel(props: React.ComponentProps<typeof MenuPrimiti
     <MenuPrimitive.Label
       {...props}
       data-slot="dropdown-menu-label"
-      className={cn('px-3 py-1.5 text-caption-bold text-muted-foreground', props.className)}
+      className={cn('px-2 py-1 text-caption-bold text-muted-foreground', props.className)}
     />
   );
 }
@@ -52,7 +52,7 @@ export function DropdownMenuSeparator(props: React.ComponentProps<typeof MenuPri
 }
 
 const itemStyles =
-  'flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 outline-offset-[-2px] select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground dark:data-highlighted:bg-background [&_svg]:size-4 [&_svg]:shrink-0';
+  'flex min-h-control cursor-pointer items-center gap-2 rounded-sm px-2 py-1 outline-offset-[-2px] select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground dark:data-highlighted:bg-background [&_svg]:size-4 [&_svg]:shrink-0';
 
 export function DropdownMenuItem(
   props: React.ComponentProps<typeof MenuPrimitive.Item> & {

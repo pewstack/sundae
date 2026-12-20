@@ -5,7 +5,10 @@ export function Card(props: React.ComponentProps<'div'>) {
     <div
       {...props}
       data-slot="card"
-      className={cn('flex min-w-0 flex-col gap-4 text-card-foreground', props.className)}
+      className={cn(
+        'flex min-w-0 flex-col gap-3 text-body-sm text-card-foreground',
+        props.className,
+      )}
     />
   );
 }
@@ -16,7 +19,7 @@ export function CardHeader(props: React.ComponentProps<'div'>) {
       {...props}
       data-slot="card-header"
       className={cn(
-        'grid min-h-10 items-center gap-1 has-data-[slot=card-action]:grid-cols-[1fr_auto]',
+        'grid min-h-8 items-center gap-x-2 gap-y-0.5 has-data-[slot=card-action]:grid-cols-[1fr_auto]',
         props.className,
       )}
     />

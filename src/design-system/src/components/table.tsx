@@ -18,7 +18,7 @@ export function TableCaption(props: React.ComponentProps<'caption'>) {
       {...props}
       data-slot="table-caption"
       className={cn(
-        'caption-bottom px-3 pt-3 text-start text-caption text-muted-foreground',
+        'caption-bottom px-2.5 pt-2 text-start text-caption text-muted-foreground',
         props.className,
       )}
     />
@@ -69,7 +69,7 @@ export function TableRow(props: React.ComponentProps<'tr'>) {
 }
 
 const cellStyles =
-  'p-3 text-start align-middle has-[>[role=checkbox]]:w-11 [&>[role=checkbox]]:align-middle';
+  'px-2.5 py-1.5 text-start align-middle has-[>[role=checkbox]]:h-target has-[>[role=checkbox]]:w-control has-[>[role=checkbox]]:text-center [&>[role=checkbox]]:align-middle';
 
 export function TableHead(props: React.ComponentProps<'th'>) {
   return (

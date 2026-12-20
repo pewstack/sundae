@@ -65,7 +65,7 @@ function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationAct
 
   return (
     <form
-      className="flex flex-wrap items-end gap-3"
+      className="flex flex-wrap items-end gap-2"
       data-unsaved={inviteForm.formState.isDirty || undefined}
       noValidate
       onSubmit={handleInvite}
@@ -181,12 +181,12 @@ export function OrganizationUsers(props: {
             <TabsContent
               value="invitations"
               forceMount
-              className="grid gap-6 data-[state=inactive]:hidden"
+              className="grid gap-4 data-[state=inactive]:hidden"
             >
               <InviteMemberForm roles={props.roles} invite={props.actions.invite} />
               <ul className="divide-y divide-border">
                 {props.organization.invitations.map((invite) => (
-                  <li key={invite.id} className="flex flex-wrap items-center gap-3 py-3">
+                  <li key={invite.id} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className="grow">{invite.email}</span>
                     <MemberRole role={invite.role} />
                     {props.actions.cancelInvitation && (

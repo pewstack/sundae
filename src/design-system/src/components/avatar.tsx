@@ -9,7 +9,7 @@ export function Avatar(props: React.ComponentProps<typeof AvatarPrimitive.Root>)
       {...props}
       data-slot="avatar"
       className={cn(
-        'inline-flex size-10 shrink-0 overflow-hidden rounded-full bg-accent text-accent-foreground',
+        'inline-flex size-7 shrink-0 overflow-hidden rounded-full bg-accent text-accent-foreground',
         props.className,
       )}
     />
@@ -33,7 +33,10 @@ export function AvatarFallback(props: React.ComponentProps<typeof AvatarPrimitiv
     <AvatarPrimitive.Fallback
       {...props}
       data-slot="avatar-fallback"
-      className={cn('flex size-full items-center justify-center text-label', props.className)}
+      className={cn(
+        'flex size-full items-center justify-center text-caption-bold',
+        props.className,
+      )}
     />
   );
 }

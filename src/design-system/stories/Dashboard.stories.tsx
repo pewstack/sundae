@@ -11,12 +11,12 @@ function SundayDashboard(props: {
 }) {
   const t = useTranslations('Stories');
   return (
-    <div className="grid gap-8">
-      <header className="grid gap-2">
+    <div className="grid gap-4">
+      <header className="grid gap-1">
         <p className="text-label text-subtle-foreground">{t('organization')}</p>
-        <h1 className="text-display-lg wrap-anywhere">{t('dashboard')}</h1>
+        <h1 className="text-heading-1 wrap-anywhere">{t('dashboard')}</h1>
       </header>
-      <Card className="gap-2 rounded-lg bg-accent p-5 text-accent-foreground">
+      <Card className="gap-1 rounded-md bg-accent p-3 text-accent-foreground">
         <CardTitle className="text-label">{t('next_service')}</CardTitle>
         <div className="flex flex-wrap items-center gap-3">
           <strong className="text-heading-3">{t('service')}</strong>
@@ -28,7 +28,7 @@ function SundayDashboard(props: {
           <span>{t('hall')}</span>
         </div>
       </Card>
-      <div className="grid gap-9 sm:grid-cols-2 sm:gap-10">
+      <div className="grid gap-5 sm:grid-cols-2">
         <Directory {...props} />
         <ServingTeam />
       </div>

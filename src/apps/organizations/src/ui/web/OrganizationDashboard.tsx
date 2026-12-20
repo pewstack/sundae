@@ -52,7 +52,7 @@ function CreateOrganization(props: {
   );
   return (
     <form
-      className="grid max-w-lg grid-cols-1 gap-5"
+      className="grid max-w-lg grid-cols-1 gap-3"
       noValidate
       onSubmit={submit}
       data-unsaved={form.formState.isDirty || undefined}
@@ -157,7 +157,7 @@ export function OrganizationDashboard(props: {
       />
       {props.settings ? (
         <form
-          className="grid max-w-lg grid-cols-1 gap-5"
+          className="grid max-w-lg grid-cols-1 gap-3"
           noValidate
           data-unsaved={dirty || undefined}
           onChange={() => {
@@ -190,7 +190,7 @@ export function OrganizationDashboard(props: {
           >
             <Input readOnly {...form.register('slug')} />
           </Field>
-          <fieldset className="grid min-w-0 grid-cols-1 gap-4 border-t border-border pt-4">
+          <fieldset className="grid min-w-0 grid-cols-1 gap-3 border-t border-border pt-3">
             <legend className="text-heading-3 text-heading">{t('regional')}</legend>
             <Field label={t('time_zone')}>
               <NativeSelect {...form.register('timeZone')}>

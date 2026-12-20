@@ -17,6 +17,8 @@
 
 Use `@sundae/design-system/components/*` and the semantic utilities from `@sundae/design-system/theme.css`. Keep labels in sentence case.
 
+- Align inputs, selects, default buttons and menu items with `min-h-control` and icon buttons with `size-control`. They measure 32px on desktop and 44px on touch screens. Keep the same scale on wide screens.
+- Use 4px between labels and fields, 8px between toolbar controls and 12px between fields. Give table cells 6px vertical padding and let longer content wrap. The workspace supplies the page gutters.
 - Give each task one primary action. Reserve the evergreen pill for Stage mode.
 - Use badges for metadata and reserve `published` for publication. Pair every response status with an icon and a translated label. Keep field labels visible and link inline errors to their inputs.
 - Use the [Sidebar](src/design-system/src/components/sidebar.tsx) for workspace navigation. Keep rows compact and mark the current destination with a heavier label and a soft tint of the workspace accent, including in the icon rail. Use pine by default.
