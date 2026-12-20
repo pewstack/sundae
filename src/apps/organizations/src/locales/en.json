@@ -1,7 +1,7 @@
 {
   "Organization": {
     "name": "Organization",
-    "general": "General",
+    "general": "Preferences",
     "users": "Users",
     "users_no_organization": "Choose or create an organization in <general></general> to see its users.",
     "description": "The tenant your churches, members and invitations belong to.",

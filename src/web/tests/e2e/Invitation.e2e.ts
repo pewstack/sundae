@@ -18,7 +18,6 @@ const createOrganization = async (page: Page) => {
   const organizationName = `Acme ${faker.string.alphanumeric(6)}`;
 
   await page.getByLabel('Name', { exact: true }).fill(organizationName);
-  await page.getByLabel('Slug').fill(`acme-${faker.string.alphanumeric(10).toLowerCase()}`);
   await page.getByRole('button', { name: 'Create organization' }).click();
   await expect(
     page.getByRole('button', { name: `Switch organization — ${organizationName}` }),

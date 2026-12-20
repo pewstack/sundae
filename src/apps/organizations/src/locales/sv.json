@@ -1,7 +1,7 @@
 {
   "Organization": {
     "name": "Organisation",
-    "general": "Allmänt",
+    "general": "Inställningar",
     "users": "Användare",
     "users_no_organization": "Välj eller skapa en organisation under <general></general> för att se dess användare.",
     "description": "Hyresgästen som dina församlingar, medlemmar och inbjudningar tillhör.",

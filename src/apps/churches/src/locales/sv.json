@@ -10,8 +10,6 @@
     "create_heading": "Lägg till en församling",
     "name_label": "Namn",
     "error_name_required": "Ange ett namn",
-    "slug_label": "Slug",
-    "error_slug_invalid": "Använd gemener, siffror och bindestreck",
     "create_button": "Lägg till församling",
     "apps_heading": "Appar",
     "apps_description": "Varje församling kör sina egna appar.",

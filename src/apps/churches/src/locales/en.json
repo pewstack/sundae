@@ -10,8 +10,6 @@
     "create_heading": "Add a church",
     "name_label": "Name",
     "error_name_required": "Enter a name",
-    "slug_label": "Slug",
-    "error_slug_invalid": "Use lowercase letters, numbers and hyphens",
     "create_button": "Add church",
     "apps_heading": "Apps",
     "apps_description": "Each church runs its own apps.",

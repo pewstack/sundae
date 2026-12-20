@@ -1,7 +1,7 @@
 {
   "Organization": {
     "name": "Organisation",
-    "general": "Général",
+    "general": "Préférences",
     "users": "Utilisateurs",
     "users_no_organization": "Sélectionnez ou créez une organisation dans <general></general> pour voir ses utilisateurs.",
     "description": "Le locataire auquel appartiennent vos églises, membres et invitations.",

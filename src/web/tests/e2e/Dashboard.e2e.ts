@@ -55,8 +55,8 @@ test.describe('Dashboard workspace', () => {
     await expect(organization).toHaveAttribute('aria-current', 'page');
     await expect(apps.getByRole('button', { name: /Dashboard|Churches|Users/u })).toHaveCount(0);
     const sections = sidebar.getByRole('list', { name: 'Organization' });
-    await expect(sections.getByRole('link')).toHaveText(['General', 'Users', 'Churches']);
-    await expect(sections.getByRole('link', { name: 'General' })).toHaveAttribute(
+    await expect(sections.getByRole('link')).toHaveText(['Churches', 'Preferences', 'Users']);
+    await expect(sections.getByRole('link', { name: 'Preferences' })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -81,8 +81,8 @@ test.describe('Dashboard workspace', () => {
     await expect(page.getByText('No matching pages.')).toBeVisible();
     const landing = page
       .getByRole('dialog')
-      .getByRole('button', { name: 'Organization · General' });
-    await search.fill('general');
+      .getByRole('button', { name: 'Organization · Preferences' });
+    await search.fill('preferences');
     await expect(landing).toBeVisible();
     await search.fill('organization');
     await expect(landing).toBeVisible();
@@ -110,7 +110,7 @@ test.describe('Dashboard workspace', () => {
     await page.setViewportSize({ width: 1100, height: 360 });
     await page.goto('/dashboard/organization?filter=active');
     const content = page.locator('[data-slot="workspace-content"]');
-    const field = page.getByLabel('Slug');
+    const field = page.getByLabel('Name', { exact: true });
     await field.focus();
     await content.evaluate((element) => {
       element.scrollTop = 90;

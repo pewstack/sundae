@@ -21,7 +21,7 @@ export const ChurchCreateForm = (props: {
 
   const form = useForm({
     resolver: zodResolver(ChurchCreateValidation),
-    defaultValues: { name: '', slug: '' },
+    defaultValues: { name: '' },
   });
 
   const handleCreate = form.handleSubmit(async (formData) => {
@@ -48,13 +48,6 @@ export const ChurchCreateForm = (props: {
         error={form.formState.errors.name && t('error_name_required')}
       >
         <Input required {...form.register('name')} />
-      </Field>
-      <Field
-        id="church-slug"
-        label={t('slug_label')}
-        error={form.formState.errors.slug && t('error_slug_invalid')}
-      >
-        <Input required {...form.register('slug')} />
       </Field>
       {error && <Alert variant="destructive">{error}</Alert>}
       <DialogFooter>

@@ -53,10 +53,10 @@ const openChurch = async (options: {
  *
  * The creator administers it and the deployment's apps start switched on, so
  * a new church is usable before anybody visits its settings.
- * @param input Name and slug for the church.
+ * @param input Name for the church.
  * @throws {Error} When no organization is active, or the member may not add churches to it.
  */
-export const createChurchAction = async (input: { name: string; slug: string }) => {
+export const createChurchAction = async (input: { name: string }) => {
   const session = await requireSession();
   const organizationId = session.session.activeOrganizationId;
 
@@ -68,12 +68,11 @@ export const createChurchAction = async (input: { name: string; slug: string }) 
     throw new Error('Not allowed to add churches');
   }
 
-  const { name, slug } = ChurchCreateValidation.parse(input);
+  const { name } = ChurchCreateValidation.parse(input);
   const church = await createChurch({
     db,
     organizationId,
     name,
-    slug,
     creatorId: session.user.id,
     apps: appCatalog.apps,
   });
