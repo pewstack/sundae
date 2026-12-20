@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Song } from './contracts';
-import { editSource, finishedEdit, newEdit, recoverEdit } from './Editing';
+import {
+  editSource,
+  finishedEdit,
+  importChart,
+  newEdit,
+  recoverEdit,
+  reverseChartEdit,
+} from './Editing';
 
 const base = newEdit({ defaultName: 'Acoustic' });
 const song: Song = {
@@ -28,6 +35,26 @@ describe(newEdit, () => {
     expect(separate.id).not.toBe(song.id);
     expect(newEdit(options)).toMatchObject({ version: 3, id: song.id, songId: song.songId });
     expect(base.id).not.toBe(base.songId);
+  });
+
+  it('opens a sibling arrangement with current shared details in the original source', () => {
+    const chart = '{t: Last year}\n{composer: Jo}\n{lyricist: Anne}\n{key: G}\n[G]Hello\n{key: A}';
+    const edit = newEdit({ song: { ...song, chart, writer: 'Sam' }, defaultName: 'Acoustic' });
+    expect(edit.chart).toBe('{t: Dawn}\n{composer: Sam}\n{key: G}\n[G]Hello\n{key: A}');
+  });
+});
+
+describe(reverseChartEdit, () => {
+  it('undoes and redoes imported details without replacing unrelated later edits', () => {
+    const original = { ...base, chart: '[G]Hello\r\n[G]World', title: 'Dawn' };
+    const chart = '{key: D}\n{tempo: 132}\n{time: 3/4}\n{subtitle: Choir}\n{artist: Sam}\n[D]Rise';
+    const imported = importChart(original, chart);
+    const undo = reverseChartEdit(original, imported);
+    const changed = { ...imported, title: 'Daybreak', writer: 'Jo' };
+    const redo = reverseChartEdit(changed, undo);
+    const restored = { ...changed, ...undo };
+    expect(restored).toStrictEqual({ ...original, title: 'Daybreak', writer: 'Jo' });
+    expect({ ...restored, ...redo }).toStrictEqual(changed);
   });
 });
 

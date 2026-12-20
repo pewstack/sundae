@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { chartMetadata } from './ChartFile';
+import { chartMetadata, writeMetadata } from './ChartFile';
 import type { Song, SongEdit } from './contracts';
 import { maxChartLength, maxDetailLength } from './Limits';
 import { songEditSchema } from './validations';
@@ -19,17 +19,15 @@ export function newEdit(options: {
 }): Edit {
   const { song, addArrangement } = options;
   if (song) {
+    // Another arrangement may have published new shared details since this chart was written.
+    const { title, writer, artist, language, credits, source } = song;
+    const shared = { title, writer, artist, language, credits, source };
     return {
       id: addArrangement ? crypto.randomUUID() : song.id,
       songId: song.songId,
       version: song.version,
-      title: song.title,
-      writer: song.writer,
-      artist: song.artist,
-      language: song.language,
-      credits: song.credits,
-      source: song.source,
-      chart: song.chart,
+      ...shared,
+      chart: writeMetadata({ chart: song.chart, song: shared }).source,
       arrangement: addArrangement ? '' : song.arrangement,
       key: song.key,
       tempo: String(song.tempo),
@@ -72,6 +70,31 @@ export function importChart(edit: Edit, chart: string) {
   };
 }
 
+const textFields = [
+  'title',
+  'writer',
+  'artist',
+  'language',
+  'source',
+  'credits',
+  'meter',
+  'arrangement',
+] as const;
+
+// Keep only details changed together with the chart, leaving later form edits alone.
+export function reverseChartEdit(edit: Edit, change: Partial<Edit>) {
+  const previous: Partial<Edit> = { chart: edit.chart };
+  for (const field of [...textFields, 'tempo'] as const) {
+    if (change[field] !== undefined && change[field] !== edit[field]) {
+      previous[field] = edit[field];
+    }
+  }
+  if (change.key !== undefined && change.key !== edit.key) {
+    previous.key = edit.key;
+  }
+  return previous;
+}
+
 // The source editor normalizes CRLF to LF. Preserve the imported file's line endings.
 export function editSource(edit: Edit, value: string): Partial<Edit> {
   const newline = edit.chart.match(/\r\n?|\n/u)?.[0] ?? '\n';
@@ -79,16 +102,7 @@ export function editSource(edit: Edit, value: string): Partial<Edit> {
   const previous = chartMetadata(edit.chart).fields;
   const { fields } = chartMetadata(chart);
   const patch: Partial<Edit> = { chart };
-  for (const key of [
-    'title',
-    'writer',
-    'artist',
-    'language',
-    'source',
-    'credits',
-    'meter',
-    'arrangement',
-  ] as const) {
+  for (const key of textFields) {
     if (fields[key] !== undefined && fields[key] !== previous[key]) {
       patch[key] = fields[key];
     }

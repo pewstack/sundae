@@ -15,7 +15,7 @@ export function palette(key: Key) {
 }
 
 export function setTags(chart: string, tags: string[]) {
-  const newline = chart.includes('\r\n') ? '\r\n' : '\n';
+  const newline = chart.match(/\r\n?|\n/u)?.[0] ?? '\n';
   const lines = chart.split(/\r\n?|\n/u).filter((line) => {
     const item = directive(line);
     return item?.name !== 'tags' && item?.name !== 'keywords';

@@ -7,7 +7,7 @@ import { useTranslations } from 'use-intl';
 import { chartMetadata, writeMetadata } from '../../ChartFile';
 import { readStructure, writeStructure } from '../../ChartStructure';
 import { setTags } from '../../Composition';
-import { editSource, importChart } from '../../Editing';
+import { editSource, importChart, reverseChartEdit } from '../../Editing';
 import type { Edit } from '../../Editing';
 import { maxChartLength, maxDetailLength } from '../../Limits';
 import { Chart, useSectionLabels } from './Chart';
@@ -125,7 +125,7 @@ function TitleField(props: {
   );
 }
 
-type Snapshot = { chart: string; index: number };
+type Snapshot = { patch: Partial<Edit>; index: number };
 
 function useComposition(props: CreationProps) {
   const t = useTranslations('Songs');
@@ -135,20 +135,24 @@ function useComposition(props: CreationProps) {
   const [future, setFuture] = useState<Snapshot[]>([]);
   const structure = readStructure(props.edit.chart, { ...useSectionLabels(), first: t('verse') });
   const active = Math.min(selected, (structure?.sections.length ?? 1) - 1);
-  const current = { chart: props.edit.chart, index: active };
+  const { chart } = props.edit;
+
+  function snapshot(patch: Partial<Edit>): Snapshot {
+    return { patch: reverseChartEdit(props.edit, patch), index: active };
+  }
 
   function update(changes: Partial<Edit>, index = active) {
     const patch =
-      changes.chart === undefined && current.chart.includes('{')
-        ? { ...changes, chart: writeMetadata(current.chart, changes).source }
+      changes.chart === undefined && chart.includes('{')
+        ? { ...changes, chart: writeMetadata({ chart, song: changes, edited: true }).source }
         : changes;
-    if (patch.chart !== undefined && patch.chart !== current.chart) {
+    if (patch.chart !== undefined && patch.chart !== chart) {
       if (patch.chart.length > maxChartLength) {
         setTooLong(true);
         return;
       }
       setTooLong(false);
-      setPast([...past.slice(-99), current]);
+      setPast([...past.slice(-99), snapshot(patch)]);
       setFuture([]);
       setSelected(index);
     }
@@ -161,11 +165,12 @@ function useComposition(props: CreationProps) {
     if (!target) {
       return;
     }
+    const current = snapshot(target.patch);
     setPast(undo ? past.slice(0, -1) : [...past, current]);
     setFuture(undo ? [...future, current] : future.slice(0, -1));
     setSelected(target.index);
     setTooLong(false);
-    props.onChange(editSource(props.edit, target.chart));
+    props.onChange(target.patch);
   }
 
   const outline: StructureProps | undefined = structure && {

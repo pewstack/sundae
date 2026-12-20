@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chartMetadata, exportChordPro, unknownChords, writeMetadata } from './ChartFile';
 import { finishedEdit, importChart, newEdit } from './Editing';
+import { maxCreditsLength, maxDetailLength, maxMeterLength } from './Limits';
 
 const source = [
   '{title: Aube}',
@@ -71,15 +72,52 @@ describe(unknownChords, () => {
 describe(writeMetadata, () => {
   it('changes existing metadata without inserting headers or replacing later key changes', () => {
     const chart = '{t: Dawn}\n{key: G}\n{custom: a}\n[G]Sing\n{key: A}';
-    expect(writeMetadata(chart, { title: 'Light', key: 'D', artist: 'Sam' }).source).toBe(
-      '{t: Light}\n{key: D}\n{custom: a}\n[G]Sing\n{key: A}',
+    const updated = writeMetadata({ chart, song: { title: 'Light', key: 'D', artist: 'Sam' } });
+    expect(updated.source).toBe('{t: Light}\n{key: D}\n{custom: a}\n[G]Sing\n{key: A}');
+  });
+
+  it('replaces all writer roles when the combined credit changes', () => {
+    const chart = '{writer: Jo}\r\n{meta: author Sam}\r\n{c: Slow}\r\n{lyricist: Anne}\r\n[G]Sing';
+    const changed = writeMetadata({ chart, song: { writer: 'Jo' }, edited: true }).source;
+    expect(changed).toBe('{writer: Jo}\r\n{c: Slow}\r\n[G]Sing');
+    expect(chartMetadata(changed).fields.writer).toBe('Jo');
+    expect(writeMetadata({ chart, song: { writer: '' }, edited: true }).source).toBe(
+      '{c: Slow}\r\n[G]Sing',
     );
+  });
+
+  it('lets an explicit edit replace a credit too long to prefill', () => {
+    const chart = `{copyright: ${'c'.repeat(maxCreditsLength + 1)}}\n[G]Sing`;
+    const updated = writeMetadata({ chart, song: { credits: 'New credit' }, edited: true });
+    expect(updated.source).toBe('{copyright: New credit}\n[G]Sing');
   });
 });
 
 describe(exportChordPro, () => {
   it('round-trips an imported chart including unfamiliar directives and line endings', () => {
     expect(exportChordPro(song)).toBe(source);
+  });
+
+  it('keeps oversized imported metadata instead of exporting blank fields or defaults', () => {
+    const long = 'a'.repeat(maxDetailLength + 1);
+    const chart = [
+      `{artist: ${long}}`,
+      `{subtitle: ${long}}`,
+      `{copyright: ${'c'.repeat(maxCreditsLength + 1)}}`,
+      `{time: ${'t'.repeat(maxMeterLength + 1)}}`,
+      `{composer: ${'j'.repeat(maxDetailLength)}}`,
+      '{lyricist: Anne}',
+      '[G]Sing',
+    ].join('\n');
+    const imported = finishedEdit(importChart(initial, chart));
+    expect(imported).toMatchObject({ artist: '', writer: '', credits: '', meter: '4/4' });
+    expect(exportChordPro(imported)).toContain(chart);
+  });
+
+  it('exports only the updated writers after a shared credit changes', () => {
+    const edited = exportChordPro({ ...song, writer: 'Sam' });
+    expect(chartMetadata(edited).fields.writer).toBe('Sam');
+    expect(edited).toBe(source.replace('{composer: Joël}\r\n{lyricist: Anne}', '{composer: Sam}'));
   });
 
   it('exports edited words and metadata without rewriting annotations or later key changes', () => {

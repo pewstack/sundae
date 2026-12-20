@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chartMetadata } from './ChartFile';
 import {
   changeLyric,
   palette,
@@ -23,6 +24,12 @@ describe(setTags, () => {
     const updated = setTags(source, ['Morning', 'Light']);
     expect(updated).toBe('{tags: Morning, Light}\r\n{artist: Jo}\r\n[G]Sing');
     expect(setTags(updated, [])).toBe('{artist: Jo}\r\n[G]Sing');
+  });
+
+  it('keeps every tag across repeated tags and keywords when adding another', () => {
+    const source = '{tags: Morning}\r{meta: keywords Faith, Morning}\r{tags: Night}\r[G]Sing';
+    const { tags } = chartMetadata(source);
+    expect(setTags(source, [...tags, 'Joy'])).toBe('{tags: Morning, Faith, Night, Joy}\r[G]Sing');
   });
 });
 
