@@ -86,8 +86,8 @@ test.describe('Dashboard workspace', () => {
     await expect(page.getByText('No matching pages.')).toBeVisible();
     const landing = page
       .getByRole('dialog')
-      .getByRole('button', { name: 'Organization · General' });
-    await search.fill('general');
+      .getByRole('button', { name: 'Organization · Preferences' });
+    await search.fill('preferences');
     await expect(landing).toBeVisible();
     await search.fill('organization');
     await expect(landing).toBeVisible();
@@ -111,7 +111,7 @@ test.describe('Dashboard workspace', () => {
     await expect(search).toHaveCount(0);
   });
 
-  test('links app setup to General before an organization is selected', async ({ page }) => {
+  test('links app setup to Preferences before an organization is selected', async ({ page }) => {
     await page.getByRole('link', { name: 'Apps', exact: true }).click();
     await expect(page.getByText('Available', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^(Enable|Disable)/u })).toHaveCount(0);
