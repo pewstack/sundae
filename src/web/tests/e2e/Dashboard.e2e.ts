@@ -118,7 +118,7 @@ test.describe('Dashboard workspace', () => {
     await page.setViewportSize({ width: 1100, height: 360 });
     await page.goto('/dashboard/organization?filter=active');
     const content = page.locator('[data-slot="workspace-content"]');
-    const field = page.getByLabel('Slug');
+    const field = page.getByLabel('Name', { exact: true });
     await field.focus();
     await content.evaluate((element) => {
       element.scrollTop = 90;

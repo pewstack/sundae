@@ -58,7 +58,7 @@ export type RoleActions = {
  * changed.
  */
 export type OrganizationActions = {
-  create: (input: { name: string; slug: string }) => Promise<OrganizationResult>;
+  create: (input: { name: string }) => Promise<OrganizationResult>;
   update: (input: {
     name: string;
     slug: string;

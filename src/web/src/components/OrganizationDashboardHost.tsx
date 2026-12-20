@@ -1,10 +1,12 @@
 'use client';
 
+import type { OrganizationResult } from '@sundae/app-organizations/contracts';
 import { OrganizationDashboard } from '@sundae/app-organizations/ui/web';
 import hillside from '@sundae/first-light/hillside.svg';
 import * as z from 'zod';
 import { authClient } from '@/libs/AuthClient';
 import { useRouter } from '@/libs/I18nNavigation';
+import { slugify } from '@/libs/Slug';
 
 const metadataSchema = z.record(z.string(), z.unknown());
 
@@ -39,11 +41,19 @@ export function OrganizationDashboardHost(props: {
       }
       actions={{
         create: async (input) => {
-          const result = await authClient.organization.create(input);
-          if (!result.error) {
-            await refresh();
-          }
-          return result;
+          const base = slugify(input.name);
+          const attempt = async (slug: string, suffix: number): Promise<OrganizationResult> => {
+            const result = await authClient.organization.create({ name: input.name, slug });
+            if (!result.error) {
+              await refresh();
+              return result;
+            }
+            if (result.error.code !== 'ORGANIZATION_ALREADY_EXISTS') {
+              return result;
+            }
+            return await attempt(`${base}-${suffix}`, suffix + 1);
+          };
+          return await attempt(base, 2);
         },
         update: async (input) => {
           if (!active) {

@@ -10,8 +10,6 @@
     "create_heading": "Добавить церковь",
     "name_label": "Название",
     "error_name_required": "Введите название",
-    "slug_label": "Слаг",
-    "error_slug_invalid": "Используйте строчные буквы, цифры и дефисы",
     "create_button": "Добавить церковь",
     "apps_heading": "Приложения",
     "apps_description": "Каждая церковь использует свой набор приложений.",

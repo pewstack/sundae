@@ -5,10 +5,6 @@ import { expect, test } from '@playwright/test';
 const createOrganization = async (page: Page) => {
   const name = `Acme ${faker.string.alphanumeric(6)}`;
   await page.getByLabel('Name', { exact: true }).fill(name);
-  await page
-    .getByLabel('Slug')
-    .last()
-    .fill(`acme-${faker.string.alphanumeric(10).toLowerCase()}`);
   await page.getByRole('button', { name: 'Create organization' }).click();
 
   await expect(page.getByRole('button', { name: `Switch organization — ${name}` })).toBeVisible();
@@ -41,7 +37,6 @@ const openDetails = async (page: Page, name: string) => {
 const addChurch = async (page: Page, name: string) => {
   await page.getByRole('button', { name: 'Add a church' }).click();
   await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByLabel('Slug').fill(faker.string.alphanumeric(10).toLowerCase());
   await page.getByRole('button', { name: 'Add church' }).click();
 
   const church = page.getByRole('listitem').filter({ hasText: name });

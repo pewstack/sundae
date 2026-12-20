@@ -15,14 +15,13 @@ test.describe('Organization', () => {
     const organizationName = `Acme ${faker.string.alphanumeric(6)}`;
 
     await page.getByLabel('Name', { exact: true }).fill(organizationName);
-    const slug = `acme-${faker.string.alphanumeric(10).toLowerCase()}`;
-    await page.getByLabel('Slug').fill(slug);
     await page.getByRole('button', { name: 'Create organization' }).click();
 
     const organization = page.getByRole('button', {
       name: `Switch organization — ${organizationName}`,
     });
     await expect(organization).toBeVisible();
+    const slug = await page.getByLabel('Slug').inputValue();
     const logo = page.getByLabel('Organization logo', { exact: true });
     await logo.setInputFiles({
       name: 'logo.png',
@@ -50,13 +49,10 @@ test.describe('Organization', () => {
     await organization.click();
     await page.getByRole('menuitem', { name: 'Create an organization' }).click();
     await page.getByLabel('Name', { exact: true }).fill(organizationName);
-    await page.getByLabel('Slug').last().fill(slug);
     await page.getByRole('button', { name: 'Create organization' }).click();
-    await expect(page.getByLabel('Slug').last()).toHaveAccessibleDescription(
-      'This slug is already in use.',
-    );
+    await expect(organization).toBeVisible();
+    await expect(page.getByLabel('Slug')).toHaveValue(`${slug}-2`);
 
-    await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('button', { name: 'Send invitation' })).toHaveCount(0);
     await page.getByRole('link', { name: 'Users' }).click();
     await expect(page).toHaveURL(/dashboard\/users$/u);
@@ -123,10 +119,6 @@ test.describe('Organization', () => {
     const field = page.getByLabel('Organization name', { exact: true });
     const create = async (name: string) => {
       await page.getByLabel('Name', { exact: true }).fill(name);
-      await page
-        .getByLabel('Slug')
-        .last()
-        .fill(`acme-${faker.string.alphanumeric(10).toLowerCase()}`);
       await page.getByRole('button', { name: 'Create organization' }).click();
       const switcher = page.getByRole('button', { name: `Switch organization — ${name}` });
       await expect(switcher).toBeVisible();
@@ -166,7 +158,6 @@ test.describe('Organization', () => {
     await page.getByRole('button', { name: 'Sign up' }).click();
     await expect(page).toHaveURL(/dashboard\/organization$/u);
     await page.getByLabel('Name', { exact: true }).fill('Riverside');
-    await page.getByLabel('Slug').fill(`acme-${faker.string.alphanumeric(10).toLowerCase()}`);
     await page.getByRole('button', { name: 'Create organization' }).click();
     await expect(page.getByLabel('Organization name')).toHaveValue('Riverside');
 
@@ -198,7 +189,6 @@ test.describe('Organization', () => {
     await expect(page).toHaveURL(/dashboard\/organization$/u);
 
     await page.getByLabel('Name', { exact: true }).fill(`Acme ${faker.string.alphanumeric(6)}`);
-    await page.getByLabel('Slug').fill(`acme-${faker.string.alphanumeric(10).toLowerCase()}`);
     await page.getByRole('button', { name: 'Create organization' }).click();
 
     await page.getByRole('link', { name: 'Roles & permissions' }).click();

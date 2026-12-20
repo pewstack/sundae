@@ -20,6 +20,10 @@ import { OrganizationLogo, OrganizationMark } from './OrganizationLogo';
 import { OrganizationSwitcher } from './OrganizationSwitcher';
 
 const settingsSchema = OrganizationCreateValidation.extend({
+  slug: z
+    .string()
+    .min(1)
+    .regex(/^[a-z0-9-]+$/u),
   logo: z.string().nullable(),
   timeZone: z.string(),
   weekStart: z.string(),
@@ -34,18 +38,13 @@ function CreateOrganization(props: {
   const [failed, setFailed] = useState(false);
   const form = useForm({
     resolver: zodResolver(OrganizationCreateValidation),
-    defaultValues: { name: '', slug: '' },
+    defaultValues: { name: '' },
   });
   const submit = form.handleSubmit(async (data) => {
     setFailed(false);
     const { error } = await props.create(data);
-    if (error?.code === 'ORGANIZATION_ALREADY_EXISTS') {
-      form.setError('slug', { type: 'server', message: t('slug_taken') }, { shouldFocus: true });
-      return;
-    }
     setFailed(!!error);
   });
-  const slugError = form.formState.errors.slug;
   const button = (
     <Button type="submit" className="justify-self-start" loading={form.formState.isSubmitting}>
       {t('create_button')}
@@ -71,12 +70,6 @@ function CreateOrganization(props: {
       )}
       <Field label={t('name_label')} error={form.formState.errors.name && t('name_error')}>
         <Input required autoComplete="organization" {...form.register('name')} />
-      </Field>
-      <Field
-        label={t('slug_label')}
-        error={slugError?.type === 'server' ? slugError.message : slugError && t('slug_error')}
-      >
-        <Input required {...form.register('slug')} />
       </Field>
       {failed && <Alert variant="destructive">{t('generic_error')}</Alert>}
       {props.illustration ? (
@@ -191,7 +184,7 @@ export function OrganizationDashboard(props: {
             label={t('slug_label')}
             error={slugError?.type === 'server' ? slugError.message : slugError && t('slug_error')}
           >
-            <Input required {...form.register('slug')} />
+            <Input readOnly {...form.register('slug')} />
           </Field>
           <fieldset className="grid min-w-0 grid-cols-1 gap-4 border-t border-border pt-4">
             <legend className="text-heading-3 text-heading">{t('regional')}</legend>

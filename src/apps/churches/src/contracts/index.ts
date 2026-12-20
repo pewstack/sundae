@@ -28,7 +28,7 @@ export type { RoleActions, RoleResource, RoleSummary } from '@sundae/app-organiz
  * lifecycle, so these arrive as its own server actions.
  */
 export type ChurchActions = {
-  createChurch: (input: { name: string; slug: string }) => Promise<void>;
+  createChurch: (input: { name: string }) => Promise<void>;
   setActiveChurch: (churchId: string) => Promise<void>;
   setChurchApp: (input: { churchId: string; appId: string; enabled: boolean }) => Promise<void>;
 };

@@ -4,7 +4,7 @@ import { parsePermissionSet } from '@sundae/app-organizations/validations';
 import { userTable } from '@sundae/app-users/db';
 import type { Database } from '@sundae/libs/db';
 import type { AppDefinition } from '@sundae/libs/registry';
-import { and, eq, inArray, sql, lte } from 'drizzle-orm';
+import { and, eq, inArray, like, lte, sql } from 'drizzle-orm';
 import { resolveChurchRole } from '../../roles';
 import { churchTable } from '../schema/Church';
 import { churchAppTable } from '../schema/ChurchApp';
@@ -12,16 +12,31 @@ import { churchMemberTable } from '../schema/ChurchMember';
 import { churchRoleTable } from '../schema/ChurchRole';
 
 /**
+ * Turns a church name into a URL-safe slug: lowercase letters, numbers and hyphens.
+ * @param value Name to derive the slug from.
+ * @returns The slug, or "church" when the name has no sluggable characters.
+ */
+const slugify = (value: string) => {
+  const slug = value
+    .normalize('NFKD')
+    .replaceAll(/[\u0300-\u036F]/gu, '')
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, '-')
+    .replaceAll(/^-|-$/gu, '');
+  return slug || 'church';
+};
+
+/**
  * Creates a church and the membership, role and apps it starts with.
  *
  * The church, its first member, its configurable `member` role and its seeded
  * apps are written together, so a church never exists without an administrator
- * who can manage it or a default role to configure.
+ * who can manage it or a default role to configure. The slug is derived from
+ * the name, appending `-2`, `-3`, … until it is free within the organization.
  * @param options Creation settings.
  * @param options.db Connection to the platform schema.
  * @param options.organizationId Organization the church belongs to.
  * @param options.name Church name.
- * @param options.slug Church slug, unique within the organization.
  * @param options.creatorId User who creates the church and administers it first.
  * @param options.apps Apps to switch on, usually every app the deployment offers. Required apps always run, so they are not recorded.
  * @returns The church that was created.
@@ -30,18 +45,30 @@ export const createChurch = async (options: {
   db: Database;
   organizationId: string;
   name: string;
-  slug: string;
   creatorId: string;
   apps?: readonly AppDefinition[];
 }) => {
-  const { db, organizationId, name, slug, creatorId } = options;
+  const { db, organizationId, name, creatorId } = options;
   const id = crypto.randomUUID();
   const appIds = [
     ...new Set((options.apps ?? []).filter((app) => app.required !== true).map((app) => app.id)),
   ];
 
-  await db.transaction(async (tx) => {
-    await tx.insert(churchTable).values({ id, organizationId, name, slug });
+  const slug = await db.transaction(async (tx) => {
+    const base = slugify(name);
+    const existing = await tx
+      .select({ slug: churchTable.slug })
+      .from(churchTable)
+      .where(
+        and(eq(churchTable.organizationId, organizationId), like(churchTable.slug, `${base}%`)),
+      );
+    const taken = new Set(existing.map((row) => row.slug));
+    let candidate = base;
+    for (let attempt = 2; taken.has(candidate); attempt += 1) {
+      candidate = `${base}-${attempt}`;
+    }
+
+    await tx.insert(churchTable).values({ id, organizationId, name, slug: candidate });
     await tx.insert(churchMemberTable).values({
       id: crypto.randomUUID(),
       churchId: id,
@@ -67,6 +94,8 @@ export const createChurch = async (options: {
         })),
       );
     }
+
+    return candidate;
   });
 
   return { id, organizationId, name, slug };
