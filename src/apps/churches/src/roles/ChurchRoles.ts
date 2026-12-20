@@ -20,6 +20,14 @@ export type BuiltInChurchRole = (typeof builtInChurchRoles)[number];
 export const isReservedChurchRoleName = (name: string) => name === 'admin';
 
 /**
+ * Reports whether an organization role reaches every church as its admin.
+ * @param organizationRole Role in the organization above the church, or `null` without membership.
+ * @returns Whether the organization role overrides the stored church membership.
+ */
+export const inheritsChurchAdmin = (organizationRole: string | null) =>
+  organizationRole === 'owner' || organizationRole === 'admin';
+
+/**
  * Resolves the role a user holds in one church.
  *
  * An explicit membership is the normal path in. Organization owners and
@@ -38,7 +46,7 @@ export const resolveChurchRole = (options: {
     return null;
   }
 
-  if (options.organizationRole === 'owner' || options.organizationRole === 'admin') {
+  if (inheritsChurchAdmin(options.organizationRole)) {
     return 'admin';
   }
 

@@ -37,7 +37,12 @@ export function ChurchDetails(props: {
       </Button>
       <SettingsHeading
         title={props.church.name}
-        actions={<MemberRole role={props.church.role} />}
+        actions={
+          <MemberRole
+            role={props.church.role}
+            hint={props.church.inherited ? t('role_inherited_hint') : undefined}
+          />
+        }
       />
       <ChurchAppList
         churchId={props.church.id}

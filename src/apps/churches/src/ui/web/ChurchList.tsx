@@ -35,7 +35,10 @@ export function ChurchList(props: {
               >
                 {church.name}
               </Link>
-              <MemberRole role={church.role} />
+              <MemberRole
+                role={church.role}
+                hint={church.inherited ? t('role_inherited_hint') : undefined}
+              />
             </div>
           </div>
           {church.members && (

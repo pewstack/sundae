@@ -1,6 +1,11 @@
 import type { AppDefinition } from '@sundae/libs/registry';
 import { describe, expect, it } from 'vitest';
-import { managesChurch, permissionsForChurchRole, resolveChurchRole } from './ChurchRoles';
+import {
+  inheritsChurchAdmin,
+  managesChurch,
+  permissionsForChurchRole,
+  resolveChurchRole,
+} from './ChurchRoles';
 
 const songs = {
   id: 'songs',
@@ -45,6 +50,24 @@ describe(resolveChurchRole, () => {
 
   it('raises an organization owner above a narrower church membership', () => {
     expect(resolveChurchRole({ organizationRole: 'owner', churchRole: 'member' })).toBe('admin');
+  });
+});
+
+describe(inheritsChurchAdmin, () => {
+  it('reports the organization owner as inheriting church admin', () => {
+    expect(inheritsChurchAdmin('owner')).toBeTruthy();
+  });
+
+  it('reports an organization admin as inheriting church admin', () => {
+    expect(inheritsChurchAdmin('admin')).toBeTruthy();
+  });
+
+  it('reports a plain organization member as not inheriting church admin', () => {
+    expect(inheritsChurchAdmin('member')).toBeFalsy();
+  });
+
+  it('reports a custom organization role as not inheriting church admin', () => {
+    expect(inheritsChurchAdmin('director')).toBeFalsy();
   });
 });
 

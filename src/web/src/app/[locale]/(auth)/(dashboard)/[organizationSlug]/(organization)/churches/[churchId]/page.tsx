@@ -41,7 +41,7 @@ export default async function ChurchDetailsPage(props: {
     <ChurchDetails
       key={church.id}
       listPath={listPath}
-      church={{ id: church.id, name: church.name, role: church.role }}
+      church={{ id: church.id, name: church.name, role: church.role, inherited: church.inherited }}
       apps={appCatalog.apps
         .filter((app) => !app.required)
         .map((app) => ({
