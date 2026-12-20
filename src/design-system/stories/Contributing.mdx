@@ -11,12 +11,13 @@ Start with the [development workflow](https://pewstack.github.io/sundae/contribu
 - **Component** — a reusable control with a documented API. Name its important states and explain when to choose it.
 - **Pattern** — a task such as confirming removal or filtering a team. Keep state local and include a keyboard or focus example.
 - **Template** — a complete layout with sample data. Keep application routes, sessions and network requests out of stories.
+- **Prototype** — an app workflow such as [finding a song by its lyrics](?path=/story/prototypes-songs-library--lyric-search). Keep the stories, sample data and translations in `src/apps/<name>/stories`.
 
 ## Find and retire fictional examples
 
 Add `tags: ['fictional']` to `preview.meta` for a proposed screen or workflow. This marks the whole page and its stories. A component that uses sample names or dates can still document a real, reusable control.
 
-Filter by `fictional` in the sidebar or search the story files with `rg -l "'fictional'" src/design-system/stories -g '*.stories.tsx'`. When the design ships, update the example to match it and remove the tag. If you delete an example, check its guide links, translations and screenshot baselines. Other stories may still use the same helpers.
+Filter by `fictional` in the sidebar or search the story files with `rg -l "'fictional'" src -g '*.stories.tsx'`. When the design ships, update the example to match it and remove the tag. If you delete an example, check its guide links, translations and screenshot baselines. Other stories may still use the same helpers.
 
 ## Before review
 
