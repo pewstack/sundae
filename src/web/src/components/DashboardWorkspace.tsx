@@ -45,13 +45,15 @@ type Invitation = { id: string; organizationName: string };
 function ChurchMenu(props: { menu: DashboardMenu; className: string }) {
   const t = useTranslations('DashboardLayout');
   const changeChurch = useChurchSwitch();
-  const { activeChurchId, activeChurchName, churchGroups } = props.menu;
+  const { activeChurchId, activeChurchName, churchGroups, organizationId } = props.menu;
   if (!churchGroups.length) {
     return null;
   }
 
-  const churches = churchGroups.length === 1 ? churchGroups[0]?.churches : undefined;
-  const only = churches?.length === 1 ? churches[0] : undefined;
+  const onlyGroup = churchGroups.length === 1 ? churchGroups[0] : undefined;
+  const sameOrganization = !organizationId || onlyGroup?.id === organizationId;
+  const only =
+    sameOrganization && onlyGroup?.churches.length === 1 ? onlyGroup.churches[0] : undefined;
   if (only) {
     return (
       <WorkspaceOrganizationName

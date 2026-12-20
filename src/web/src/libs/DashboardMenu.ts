@@ -96,6 +96,7 @@ export async function getDashboardMenu(context: DashboardContext) {
 
   return {
     root,
+    organizationId,
     activeChurchId: activeChurch?.id ?? null,
     activeChurchName:
       current && duplicateName
