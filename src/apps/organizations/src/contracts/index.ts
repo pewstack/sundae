@@ -4,12 +4,15 @@ import type { PermissionAction, PermissionSet } from '@sundae/libs/registry';
 export type OrganizationResult = { error?: { code?: string } | null };
 
 /** An organization as the dashboard lists it. */
-export type OrganizationSummary = { id: string; name: string };
+export type OrganizationSummary = { id: string; name: string; logo?: string | null };
 
 /** A member of the active organization, as the dashboard lists them. */
 export type OrganizationMemberSummary = {
   id: string;
   role: string;
+  createdAt: Date;
+  isCurrentUser: boolean;
+  churches?: { id: string; name: string }[];
   user: { name: string; email: string; image?: string | null };
 };
 
@@ -18,6 +21,8 @@ export type ActiveOrganizationSummary = {
   id: string;
   name: string;
   members: OrganizationMemberSummary[];
+  churches?: { id: string; name: string }[];
+  invitations: { id: string; email: string; role: string }[];
 };
 
 /**
@@ -27,6 +32,9 @@ export type ActiveOrganizationSummary = {
  */
 export type RoleResource = {
   key: string;
+  group: string;
+  groupId: string;
+  icon?: string;
   actions: readonly PermissionAction[];
   title: string;
   description: string;
@@ -51,8 +59,18 @@ export type RoleActions = {
  */
 export type OrganizationActions = {
   create: (input: { name: string; slug: string }) => Promise<OrganizationResult>;
+  update: (input: {
+    name: string;
+    slug: string;
+    timeZone: string;
+    weekStart: string;
+    logo: string | null;
+  }) => Promise<OrganizationResult>;
+  cancelInvitation: (id: string) => Promise<void>;
   invite: (input: { email: string; role: string }) => Promise<OrganizationResult>;
-  setActive: (organizationId: string) => Promise<void>;
+  setActive: (organizationId: string) => Promise<OrganizationResult>;
+  changeRole: (input: { memberId: string; role: string }) => Promise<void>;
+  assignChurch: (input: { memberId: string; churchId: string; assigned: boolean }) => Promise<void>;
   removeMember: (memberId: string) => Promise<void>;
 };
 

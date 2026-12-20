@@ -5,10 +5,9 @@ import { ChurchCreateValidation } from '@sundae/app-churches/validations';
 import { sessionTable } from '@sundae/app-users/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { getActiveChurch } from '@/libs/ActiveChurch';
 import { appCatalog } from '@/libs/Apps';
 import { getSession } from '@/libs/Auth';
-import { churchCan, getDashboardApps } from '@/libs/ChurchApps';
+import { getDashboardApps, requireChurchWrite } from '@/libs/ChurchApps';
 import { churchLanding } from '@/libs/DashboardNavigation';
 import { db } from '@/libs/DB';
 import { organizationCan } from '@/libs/OrganizationPermissions';
@@ -47,16 +46,6 @@ const openChurch = async (options: {
   }
 
   revalidatePath('/dashboard', 'layout');
-};
-
-const requireChurchPermission = async (resource: string, action: 'read' | 'write') => {
-  const church = await getActiveChurch();
-
-  if (!(church && (await churchCan(resource, action)))) {
-    throw new Error(`Not allowed to ${action} ${resource}`);
-  }
-
-  return church;
 };
 
 /**
@@ -114,24 +103,19 @@ export const setActiveChurchAction = async (input: { churchId: string; appId?: s
 };
 
 /**
- * Switches one app on or off for the active church.
+ * Switches one app on or off for the church shown in settings.
  * @param input App to switch and the state to leave it in.
  * @param input.churchId Church shown in the tab making the request.
  * @param input.appId App to switch.
  * @param input.enabled Whether the church runs the app.
- * @throws {Error} When the role may not administer this church's apps, or the session's active church no longer matches `churchId`.
+ * @throws {Error} When the caller cannot administer this church in the current organization.
  */
 export const setChurchAppAction = async (input: {
   churchId: string;
   appId: string;
   enabled: boolean;
 }) => {
-  const church = await requireChurchPermission('churches.apps', 'write');
-
-  if (church.id !== input.churchId) {
-    throw new Error('This church is no longer active');
-  }
-
+  const church = await requireChurchWrite(input.churchId, 'churches.apps');
   const session = await requireSession();
 
   await setChurchApp({

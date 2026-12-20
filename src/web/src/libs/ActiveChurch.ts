@@ -27,6 +27,21 @@ export const getChurches = cache(async () => {
   return organizationId ? (groups.get(organizationId)?.churches ?? []) : [];
 });
 
+export const getChurchInOrganization = cache(async (churchId: string) => {
+  const session = await getSession();
+  if (!session?.session.activeOrganizationId) {
+    return null;
+  }
+
+  const church = await findChurchAccess({ db, churchId, userId: session.user.id });
+
+  if (!church || church.organizationId !== session.session.activeOrganizationId) {
+    return null;
+  }
+
+  return church;
+});
+
 /**
  * Resolves the church the current request acts on.
  *
@@ -43,11 +58,5 @@ export const getActiveChurch = cache(async () => {
     return null;
   }
 
-  const church = await findChurchAccess({ db, churchId, userId: session.user.id });
-
-  if (!church || church.organizationId !== session.session.activeOrganizationId) {
-    return null;
-  }
-
-  return church;
+  return await getChurchInOrganization(churchId);
 });

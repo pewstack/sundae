@@ -1,60 +1,73 @@
 'use client';
 
-import { RoleEditor } from '@sundae/app-organizations/ui/web';
+import { Button } from '@sundae/design-system/components/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@sundae/design-system/components/dialog';
+import { Empty, EmptyTitle } from '@sundae/design-system/components/empty';
+import { SettingsHeading, SettingsPage } from '@sundae/design-system/components/settings-page';
+import { ChurchIcon, PlusIcon } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type {
-  ChurchActions,
-  ChurchApp,
-  ChurchSummary,
-  RoleActions,
-  RoleResource,
-  RoleSummary,
-} from '../../contracts';
-import { ChurchAppList } from './ChurchAppList';
+import type { ChurchActions, ChurchListItem } from '../../contracts';
 import { ChurchCreateForm } from './ChurchCreateForm';
 import { ChurchList } from './ChurchList';
 
-export const ChurchDashboard = (props: {
-  churches: ChurchSummary[];
+export function ChurchDashboard(props: {
+  churches: ChurchListItem[];
   activeChurchId: string | null;
-  canManage: boolean;
-  canManageRoles: boolean;
   hasOrganization: boolean;
   canCreate: boolean;
-  apps: ChurchApp[];
-  roles: RoleSummary[];
-  resources: readonly RoleResource[];
-  actions: ChurchActions;
-  roleActions: RoleActions;
-}) => {
+  actions: Pick<ChurchActions, 'createChurch' | 'setActiveChurch'>;
+}) {
   const t = useTranslations('Churches');
-
+  const [open, setOpen] = useState(false);
   return (
-    <div className="mb-8 grid gap-8 wrap-anywhere">
-      <ChurchList
-        churches={props.churches}
-        activeChurchId={props.activeChurchId}
-        actions={props.actions}
+    <SettingsPage>
+      <SettingsHeading
+        title={t('churches_heading')}
+        actions={
+          props.canCreate && (
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <PlusIcon aria-hidden="true" />
+                  {t('create_heading')}
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{t('create_heading')}</DialogTitle>
+                  <DialogDescription>{t('create_description')}</DialogDescription>
+                </DialogHeader>
+                <ChurchCreateForm
+                  createChurch={props.actions.createChurch}
+                  onCreated={() => {
+                    setOpen(false);
+                  }}
+                />
+              </DialogContent>
+            </Dialog>
+          )
+        }
       />
-
-      {props.hasOrganization ? (
-        props.canCreate && <ChurchCreateForm actions={props.actions} />
-      ) : (
-        <p className="text-subtle-foreground">{t('no_organization')}</p>
-      )}
-
-      {props.activeChurchId && (
-        <ChurchAppList
-          churchId={props.activeChurchId}
-          apps={props.apps}
-          canManage={props.canManage}
-          actions={props.actions}
+      {props.churches.length ? (
+        <ChurchList
+          churches={props.churches}
+          activeChurchId={props.activeChurchId}
+          setActiveChurch={props.actions.setActiveChurch}
         />
+      ) : (
+        <Empty>
+          <ChurchIcon aria-hidden="true" />
+          <EmptyTitle>{props.hasOrganization ? t('no_churches') : t('no_organization')}</EmptyTitle>
+        </Empty>
       )}
-
-      {props.activeChurchId && props.canManageRoles && (
-        <RoleEditor roles={props.roles} resources={props.resources} actions={props.roleActions} />
-      )}
-    </div>
+    </SettingsPage>
   );
-};
+}

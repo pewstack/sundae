@@ -21,6 +21,7 @@
     "@sundae/libs": "workspace:*",
     "@sundae/design-system": "workspace:*",
     "drizzle-orm": "0.45.4",
+    "lucide-react": "1.93.0",
     "react": "19.3.1",
     "react-hook-form": "7.93.0",
     "use-intl": "4.16.2",

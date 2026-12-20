@@ -8,12 +8,16 @@ export type ChurchApp = {
   id: string;
   name: string;
   description: string;
-  required?: boolean;
   enabled: boolean;
 };
 
 /** A church the current user belongs to, as the dashboard lists it. */
 export type ChurchSummary = { id: string; name: string; role: string };
+
+export type ChurchListItem = ChurchSummary & {
+  path: string;
+  members?: { count: number; portraits: { name: string; image: string | null }[] };
+};
 
 // A church role and an organization role carry a grant in the same shape, so
 // the editor and its contracts are shared rather than mirrored here.

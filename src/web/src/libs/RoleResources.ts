@@ -17,6 +17,9 @@ export const roleResourcesFor = async (apps: readonly OfferedApp[]) => {
   return apps.flatMap((app) =>
     (app.permissions ?? []).map((permission) => ({
       key: permission.key,
+      group: t(app.nameTransKey),
+      groupId: app.id,
+      icon: app.appearance?.icon,
       actions: permission.actions,
       title: t(permission.titleTransKey),
       description: t(permission.descrTransKey),

@@ -29,6 +29,12 @@
       "apps_description": "Välj vilka av de erbjudna apparna denna församling kör.",
       "roles": "Roller",
       "roles_description": "Skapa roller och bestäm vad var och en får göra i denna församling."
-    }
+    },
+    "cancel": "Avbryt",
+    "create_description": "Den nya församlingen blir din aktiva församling.",
+    "member_count": "{count, plural, one {# medlem} other {# medlemmar}}",
+    "back_to_churches": "Tillbaka till församlingar",
+    "no_apps": "Inga valfria appar är tillgängliga",
+    "app_update_error": "Det gick inte att uppdatera {app}."
   }
 }

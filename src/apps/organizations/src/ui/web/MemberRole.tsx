@@ -11,14 +11,15 @@ const builtInRoleKeys: Record<string, 'role_owner' | 'role_admin' | 'role_member
   member: 'role_member',
 };
 
-/**
- * Names the role a member holds, at either level.
- * @param props The role to name.
- * @returns A badge naming the role.
- */
-export function MemberRole(props: { role: string }) {
+export function useRoleLabel() {
   const t = useTranslations('Organization');
-  const key = builtInRoleKeys[props.role];
+  return (role: string) => {
+    const key = Object.hasOwn(builtInRoleKeys, role) ? builtInRoleKeys[role] : undefined;
+    return key ? t(key) : role;
+  };
+}
 
-  return <Badge variant="secondary">{key ? t(key) : props.role}</Badge>;
+export function MemberRole(props: { role: string }) {
+  const label = useRoleLabel();
+  return <Badge variant="secondary">{label(props.role)}</Badge>;
 }

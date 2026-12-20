@@ -3,6 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
+import { DialogClose, DialogFooter } from '@sundae/design-system/components/dialog';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { useState } from 'react';
@@ -11,7 +12,10 @@ import { useTranslations } from 'use-intl';
 import type { ChurchActions } from '../../contracts';
 import { ChurchCreateValidation } from '../../validations/ChurchCreateValidation';
 
-export const ChurchCreateForm = (props: { actions: ChurchActions }) => {
+export const ChurchCreateForm = (props: {
+  createChurch: ChurchActions['createChurch'];
+  onCreated: () => void;
+}) => {
   const t = useTranslations('Churches');
   const [error, setError] = useState<string | null>(null);
 
@@ -24,43 +28,45 @@ export const ChurchCreateForm = (props: { actions: ChurchActions }) => {
     setError(null);
 
     try {
-      await props.actions.createChurch(formData);
-      // Keep the field refs: the React Compiler caches this form's JSX, so a
-      // plain reset would drop them and later edits would never reach the form.
-      form.reset(undefined, { keepFieldsRef: true });
+      await props.createChurch(formData);
+      props.onCreated();
     } catch {
       setError(t('generic_error'));
     }
   });
 
   return (
-    <section>
-      <h2 className="text-heading-2 text-heading">{t('create_heading')}</h2>
-      <form
-        className="mt-5 grid max-w-sm gap-4"
-        data-unsaved={form.formState.isDirty || undefined}
-        noValidate
-        onSubmit={handleCreate}
+    <form
+      className="grid grid-cols-1 gap-5"
+      data-unsaved={form.formState.isDirty || undefined}
+      noValidate
+      onSubmit={handleCreate}
+    >
+      <Field
+        id="church-name"
+        label={t('name_label')}
+        error={form.formState.errors.name && t('error_name_required')}
       >
-        <Field
-          id="church-name"
-          label={t('name_label')}
-          error={form.formState.errors.name && t('error_name_required')}
-        >
-          <Input required {...form.register('name')} />
-        </Field>
-        <Field
-          id="church-slug"
-          label={t('slug_label')}
-          error={form.formState.errors.slug && t('error_slug_invalid')}
-        >
-          <Input required {...form.register('slug')} />
-        </Field>
-        {error && <Alert variant="destructive">{error}</Alert>}
-        <Button type="submit" className="justify-self-start" loading={form.formState.isSubmitting}>
+        <Input required {...form.register('name')} />
+      </Field>
+      <Field
+        id="church-slug"
+        label={t('slug_label')}
+        error={form.formState.errors.slug && t('error_slug_invalid')}
+      >
+        <Input required {...form.register('slug')} />
+      </Field>
+      {error && <Alert variant="destructive">{error}</Alert>}
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button variant="outline" disabled={form.formState.isSubmitting}>
+            {t('cancel')}
+          </Button>
+        </DialogClose>
+        <Button type="submit" loading={form.formState.isSubmitting}>
           {t('create_button')}
         </Button>
-      </form>
-    </section>
+      </DialogFooter>
+    </form>
   );
 };

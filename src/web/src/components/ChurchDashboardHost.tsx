@@ -7,7 +7,7 @@ import { useChurchSwitch } from './ChurchSwitch';
 // The church list shares the header’s switch confirmation and navigation.
 export function ChurchDashboardHost(
   props: Omit<React.ComponentProps<typeof ChurchDashboard>, 'actions'> & {
-    actions: Omit<ChurchActions, 'setActiveChurch'>;
+    actions: Pick<ChurchActions, 'createChurch'>;
   },
 ) {
   const setActiveChurch = useChurchSwitch();
