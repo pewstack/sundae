@@ -587,7 +587,7 @@ test.describe('Church', () => {
       await expect(memberPage.getByRole('button', { name: 'Add a church' })).toHaveCount(0);
       await expect(memberPage.getByRole('button', { name: 'Choose a church' })).toHaveCount(0);
       await memberPage.getByRole('button', { name: 'Search workspace' }).click();
-      await memberPage.getByRole('searchbox').fill('users');
+      await memberPage.getByRole('combobox').fill('users');
       await expect(memberPage.getByText('No matching pages.')).toBeVisible();
       await memberPage.goto('/users');
       await expect(memberPage).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+$/u);

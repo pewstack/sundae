@@ -67,18 +67,20 @@ export async function getDashboardMenu(context: DashboardContext) {
   ];
 
   // A landing page can have a different name in the sidebar. Both names should find one result.
-  const destinations = new Map<string, string>();
+  // The apps themselves are their own command group, so only their sections belong here.
+  const destinations = new Map<string, { name: string; icon?: string }>();
   for (const app of apps) {
-    destinations.set(app.path, app.name);
     for (const section of app.sections) {
-      const name =
-        section.path === app.path && section.name !== app.name
-          ? t('DashboardLayout.search_landing', { app: app.name, section: section.name })
-          : section.name;
-      destinations.set(section.path, name);
+      if (section.path !== app.path) {
+        destinations.set(section.path, { name: section.name, icon: section.icon });
+      } else if (section.name !== app.name) {
+        destinations.set(section.path, {
+          name: t('DashboardLayout.search_landing', { app: app.name, section: section.name }),
+          icon: section.icon,
+        });
+      }
     }
   }
-  destinations.set(accountPath, t('DashboardLayout.account_link'));
 
   const groups = Array.from(churchGroups, ([groupId, group]) => ({
     id: groupId,
@@ -108,7 +110,7 @@ export async function getDashboardMenu(context: DashboardContext) {
     churchGroups: groups,
     apps,
     accountPath,
-    destinations: Array.from(destinations, ([id, name]) => ({ id, name })),
+    destinations: Array.from(destinations, ([id, section]) => ({ id, ...section })),
   };
 }
 

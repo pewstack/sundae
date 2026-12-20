@@ -35,15 +35,15 @@ export const FindUnpinnedPage = meta.story({
     await expect(pins.queryByRole('button', { name: labels.christmas })).not.toBeInTheDocument();
 
     const search = canvas.getByRole('button', { name: labels.search_workspace });
+    await userEvent.keyboard('{Meta>}k{/Meta}');
+    await userEvent.type(await body.findByRole('combobox'), labels.christmas);
+    await userEvent.click(body.getByRole('option', { name: labels.christmas }));
+    await expect(await canvas.findByRole('heading', { name: labels.christmas })).toBeVisible();
     await userEvent.click(search);
-    await userEvent.type(await body.findByRole('searchbox'), labels.christmas);
-    await userEvent.click(body.getByRole('button', { name: labels.christmas }));
-    await expect(canvas.getByRole('heading', { name: labels.christmas })).toBeVisible();
-    await userEvent.click(search);
-    await expect(await body.findByRole('searchbox')).toHaveValue('');
+    await expect(await body.findByRole('combobox')).toHaveValue('');
     await userEvent.keyboard('{Escape}');
 
-    await userEvent.click(canvas.getByRole('button', { name: labels.organization }));
+    await userEvent.click(await canvas.findByRole('button', { name: labels.organization }));
     await userEvent.click(await body.findByRole('menuitem', { name: labels.settings }));
     await expect(canvas.getByRole('heading', { name: labels.settings })).toBeVisible();
   },
