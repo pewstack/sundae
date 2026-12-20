@@ -1,9 +1,29 @@
+import { once } from 'node:events';
+import net from 'node:net';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { defineConfig, devices } from '@playwright/test';
 
-// Use process.env.PORT by default and fallback to port 3008
-// to avoid conflicts with the Next.js default port 3000.
-const PORT = process.env.PORT ?? '3008';
+// Ask the OS for a free ephemeral port, then release it immediately so the
+// web server below can bind it.
+async function getFreePort(): Promise<number> {
+  const server = net.createServer();
+  server.unref();
+  server.listen(0);
+  await once(server, 'listening');
+  const address = server.address();
+  await promisify(server.close.bind(server))();
+  if (!address || typeof address !== 'object') {
+    throw new Error('Failed to allocate a free port');
+  }
+  return address.port;
+}
+
+// Use process.env.PORT by default. Locally, pick a random free port so the
+// same suite can run in parallel across different worktrees without port
+// conflicts. On CI a single run owns the machine, so fall back to a fixed
+// port (3008, to avoid clashing with the Next.js default port 3000).
+const PORT = process.env.PORT ?? (process.env.CI ? '3008' : String(await getFreePort()));
 
 // pglite-server spawns its command without a shell, so node_modules/.bin
 // must be put on PATH explicitly here rather than relying on mise or npm.
