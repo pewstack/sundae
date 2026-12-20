@@ -39,13 +39,6 @@ export const appMenus = {
   organizations: {
     path: organizationPath,
     sections: [
-      {
-        id: 'apps',
-        appId: organizationsApp.id,
-        labelTransKey: 'Organization.apps',
-        path: '/dashboard/apps',
-        icon: 'grid',
-      },
       churchesSection,
       {
         id: 'general',

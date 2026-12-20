@@ -56,9 +56,6 @@
     "week_start": "First day of the week",
     "sunday": "Sunday",
     "monday": "Monday",
-    "apps": "Apps",
-    "apps_description": "Choose which apps run at <church>{name}</church>. Changes take effect immediately.",
-    "available": "Available",
     "all_users": "All users",
     "user": "User",
     "user_count": "{count, plural, =0 {No users} one {# user} other {# users}}",
@@ -103,11 +100,7 @@
     "unsaved": "Unsaved changes",
     "discard": "Discard changes",
     "read_only": "Only organization owners and admins can edit these settings.",
-    "choose_organization": "Choose an organization to view its settings.",
-    "no_apps": "No optional apps available",
-    "apps_read_only": "You can view which apps run at <church>{name}</church>. Only members with permission can make changes.",
-    "apps_choose_church": "Select or add a church in <link>Churches</link> to manage its apps.",
-    "apps_choose_organization": "Choose or create an organization in <link>Preferences</link> before setting up church apps."
+    "choose_organization": "Choose an organization to view its settings."
   },
   "AcceptInvitation": {
     "meta_title": "Accept invitation",

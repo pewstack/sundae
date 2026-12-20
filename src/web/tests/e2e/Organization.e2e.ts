@@ -98,11 +98,6 @@ test.describe('Organization', () => {
     const cancellation = page.getByRole('button', { name: `Cancel invitation ${guest}` });
     await cancellation.click();
     await expect(page.getByText('No outstanding invitations')).toBeVisible();
-    await page.getByRole('link', { name: 'Apps', exact: true }).click();
-    await expect(page.getByText('Available', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^(Enable|Disable)/u })).toHaveCount(0);
-    await page.getByText('Select or add a church in').getByRole('link').click();
-    await expect(page).toHaveURL(/dashboard\/churches$/u);
   });
 
   test('discards edits only after confirming an organization switch', async ({ page }) => {

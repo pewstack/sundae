@@ -56,9 +56,6 @@
     "week_start": "Premier jour de la semaine",
     "sunday": "Dimanche",
     "monday": "Lundi",
-    "apps": "Applications",
-    "apps_description": "Choisissez les applications actives pour <church>{name}</church>. Les changements sont immédiats.",
-    "available": "Disponible",
     "all_users": "Tous les utilisateurs",
     "user": "Utilisateur",
     "user_count": "{count, plural, =0 {Aucun utilisateur} one {# utilisateur} other {# utilisateurs}}",
@@ -103,11 +100,7 @@
     "unsaved": "Modifications non enregistrées",
     "discard": "Annuler les modifications",
     "read_only": "Seuls les propriétaires et administrateurs peuvent modifier ces paramètres.",
-    "choose_organization": "Sélectionnez une organisation pour afficher ses paramètres.",
-    "no_apps": "Aucune application facultative disponible",
-    "apps_read_only": "Vous pouvez voir les applications actives pour <church>{name}</church>. Seuls les membres autorisés peuvent les modifier.",
-    "apps_choose_church": "Sélectionnez ou ajoutez une église dans <link>Églises</link> pour gérer ses applications.",
-    "apps_choose_organization": "Sélectionnez ou créez une organisation dans <link>Préférences</link> avant de configurer les applications des églises."
+    "choose_organization": "Sélectionnez une organisation pour afficher ses paramètres."
   },
   "AcceptInvitation": {
     "meta_title": "Accepter l'invitation",

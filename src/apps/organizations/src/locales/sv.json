@@ -56,9 +56,6 @@
     "week_start": "Veckans första dag",
     "sunday": "Söndag",
     "monday": "Måndag",
-    "apps": "Appar",
-    "apps_description": "Välj vilka appar som ska vara aktiva i <church>{name}</church>. Ändringarna gäller direkt.",
-    "available": "Tillgänglig",
     "all_users": "Alla användare",
     "user": "Användare",
     "user_count": "{count, plural, =0 {Inga användare} one {# användare} other {# användare}}",
@@ -103,11 +100,7 @@
     "unsaved": "Osparade ändringar",
     "discard": "Ignorera ändringar",
     "read_only": "Endast organisationens ägare och administratörer kan ändra de här inställningarna.",
-    "choose_organization": "Välj en organisation för att se dess inställningar.",
-    "no_apps": "Inga valfria appar är tillgängliga",
-    "apps_read_only": "Här ser du vilka appar som är aktiva i <church>{name}</church>. Endast medlemmar med rätt behörighet kan ändra inställningarna.",
-    "apps_choose_church": "Välj eller lägg till en församling under <link>Församlingar</link> för att hantera dess appar.",
-    "apps_choose_organization": "Välj eller skapa en organisation under <link>Inställningar</link> innan du konfigurerar församlingens appar."
+    "choose_organization": "Välj en organisation för att se dess inställningar."
   },
   "AcceptInvitation": {
     "meta_title": "Acceptera inbjudan",
