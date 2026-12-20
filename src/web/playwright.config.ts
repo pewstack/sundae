@@ -102,7 +102,10 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
-    ...(process.env.CI
+    // Firefox doubles the size of the suite, so CI runs it only when main is
+    // pushed. Pull requests stay on chromium and cross-browser breakage still
+    // blocks the merge commit. The value arrives as a string, hence the compare.
+    ...(process.env.E2E_ALL_BROWSERS === 'true'
       ? [
           {
             name: 'firefox',
