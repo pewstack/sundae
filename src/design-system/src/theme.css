@@ -391,7 +391,7 @@
       color: var(--primary);
     }
 
-    &::after {
+    &:not([data-slot='tabs-trigger'])::after {
       content: '';
       position: absolute;
       height: 7px;
@@ -414,27 +414,33 @@
       /* Keep the wave under the label, clear of trailing badges and extra button space. */
       @apply inline-grid grid-flow-col content-center;
       grid-template-areas: 'label';
-      --wavelength: 32px;
 
-      &::after {
+      & > [data-slot='tabs-wave'] {
+        --wavelength: 32px;
+        position: absolute;
         grid-area: label;
         top: calc(100% + 2px);
         inset-inline: 0;
+        height: 7px;
+        pointer-events: none;
+        visibility: hidden;
+        background: var(--primary);
         mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 7'%3E%3Cpath d='M0 5.5C6 5.5 10 1.5 16 1.5S26 5.5 32 5.5' fill='none' stroke='black' stroke-width='2.5'/%3E%3C/svg%3E")
-          calc(50% - var(--wavelength)) center / var(--wavelength) 7px repeat-x;
+          calc(50% + var(--tab-wave-phase)) center / var(--wavelength) 7px repeat-x;
       }
 
-      /* Start one cycle to the right when moving back to an earlier tab. */
-      &:has(~ [data-state='active'])::after {
-        mask-position: calc(50% + var(--wavelength)) center;
+      &[data-state='active'] > [data-slot='tabs-wave'] {
+        visibility: visible;
       }
 
-      &[data-state='active']::after {
-        opacity: 1;
-        mask-position: center;
-        transition:
-          opacity var(--motion-feedback),
-          mask-position 360ms ease-out;
+      & > [data-slot='tabs-wave'][data-moving] {
+        /* Inline end leads the crawl, regardless of the label's reading direction. */
+        direction: ltr;
+        animation: tab-wave 400ms ease-in-out;
+
+        &[data-moving='left'] {
+          direction: rtl;
+        }
       }
     }
   }
@@ -529,6 +535,27 @@
     [data-slot='dialog-content'][data-state='closed'] {
       animation: dismiss var(--motion-dialog);
     }
+  }
+}
+
+@property --tab-wave-phase {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes tab-wave {
+  from {
+    inset-inline-start: var(--wave-tail);
+    inset-inline-end: var(--wave-front);
+    translate: 0 var(--wave-y);
+    --tab-wave-phase: var(--wave-phase);
+  }
+  18% {
+    inset-inline-start: var(--wave-tail);
+  }
+  82% {
+    inset-inline-end: 0;
   }
 }
 
