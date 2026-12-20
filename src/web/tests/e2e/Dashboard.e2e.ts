@@ -55,7 +55,7 @@ test.describe('Dashboard workspace', () => {
     await expect(organization).toHaveAttribute('aria-current', 'page');
     await expect(apps.getByRole('button', { name: /Dashboard|Churches|Users/u })).toHaveCount(0);
     const sections = sidebar.getByRole('list', { name: 'Organization' });
-    await expect(sections.getByRole('link')).toHaveText(['Churches', 'Preferences', 'Users']);
+    await expect(sections.getByRole('link')).toHaveText(['Preferences', 'Churches', 'Users']);
     await expect(sections.getByRole('link', { name: 'Preferences' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -155,7 +155,8 @@ test.describe('Dashboard workspace', () => {
     await expect(page.getByText('No new notifications.')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Account menu' }).click();
-    await page.getByRole('combobox', { name: 'Change language' }).selectOption('fr');
+    await page.getByRole('combobox', { name: 'Change language' }).click();
+    await page.getByRole('option', { name: 'FR' }).click();
     await expect(page).toHaveURL('/fr/account');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gérer votre compte');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

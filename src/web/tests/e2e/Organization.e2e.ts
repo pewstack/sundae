@@ -48,13 +48,15 @@ test.describe('Organization', () => {
     await expect(page.getByRole('button', { name: 'Remove logo' })).toBeVisible();
     await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
 
-    await page.getByLabel('Time zone').selectOption('Europe/Paris');
-    await page.getByLabel('First day of the week').selectOption('monday');
+    await page.getByLabel('Time zone').click();
+    await page.getByRole('option', { name: 'Europe/Paris' }).click();
+    await page.getByLabel('First day of the week').click();
+    await page.getByRole('option', { name: 'Monday' }).click();
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Paris');
-    await expect(page.getByLabel('First day of the week')).toHaveValue('monday');
+    await expect(page.getByLabel('Time zone')).toHaveText('Europe/Paris');
+    await expect(page.getByLabel('First day of the week')).toHaveText('Monday');
     await page.getByRole('button', { name: 'Remove logo' }).click();
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
