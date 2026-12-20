@@ -4,6 +4,7 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 import * as Sentry from '@sentry/nextjs';
 import { installTranslationResilience } from 'translation-resilience';
+import { browserPrivacy, privateSelector } from '@/libs/BrowserPrivacy';
 
 // Install the DOM shim before React renders because browser translators replace React-owned
 // text nodes, which can cause crashes and frozen updates.
@@ -12,11 +13,14 @@ installTranslationResilience();
 if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED) {
   Sentry.init({
     dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+    ...browserPrivacy,
 
     // Add optional integrations for additional features
     integrations: [
       Sentry.replayIntegration({
-        block: ['[data-private]'],
+        block: [privateSelector],
+        // Replay builds separate click breadcrumbs, including for blocked elements.
+        maskAttributes: ['title', 'placeholder', 'aria-label', 'alt', 'name', 'id'],
         maskAllText: false,
         maskAllInputs: false,
         blockAllMedia: false,
