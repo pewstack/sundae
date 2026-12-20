@@ -1,12 +1,13 @@
 import { useTranslations } from 'use-intl';
-import type { Collection, Song } from '../contracts';
+import type { Collection, Song } from '../src/contracts';
+import peaks from './audio/peaks.json';
 
 export function useSamples() {
   const t = useTranslations('Songs');
   const music = [
-    { id: 'morning', key: 'G', tempo: 84 },
-    { id: 'river', key: 'D', tempo: 96 },
-    { id: 'peace', key: 'A', tempo: 72 },
+    { id: 'morning', key: 'G', tempo: 84, url: new URL('audio/morning.mp3', import.meta.url).href },
+    { id: 'river', key: 'D', tempo: 96, url: new URL('audio/river.mp3', import.meta.url).href },
+    { id: 'peace', key: 'A', tempo: 72, url: new URL('audio/peace.mp3', import.meta.url).href },
   ] as const;
 
   const songs: Song[] = music.map(({ id, key, tempo }) => ({
@@ -51,5 +52,6 @@ export function useSamples() {
       entries: entries.toReversed().map((entry) => ({ ...entry, id: `past-${entry.id}` })),
     },
   ];
-  return { songs, collections };
+  const samples = music.map(({ id, key, url }) => ({ id, key, url, peaks: peaks[id] }));
+  return { songs, collections, samples };
 }

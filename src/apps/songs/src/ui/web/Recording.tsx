@@ -13,28 +13,15 @@ import {
 import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { Key } from '../../Chart';
-import peaks from './audio/peaks.json';
 import { Cover } from './Chart';
 
-export const tracks = new Map([
-  ['morning', new URL('audio/morning.mp3', import.meta.url).href],
-  ['peace', new URL('audio/peace.mp3', import.meta.url).href],
-  ['river', new URL('audio/river.mp3', import.meta.url).href],
-]);
-
-// Each bundled recording has 72 measured amplitude samples.
-const waveforms = new Map(Object.entries(peaks));
+export type GuideTrack = { id: string; key: Key; url: string; peaks: number[] };
 
 function clock(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }
 
-export function Recording(props: {
-  id: string;
-  name: string;
-  originalKey: Key;
-  performanceKey: Key;
-}) {
+export function Recording(props: { track: GuideTrack; name: string; performanceKey: Key }) {
   const t = useTranslations('Songs');
   const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -44,7 +31,7 @@ export function Recording(props: {
   const [loop, setLoop] = useState(false);
   const [muted, setMuted] = useState(false);
   const [rate, setRate] = useState(1);
-  const different = props.performanceKey !== props.originalKey;
+  const different = props.performanceKey !== props.track.key;
 
   function seek(next: number) {
     if (player.current && duration) {
@@ -58,7 +45,7 @@ export function Recording(props: {
       {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- Instrumental guide only. The matching chord chart is alongside. */}
       <audio
         ref={player}
-        src={tracks.get(props.id)}
+        src={props.track.url}
         preload="metadata"
         loop={loop}
         muted={muted}
@@ -79,15 +66,15 @@ export function Recording(props: {
         }}
       />
       <div className="flex min-w-0 items-center gap-2 @max-lg:flex-1 @lg:max-w-40">
-        <Cover id={props.id} small />
+        <Cover id={props.track.id} small />
         <div className="min-w-0">
           <p className="text-label">{t(failed ? 'audio_error' : 'guide_track')}</p>
           <p className="flex items-center gap-1 text-caption text-subtle-foreground">
             {different && <TriangleAlertIcon aria-hidden="true" className="size-4 text-warning" />}
             <span className="truncate">
               {different
-                ? t('recording_mismatch', { key: props.originalKey })
-                : [props.name, props.originalKey].join(' · ')}
+                ? t('recording_mismatch', { key: props.track.key })
+                : [props.name, props.track.key].join(' · ')}
             </span>
           </p>
         </div>
@@ -151,7 +138,7 @@ export function Recording(props: {
             className="pointer-events-none absolute inset-0 flex items-center justify-between"
             aria-hidden="true"
           >
-            {waveforms.get(props.id)?.map((height, index, samples) => (
+            {props.track.peaks.map((height, index, samples) => (
               <span
                 key={index}
                 className="w-[0.7%] max-w-0.5 rounded-full bg-primary"

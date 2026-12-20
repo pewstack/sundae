@@ -24,7 +24,8 @@ import type {
 import { Chart, Cover } from './Chart';
 import { PersonalControls } from './PersonalControls';
 import { ExportChart, PrintChart } from './PrintChart';
-import { Recording, tracks } from './Recording';
+import type { GuideTrack } from './Recording';
+import { Recording } from './Recording';
 import { ArchiveSong, CopyLink, Credits } from './SongActions';
 import { EditSongButton } from './SongEditor';
 import type { SongEditor } from './SongEditor';
@@ -40,7 +41,7 @@ type DetailProps = {
   onToggleDetails: () => void;
   collection?: Collection;
   canEdit: boolean;
-  sample?: Song;
+  sample?: GuideTrack;
   library: Song[];
   history: Song[];
   collections: Collection[];
@@ -435,14 +436,9 @@ export function SongDetail(props: DetailProps) {
             large={large}
             library={inLibrary}
           />
-          {props.sample && tracks.has(props.sample.id) && (
+          {props.sample && (
             <div className="sticky -bottom-2.5 z-10 mt-auto -mb-2.5 bg-sheet pt-2 pb-2.5 print:hidden">
-              <Recording
-                id={song.id}
-                name={song.arrangement}
-                originalKey={props.sample.key}
-                performanceKey={key}
-              />
+              <Recording track={props.sample} name={song.arrangement} performanceKey={key} />
             </div>
           )}
         </article>

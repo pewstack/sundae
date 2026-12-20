@@ -27,7 +27,7 @@ import type {
 import { addToCollection, songAppearances } from '../../Library';
 import { maxCollectionEntries } from '../../Limits';
 import { ExportChart } from './PrintChart';
-import { tracks } from './Recording';
+import type { GuideTrack } from './Recording';
 import { SaveError } from './SaveError';
 import { EditSongButton, SongEditor } from './SongEditor';
 
@@ -36,7 +36,7 @@ type InspectorProps = Pick<SongsSnapshot, 'library' | 'history' | 'collections'>
   detailsOpen: boolean;
   current: Song;
   song: Song;
-  sample?: Song;
+  sample?: GuideTrack;
   editor?: React.ComponentProps<typeof SongEditor>;
   onEdit: (editor: 'song' | 'details') => void;
   onSelect: (id: string) => void;
@@ -226,7 +226,6 @@ export function SongInspector(props: InspectorProps) {
   const arrangements = props.library.filter((item) => item.songId === song.songId);
   const appearances = songAppearances(song.songId, props);
   const canAddToCollection = Boolean(props.editor) && props.collections.length > 0;
-  const track = sample && tracks.get(sample.id);
   return (
     <aside
       id={props.detailsId}
@@ -282,10 +281,10 @@ export function SongInspector(props: InspectorProps) {
             {t('files')}
             <PaperclipIcon aria-hidden="true" className="size-4 text-primary" />
           </h3>
-          {track && (
+          {sample && (
             <a
               className="flex min-h-12 items-center gap-2 rounded-sm hover:bg-accent"
-              href={track}
+              href={sample.url}
               download={`${song.title}.mp3`}
             >
               <HeadphonesIcon

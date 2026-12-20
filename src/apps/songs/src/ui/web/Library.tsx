@@ -14,7 +14,6 @@ import { transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
 import type {
   Collection,
-  Song,
   SongEdit,
   SongsActions,
   SongsFailure,
@@ -25,6 +24,7 @@ import type {
 import { editorTarget, initialFilters, libraryPage, selection } from '../../Library';
 import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
 import { LibraryIndex } from './LibraryIndex';
+import type { GuideTrack } from './Recording';
 import { SaveError, SaveErrorContext } from './SaveError';
 import { CopyLink } from './SongActions';
 import { SongDetail } from './SongDetail';
@@ -140,7 +140,7 @@ type WorkspaceProps = SongsNavigation & {
   churchName: string;
   storageKey: string;
   actions: SongsActions;
-  samples?: Song[];
+  samples?: GuideTrack[];
 };
 
 function WorkspaceActions(props: {

@@ -6,9 +6,9 @@ import { songsApp } from '../src/AppDefinition';
 import type { SongsView } from '../src/contracts';
 import en from '../src/locales/en.json';
 import fr from '../src/locales/fr.json';
-import { useSamples } from '../src/ui/useSamples';
 import { SongsWorkspace } from '../src/ui/web/Library';
 import { sampleActions } from './SampleActions';
+import { useSamples } from './useSamples';
 
 function Rehearsal() {
   const [view, setView] = useState<SongsView>({});

@@ -7,9 +7,9 @@ import { transposeChart } from '../src/Chart';
 import type { Song, SongsActions, SongsSection, SongsView } from '../src/contracts';
 import en from '../src/locales/en.json';
 import fr from '../src/locales/fr.json';
-import { useSamples } from '../src/ui/useSamples';
 import { SongsWorkspace } from '../src/ui/web/Library';
 import { sampleActions } from './SampleActions';
+import { useSamples } from './useSamples';
 
 function alternate(song: Song, options: Pick<Song, 'arrangement' | 'key' | 'tempo'>) {
   const id = `${song.id}-${options.key}`;
@@ -29,7 +29,7 @@ function Library(props: {
   withArrangements?: boolean;
 }) {
   const t = useTranslations('Songs');
-  const { songs, collections } = useSamples();
+  const { songs, collections, samples } = useSamples();
   const [story, setStory] = useState<{ view: SongsView; actions: SongsActions }>(() => {
     const library = [...songs];
     const [morning, river] = songs;
@@ -51,7 +51,7 @@ function Library(props: {
       churchName="First Light"
       storageKey="sundae.songs.story"
       actions={story.actions}
-      samples={songs}
+      samples={samples}
       view={story.view}
       onNavigate={(view) => {
         setStory({ ...story, view });
