@@ -75,19 +75,19 @@ test.describe('Dashboard workspace', () => {
     await expect(users).toHaveAttribute('aria-current', 'page');
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
-    await page.getByRole('button', { name: 'Search workspace' }).click();
-    const search = page.getByRole('searchbox');
+    await page.keyboard.press('ControlOrMeta+k');
+    const search = page.getByRole('combobox');
     await search.fill('nowhere');
     await expect(page.getByText('No matching pages.')).toBeVisible();
     const landing = page
       .getByRole('dialog')
-      .getByRole('button', { name: 'Organization · Preferences' });
+      .getByRole('option', { name: 'Organization · Preferences' });
     await search.fill('preferences');
     await expect(landing).toBeVisible();
     await search.fill('organization');
     await expect(landing).toBeVisible();
     await search.fill('church');
-    await page.getByRole('dialog').getByRole('button', { name: 'Churches' }).click();
+    await page.getByRole('dialog').getByRole('option', { name: 'Churches' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your churches');
     await expect(organization).toHaveAttribute('aria-current', 'page');
     await expect(sidebar.getByRole('link', { name: 'Churches' })).toHaveAttribute(

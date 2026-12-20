@@ -19,6 +19,7 @@ export default defineConfig({
       '@tanstack/react-table',
       'class-variance-authority',
       'clsx',
+      'cmdk',
       'radix-ui',
       'tailwind-merge',
     ],

@@ -1,5 +1,6 @@
 'use client';
 
+import { useUsersAuth } from '@sundae/app-users/ui';
 import { SignOutButton, UserAvatar } from '@sundae/app-users/ui/web';
 import { AppNavigation } from '@sundae/design-system/components/app-switcher';
 import { Button } from '@sundae/design-system/components/button';
@@ -135,6 +136,99 @@ function DashboardAccount(props: { user: DashboardUser; accountPath: string }) {
   );
 }
 
+function DashboardSearch(props: {
+  menu: DashboardMenu;
+  initialQuery?: string;
+  onNavigate: (path: string, query: string) => void;
+}) {
+  const t = useTranslations('DashboardLayout');
+  const changeChurch = useChurchSwitch();
+  const auth = useUsersAuth();
+  const router = useRouter();
+  const { apps, accountPath, destinations, churchGroups, activeChurchId } = props.menu;
+  const ambiguous = churchGroups.length > 1;
+
+  const groups = [
+    {
+      id: 'apps',
+      name: t('search_apps'),
+      items: apps.map((item) => ({
+        id: item.id,
+        name: item.name,
+        icon: <AppIcon name={item.icon} />,
+        onSelect: (query: string) => {
+          props.onNavigate(item.path, query);
+        },
+      })),
+    },
+    {
+      id: 'pages',
+      name: t('search_pages'),
+      items: destinations.map((item) => ({
+        id: item.id,
+        name: item.name,
+        icon: <AppIcon name={item.icon} />,
+        onSelect: (query: string) => {
+          props.onNavigate(item.id, query);
+        },
+      })),
+    },
+    {
+      id: 'churches',
+      name: t('search_churches'),
+      items: churchGroups.flatMap((group) =>
+        group.churches
+          .filter((church) => church.id !== activeChurchId)
+          .map((church) => ({
+            id: church.id,
+            name: ambiguous
+              ? t('church_in_organization', { church: church.name, organization: group.name })
+              : church.name,
+            icon: <ChurchIcon aria-hidden="true" />,
+            onSelect: async () => {
+              await changeChurch(church.id);
+            },
+          })),
+      ),
+    },
+    {
+      id: 'account',
+      name: t('search_account'),
+      items: [
+        {
+          id: accountPath,
+          name: t('account_link'),
+          icon: <Settings2Icon aria-hidden="true" />,
+          onSelect: (query: string) => {
+            props.onNavigate(accountPath, query);
+          },
+        },
+        {
+          id: 'sign-out',
+          name: t('sign_out'),
+          icon: <LogOutIcon aria-hidden="true" />,
+          onSelect: async () => {
+            await auth.signOut();
+            router.push('/');
+            router.refresh();
+          },
+        },
+      ],
+    },
+  ];
+
+  return (
+    <WorkspaceSearch
+      label={t('search_workspace')}
+      description={t('search_description')}
+      placeholder={t('search_placeholder')}
+      emptyLabel={t('no_destinations')}
+      initialQuery={props.initialQuery}
+      groups={groups.filter((group) => group.items.length)}
+    />
+  );
+}
+
 function DashboardNotifications(props: { invitations: Invitation[] }) {
   const t = useTranslations('DashboardLayout');
   const count = props.invitations.length;
@@ -238,7 +332,7 @@ export function DashboardWorkspace(props: {
   const pathname = usePathname();
   const router = useRouter();
   const history = useDashboardHistory();
-  const { apps, accountPath, destinations } = props.menu;
+  const { apps, accountPath } = props.menu;
   const { app, shortcuts } = dashboardView(apps, pathname);
 
   return (
@@ -280,12 +374,10 @@ export function DashboardWorkspace(props: {
         }
         utilities={
           <>
-            <WorkspaceSearch
+            <DashboardSearch
               key={history.route}
+              menu={props.menu}
               initialQuery={history.query}
-              label={t('search_workspace')}
-              emptyLabel={t('no_destinations')}
-              destinations={destinations}
               onNavigate={(path, query) => {
                 history.saveSearch(query);
                 router.push(path);
