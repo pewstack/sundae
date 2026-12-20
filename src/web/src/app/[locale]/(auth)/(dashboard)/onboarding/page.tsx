@@ -1,13 +1,10 @@
 import { setRequestLocale } from 'next-intl/server';
 import { Onboarding } from '@/components/Onboarding';
 import { getChurches } from '@/libs/ActiveChurch';
-import {
-  getDashboardInvitations,
-  getDashboardSession,
-  getOrganizations,
-} from '@/libs/DashboardContext';
+import { getDashboardInvitations, getDashboardSession } from '@/libs/DashboardContext';
 import { redirect } from '@/libs/I18nNavigation';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
+import { getOrganizations } from '@/libs/WorkspaceSelection';
 
 export default async function OnboardingPage(props: { params: Promise<{ locale: string }> }) {
   const { locale } = await props.params;

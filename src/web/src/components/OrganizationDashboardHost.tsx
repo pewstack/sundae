@@ -3,9 +3,9 @@
 import { OrganizationDashboard } from '@sundae/app-organizations/ui/web';
 import hillside from '@sundae/first-light/hillside.svg';
 import * as z from 'zod';
-import { authClient, createOrganization } from '@/libs/AuthClient';
+import { authClient } from '@/libs/AuthClient';
 import { useRouter } from '@/libs/I18nNavigation';
-import { selectOrganizationAction } from '@/libs/OrganizationActions';
+import { createOrganizationAction, selectOrganizationAction } from '@/libs/OrganizationActions';
 
 const metadataSchema = z.record(z.string(), z.unknown());
 
@@ -40,10 +40,10 @@ export function OrganizationDashboardHost(props: {
       }
       actions={{
         create: async (input) => {
-          const result = await createOrganization(input.name);
-          if (!result.error) {
+          const result = await createOrganizationAction(input);
+          if (result.id) {
             await refetch();
-            await select(result.data.id);
+            await select(result.id);
           }
           return result;
         },

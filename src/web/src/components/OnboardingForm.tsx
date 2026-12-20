@@ -9,10 +9,11 @@ import { Input } from '@sundae/design-system/components/input';
 import { ArrowRightIcon } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState, useTransition } from 'react';
-import { createOrganization, selectJoinedOrganization } from '@/libs/AuthClient';
+import { selectJoinedOrganization } from '@/libs/AuthClient';
 import { createChurchAction } from '@/libs/ChurchActions';
 import { workspaceRoot } from '@/libs/DashboardPaths';
 import { Link, useRouter } from '@/libs/I18nNavigation';
+import { createOrganizationAction } from '@/libs/OrganizationActions';
 
 export function OnboardingForm(props: {
   organization?: { id: string; name: string; slug: string };
@@ -44,12 +45,12 @@ export function OnboardingForm(props: {
           );
           return;
         }
-        const result = await createOrganization(input.data.name);
-        if (result.error) {
+        const result = await createOrganizationAction(input.data);
+        if (!result.id) {
           setError({ form: t('create_error') });
           return;
         }
-        await selectJoinedOrganization(result.data.id);
+        await selectJoinedOrganization(result.id);
         router.refresh();
       } catch {
         setError({ form: t('create_error') });

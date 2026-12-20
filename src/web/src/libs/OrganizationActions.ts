@@ -1,15 +1,61 @@
 'use server';
 
 import { setChurchMembership } from '@sundae/app-churches/queries';
+import type { OrganizationResult } from '@sundae/app-organizations/contracts';
 import { findPendingInvitation } from '@sundae/app-organizations/queries';
-import { InviteMemberValidation, RoleValidation } from '@sundae/app-organizations/validations';
+import {
+  InviteMemberValidation,
+  OrganizationCreateValidation,
+  RoleValidation,
+} from '@sundae/app-organizations/validations';
 import { APIError } from 'better-auth/api';
 import { headers } from 'next/headers';
 import { getChurchInOrganization } from '@/libs/ActiveChurch';
 import { auth, getSession } from '@/libs/Auth';
-import { rememberWorkspace, revalidateDashboard } from '@/libs/DashboardContext';
+import { revalidateDashboard } from '@/libs/DashboardContext';
+import { isReservedOrganizationSlug } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
+import { slugify } from '@/libs/Slug';
+import { rememberWorkspace } from '@/libs/WorkspaceSelection';
+
+/**
+ * Creates an organization with an available URL, skipping reserved routes.
+ * @param input New organization details.
+ * @param input.name Organization display name.
+ * @returns The new organization, or the error code the UI reacts to.
+ * @throws {Error} When nobody is signed in.
+ */
+export async function createOrganizationAction(input: {
+  name: string;
+}): Promise<OrganizationResult & { id?: string }> {
+  const session = await getSession();
+  if (!session) {
+    throw new Error('Not signed in');
+  }
+  const { name } = OrganizationCreateValidation.parse(input);
+  const base = slugify(name);
+
+  async function attempt(suffix: number): Promise<OrganizationResult & { id?: string }> {
+    const slug = suffix === 1 ? base : `${base}-${suffix}`;
+    try {
+      const organization = await auth.api.createOrganization({
+        headers: await headers(),
+        body: { name, slug },
+      });
+      return { id: organization?.id };
+    } catch (error) {
+      if (error instanceof APIError) {
+        return error.body?.code === 'ORGANIZATION_ALREADY_EXISTS'
+          ? await attempt(suffix + 1)
+          : { error: { code: error.body?.code } };
+      }
+      throw error;
+    }
+  }
+
+  return await attempt(isReservedOrganizationSlug(base) ? 2 : 1);
+}
 
 export async function selectOrganizationAction(organizationId: string) {
   const session = await getSession();
@@ -33,9 +79,6 @@ export const inviteMemberAction = async (
   organizationId: string,
   input: { email: string; role: string },
 ) => {
-  if (!organizationId) {
-    throw new Error('Organization required');
-  }
   const { email, role } = InviteMemberValidation.parse(input);
 
   try {
@@ -61,9 +104,6 @@ export const inviteMemberAction = async (
  * @param memberId Identifier of the membership to remove.
  */
 export const removeMemberAction = async (organizationId: string, memberId: string) => {
-  if (!organizationId) {
-    throw new Error('Organization required');
-  }
   await auth.api.removeMember({
     headers: await headers(),
     body: { memberIdOrEmail: memberId, organizationId },
