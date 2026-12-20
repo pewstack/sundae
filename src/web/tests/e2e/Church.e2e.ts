@@ -204,12 +204,14 @@ test.describe('Church', () => {
     await name.clear();
     await page.getByRole('tab', { name: 'Member' }).click();
 
+    await page.getByRole('button', { name: /^Churches /u }).click();
     const permission = page.getByRole('checkbox', { name: 'Read Church settings' });
     await permission.check();
     await active.click();
     await page.getByRole('menuitemradio', { name: 'North' }).click();
     await page.getByRole('button', { name: 'Discard and switch' }).click();
     await expect(page.getByRole('button', { name: 'Church — North' })).toBeVisible();
+    await page.getByRole('button', { name: /^Churches /u }).click();
     await expect(permission).not.toBeChecked();
     await expect(page.getByText('Not running', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
@@ -531,7 +533,7 @@ test.describe('Church', () => {
       await expect(memberPage.getByRole('button', { name: 'Add a church' })).toHaveCount(0);
       await expect(memberPage.getByRole('button', { name: 'Choose a church' })).toHaveCount(0);
       await memberPage.getByRole('button', { name: 'Search workspace' }).click();
-      await memberPage.getByRole('searchbox').fill('users');
+      await memberPage.getByRole('combobox').fill('users');
       await expect(memberPage.getByText('No matching pages.')).toBeVisible();
       await memberPage.goto('/users');
       await expect(memberPage).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+$/u);

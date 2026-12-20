@@ -31,7 +31,7 @@
     "roles_description": "Les administrateurs disposent de toutes les permissions. Décidez de ce que les autres peuvent faire.",
     "role_default_hint": "Les membres ont ce rôle tant qu’un autre ne leur est pas attribué.",
     "role_name_label": "Nom du rôle",
-    "role_name_error": "Utilisez des lettres minuscules, des chiffres ou des traits d’union.",
+    "role_name_error": "Utilisez des lettres, des chiffres, des espaces ou des traits d’union.",
     "role_name_reserved": "Ce nom de rôle est déjà utilisé.",
     "role_add_button": "Ajouter un rôle",
     "role_save_button": "Enregistrer le rôle",

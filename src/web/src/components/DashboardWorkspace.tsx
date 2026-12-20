@@ -3,6 +3,7 @@
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import { songsApp } from '@sundae/app-songs/definition';
 import { usersApp } from '@sundae/app-users/definition';
+import { useUsersAuth } from '@sundae/app-users/ui';
 import { SignOutButton, UserAvatar } from '@sundae/app-users/ui/web';
 import { AppIcon } from '@sundae/design-system/components/app-icon';
 import { AppNavigation } from '@sundae/design-system/components/app-switcher';
@@ -56,13 +57,15 @@ const sidebarIllustrations: Record<string, React.ReactElement> = {
 function ChurchMenu(props: { menu: DashboardMenu; className: string }) {
   const t = useTranslations('DashboardLayout');
   const changeChurch = useChurchSwitch();
-  const { activeChurchId, activeChurchName, churchGroups } = props.menu;
+  const { activeChurchId, activeChurchName, churchGroups, organizationId } = props.menu;
   if (!churchGroups.length) {
     return null;
   }
 
-  const churches = churchGroups.length === 1 ? churchGroups[0]?.churches : undefined;
-  const only = churches?.length === 1 ? churches[0] : undefined;
+  const onlyGroup = churchGroups.length === 1 ? churchGroups[0] : undefined;
+  const sameOrganization = !organizationId || onlyGroup?.id === organizationId;
+  const only =
+    sameOrganization && onlyGroup?.churches.length === 1 ? onlyGroup.churches[0] : undefined;
   if (only) {
     return (
       <WorkspaceOrganizationName
@@ -143,6 +146,99 @@ function DashboardAccount(props: { user: DashboardUser; accountPath: string }) {
         {t('sign_out')}
       </SignOutButton>
     </WorkspaceAccount>
+  );
+}
+
+function DashboardSearch(props: {
+  menu: DashboardMenu;
+  initialQuery?: string;
+  onNavigate: (path: string, query: string) => void;
+}) {
+  const t = useTranslations('DashboardLayout');
+  const changeChurch = useChurchSwitch();
+  const auth = useUsersAuth();
+  const router = useRouter();
+  const { apps, accountPath, destinations, churchGroups, activeChurchId } = props.menu;
+  const ambiguous = churchGroups.length > 1;
+
+  const groups = [
+    {
+      id: 'apps',
+      name: t('search_apps'),
+      items: apps.map((item) => ({
+        id: item.id,
+        name: item.name,
+        icon: <AppIcon name={item.icon} />,
+        onSelect: (query: string) => {
+          props.onNavigate(item.path, query);
+        },
+      })),
+    },
+    {
+      id: 'pages',
+      name: t('search_pages'),
+      items: destinations.map((item) => ({
+        id: item.id,
+        name: item.name,
+        icon: <AppIcon name={item.icon} />,
+        onSelect: (query: string) => {
+          props.onNavigate(item.id, query);
+        },
+      })),
+    },
+    {
+      id: 'churches',
+      name: t('search_churches'),
+      items: churchGroups.flatMap((group) =>
+        group.churches
+          .filter((church) => church.id !== activeChurchId)
+          .map((church) => ({
+            id: church.id,
+            name: ambiguous
+              ? t('church_in_organization', { church: church.name, organization: group.name })
+              : church.name,
+            icon: <ChurchIcon aria-hidden="true" />,
+            onSelect: async () => {
+              await changeChurch(church.id);
+            },
+          })),
+      ),
+    },
+    {
+      id: 'account',
+      name: t('search_account'),
+      items: [
+        {
+          id: accountPath,
+          name: t('account_link'),
+          icon: <Settings2Icon aria-hidden="true" />,
+          onSelect: (query: string) => {
+            props.onNavigate(accountPath, query);
+          },
+        },
+        {
+          id: 'sign-out',
+          name: t('sign_out'),
+          icon: <LogOutIcon aria-hidden="true" />,
+          onSelect: async () => {
+            await auth.signOut();
+            router.push('/');
+            router.refresh();
+          },
+        },
+      ],
+    },
+  ];
+
+  return (
+    <WorkspaceSearch
+      label={t('search_workspace')}
+      description={t('search_description')}
+      placeholder={t('search_placeholder')}
+      emptyLabel={t('no_destinations')}
+      initialQuery={props.initialQuery}
+      groups={groups.filter((group) => group.items.length)}
+    />
   );
 }
 
@@ -241,7 +337,7 @@ export function DashboardWorkspace(props: {
   const pathname = usePathname();
   const router = useRouter();
   const history = useDashboardHistory();
-  const { apps, accountPath, destinations } = props.menu;
+  const { apps, accountPath } = props.menu;
   const { app, shortcuts } = dashboardView(apps, pathname);
   const palette = pathname === accountPath ? usersApp.appearance.palette : app.palette;
 
@@ -285,12 +381,10 @@ export function DashboardWorkspace(props: {
           }
           utilities={
             <>
-              <WorkspaceSearch
+              <DashboardSearch
                 key={history.route}
+                menu={props.menu}
                 initialQuery={history.query}
-                label={t('search_workspace')}
-                emptyLabel={t('no_destinations')}
-                destinations={destinations}
                 onNavigate={(path, query) => {
                   history.saveSearch(query);
                   router.push(path);

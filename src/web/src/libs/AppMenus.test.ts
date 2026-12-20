@@ -7,7 +7,7 @@ describe('Organization menu', () => {
 
   it('keeps Preferences and Churches available without a member read grant', () => {
     const menu = navigationFor(options);
-    expect(menu?.sections.map((section) => section.id)).toStrictEqual(['churches', 'general']);
+    expect(menu?.sections.map((section) => section.id)).toStrictEqual(['general', 'churches']);
     expect(menu?.path).toBe('/organization');
   });
 
@@ -18,8 +18,8 @@ describe('Organization menu', () => {
         owner === organizationsApp.id && key === 'organizations.members',
     });
     expect(menu?.sections.map((section) => section.id)).toStrictEqual([
-      'churches',
       'general',
+      'churches',
       'users',
     ]);
     expect(menu?.sections.find((section) => section.id === 'users')).toMatchObject({

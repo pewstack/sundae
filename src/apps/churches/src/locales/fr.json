@@ -33,6 +33,7 @@
     "member_count": "{count, plural, one {# membre} other {# membres}}",
     "back_to_churches": "Retour aux églises",
     "no_apps": "Aucune application facultative disponible",
-    "app_update_error": "Impossible de mettre à jour {app}."
+    "app_update_error": "Impossible de mettre à jour {app}.",
+    "role_inherited_hint": "Hérité du rôle d’administrateur de l’organisation"
   }
 }

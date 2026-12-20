@@ -76,7 +76,7 @@ const RoleRow = (props: {
           <p className="text-body-sm text-subtle-foreground">{t('role_default_hint')}</p>
         )}
       </div>
-      <Accordion type="multiple" defaultValue={groups.slice(0, 1).map(([group]) => group)}>
+      <Accordion type="multiple">
         {groups.map(([group, resources]) => {
           const actions = resources.flatMap((resource) =>
             resource.actions.map(

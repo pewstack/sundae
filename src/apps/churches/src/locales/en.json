@@ -33,6 +33,7 @@
     "member_count": "{count, plural, one {# member} other {# members}}",
     "back_to_churches": "Back to churches",
     "no_apps": "No optional apps available",
-    "app_update_error": "Could not update {app}."
+    "app_update_error": "Could not update {app}.",
+    "role_inherited_hint": "Inherited from the organization admin role"
   }
 }

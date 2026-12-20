@@ -25,6 +25,11 @@ async function getFreePort(): Promise<number> {
 // port (3008, to avoid clashing with the Next.js default port 3000).
 const PORT = process.env.PORT ?? (process.env.CI ? '3008' : String(await getFreePort()));
 
+// Every worker re-imports this file in its own process, which would otherwise
+// allocate a second, different port and point `baseURL` at nothing. Pin the
+// choice so the workers inherit it and resolve the same URL as the web server.
+process.env.PORT = PORT;
+
 // pglite-server spawns its command without a shell, so node_modules/.bin
 // must be put on PATH explicitly here rather than relying on mise or npm.
 // pnpm workspaces hoist binaries to the monorepo root.
@@ -97,7 +102,10 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
-    ...(process.env.CI
+    // Firefox doubles the size of the suite, so CI runs it only when main is
+    // pushed. Pull requests stay on chromium and cross-browser breakage still
+    // blocks the merge commit. The value arrives as a string, hence the compare.
+    ...(process.env.E2E_ALL_BROWSERS === 'true'
       ? [
           {
             name: 'firefox',

@@ -6,12 +6,12 @@ import { Button } from '@sundae/design-system/components/button';
 import { DialogClose, DialogFooter } from '@sundae/design-system/components/dialog';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
-import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
+import { Select, SelectOption } from '@sundae/design-system/components/select';
 import { SettingsHeading, SettingsPage } from '@sundae/design-system/components/settings-page';
 import { Spinner } from '@sundae/design-system/components/spinner';
 import { Status } from '@sundae/design-system/components/status';
 import { WorkspaceIllustration } from '@sundae/design-system/components/workspace';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import * as z from 'zod';
@@ -95,6 +95,8 @@ export function OrganizationDashboard(props: {
 }) {
   const t = useTranslations('Organization');
   const [processing, setProcessing] = useState(false);
+  const timeZoneId = useId();
+  const weekStartId = useId();
   const active = props.organizations.find((item) => item.id === props.activeOrganizationId);
   const [status, setStatus] = useState<'saved' | 'error'>();
   const form = useForm({
@@ -189,18 +191,44 @@ export function OrganizationDashboard(props: {
           </Field>
           <fieldset className="grid min-w-0 grid-cols-1 gap-3 border-t border-border pt-3">
             <legend className="text-heading-3 text-heading">{t('regional')}</legend>
-            <Field label={t('time_zone')}>
-              <NativeSelect {...form.register('timeZone')}>
-                {zones.map((zone) => (
-                  <NativeSelectOption key={zone}>{zone}</NativeSelectOption>
-                ))}
-              </NativeSelect>
+            <Field id={timeZoneId} label={t('time_zone')}>
+              <Controller
+                control={form.control}
+                name="timeZone"
+                render={({ field }) => (
+                  <Select
+                    id={timeZoneId}
+                    value={field.value}
+                    onValueChange={(value) => {
+                      field.onChange(value);
+                    }}
+                  >
+                    {zones.map((zone) => (
+                      <SelectOption key={zone} value={zone}>
+                        {zone}
+                      </SelectOption>
+                    ))}
+                  </Select>
+                )}
+              />
             </Field>
-            <Field label={t('week_start')}>
-              <NativeSelect {...form.register('weekStart')}>
-                <NativeSelectOption value="sunday">{t('sunday')}</NativeSelectOption>
-                <NativeSelectOption value="monday">{t('monday')}</NativeSelectOption>
-              </NativeSelect>
+            <Field id={weekStartId} label={t('week_start')}>
+              <Controller
+                control={form.control}
+                name="weekStart"
+                render={({ field }) => (
+                  <Select
+                    id={weekStartId}
+                    value={field.value}
+                    onValueChange={(value) => {
+                      field.onChange(value);
+                    }}
+                  >
+                    <SelectOption value="sunday">{t('sunday')}</SelectOption>
+                    <SelectOption value="monday">{t('monday')}</SelectOption>
+                  </Select>
+                )}
+              />
             </Field>
           </fieldset>
           {status === 'error' && <Alert variant="destructive">{t('generic_error')}</Alert>}

@@ -55,7 +55,7 @@ test.describe('Dashboard workspace', () => {
     await expect(organization).toHaveAttribute('aria-current', 'page');
     await expect(apps.getByRole('button', { name: /Dashboard|Churches|Users/u })).toHaveCount(0);
     const sections = sidebar.getByRole('list', { name: 'Organization' });
-    await expect(sections.getByRole('link')).toHaveText(['Churches', 'Preferences', 'Users']);
+    await expect(sections.getByRole('link')).toHaveText(['Preferences', 'Churches', 'Users']);
     await expect(sections.getByRole('link', { name: 'Preferences' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -75,19 +75,19 @@ test.describe('Dashboard workspace', () => {
     await expect(users).toHaveAttribute('aria-current', 'page');
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
-    await page.getByRole('button', { name: 'Search workspace' }).click();
-    const search = page.getByRole('searchbox');
+    await page.keyboard.press('ControlOrMeta+k');
+    const search = page.getByRole('combobox');
     await search.fill('nowhere');
     await expect(page.getByText('No matching pages.')).toBeVisible();
     const landing = page
       .getByRole('dialog')
-      .getByRole('button', { name: 'Organization · Preferences' });
+      .getByRole('option', { name: 'Organization · Preferences' });
     await search.fill('preferences');
     await expect(landing).toBeVisible();
     await search.fill('organization');
     await expect(landing).toBeVisible();
     await search.fill('church');
-    await page.getByRole('dialog').getByRole('button', { name: 'Churches' }).click();
+    await page.getByRole('dialog').getByRole('option', { name: 'Churches' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your churches');
     await expect(organization).toHaveAttribute('aria-current', 'page');
     await expect(sidebar.getByRole('link', { name: 'Churches' })).toHaveAttribute(
@@ -127,6 +127,13 @@ test.describe('Dashboard workspace', () => {
     await expect.poll(async () => await content.evaluate((element) => element.scrollTop)).toBe(top);
   });
 
+  test('refuses church detail and permissions outside an organization URL', async ({ page }) => {
+    const permissions = await page.goto('/permissions');
+    expect(permissions?.status()).toBe(404);
+    const church = await page.goto(`/churches/${faker.string.uuid()}`);
+    expect(church?.status()).toBe(404);
+  });
+
   test('opens the mobile drawer, changes language and signs out from the account menu', async ({
     page,
   }) => {
@@ -148,7 +155,8 @@ test.describe('Dashboard workspace', () => {
     await expect(page.getByText('No new notifications.')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Account menu' }).click();
-    await page.getByRole('combobox', { name: 'Change language' }).selectOption('fr');
+    await page.getByRole('combobox', { name: 'Change language' }).click();
+    await page.getByRole('option', { name: 'FR' }).click();
     await expect(page).toHaveURL('/fr/account');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gérer votre compte');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

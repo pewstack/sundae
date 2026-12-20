@@ -194,12 +194,21 @@ jobs:
           git push --force origin badges
 
   e2e:
-    name: Run E2E tests
+    name: E2E shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [build] # Skipped together with the build when no code changed
     permissions:
       contents: read
+
+    strategy:
+      # Report every failing shard instead of hiding the rest behind the first
+      fail-fast: false
+      matrix:
+        # Each shard boots its own server and PGlite database, so sharding scales
+        # past the single-session limit that caps the workers within one job.
+        # Four balances the ~45s of fixed setup each shard pays against the split.
+        shard: [1, 2, 3, 4]
 
     steps:
       - uses: actions/checkout@v7
@@ -212,14 +221,34 @@ jobs:
       - name: Run E2E tests
         uses: docker://mcr.microsoft.com/playwright:v1.66.0
         with:
-          args: sh -c "cd src/web && HOME=/root ../../node_modules/.bin/playwright test" # Set HOME to /root to avoid Playwright error with Firebox
+          args: sh -c "cd src/web && HOME=/root ../../node_modules/.bin/playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}" # Set HOME to /root to avoid Playwright error with Firebox
         env:
           BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
+          # Adds the firefox project on top of chromium, halving the work a pull
+          # request does while still covering both browsers on the merge commit.
+          E2E_ALL_BROWSERS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Upload test results
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: test-results
+          name: test-results-${{ matrix.shard }}
           path: src/web/test-results/
           retention-days: 7
+
+  # Single status check standing in for the whole sharded matrix. "Protect main"
+  # requires the "Run E2E tests" context, which the shards cannot carry now that
+  # the shard number is part of their name.
+  e2e-result:
+    name: Run E2E tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [e2e]
+    if: always()
+
+    steps:
+      - name: Fail when a shard failed
+        # A skipped matrix reports "skipped", leaving this check green the same
+        # way the unsharded job was skipped when the build found no code changes.
+        if: needs.e2e.result == 'failure' || needs.e2e.result == 'cancelled'
+        run: exit 1

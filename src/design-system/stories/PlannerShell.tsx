@@ -90,9 +90,22 @@ function Utilities(props: Pick<NavigationProps, 'onNavigate'>) {
     <>
       <WorkspaceSearch
         label={t('search_workspace')}
+        description={t('search_description')}
+        placeholder={t('search_placeholder')}
         emptyLabel={t('no_destinations')}
-        destinations={searchable.map((id) => ({ id, name: t(id) }))}
-        onNavigate={props.onNavigate}
+        groups={[
+          {
+            id: 'pages',
+            name: t('search_pages'),
+            items: searchable.map((id) => ({
+              id,
+              name: t(id),
+              onSelect: () => {
+                props.onNavigate(id);
+              },
+            })),
+          },
+        ]}
       />
       <WorkspaceNotifications
         label={t('alerts')}

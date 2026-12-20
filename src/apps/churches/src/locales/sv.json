@@ -33,6 +33,7 @@
     "member_count": "{count, plural, one {# medlem} other {# medlemmar}}",
     "back_to_churches": "Tillbaka till församlingar",
     "no_apps": "Inga valfria appar är tillgängliga",
-    "app_update_error": "Det gick inte att uppdatera {app}."
+    "app_update_error": "Det gick inte att uppdatera {app}.",
+    "role_inherited_hint": "Ärvd från organisationens administratörsroll"
   }
 }

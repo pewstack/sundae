@@ -1,6 +1,13 @@
 'use client';
 
 import { Badge } from '@sundae/design-system/components/badge';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@sundae/design-system/components/tooltip';
+import { InfoIcon } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
 // The built-in roles are the same in every tenant, so the catalogue can name
@@ -19,7 +26,23 @@ export function useRoleLabel() {
   };
 }
 
-export function MemberRole(props: { role: string }) {
+export function MemberRole(props: { role: string; hint?: React.ReactNode }) {
   const label = useRoleLabel();
-  return <Badge variant="secondary">{label(props.role)}</Badge>;
+  if (!props.hint) {
+    return <Badge variant="secondary">{label(props.role)}</Badge>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Badge variant="secondary">{label(props.role)}</Badge>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger>
+            <InfoIcon aria-hidden="true" className="size-3.5 text-subtle-foreground" />
+            <span className="sr-only">{props.hint}</span>
+          </TooltipTrigger>
+          <TooltipContent>{props.hint}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </span>
+  );
 }

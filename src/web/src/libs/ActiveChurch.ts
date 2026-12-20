@@ -15,9 +15,9 @@ export const getChurchGroups = cache(async () => {
   }
 
   const churches = await listChurchesForUser({ db, userId: session.user.id });
-  for (const { id, name, slug, role, organizationId, organizationName } of churches) {
+  for (const { id, name, slug, role, inherited, organizationId, organizationName } of churches) {
     const group = groups.get(organizationId) ?? { name: organizationName, churches: [] };
-    group.churches.push({ id, name, slug, role });
+    group.churches.push({ id, name, slug, role, inherited });
     groups.set(organizationId, group);
   }
   return groups;

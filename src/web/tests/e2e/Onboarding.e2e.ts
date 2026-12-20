@@ -51,7 +51,8 @@ test.describe('Onboarding', () => {
   test('fits localized setup on a narrow screen', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await signUp(page, { name: 'Alex', email: faker.internet.email() });
-    await page.getByRole('combobox', { name: 'Change language' }).selectOption('fr');
+    await page.getByRole('combobox', { name: 'Change language' }).click();
+    await page.getByRole('option', { name: 'FR' }).click();
     await expect(page).toHaveURL('/fr/onboarding');
     await expect(page.getByRole('heading', { name: 'Créez votre organisation' })).toBeVisible();
     await page.getByLabel('Nom de l’organisation').fill(`Église ${faker.string.alpha(45)}`);

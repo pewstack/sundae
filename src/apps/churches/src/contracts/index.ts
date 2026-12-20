@@ -11,8 +11,13 @@ export type ChurchApp = {
   enabled: boolean;
 };
 
-/** A church the current user belongs to, as the dashboard lists it. */
-export type ChurchSummary = { id: string; name: string; role: string };
+/**
+ * A church the current user belongs to, as the dashboard lists it.
+ *
+ * `inherited` is set when the role is not the stored church membership but an
+ * organization owner or admin administering every church their tenant runs.
+ */
+export type ChurchSummary = { id: string; name: string; role: string; inherited: boolean };
 
 export type ChurchListItem = ChurchSummary & {
   path: string;
