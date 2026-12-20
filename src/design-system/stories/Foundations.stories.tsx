@@ -76,9 +76,9 @@ function SpacingScale() {
         <CalendarIcon className="size-4" aria-hidden="true" />
         {t('compact')} <code>gap-2</code>
       </div>
-      <div className="grid max-w-md gap-5">
+      <div className="grid max-w-md gap-3">
         <h3 className="text-label">
-          {t('input_gap')} <code>gap-5</code>
+          {t('input_gap')} <code>gap-3</code>
         </h3>
         <VenueField />
         <NotesField />

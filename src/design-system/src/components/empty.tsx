@@ -6,7 +6,7 @@ export function Empty(props: React.ComponentProps<'div'>) {
       {...props}
       data-slot="empty"
       className={cn(
-        'flex flex-col items-center gap-2 px-4 py-8 text-center text-body-sm text-muted-foreground [&>svg]:size-8 [&>svg]:text-primary',
+        'flex flex-col items-center gap-1.5 px-3 py-5 text-center text-body-sm text-muted-foreground [&>svg]:size-6 [&>svg]:text-primary',
         props.className,
       )}
     />

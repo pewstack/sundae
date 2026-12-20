@@ -83,9 +83,9 @@ export function OrderOfService(props: {
   const t = useTranslations('Stories');
 
   return (
-    <Card className="gap-1 2xl:gap-1.5">
+    <Card className="gap-1">
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-3">
+        <CardTitle className="flex flex-wrap items-center gap-2">
           {t('order')}
           <Badge className="rounded-sm">{t('duration', { minutes: 60 })}</Badge>
         </CardTitle>
@@ -93,10 +93,10 @@ export function OrderOfService(props: {
       <Accordion type="multiple" defaultValue={plan.map((section) => section.title)}>
         {plan.map((section) => (
           <AccordionItem key={section.title} value={section.title}>
-            <AccordionTrigger className="gap-2.5 py-timeline-gap data-[state=open]:text-foreground hover:data-[state=open]:text-primary 2xl:gap-3 2xl:pe-1.5 2xl:[&>svg]:size-5">
+            <AccordionTrigger className="py-timeline-gap data-[state=open]:text-foreground hover:data-[state=open]:text-primary">
               <span
                 aria-hidden="true"
-                className="size-9 shrink-0 bg-contain bg-center bg-no-repeat 2xl:size-11"
+                className="size-8 shrink-0 bg-contain bg-center bg-no-repeat"
                 style={{ backgroundImage: `url("${section.art}")` }}
               />
               <span className="grid">
@@ -161,9 +161,9 @@ export function ServingTeam() {
   const count = team.filter((person) => person.status === 'accepted').length;
 
   return (
-    <Card className="gap-1 2xl:gap-1.5">
+    <Card className="gap-1">
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-3">
+        <CardTitle className="flex flex-wrap items-center gap-2">
           {t('team')}
           <span
             className="inline-flex items-center gap-1.5 text-caption tracking-normal text-muted-foreground"
@@ -181,7 +181,7 @@ export function ServingTeam() {
                 size="icon"
                 aria-label={t('filter')}
               >
-                <ListFilterIcon aria-hidden="true" className="size-5 2xl:size-6" />
+                <ListFilterIcon aria-hidden="true" className="size-4.5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
@@ -200,23 +200,23 @@ export function ServingTeam() {
         {team
           .filter((person) => filter === 'all' || person.status === filter)
           .map((person) => (
-            <Item key={person.role} className="py-2 pe-1 2xl:min-h-16 2xl:gap-x-3.5">
+            <Item key={person.role} className="pe-1">
               <Avatar
                 aria-hidden="true"
-                className="size-8 data-[role=keys]:bg-danger-soft data-[role=speaker]:bg-info-soft 2xl:size-10"
+                className="data-[role=keys]:bg-danger-soft data-[role=speaker]:bg-info-soft"
                 data-role={person.role}
               >
                 {person.art ? (
                   <AvatarImage alt="" src={person.art} />
                 ) : (
                   <AvatarFallback className="rounded-full border border-dashed border-input bg-sheet text-muted-foreground">
-                    <UserRoundIcon className="size-4 2xl:size-5" />
+                    <UserRoundIcon className="size-4" />
                   </AvatarFallback>
                 )}
               </Avatar>
               <ItemContent>
-                <ItemTitle className="leading-tight">{person.name ?? t('vacant')}</ItemTitle>
-                <ItemDescription className="mt-0 leading-tight">{t(person.role)}</ItemDescription>
+                <ItemTitle>{person.name ?? t('vacant')}</ItemTitle>
+                <ItemDescription>{t(person.role)}</ItemDescription>
               </ItemContent>
               <ItemActions>
                 <Status

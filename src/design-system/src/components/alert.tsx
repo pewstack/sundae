@@ -19,13 +19,13 @@ export function Alert(props: React.ComponentProps<'div'> & { variant?: keyof typ
       data-slot="alert"
       data-variant={variant}
       className={cn(
-        'flex items-start gap-2.5 rounded-md px-4 py-3 text-body-sm wrap-anywhere',
+        'flex items-start gap-2 rounded-md px-3 py-2 text-body-sm wrap-anywhere',
         color,
         className,
       )}
     >
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <div className="grid gap-1">{children}</div>
+      <div className="grid gap-0.5">{children}</div>
     </div>
   );
 }

@@ -17,7 +17,7 @@ export function WorkspaceMenuItem(props: React.ComponentProps<typeof SidebarMenu
       <SidebarMenuButton
         {...props}
         className={cn(
-          "rounded-md text-secondary-foreground 2xl:min-h-10 2xl:gap-3 2xl:group-data-[state=expanded]/workspace:ps-3.5 [&>svg]:opacity-80 [&>svg:not([class*='size-'])]:size-[1.1em]",
+          "rounded-md text-secondary-foreground [&>svg]:opacity-80 [&>svg:not([class*='size-'])]:size-[1.1em]",
           props.className,
         )}
       />
@@ -35,19 +35,14 @@ export function WorkspacePins<Id extends string>(props: {
 }) {
   return (
     <div>
-      <div className="mx-2 mb-1 flex items-center justify-between border-t border-border pt-2 group-data-[state=collapsed]/workspace:justify-center 2xl:mx-3 2xl:pt-4">
-        <SidebarGroupLabel className="flex items-center gap-2.5 px-0 text-label font-semibold text-heading">
+      <div className="mx-2 flex items-center justify-between border-t border-border pt-1 group-data-[state=collapsed]/workspace:justify-center">
+        <SidebarGroupLabel className="flex items-center gap-2 px-0 text-label font-semibold text-heading">
           <PinIcon aria-hidden="true" className="size-[1.05em]" />
           {props.label}
         </SidebarGroupLabel>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={props.editLabel}
-              className="-mx-1.5 size-8"
-            >
+            <Button size="icon" variant="ghost" aria-label={props.editLabel} className="-mx-1.5">
               <PlusIcon aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>

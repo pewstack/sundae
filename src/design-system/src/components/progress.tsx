@@ -25,7 +25,9 @@ export function Progress(
       max={limit}
       value={current}
       className={cn(
-        ring ? 'size-5 shrink-0 text-primary' : 'h-2 w-full overflow-hidden rounded-full bg-border',
+        ring
+          ? 'size-4 shrink-0 text-primary'
+          : 'h-1.5 w-full overflow-hidden rounded-full bg-border',
         className,
       )}
     >

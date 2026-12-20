@@ -37,7 +37,7 @@ export const ChurchCreateForm = (props: {
 
   return (
     <form
-      className="grid grid-cols-1 gap-5"
+      className="grid grid-cols-1 gap-3"
       data-unsaved={form.formState.isDirty || undefined}
       noValidate
       onSubmit={handleCreate}

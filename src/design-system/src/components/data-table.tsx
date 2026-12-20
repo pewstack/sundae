@@ -165,7 +165,7 @@ function DataTableToolbar<T>(props: Toolbar & { table: TableInstance<T> }) {
       {props.columnsLabel && columns.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button className="ms-auto min-h-11 max-sm:w-11 max-sm:px-0" variant="outline">
+            <Button className="ms-auto max-sm:w-control max-sm:px-0" variant="outline">
               <Columns3Icon aria-hidden="true" />
               <span className="max-sm:sr-only">{props.columnsLabel}</span>
             </Button>
@@ -212,10 +212,10 @@ function ColumnHeader<T>(props: { header: Header<T, unknown> }) {
     <TableHead
       colSpan={colSpan}
       aria-sort={sort ? sortDirections[sort] : undefined}
-      className="py-1"
+      className="py-0.5"
     >
       <Button
-        className="-mx-2 min-h-11 px-2 text-start text-label text-heading"
+        className="-mx-1.5 px-1.5 text-start text-label text-heading focus-visible:-outline-offset-2"
         variant="ghost"
         onClick={column.getToggleSortingHandler()}
       >
@@ -305,7 +305,7 @@ function DataTablePagination<T>(props: { table: TableInstance<T>; labels: Pagina
   const pages = props.table.getPageCount();
   return (
     <div className="ms-auto flex items-center gap-2">
-      <output className="me-1 text-body-sm text-subtle-foreground" data-numeric>
+      <output className="me-1 text-caption text-subtle-foreground" data-numeric>
         {props.labels.label(page, pages)}
       </output>
       <Button
@@ -373,7 +373,7 @@ export function DataTable<T>(
   });
 
   return (
-    <div data-slot="data-table" className={cn('grid min-w-0 gap-4', props.className)}>
+    <div data-slot="data-table" className={cn('grid min-w-0 grid-cols-1 gap-2', props.className)}>
       <DataTableToolbar
         table={table}
         searchLabel={props.searchLabel}
@@ -384,7 +384,7 @@ export function DataTable<T>(
         <DataTableHeader table={table} selection={props.selection} />
         <DataTableBody table={table} selection={props.selection} empty={props.empty} />
       </Table>
-      <div className="flex flex-wrap items-center gap-3 text-body-sm text-subtle-foreground empty:hidden">
+      <div className="flex flex-wrap items-center gap-2 text-caption text-subtle-foreground empty:hidden">
         {props.selection?.summary}
         {props.pagination && table.getPageCount() > 0 && (
           <DataTablePagination table={table} labels={props.pagination} />

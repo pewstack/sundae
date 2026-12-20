@@ -50,7 +50,7 @@ export function ServiceForm() {
     <Card>
       <CardTitle>{t('fields')}</CardTitle>
       <form
-        className="grid gap-5"
+        className="grid gap-3"
         onChange={() => {
           if (state === 'saved') {
             setState('idle');
@@ -88,7 +88,7 @@ export function ServiceForm() {
         </Field>
         <VenueField />
         <NotesField />
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Button type="submit">
             <SaveIcon aria-hidden="true" />
             {t('save')}

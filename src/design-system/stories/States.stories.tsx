@@ -46,14 +46,14 @@ function Notification() {
 function Loading() {
   const t = useTranslations('Stories');
   return (
-    <div className="grid max-w-md gap-4">
+    <div className="grid max-w-md gap-3">
       <output className="flex items-center gap-2 text-label">
         <Spinner />
         {t('loading')}
       </output>
       <div className="flex items-center gap-3">
-        <Skeleton className="size-10 rounded-full" />
-        <div className="grid flex-1 gap-2">
+        <Skeleton className="size-7 rounded-full" />
+        <div className="grid flex-1 gap-1">
           <Skeleton className="w-2/3" />
           <Skeleton className="h-3 w-1/3" />
         </div>

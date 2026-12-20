@@ -58,7 +58,7 @@ export function OnboardingForm(props: {
   }
 
   return (
-    <form className="grid grid-cols-1 gap-5" noValidate onSubmit={submit}>
+    <form className="grid grid-cols-1 gap-3" noValidate onSubmit={submit}>
       <Field
         label={props.organization ? t('church_name') : t('organization_name')}
         error={error.name}
@@ -77,7 +77,7 @@ export function OnboardingForm(props: {
       </Field>
       {error.form && <Alert variant="destructive">{error.form}</Alert>}
       <div className="grid gap-2">
-        <Button type="submit" className="min-h-11" loading={pending}>
+        <Button type="submit" loading={pending}>
           {props.organization ? t('create_church') : t('create_organization')}
           <ArrowRightIcon aria-hidden="true" />
         </Button>

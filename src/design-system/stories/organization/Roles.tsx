@@ -66,7 +66,7 @@ function PermissionGroup(props: { area: Area; role: Role }) {
     : resources.reduce((count, resource) => count + (grant[resource]?.length ?? 0), 0);
   return (
     <AccordionItem value={id}>
-      <AccordionTrigger className="py-4">
+      <AccordionTrigger>
         <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
         <span className="flex-1 text-heading-4">{t(id)}</span>
         <span className="flex items-center gap-2 text-caption text-subtle-foreground">
@@ -77,9 +77,9 @@ function PermissionGroup(props: { area: Area; role: Role }) {
         </span>
       </AccordionTrigger>
       <AccordionContent>
-        <div className="grid gap-3 ps-8">
+        <div className="grid gap-1 ps-7">
           {resources.map((resource) => (
-            <div key={resource} className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <div key={resource} className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span className="min-w-0 flex-1 basis-44 text-body-sm wrap-anywhere">
                 {t(resource)}
               </span>

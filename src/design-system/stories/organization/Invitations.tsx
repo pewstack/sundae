@@ -29,8 +29,8 @@ export function Invitations() {
   }
 
   return (
-    <div className="grid gap-6">
-      <form className="flex flex-wrap items-end gap-3" onSubmit={invite}>
+    <div className="grid gap-4">
+      <form className="flex flex-wrap items-end gap-2" onSubmit={invite}>
         <Field label={t('invite_email_label')} className="grow">
           <Input name="email" type="email" required />
         </Field>
@@ -48,7 +48,7 @@ export function Invitations() {
       </form>
       <ul className="divide-y divide-border">
         {invitations.map(({ email, role }) => (
-          <li key={email} className="flex flex-wrap items-center gap-3 py-3">
+          <li key={email} className="flex flex-wrap items-center gap-2 py-1.5">
             <span className="grow wrap-anywhere">{email}</span>
             <RoleBadge role={role} />
             <Button

@@ -45,7 +45,7 @@ export function ChurchDetails(props: {
         setChurchApp={props.setChurchApp}
       />
       {props.roleActions && (
-        <div className="border-t border-border pt-5">
+        <div className="border-t border-border pt-3">
           <RoleEditor roles={props.roles} resources={props.resources} actions={props.roleActions} />
         </div>
       )}

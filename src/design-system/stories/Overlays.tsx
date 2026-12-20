@@ -62,7 +62,7 @@ export function EditService() {
               <DialogDescription>{t('preview_only')}</DialogDescription>
             </DialogHeader>
             <form
-              className="grid gap-5"
+              className="grid gap-3"
               onSubmit={(event) => {
                 event.preventDefault();
                 const data = new FormData(event.currentTarget);

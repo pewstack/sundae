@@ -40,8 +40,8 @@ function MemberDirectory() {
             header: t('members'),
             enableHiding: false,
             cell: ({ row }) => (
-              <div className="flex items-center gap-3 text-label text-heading">
-                <Avatar className="hidden size-8 sm:inline-flex">
+              <div className="flex items-center gap-2 text-label text-heading">
+                <Avatar className="hidden sm:inline-flex">
                   <AvatarImage src={row.original.art} alt="" />
                 </Avatar>
                 {row.original.name}
@@ -150,6 +150,22 @@ Selection uses a map of row IDs. The header checkbox applies to the current page
 export const Directory = meta.story({
   render: MemberDirectory,
   tags: ['visual'],
+  async play({ canvas }) {
+    const height = matchMedia('(pointer: coarse)').matches ? 44 : 32;
+    const labels = storyMessages().Stories;
+    const controls = [
+      canvas.getByRole('searchbox'),
+      canvas.getByRole('combobox'),
+      canvas.getByRole('button', { name: labels.columns }),
+      canvas.getByRole('button', { name: labels.next_page }),
+    ];
+    await expect(controls.map((control) => control.offsetHeight)).toEqual([
+      height,
+      height,
+      height,
+      height,
+    ]);
+  },
 });
 
 export const NoMatches = meta.story({

@@ -20,7 +20,7 @@ export function TooltipContent(props: React.ComponentProps<typeof TooltipPrimiti
         {...props}
         data-slot="tooltip-content"
         className={cn(
-          'z-50 w-fit max-w-[min(18rem,var(--radix-tooltip-content-available-width))] rounded-sm bg-foreground px-3 py-1.5 text-caption wrap-anywhere text-background shadow-raised',
+          'z-50 w-fit max-w-[min(18rem,var(--radix-tooltip-content-available-width))] rounded-sm bg-foreground px-2 py-1 text-caption wrap-anywhere text-background shadow-raised',
           props.className,
         )}
       />

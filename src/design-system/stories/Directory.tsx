@@ -1,7 +1,7 @@
 import { Alert } from '@sundae/design-system/components/alert';
 import { Avatar, AvatarImage } from '@sundae/design-system/components/avatar';
 import { Button } from '@sundae/design-system/components/button';
-import { Card, CardTitle } from '@sundae/design-system/components/card';
+import { Card, CardHeader, CardTitle } from '@sundae/design-system/components/card';
 import { Checkbox } from '@sundae/design-system/components/checkbox';
 import { Empty, EmptyTitle } from '@sundae/design-system/components/empty';
 import { Field } from '@sundae/design-system/components/field';
@@ -27,11 +27,11 @@ const people = team.filter((person) => person.name !== null);
 function DirectoryLoading() {
   const t = useTranslations('Stories');
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       <output>{t('loading_people')}</output>
       {people.map((person) => (
         <div key={person.name} className="flex items-center gap-3">
-          <Skeleton className="size-10 rounded-full" />
+          <Skeleton className="size-7 rounded-full" />
           <Skeleton className="w-1/3" />
         </div>
       ))}
@@ -51,24 +51,26 @@ export function Directory(props: {
   );
   const attendance = props.mode === 'check-in';
   return (
-    <Card>
-      <CardTitle>{attendance ? t('check_ins') : t('people')}</CardTitle>
-      {attendance && (
-        <div className="flex flex-wrap items-center gap-2 text-label">
-          <Progress
-            variant="ring"
-            aria-label={t('checked_in')}
-            value={present.length}
-            max={people.length}
-          />
-          <output data-numeric>
-            {t('progress_count', {
-              count: present.length,
-              total: people.length,
-            })}
-          </output>
-        </div>
-      )}
+    <Card className="gap-2">
+      <CardHeader className="flex flex-wrap gap-2">
+        <CardTitle>{attendance ? t('check_ins') : t('people')}</CardTitle>
+        {attendance && (
+          <div className="flex items-center gap-1.5 text-caption text-muted-foreground">
+            <Progress
+              variant="ring"
+              aria-label={t('checked_in')}
+              value={present.length}
+              max={people.length}
+            />
+            <output data-numeric>
+              {t('progress_count', {
+                count: present.length,
+                total: people.length,
+              })}
+            </output>
+          </div>
+        )}
+      </CardHeader>
       <Field label={t('search')}>
         <Input
           type="search"

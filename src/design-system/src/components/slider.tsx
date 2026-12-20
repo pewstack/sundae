@@ -25,7 +25,7 @@ export function Slider(
       {...sliderProps}
       data-slot="slider"
       className={cn(
-        'relative flex touch-none items-center select-none data-disabled:opacity-50 data-[orientation=horizontal]:h-11 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-40 data-[orientation=vertical]:w-11 data-[orientation=vertical]:flex-col',
+        'relative flex touch-none items-center select-none data-disabled:opacity-50 data-[orientation=horizontal]:h-control data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-40 data-[orientation=vertical]:w-control data-[orientation=vertical]:flex-col',
         className,
       )}
     >
@@ -38,7 +38,7 @@ export function Slider(
         aria-describedby={describedBy}
         aria-invalid={invalid}
         aria-valuetext={valueText}
-        className="relative block size-5 cursor-grab rounded-full border-2 border-primary bg-card shadow-raised after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-1/2 active:cursor-grabbing data-disabled:cursor-not-allowed"
+        className="relative block size-4 cursor-grab rounded-full border-2 border-primary bg-card shadow-raised after:absolute after:top-1/2 after:left-1/2 after:size-target after:-translate-1/2 active:cursor-grabbing data-disabled:cursor-not-allowed"
       />
     </SliderPrimitive.Root>
   );

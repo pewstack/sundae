@@ -6,7 +6,7 @@ export function Skeleton(props: React.ComponentProps<'div'>) {
       {...props}
       aria-hidden="true"
       data-slot="skeleton"
-      className={cn('h-4 animate-pulse rounded-sm bg-muted dark:bg-border', props.className)}
+      className={cn('h-3.5 animate-pulse rounded-sm bg-muted dark:bg-border', props.className)}
     />
   );
 }

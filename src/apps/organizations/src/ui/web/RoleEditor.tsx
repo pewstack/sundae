@@ -85,7 +85,7 @@ const RoleRow = (props: {
           );
           return (
             <AccordionItem value={group} key={group}>
-              <AccordionTrigger className="py-4">
+              <AccordionTrigger>
                 <span className="shrink-0 text-primary [&_svg]:size-5">
                   <AppIcon name={resources[0]?.icon} />
                 </span>
@@ -101,9 +101,9 @@ const RoleRow = (props: {
                 </span>
               </AccordionTrigger>
               <AccordionContent>
-                <div className="grid gap-3 sm:ps-8">
+                <div className="grid gap-1 sm:ps-7">
                   {resources.map((resource) => (
-                    <div key={resource.key} className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                    <div key={resource.key} className="flex flex-wrap items-center gap-x-4 gap-y-1">
                       <span
                         className="min-w-0 flex-1 basis-44 text-body-sm"
                         title={resource.description}
@@ -226,7 +226,7 @@ function AddRoleForm(props: {
   return (
     <form
       data-unsaved={name.length > 0 || undefined}
-      className="grid max-w-lg grid-cols-1 gap-5"
+      className="grid max-w-lg grid-cols-1 gap-3"
       noValidate
       onSubmit={async (event) => {
         event.preventDefault();
@@ -352,6 +352,6 @@ export const RoleEditor = (props: {
   return props.standalone ? (
     <SettingsPage>{content}</SettingsPage>
   ) : (
-    <section className="grid grid-cols-1 gap-5">{content}</section>
+    <section className="grid grid-cols-1 gap-3">{content}</section>
   );
 };

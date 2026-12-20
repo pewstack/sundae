@@ -23,7 +23,7 @@ export function AccordionTrigger(props: React.ComponentProps<typeof AccordionPri
         {...props}
         data-slot="accordion-trigger"
         className={cn(
-          'group flex min-h-11 w-full cursor-pointer items-center gap-3 py-3 text-start text-label wrap-anywhere hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:text-primary',
+          'group flex min-h-control w-full cursor-pointer items-center gap-2 py-2 text-start text-label wrap-anywhere hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:text-primary',
           props.className,
         )}
       >
@@ -42,7 +42,7 @@ export function AccordionContent(props: React.ComponentProps<typeof AccordionPri
     <AccordionPrimitive.Content
       {...props}
       data-slot="accordion-content"
-      className={cn('pb-3 text-body-sm', props.className)}
+      className={cn('pb-2 text-body-sm', props.className)}
     />
   );
 }

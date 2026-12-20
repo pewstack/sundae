@@ -5,7 +5,7 @@ import { Slot } from 'radix-ui';
 import { Spinner } from './spinner';
 
 export const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-2 rounded-sm text-button-md disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-sm text-button-md disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -20,10 +20,10 @@ export const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline focus-visible:underline',
       },
       size: {
-        default: 'min-h-10 px-4 py-2',
-        sm: 'min-h-8 gap-1.5 px-3 py-1 text-button-sm',
-        lg: 'min-h-11 px-6 py-2 text-button-lg',
-        icon: 'size-10 shrink-0',
+        default: 'min-h-control px-3 py-1.5',
+        sm: 'min-h-7 px-2.5 py-1 text-button-sm',
+        lg: 'min-h-9 gap-2 px-4 py-2 text-button-lg',
+        icon: 'size-control shrink-0',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

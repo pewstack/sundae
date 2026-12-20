@@ -200,9 +200,9 @@ export function Sidebar(
       data-collapsible={collapsible}
       className={cn(
         styles,
-        'sticky top-0 max-h-dvh w-52 shrink-0 border-e border-border max-md:hidden',
+        'sticky top-0 max-h-dvh w-48 shrink-0 border-e border-border max-md:hidden',
         collapsible === 'icon'
-          ? 'data-[state=collapsed]:w-14 pointer-coarse:data-[state=collapsed]:w-16'
+          ? 'data-[state=collapsed]:w-12 pointer-coarse:data-[state=collapsed]:w-16'
           : 'data-[state=collapsed]:hidden',
         className,
       )}
@@ -222,7 +222,7 @@ export function SidebarTrigger(props: React.ComponentProps<'button'> & { 'aria-l
       aria-keyshortcuts="Control+b Meta+b"
       {...props}
       {...(isMobile ? {} : { 'aria-controls': id, 'aria-expanded': open })}
-      className={cn('size-8 max-md:size-11', props.className)}
+      className={cn('max-md:size-11', props.className)}
       onClick={(event) => {
         props.onClick?.(event);
         if (!isMobile && !event.defaultPrevented) {
@@ -248,7 +248,7 @@ export function SidebarHeader(props: React.ComponentProps<'div'>) {
     <div
       {...props}
       data-slot="sidebar-header"
-      className={cn('flex min-h-14 shrink-0 items-center px-4.5', props.className)}
+      className={cn('flex min-h-12 shrink-0 items-center px-3.5', props.className)}
     />
   );
 }
@@ -259,7 +259,7 @@ export function SidebarContent(props: React.ComponentProps<'div'>) {
       {...props}
       data-slot="sidebar-content"
       className={cn(
-        'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-2',
+        'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-1.5',
         props.className,
       )}
     />
@@ -271,7 +271,7 @@ export function SidebarFooter(props: React.ComponentProps<'div'>) {
     <div
       {...props}
       data-slot="sidebar-footer"
-      className={cn('shrink-0 border-t border-border px-3 py-2.5', props.className)}
+      className={cn('shrink-0 border-t border-border px-2.5 py-2', props.className)}
     />
   );
 }
@@ -287,7 +287,7 @@ export function SidebarGroupLabel(props: React.ComponentProps<'div'>) {
       {...props}
       data-slot="sidebar-group-label"
       className={cn(
-        'px-2.5 text-caption-bold wrap-anywhere text-muted-foreground',
+        'px-2 text-caption-bold wrap-anywhere text-muted-foreground',
         !isMobile && !open && 'sr-only',
         props.className,
       )}
@@ -308,7 +308,7 @@ type SidebarDestinationProps = React.ComponentProps<'button'> & {
 } & ({ asChild?: false } | { asChild: true; disabled?: never });
 
 const menuButtonStyles =
-  "flex min-h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-start text-label font-medium wrap-anywhere text-subtle-foreground no-underline hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-primary max-md:min-h-11 pointer-coarse:min-h-11 [&>svg]:shrink-0 [&>svg]:stroke-[1.75] [&>svg:not([class*='size-'])]:size-4";
+  "flex min-h-7.5 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-start text-label font-medium wrap-anywhere text-subtle-foreground no-underline hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-primary max-md:min-h-11 pointer-coarse:min-h-11 [&>svg]:shrink-0 [&>svg]:stroke-[1.75] [&>svg:not([class*='size-'])]:size-4";
 
 export function SidebarMenuButton(props: SidebarDestinationProps & { tooltip?: string }) {
   const { asChild, isActive, tooltip, className, onClick, ...buttonProps } = props;
@@ -344,7 +344,7 @@ export function SidebarMenuButton(props: SidebarDestinationProps & { tooltip?: s
       data-active={isActive}
       className={cn(
         menuButtonStyles,
-        collapsed && 'mx-auto size-9 justify-center px-0 pointer-coarse:size-11 [&>span]:sr-only',
+        collapsed && 'mx-auto size-control justify-center px-0 [&>span]:sr-only',
         className,
       )}
       onClick={handleClick}
@@ -453,7 +453,7 @@ export function SidebarMenuSub(props: SidebarMenuSubProps & SidebarStateProps) {
         />
       </Collapsible.Trigger>
       <Collapsible.Content asChild data-slot="sidebar-menu-sub">
-        <ul aria-label={props.label} className="ms-4.5 grid gap-0.5 border-s border-border ps-1.5">
+        <ul aria-label={props.label} className="ms-4 grid gap-0.5 border-s border-border ps-1.5">
           {props.children}
         </ul>
       </Collapsible.Content>
@@ -466,10 +466,7 @@ export function SidebarMenuSubItem(props: SidebarDestinationProps) {
   if (isMobile || open) {
     return (
       <SidebarMenuItem>
-        <SidebarMenuButton
-          {...props}
-          className={cn('min-h-7.5 py-1 text-caption', props.className)}
-        />
+        <SidebarMenuButton {...props} className={cn('min-h-7 text-caption', props.className)} />
       </SidebarMenuItem>
     );
   }
@@ -481,7 +478,7 @@ export function SidebarMenuSubItem(props: SidebarDestinationProps) {
       asChild
       disabled={props.disabled}
       className={cn(
-        'min-h-8 w-full py-1 text-start text-caption font-medium no-underline aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-primary pointer-coarse:min-h-11',
+        'w-full text-start text-caption font-medium no-underline aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-primary',
         !isActive && 'data-highlighted:bg-muted',
         className,
       )}

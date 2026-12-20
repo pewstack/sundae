@@ -13,7 +13,7 @@ export function ToastViewport(props: React.ComponentProps<typeof ToastPrimitive.
       {...props}
       data-slot="toast-viewport"
       className={cn(
-        'fixed inset-x-0 bottom-0 z-50 flex max-h-dvh flex-col gap-2 overflow-y-auto p-4 empty:hidden sm:start-auto sm:w-96',
+        'fixed inset-x-0 bottom-0 z-50 flex max-h-dvh flex-col gap-2 overflow-y-auto p-3 empty:hidden sm:start-auto sm:w-96',
         props.className,
       )}
     />
@@ -26,7 +26,7 @@ export function Toast(props: React.ComponentProps<typeof ToastPrimitive.Root>) {
       {...props}
       data-slot="toast"
       className={cn(
-        'flex items-center justify-between gap-3 rounded-lg border border-border bg-popover p-3 ps-4 text-body-sm wrap-anywhere text-popover-foreground shadow-floating data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x) data-[swipe=move]:translate-y-(--radix-toast-swipe-move-y)',
+        'flex items-center justify-between gap-2 rounded-md border border-border bg-popover p-2 ps-3 text-body-sm wrap-anywhere text-popover-foreground shadow-floating data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x) data-[swipe=move]:translate-y-(--radix-toast-swipe-move-y)',
         props.className,
       )}
     />

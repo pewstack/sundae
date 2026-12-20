@@ -63,8 +63,8 @@ function TeamTable() {
                 />
               </TableCell>
               <TableHead scope="row">
-                <div className="flex items-center gap-3">
-                  <Avatar className="hidden size-8 sm:inline-flex">
+                <div className="flex items-center gap-2">
+                  <Avatar className="hidden sm:inline-flex">
                     <AvatarImage src={member.art} alt="" />
                   </Avatar>
                   <div>

@@ -25,7 +25,7 @@ export function WorkspaceShell(
     <SidebarProvider
       defaultOpen={props.defaultOpen}
       className={cn(
-        'workspace flex-col bg-workspace px-1.5 pb-1.5 md:h-dvh md:px-2 md:pb-2 2xl:px-2.5 2xl:pb-2.5 print:block print:h-auto print:bg-transparent print:p-0',
+        'flex-col bg-workspace px-1.5 pb-1.5 text-body-sm md:h-dvh print:block print:h-auto print:bg-transparent print:p-0',
         props.className,
       )}
     >
@@ -38,16 +38,12 @@ export function WorkspaceShell(
       />
       <div
         data-slot="workspace-body"
-        className="flex min-h-0 flex-1 overflow-clip rounded-lg bg-sheet 2xl:rounded-xl print:block print:overflow-visible"
+        className="flex min-h-0 flex-1 overflow-clip rounded-lg bg-sheet print:block print:overflow-visible"
       >
         {props.sidebar}
-        <SidebarInset className="@container flex min-h-0 flex-col px-3 sm:px-5 lg:px-6 2xl:px-[clamp(1.5rem,1.5vw,1.875rem)] print:block print:px-0">
+        <SidebarInset className="@container flex min-h-0 flex-col px-3 sm:px-4 print:block print:px-0">
           {props.children}
-          {props.footer && (
-            <footer className="pt-2 pb-3 md:pb-[clamp(0.75rem,3dvh-0.625rem,1.5rem)]">
-              {props.footer}
-            </footer>
-          )}
+          {props.footer && <footer className="py-2">{props.footer}</footer>}
         </SidebarInset>
       </div>
     </SidebarProvider>
@@ -71,18 +67,16 @@ export function WorkspaceSidebar(props: {
     <Sidebar
       aria-label={props.label}
       closeLabel={props.closeLabel}
-      className="group/workspace bg-sidebar 2xl:w-[clamp(15rem,13.125vw,16.375rem)] dark:bg-sidebar"
+      className="group/workspace bg-sidebar dark:bg-sidebar"
       style={props.style}
     >
       {isMobile && props.mobileContext}
-      <SidebarHeader
-        className={expanded ? 'ps-4 pe-2 2xl:min-h-18 2xl:ps-5' : 'justify-center px-0'}
-      >
+      <SidebarHeader className={expanded ? 'ps-3.5 pe-1.5' : 'justify-center px-0'}>
         {expanded && (
           <>
             <span
               aria-hidden="true"
-              className="me-2.5 rounded-md bg-accent p-1.5 text-primary 2xl:p-2 [&>svg]:size-4 2xl:[&>svg]:size-5"
+              className="me-2 rounded-sm bg-accent p-1 text-primary [&>svg]:size-4"
             >
               {props.icon}
             </span>
@@ -94,16 +88,9 @@ export function WorkspaceSidebar(props: {
             </span>
           </>
         )}
-        {!isMobile && (
-          <SidebarTrigger
-            aria-label={props.toggleLabel}
-            className="2xl:size-10 2xl:[&_svg]:size-5"
-          />
-        )}
+        {!isMobile && <SidebarTrigger aria-label={props.toggleLabel} />}
       </SidebarHeader>
-      <SidebarContent className="pt-0 2xl:gap-4.5 2xl:group-data-[state=expanded]/workspace:px-2.5">
-        {props.children}
-      </SidebarContent>
+      <SidebarContent className="pt-0">{props.children}</SidebarContent>
       {expanded && props.illustration && (
         <div
           aria-hidden="true"
@@ -140,18 +127,18 @@ export function WorkspacePageHeader(
       {...header}
       data-slot="workspace-page-header"
       className={cn(
-        'flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-border py-3 2xl:gap-x-8 @3xl:py-[clamp(0.625rem,4dvh-1.25rem,1.5rem)]',
+        'flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border py-2.5',
         className,
       )}
     >
       {heading && (
-        <div className="flex max-w-full min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 @4xl:flex-none">
+        <div className="flex max-w-full min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 @4xl:flex-none">
           <h1 className="text-heading-1 wrap-anywhere">{heading}</h1>
           {badge}
         </div>
       )}
       {metadata && (
-        <div className="order-last flex w-full flex-wrap gap-x-5 gap-y-1 text-body-sm text-subtle-foreground 2xl:gap-x-6 @4xl:order-none @4xl:w-auto @4xl:border-s @4xl:border-border @4xl:ps-5 @6xl:ps-6 [&_svg]:size-[1em] [&_svg]:text-primary">
+        <div className="order-last flex w-full flex-wrap gap-x-3 gap-y-1 text-body-sm text-subtle-foreground @4xl:order-none @4xl:w-auto @4xl:border-s @4xl:border-border @4xl:ps-4 [&_svg]:size-[1em] [&_svg]:text-primary">
           {metadata}
         </div>
       )}
@@ -167,7 +154,7 @@ export function WorkspaceColumns(props: React.ComponentProps<'div'>) {
       {...props}
       data-slot="workspace-columns"
       className={cn(
-        'grid grid-cols-1 items-start gap-y-6 pt-3 md:pt-[clamp(0.5rem,3dvh-1rem,1.25rem)] @2xl:grid-cols-[1.12fr_1fr] @2xl:gap-x-[clamp(1.5rem,2.2vw,2.75rem)]',
+        'grid grid-cols-1 items-start gap-5 pt-2 @2xl:grid-cols-[1.12fr_1fr]',
         props.className,
       )}
     />
