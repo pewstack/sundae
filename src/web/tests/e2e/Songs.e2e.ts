@@ -181,7 +181,8 @@ test.describe('Songs', () => {
     await expect(chord).toBeHidden();
     await editor.getByRole('button', { name: 'Redo' }).click();
     await expect(chord).toBeVisible();
-    await line.press('End');
+    await line.selectText();
+    await line.press('ArrowRight');
     await line.press('Enter');
     const second = editor.getByRole('textbox', { name: 'Lyrics, line 2' });
     await expect(second).toBeFocused();
@@ -252,7 +253,8 @@ test.describe('Songs', () => {
     await editor.getByRole('button', { name: 'Final', exact: true }).click();
     const lyric = editor.getByRole('textbox', { name: 'Lyrics, line 1' });
     await expect(lyric).toHaveValue('Rise');
-    await lyric.press('End');
+    await lyric.selectText();
+    await lyric.press('ArrowRight');
     await lyric.pressSequentially(' again');
     await editor.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Repeat chorus' }).click();
