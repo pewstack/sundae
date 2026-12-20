@@ -50,6 +50,9 @@ Only these `mise run` tasks: `build-local`, `lint`, `check:types`, `check:deps`,
 ## Git Commits
 Conventional Commits: `type: summary` without scope. The summary should be a short, specific sentence that explains what changed and where or why, not a vague phrase. Types: `feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert`. `BREAKING CHANGE:` footer when needed.
 
+## Pull Requests
+Write the body with the `pr` skill, filling `.github/pull_request_template.md`.
+
 ## Env
 All env vars validated in each client's `Env.ts`; never read `process.env` directly, and never from `src/libs` or an app package.
 
