@@ -31,7 +31,7 @@
     "roles_description": "Administrators hold every permission. Decide what everyone else may do.",
     "role_default_hint": "Members hold this role unless they are given another.",
     "role_name_label": "Role name",
-    "role_name_error": "Use lowercase letters, numbers or hyphens.",
+    "role_name_error": "Use letters, numbers, spaces or hyphens.",
     "role_name_reserved": "This role name is already in use.",
     "role_add_button": "Add role",
     "role_save_button": "Save role",

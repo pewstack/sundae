@@ -26,15 +26,16 @@ export const parsePermissionSet = (permission: string | null): PermissionSet => 
 };
 
 /**
- * A custom role and what it may do. The name is a slug at both levels: Better
- * Auth stores a member's roles as one comma-separated string, so a name that
- * cannot contain a comma keeps a single role single.
+ * A custom role and what it may do. Better Auth stores a member's roles as
+ * one comma-separated string, so a name must not contain a comma, and an
+ * underscore is refused too so a role can never collide with the `add_role`
+ * tab sentinel.
  */
 export const RoleValidation = z.object({
   name: z
     .string()
     .min(1)
     .max(40)
-    .regex(/^[a-z0-9-]+$/u),
+    .regex(/^[a-z0-9 -]+$/iu),
   permissions: PermissionSetValidation,
 });
