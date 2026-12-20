@@ -1,6 +1,3 @@
-import morning from '@sundae/first-light/morning.svg';
-import peace from '@sundae/first-light/peace.svg';
-import river from '@sundae/first-light/river.svg';
 import { Avatar, AvatarImage } from '@sundae/design-system/components/avatar';
 import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
@@ -8,9 +5,12 @@ import { Empty } from '@sundae/design-system/components/empty';
 import { Label } from '@sundae/design-system/components/label';
 import { SearchField } from '@sundae/design-system/components/search-field';
 import { Switch } from '@sundae/design-system/components/switch';
+import morning from '@sundae/first-light/morning.svg';
+import peace from '@sundae/first-light/peace.svg';
+import river from '@sundae/first-light/river.svg';
 import { MusicIcon } from 'lucide-react';
-import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useTranslations } from 'use-intl';
 
 const songs = [
   { id: 'morning', art: morning, key: 'G', second: 'D', tempo: 84 },

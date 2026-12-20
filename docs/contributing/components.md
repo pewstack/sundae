@@ -17,7 +17,7 @@ Storybook discovers `*.stories.tsx` and `*.mdx` recursively in two places.
 - Use `src/design-system/stories` for shared controls, patterns and templates.
 - Use `src/apps/<name>/stories` for app prototypes. Give the story a title such as `Prototypes/Songs/Library` and tag proposed screens with `fictional`. Storybook can render an app before the deployment offers it.
 
-For an example, open **Prototypes → Songs → Library** in local Storybook and edit `src/apps/songs/stories/Library.stories.tsx`. The workspace extends `tsconfig.storybook.json` for the preview and artwork aliases. Its decorator selects the app’s own `stories/locales` messages using the locale toolbar. Include the workspace and its catalog in the type and translation checks in `mise.toml`.
+For an example, open **Prototypes → Songs → Library** in local Storybook and edit `src/apps/songs/stories/Library.stories.tsx`. The workspace extends `tsconfig.storybook.json` for the preview and artwork aliases. The decorator loads English messages from `stories/locales` by default and French for the mobile story. Include the workspace and its catalog in the type and translation checks in `mise.toml`.
 
 Import the shared preview so the story gets the same theme, font, translations and accessibility checks as the rest of the library. Give each meaningful state a named export.
 

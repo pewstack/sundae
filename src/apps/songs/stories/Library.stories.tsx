@@ -1,7 +1,7 @@
 import preview from '@sundae/storybook/preview';
-import { NextIntlClientProvider } from 'next-intl';
 import { expect } from 'storybook/test';
-import { Library } from './Library';
+import { IntlProvider } from 'use-intl';
+import { Library } from '../src/ui/web/Library';
 import en from './locales/en.json';
 import fr from './locales/fr.json';
 
@@ -12,9 +12,9 @@ const meta = preview.meta({
     (Story, context) => {
       const locale = context.globals.locale === 'fr' ? 'fr' : 'en';
       return (
-        <NextIntlClientProvider locale={locale} messages={locale === 'fr' ? fr : en}>
+        <IntlProvider locale={locale} messages={locale === 'fr' ? fr : en}>
           <Story />
-        </NextIntlClientProvider>
+        </IntlProvider>
       );
     },
   ],

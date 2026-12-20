@@ -7,7 +7,7 @@
     "@sundae/design-system": "workspace:*",
     "@types/react": "19.3.4",
     "lucide-react": "1.93.0",
-    "next-intl": "4.17.3",
-    "react": "19.3.1"
+    "react": "19.3.1",
+    "use-intl": "4.16.2"
   }
 }
