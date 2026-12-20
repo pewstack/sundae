@@ -5,8 +5,10 @@ import morning from '@sundae/first-light/morning.svg';
 import peace from '@sundae/first-light/peace.svg';
 import river from '@sundae/first-light/river.svg';
 import { MusicIcon } from 'lucide-react';
-import { chartSections, keys, lyrics, syllables } from '../../Chart';
+import { useTranslations } from 'use-intl';
+import { chartSections, keys, lyrics, plainText, syllables } from '../../Chart';
 import type { Key } from '../../Chart';
+import { comment } from '../../ChordPro';
 
 function imageUrl(image: string | { src: string }) {
   return typeof image === 'string' ? image : image.src;
@@ -18,10 +20,21 @@ const artwork = new Map([
   ['peace', imageUrl(peace)],
 ]);
 
-export function Cover(props: { id: string; large?: boolean }) {
-  const src = artwork.get(props.id);
+export function Cover(props: {
+  id: string;
+  large?: boolean;
+  illustrated?: boolean;
+  small?: boolean;
+}) {
+  const src = artwork.get(props.id) ?? (props.illustrated ? imageUrl(morning) : undefined);
   return (
-    <Avatar className={cn('size-11 rounded-sm', props.large && 'size-16 rounded-md @lg:size-20')}>
+    <Avatar
+      className={cn(
+        'size-11 rounded-sm bg-sheet',
+        props.large && 'size-16 rounded-md @lg:size-20',
+        props.small && 'size-8',
+      )}
+    >
       {src && <AvatarImage src={src} alt="" />}
       <AvatarFallback className="bg-app-songs/10 text-app-songs dark:text-on-dark">
         <MusicIcon aria-hidden="true" />
@@ -30,7 +43,12 @@ export function Cover(props: { id: string; large?: boolean }) {
   );
 }
 
-export function KeySelect(props: { label: string; value: Key; onChange: (value: Key) => void }) {
+export function KeySelect(props: {
+  label: string;
+  value: Key;
+  allModes?: boolean;
+  onChange: (value: Key) => void;
+}) {
   return (
     <NativeSelect
       aria-label={props.label}
@@ -42,35 +60,106 @@ export function KeySelect(props: { label: string; value: Key; onChange: (value: 
         }
       }}
     >
-      {keys.map((key) => (
-        <NativeSelectOption key={key}>{key}</NativeSelectOption>
-      ))}
+      {keys
+        .filter((key) => props.allModes === true || key.endsWith('m') === props.value.endsWith('m'))
+        .map((key) => (
+          <NativeSelectOption key={key}>{key}</NativeSelectOption>
+        ))}
     </NativeSelect>
   );
 }
 
-function ChordLine(props: { line: string }) {
+export function useSectionLabels() {
+  const t = useTranslations('Songs');
+  return {
+    verse: t('verse_heading'),
+    chorus: t('chorus'),
+    bridge: t('bridge'),
+  };
+}
+
+export function useChartSections(chart: string) {
+  return chartSections(chart, useSectionLabels());
+}
+
+function ChartLine(props: { line: string; chords: boolean }) {
+  const cue = comment(props.line);
+  if (cue !== undefined) {
+    return <p className="text-body-sm font-medium italic">{cue}</p>;
+  }
+  const line = plainText(props.line);
+  const words = lyrics(line);
+  const hasLyrics = Boolean(words.trim());
+  if (!props.chords || words === line) {
+    return hasLyrics ? <p className="whitespace-pre-wrap">{words}</p> : null;
+  }
+
   return (
     <p className="whitespace-pre-wrap">
-      {Array.from(props.line.matchAll(/\s+|\S+/gu), (match) => {
-        const [word] = match;
-        if (!word.trim()) {
-          return word;
-        }
-        return (
-          <span key={match.index} className="inline-block max-w-full">
-            {syllables(word).map((part) => (
-              <span key={part.offset} className="inline-grid max-w-full align-bottom">
-                <span className="mb-1 min-h-[1em] pe-0.5 text-chart-chord text-primary empty:pe-0 dark:text-stage-chord print:text-chart-chord print:text-black">
-                  {part.symbol}
+      <span className="sr-only">{line}</span>
+      <span aria-hidden="true">
+        {Array.from(line.matchAll(/\s+|\S+/gu), (match) => {
+          const [word] = match;
+          if (!word.trim()) {
+            return word;
+          }
+          return (
+            <span
+              key={match.index}
+              className="inline-flex max-w-full flex-wrap items-end align-bottom"
+            >
+              {syllables(word).map((part) => (
+                <span key={part.offset} className="inline-grid max-w-full min-w-0 grid-cols-1">
+                  <span className="mb-1 min-h-[1em] pe-0.5 text-[0.9em] leading-none font-bold text-primary empty:pe-0 print:text-black">
+                    {part.symbol}
+                  </span>
+                  <span className={hasLyrics ? 'empty:min-h-[1lh]' : undefined}>{part.text}</span>
                 </span>
-                <span className="min-h-[1.4em]">{part.text}</span>
-              </span>
-            ))}
-          </span>
-        );
-      })}
+              ))}
+            </span>
+          );
+        })}
+      </span>
     </p>
+  );
+}
+
+export function SectionMarker(props: { title: string }) {
+  const t = useTranslations('Songs');
+  const title = props.title.toLowerCase();
+  const matches = (label: string) => title.includes(label.toLowerCase());
+  let color = 'bg-violet-400';
+  if (matches(t('chorus')) || matches(t('final_chorus')) || matches('chorus')) {
+    color = 'bg-honey';
+  } else if (matches(t('bridge')) || matches('bridge')) {
+    color = 'bg-teal-500';
+  } else if (matches(t('ending')) || matches('ending') || matches('outro')) {
+    color = 'bg-rose-400';
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={cn('h-3.5 w-1 shrink-0 rounded-full print:hidden', color)}
+    />
+  );
+}
+
+function SectionHeading(props: { title: string; library?: boolean }) {
+  const repeat = props.library ? /\s+[x×]\s*(\d+)$/iu.exec(props.title) : undefined;
+  return (
+    <h3 className="mb-2 flex break-after-avoid items-center gap-2 text-chart-section text-subtle-foreground uppercase print:text-black">
+      {props.library && <SectionMarker title={props.title} />}
+      {repeat ? (
+        <>
+          {props.title.slice(0, repeat.index)}
+          <span className="rounded-xs border border-border px-1 text-caption-bold">
+            ×{repeat[1]}
+          </span>
+        </>
+      ) : (
+        props.title
+      )}
+    </h3>
   );
 }
 
@@ -79,38 +168,44 @@ export function Chart(props: {
   chords: boolean;
   large?: boolean;
   section?: number;
+  library?: boolean;
 }) {
-  const sections = chartSections(props.chart);
+  const sections = useChartSections(props.chart);
   return (
     <div
       className={cn(
-        'grid min-w-0 gap-6 print:grid-cols-1 print:gap-4',
-        props.section === undefined && sections.length > 1 && '@xl:grid-cols-2',
+        'min-w-0 wrap-anywhere print:block print:columns-1 print:text-black',
+        props.library ? 'shrink-0 gap-8 pt-4' : 'grid gap-6',
+        props.section === undefined &&
+          !props.large &&
+          sections.length > 1 &&
+          (props.library ? '@min-[30rem]:columns-2' : '@xl:grid-cols-2'),
       )}
     >
       {sections.map(
         (section) =>
           (props.section === undefined || props.section === section.position) && (
-            <section key={section.position} className="grid min-w-0 break-inside-avoid gap-2">
-              {section.title && (
-                <h3 className="text-chart-section text-subtle-foreground uppercase print:text-black">
-                  {section.title}
-                </h3>
+            <section
+              key={section.position}
+              className={cn(
+                'min-w-0 print:mb-4 print:break-inside-avoid',
+                props.library &&
+                  'break-inside-avoid-column not-last:mb-5 not-last:border-b not-last:border-border/80 not-last:pb-5 print:border-0',
               )}
+            >
+              {section.title && <SectionHeading title={section.title} library={props.library} />}
               <div
                 className={cn(
-                  'grid min-w-0 gap-1 text-chart-lyric leading-relaxed dark:text-stage-lyric print:text-chart-lyric',
-                  props.large && 'dark:text-4xl dark:leading-relaxed',
+                  'space-y-1 text-chart-lyric leading-relaxed dark:text-stage-lyric print:[&_p]:break-inside-avoid',
+                  props.library && 'space-y-3 leading-snug',
+                  props.library && !props.large && '@min-[30rem]:@max-[35rem]:text-base',
+                  props.large && 'text-2xl leading-relaxed dark:text-4xl dark:leading-relaxed',
                 )}
               >
-                {section.lines.map((line, index) =>
-                  // Section lines can repeat and have no identity beyond their musical position.
-                  props.chords ? (
-                    <ChordLine key={index} line={line} />
-                  ) : (
-                    <p key={index}>{lyrics(line)}</p>
-                  ),
-                )}
+                {section.lines.map((line, index) => (
+                  // Repeated lines have no identity beyond their musical position.
+                  <ChartLine key={index} line={line} chords={props.chords} />
+                ))}
               </div>
             </section>
           ),

@@ -1,1 +1,1 @@
-export { SongsWorkspace } from './Library';
+export { SongsUnavailable, SongsWorkspace } from './Library';

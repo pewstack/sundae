@@ -4,50 +4,15 @@ import { expect, test } from '@playwright/test';
 import {
   addChurch,
   createOrganization,
+  joinOrganization,
   openChurches,
   signUpAndCreateOrganization,
 } from './ChurchSetup';
-import { signUp } from './Onboarding';
 
 const openDetails = async (page: Page, name: string) => {
   await page.getByRole('link', { name, exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+\/[a-z0-9-]+\/churches\/[^/]+$/u);
-};
-
-// Joining through the API keeps the browser session the invitation is
-// accepted in, which is what the church pages are then read with.
-const joinOrganization = async (options: {
-  page: Page;
-  ownerPage: Page;
-  baseURL: string | undefined;
-  role: string;
-}) => {
-  const origin = { Origin: options.baseURL ?? '' };
-  // `faker` draws addresses from a small pool, and these tests run in parallel
-  const email = `${faker.string.alphanumeric(16).toLowerCase()}@example.com`;
-
-  await signUp(options.page, { name: 'Guest', email });
-
-  const invite = await options.ownerPage.request.post('/api/auth/organization/invite-member', {
-    headers: origin,
-    data: { email, role: options.role },
-  });
-
-  expect(invite.ok()).toBe(true);
-  const invitation = await invite.json();
-
-  const accept = await options.page.request.post('/api/auth/organization/accept-invitation', {
-    headers: origin,
-    data: { invitationId: invitation.id },
-  });
-
-  expect(accept.ok()).toBe(true);
-
-  await options.page.request.post('/api/auth/organization/set-active', {
-    headers: origin,
-    data: { organizationId: invitation.organizationId },
-  });
 };
 
 test.describe('Church', () => {

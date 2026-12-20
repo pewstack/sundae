@@ -7,219 +7,361 @@ import {
   DialogTrigger,
 } from '@sundae/design-system/components/dialog';
 import { Label } from '@sundae/design-system/components/label';
-import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Surface } from '@sundae/design-system/components/surface';
 import { Switch } from '@sundae/design-system/components/switch';
-import { ChevronLeftIcon, ChevronRightIcon, MonitorPlayIcon, XIcon } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  MonitorPlayIcon,
+  Settings2Icon,
+  XIcon,
+} from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { chartSections, shapesFor, transposeChart } from '../../Chart';
+import { shapesFor, transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
-import type { Song } from '../../Library';
-import { Chart } from './Chart';
+import type { Preferences, Song } from '../../contracts';
+import { Chart, useChartSections } from './Chart';
+import { PersonalControls } from './PersonalControls';
+import { SaveError } from './SaveError';
+import { keepScreenAwake } from './WakeLock';
 
 type StageProps = {
   items: { id: string; song: Song; key: Key }[];
   selected: string;
   performanceKey: Key;
-  capo: number;
-  chords: boolean;
+  preferences: Preferences;
+  onPreferences: (preferences: Preferences) => void;
   inSet: boolean;
   onSelect: (id: string) => void;
 };
 
-function StageChart(props: StageProps) {
+type Position = { id: string; section?: number };
+
+function revealSection(button: HTMLButtonElement | null) {
+  button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function SectionPicker(props: {
+  sections: ReturnType<typeof useChartSections>;
+  section?: number;
+  onChange: (section?: number) => void;
+}) {
   const t = useTranslations('Songs');
-  const [large, setLarge] = useState(false);
-  const [chords, setChords] = useState(props.chords);
-  const [section, setSection] = useState(0);
-  const [live, setLive] = useState(false);
-  const [cue, setCue] = useState('');
-  const [leader, setLeader] = useState(true);
-  const [following, setFollowing] = useState(true);
-  const [leadSection, setLeadSection] = useState(0);
-  const [index, setIndex] = useState(props.items.findIndex((item) => item.id === props.selected));
-  const item = props.items[index];
-  if (!item) {
-    return null;
-  }
-  const key = item.id === props.selected ? props.performanceKey : item.key;
-  const shapes = shapesFor(key, props.capo);
-  const sections = chartSections(item.song.chart);
-  function changeSong(next: number) {
-    setIndex(next);
-    setSection(0);
-    setLeadSection(0);
-    setFollowing(true);
-    setCue('');
-  }
+  return (
+    <div className="flex items-center gap-1 overflow-x-auto py-1 *:shrink-0 *:-outline-offset-2">
+      <Button
+        ref={props.section === undefined ? revealSection : undefined}
+        className="min-h-11"
+        variant={props.section === undefined ? 'default' : 'ghost'}
+        aria-pressed={props.section === undefined}
+        onClick={() => {
+          props.onChange();
+        }}
+      >
+        {t('all_sections')}
+      </Button>
+      {props.sections.map((part) => (
+        <Button
+          ref={props.section === part.position ? revealSection : undefined}
+          className="min-h-11 max-w-full"
+          key={part.position}
+          aria-description={t('section', { number: part.position + 1 })}
+          variant={props.section === part.position ? 'default' : 'ghost'}
+          aria-pressed={props.section === part.position}
+          onClick={() => {
+            props.onChange(part.position);
+          }}
+        >
+          <span data-numeric aria-hidden="true" className="text-caption">
+            {part.position + 1}
+          </span>
+          {part.title || t('section', { number: part.position + 1 })}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function isShortcut(event: React.KeyboardEvent) {
+  return (
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    !(event.target instanceof HTMLSelectElement) &&
+    !event.defaultPrevented
+  );
+}
+
+function StageSettings(
+  props: Pick<StageProps, 'preferences' | 'onPreferences'> & {
+    visible: boolean;
+    id: string;
+    itemId: string;
+  },
+) {
+  const t = useTranslations('Songs');
+  const [awake, setAwake] = useState(false);
+  const [lost, setLost] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    if (awake) {
+      void keepScreenAwake({
+        request: async () => await navigator.wakeLock.request('screen'),
+        signal: controller.signal,
+        onLost() {
+          setAwake(false);
+          setLost(true);
+        },
+      });
+    }
+    return () => {
+      controller.abort();
+    };
+  }, [awake]);
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <DialogTitle className="text-heading-2">{item.song.title}</DialogTitle>
-          <p className="text-label text-primary">{t('part', { shapes, capo: props.capo, key })}</p>
-        </div>
-        <DialogClose asChild>
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label={t('close')}
-            onClick={() => {
-              props.onSelect(item.id);
-            }}
-          >
-            <XIcon aria-hidden="true" />
-          </Button>
-        </DialogClose>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-y border-border py-2">
-        <Label>
-          <Switch checked={chords} onCheckedChange={setChords} />
-          {t('show_chords')}
-        </Label>
-        <Label>
-          <Switch checked={large} onCheckedChange={setLarge} />
-          {t('large')}
-        </Label>
-        {props.inSet && (
-          <Button
-            variant="outline"
-            className="ms-auto"
-            onClick={() => {
-              setLive(!live);
-              setLeader(true);
-              setFollowing(true);
-              setLeadSection(section);
-              setCue('');
-            }}
-          >
-            {t(live ? 'end_session' : 'start_session')}
-          </Button>
-        )}
-      </div>
-      {live && (
-        <div className="grid gap-3">
-          <p className="text-body-sm">{t(leader ? 'leading' : 'following')}</p>
-          <div className="flex flex-wrap gap-2">
-            {leader && (
-              <NativeSelect
-                aria-label={t('cue')}
-                value={cue}
-                onChange={(event) => {
-                  setCue(event.target.value);
+      <div id={props.id} hidden={!props.visible} className="border-y border-border py-2">
+        <PersonalControls
+          id={props.itemId}
+          preferences={props.preferences}
+          onPreferences={props.onPreferences}
+        >
+          {navigator.wakeLock && (
+            <Label>
+              <Switch
+                checked={awake}
+                onCheckedChange={(checked) => {
+                  setLost(false);
+                  setAwake(checked);
                 }}
-              >
-                <NativeSelectOption value="">{t('cue')}</NativeSelectOption>
-                {(['bridge_next', 'repeat', 'hold', 'quiet'] as const).map((value) => (
-                  <NativeSelectOption key={value} value={t(value)}>
-                    {t(value)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            )}
-            <Button
-              variant="outline"
-              onClick={() => {
-                setLeader(!leader);
-                setFollowing(true);
-                setLeadSection(section);
-              }}
-            >
-              {t(leader ? 'pass_lead' : 'take_lead')}
-            </Button>
-            {!following && (
-              <Button
-                onClick={() => {
-                  setFollowing(true);
-                  setSection(leadSection);
-                }}
-              >
-                {t('catch_up')}
-              </Button>
+              />
+              {t('keep_awake')}
+            </Label>
+          )}
+        </PersonalControls>
+      </div>
+      {lost && <output className="text-body-sm text-warning">{t('wake_lost')}</output>}
+    </>
+  );
+}
+
+function StageChart(
+  props: StageProps & {
+    position: Position;
+    onMove: (position: Position) => void;
+  },
+) {
+  const t = useTranslations('Songs');
+  const [settings, setSettings] = useState(false);
+  const settingsId = useId();
+  const chart = useRef<HTMLElement>(null);
+  const index = props.items.findIndex((item) => item.id === props.position.id);
+  const item = props.items[index];
+  const sections = useChartSections(item?.song.chart ?? '');
+  if (!item) {
+    return null;
+  }
+  const { song, id } = item;
+  const section =
+    props.position.section === undefined ? undefined : sections[props.position.section]?.position;
+  const keyFor = (entry: StageProps['items'][number]) =>
+    entry.id === props.selected ? props.performanceKey : entry.key;
+  const key = keyFor(item);
+  const capo = props.preferences.capos[id] ?? 0;
+  const shapes = shapesFor(key, capo);
+  const next = props.items[index + 1];
+
+  function jump(position: Position) {
+    chart.current?.scrollTo(0, 0);
+    props.onMove(position);
+  }
+  function changeSong(offset: number) {
+    const target = props.items[index + offset];
+    if (props.inSet && target) {
+      jump({ id: target.id });
+    }
+  }
+  function navigate(event: React.KeyboardEvent) {
+    if (!isShortcut(event)) {
+      return;
+    }
+    const { key: pressed } = event;
+    if (props.inSet && (pressed === 'ArrowLeft' || pressed === 'ArrowRight')) {
+      event.preventDefault();
+      changeSong(pressed === 'ArrowLeft' ? -1 : 1);
+    }
+    if (sections.length > 1 && (pressed === 'ArrowUp' || pressed === 'ArrowDown')) {
+      event.preventDefault();
+      const target = (section ?? -1) + (pressed === 'ArrowUp' ? -1 : 1);
+      if (target >= -1 && target < sections.length) {
+        jump({ id, section: sections[target]?.position });
+      }
+    }
+    if (chart.current && (pressed === 'PageDown' || pressed === 'PageUp')) {
+      event.preventDefault();
+      chart.current.scrollBy(0, chart.current.clientHeight * (pressed === 'PageUp' ? -0.9 : 0.9));
+    }
+  }
+
+  return (
+    <DialogContent
+      data-private=""
+      aria-describedby={undefined}
+      className="h-dvh max-h-dvh grid-rows-[auto_minmax(12rem,1fr)_auto] gap-3 rounded-none border-none bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none sm:rounded-none sm:px-[max(2rem,calc(50vw-32rem))] sm:py-6"
+      onKeyDown={navigate}
+      onCloseAutoFocus={(event) => {
+        // Changing songs remounts the detail view and replaces the original trigger.
+        if (id !== props.selected) {
+          event.preventDefault();
+          document.querySelector<HTMLButtonElement>(`#stage-${CSS.escape(id)}`)?.focus();
+        }
+      }}
+    >
+      <div className="grid min-w-0 gap-2">
+        <div className="flex items-start gap-1">
+          <div className="min-w-0 flex-1" aria-live="polite" aria-atomic="true">
+            <DialogTitle className="text-heading-2">{song.title || t('untitled')}</DialogTitle>
+            <p className="text-body-sm">
+              {t('set_version', { name: song.arrangement, revision: song.revision })}
+            </p>
+            <p className="text-label text-primary">{t('part', { shapes, capo, key })}</p>
+            {key !== item.key && <p className="text-caption">{t('personal_hint')}</p>}
+            {section !== undefined && (
+              <span className="sr-only">
+                {t('section', { number: section + 1 })} {sections[section]?.title}
+              </span>
             )}
           </div>
-          {cue && <output className="text-heading-2 text-primary">{cue}</output>}
-        </div>
-      )}
-      {live && sections.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {sections.map((part) => (
-            <Button
-              key={part.position}
-              variant={section === part.position ? 'default' : 'ghost'}
-              aria-pressed={section === part.position}
-              onClick={() => {
-                setSection(part.position);
-                if (leader) {
-                  setLeadSection(part.position);
-                } else {
-                  setFollowing(part.position === leadSection);
-                }
-              }}
-            >
-              {part.title || t('section', { number: part.position + 1 })}
+          <Button
+            size="icon"
+            className="size-11"
+            variant="ghost"
+            aria-label={t('stage_settings')}
+            title={t('stage_settings')}
+            aria-expanded={settings}
+            aria-controls={settingsId}
+            onClick={() => {
+              setSettings(!settings);
+            }}
+          >
+            <Settings2Icon aria-hidden="true" />
+          </Button>
+          <DialogClose asChild>
+            <Button size="icon" className="size-11" variant="outline" aria-label={t('close')}>
+              <XIcon aria-hidden="true" />
             </Button>
-          ))}
+          </DialogClose>
         </div>
-      )}
-      <Chart
-        chart={transposeChart(item.song.chart, { from: item.song.key, to: shapes })}
-        chords={chords}
-        large={large}
-        section={live ? section : undefined}
-      />
+        <StageSettings
+          visible={settings}
+          id={settingsId}
+          itemId={id}
+          preferences={props.preferences}
+          onPreferences={props.onPreferences}
+        />
+        <SaveError />
+        {sections.length > 1 && (
+          <SectionPicker
+            sections={sections}
+            section={section}
+            onChange={(position) => {
+              jump({ id, section: position });
+            }}
+          />
+        )}
+      </div>
+      <section
+        ref={chart}
+        aria-label={t('chart')}
+        aria-keyshortcuts="PageDown PageUp"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard users focus and scroll long charts.
+        tabIndex={0}
+        className="@container min-w-0 overflow-y-auto overscroll-contain py-1"
+      >
+        <Chart
+          chart={transposeChart(song.chart, { from: song.key, to: shapes })}
+          chords={props.preferences.chords}
+          large={props.preferences.large}
+          section={section}
+        />
+      </section>
       {props.inSet && (
         <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
           <Button
             variant="outline"
             size="icon"
+            className="size-12"
             aria-label={t('previous')}
+            aria-keyshortcuts="ArrowLeft"
             disabled={!index}
             onClick={() => {
-              changeSong(index - 1);
+              changeSong(-1);
             }}
           >
             <ChevronLeftIcon aria-hidden="true" />
           </Button>
-          <span className="text-label">
-            {t('position', { current: index + 1, total: props.items.length })}
-          </span>
+          <div className="grid min-w-0 gap-1 text-center" aria-live="polite">
+            <p className="text-label">
+              {t('position', { current: index + 1, total: props.items.length })}
+            </p>
+            {next && (
+              <p className="flex min-w-0 items-center justify-center gap-2 text-body-sm text-primary">
+                <span className="line-clamp-2">{t('up_next', { title: next.song.title })}</span>
+                <span className="shrink-0 rounded-xs bg-secondary px-2 py-1 text-label">
+                  {keyFor(next)}
+                </span>
+              </p>
+            )}
+          </div>
           <Button
             variant="outline"
             size="icon"
+            className="size-12"
             aria-label={t('next')}
-            disabled={index === props.items.length - 1}
+            aria-keyshortcuts="ArrowRight"
+            disabled={!next}
             onClick={() => {
-              changeSong(index + 1);
+              changeSong(1);
             }}
           >
             <ChevronRightIcon aria-hidden="true" />
           </Button>
         </div>
       )}
-    </>
+    </DialogContent>
   );
 }
 
 export function Stage(props: StageProps) {
   const t = useTranslations('Songs');
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<Position>({ id: props.selected });
+  const current = props.items.some((item) => item.id === position.id)
+    ? position
+    : { id: props.selected };
+
   return (
-    <Dialog>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next && current.id !== props.selected) {
+          props.onSelect(current.id);
+        }
+      }}
+    >
       <DialogTrigger asChild>
-        <Button variant="stage" className="min-h-11">
+        <Button id={`stage-${props.selected}`} variant="stage">
           <MonitorPlayIcon aria-hidden="true" />
           {t('stage')}
         </Button>
       </DialogTrigger>
       <Surface data-theme="stage" className="contents">
-        <DialogContent
-          aria-describedby={undefined}
-          className="max-h-dvh min-h-dvh content-start rounded-none border-none bg-background p-4 sm:max-w-none sm:rounded-none sm:px-[max(2rem,calc(50vw-32rem))] sm:py-8"
-        >
-          <StageChart {...props} />
-        </DialogContent>
+        {open && <StageChart {...props} position={current} onMove={setPosition} />}
       </Surface>
     </Dialog>
   );

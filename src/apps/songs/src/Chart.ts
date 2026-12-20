@@ -1,51 +1,91 @@
-export const keys = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'] as const;
+import { directive } from './ChordPro';
+
+export { chartSections } from './ChordPro';
+
+const major = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'] as const;
+const minor = [
+  'Cm',
+  'C♯m',
+  'Dm',
+  'E♭m',
+  'Em',
+  'Fm',
+  'F♯m',
+  'Gm',
+  'G♯m',
+  'Am',
+  'B♭m',
+  'Bm',
+] as const;
+export const keys = [...major, 'C♯', 'G♭', 'C♭', ...minor, 'A♯m', 'D♯m', 'A♭m'] as const;
 export type Key = (typeof keys)[number];
 
 const sharps = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const flats = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
-const chord = /\[([A-G][#♯b♭]?[^\s[\]]*)\]/gu;
+const letters = 'CDEFGAB';
+// Match actual chord symbols without swallowing literal text like [Bridge] or [Again].
+const chord =
+  /\[([A-G](?:maj|min|dim|aug|add|sus|omit|alt|no|Maj|Min|M|m|Δ|ø|°|[\d+#♯b♭(),.-]|\/[A-G\d])*)\]/gu;
 
-export function shapesFor(key: Key, capo: number): Key {
-  return keys[(keys.indexOf(key) - capo + 12) % 12] ?? key;
+export function isChord(symbol: string) {
+  return (
+    symbol.length > 0 && symbol.length <= 48 && `[${symbol}]`.match(chord)?.[0] === `[${symbol}]`
+  );
 }
 
 function pitch(note: string) {
-  const offset = Number(note.endsWith('♯')) - Number(note.endsWith('♭'));
+  const offset =
+    Number(note.includes('♯') || note.includes('#')) -
+    Number(note.includes('♭') || note.includes('b'));
   return (sharps.indexOf(note.charAt(0)) + offset + 12) % 12;
 }
 
-export function transposeChart(chart: string, change: { from: Key; to: Key }) {
-  const shift = keys.indexOf(change.to) - keys.indexOf(change.from);
-  if (!shift) {
-    return chart;
-  }
-  const names = change.to === 'F' || change.to.endsWith('♭') ? flats : sharps;
-  return chart.replaceAll(chord, (_, symbol: string) => {
-    const transposed = symbol.replaceAll(
-      /(^|\/)([A-G][#♯b♭]?)/gu,
-      (match, prefix: string, note: string) => {
-        const index = (pitch(note.replace('#', '♯').replace('b', '♭')) + shift + 12) % 12;
-        const name = change.to === 'F♯' && index === 5 ? 'E♯' : names[index];
-        return name ? prefix + name : match;
-      },
-    );
-    return `[${transposed}]`;
-  });
+export function parseKey(value: string) {
+  const normalized = value
+    .replace('#', '♯')
+    .replace('b', '♭')
+    .replace(/min$/u, 'm')
+    .replace(/maj$/u, '');
+  return keys.find((key) => key === normalized);
 }
 
-export function chartSections(chart: string) {
-  const sections: { title: string; lines: string[]; position: number }[] = [];
-  for (const line of chart.split(/\r?\n/u)) {
-    if (line.startsWith('# ')) {
-      sections.push({ title: line.slice(2), lines: [], position: sections.length });
-    } else if (line.trim()) {
-      if (!sections.length) {
-        sections.push({ title: '', lines: [], position: 0 });
-      }
-      sections.at(-1)?.lines.push(line);
-    }
+export function shapesFor(key: Key, capo: number): Key {
+  const names = key.endsWith('m') ? minor : major;
+  return capo % 12 ? (names[(pitch(key) - capo + 12) % 12] ?? key) : key;
+}
+
+export function transposeChart(chart: string, change: { from: Key; to: Key }) {
+  const { from, to } = change;
+  if (from === to) {
+    return chart;
   }
-  return sections;
+  const shift = pitch(to) - pitch(from);
+  const steps = letters.indexOf(to.charAt(0)) - letters.indexOf(from.charAt(0));
+  const names = to.includes('♭') || ['F', 'Dm', 'Gm', 'Cm', 'Fm'].includes(to) ? flats : sharps;
+  function transposeNote(match: string, prefix: string, note: string) {
+    const index = (pitch(note) + shift + 12) % 12;
+    // Keep scale degrees correctly spelled, e.g. E♯ in F♯ rather than F.
+    const letter = letters.charAt((letters.indexOf(note.charAt(0)) + steps + 7) % 7);
+    const accidental = (index - pitch(letter) + 12) % 12;
+    const spelling = accidental === 11 ? '♭' : ['', '♯'][accidental];
+    const name = spelling === undefined ? names[index] : letter + spelling;
+    return name ? prefix + name : match;
+  }
+  return chart.replaceAll(/[^\r\n]+/gu, (line) => {
+    const item = directive(line);
+    if (item?.name === 'key' && parseKey(item.value)) {
+      const index = line.lastIndexOf(item.value);
+      const key = item.value.replace(/^[A-G][#♯b♭]?/u, (note) => transposeNote(note, '', note));
+      return `${line.slice(0, index)}${key}${line.slice(index + item.value.length)}`;
+    }
+    if (line.startsWith('#') || item) {
+      return line;
+    }
+    return line.replaceAll(
+      chord,
+      (_, symbol: string) => `[${symbol.replaceAll(/(^|\/)([A-G][#♯b♭]?)/gu, transposeNote)}]`,
+    );
+  });
 }
 
 export function lyrics(line: string) {
@@ -61,21 +101,101 @@ export function syllables(word: string) {
   return fragments.filter((part) => part.symbol || part.text);
 }
 
-export function findSongs<T extends { title: string; writer: string; chart: string }>(
-  songs: T[],
-  query: string,
-) {
+export function plainText(line: string) {
+  return line.replaceAll(/<\/?(?:b|i|u|s|small|big|sup|sub|span|tt)\b[^<>]*>/giu, '');
+}
+
+function fold(value: string) {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replaceAll(/\p{M}/gu, '')
+    .replaceAll('œ', 'oe')
+    .replaceAll('æ', 'ae')
+    .replaceAll(/['’ʼ]/gu, '')
+    .replaceAll(/[^\p{L}\p{N}]+/gu, ' ');
+}
+
+export function highlightRange(text: string, query: string): [number, number] | undefined {
+  const needle = fold(query).trim();
+  if (!needle) {
+    return undefined;
+  }
+  // Map folded offsets back to the original string, including decomposed accents and ligatures.
+  let normalized = '';
+  const offsets: number[] = [];
+  for (const match of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+    const part = fold(match[0]);
+    if (part === ' ' && normalized.endsWith(' ')) {
+      continue;
+    }
+    const previous = normalized.length;
+    normalized += part;
+    for (let offset = previous; offset < normalized.length; offset += 1) {
+      offsets.push(match.index);
+    }
+  }
+  const start = normalized.indexOf(needle);
+  const first = offsets[start];
+  if (first === undefined) {
+    return undefined;
+  }
+  const last = start + needle.length - 1;
+  let end = last + 1;
+  while (offsets[end] === offsets[last]) {
+    end += 1;
+  }
+  return [first, offsets[end] ?? text.length];
+}
+
+function excerpt(text: string, needle: string) {
+  const match = highlightRange(text, needle);
+  if (!match) {
+    return text;
+  }
+  const start = Math.max(match[0] - 25, 0);
+  const end = match[1] + 35;
+  return `${start ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`;
+}
+
+function lyricExcerpt(chart: string, needle: string): string | undefined {
+  const lines: string[] = [];
+  for (const source of chart.split(/\r\n?|\n/u)) {
+    if (source.startsWith('#') || directive(source)) {
+      continue;
+    }
+    const line = plainText(lyrics(source)).trim();
+    if (fold(line).includes(needle)) {
+      return line.length > 100 ? excerpt(line, needle) : line;
+    }
+    if (line) {
+      lines.push(line);
+    }
+  }
+  // The words a musician remembers can straddle two or more lines.
+  if (!needle.includes(' ')) {
+    return undefined;
+  }
+  const combined = lines.join(' ');
+  if (!fold(combined).includes(needle)) {
+    return undefined;
+  }
+  return excerpt(combined, needle);
+}
+
+export function findSongs<
+  T extends { title: string; writer: string; chart: string; artist?: string },
+>(songs: T[], query: string) {
+  const needle = fold(query).trim();
   return songs.flatMap((song) => {
-    const snippet = query
-      ? song.chart
-          .split('\n')
-          .map(lyrics)
-          .find((line) => !line.startsWith('# ') && line.toLowerCase().includes(query))
-      : undefined;
+    const snippet = needle ? lyricExcerpt(song.chart, needle) : undefined;
+    const artist =
+      needle && song.artist && fold(song.artist).includes(needle) ? song.artist : undefined;
     return snippet ||
-      song.title.toLowerCase().includes(query) ||
-      song.writer.toLowerCase().includes(query)
-      ? [{ song, snippet: snippet ?? song.writer }]
+      artist ||
+      fold(song.title).includes(needle) ||
+      fold(song.writer).includes(needle)
+      ? [{ song, snippet: snippet ?? artist ?? song.writer }]
       : [];
   });
 }

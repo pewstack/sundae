@@ -1,77 +1,147 @@
-import { useState, useSyncExternalStore } from 'react';
-import { collectionSchema, saveRecord } from '../../Library';
-import type { Collection } from '../../Library';
-import { useSamples } from '../useSamples';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import type {
+  Preferences,
+  SongsActions,
+  SongsChange,
+  SongsFailure,
+  SongsResult,
+} from '../../contracts';
 
-function subscribe(notify: () => void) {
-  window.addEventListener('storage', notify);
-  window.addEventListener('songs-changed', notify);
-  return () => {
-    window.removeEventListener('storage', notify);
-    window.removeEventListener('songs-changed', notify);
-  };
-}
+const openEditorOrDialog = '[role="dialog"], [data-song-editor]';
 
-function read(key?: string) {
-  try {
-    return key ? localStorage.getItem(key) : null;
-  } catch {
-    return null;
+/**
+ * Keeps one account and church in memory until the host switches workspaces.
+ * @param actions Authenticated operations for the current church.
+ * @returns The latest collection and controls for saving or refreshing it.
+ */
+export function useCollection(actions: SongsActions) {
+  const [data, setData] = useState<Extract<SongsResult, { status: 'ok' }>>();
+  const [error, setError] = useState<SongsFailure>();
+  const [pending, setPending] = useState<Preferences>();
+  const requests = useRef(0);
+
+  function fail(status: SongsFailure) {
+    setError(status);
+    if (status === 'unavailable') {
+      setData(undefined);
+      setPending(undefined);
+    }
+    return false;
   }
-}
 
-function parse(raw: string | null) {
-  if (raw) {
+  async function verify() {
     try {
-      return collectionSchema.safeParse(JSON.parse(raw)).data;
+      return (await actions.verify()) || fail('unavailable');
     } catch {
-      return null;
+      return fail('failed');
     }
   }
-  return { library: [], drafts: [], sets: [] };
-}
 
-function mergeRecords<T extends { id: string }>(originals: T[], changes: T[]) {
-  let records = originals;
-  for (const change of changes.toReversed()) {
-    records = saveRecord(records, change);
-  }
-  return records;
-}
-
-export function useCollection(storageKey?: string) {
-  const samples = useSamples();
-  const [temporary, setTemporary] = useState<Collection>();
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => read(storageKey),
-    () => null,
-  );
-  const stored = parse(raw);
-  const changes = temporary ?? stored ?? { library: [], drafts: [], sets: [] };
-
-  function update(patch: Partial<Collection>) {
-    const next = { ...changes, ...patch };
-    if (storageKey) {
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
-        setTemporary(undefined);
-        window.dispatchEvent(new Event('songs-changed'));
+  async function refresh() {
+    requests.current += 1;
+    const { current } = requests;
+    try {
+      const result = await actions.read();
+      if (current !== requests.current) {
         return;
-      } catch {
-        // Allow rehearsal to continue when storage is disabled or full.
+      }
+      if (result.status === 'ok') {
+        // An editor or dialog may have opened while a background request was in flight.
+        if (data && document.querySelector(openEditorOrDialog)) {
+          return;
+        }
+        setData(result);
+        setError(undefined);
+      } else {
+        fail(result.status);
+      }
+    } catch {
+      if (current === requests.current) {
+        fail('failed');
       }
     }
-    setTemporary(next);
+  }
+
+  const onReturn = useEffectEvent(() => {
+    // Background refresh must not replace an editor's base version or an open stage chart.
+    if (data && (document.querySelector(openEditorOrDialog) || error || pending)) {
+      void verify();
+    } else {
+      void refresh();
+    }
+  });
+
+  const recheck = useEffectEvent(() => {
+    if (data && document.visibilityState === 'visible') {
+      void verify();
+    }
+  });
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => {
+      onReturn();
+    }, 0);
+    function checkAccess(event: FocusEvent | PageTransitionEvent) {
+      if ('persisted' in event && !event.persisted) {
+        return;
+      }
+      if (document.visibilityState === 'visible') {
+        onReturn();
+      }
+    }
+    const timer = window.setInterval(recheck, 30_000);
+    window.addEventListener('focus', checkAccess);
+    window.addEventListener('pageshow', checkAccess);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(initial);
+      window.removeEventListener('focus', checkAccess);
+      window.removeEventListener('pageshow', checkAccess);
+    };
+  }, []);
+
+  async function save(change: SongsChange) {
+    requests.current += 1;
+    setError(undefined);
+    try {
+      const result = await actions.change(change);
+      if (result.status === 'preferences') {
+        if (change.type !== 'preferences') {
+          return fail('failed');
+        }
+        // Keep the open rehearsal on its chosen chart even if another editor just changed the set.
+        setData(
+          (current) =>
+            current && {
+              ...current,
+              canEdit: result.canEdit,
+              collection: { ...current.collection, preferences: change.preferences },
+            },
+        );
+      } else if (result.status === 'ok') {
+        setData(result);
+      } else {
+        return fail(result.status);
+      }
+      return true;
+    } catch {
+      return fail('failed');
+    }
+  }
+
+  async function savePreferences(preferences: Preferences) {
+    setPending(preferences);
+    await save({ type: 'preferences', preferences });
+    setPending((current) => (current === preferences ? undefined : current));
   }
 
   return {
-    samples: samples.songs,
-    library: mergeRecords(samples.songs, changes.library),
-    drafts: changes.drafts,
-    sets: mergeRecords(samples.sets, changes.sets),
-    changes,
-    update,
-    storageError: Boolean(storageKey && (temporary ?? !stored)),
+    data,
+    error,
+    refresh,
+    save,
+    verify,
+    savePreferences,
+    preferences: pending ?? data?.collection.preferences,
   };
 }

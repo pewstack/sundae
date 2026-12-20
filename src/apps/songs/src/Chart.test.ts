@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   chartSections,
   findSongs,
+  highlightRange,
+  isChord,
   keys,
   lyrics,
   shapesFor,
@@ -31,8 +33,26 @@ describe(transposeChart, () => {
     expect(transposeChart(source, { from: 'G', to: 'G' })).toBe(source);
   });
 
-  it.each(keys)('transposes every tonic to %s', (to) => {
-    for (const from of keys) {
+  it('updates key directives and protects comments, unknown directives and literal words', () => {
+    const source =
+      '{key: G}\r\n# [A] note\r\n{comment: [D]}\r\n{x_new: [C]}\r\n[Bridge] [D7sus4/F#]go\r\n{key: Am}';
+    expect(transposeChart(source, { from: 'G', to: 'A' })).toBe(
+      '{key: A}\r\n# [A] note\r\n{comment: [D]}\r\n{x_new: [C]}\r\n[Bridge] [E7sus4/G♯]go\r\n{key: Bm}',
+    );
+  });
+
+  it('changes the key value without altering the spelling of the directive name', () => {
+    expect(transposeChart('{KEY: E}\n[E]Here', { from: 'E', to: 'G' })).toBe('{KEY: G}\n[G]Here');
+  });
+
+  it('keeps minor chord quality, extensions and bass notes across a key change', () => {
+    expect(transposeChart('[Em7] [B7/D#] [C(add9)] [Am6/9]', { from: 'Em', to: 'Fm' })).toBe(
+      '[Fm7] [C7/E] [D♭(add9)] [B♭m6/9]',
+    );
+  });
+
+  it.each(keys)('transposes every tonic in the same mode to %s', (to) => {
+    for (const from of keys.filter((key) => key.endsWith('m') === to.endsWith('m'))) {
       expect(transposeChart(`[${from}maj7]`, { from, to })).toBe(`[${to}maj7]`);
     }
   });
@@ -43,6 +63,8 @@ describe(shapesFor, () => {
     expect(shapesFor('A', 2)).toBe('G');
     expect(shapesFor('C', 2)).toBe('B♭');
     expect(shapesFor('E♭', 0)).toBe('E♭');
+    expect(shapesFor('F♯m', 2)).toBe('Em');
+    expect(shapesFor('G♭', 0)).toBe('G♭');
   });
 });
 
@@ -58,6 +80,13 @@ describe(findSongs, () => {
       { song, snippet: 'Cool beneath the willows' },
     ]);
     expect(lyrics(song.chart)).toContain('Cool beneath the willows');
+  });
+
+  it('returns an excerpt when a remembered phrase crosses a line break', () => {
+    const split = { ...song, chart: '[D]Lu[A]mière,\n{c: pause}\ndans mon cœur' };
+    expect(findSongs([split], 'lumiere dans mon coeur')).toStrictEqual([
+      { song: split, snippet: 'Lumière, dans mon cœur' },
+    ]);
   });
 
   it('matches titles and writers and skips section names', () => {
@@ -84,5 +113,36 @@ describe(chartSections, () => {
       { title: 'Chorus', lines: ['Once'], position: 1 },
       { title: 'Chorus', lines: ['Twice'], position: 2 },
     ]);
+  });
+});
+
+describe(isChord, () => {
+  it('distinguishes chord symbols from literal text', () => {
+    expect(isChord('Dsus4/F♯')).toBeTruthy();
+    expect(isChord('A♭m7(b5)')).toBeTruthy();
+    expect(isChord('C][D')).toBeFalsy();
+    expect(isChord('Bridge')).toBeFalsy();
+  });
+});
+
+describe(highlightRange, () => {
+  it('finds original offsets across punctuation, diacritics and ligatures', () => {
+    const text = 'Le cœur,  inondé de lumière';
+    const match = highlightRange(text, 'coeur inonde');
+    expect(match && text.slice(...match)).toBe('cœur,  inondé');
+    expect(highlightRange(text, 'coeurs')).toBeUndefined();
+    expect(highlightRange(text, '---')).toBeUndefined();
+  });
+
+  it('matches a lyric without modifying source or matching comments and directives', () => {
+    const chart = '{title: Ombre}\n{c: Chuchoter}\n[D]Lu[A]mière, <b>ô</b> [G]l’amour';
+    const song = { title: 'Crépuscule', writer: 'Joël', chart };
+    expect(findSongs([song], 'lumiere o lamour')).toStrictEqual([
+      { song, snippet: 'Lumière, ô l’amour' },
+    ]);
+    expect(findSongs([song], 'JOEL')).toHaveLength(1);
+    expect(findSongs([song], 'ombre')).toHaveLength(0);
+    expect(findSongs([song], 'chuchoter')).toHaveLength(0);
+    expect(song.chart).toBe(chart);
   });
 });

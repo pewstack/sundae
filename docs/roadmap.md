@@ -4,7 +4,7 @@
 
 ## Where we are
 
-The dashboard supports organization creation, church switching, invitations and member removal. Invitations still go to server logs. The [Songs prototype](./apps/songs/index.md) uses sample charts. A shared library is the [first development milestone](./apps/songs/development.md).
+The dashboard supports organization creation, church switching, invitations and member removal. Invitations still go to server logs. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal sets. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending.
 
 ## What belongs where
 

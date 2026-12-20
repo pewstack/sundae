@@ -1,251 +1,470 @@
 import { Button } from '@sundae/design-system/components/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@sundae/design-system/components/popover';
+import { cn } from '@sundae/design-system/lib/utils';
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-  DialogTrigger,
-} from '@sundae/design-system/components/dialog';
-import { Label } from '@sundae/design-system/components/label';
-import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
-import { Switch } from '@sundae/design-system/components/switch';
-import { ArrowLeftIcon, CopyIcon, LinkIcon, PrinterIcon } from 'lucide-react';
-import { useState } from 'react';
-import { useTranslations } from 'use-intl';
-import { shapesFor, transposeChart } from '../../Chart';
+  ArrowLeftIcon,
+  EllipsisIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
+  Settings2Icon,
+} from 'lucide-react';
+import { useId, useState } from 'react';
+import { useFormatter, useTranslations } from 'use-intl';
 import type { Key } from '../../Chart';
-import type { SongsNavigation } from '../../contracts';
-import type { Setlist, Song } from '../../Library';
-import { Chart, Cover, KeySelect } from './Chart';
-import { Recording } from './Recording';
-import { SongEditor } from './SongEditor';
+import { shapesFor, transposeChart } from '../../Chart';
+import type {
+  Preferences,
+  Setlist,
+  Song,
+  SongEdit,
+  SongsChange,
+  SongsNavigation,
+} from '../../contracts';
+import { Chart, Cover } from './Chart';
+import { PersonalControls } from './PersonalControls';
+import { ExportChart, PrintChart } from './PrintChart';
+import { Recording, tracks } from './Recording';
+import { ArchiveSong, Contribute, CopyLink, Credits } from './SongActions';
+import { EditSongButton } from './SongEditor';
+import type { SongEditor } from './SongEditor';
+import { SongInspector } from './SongInspector';
 import { Stage } from './Stage';
 
 type Selection = { id: string; song: Song; key: Key };
 
-function Contribute(props: { song: Song; onCopy: (copy: Song) => void }) {
-  const t = useTranslations('Songs');
-  const [copied, setCopied] = useState(false);
-  return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button variant="outline" disabled={copied}>
-          <CopyIcon aria-hidden="true" />
-          {t(copied ? 'copied' : 'contribute')}
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogTitle>{props.song.title}</DialogTitle>
-        <DialogDescription>{t('copy_hint')}</DialogDescription>
-        <p>{props.song.writer}</p>
-        <Chart chart={props.song.chart} chords />
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">{t('cancel')}</Button>
-          </DialogClose>
-          <DialogClose asChild>
-            <Button
-              onClick={() => {
-                props.onCopy({ ...props.song, id: crypto.randomUUID(), revision: 1 });
-                setCopied(true);
-              }}
-            >
-              {t('contribute')}
-            </Button>
-          </DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function CopyLink(props: { getLink: () => string }) {
-  const t = useTranslations('Songs');
-  const [result, setResult] = useState('');
-  return (
-    <Dialog
-      onOpenChange={() => {
-        setResult('');
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button
-          size="icon"
-          className="size-11"
-          variant="ghost"
-          aria-label={t('share')}
-          title={t('share')}
-        >
-          <LinkIcon aria-hidden="true" />
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogTitle>{t('share')}</DialogTitle>
-        <DialogDescription>{t('share_hint')}</DialogDescription>
-        {result && <output className="text-body-sm">{result}</output>}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">{t('close')}</Button>
-          </DialogClose>
-          <Button
-            onClick={async () => {
-              const url = props.getLink();
-              try {
-                await navigator.clipboard.writeText(url);
-                setResult(t('link_copied'));
-              } catch {
-                setResult(url);
-              }
-            }}
-          >
-            {t('copy_link')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function SongDetail(props: {
+type DetailProps = {
   active: Selection;
   items: Selection[];
+  detailsOpen: boolean;
+  onToggleDetails: () => void;
   set?: Setlist;
   draft: boolean;
+  canEdit: boolean;
   sample?: Song;
+  library: Song[];
+  history: Song[];
+  sets: Setlist[];
+  getSetEntryLink?: SongsNavigation['getSetEntryLink'];
+  churchName: string;
+  storageKey: string;
+  preferences: Preferences;
+  onPreferences: (preferences: Preferences) => void;
   onSelect: (id?: string) => void;
-  onSaveKey?: (key: Key) => void;
-  onEdit?: (song: Song) => void;
-  onCopy?: (copy: Song) => void;
+  onSaveKey: (key: Key) => Promise<boolean>;
+  onSave: (change: SongsChange) => Promise<boolean>;
+  onSaveSong: (song: SongEdit) => Promise<boolean>;
+  onEdit: (editor: 'song' | 'details') => void;
+  onVerify: () => Promise<boolean>;
   getLink?: SongsNavigation['getLink'];
+};
+
+function SongTools(
+  props: DetailProps & {
+    song: Song;
+    detailsId: string;
+    performanceKey: Key;
+    editor?: React.ComponentProps<typeof SongEditor>;
+  },
+) {
+  const t = useTranslations('Songs');
+  const { song } = props;
+  const { song: current, id } = props.active;
+  const previous = song.revisionId !== current.revisionId;
+  const inLibrary = !props.set && !props.draft;
+  const DetailsIcon = props.detailsOpen ? PanelRightCloseIcon : PanelRightOpenIcon;
+  const detailsLabel = t(props.detailsOpen ? 'hide_details' : 'show_details');
+  return (
+    <div className="flex flex-wrap items-center gap-1 print:hidden">
+      {props.editor && <EditSongButton onEdit={props.onEdit} />}
+      {inLibrary && !previous && !song.archived && props.getLink && (
+        <CopyLink
+          churchName={props.churchName}
+          title={song.title}
+          onVerify={props.onVerify}
+          getLink={() => props.getLink?.({ song: id }) ?? ''}
+        />
+      )}
+      <PrintChart
+        song={song}
+        performanceKey={props.performanceKey}
+        capo={props.preferences.capos[id] ?? 0}
+        chords={props.preferences.chords}
+        large={props.preferences.large}
+        onVerify={props.onVerify}
+      />
+      {!inLibrary && <ExportChart song={song} onVerify={props.onVerify} />}
+      {props.canEdit && inLibrary && !previous && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label={t('actions', { title: song.title })}>
+              <EllipsisIcon aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-fit p-1">
+            <ArchiveSong
+              song={song}
+              onSave={props.onSave}
+              onDone={() => {
+                props.onSelect();
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+      )}
+      {props.draft && props.canEdit && (
+        <Contribute song={song} churchName={props.churchName} onSave={props.onSave} />
+      )}
+      {inLibrary && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-controls={props.detailsId}
+          aria-expanded={props.detailsOpen}
+          aria-label={detailsLabel}
+          title={detailsLabel}
+          onClick={props.onToggleDetails}
+        >
+          <DetailsIcon aria-hidden="true" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function KeyPreview(props: {
+  set?: Setlist;
+  draft: boolean;
+  editable: boolean;
+  saving: boolean;
+  onSave: () => void;
+  onReset: () => void;
 }) {
   const t = useTranslations('Songs');
-  const { song, id } = props.active;
-  const [preview, setPreview] = useState<Key>();
-  const key = preview ?? props.active.key;
-  const [capo, setCapo] = useState(0);
-  const [chords, setChords] = useState(true);
-  const shapes = shapesFor(key, capo);
-  const changed = key !== props.active.key;
-
+  const saveLabel = props.draft ? 'save_draft' : 'save_key';
   return (
-    <article className="@container grid min-w-0 content-start gap-3 @3xl/workspace:gap-5 print:text-black">
+    <div className="flex flex-wrap items-center gap-2 print:hidden">
+      <p className="min-w-0 flex-1 basis-44 text-body-sm">
+        {props.editable && props.set
+          ? t('set_key_hint', { title: props.set.title })
+          : t(props.editable ? 'preview_hint' : 'personal_hint')}
+      </p>
+      <Button variant="ghost" disabled={props.saving} onClick={props.onReset}>
+        {t('reset')}
+      </Button>
+      {props.editable && (
+        <Button loading={props.saving} onClick={props.onSave}>
+          {t(props.set ? 'save_set_key' : saveLabel)}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function SongHeading(props: {
+  song: Song;
+  inLibrary: boolean;
+  previous: boolean;
+  children: React.ReactNode;
+}) {
+  const t = useTranslations('Songs');
+  const format = useFormatter();
+  const { song, inLibrary } = props;
+  const title = song.title || t('untitled');
+  const byline = [
+    song.writer && t('written_by', { writer: song.writer }),
+    props.previous && t('version_number', { number: song.revision }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const metadata = (
+    <p className="mt-1 text-caption text-subtle-foreground print:text-black">
+      {t('metadata', {
+        name: song.arrangement,
+        key: song.key,
+        tempo: song.tempo,
+        meter: song.meter,
+        revision: song.revision,
+      })}
+    </p>
+  );
+  return (
+    <div className="flex shrink-0 break-inside-avoid flex-wrap items-center gap-3">
+      <div className={cn('hidden print:hidden', inLibrary ? '@min-[34rem]:block' : '@sm:block')}>
+        <Cover id={song.songId} large={!inLibrary} illustrated={inLibrary} />
+      </div>
+      <div className="min-w-0 flex-1 basis-44">
+        <h2
+          title={title}
+          className={cn(
+            'text-heading print:text-black',
+            inLibrary
+              ? 'text-heading-1 @3xl/workspace:line-clamp-2 @3xl/workspace:@max-[30rem]:text-heading-2 print:line-clamp-none'
+              : 'text-heading-2',
+          )}
+        >
+          {title}
+        </h2>
+        {inLibrary && byline && (
+          <p
+            title={byline}
+            className="mt-0.5 text-body-sm text-subtle-foreground @3xl/workspace:truncate @3xl/workspace:@max-[30rem]:text-caption print:hidden"
+          >
+            {byline}
+          </p>
+        )}
+        <div className={inLibrary ? 'hidden print:block' : undefined}>
+          {song.writer && (
+            <p className="text-body-sm text-subtle-foreground print:text-black">{song.writer}</p>
+          )}
+          {metadata}
+          <p className="text-caption text-subtle-foreground print:text-black">
+            {format.dateTime(new Date(song.publishedAt), { dateStyle: 'medium' })}
+            {song.publishedBy && <> · {song.publishedBy}</>}
+          </p>
+          {inLibrary && <Credits song={song} />}
+        </div>
+      </div>
+      {props.children}
+    </div>
+  );
+}
+
+function DisplaySettings(
+  props: Pick<DetailProps, 'preferences' | 'onPreferences'> & {
+    id: string;
+    inLibrary: boolean;
+    performanceKey: Key;
+    onPreview: (key: Key) => void;
+    children: React.ReactNode;
+  },
+) {
+  const t = useTranslations('Songs');
+  const [settings, setSettings] = useState(false);
+  const { id, inLibrary, performanceKey: key } = props;
+  const capo = props.preferences.capos[id] ?? 0;
+  const shapes = shapesFor(key, capo);
+  return (
+    <div
+      className={cn(
+        'grid shrink-0 gap-3',
+        !inLibrary && 'rounded-md bg-muted p-3 @max-md:pt-1 print:bg-transparent print:p-0',
+      )}
+    >
       <Button
+        className="min-h-11 justify-start px-0 py-0 @md:hidden print:hidden"
         variant="link"
-        className="w-fit px-0 @3xl/workspace:hidden print:hidden"
+        aria-expanded={settings}
         onClick={() => {
-          props.onSelect();
+          setSettings(!settings);
         }}
       >
-        <ArrowLeftIcon aria-hidden="true" />
-        {props.set?.title ?? t('back')}
+        <Settings2Icon aria-hidden="true" />
+        {t('stage_settings')}
       </Button>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="print:hidden">
-          <Cover id={song.id} large />
-        </div>
-        <div className="min-w-0 flex-1 basis-36">
-          <h2 className="text-heading-2 text-heading print:text-black">{song.title}</h2>
-          {song.writer && <p className="text-body-sm text-subtle-foreground">{song.writer}</p>}
-          <p className="mt-1 text-caption text-subtle-foreground">
-            {t('metadata', {
-              name: song.arrangement,
-              key: props.active.key,
-              tempo: song.tempo,
-              revision: song.revision,
-            })}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center print:hidden">
-          {props.onEdit && <SongEditor song={song} draft={props.draft} onSave={props.onEdit} />}
-          {props.getLink && (
-            <CopyLink getLink={() => props.getLink?.({ song: id, set: props.set?.id }) ?? ''} />
+      <div className={cn(!settings && '@max-md:hidden', 'print:hidden')}>
+        <PersonalControls
+          id={id}
+          performanceKey={key}
+          onKey={props.onPreview}
+          preferences={props.preferences}
+          onPreferences={props.onPreferences}
+          compact={inLibrary}
+        >
+          {inLibrary && capo > 0 && (
+            <output className="ms-auto text-caption text-primary">
+              {t('sounds_in', { shapes, key })}
+            </output>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-11"
-            title={t('print')}
-            aria-label={t('print')}
-            onClick={() => {
-              window.print();
-            }}
-          >
-            <PrinterIcon aria-hidden="true" />
-          </Button>
+        </PersonalControls>
+      </div>
+      <output
+        className={cn(
+          'text-label text-primary print:text-black',
+          inLibrary && 'hidden print:block',
+        )}
+      >
+        {t('part', { shapes, capo, key })}
+      </output>
+      {props.children}
+    </div>
+  );
+}
+
+function canChangeChart(
+  options: Pick<DetailProps, 'canEdit' | 'draft' | 'set'> & { song: Song; previous: boolean },
+) {
+  return (
+    (options.canEdit || options.draft) &&
+    !options.previous &&
+    (!options.song.archived || Boolean(options.set))
+  );
+}
+
+function SongBack(props: Pick<DetailProps, 'set' | 'onSelect'> & { id: string }) {
+  const t = useTranslations('Songs');
+  return (
+    <Button
+      id={`back-${props.id}`}
+      variant="link"
+      className="w-fit max-w-full px-0 @3xl/workspace:hidden print:hidden"
+      onClick={() => {
+        props.onSelect();
+      }}
+    >
+      <ArrowLeftIcon aria-hidden="true" />
+      {props.set?.title ?? t('back')}
+    </Button>
+  );
+}
+
+export function SongDetail(props: DetailProps) {
+  const { song: current, id } = props.active;
+  const detailsId = useId();
+  const [revisionId, setRevisionId] = useState(current.revisionId);
+  const [preview, setPreview] = useState<Key>();
+  const [saving, setSaving] = useState(false);
+  const song =
+    props.history.find((item) => item.id === current.id && item.revisionId === revisionId) ??
+    current;
+  const previous = song.revisionId !== current.revisionId;
+  const baseKey = previous ? song.key : props.active.key;
+  const key = preview ?? baseKey;
+  const { chords, large, capos } = props.preferences;
+  const capo = capos[id] ?? 0;
+  const shapes = shapesFor(key, capo);
+  const editable = canChangeChart({
+    song,
+    previous,
+    canEdit: props.canEdit,
+    draft: props.draft,
+    set: props.set,
+  });
+
+  async function saveKey() {
+    setSaving(true);
+    if (await props.onSaveKey(key)) {
+      setPreview(undefined);
+    }
+    setSaving(false);
+  }
+
+  const inLibrary = !props.set && !props.draft;
+  const editor =
+    editable && !props.set
+      ? {
+          song,
+          draft: props.draft,
+          storageKey: props.storageKey,
+          churchName: props.churchName,
+          library: props.library,
+          onSave: props.onSaveSong,
+        }
+      : undefined;
+  const tools = (
+    <SongTools {...props} song={song} detailsId={detailsId} performanceKey={key} editor={editor} />
+  );
+  const heading = (
+    <>
+      <SongBack id={id} set={props.set} onSelect={props.onSelect} />
+      <SongHeading song={song} inLibrary={inLibrary} previous={previous}>
+        <div className="flex flex-wrap items-center gap-1 print:hidden">
+          {inLibrary && tools}
           <Stage
-            items={props.items}
+            items={previous ? [{ id, song, key }] : props.items}
             selected={id}
             performanceKey={key}
-            chords={chords}
-            capo={capo}
+            preferences={props.preferences}
+            onPreferences={props.onPreferences}
             inSet={Boolean(props.set)}
             onSelect={props.onSelect}
           />
         </div>
-      </div>
-      {props.sample && (
-        <Recording id={song.id} originalKey={props.sample.key} performanceKey={key} />
+      </SongHeading>
+    </>
+  );
+  return (
+    <>
+      {inLibrary && (
+        <header className="@container min-w-0 border-b border-border py-2.5 @max-3xl/workspace:grid @max-3xl/workspace:gap-3 @3xl/workspace:flex @3xl/workspace:min-h-15 @3xl/workspace:flex-col @3xl/workspace:justify-center @3xl/workspace:py-1.5 @3xl/workspace:ps-5 @5xl/workspace:pe-4 @6xl/workspace:ps-6 print:border-0 print:p-0">
+          {heading}
+        </header>
       )}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 print:hidden">
-        <Label>
-          {t('key')}
-          <KeySelect label={t('key')} value={key} onChange={setPreview} />
-        </Label>
-        <Label>
-          {t('capo')}
-          <NativeSelect
-            aria-label={t('capo')}
-            value={capo}
-            onChange={(event) => {
-              setCapo(Number(event.target.value));
-            }}
+      <div
+        className={cn(
+          inLibrary &&
+            'min-h-0 min-w-0 @3xl/workspace:overflow-y-auto @5xl/workspace:grid @5xl/workspace:grid-rows-[minmax(0,1fr)] @5xl/workspace:overflow-visible print:block print:overflow-visible',
+          inLibrary &&
+            props.detailsOpen &&
+            '@5xl/workspace:grid-cols-[minmax(0,1fr)_clamp(16rem,28.6%,19rem)]',
+        )}
+      >
+        <article
+          className={cn(
+            '@container min-w-0 print:block print:text-black',
+            inLibrary
+              ? 'flex min-h-0 flex-col gap-4 pt-4 pb-2.5 @3xl/workspace:ps-5 @5xl/workspace:overflow-y-auto @5xl/workspace:pe-5 @6xl/workspace:px-6 print:overflow-visible print:p-0'
+              : 'grid content-start gap-3 @3xl/workspace:gap-4',
+          )}
+        >
+          {!inLibrary && (
+            <>
+              {heading}
+              <Credits song={song} />
+              {tools}
+            </>
+          )}
+          <DisplaySettings
+            id={id}
+            inLibrary={inLibrary}
+            performanceKey={key}
+            onPreview={setPreview}
+            preferences={props.preferences}
+            onPreferences={props.onPreferences}
           >
-            {Array.from({ length: 12 }, (_, fret) => (
-              <NativeSelectOption key={fret} value={fret}>
-                {fret}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Label>
-        <Label>
-          <Switch checked={chords} onCheckedChange={setChords} />
-          {t('show_chords')}
-        </Label>
-        {props.onCopy && <Contribute song={song} onCopy={props.onCopy} />}
-      </div>
-      <output className="text-label text-primary print:text-black">
-        {t('part', { shapes, capo, key })}
-      </output>
-      {changed && (
-        <div className="flex flex-wrap items-center gap-3 rounded-sm bg-muted px-3 py-2 print:hidden">
-          <p className="min-w-0 flex-1 basis-44 text-body-sm">
-            {props.set?.title && props.onSaveKey
-              ? t('set_key_hint', { title: props.set.title })
-              : t('preview_hint')}
-          </p>
-          <Button
-            variant="ghost"
-            onClick={() => {
+            {key !== baseKey && (
+              <KeyPreview
+                set={props.set}
+                draft={props.draft}
+                editable={editable}
+                saving={saving}
+                onSave={saveKey}
+                onReset={() => {
+                  setPreview(undefined);
+                }}
+              />
+            )}
+          </DisplaySettings>
+          <Chart
+            chart={transposeChart(song.chart, { from: song.key, to: shapes })}
+            chords={chords}
+            large={large}
+            library={inLibrary}
+          />
+          {props.sample && tracks.has(props.sample.id) && (
+            <div className="sticky -bottom-2.5 z-10 mt-auto -mb-2.5 bg-sheet pt-2 pb-2.5 print:hidden">
+              <Recording
+                id={song.id}
+                name={song.arrangement}
+                originalKey={props.sample.key}
+                performanceKey={key}
+              />
+            </div>
+          )}
+        </article>
+        {inLibrary && (
+          <SongInspector
+            {...props}
+            detailsId={detailsId}
+            song={song}
+            current={current}
+            onRevision={(next) => {
+              setRevisionId(next);
               setPreview(undefined);
             }}
-          >
-            {t('reset')}
-          </Button>
-          {props.onSaveKey && (
-            <Button
-              onClick={() => {
-                props.onSaveKey?.(key);
-                setPreview(undefined);
-              }}
-            >
-              {t(props.set?.title ? 'save_set_key' : 'save_key')}
-            </Button>
-          )}
-        </div>
-      )}
-      <Chart chart={transposeChart(song.chart, { from: song.key, to: shapes })} chords={chords} />
-    </article>
+            editor={editor}
+          />
+        )}
+      </div>
+    </>
   );
 }

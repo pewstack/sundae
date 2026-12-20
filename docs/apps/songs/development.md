@@ -1,62 +1,44 @@
 # Songs development plan
 
-The [roadmap](./roadmap.md) defines what musicians should be able to do. This plan covers the next engineering milestone. Use GitHub issues for individual tasks and link them to the relevant [feature IDs](./features.md).
+The first three [roadmap milestones](./roadmap.md#first-release) are implemented. The next step is a pilot with one or two churches. Automated tests and the database restore drill cover the technical workflow. The four rehearsals and the musicians’ review are still outstanding.
 
-## M1. Shared song library
+## Implementation and verification
 
-**First demonstration.** An editor saves a chart in North on a laptop. A reader opens North on a phone and finds the chart by a lyric. A member of South cannot read it, even with the link.
+| Milestone | What to exercise | Where to check |
+| --- | --- | --- |
+| [M1 · Library](./roadmap.md#m1) | Publish in North, find the chart from a second account, copy a private draft, archive and restore the song. Reject South references, stale writes and requests after revocation. | `Library.test.ts`, `Songs.integ.ts` and `Songs.e2e.ts` |
+| [M2 · Charts](./roadmap.md#m2) | Import, edit, transpose, print and export. Preserve syllables, accented words, unfamiliar directives and earlier versions. Recover from a failed save and a stale tab. | Chart, ChordPro and editing unit tests, `Chart.stories.tsx` and `Songs.e2e.ts` |
+| [M3 · Rehearsal](./roadmap.md#m3) | Share a five-entry set across three sessions. Repeat a song, change only that entry’s key and deliberately adopt a newer revision. Check stage controls and personal settings. | Rehearsal and wake lock unit tests, `Rehearsal.stories.tsx`, `Songs.integ.ts` and `Songs.e2e.ts` |
+| [M4 · Recovery](./roadmap.md#m4) | Restore two churches into a fresh database and compare authorized collections after restart. | Restore integration test and [PostgreSQL backup drill](../../self-hosting.md#restore) |
 
-The dashboard prototype stores a collection in the browser for each account and church. Replace that storage for songs and drafts with server-backed records. Keep sample songs in the prototype. Never publish a browser’s private drafts or sample data into a church library automatically.
+Run `mise run test` for unit, component and Storybook tests. Use `mise run test:e2e` for the integrated flows. Test files live with the implementation in `src/apps/songs` and under `src/web/tests` for the web client. Run `mise run build-local` separately from the browser suite because both start a temporary database.
 
 ### Ownership and access
 
-Use the [workspace in the URL](../../architecture.md#tenancy) to identify the organization and church. The web client verifies the session, membership, deployment offering, church app setting and [Song library permission](./features.md#s116) on every request. Pass verified identifiers to Songs. Scope queries to the church even when given a record ID.
+The [web client](../../architecture.md#what-a-client-lends-an-app) supplies actions, navigation and the authenticated workspace. `SongsAccess.ts` verifies the original account, organization, church, deployment offering, enabled app and permissions on requests. The app validates changes at the store boundary. Reads are scoped to one church and restrict drafts and preferences to the signed-in user.
 
-| Record | What it holds | Who can change it |
-| --- | --- | --- |
-| Song | Church, title, writers, artist, language, credits, source and archive state | A library editor in that church |
-| Arrangement | Parent song, name, chart source, original key, tempo and meter | A library editor in that church |
-| Private draft | Church, author and work in progress, including untitled text | Only its author while they have Songs access in that church |
+- A song owns shared details and a version counter for concurrent writes. Each named arrangement points to its latest immutable revision. A shared credit change publishes matching revisions of sibling arrangements.
+- Every set entry has its own ID, revision and key. Changing an entry requires the expected set version. Archiving a song preserves rehearsed charts.
+- A saved draft is a separate record. Copying checks the author and draft version and creates a new library song. Interrupted edits stay in session storage scoped to the account, church and editor. They are outside database backups.
+- An open editor or stage chart keeps its working version during background access checks. Use **Refresh** to fetch later changes. A lost session or revoked permission blocks new requests. Access changes cannot recall material already downloaded or printed.
 
-Readers can keep drafts. An editor can preview and copy their own draft into the library. Later edits to either copy stay separate. Explain the access limit before musicians store work and let them copy out their text while they have access.
+The dashboard never seeds production data from the prototype. Storybook uses fictional charts and in-memory actions.
 
-### Order of work
+## Four-rehearsal pilot {#pilot}
 
-| Task | Deliverable | Depends on |
-| --- | --- | --- |
-| 1. Define contracts | Describe library records, drafts, reads, changes and save failures in `src/apps/songs/src/contracts/`. | Existing Songs permissions |
-| 2. Add storage | Define app-owned tables and relationships, export the schema and include a migration. Keep the original chart source. | 1 |
-| 3. Implement queries | Read and write songs and arrangements within one church. Restrict draft operations to the verified author and church. | 2 |
-| 4. Enforce access | Resolve the workspace again on reads and writes. Reject stale or unauthorized changes before calling the store. | 3 |
-| 5. Connect the library | Have the dashboard host supply actions and data. Distinguish loading, empty, unavailable and failed states. | 4 |
-| 6. Save songs | Create and edit a song with named arrangements. Show save failures and protect against overwriting a newer edit. | 5 |
-| 7. Find songs | Search title, writer and lyrics across inline chords, punctuation and accents. Show the matching arrangement and excerpt. | 6 |
-| 8. Protect drafts | Save, reopen and preview a private draft. Copy it to a new library record after checking write access. | 6 |
-| 9. Archive and restore | Hide archived songs from ordinary search and restore them with their arrangements intact. | 6, 7 |
-| 10. Run the demonstration | Rehearse the two-account scenario, then repeat after access changes and a server restart. | 7–9 |
+Use the [setup guide](../../self-hosting.md) and agree on an observer and a leader at each participating church. Gather music the church may use, a five-song rehearsal set, an editor, two readers, their normal devices and a permitted paper fallback. Ask the leader to show their previous preparation process. Observe each rehearsal before offering help.
 
-Follow the [app package boundaries](../../architecture.md#what-a-client-lends-an-app). Songs owns validation, schema, queries and UI. The web client supplies authentication, navigation, server actions and the database and logger through `AppRuntime`.
+| Rehearsal | In addition to preparing, sharing and playing the whole set |
+| --- | --- |
+| 1 | Import a real chart, find it by a remembered lyric on a phone and verify draft privacy. Record preparation time, corrections and tasks that required help. |
+| 2 | Duplicate the set and repeat an arrangement in a different key. Compare the guitarist’s capo, the pianist’s sounding key and the vocalist’s lyrics on screen and on paper. |
+| 3 | Publish a revision after distributing the set. Confirm the old part still opens, then adopt the update deliberately. Have three musicians navigate independently and find a late section. |
+| 4 | Repeat the weekly workflow unaided, including any previous trouble spots. Review the [observations](./research.md#pilot-observations) with the musicians and agree on remaining problems. |
 
-### Verification
+During the pilot, verify English and French charts on real phones, tablets and desktops. Include 320 px, 200% zoom, keyboard-only navigation, a screen reader and a physical A4 or Letter print. Confirm section names, control labels, focus, chord order, page breaks and screen wake behavior on supported devices. Test access changes and interrupted saves with designated test records outside rehearsal.
 
-Write tests with each task. Use the final demonstration to check that the pieces work together.
+### Release decision
 
-- **Unit tests** beside the implementation cover lyric matching, draft copying and archive behavior. Keep the source unchanged when normalizing search text.
-- **Integration tests** in `src/web/tests/` exercise two churches and two accounts. Try direct requests with a different church’s record ID, another author’s draft and a read-only account attempting to publish.
-- **Browser tests** in `src/web/tests/` open the same song in separate sessions, switch churches in two tabs and retry a save after a permission change. Disable Songs in North and verify South still works.
+Record the build, rehearsal date, device, task, expected and observed behavior, help needed, impact and [feature ID](./features.md) for each finding. Keep private lyrics and participant details out of issue reports. Reproduce failures with fictional charts, add regression tests and repeat the affected workflow on phones and desktops after fixes.
 
-Move to M2 when the [M1 checks](./roadmap.md#m1) pass. Record any remaining limitations in the relevant issues.
-
-## What comes next
-
-- **[M2 · Charts](./roadmap.md#m2)** adds ChordPro import and export, draft recovery and immutable published revisions. Separate setting the source key from transposing. Test a chart already in D and preserve comments and unfamiliar directives.
-- **[M3 · Rehearsal](./roadmap.md#m3)** gives each appearance in a set its own identity, revision and performance key. Store capo and display preferences separately for each musician.
-- **[M4 · Pilot](./roadmap.md#m4)** uses real rehearsals to prioritize fixes and verifies backup and recovery before release.
-
-## Keeping the plan current
-
-Break the active milestone into small issues. Give each a feature ID, a user outcome and a way to verify it. For example, an issue for [S020](./features.md#s020) could cover finding `[D]Lu[A]mière` with `lumiere`. Verify that the result shows the right arrangement and the saved chart is unchanged.
-
-Use **Backlog → Ready → In progress → Review → Done** for tasks. One feature can span several issues. Update its [inventory status](./features.md) when the experience for musicians changes.
-
-Review active issues and blockers weekly. At each milestone, demonstrate the outcome, record what musicians found difficult and detail the next milestone. After a release, revisit proposed targets using pilot feedback. Review the wider direction quarterly.
+Release only after four consecutive rehearsals, an operator restore check, review with musicians and resolution of critical data-loss or access problems. Record remaining limitations in the [user guide](./index.md) and [operating instructions](../../self-hosting.md). Use pilot evidence to prioritize [later proposals](./roadmap.md#next).

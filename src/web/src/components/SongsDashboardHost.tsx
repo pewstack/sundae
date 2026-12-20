@@ -1,39 +1,59 @@
 'use client';
 
-import type { SongsSection, SongsView } from '@sundae/app-songs/contracts';
+import type { SongsActions, SongsSection, SongsView } from '@sundae/app-songs/contracts';
 import { SongsWorkspace } from '@sundae/app-songs/ui/web';
 import { useSearchParams } from 'next/navigation';
+import { useState } from 'react';
 
-function linkTo(view: SongsView) {
-  const url = new URL(window.location.href);
-  for (const [key, value] of Object.entries({ q: view.search, song: view.song, set: view.set })) {
+function linkTo(view: SongsView, path = window.location.pathname) {
+  const url = new URL(path, window.location.origin);
+  for (const [key, value] of Object.entries({
+    new: view.editor === 'new' ? '1' : undefined,
+    edit: view.editor === 'new' ? undefined : view.editor,
+    song: view.song,
+    set: view.set,
+    archived: view.archived ? '1' : undefined,
+  })) {
     if (value) {
       url.searchParams.set(key, value);
-    } else {
-      url.searchParams.delete(key);
     }
   }
   return url.href;
 }
 
-export function SongsDashboardHost(props: {
+type HostProps = {
   section: SongsSection;
-  canEdit: boolean;
+  churchName: string;
+  actions: SongsActions;
   storageKey: string;
-}) {
+};
+
+function Workspace(props: HostProps) {
   const params = useSearchParams();
+  const edit = params.get('edit');
+  const editing = edit === 'song' || edit === 'details' ? edit : undefined;
+  // Keep fragments of private lyrics out of browser history and server logs.
+  const [search, setSearch] = useState('');
   return (
     <SongsWorkspace
-      key={props.storageKey}
       {...props}
       getLink={linkTo}
+      getSetEntryLink={(set, song) =>
+        linkTo({ set, song }, `${window.location.pathname.replace(/\/$/u, '')}/setlists`)
+      }
       view={{
-        search: params.get('q') ?? '',
+        search,
+        editor: params.get('new') === '1' ? 'new' : editing,
         song: params.get('song') ?? undefined,
         set: params.get('set') ?? undefined,
+        archived: params.get('archived') === '1',
       }}
       onNavigate={(view, options) => {
+        setSearch(view.search ?? '');
         const url = linkTo(view);
+        if (url === window.location.href) {
+          return;
+        }
         if (options?.replace) {
           window.history.replaceState(null, '', url);
         } else {
@@ -42,4 +62,8 @@ export function SongsDashboardHost(props: {
       }}
     />
   );
+}
+
+export function SongsDashboardHost(props: HostProps) {
+  return <Workspace key={`${props.storageKey}.${props.section}`} {...props} />;
 }

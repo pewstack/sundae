@@ -4,21 +4,21 @@ outline: [2, 3]
 
 # Songs roadmap
 
-**A worship leader can prepare Friday’s set, and every musician can rehearse the right version in the right key.** Songs 1.0 should make that possible with a church’s own music, on a phone, tablet, desktop or printed chart.
+**A worship leader can prepare Friday’s set, and every musician can rehearse the right version in the right key.** The first release targets a church’s own music on a phone, tablet, desktop or printed chart. The four-rehearsal pilot is still required before release.
 
 | Milestone | What musicians can do | Status |
 | --- | --- | --- |
-| [Prototype](#prototype-with-musicians) | Try the workflow with sample music. | In progress |
-| [M1 · Library](#m1) | Save a chart and find it on another device. | Planned |
-| [M2 · Charts](#m2) | Import, edit, transpose and print a part. | Planned |
-| [M3 · Rehearsal](#m3) | Prepare a complete set for the band. | Planned |
-| [M4 · Pilot](#m4) | Use Songs for four consecutive rehearsals. | Planned |
-| [Songs 1.0](#release) | Rely on Songs for weekly rehearsals. | Planned |
+| [Prototype](#prototype-with-musicians) | Try the workflow with sample music. | Available in Storybook |
+| [M1 · Library](#m1) | Save a chart and find it on another device. | Implemented |
+| [M2 · Charts](#m2) | Import, edit, transpose and print a part. | Implemented |
+| [M3 · Rehearsal](#m3) | Prepare a complete set for the band. | Implemented |
+| [M4 · Pilot](#m4) | Use Songs for four consecutive rehearsals. | Awaiting field testing |
+| [Songs 1.0](#release) | Rely on Songs for weekly rehearsals. | Pending pilot |
 | [M5 · Preparation](#m5) | Bring existing music into Songs faster. | Proposed |
 | [M6 · Performance](#m6) | Keep playing when the connection drops. | Proposed |
 | [M7 · Collaboration](#m7) | Follow a leader across devices. | Proposed |
 
-<a id="feature-inventory"></a>The [feature inventory](./features.md) tracks each proposal by subject, milestone and status. The [development plan](./development.md) breaks the next milestone into tasks. Songs 1.0 is part of [Sundae’s Phase 3](../../roadmap.md#phase-3-song-library-and-chord-charts). The [Sundae v1 pilot](../../roadmap.md#pilot-and-release-v1) also covers service planning and scheduling.
+<a id="feature-inventory"></a>The [feature inventory](./features.md) tracks each proposal by subject, milestone and status. The [development plan](./development.md) lists technical checks and the pilot sequence. Songs 1.0 is part of [Sundae’s Phase 3](../../roadmap.md#phase-3-song-library-and-chord-charts). The [Sundae v1 pilot](../../roadmap.md#pilot-and-release-v1) also covers service planning and scheduling.
 
 ## Product principles
 
@@ -30,13 +30,9 @@ outline: [2, 3]
 
 ## Prototype with musicians
 
-Try the [Songs prototype](./index.md) with sample music on a phone and desktop. Ask a musician to find a song by a lyric, insert a chord above a syllable, copy a draft to the library and prepare the guitarist’s part. Before they save, ask them to predict [who sees each change](#who-sees-a-key-change).
+Use the fictional Songs stories in Storybook for a walkthrough on a phone and desktop. Ask a musician to find a song by a lyric, insert a chord above a syllable, copy a draft to the library and prepare the guitarist’s part. Before they save, ask them to predict [who sees each change](#who-sees-a-key-change).
 
-Try the simulated leader controls separately. Ask the guitarist to look ahead, then use **Catch up** to find the final chorus. This tests the controls on one device. Connecting devices is a [later proposal](#m7).
-
-::: tip Ready for M1
-Musicians complete the main tasks unaided and can explain which changes affect their draft, their view, Friday’s set or the library. Record where they hesitate and which formats they currently use for charts.
-:::
+For the [pilot](./development.md#pilot), use the [dashboard](./index.md) with a real church workspace and authorized accounts. Each musician controls their own place in the set. Following a leader across devices remains a [later proposal](#m7).
 
 ## First release
 
@@ -82,12 +78,12 @@ A leader can build or duplicate a [standalone setlist](./features.md#s079), then
 
 ### M4. Pilot and stabilization {#m4}
 
-Invite one or two churches to use the M3 workflow with their own music for four consecutive rehearsals. Observe preparation and rehearsal on the devices they normally use. Track incorrect keys, stale charts, failed imports, access problems and any work that still requires another tool.
+Follow the [pilot plan](./development.md#pilot) with one or two churches using the M3 workflow with their own music for four consecutive rehearsals. Observe preparation and rehearsal on the devices they normally use. Track incorrect keys, stale charts, failed imports, access problems and any work that still requires another tool.
 
 **Ready when**
 
 - Leaders and musicians complete the weekly workflow unaided. They have reviewed the [pilot observations](./research.md#pilot-observations) and identified the most important remaining problems.
-- No known critical data loss or access issues remain. An operator can [back up and restore](./features.md#s034) the library, drafts, revisions and sets with permissions intact.
+- No known critical data loss or access issues remain. An operator can [back up and restore](../../self-hosting.md#restore) the library, drafts, revisions and sets with permissions intact.
 - The setup and recovery instructions cover known limitations. Musicians have repeated the rehearsal checks on phones and desktops after fixes.
 
 ### Songs 1.0 {#release}

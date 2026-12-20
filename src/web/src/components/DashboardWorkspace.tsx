@@ -1,5 +1,6 @@
 'use client';
 
+import { songsApp } from '@sundae/app-songs/definition';
 import { SignOutButton, UserAvatar } from '@sundae/app-users/ui/web';
 import { AppNavigation } from '@sundae/design-system/components/app-switcher';
 import { Button } from '@sundae/design-system/components/button';
@@ -305,7 +306,16 @@ export function DashboardWorkspace(props: {
           />
         }
       >
-        <WorkspaceContent {...history.content}>{props.children}</WorkspaceContent>
+        <WorkspaceContent
+          {...history.content}
+          className={
+            app.id === songsApp.id && pathname === app.path
+              ? 'sm:-me-4 sm:pe-4 print:me-0 print:pe-0'
+              : undefined
+          }
+        >
+          {props.children}
+        </WorkspaceContent>
       </WorkspaceShell>
     </ChurchSwitch>
   );

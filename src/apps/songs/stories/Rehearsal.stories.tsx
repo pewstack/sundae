@@ -1,0 +1,126 @@
+import preview from '@sundae/storybook/preview';
+import { useState } from 'react';
+import { expect, waitFor, within } from 'storybook/test';
+import { IntlProvider } from 'use-intl';
+import type { SongsView } from '../src/contracts';
+import en from '../src/locales/en.json';
+import fr from '../src/locales/fr.json';
+import { useSamples } from '../src/ui/useSamples';
+import { SongsWorkspace } from '../src/ui/web/Library';
+import { sampleActions } from './SampleActions';
+
+function Rehearsal() {
+  const [view, setView] = useState<SongsView>({});
+  const { songs, sets } = useSamples();
+  // oxlint-disable-next-line react/hook-use-state -- Keep the same in-memory store across navigation.
+  const [actions] = useState(() => {
+    const [opening] = songs;
+    const alternate = opening
+      ? [{ ...opening, arrangement: 'Duo', id: 'duo', revisionId: 'duo', key: 'Dm' as const }]
+      : [];
+    return sampleActions({ songs: [...songs, ...alternate], sets, canEdit: true });
+  });
+  return (
+    <SongsWorkspace
+      section="setlists"
+      churchName="First Light"
+      storageKey="sundae.songs.rehearsal"
+      actions={actions}
+      view={view}
+      onNavigate={setView}
+    />
+  );
+}
+
+const meta = preview.meta({
+  title: 'Prototypes/Songs/Rehearsal',
+  tags: ['fictional', 'visual'],
+  decorators: [
+    (Story, context) => {
+      const french = context.globals.locale === 'fr';
+      return (
+        <IntlProvider locale={french ? 'fr' : 'en'} messages={french ? fr : en} timeZone="UTC">
+          <Story />
+        </IntlProvider>
+      );
+    },
+  ],
+  render: Rehearsal,
+});
+
+export const StageMobile = meta.story({
+  globals: { locale: 'fr', viewport: { value: 'mobile' } },
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = fr.Songs;
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await canvas.findByRole('button', { name: /^1 Lumière du matin/u }));
+    await userEvent.click(canvas.getByRole('button', { name: labels.stage }));
+    const dialog = await page.findByRole('dialog');
+    const stage = within(dialog);
+    await expect(dialog).toHaveStyle({ colorScheme: 'dark' });
+    await userEvent.click(stage.getByRole('button', { name: labels.final_chorus }));
+    await expect(stage.getByRole('heading', { name: labels.final_chorus })).toBeVisible();
+    await userEvent.keyboard('{ArrowUp}');
+    await expect(stage.getByRole('heading', { name: labels.bridge })).toBeVisible();
+    await userEvent.click(stage.getByRole('button', { name: labels.stage_settings }));
+    if (navigator.wakeLock) {
+      await expect(stage.getByRole('switch', { name: labels.keep_awake })).not.toBeChecked();
+    }
+    await userEvent.selectOptions(stage.getByRole('combobox', { name: labels.capo }), '2');
+    await userEvent.click(stage.getByRole('switch', { name: labels.large }));
+    await expect(stage.getByText('Accords en F · Capodastre 2 · Son en G')).toBeVisible();
+    await expect(dialog.clientWidth).toBeLessThanOrEqual(320);
+    const chart = stage.getByRole('region', { name: labels.chart });
+    await expect(chart.scrollWidth).toBeLessThanOrEqual(chart.clientWidth);
+    await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+    await userEvent.keyboard('{ArrowRight}');
+    await expect(stage.getByRole('heading', { name: labels.river.title })).toBeVisible();
+    await expect(stage.getByRole('combobox', { name: labels.capo })).toHaveValue('0');
+    await userEvent.keyboard('{Escape}');
+    await expect(await canvas.findByRole('heading', { name: labels.river.title })).toBeVisible();
+    await waitFor(async () => {
+      await expect(canvas.getByRole('button', { name: labels.stage })).toHaveFocus();
+    });
+    await userEvent.click(canvas.getByRole('button', { name: labels.stage_settings }));
+    await expect(canvas.getByRole('switch', { name: labels.large })).toBeChecked();
+  },
+});
+
+export const PrepareSet = meta.story({
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = en.Songs;
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await canvas.findByRole('button', { name: labels.duplicate_set }));
+    const duplicate = within(await page.findByRole('dialog'));
+    await userEvent.click(duplicate.getByRole('button', { name: labels.duplicate_set }));
+    const picker = await canvas.findByRole('combobox', { name: labels.setlist });
+    await expect(picker).toHaveDisplayValue('Copy of Friday rehearsal');
+    await userEvent.click(canvas.getByRole('button', { name: 'Options for Light of the morning' }));
+    await userEvent.click(await page.findByRole('menuitem', { name: labels.repeat_song }));
+    await waitFor(async () => {
+      await expect(canvas.getAllByRole('listitem')).toHaveLength(4);
+    });
+    const [first, repeat] = canvas.getAllByRole('listitem');
+    if (!first || !repeat) {
+      throw new Error('Missing opening pair');
+    }
+    await userEvent.click(
+      within(first).getByRole('button', { name: 'Options for Light of the morning' }),
+    );
+    await userEvent.click(await page.findByRole('menuitem', { name: labels.change_version }));
+    const dialog = within(await page.findByRole('dialog'));
+    await userEvent.selectOptions(
+      dialog.getByRole('combobox', { name: labels.arrangement_version }),
+      'duo',
+    );
+    await userEvent.click(dialog.getByRole('button', { name: labels.apply_version }));
+    await waitFor(async () => {
+      await expect(first).toHaveTextContent('Duo');
+      await expect(first).toHaveTextContent('Dm');
+      await expect(repeat).toHaveTextContent('Acoustic');
+    });
+    await userEvent.selectOptions(picker, 'friday');
+    await expect(canvas.getAllByRole('listitem')).toHaveLength(3);
+    await expect(canvas.queryByText('Duo · v1')).not.toBeInTheDocument();
+  },
+});

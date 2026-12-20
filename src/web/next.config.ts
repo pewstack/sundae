@@ -36,6 +36,8 @@ const baseConfig: NextConfig = {
     agentUpgrade: false,
   },
   logging: {
+    // Server action arguments can contain private drafts and unpublished lyrics.
+    serverFunctions: false,
     browserToTerminal: process.env.BROWSER_TO_TERMINAL_DISABLED !== 'true',
   },
   outputFileTracingIncludes: {

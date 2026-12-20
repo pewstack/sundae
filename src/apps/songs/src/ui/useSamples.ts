@@ -1,5 +1,5 @@
 import { useTranslations } from 'use-intl';
-import type { Setlist, Song } from '../Library';
+import type { Setlist, Song } from '../contracts';
 
 export function useSamples() {
   const t = useTranslations('Songs');
@@ -13,7 +13,18 @@ export function useSamples() {
     id,
     key,
     tempo,
+    songId: id,
+    revisionId: id,
+    version: 1,
     revision: 1,
+    publishedAt: '2026-03-20T12:00:00Z',
+    publishedBy: t(`${id}.writer`),
+    artist: '',
+    credits: '',
+    source: '',
+    language: '',
+    meter: '4/4',
+    archived: false,
     title: t(`${id}.title`),
     writer: t(`${id}.writer`),
     arrangement: t('acoustic'),
@@ -28,10 +39,15 @@ export function useSamples() {
       t(`${id}.chorus`),
     ].join('\n'),
   }));
-  const entries = music.map((song) => ({ id: song.id, songId: song.id, key: song.key }));
+  const entries = music.map((song) => ({ id: song.id, revisionId: song.id, key: song.key }));
   const sets: Setlist[] = [
-    { id: 'friday', title: t('friday'), entries },
-    { id: 'last-week', title: t('last_week'), entries: entries.toReversed() },
+    { id: 'friday', version: 1, title: t('friday'), entries },
+    {
+      id: 'last-week',
+      version: 1,
+      title: t('last_week'),
+      entries: entries.toReversed().map((entry) => ({ ...entry, id: `past-${entry.id}` })),
+    },
   ];
   return { songs, sets };
 }

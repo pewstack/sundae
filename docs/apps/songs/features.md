@@ -13,6 +13,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | Prototype | An interaction musicians can try with sample data. |
 | Planned | Work selected for a milestone. |
 | In progress | Production implementation has started. |
+| Implemented | The part named in the target is available in the dashboard or operator workflow. Pilot verification is pending. |
 | Released | Available to users in a release. |
 | Deferred | Deliberately set aside until circumstances change. |
 
@@ -21,25 +22,25 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | Feature | Target | Status |
 | --- | --- | --- |
 | <a id="s001"></a>**S001. Personal library** *(individual)*<br>Write, import, practice and print without joining a group. Keep songs after leaving one. | Unscheduled | Proposed |
-| <a id="s002"></a>**S002. Shared libraries** *(organization)*<br>Give churches, bands, choirs and schools separate catalogs and member permissions. | [M1](./roadmap.md#m1)<br>Churches | Planned |
-| <a id="s003"></a>**S003. Active library**<br>Label edits, imports and shares with the active library. Protect drafts and isolate searches and recents when switching. | [M1](./roadmap.md#m1)<br>Church switch | Prototype |
-| <a id="s005"></a>**S005. Contribute a song**<br>Preview files and credits before submitting a permitted copy for review. Keep later edits private. | [M1](./roadmap.md#m1)<br>Chart copy | Prototype |
+| <a id="s002"></a>**S002. Shared libraries** *(organization)*<br>Give churches, bands, choirs and schools separate catalogs and member permissions. | [M1](./roadmap.md#m1)<br>Churches | Implemented |
+| <a id="s003"></a>**S003. Active library**<br>Label edits, imports and shares with the active library. Protect drafts and isolate searches and recents when switching. | [M1](./roadmap.md#m1)<br>Church switch | Implemented |
+| <a id="s005"></a>**S005. Contribute a song**<br>Preview files and credits before submitting a permitted copy for review. Keep later edits private. | [M1](./roadmap.md#m1)<br>Chart copy | Implemented |
 | <a id="s006"></a>**S006. Teams and collections** *(organization)*<br>Share selected collections with teams, campuses or classes and transfer responsibility when leaders change. | Unscheduled | Proposed |
-| <a id="s008"></a>**S008. Device sync**<br>Sync songs, sets and drafts. Flag failed saves and keep both versions of conflicting edits. | [M1](./roadmap.md#m1)<br>Online saves | Planned |
-| <a id="s034"></a>**S034. Library backup**<br>Export and restore permitted sources, files, arrangements, tags and sets. Explain omissions. | [M4](./roadmap.md#m4)<br>Restore test | Planned |
+| <a id="s008"></a>**S008. Device sync**<br>Sync songs, sets and drafts. Flag failed saves and keep both versions of conflicting edits. | [M1](./roadmap.md#m1)<br>Online saves | Implemented |
+| <a id="s034"></a>**S034. Library backup**<br>Export and restore permitted sources, files, arrangements, tags and sets. Explain omissions. | [M4](./roadmap.md#m4)<br>Restore test | Implemented |
 
 ## Song management
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s010"></a>**S010. Song record**<br>Start with a title or lyric. Track aliases, first line, writers, artist, language, credits and IDs. | [M1](./roadmap.md#m1)<br>Basic details | Prototype |
-| <a id="s011"></a>**S011. Browse and reopen**<br>Show artist, arrangements, key, tempo, favorites and recents in compact mobile lists or sortable desktop columns. | [M1](./roadmap.md#m1)<br>Browse | Prototype |
+| <a id="s010"></a>**S010. Song record**<br>Start with a title or lyric. Track aliases, first line, writers, artist, language, credits and IDs. | [M1](./roadmap.md#m1)<br>Basic details | Implemented |
+| <a id="s011"></a>**S011. Browse and reopen**<br>Show artist, arrangements, key, tempo, favorites and recents in compact mobile lists or sortable desktop columns. | [M1](./roadmap.md#m1)<br>Browse | Implemented |
 | <a id="s012"></a>**S012. Tags and collections**<br>Group by style, mood, theme, occasion or project. Reuse a chart across collections. | [M5](./roadmap.md#m5) | Proposed |
-| <a id="s013"></a>**S013. Archive and recover**<br>Hide retired songs from search, allow restoration and flag active sets before deletion. | [M1](./roadmap.md#m1) | Planned |
+| <a id="s013"></a>**S013. Archive and recover**<br>Hide retired songs from search, allow restoration and flag active sets before deletion. | [M1](./roadmap.md#m1) | Implemented |
 | <a id="s014"></a>**S014. Clean up duplicates**<br>Compare titles, writers, lyrics, source IDs and transposed charts. Distinguish arrangements from duplicates. Confirm merges and retain files, history and set references. | Unscheduled | Proposed |
 | <a id="s015"></a>**S015. Bulk management**<br>Preview bulk changes to tags, folders, ownership, archive status and metadata. Support undo where possible. | Unscheduled | Proposed |
 | <a id="s016"></a>**S016. Worship details** *(organization)*<br>Offer optional scripture, season, hymnal number, ministry, theme and CCLI fields in church libraries. | Unscheduled | Proposed |
-| <a id="s115"></a>**S115. Credits and usage rights**<br>Record writers, publishers, translators, sources, notices and IDs. Mark original, public-domain, licensed or unverified material. | [M1](./roadmap.md#m1)<br>Credits and source | Planned |
+| <a id="s115"></a>**S115. Credits and usage rights**<br>Record writers, publishers, translators, sources, notices and IDs. Mark original, public-domain, licensed or unverified material. | [M1](./roadmap.md#m1)<br>Credits and source | Implemented |
 | <a id="s119"></a>**S119. Usage history** *(organization)*<br>Record date, venue, frequency and key per arrangement. Reconcile plans, cancellations and actual performances. | Unscheduled | Proposed |
 | <a id="s120"></a>**S120. Reporting exports** *(organization)*<br>Track print, projection, recording and translation usage separately. Support corrections, date filters, CSV and submission history. | Unscheduled | Proposed |
 | <a id="s121"></a>**S121. Administration and audit** *(organization)*<br>Audit publishing, access changes, exports and removals. Manage storage, retention, recovery and files by provider. | Unscheduled | Proposed |
@@ -49,8 +50,8 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s019"></a>**S019. One search box**<br>Search titles, aliases, first lines, artists, writers, catalog numbers and lyrics. Highlight matches by arrangement. | [M1](./roadmap.md#m1)<br>Title, writer, lyrics | Prototype |
-| <a id="s020"></a>**S020. Lyric matching**<br>Match words across inline chords, formatting, punctuation and accent variations. | [M1](./roadmap.md#m1) | Prototype |
+| <a id="s019"></a>**S019. One search box**<br>Search titles, aliases, first lines, artists, writers, catalog numbers and lyrics. Highlight matches by arrangement. | [M1](./roadmap.md#m1)<br>Title, writer, lyrics | Implemented |
+| <a id="s020"></a>**S020. Lyric matching**<br>Match words across inline chords, formatting, punctuation and accent variations. | [M1](./roadmap.md#m1) | Implemented |
 | <a id="s021"></a>**S021. Combined filters**<br>Combine tags, key, language, artist and favorites. Show counts, clear filters and restore scroll position. | Unscheduled | Proposed |
 | <a id="s022"></a>**S022. Musical filters**<br>Filter by tempo, meter, duration, difficulty, tuning, vocal range, instrument, sounding key or capo shapes. | Unscheduled | Proposed |
 | <a id="s023"></a>**S023. Available material**<br>Find lyrics, editable charts, translations, recordings, scores and missing parts. | Unscheduled | Proposed |
@@ -65,14 +66,14 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s028"></a>**S028. Paste or import a chart**<br>Accept ChordPro, plain lyrics or chords above lyrics. Clean up text copied from messages, documents or websites. Preview section names, spacing and chord alignment. | [M2](./roadmap.md#m2)<br>Text and ChordPro | Prototype |
+| <a id="s028"></a>**S028. Paste or import a chart**<br>Accept ChordPro, plain lyrics or chords above lyrics. Clean up text copied from messages, documents or websites. Preview section names, spacing and chord alignment. | [M2](./roadmap.md#m2)<br>Text and ChordPro | Implemented |
 | <a id="s129"></a>**S129. Import from a link**<br>Extract the chart, sections and credits from authorized web pages or shared documents. Keep the source URL and offer a reference link when extraction is unavailable. | Unscheduled | Research |
 | <a id="s033"></a>**S033. Document conversion**<br>Scan printed charts or upload photos, screenshots, PDFs and Word files. Reconstruct columns and page order. Compare lyrics and chord placement with the original. | Unscheduled | Research |
 | <a id="s131"></a>**S131. Handwritten charts**<br>Read handwritten words and chord symbols. Show the relevant image beside each uncertain passage and leave unreadable text blank. | Unscheduled | Research |
-| <a id="s130"></a>**S130. Import review**<br>Prefill title, artist, writers, key, tempo and capo when available. Flag potential duplicates across formats and keys. Choose a new song, another arrangement or skip. | [M2](./roadmap.md#m2)<br>Preview | Planned |
+| <a id="s130"></a>**S130. Import review**<br>Prefill title, artist, writers, key, tempo and capo when available. Flag potential duplicates across formats and keys. Choose a new song, another arrangement or skip. | [M2](./roadmap.md#m2)<br>Preview | Implemented |
 | <a id="s029"></a>**S029. Original files**<br>Retain PDFs, photos, recordings, videos and streaming links. Distinguish fixed pages from editable charts. | [M5](./roadmap.md#m5) | Proposed |
 | <a id="s030"></a>**S030. File matching**<br>Attach files by song, arrangement or key. Flag recordings in a different key from the chart. | [M5](./roadmap.md#m5) | Prototype |
-| <a id="s031"></a>**S031. Export**<br>Export permitted songs as ChordPro, text or PDF. Preserve unknown directives or warn before losing data. | [M2](./roadmap.md#m2)<br>ChordPro | Planned |
+| <a id="s031"></a>**S031. Export**<br>Export permitted songs as ChordPro, text or PDF. Preserve unknown directives or warn before losing data. | [M2](./roadmap.md#m2)<br>ChordPro | Implemented |
 | <a id="s032"></a>**S032. Batch migration**<br>Map CSV columns and process folders or archives of documents and charts. Queue uncertain pages and duplicates for review. Retry failed items individually. | [M5](./roadmap.md#m5) | Proposed |
 | <a id="s035"></a>**S035. Planning Center migration** *(organization)*<br>Map Planning Center exports or authorized imports to songs, arrangements, keys and files. Flag missing content. | Unscheduled | Proposed |
 | <a id="s036"></a>**S036. Other music formats**<br>Assess viewing, editing and export for OpenSong, OnSong, MusicXML, Guitar Pro and MIDI. | Unscheduled | Research |
@@ -81,11 +82,11 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s037"></a>**S037. Capture an idea** *(individual)*<br>Save untitled lyrics, progressions or voice memos on a phone. Keep every take with the draft. | [M1](./roadmap.md#m1)<br>Text only | Prototype |
-| <a id="s038"></a>**S038. Visual chord editor**<br>Place, move, replace or remove chords by syllable. Keep chords aligned through lyric edits. Offer keyboard entry, recent chords and suggestions in key. | [M2](./roadmap.md#m2)<br>Insert chord | Prototype |
-| <a id="s039"></a>**S039. ChordPro editing**<br>Switch between source and preview. Preserve metadata, sections, comments and literal text. Flag unknown symbols. | [M2](./roadmap.md#m2) | Prototype |
-| <a id="s040"></a>**S040. Write in sections**<br>Move, copy and reuse verses, choruses, bridges, instrumentals and custom sections. Suggest repeated sections and highlight variations before combining them. | [M2](./roadmap.md#m2)<br>Headings | Prototype |
-| <a id="s041"></a>**S041. Draft recovery**<br>Show autosave status, undo, redo and restore interrupted drafts while keeping published charts available. | [M2](./roadmap.md#m2)<br>Recover edits | Planned |
+| <a id="s037"></a>**S037. Capture an idea** *(individual)*<br>Save untitled lyrics, progressions or voice memos on a phone. Keep every take with the draft. | [M1](./roadmap.md#m1)<br>Text only | Implemented |
+| <a id="s038"></a>**S038. Visual chord editor**<br>Place, move, replace or remove chords by syllable. Keep chords aligned through lyric edits. Offer keyboard entry, recent chords and suggestions in key. | [M2](./roadmap.md#m2)<br>Insert chord | Implemented |
+| <a id="s039"></a>**S039. ChordPro editing**<br>Switch between source and preview. Preserve metadata, sections, comments and literal text. Flag unknown symbols. | [M2](./roadmap.md#m2) | Implemented |
+| <a id="s040"></a>**S040. Write in sections**<br>Move, copy and reuse verses, choruses, bridges, instrumentals and custom sections. Suggest repeated sections and highlight variations before combining them. | [M2](./roadmap.md#m2)<br>Headings | Implemented |
+| <a id="s041"></a>**S041. Draft recovery**<br>Show autosave status, undo, redo and restore interrupted drafts while keeping published charts available. | [M2](./roadmap.md#m2)<br>Recover edits | Implemented |
 | <a id="s042"></a>**S042. Writing notebook** *(individual)*<br>Reuse lines, verses, progressions and riffs across drafts. Group similar voice memos and alternate takes for the writer to compare and choose. | Unscheduled | Proposed |
 | <a id="s043"></a>**S043. Co-writing**<br>Invite writers to one draft, comment on lines or timestamps, compare alternatives and resolve suggestions. | Unscheduled | Proposed |
 | <a id="s044"></a>**S044. Lyric tools** *(individual)*<br>Suggest rhymes, near rhymes and synonyms in context. Count syllables by language and flag lines that break a verse’s rhythm. | Unscheduled | Proposed |
@@ -98,9 +99,9 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s048"></a>**S048. Named arrangements**<br>Store variants under one song, each with key, tempo, meter, duration and reference recording. | [M1](./roadmap.md#m1)<br>Chart and key | Prototype |
+| <a id="s048"></a>**S048. Named arrangements**<br>Store variants under one song, each with key, tempo, meter, duration and reference recording. | [M1](./roadmap.md#m1)<br>Chart and key | Implemented |
 | <a id="s049"></a>**S049. Play order**<br>Sequence reusable sections. Edit a repeated chorus once or vary its final appearance. | Unscheduled | Proposed |
-| <a id="s050"></a>**S050. Published versions**<br>Record author and date, restore drafts and publish revisions without changing existing sets. | [M2](./roadmap.md#m2) | Prototype |
+| <a id="s050"></a>**S050. Published versions**<br>Record author and date, restore drafts and publish revisions without changing existing sets. | [M2](./roadmap.md#m2) | Implemented |
 | <a id="s051"></a>**S051. Performance cues**<br>Distinguish count-ins, stops, dynamics, breaks, repeats, spoken cues and transitions from lyrics. | Unscheduled | Proposed |
 | <a id="s052"></a>**S052. Version comparison**<br>Compare lyrics, chords, structure, key and files. Restore as a new revision to preserve past references. | Unscheduled | Proposed |
 | <a id="s054"></a>**S054. Changes within a song**<br>Mark key, meter and tempo changes by section or bar. Preserve intervals when transposing. | Unscheduled | Proposed |
@@ -111,11 +112,11 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s057"></a>**S057. Accurate transposition**<br>Transpose roots and bass notes by key or semitone. Preserve extensions and the original chart. Spell notes for the new key. | [M2](./roadmap.md#m2) | Prototype |
-| <a id="s058"></a>**S058. Key display**<br>Distinguish saved key, performance key and displayed shapes. Show who each change affects. | [M2](./roadmap.md#m2) | Prototype |
-| <a id="s059"></a>**S059. Capo support**<br>Choose a fret or chord shapes. Show the sounding key and capo on the guitarist’s chart and printout. | [M2](./roadmap.md#m2)<br>Choose fret | Prototype |
+| <a id="s057"></a>**S057. Accurate transposition**<br>Transpose roots and bass notes by key or semitone. Preserve extensions and the original chart. Spell notes for the new key. | [M2](./roadmap.md#m2) | Implemented |
+| <a id="s058"></a>**S058. Key display**<br>Distinguish saved key, performance key and displayed shapes. Show who each change affects. | [M2](./roadmap.md#m2) | Implemented |
+| <a id="s059"></a>**S059. Capo support**<br>Choose a fret or chord shapes. Show the sounding key and capo on the guitarist’s chart and printout. | [M2](./roadmap.md#m2)<br>Choose fret | Implemented |
 | <a id="s053"></a>**S053. Rhythm charts**<br>Mark bars, beats, chord lengths, rests, repeats, endings, strumming patterns and instrumental measures. | Unscheduled | Proposed |
-| <a id="s060"></a>**S060. Chart views**<br>Resize and space lyrics, chords or both while keeping each chord with its syllable. | [M2](./roadmap.md#m2) | Prototype |
+| <a id="s060"></a>**S060. Chart views**<br>Resize and space lyrics, chords or both while keeping each chord with its syllable. | [M2](./roadmap.md#m2) | Implemented |
 | <a id="s061"></a>**S061. Number charts**<br>Display and print Nashville numbers or Roman numerals with major and minor conventions, accidentals and bass degrees. | Unscheduled | Proposed |
 | <a id="s062"></a>**S062. Instrument diagrams**<br>Pin guitar, piano, ukulele or bass voicings per song. Support left-handed views and alternate tunings. | Unscheduled | Proposed |
 | <a id="s063"></a>**S063. Easier chords**<br>Recommend capo positions and simpler shapes for the player’s ability. Preview changes beside the original extensions and bass notes. Restore the original view anytime. | Unscheduled | Proposed |
@@ -145,10 +146,10 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s079"></a>**S079. Standalone setlists**<br>Build practice or gig sets independently of Services. Add, reorder, repeat or remove songs. Show keys and duration. | [M3](./roadmap.md#m3)<br>Order and keys | Prototype |
-| <a id="s080"></a>**S080. Set overrides**<br>Choose arrangement, revision, concert key, sequence and cues for each occurrence without changing other sets. | [M3](./roadmap.md#m3)<br>Revision and key | Prototype |
+| <a id="s079"></a>**S079. Standalone setlists**<br>Build practice or gig sets independently of Services. Add, reorder, repeat or remove songs. Show keys and duration. | [M3](./roadmap.md#m3)<br>Order and keys | Implemented |
+| <a id="s080"></a>**S080. Set overrides**<br>Choose arrangement, revision, concert key, sequence and cues for each occurrence without changing other sets. | [M3](./roadmap.md#m3)<br>Revision and key | Implemented |
 | <a id="s081"></a>**S081. Set readiness**<br>Flag missing charts or recordings, inaccessible items and wrong-key PDFs. Distinguish required parts from extras. | Unscheduled | Proposed |
-| <a id="s084"></a>**S084. Templates and timing**<br>Reuse partial or complete sets. Include breaks and optional songs in estimates of duration, time remaining and finish. | [M3](./roadmap.md#m3)<br>Duplicate a set | Planned |
+| <a id="s084"></a>**S084. Templates and timing**<br>Reuse partial or complete sets. Include breaks and optional songs in estimates of duration, time remaining and finish. | [M3](./roadmap.md#m3)<br>Duplicate a set | Implemented |
 | <a id="s085"></a>**S085. Medleys and transitions**<br>Link excerpts with chords or spoken cues. Advance directly between charts and retain each song’s credits. | Unscheduled | Proposed |
 | <a id="s140"></a>**S140. Song proposals** *(organization)*<br>Suggest songs and vote on them. Keep proposals separate from the running order until a planner accepts them. | Unscheduled | Proposed |
 | <a id="s141"></a>**S141. Player readiness** *(organization)*<br>Let each musician mark a song as ready or ask to rehearse it. Show the team these responses and keep practice journals private. | [M7](./roadmap.md#m7) | Proposed |
@@ -158,10 +159,10 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s004"></a>**S004. Personal settings**<br>Save personal favorites, text size, chord display, instrument, capo and notes. Offer a reset to group defaults. | [M3](./roadmap.md#m3)<br>Chart display | Prototype |
+| <a id="s004"></a>**S004. Personal settings**<br>Save personal favorites, text size, chord display, instrument, capo and notes. Offer a reset to group defaults. | [M3](./roadmap.md#m3)<br>Chart display | Implemented |
 | <a id="s009"></a>**S009. My chart edits** *(individual)*<br>Save permitted substitutions and reminders against a revision. Compare with the team chart and flag updated passages. | Unscheduled | Proposed |
-| <a id="s087"></a>**S087. Stage mode**<br>Open a high-contrast chart in one tap. Adjust text size, disable motion and optionally keep the screen awake. | [M3](./roadmap.md#m3)<br>Read on stage | Prototype |
-| <a id="s088"></a>**S088. Live navigation**<br>Navigate pages, sections and songs by touch or keyboard. Preview the next song and key. Preserve position on exit. | [M3](./roadmap.md#m3)<br>Manual jumps | Prototype |
+| <a id="s087"></a>**S087. Stage mode**<br>Open a high-contrast chart in one tap. Adjust text size, disable motion and optionally keep the screen awake. | [M3](./roadmap.md#m3)<br>Read on stage | Implemented |
+| <a id="s088"></a>**S088. Live navigation**<br>Navigate pages, sections and songs by touch or keyboard. Preview the next song and key. Preserve position on exit. | [M3](./roadmap.md#m3)<br>Manual jumps | Implemented |
 | <a id="s089"></a>**S089. Private cues**<br>Anchor private notes to sections through key and font changes. Omit them from shared copies by default. | [M6](./roadmap.md#m6) | Proposed |
 | <a id="s090"></a>**S090. Hands-free control**<br>Map and test pedals or keys for navigation, scrolling, playback and jumps. | [M6](./roadmap.md#m6) | Proposed |
 | <a id="s091"></a>**S091. Page and scroll modes**<br>Choose pages, columns, screen fit or timed scrolling with speed, pause, resume and manual control. | Unscheduled | Proposed |
@@ -169,15 +170,15 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | <a id="s093"></a>**S093. Safe reconnection**<br>Avoid replacing charts mid-song. Reconcile notes, flag revisions and remove expired access on reconnect. Explain offline limits. | [M6](./roadmap.md#m6) | Proposed |
 | <a id="s094"></a>**S094. PDF markup**<br>Crop, rotate, zoom, draw, highlight, type and link repeats. Tie markings to the page and revision. | Unscheduled | Proposed |
 | <a id="s096"></a>**S096. Stage equipment** *(organization)*<br>Configure and disable MIDI triggers for song selection, patches, backing tracks and lighting. | Unscheduled | Research |
-| <a id="s117"></a>**S117. Device and language support**<br>Support phones, tablets, desktops, keyboards and screen readers. Test French and English lyrics and controls at 320 px and 200% zoom. | [M2](./roadmap.md#m2) | Prototype |
+| <a id="s117"></a>**S117. Device and language support**<br>Support phones, tablets, desktops, keyboards and screen readers. Test French and English lyrics and controls at 320 px and 200% zoom. | [M2](./roadmap.md#m2) | In progress |
 
 ## Live collaboration
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s137"></a>**S137. Start or join a session** *(organization)*<br>Start from a setlist. Join through the team, a link or a QR code. See who’s connected, who’s following and who leads. Pass the lead or end the session. | [M7](./roadmap.md#m7) | Prototype |
-| <a id="s095"></a>**S095. Follow a leader** *(organization)*<br>Follow the leader to the same song and section, including the correct repeat. Keep personal chord shapes, capo, text size and notes. Look ahead independently, catch up or leave. | [M7](./roadmap.md#m7) | Prototype |
-| <a id="s138"></a>**S138. Live cues** *(organization)*<br>Signal “Repeat chorus”, “Bridge next”, “Hold” or “End quietly” to the band. Keep the current section visible until the leader moves on. | [M7](./roadmap.md#m7) | Prototype |
+| <a id="s137"></a>**S137. Start or join a session** *(organization)*<br>Start from a setlist. Join through the team, a link or a QR code. See who’s connected, who’s following and who leads. Pass the lead or end the session. | [M7](./roadmap.md#m7) | Proposed |
+| <a id="s095"></a>**S095. Follow a leader** *(organization)*<br>Follow the leader to the same song and section, including the correct repeat. Keep personal chord shapes, capo, text size and notes. Look ahead independently, catch up or leave. | [M7](./roadmap.md#m7) | Proposed |
+| <a id="s138"></a>**S138. Live cues** *(organization)*<br>Signal “Repeat chorus”, “Bridge next”, “Hold” or “End quietly” to the band. Keep the current section visible until the leader moves on. | [M7](./roadmap.md#m7) | Proposed |
 | <a id="s139"></a>**S139. Edit a set together** *(organization)*<br>See who’s editing and drag songs into order. Show changes to the running order, keys and arrangements as they happen. Flag conflicting edits and keep the current chart in place during a performance. | [M7](./roadmap.md#m7) | Proposed |
 | <a id="s143"></a>**S143. Rehearsal queue** *(organization)*<br>Flag a section for another run and vote on passages to revisit while the band plays. Let the leader jump to a queued passage and mark it done. | Unscheduled | Proposed |
 | <a id="s144"></a>**S144. Shared passage loops** *(organization)*<br>Select a passage for everyone to see and repeat. Let each player start or stop playback on their device without losing their own saved loop. | Unscheduled | Proposed |
@@ -188,12 +189,12 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s106"></a>**S106. Sharing links**<br>Link directly to one song, arrangement or set in a phone browser. Keep the remaining library private. | [M3](./roadmap.md#m3)<br>Members only | Prototype |
-| <a id="s107"></a>**S107. Team permissions** *(organization)*<br>Assign viewer, contributor, editor and manager roles. Control editing, publishing, sharing, downloads and printing separately. | [M1](./roadmap.md#m1)<br>Read and write | Prototype |
+| <a id="s106"></a>**S106. Sharing links**<br>Link directly to one song, arrangement or set in a phone browser. Keep the remaining library private. | [M3](./roadmap.md#m3)<br>Members only | Implemented |
+| <a id="s107"></a>**S107. Team permissions** *(organization)*<br>Assign viewer, contributor, editor and manager roles. Control editing, publishing, sharing, downloads and printing separately. | [M1](./roadmap.md#m1)<br>Read and write | Implemented |
 | <a id="s108"></a>**S108. Guest access** *(organization)*<br>Preview and revoke a substitute’s access to selected music without requiring a People record. | [M5](./roadmap.md#m5) | Proposed |
-| <a id="s109"></a>**S109. Private by default**<br>Preview recipients and contents. Exclude private notes, unfinished takes and restricted files. Enforce revocation online. | [M1](./roadmap.md#m1)<br>Draft privacy | Prototype |
+| <a id="s109"></a>**S109. Private by default**<br>Preview recipients and contents. Exclude private notes, unfinished takes and restricted files. Enforce revocation online. | [M1](./roadmap.md#m1)<br>Draft privacy | Implemented |
 | <a id="s110"></a>**S110. Link controls**<br>Create QR codes, set expiry and passcodes, and revoke individual links. Choose fixed or latest revisions. Explain that downloads persist. | [M5](./roadmap.md#m5) | Proposed |
-| <a id="s116"></a>**S116. Permission checks**<br>Check user, library and rights before access, copying, export or sharing. Explain restrictions and offer permitted metadata. | [M1](./roadmap.md#m1)<br>Library access | Prototype |
+| <a id="s116"></a>**S116. Permission checks**<br>Check user, library and rights before access, copying, export or sharing. Explain restrictions and offer permitted metadata. | [M1](./roadmap.md#m1)<br>Library access | Implemented |
 | <a id="s112"></a>**S112. Targeted updates** *(organization)*<br>Notify affected players of changes to keys, charts, recordings or order. Allow acknowledgement. | Unscheduled | Proposed |
 | <a id="s113"></a>**S113. Discussion in context**<br>Attach comments, mentions and files to songs, sets, transitions, passages or recording timestamps. Jump to the music from a comment, resolve threads and customize notifications. | Unscheduled | Proposed |
 | <a id="s114"></a>**S114. Public repertoire**<br>Allow authorized songbooks, requests, artist pages and community charts with attribution, review and removal controls. | Unscheduled | Research |
@@ -202,8 +203,8 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s097"></a>**S097. Print one chart**<br>Preview A4 or Letter output with chosen view, title, arrangement, key, capo, tempo, credits and revision date. | [M2](./roadmap.md#m2) | Prototype |
-| <a id="s098"></a>**S098. Readable page breaks**<br>Keep chords with syllables, headings with lines and short sections together. Warn on overflow. Print dark on white. | [M2](./roadmap.md#m2) | Prototype |
+| <a id="s097"></a>**S097. Print one chart**<br>Preview A4 or Letter output with chosen view, title, arrangement, key, capo, tempo, credits and revision date. | [M2](./roadmap.md#m2) | Implemented |
+| <a id="s098"></a>**S098. Readable page breaks**<br>Keep chords with syllables, headings with lines and short sections together. Warn on overflow. Print dark on white. | [M2](./roadmap.md#m2) | Implemented |
 | <a id="s099"></a>**S099. Set packets**<br>Print the running order or merge selected charts into one ordered PDF. Confirm keys and skipped files. | [M5](./roadmap.md#m5) | Proposed |
 | <a id="s100"></a>**S100. Layout presets**<br>Save margins, fonts, columns, orientation, breaks, diagrams and chorus repeats. Offer compact and large print. | Unscheduled | Proposed |
 | <a id="s101"></a>**S101. Player packets**<br>Generate and preview lyrics, capo charts, number charts and concert parts together. | Unscheduled | Proposed |
