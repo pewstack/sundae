@@ -24,7 +24,7 @@ const settingsSchema = OrganizationCreateValidation.extend({
   timeZone: z.string(),
   weekStart: z.string(),
 });
-const zones = ['UTC', ...Intl.supportedValuesOf('timeZone')];
+const zones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 
 function CreateOrganization(props: {
   create: OrganizationActions['create'];
