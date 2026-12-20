@@ -21,7 +21,7 @@ Use `@sundae/design-system/components/*` and the semantic utilities from `@sunda
 - Use badges for metadata and reserve `published` for publication. Pair every response status with an icon and a translated label. Keep field labels visible and link inline errors to their inputs.
 - Use the [Sidebar](src/design-system/src/components/sidebar.tsx) for workspace navigation. Keep rows compact and mark the current destination with a heavier label and a soft tint of the workspace accent, including in the icon rail. Use pine by default.
 - Use [Tabs](src/design-system/src/components/tabs.tsx) for panels. Underline the active label with a 7px-high wave that repeats every 32px across the text. Keep the **32 × 7px wave** centred under the active [NavLink](src/design-system/src/navigation/NavLink.tsx) in the public header. Keep the label weight fixed and the row free of a bottom divider.
-- Switch panels immediately. The selected tab’s wave fades in and travels one cycle in the direction of the switch over 360ms. Use 150ms for control feedback and 200ms for dialogs. Disable motion on stage and when the user requests reduced motion.
+- Switch panels immediately. The wave crawls to the new label in 400ms, with the trailing edge following 72ms behind the leading edge. Use 150ms for control feedback and 200ms for dialogs. Disable motion on stage and when the user requests reduced motion.
 
 ## Accessibility
 

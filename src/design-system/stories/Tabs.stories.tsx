@@ -24,7 +24,7 @@ const meta = preview.meta({
   parameters: {
     docs: {
       description: {
-        component: `Use Tabs to switch panels on one page. For routes use NavLink from @sundae/design-system/navigation. The wave spans the selected label and repeats every 32px. It moves one cycle in the direction of the switch. Give the tab list an accessible name, keep labels short and let them wrap on a phone.
+        component: `Use Tabs to switch panels on one page. For routes use NavLink from @sundae/design-system/navigation. The wave reaches toward the next label before its trailing edge follows. It repeats every 32px. Give the tab list an accessible name, keep labels short and let them wrap on a phone.
 
 Use Left and Right for horizontal tabs, Up and Down for vertical tabs. Arrow keys skip disabled panels. Tab moves into the selected panel.`,
       },
@@ -40,31 +40,75 @@ Use Left and Right for horizontal tabs, Up and Down for vertical tabs. Arrow key
 export const Horizontal = meta.story({});
 export const Vertical = meta.story({ args: { orientation: 'vertical' } });
 
+function selectionWave(tab: HTMLElement) {
+  const wave = tab.querySelector<HTMLElement>('[data-slot="tabs-wave"]');
+  if (!wave) {
+    throw new Error('Missing tab underline');
+  }
+  return wave;
+}
+
 async function expectSelectionWave(tab: HTMLElement) {
+  const wave = selectionWave(tab);
   const label = tab.ownerDocument.createRange();
   label.selectNodeContents(tab);
-  const wave = getComputedStyle(tab, '::after');
-  const width = Number(wave.width.replace('px', ''));
-  await expect(width).toBeCloseTo(label.getBoundingClientRect().width, 0);
-  await expect(wave.maskSize).toBe('32px 7px');
-  await expect(wave.maskRepeat).toBe('repeat-x');
+  label.setEndBefore(wave);
+  const bounds = label.getBoundingClientRect();
+  await expect(wave).toBeVisible();
+  await expect(wave.getBoundingClientRect().left).toBeCloseTo(bounds.left, 0);
+  await expect(wave.getBoundingClientRect().width).toBeCloseTo(bounds.width, 0);
+  await expect(getComputedStyle(wave).maskSize).toBe('32px 7px');
+  await expect(getComputedStyle(wave).maskRepeat).toBe('repeat-x');
+}
 
-  const stage = tab.closest('[data-theme="stage"]') !== null;
-  const noMotion = stage || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  await expect(wave.transitionProperty).toContain(noMotion ? 'none' : 'mask-position');
+async function expectCrawl(wave: HTMLElement, start: DOMRect) {
+  const stage = wave.closest('[data-theme="stage"]');
+  if (stage || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    await expect(wave.getAnimations()).toHaveLength(0);
+    return;
+  }
+  const [motion] = wave.getAnimations();
+  if (!motion) {
+    throw new Error('Missing tab underline animation');
+  }
+  const duration = Number(motion.effect?.getTiming().duration);
+  motion.pause();
+  motion.currentTime = duration * 0.125;
+  const reach = wave.getBoundingClientRect();
+  motion.currentTime = duration * 0.5;
+  const midway = wave.getBoundingClientRect();
+  motion.currentTime = duration * 0.875;
+  const follow = wave.getBoundingClientRect();
+  motion.currentTime = 0;
+  motion.play();
+  await motion.finished;
+  const end = wave.getBoundingClientRect();
+  const front = end.left > start.left ? 'right' : 'left';
+  const tail = front === 'right' ? 'left' : 'right';
+  await expect(reach[tail]).toBeCloseTo(start[tail], 0);
+  await expect(reach.width).toBeGreaterThan(start.width);
+  const tailTravel = Math.abs(end[tail] - start[tail]);
+  await expect(Math.abs(midway[tail] - start[tail])).toBeGreaterThan(tailTravel * 0.25);
+  await expect(follow[front]).toBeCloseTo(end[front], 0);
+  await expect(follow.width).toBeGreaterThan(end.width);
 }
 
 export const KeyboardNavigation = meta.story({
   async play({ canvas, userEvent }) {
     const first = canvas.getByRole('tab', { selected: true });
     await expectSelectionWave(first);
+    const start = selectionWave(first).getBoundingClientRect();
     await userEvent.click(first);
     await userEvent.keyboard('{ArrowRight}');
     await expect(first).toHaveAttribute('aria-selected', 'false');
     const second = canvas.getByRole('tab', { selected: true });
     await expect(second).toHaveFocus();
+    const wave = selectionWave(second);
+    await expectCrawl(wave, start);
     await expectSelectionWave(second);
+    const returning = wave.getBoundingClientRect();
     await userEvent.keyboard('{ArrowRight}');
     await expect(first).toHaveFocus();
+    await expectCrawl(selectionWave(first), returning);
   },
 });
