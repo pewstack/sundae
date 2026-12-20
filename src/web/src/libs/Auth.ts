@@ -4,7 +4,7 @@ import {
   organizationRoleTable,
   organizationTable,
 } from '@sundae/app-organizations/db';
-import { listOrganizationSlugs } from '@sundae/app-organizations/queries';
+import { OrganizationSlugValidation } from '@sundae/app-organizations/validations';
 import { accountTable, sessionTable, userTable, verificationTable } from '@sundae/app-users/db';
 import { sundaeConfig } from '@sundae/config';
 import { betterAuth } from 'better-auth';
@@ -48,26 +48,24 @@ const guardSignUp = createAuthMiddleware(async (ctx) => {
   }
 });
 
-// An existing organization can keep a reserved slug when editing its other settings.
-async function guardOrganizationSlug(options: {
-  organization: { slug?: string };
-  member?: { organizationId: string; userId: string };
-}) {
+async function guardOrganizationSlug(options: { organization: { slug?: string } }) {
   const { slug } = options.organization;
-  if (!slug || !isReservedOrganizationSlug(slug)) {
+  if (slug === undefined) {
     return;
   }
-  if (options.member) {
-    const { userId, organizationId } = options.member;
-    const organizations = await listOrganizationSlugs({ db, userId });
-    if (organizations.some((item) => item.id === organizationId && item.slug === slug)) {
-      return;
-    }
+  const parsed = await OrganizationSlugValidation.safeParseAsync(slug);
+  if (!parsed.success) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'INVALID_ORGANIZATION_SLUG',
+      message: 'Invalid organization slug',
+    });
   }
-  throw new APIError('BAD_REQUEST', {
-    code: 'ORGANIZATION_SLUG_RESERVED',
-    message: 'This slug is reserved',
-  });
+  if (isReservedOrganizationSlug(slug)) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'ORGANIZATION_SLUG_RESERVED',
+      message: 'This slug is reserved',
+    });
+  }
 }
 
 export const auth = betterAuth({

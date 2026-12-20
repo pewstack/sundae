@@ -15,15 +15,15 @@ import { Controller, useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import * as z from 'zod';
 import type { OrganizationActions, OrganizationSummary } from '../../contracts';
-import { OrganizationCreateValidation } from '../../validations/OrganizationCreateValidation';
+import {
+  OrganizationCreateValidation,
+  OrganizationSlugValidation,
+} from '../../validations/OrganizationCreateValidation';
 import { OrganizationLogo, OrganizationMark } from './OrganizationLogo';
 import { OrganizationSwitcher } from './OrganizationSwitcher';
 
 const settingsSchema = OrganizationCreateValidation.extend({
-  slug: z
-    .string()
-    .min(1)
-    .regex(/^[a-z0-9-]+$/u),
+  slug: OrganizationSlugValidation,
   logo: z.string().nullable(),
   timeZone: z.string(),
   weekStart: z.string(),

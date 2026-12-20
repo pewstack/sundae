@@ -7,8 +7,6 @@ const reserved = new Set([
   ...sections,
   ...sundaeConfig.i18n.locales,
   account,
-  'user-profile',
-  'dashboard',
   'sign-in',
   'sign-up',
   'accept-invitation',
@@ -28,26 +26,13 @@ export function isReservedOrganizationSlug(slug: string) {
   return reserved.has(slug.toLowerCase());
 }
 
-// Older organizations created through the auth API can have non-URL-safe slugs.
-function slugSegment(slug: string, collision: boolean) {
-  if (!/^[a-zA-Z0-9_-]+$/u.test(slug)) {
-    const bytes = new TextEncoder().encode(slug);
-    return `~~${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
-  }
-  return collision ? `~${slug}` : slug;
-}
-
-export function organizationSegment(slug: string) {
-  return slugSegment(slug, isReservedOrganizationSlug(slug));
-}
-
+// A church can share a slug with an organization section, such as /acme/users.
 export function churchSegment(slug: string) {
-  return slugSegment(slug, sections.has(slug) || slug === 'user-profile');
+  return sections.has(slug) ? `~${slug}` : slug;
 }
 
 export function workspaceRoot(organizationSlug: string, churchSlug?: string) {
-  const organization = `/${organizationSegment(organizationSlug)}`;
-  return churchSlug ? `${organization}/${churchSegment(churchSlug)}` : organization;
+  return churchSlug ? `/${organizationSlug}/${churchSegment(churchSlug)}` : `/${organizationSlug}`;
 }
 
 /**
@@ -69,7 +54,7 @@ export function workspacePath(root: string | null, path: string) {
  * @param options.organizationSlug Slug of the only organization.
  * @param options.churches Churches the user can open in that organization.
  * @param options.savedChurchId Last selected church in this organization.
- * @param options.section Section from an unscoped bookmark.
+ * @param options.section Destination selected from the setup or account menu.
  * @returns The scoped path or the church list when the user has a choice to make.
  */
 export function singleOrganizationLanding(options: {
@@ -94,25 +79,6 @@ export function isDashboardPath(path: string) {
   return !first || first === account || sections.has(first) || !isReservedOrganizationSlug(first);
 }
 
-// Legacy links can contain a slug that used to be available below /dashboard.
-export function legacyDashboardPath(path: string) {
-  if (path === '/dashboard' || path === '/dashboard/') {
-    return '/';
-  }
-  if (!path.startsWith('/dashboard/')) {
-    return null;
-  }
-  const [first, ...rest] = path.slice('/dashboard/'.length).split('/');
-  if (!first || !/^[a-zA-Z0-9_~-]+$/u.test(first)) {
-    return '/';
-  }
-  if (first === 'user-profile' || rest.at(-1) === 'user-profile') {
-    return accountPath;
-  }
-  const segment = !sections.has(first) && isReservedOrganizationSlug(first) ? `~${first}` : first;
-  return `/${[segment, ...rest].join('/')}`;
-}
-
 /**
  * Accepts only local workspace destinations supplied by the sign-in flow.
  * @param path Untrusted return path.
@@ -126,6 +92,5 @@ export function dashboardReturnTo(path: unknown) {
     return '/';
   }
   const [pathname = '/'] = path.split('?');
-  const destination = legacyDashboardPath(pathname) ?? pathname;
-  return isDashboardPath(destination) ? destination + path.slice(pathname.length) : '/';
+  return isDashboardPath(pathname) ? path : '/';
 }

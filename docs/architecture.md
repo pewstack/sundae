@@ -113,19 +113,19 @@ An organization groups the churches it runs, and a church owns its members, apps
 | `church_role` | `@sundae/app-churches` | Custom roles one church defines, in the same grant shape |
 | `church_app` | `@sundae/app-churches` | Which optional apps that church runs, with the audit trail of who switched them on |
 
-The church switcher lists accessible churches across organizations. The Churches page lists only churches the user can open in the current organization. With one accessible church, the header shows its name as text. An organization-level link keeps its original scope and offers a button to open the church. With one organization, General offers a direct creation button in place of the organization switcher.
+The church switcher lists accessible churches across organizations. The Churches page lists only churches the user can open in the current organization. With one accessible church, the header shows its name as text. An organization-level link keeps its original scope and offers a button to open the church. With one organization, Preferences offers a direct creation button in place of the organization switcher.
 
 The URL selects the workspace for each tab. Acme’s organization home is `/acme` and its directory is `/acme/users`. Selecting North from the directory changes the address to `/acme/north/users`. The directory still belongs to Acme, and the header and app links keep North selected. Personal settings live at `/account` across all workspaces.
 
-The entrance at `/` sends signed-out visitors to `/sign-in`. After sign-in it opens the saved workspace or the organization chooser and setup at `/organization`. Old `/dashboard/…` bookmarks redirect to the new routes. Locale prefixes still come first, as in `/fr/acme/north`.
+The entrance at `/` sends signed-out visitors to `/sign-in`. After sign-in it opens the saved workspace or the organization chooser and setup at `/organization`. Locale prefixes still come first, as in `/fr/acme/north`.
 
-Organization creation and renaming reserve public pages, system paths, dashboard sections and configured locale names. Existing organizations with those slugs stay reachable through a `~` prefix. For example, `/~fr` opens the organization named `fr`. Church slugs that collide with organization sections use the same prefix, so `/acme/~apps/apps` opens the Apps page for the church named `apps`.
+Organization and church URLs are generated from names. A numeric suffix avoids occupied addresses and reserved organization routes. Church slugs that match organization sections get a `~` prefix, so `/acme/~users` opens the church named `Users` and `/acme/users` opens the directory. Manage apps on the individual church’s settings page.
 
 Better Auth identifies the user. The server resolves slugs against their current memberships, checks church access within that organization and passes explicit identifiers to permission checks and writes. The church settings page can target a different church in the same organization without changing the selection. Server actions verify the target again when saving.
 
-An explicit switch or creation saves `last_organization_id` and `last_church_id` together on the user. Choosing an organization alone clears the saved church. Direct links, prefetches and automatic choices leave the preference unchanged. The entrance and old unscoped links resolve saved IDs to current slugs after verifying access.
+An explicit switch or creation saves `last_organization_id` and `last_church_id` together on the user. Choosing an organization alone clears the saved church. Direct links, prefetches and automatic choices leave the preference unchanged. The app verifies access before resolving saved IDs to current slugs.
 
-For a user with one organization, `/` opens the saved church if it is still accessible. Otherwise it opens the only accessible church, shows the Churches page for a choice of several, or opens the organization home if there are none. Access includes churches granted through an administrative role. Unscoped bookmarks keep their requested section. With several organizations, the app restores the saved workspace or shows the organization chooser if the saved organization is unavailable.
+For a user with one organization, `/` opens the saved church if it is still accessible. Otherwise it opens the only accessible church, shows the Churches page for a choice of several, or opens the organization home if there are none. Access includes churches granted through an administrative role. With several organizations, the app restores the saved workspace or shows the organization chooser if the saved organization is unavailable.
 
 ### Roles and permissions
 

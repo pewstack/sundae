@@ -3,7 +3,7 @@ import { getSessionCookie } from 'better-auth/cookies';
 import createMiddleware from 'next-intl/middleware';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import { isDashboardPath, legacyDashboardPath } from './libs/DashboardPaths';
+import { isDashboardPath } from './libs/DashboardPaths';
 import { routing } from './libs/I18nRouting';
 
 const handleI18nRouting = createMiddleware(routing);
@@ -15,13 +15,6 @@ export default function proxy(request: NextRequest) {
   );
   const prefix = locale ? `/${locale}` : '';
   const path = pathname.slice(prefix.length) || '/';
-
-  const legacy = legacyDashboardPath(path);
-  if (legacy) {
-    const target = request.nextUrl.clone();
-    target.pathname = legacy === '/' && prefix ? prefix : prefix + legacy;
-    return NextResponse.redirect(target);
-  }
 
   if (isDashboardPath(path)) {
     if (!getSessionCookie(request)) {

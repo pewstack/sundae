@@ -3,7 +3,6 @@ import {
   dashboardReturnTo,
   isDashboardPath,
   isReservedOrganizationSlug,
-  legacyDashboardPath,
   singleOrganizationLanding,
   workspacePath,
   workspaceRoot,
@@ -20,12 +19,10 @@ describe(workspacePath, () => {
     expect(workspacePath(null, '/organization')).toBe('/organization');
   });
 
-  it('keeps existing reserved slugs accessible without changing their stored value', () => {
-    expect(workspaceRoot('users', 'churches')).toBe('/~users/~churches');
-    expect(workspaceRoot('about', 'apps')).toBe('/~about/apps');
-    expect(workspaceRoot('fr', 'fr')).toBe('/~fr/fr');
-    expect(workspaceRoot('acme', '~apps')).not.toBe(workspaceRoot('acme', 'apps'));
-    expect(workspaceRoot('..')).toBe('/~~2e2e');
+  it('distinguishes church slugs from organization sections', () => {
+    expect(workspaceRoot('acme', 'apps')).toBe('/acme/apps');
+    expect(workspaceRoot('acme', 'fr')).toBe('/acme/fr');
+    expect(workspaceRoot('acme', 'churches')).toBe('/acme/~churches');
   });
 });
 
@@ -40,7 +37,7 @@ describe(singleOrganizationLanding, () => {
     ).toBe('/acme');
   });
 
-  it('opens the sole accessible church and keeps bookmarked sections', () => {
+  it('keeps the selected menu section when opening the only church', () => {
     const options = { organizationSlug, churches: [north] };
     expect(singleOrganizationLanding(options)).toBe('/acme/north');
     expect(singleOrganizationLanding({ ...options, savedChurchId: south.id })).toBe('/acme/north');
@@ -66,7 +63,6 @@ describe(isReservedOrganizationSlug, () => {
       'admin',
       'settings',
       'account',
-      'dashboard',
       'organization',
       'sign-up',
       'sign-in',
@@ -80,27 +76,11 @@ describe(isReservedOrganizationSlug, () => {
       'ru',
     ]) {
       expect(isReservedOrganizationSlug(name)).toBeTruthy();
-      expect(isDashboardPath(workspaceRoot(name))).toBeTruthy();
     }
     for (const name of ['go', 'apiary', 'accounts', 'about-us']) {
       expect(isReservedOrganizationSlug(name)).toBeFalsy();
-      expect(workspaceRoot(name)).toBe(`/${name}`);
+      expect(isDashboardPath(workspaceRoot(name))).toBeTruthy();
     }
-  });
-});
-
-describe(legacyDashboardPath, () => {
-  it('redirects old entry points and leaves unrelated paths alone', () => {
-    expect(legacyDashboardPath('/dashboard')).toBe('/');
-    expect(legacyDashboardPath('/dashboard/users')).toBe('/users');
-    expect(legacyDashboardPath('/dashboard/acme/north/user-profile')).toBe('/account');
-    expect(legacyDashboardPath('/dashboardx')).toBeNull();
-  });
-
-  it('preserves scoped links and disambiguates former organization names', () => {
-    expect(legacyDashboardPath('/dashboard/acme/north/users')).toBe('/acme/north/users');
-    expect(legacyDashboardPath('/dashboard/fr/users')).toBe('/~fr/users');
-    expect(legacyDashboardPath('/dashboard/~users/apps')).toBe('/~users/apps');
   });
 });
 
@@ -108,7 +88,6 @@ describe(dashboardReturnTo, () => {
   it('keeps the original workspace link and its filters', () => {
     const link = '/acme/north/users?name=Alex%20Martin';
     expect(dashboardReturnTo(link)).toBe(link);
-    expect(dashboardReturnTo(`/dashboard${link}`)).toBe(link);
     expect(dashboardReturnTo('/account')).toBe('/account');
   });
 

@@ -2,7 +2,7 @@ import { faker } from '@faker-js/faker';
 import { expect, test } from '@playwright/test';
 
 test.describe('Organization', () => {
-  test('protects reserved slugs and keeps old links and account settings reachable', async ({
+  test('protects reserved slugs and opens account settings outside the workspace', async ({
     page,
   }) => {
     await page.goto('/sign-up');
@@ -15,20 +15,18 @@ test.describe('Organization', () => {
     await page.getByRole('button', { name: 'Create organization' }).click();
     await expect(page.getByLabel('Slug')).toHaveValue(/^admin-[0-9]+$/u);
     await expect(page.getByLabel('Slug')).not.toBeEditable();
-    const name = await page.getByLabel('Slug').inputValue();
+    const slug = await page.getByLabel('Slug').inputValue();
 
-    await page.goto(`/dashboard/${name}/users?filter=active`);
-    await expect(page).toHaveURL(`/${name}/users?filter=active`);
+    await page.getByRole('link', { name: 'Users' }).click();
+    await expect(page).toHaveURL(`/${slug}/users`);
     await expect(page.getByRole('heading', { name: 'Members of Admin' })).toBeVisible();
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('button', { name: 'Manage your account' }).click();
     await expect(page).toHaveURL('/account');
-    await page.goto('/fr/dashboard/users?filter=active');
-    await expect(page).toHaveURL(`/fr/${name}/users?filter=active`);
-    await page.goto('/fr/dashboard/user-profile');
-    await expect(page).toHaveURL('/fr/account');
+    await page.getByRole('link', { name: 'Users' }).click();
+    await expect(page).toHaveURL(`/${slug}/users`);
     await page.goto('/fr');
-    await expect(page).toHaveURL(`/fr/${name}`);
+    await expect(page).toHaveURL(`/fr/${slug}`);
   });
 
   test('signs up, creates an organization, and invites a member', async ({ page }) => {

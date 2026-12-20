@@ -4,13 +4,12 @@ import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
-import { getChurches, getChurchGroups, getChurchInOrganization } from './ActiveChurch';
+import { getChurches, getChurchInOrganization } from './ActiveChurch';
 import { churchesSection } from './AppMenus';
 import { getSession } from './Auth';
 import {
   churchSegment,
   dashboardReturnTo,
-  organizationSegment,
   singleOrganizationLanding,
   workspacePath,
   workspaceRoot,
@@ -70,9 +69,9 @@ export async function rememberWorkspace(options: {
 }
 
 /**
- * Resolves the entrance and unscoped bookmarks without changing the saved selection.
+ * Chooses the landing page without changing the saved selection.
  * @param userId Signed-in user.
- * @param section Section from an unscoped bookmark.
+ * @param section Destination selected from the setup or account menu.
  * @returns A verified destination, or null for organization setup or selection.
  */
 export async function getLandingPath(userId: string, section?: string) {
@@ -101,29 +100,6 @@ export async function getLandingPath(userId: string, section?: string) {
   return section ? workspacePath(root, section) : root;
 }
 
-// A bookmark without workspace slugs can still contain filters or a selected tab.
-export async function redirectWorkspaceLink(locale: string, destination: string) {
-  const requestHeaders = await headers();
-  const path = requestHeaders.get('x-dashboard-path') ?? '';
-  const query = path.indexOf('?');
-  const href = query === -1 ? destination : destination + path.slice(query);
-  return redirect({ href, locale });
-}
-
-// An old settings bookmark names a specific church, even if the user later switched organizations.
-export async function legacyChurchPath(locale: string, churchId: string) {
-  const { user } = await getDashboardSession(locale);
-  const [organizations, groups] = await Promise.all([getOrganizations(user.id), getChurchGroups()]);
-  for (const organization of organizations) {
-    const church = groups.get(organization.id)?.churches.find((item) => item.id === churchId);
-    if (church) {
-      const root = workspaceRoot(organization.slug, church.slug);
-      return workspacePath(root, `${churchesSection.path}/${church.id}`);
-    }
-  }
-  return churchesSection.path;
-}
-
 const resolveWorkspace = cache(
   async (locale: string, organizationSlug?: string, churchSlug?: string) => {
     const { user } = await getDashboardSession(locale);
@@ -131,9 +107,7 @@ const resolveWorkspace = cache(
       return { root: null, organizationId: null, church: null };
     }
     const organizations = await getOrganizations(user.id);
-    const organization = organizations.find(
-      (item) => organizationSegment(item.slug) === organizationSlug,
-    );
+    const organization = organizations.find((item) => item.slug === organizationSlug);
     if (!organization) {
       return notFound();
     }
@@ -156,16 +130,16 @@ const resolveWorkspace = cache(
 /**
  * Shares the same verified URL context between a page and its layout.
  * @param params Locale and workspace slugs supplied by the route.
- * @param legacyPath Destination to preserve when redirecting an unscoped bookmark.
+ * @param setupSection Menu destination when the user enters from setup or account settings.
  * @returns The verified organization, church and path prefix for this request.
  */
-export async function getWorkspace(params: DashboardParams, legacyPath?: string) {
+export async function getWorkspace(params: DashboardParams, setupSection?: string) {
   const { locale, organizationSlug, churchSlug } = params;
-  if (!organizationSlug && legacyPath) {
+  if (!organizationSlug && setupSection) {
     const { user } = await getDashboardSession(locale);
-    const destination = await getLandingPath(user.id, legacyPath);
+    const destination = await getLandingPath(user.id, setupSection);
     if (destination) {
-      return await redirectWorkspaceLink(locale, destination);
+      return redirect({ href: destination, locale });
     }
   }
   return await resolveWorkspace(locale, organizationSlug, churchSlug);

@@ -1,1 +1,1 @@
-export { default } from '@/app/[locale]/(auth)/(dashboard)/(setup)/churches/[churchId]/page';
+export { default } from '@/app/[locale]/(auth)/(dashboard)/[organizationSlug]/(organization)/churches/[churchId]/page';
