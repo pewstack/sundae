@@ -250,13 +250,13 @@ importers:
         version: 19.3.4
 
   src/apps/songs:
-    devDependencies:
+    dependencies:
       '@sundae/design-system':
         specifier: workspace:*
         version: link:../../design-system
-      '@types/react':
-        specifier: 19.3.4
-        version: 19.3.4
+      '@sundae/libs':
+        specifier: workspace:*
+        version: link:../../libs
       lucide-react:
         specifier: 1.93.0
         version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
@@ -266,6 +266,13 @@ importers:
       use-intl:
         specifier: 4.16.2
         version: 4.16.2(@types/react@19.3.4)(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
 
   src/apps/users:
     dependencies:
@@ -374,6 +381,9 @@ importers:
       '@sundae/app-organizations':
         specifier: workspace:*
         version: link:../apps/organizations
+      '@sundae/app-songs':
+        specifier: workspace:*
+        version: link:../apps/songs
       '@sundae/app-users':
         specifier: workspace:*
         version: link:../apps/users

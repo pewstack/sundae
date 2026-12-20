@@ -1,6 +1,7 @@
 import { churchesApp } from '@sundae/app-churches/definition';
 import { counterApp } from '@sundae/app-counter/definition';
 import { organizationsApp } from '@sundae/app-organizations/definition';
+import { songsApp } from '@sundae/app-songs/definition';
 import { usersApp } from '@sundae/app-users/definition';
 import { sundaeConfig } from '@sundae/config';
 import {
@@ -20,7 +21,7 @@ const publicApps = [counterApp];
 const platformApps = [usersApp, organizationsApp, churchesApp];
 
 /** Every app package linked into this client, public or behind a church. */
-const installedApps = [...platformApps, ...publicApps];
+const installedApps = [...platformApps, ...publicApps, songsApp];
 
 /**
  * Apps this build offers. Installing a package makes an app available and

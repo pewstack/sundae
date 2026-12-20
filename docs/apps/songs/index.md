@@ -2,6 +2,19 @@
 
 Songs is a prototype Sundae app for church worship teams. **A worship leader prepares one set, and each musician reads the right arrangement in the right key.** The first release focuses on the weekly rehearsal, from a private text draft to a shared chart.
 
+## Try the dashboard prototype
+
+Choose a church, then open **Songs** in the dashboard header. For an existing church, an administrator can open **Organization → Churches**, select the church and choose **Enable Songs**. The **Song library** permission controls access. Readers can rehearse and write private drafts. Editors can also change the library and setlists.
+
+1. In **Song library**, search for “beneath the willows” and play the guide track. Try hiding the chords.
+2. In **Setlists**, open **Friday rehearsal** and choose **Light of the morning**. Change G to A and save to this set. Choose capo 2 to read G shapes, then print the chart. The guide track, library and **Last week** stay in G.
+3. In **Stage mode**, start a rehearsal, choose the final chorus, pass the lead to the vocalist and look ahead. Choose **Catch up** to rejoin the simulated leader.
+4. In **My drafts**, write a chart with prototype section headings such as `# Verse` and chords such as `[G]Morning`. As an editor, copy the draft to the library, then edit the draft. The library copy keeps the earlier version.
+
+::: warning Use sample music
+The prototype stores changes in this browser for the current account and church. Clearing browser data removes those changes. Links reopen charts in the same context. Recordings are samples and the rehearsal leader is simulated.
+:::
+
 ## The plan at a glance
 
 | Stage | What changes for musicians |

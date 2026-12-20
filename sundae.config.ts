@@ -17,6 +17,6 @@ export const sundaeConfig: SundaeConfig = {
   },
   settings: {
     allowSignup: true,
-    apps: ['counter'],
+    apps: ['counter', 'songs'],
   },
 };

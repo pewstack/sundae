@@ -1,24 +1,24 @@
-import { Avatar, AvatarImage } from '@sundae/design-system/components/avatar';
+'use client';
+
+import { Alert } from '@sundae/design-system/components/alert';
 import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
-import { Label } from '@sundae/design-system/components/label';
 import { SearchField } from '@sundae/design-system/components/search-field';
-import { Switch } from '@sundae/design-system/components/switch';
-import morning from '@sundae/first-light/morning.svg';
-import peace from '@sundae/first-light/peace.svg';
-import river from '@sundae/first-light/river.svg';
+import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
+import { cn } from '@sundae/design-system/lib/utils';
 import { MusicIcon } from 'lucide-react';
-import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-
-const songs = [
-  { id: 'morning', art: morning, key: 'G', second: 'D', tempo: 84 },
-  { id: 'river', art: river, key: 'D', second: 'A', tempo: 96 },
-  { id: 'peace', art: peace, key: 'A', second: 'E', tempo: 72 },
-] as const;
-
-type Song = (typeof songs)[number];
+import { findSongs, transposeChart } from '../../Chart';
+import type { Key } from '../../Chart';
+import type { SongsNavigation, SongsSection } from '../../contracts';
+import { saveRecord, setSongs } from '../../Library';
+import type { Setlist, Song } from '../../Library';
+import { Cover } from './Chart';
+import { AddSong, EntryActions, NewSet, SetPicker } from './Setlists';
+import { SongDetail } from './SongDetail';
+import { SongEditor } from './SongEditor';
+import { useCollection } from './useCollection';
 
 function Highlight(props: { text: string; query: string }) {
   const start = props.text.toLowerCase().indexOf(props.query);
@@ -35,135 +35,258 @@ function Highlight(props: { text: string; query: string }) {
   );
 }
 
-const lyrics = { one: (text: string) => text, two: (text: string) => text };
-
-function Chord(props: { chord: string; children: React.ReactNode }) {
-  return (
-    <span className="inline-grid gap-1">
-      <span className="text-chart-chord text-primary">{props.chord}</span>
-      <span>{props.children}</span>
-    </span>
-  );
-}
-
-function ChartPreview(props: { song: Song }) {
-  const t = useTranslations('SongsLibrary');
-  const [chords, setChords] = useState(true);
-
-  return (
-    <section className="grid content-start gap-3 border-t border-border pt-4 md:border-s md:border-t-0 md:ps-5 md:pt-0">
-      <div className="flex items-center gap-4">
-        <Avatar className="size-16 rounded-sm sm:size-20">
-          <AvatarImage src={props.song.art} alt="" />
-        </Avatar>
-        <div>
-          <h2 className="text-heading-2 text-heading">{t(`${props.song.id}.title`)}</h2>
-          <p className="mt-1 text-body-sm text-subtle-foreground">
-            {t('arrangement', { key: props.song.key, tempo: props.song.tempo })}
-          </p>
-        </div>
-      </div>
-      <Label className="w-fit">
-        <Switch checked={chords} onCheckedChange={setChords} />
-        {t('show_chords')}
-      </Label>
-      {(['verse', 'chorus'] as const).map((section) => (
-        <div key={section} className="grid gap-2">
-          <h3 className="text-label text-subtle-foreground">{t(section)}</h3>
-          <p className="text-body-lg">
-            {chords
-              ? t.rich(`${props.song.id}.${section}`, {
-                  one: (words) => <Chord chord={props.song.key}>{words}</Chord>,
-                  two: (words) => <Chord chord={props.song.second}>{words}</Chord>,
-                })
-              : t.markup(`${props.song.id}.${section}`, lyrics)}
-          </p>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-export function Library(props: { initialSearch?: string }) {
-  const t = useTranslations('SongsLibrary');
-  const [search, setSearch] = useState(props.initialSearch ?? '');
-  const [selected, setSelected] = useState<Song>(songs[0]);
-  const query = search.trim().toLowerCase();
-  const matches = songs.flatMap((song) => {
-    const title = t(`${song.id}.title`);
-    const verse = t.markup(`${song.id}.verse`, lyrics);
-    const chorus = t.markup(`${song.id}.chorus`, lyrics);
-    const snippet = [verse, chorus].find((line) => line.toLowerCase().includes(query));
-    return snippet || title.toLowerCase().includes(query)
-      ? [{ song, title, snippet: snippet ?? verse }]
-      : [];
-  });
-  const active = matches.find((match) => match.song === selected) ?? matches[0];
+function SongList(
+  props: SongsNavigation &
+    ReturnType<typeof selection> & {
+      canEdit: boolean;
+      sets: Setlist[];
+      library: Song[];
+      onSaveSet: (set: Setlist) => void;
+    },
+) {
+  const t = useTranslations('Songs');
+  function search(value: string) {
+    props.onNavigate({ search: value }, { replace: true });
+  }
 
   return (
-    <div className="grid gap-4 wrap-anywhere">
-      <header className="grid gap-2">
-        <p className="flex items-center gap-2 text-label text-subtle-foreground">
-          <MusicIcon
-            aria-hidden="true"
-            className="size-8 rounded-sm bg-app-songs/10 p-1.5 text-app-songs dark:text-on-dark"
-          />
-          {t('workspace')}
-        </p>
-        <h1 className="text-heading-1 text-heading">{t('title')}</h1>
-      </header>
-      <SearchField label={t('search')} value={search} onChange={setSearch} />
-      {active ? (
-        <div className="grid gap-5 md:grid-cols-[2fr_3fr]">
-          <div className="grid content-start gap-3">
-            <output className="text-label text-subtle-foreground">
-              {t('count', { count: matches.length })}
-            </output>
-            <ul className="grid gap-1">
-              {matches.map(({ song, title, snippet }) => (
-                <li key={song.id}>
-                  <Button
-                    variant="ghost"
-                    className="w-full justify-start gap-2.5 px-2.5 py-2 text-start aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-                    aria-pressed={song === active.song}
-                    onClick={() => {
-                      setSelected(song);
-                    }}
-                  >
-                    <Avatar className="size-8 rounded-sm">
-                      <AvatarImage src={song.art} alt="" />
-                    </Avatar>
-                    <span className="grid flex-1 gap-0.5">
-                      <span className="text-heading-4">
-                        <Highlight text={title} query={query} />
-                      </span>
-                      <span className="text-body-sm font-normal">
-                        <Highlight text={snippet} query={query} />
-                      </span>
-                    </span>
-                    <Badge className="rounded-xs" variant="outline">
-                      {song.key}
-                    </Badge>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <ChartPreview song={active.song} />
-        </div>
+    <div
+      className={cn(
+        'grid min-w-0 content-start gap-4 print:hidden',
+        props.selected && 'hidden @3xl:grid',
+      )}
+    >
+      {props.set ? (
+        <SetPicker
+          sets={props.sets}
+          current={props.set}
+          onChange={(id) => {
+            props.onNavigate({ set: id });
+          }}
+        />
+      ) : (
+        <SearchField label={t('search')} value={props.view.search ?? ''} onChange={search} />
+      )}
+      <output className="text-label text-subtle-foreground">
+        {t('count', { count: props.items.length })}
+      </output>
+      {props.active ? (
+        <ul className="grid gap-1">
+          {props.items.map((item, index) => (
+            <li className="flex min-w-0 items-center" key={item.id}>
+              <Button
+                id={`song-${item.id}`}
+                variant="ghost"
+                className="min-w-0 flex-1 justify-start gap-2.5 px-2.5 py-2 text-start aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                aria-pressed={props.active?.id === item.id}
+                onClick={() => {
+                  props.onNavigate({ ...props.view, song: item.id, set: props.set?.id });
+                }}
+              >
+                {props.set && (
+                  <span data-numeric className="text-caption">
+                    {index + 1}
+                  </span>
+                )}
+                <Cover id={item.song.id} />
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="text-heading-4 text-foreground">
+                    <Highlight text={item.song.title} query={props.query} />
+                  </span>
+                  <span className="text-body-sm font-normal">
+                    <Highlight text={item.snippet || item.song.arrangement} query={props.query} />
+                  </span>
+                </span>
+                <Badge className="shrink-0 rounded-xs bg-sheet" variant="outline">
+                  {item.key}
+                </Badge>
+              </Button>
+              {props.set && props.canEdit && (
+                <EntryActions
+                  set={props.set}
+                  index={index}
+                  title={item.song.title}
+                  onChange={props.onSaveSet}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       ) : (
         <Empty>
-          <output className="text-heading-3 text-foreground">{t('no_results')}</output>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setSearch('');
-            }}
-          >
-            {t('clear_search')}
-          </Button>
+          <MusicIcon aria-hidden="true" />
+          <h2 className="text-heading-3 text-foreground">
+            {t(props.query ? 'no_results' : 'empty')}
+          </h2>
+          {props.query && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                search('');
+              }}
+            >
+              {t('clear_search')}
+            </Button>
+          )}
         </Empty>
       )}
+      {props.set && props.canEdit && (
+        <AddSong
+          set={props.set}
+          library={props.library}
+          onSave={(next) => {
+            props.onSaveSet(next);
+            props.onNavigate({ set: next.id, song: next.entries.at(-1)?.id });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function selection(options: {
+  view: SongsNavigation['view'];
+  section: SongsSection;
+  sets: Setlist[];
+  samples: Song[];
+  songs: Song[];
+}) {
+  const { view, section, sets, samples, songs } = options;
+  const set =
+    section === 'setlists' ? (sets.find((item) => item.id === view.set) ?? sets[0]) : undefined;
+  const query = view.search?.trim().toLowerCase() ?? '';
+  const items = set
+    ? setSongs(set, samples)
+    : findSongs(songs, query).map(({ song, snippet }) => ({
+        song,
+        snippet,
+        id: song.id,
+        key: song.key,
+      }));
+  const selected = items.find((item) => item.id === view.song);
+  const active = selected ?? items[0];
+
+  return { set, items, selected, active, query };
+}
+
+export function SongsWorkspace(
+  props: SongsNavigation & {
+    section: SongsSection;
+    canEdit: boolean;
+    storageKey?: string;
+  },
+) {
+  const t = useTranslations('Songs');
+  const { library, drafts, sets, samples, changes, update, storageError } = useCollection(
+    props.storageKey,
+  );
+  const draft = props.section === 'drafts';
+  const canEdit = props.canEdit || draft;
+  const result = selection({
+    view: props.view,
+    section: props.section,
+    sets,
+    samples,
+    songs: draft ? drafts : library,
+  });
+
+  const { set, items, selected, active } = result;
+
+  function saveSong(song: Song) {
+    update(
+      draft ? { drafts: saveRecord(drafts, song) } : { library: saveRecord(changes.library, song) },
+    );
+    props.onNavigate({ song: song.id }, { replace: true });
+  }
+  function saveSet(next: Setlist) {
+    update({ sets: saveRecord(changes.sets, next) });
+  }
+  function saveKey(key: Key) {
+    if (!active) {
+      return;
+    }
+    if (set) {
+      saveSet({
+        ...set,
+        entries: set.entries.map((entry) => (entry.id === active.id ? { ...entry, key } : entry)),
+      });
+      return;
+    }
+    const { song } = active;
+    saveSong({
+      ...song,
+      key,
+      revision: song.revision + 1,
+      chart: transposeChart(song.chart, { from: song.key, to: key }),
+    });
+  }
+  return (
+    <div className="@container/workspace pb-8 wrap-anywhere">
+      <WorkspacePageHeader
+        className={cn('print:hidden', selected && '@max-3xl:hidden')}
+        heading={t(props.section)}
+        badge={<Badge variant="secondary">{t('prototype')}</Badge>}
+        metadata={draft ? t('private_hint') : t('local_hint')}
+        actions={
+          canEdit &&
+          (set ? (
+            <NewSet
+              onSave={(next) => {
+                saveSet(next);
+                props.onNavigate({ set: next.id });
+              }}
+            />
+          ) : (
+            <SongEditor draft={draft} onSave={saveSong} />
+          ))
+        }
+      />
+      {storageError && (
+        <Alert variant="warning" className="mt-3 print:hidden">
+          {t('storage_error')}
+        </Alert>
+      )}
+      <WorkspaceColumns className="@2xl:grid-cols-1 @3xl:grid-cols-[minmax(16rem,1fr)_minmax(0,1.8fr)] print:block">
+        <SongList
+          view={props.view}
+          onNavigate={props.onNavigate}
+          {...result}
+          sets={sets}
+          library={library}
+          canEdit={canEdit}
+          onSaveSet={saveSet}
+        />
+        {active && (
+          <div
+            className={cn(
+              'min-w-0 @3xl:border-s @3xl:border-border @3xl:ps-7 print:border-0 print:ps-0',
+              !selected && 'hidden @3xl:block print:block',
+            )}
+          >
+            <SongDetail
+              key={`${set?.id}:${active.id}:${active.song.revision}`}
+              active={active}
+              items={items}
+              sample={samples.find((sample) => sample.id === active.song.id)}
+              draft={draft}
+              set={set}
+              onSelect={(id) => {
+                props.onNavigate({ ...props.view, song: id, set: set?.id }, { replace: true });
+              }}
+              onSaveKey={canEdit ? saveKey : undefined}
+              onEdit={canEdit && !set ? saveSong : undefined}
+              onCopy={
+                draft && props.canEdit
+                  ? (copy) => {
+                      update({ library: saveRecord(changes.library, copy) });
+                    }
+                  : undefined
+              }
+              getLink={draft ? undefined : props.getLink}
+            />
+          </div>
+        )}
+      </WorkspaceColumns>
     </div>
   );
 }

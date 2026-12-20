@@ -3,11 +3,22 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
-  "devDependencies": {
+  "exports": {
+    "./contracts": "./src/contracts/index.ts",
+    "./definition": "./src/AppDefinition.ts",
+    "./locales": "./src/locales/index.ts",
+    "./permissions": "./src/permissions/index.ts",
+    "./ui/web": "./src/ui/web/index.ts"
+  },
+  "dependencies": {
     "@sundae/design-system": "workspace:*",
-    "@types/react": "19.3.4",
+    "@sundae/libs": "workspace:*",
     "lucide-react": "1.93.0",
     "react": "19.3.1",
-    "use-intl": "4.16.2"
+    "use-intl": "4.16.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4"
   }
 }
