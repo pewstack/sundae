@@ -76,50 +76,63 @@ export function OrganizationSwitcher(props: {
 
   return (
     <div className="grid max-w-full min-w-0 grid-cols-1 gap-2">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            className="max-w-full min-w-0 sm:max-w-72"
-            disabled={props.disabled}
-            loading={pending}
-            aria-label={t('switch_organization', {
-              name: props.active?.name ?? t('organizations_heading'),
-            })}
-          >
-            <OrganizationMark small logo={props.active?.logo} />
-            <span className="truncate">{props.active?.name ?? t('organizations_heading')}</span>
-            <ChevronsUpDownIcon aria-hidden="true" className="text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-72">
-          <DropdownMenuLabel>{t('organizations_heading')}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={props.active?.id ?? ''}
-            onValueChange={async (id) => {
-              if (id !== props.active?.id) {
-                await request({ id });
-              }
-            }}
-          >
-            {props.organizations.map((item) => (
-              <DropdownMenuRadioItem value={item.id} key={item.id}>
-                <OrganizationMark small logo={item.logo} />
-                <span className="truncate">{item.name}</span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={async () => {
-              await request({ create: true });
-            }}
-          >
-            <PlusIcon aria-hidden="true" />
-            {t('create_heading')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {props.organizations.length === 1 && props.active ? (
+        <Button
+          variant="outline"
+          disabled={props.disabled}
+          onClick={async () => {
+            await request({ create: true });
+          }}
+        >
+          <PlusIcon aria-hidden="true" />
+          {t('create_heading')}
+        </Button>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              className="max-w-full min-w-0 sm:max-w-72"
+              disabled={props.disabled}
+              loading={pending}
+              aria-label={t('switch_organization', {
+                name: props.active?.name ?? t('organizations_heading'),
+              })}
+            >
+              <OrganizationMark small logo={props.active?.logo} />
+              <span className="truncate">{props.active?.name ?? t('organizations_heading')}</span>
+              <ChevronsUpDownIcon aria-hidden="true" className="text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-72">
+            <DropdownMenuLabel>{t('organizations_heading')}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={props.active?.id ?? ''}
+              onValueChange={async (id) => {
+                if (id !== props.active?.id) {
+                  await request({ id });
+                }
+              }}
+            >
+              {props.organizations.map((item) => (
+                <DropdownMenuRadioItem value={item.id} key={item.id}>
+                  <OrganizationMark small logo={item.logo} />
+                  <span className="truncate">{item.name}</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={async () => {
+                await request({ create: true });
+              }}
+            >
+              <PlusIcon aria-hidden="true" />
+              {t('create_heading')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {failed && <Alert variant="destructive">{t('generic_error')}</Alert>}
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent>

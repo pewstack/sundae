@@ -13,8 +13,9 @@ import {
 import { Button } from '@sundae/design-system/components/button';
 import { useTranslations } from 'next-intl';
 import { createContext, use, useState } from 'react';
-import { churchesSection } from '@/libs/AppMenus';
+import { appMenus, churchesSection } from '@/libs/AppMenus';
 import { setActiveChurchAction } from '@/libs/ChurchActions';
+import { workspacePath } from '@/libs/DashboardPaths';
 import { usePathname, useRouter } from '@/libs/I18nNavigation';
 
 const ChurchSwitchContext = createContext<((churchId: string) => Promise<void>) | null>(null);
@@ -27,7 +28,7 @@ export function useChurchSwitch() {
   return changeChurch;
 }
 
-function useSwitchHandler(appId?: string) {
+function useSwitchHandler(options: { root: string | null; appId?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const [requested, setRequested] = useState<string>();
@@ -40,12 +41,16 @@ function useSwitchHandler(appId?: string) {
     }
     setSwitching(true);
     try {
-      const landing = await setActiveChurchAction({ churchId, appId });
-      if (landing) {
-        router.replace(landing);
-      } else if (pathname.startsWith(`${churchesSection.path}/`)) {
-        router.replace(`${churchesSection.path}/${churchId}`);
-      }
+      const section = appMenus.organizations.sections.find(
+        (item) => workspacePath(options.root, item.path) === pathname,
+      );
+      const landing = await setActiveChurchAction({
+        churchId,
+        appId: options.appId,
+        section: section?.id,
+        details: pathname.startsWith(`${workspacePath(options.root, churchesSection.path)}/`),
+      });
+      router.push(landing);
     } catch {
       setFailed(true);
     }
@@ -62,11 +67,14 @@ function useSwitchHandler(appId?: string) {
   return { requestSwitch, requested, failed, setRequested, setFailed, switchTo };
 }
 
-export function ChurchSwitch(props: { appId?: string; children: React.ReactNode }) {
+export function ChurchSwitch(props: {
+  root: string | null;
+  appId?: string;
+  children: React.ReactNode;
+}) {
   const t = useTranslations('DashboardLayout');
-  const { requestSwitch, requested, failed, setRequested, setFailed, switchTo } = useSwitchHandler(
-    props.appId,
-  );
+  const { requestSwitch, requested, failed, setRequested, setFailed, switchTo } =
+    useSwitchHandler(props);
 
   return (
     <ChurchSwitchContext value={requestSwitch}>

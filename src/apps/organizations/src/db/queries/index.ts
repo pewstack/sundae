@@ -4,4 +4,8 @@ export {
   listOrganizationRoles,
   upsertOrganizationRole,
 } from './OrganizationRoleStore';
-export { findOrganizationMembership, transferOrganizationOwnership } from './OrganizationStore';
+export {
+  listOrganizationSlugs,
+  findOrganizationMembership,
+  transferOrganizationOwnership,
+} from './OrganizationStore';

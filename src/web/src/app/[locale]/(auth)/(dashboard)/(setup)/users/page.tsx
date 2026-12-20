@@ -5,6 +5,9 @@ import { headers } from 'next/headers';
 import { getChurches } from '@/libs/ActiveChurch';
 import { appMenus, organizationUsersSection } from '@/libs/AppMenus';
 import { auth, getSession } from '@/libs/Auth';
+import type { DashboardParams } from '@/libs/DashboardContext';
+import { getWorkspace } from '@/libs/DashboardContext';
+import { workspacePath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { redirect } from '@/libs/I18nNavigation';
 import {
@@ -14,23 +17,22 @@ import {
   inviteMemberAction,
   removeMemberAction,
 } from '@/libs/OrganizationActions';
-import {
-  canOpenOrganizationSection,
-  getOrganizationId,
-  organizationCan,
-} from '@/libs/OrganizationPermissions';
+import { organizationPermissions } from '@/libs/OrganizationPermissions';
 import { listOrganizationRolesAction } from '@/libs/OrganizationRoleActions';
 
-export default async function UsersPage(props: { params: Promise<{ locale: string }> }) {
-  const { locale } = await props.params;
+export default async function UsersPage(props: { params: Promise<DashboardParams> }) {
+  const params = await props.params;
+  const { locale } = params;
   // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
   setRequestLocale(locale);
-  const organizationPath = appMenus.organizations.path;
-  if (!(await canOpenOrganizationSection(organizationUsersSection))) {
+  const { root, organizationId } = await getWorkspace(params, organizationUsersSection.path);
+  const { can, canOpen } = organizationPermissions(organizationId);
+  const organizationPath = workspacePath(root, appMenus.organizations.path);
+  if (!(await canOpen(organizationUsersSection))) {
     return redirect({ href: organizationPath, locale });
   }
 
-  const [organizationId, requestHeaders] = await Promise.all([getOrganizationId(), headers()]);
+  const requestHeaders = await headers();
   const [
     organization,
     canInvite,
@@ -44,16 +46,16 @@ export default async function UsersPage(props: { params: Promise<{ locale: strin
     organizationId
       ? auth.api.getFullOrganization({ headers: requestHeaders, query: { organizationId } })
       : null,
-    organizationCan('invitation', 'create'),
-    organizationCan('member', 'delete'),
-    organizationCan('invitation', 'cancel'),
-    organizationCan('member', 'update'),
-    organizationCan('churches.members', 'write'),
-    organizationCan('churches.members', 'read'),
+    can('invitation', 'create'),
+    can('member', 'delete'),
+    can('invitation', 'cancel'),
+    can('member', 'update'),
+    can('churches.members', 'write'),
+    can('churches.members', 'read'),
     getSession(),
   ]);
 
-  const churches = canReadChurches ? await getChurches() : undefined;
+  const churches = canReadChurches ? await getChurches(organizationId) : undefined;
   const memberships =
     organization && churches
       ? Object.groupBy(
@@ -90,14 +92,27 @@ export default async function UsersPage(props: { params: Promise<{ locale: strin
           })),
         }
       }
-      roles={canInvite || canUpdate ? await listOrganizationRolesAction() : []}
-      actions={{
-        changeRole: canUpdate ? changeMemberRoleAction : undefined,
-        assignChurch: canReadChurches && canAssign ? assignChurchAction : undefined,
-        cancelInvitation: canCancel ? cancelInvitationAction : undefined,
-        invite: canInvite ? inviteMemberAction : undefined,
-        removeMember: canRemove ? removeMemberAction : undefined,
-      }}
+      roles={
+        organizationId && (canInvite || canUpdate)
+          ? await listOrganizationRolesAction(organizationId)
+          : []
+      }
+      actions={
+        organizationId
+          ? {
+              changeRole: canUpdate ? changeMemberRoleAction.bind(null, organizationId) : undefined,
+              assignChurch:
+                canReadChurches && canAssign
+                  ? assignChurchAction.bind(null, organizationId)
+                  : undefined,
+              cancelInvitation: canCancel
+                ? cancelInvitationAction.bind(null, organizationId)
+                : undefined,
+              invite: canInvite ? inviteMemberAction.bind(null, organizationId) : undefined,
+              removeMember: canRemove ? removeMemberAction.bind(null, organizationId) : undefined,
+            }
+          : {}
+      }
     />
   );
 }

@@ -3,10 +3,11 @@ import { SignInForm } from '@sundae/app-users/ui/web';
 import { sundaeConfig } from '@sundae/config';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { dashboardReturnTo } from '@/libs/DashboardPaths';
 import { findAuthInvitation, invitationNeedsSignUp } from '@/libs/Invitations';
 
 type SignInPageProps = {
-  searchParams: Promise<{ invitation?: string }>;
+  searchParams: Promise<{ invitation?: string; returnTo?: string }>;
 };
 
 export async function generateMetadata(props: {
@@ -19,7 +20,7 @@ export async function generateMetadata(props: {
 }
 
 export default async function SignInPage(props: SignInPageProps) {
-  const { invitation: invitationId } = await props.searchParams;
+  const { invitation: invitationId, returnTo } = await props.searchParams;
   const invitation = await findAuthInvitation(invitationId);
   // An invitation opens registration to the address it names, and only while
   // that address has no account of its own.
@@ -27,5 +28,11 @@ export default async function SignInPage(props: SignInPageProps) {
     ? await invitationNeedsSignUp(invitation)
     : sundaeConfig.settings.allowSignup;
 
-  return <SignInForm allowSignup={allowSignup} invitation={invitation ?? undefined} />;
+  return (
+    <SignInForm
+      allowSignup={allowSignup}
+      returnTo={dashboardReturnTo(returnTo)}
+      invitation={invitation ?? undefined}
+    />
+  );
 }

@@ -59,7 +59,10 @@ export type Destination = {
   accent?: string;
 };
 
-export type WorkspaceApp = Destination & { id: string; sections: Destination[] };
+export type WorkspaceApp = Destination & {
+  id: string;
+  sections: (Destination & { pinId: string })[];
+};
 
 /**
  * Resolves a record route to the most specific mounted destination.

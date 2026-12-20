@@ -4,6 +4,7 @@ import {
   organizationRoleTable,
   organizationTable,
 } from '@sundae/app-organizations/db';
+import { OrganizationSlugValidation } from '@sundae/app-organizations/validations';
 import { accountTable, sessionTable, userTable, verificationTable } from '@sundae/app-users/db';
 import { sundaeConfig } from '@sundae/config';
 import { betterAuth } from 'better-auth';
@@ -13,6 +14,7 @@ import { organization } from 'better-auth/plugins';
 import { headers } from 'next/headers';
 import { cache } from 'react';
 import * as z from 'zod';
+import { isReservedOrganizationSlug } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { Env } from '@/libs/Env';
 import { findAuthInvitation, invitationAdmitsSignUp } from '@/libs/Invitations';
@@ -46,6 +48,26 @@ const guardSignUp = createAuthMiddleware(async (ctx) => {
   }
 });
 
+async function guardOrganizationSlug(options: { organization: { slug?: string } }) {
+  const { slug } = options.organization;
+  if (slug === undefined) {
+    return;
+  }
+  const parsed = await OrganizationSlugValidation.safeParseAsync(slug);
+  if (!parsed.success) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'INVALID_ORGANIZATION_SLUG',
+      message: 'Invalid organization slug',
+    });
+  }
+  if (isReservedOrganizationSlug(slug)) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'ORGANIZATION_SLUG_RESERVED',
+      message: 'This slug is reserved',
+    });
+  }
+}
+
 export const auth = betterAuth({
   baseURL: getBaseUrl(),
   secret: Env.BETTER_AUTH_SECRET,
@@ -68,17 +90,6 @@ export const auth = betterAuth({
   hooks: {
     before: guardSignUp,
   },
-  session: {
-    additionalFields: {
-      // Churches sit below the organization, so the plugin cannot track the
-      // active one. Apps and data are scoped to it.
-      activeChurchId: {
-        type: 'string',
-        required: false,
-        input: false,
-      },
-    },
-  },
   rateLimit: {
     // Better Auth throttles sign-up and sign-in to 3 requests per 10 seconds in
     // production, which the end-to-end suite trips on its own fixtures
@@ -88,6 +99,10 @@ export const auth = betterAuth({
     organization({
       ac: organizationAccessControl,
       roles: organizationAccessRoles,
+      organizationHooks: {
+        beforeCreateOrganization: guardOrganizationSlug,
+        beforeUpdateOrganization: guardOrganizationSlug,
+      },
       // A tenant defines its own roles beyond owner, admin and member. Each
       // stored role merges into the built-in of the same name, which is how
       // the member role becomes configurable.

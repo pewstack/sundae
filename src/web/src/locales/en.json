@@ -28,6 +28,25 @@
     "content": "Created a set of promotional materials and branding elements for a corporate event. Crafted a visually unified theme, encompassing a logo, posters, banners, and digital assets. Integrated the client's brand identity while infusing it with a contemporary and innovative approach.",
     "code_review_powered_by": "Code review powered by"
   },
+  "OnboardingPage": {
+    "welcome": "Welcome to {name}",
+    "progress": "Step {step} of 2",
+    "organization_step": "Your organization",
+    "church_step": "Your first church",
+    "organization_title": "Create your organization",
+    "organization_description": "An organization brings your churches and team together. If you have one church, use its name here.",
+    "organization_name": "Organization name",
+    "church_title": "Add your first church",
+    "church_description": "Your organization, {organization}, is ready. Keep the same name or enter a different one for this church. Next, you’ll choose its apps.",
+    "church_name": "Church name",
+    "name_required": "Enter a name.",
+    "create_organization": "Create organization",
+    "create_error": "We couldn’t save your changes.",
+    "create_church": "Create church and choose apps",
+    "skip": "Add a church later",
+    "join_title": "Joining an existing organization?",
+    "join_description": "Open your invitation link or ask the organization’s administrator for one."
+  },
   "DashboardLayout": {
     "meta_title": "Workspace",
     "meta_description": "Manage your organization, churches and users.",
@@ -49,6 +68,7 @@
     "account_link": "Account settings",
     "account_menu": "Account menu",
     "choose_church": "Choose a church",
+    "open_church": "Open {name}",
     "church_in_organization": "{church} · {organization}",
     "church_menu": "Church — {name}",
     "discard_title": "Discard unsaved changes?",

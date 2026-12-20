@@ -28,6 +28,25 @@
     "content": "Skapade ett paket med marknadsföringsmaterial och varumärkeselement för ett företagsevenemang. Utformade ett visuellt enhetligt tema med logotyp, affischer, banners och digitala tillgångar. Integrerade kundens varumärkesidentitet samtidigt som den fick en modern och innovativ känsla.",
     "code_review_powered_by": "Kodgranskning levereras av"
   },
+  "OnboardingPage": {
+    "welcome": "Välkommen till {name}",
+    "progress": "Steg {step} av 2",
+    "organization_step": "Din organisation",
+    "church_step": "Din första församling",
+    "organization_title": "Skapa din organisation",
+    "organization_description": "Här samlar du dina församlingar och ditt team. Har du bara en församling kan du använda dess namn här.",
+    "organization_name": "Organisationens namn",
+    "church_title": "Lägg till din första församling",
+    "church_description": "Din organisation, {organization}, är klar. Behåll namnet eller ange ett eget namn för församlingen. Sedan väljer du appar för den.",
+    "church_name": "Församlingens namn",
+    "name_required": "Ange ett namn.",
+    "create_organization": "Skapa organisation",
+    "create_error": "Det gick inte att spara ändringarna.",
+    "create_church": "Skapa församling och välj appar",
+    "skip": "Lägg till en församling senare",
+    "join_title": "Ska du gå med i en befintlig organisation?",
+    "join_description": "Öppna din inbjudningslänk eller be organisationens administratör om en."
+  },
   "DashboardLayout": {
     "meta_title": "Arbetsyta",
     "meta_description": "Hantera din organisation, dina församlingar och användare.",
@@ -49,6 +68,7 @@
     "account_link": "Kontoinställningar",
     "account_menu": "Kontomeny",
     "choose_church": "Välj en församling",
+    "open_church": "Öppna {name}",
     "church_in_organization": "{church} · {organization}",
     "church_menu": "Församling — {name}",
     "discard_title": "Förkasta osparade ändringar?",

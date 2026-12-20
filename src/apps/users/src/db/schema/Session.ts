@@ -13,9 +13,6 @@ export const sessionTable = pgTable(
       .notNull()
       .references(() => userTable.id, { onDelete: 'cascade' }),
     activeOrganizationId: text('active_organization_id'),
-    // Declared to Better Auth as a session additional field, since the church
-    // sits below the organization and the plugin knows nothing about it
-    activeChurchId: text('active_church_id'),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
   },

@@ -5,10 +5,10 @@ import { appCatalog, navigationFor } from './Apps';
 describe('Organization menu', () => {
   const options = { appId: organizationsApp.id, canAccessApp: appCatalog.offers };
 
-  it('keeps General and Churches available without a member read grant', () => {
+  it('keeps Preferences and Churches available without a member read grant', () => {
     const menu = navigationFor(options);
     expect(menu?.sections.map((section) => section.id)).toStrictEqual(['churches', 'general']);
-    expect(menu?.path).toBe('/dashboard/organization');
+    expect(menu?.path).toBe('/organization');
   });
 
   it('resolves Users through the organization membership permission', () => {
@@ -25,7 +25,7 @@ describe('Organization menu', () => {
     expect(menu?.sections.find((section) => section.id === 'users')).toMatchObject({
       appId: organizationsApp.id,
       labelTransKey: 'Organization.users',
-      path: '/dashboard/users',
+      path: '/users',
       permission: 'organizations.members',
     });
   });

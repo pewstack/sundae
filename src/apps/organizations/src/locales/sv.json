@@ -21,6 +21,7 @@
     "generic_error": "Kunde inte slutföra åtgärden.",
     "name_error": "Ange ett organisationsnamn.",
     "slug_error": "Använd gemener, siffror eller bindestreck.",
+    "slug_reserved": "Denna slug är reserverad.",
     "slug_taken": "Denna slug används redan.",
     "already_member": "Denna person är redan medlem.",
     "already_invited": "Denna person har redan en väntande inbjudan.",

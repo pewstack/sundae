@@ -8,19 +8,29 @@ import { appCatalog } from '@/libs/Apps';
 import { setChurchAppAction } from '@/libs/ChurchActions';
 import { getChurchSettings } from '@/libs/ChurchApps';
 import { deleteChurchRoleAction, saveChurchRoleAction } from '@/libs/ChurchRoleActions';
+import type { DashboardParams } from '@/libs/DashboardContext';
+import { getWorkspace } from '@/libs/DashboardContext';
+import { workspacePath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { redirect } from '@/libs/I18nNavigation';
 import { roleResourcesFor } from '@/libs/RoleResources';
 
 export default async function ChurchDetailsPage(props: {
-  params: Promise<{ locale: string; churchId: string }>;
+  params: Promise<DashboardParams & { churchId: string }>;
 }) {
-  const { locale, churchId } = await props.params;
+  const params = await props.params;
+  const { locale, churchId } = params;
   // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
   setRequestLocale(locale);
-  const settings = await getChurchSettings(churchId);
+  const { root, organizationId } = await getWorkspace(params);
+  const listPath = workspacePath(root, churchesSection.path);
+  if (!organizationId) {
+    return redirect({ href: listPath, locale });
+  }
+  const target = { organizationId, churchId };
+  const settings = await getChurchSettings(target);
   if (!settings) {
-    return redirect({ href: churchesSection.path, locale });
+    return redirect({ href: listPath, locale });
   }
   const { church, apps, permissions } = settings;
   const canManageRoles = allows(permissions, { 'churches.roles': ['write'] });
@@ -30,7 +40,7 @@ export default async function ChurchDetailsPage(props: {
   return (
     <ChurchDetails
       key={church.id}
-      listPath={churchesSection.path}
+      listPath={listPath}
       church={{ id: church.id, name: church.name, role: church.role }}
       apps={appCatalog.apps
         .filter((app) => !app.required)
@@ -40,7 +50,7 @@ export default async function ChurchDetailsPage(props: {
           description: t(app.descriptionTransKey),
           enabled: running.has(app.id),
         }))}
-      setChurchApp={canManageApps ? setChurchAppAction : undefined}
+      setChurchApp={canManageApps ? setChurchAppAction.bind(null, target) : undefined}
       roles={canManageRoles ? await listChurchRoles({ db, churchId }) : []}
       resources={
         canManageRoles
@@ -54,8 +64,8 @@ export default async function ChurchDetailsPage(props: {
       roleActions={
         canManageRoles
           ? {
-              save: saveChurchRoleAction.bind(null, churchId),
-              remove: deleteChurchRoleAction.bind(null, churchId),
+              save: saveChurchRoleAction.bind(null, target),
+              remove: deleteChurchRoleAction.bind(null, target),
             }
           : undefined
       }

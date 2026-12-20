@@ -9,6 +9,7 @@ it off.
 | Entry point | Holds |
 | --- | --- |
 | `./db` | `user`, `session`, `account` and `verification` |
+| `./queries` | Account lookup and workspace preferences |
 | `./definition` | The `AppDefinition` the registry reads |
 | `./locales` | The `Users`, `SignIn`, `SignUp` and `UserProfile` namespaces |
 | `./ui` | `UsersAuthProvider`, `useUsersAuth` and the page metadata builders |
@@ -17,8 +18,9 @@ it off.
 
 Better Auth owns these tables; keep their names and columns in sync with its
 [core schema](https://www.better-auth.com/docs/concepts/database#core-schema).
-`session` also carries `active_church_id`, declared to Better Auth as an
-additional field because a church sits below the organization the plugin knows.
+The user row also holds `last_organization_id` and `last_church_id`. These
+preferences help the client choose a landing page across sign-ins. Each tab
+gets its workspace from the URL and checks membership independently.
 
 The forms never import an auth library. A client mounts `UsersAuthProvider`
 with its own sign-in, sign-up and sign-out calls, and links go through

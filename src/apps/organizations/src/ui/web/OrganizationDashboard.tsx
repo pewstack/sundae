@@ -15,15 +15,15 @@ import { Controller, useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import * as z from 'zod';
 import type { OrganizationActions, OrganizationSummary } from '../../contracts';
-import { OrganizationCreateValidation } from '../../validations/OrganizationCreateValidation';
+import {
+  OrganizationCreateValidation,
+  OrganizationSlugValidation,
+} from '../../validations/OrganizationCreateValidation';
 import { OrganizationLogo, OrganizationMark } from './OrganizationLogo';
 import { OrganizationSwitcher } from './OrganizationSwitcher';
 
 const settingsSchema = OrganizationCreateValidation.extend({
-  slug: z
-    .string()
-    .min(1)
-    .regex(/^[a-z0-9-]+$/u),
+  slug: OrganizationSlugValidation,
   logo: z.string().nullable(),
   timeZone: z.string(),
   weekStart: z.string(),
@@ -107,6 +107,10 @@ export function OrganizationDashboard(props: {
   const submit = form.handleSubmit(async (data) => {
     setStatus(undefined);
     const { error } = await props.actions.update(data);
+    if (error?.code === 'ORGANIZATION_SLUG_RESERVED') {
+      form.setError('slug', { type: 'server', message: t('slug_reserved') }, { shouldFocus: true });
+      return;
+    }
     if (error?.code === 'ORGANIZATION_SLUG_ALREADY_TAKEN') {
       form.setError('slug', { type: 'server', message: t('slug_taken') }, { shouldFocus: true });
       return;
@@ -138,7 +142,7 @@ export function OrganizationDashboard(props: {
   return (
     <SettingsPage>
       <SettingsHeading
-        title={props.settings ? t('general') : t('organizations_heading')}
+        title={active ? t('general') : t('organizations_heading')}
         actions={
           <OrganizationSwitcher
             organizations={props.organizations}

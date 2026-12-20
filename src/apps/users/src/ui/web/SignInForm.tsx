@@ -16,17 +16,27 @@ import { AuthField } from './AuthField';
  * Signs a visitor in.
  * @param props Component props.
  * @param props.allowSignup Whether this visitor may create an account.
+ * @param props.returnTo Dashboard link to open after authentication.
  * @param props.invitation The invitation the visitor arrived with, when there is one.
  * @returns The sign-in form, with a link to sign up when the visitor may create an account.
  */
-export const SignInForm = (props: { allowSignup: boolean; invitation?: AuthInvitation }) => {
+export const SignInForm = (props: {
+  allowSignup: boolean;
+  invitation?: AuthInvitation;
+  returnTo?: string;
+}) => {
   const t = useTranslations('SignIn');
   const { Link, router } = useAppNavigation();
   const auth = useUsersAuth();
   const [formError, setFormError] = useState<string | null>(null);
   // An invitation names the account it belongs to, and only that account can
   // accept it.
-  const signUpHref = props.invitation ? `/sign-up?invitation=${props.invitation.id}` : '/sign-up';
+  let signUpHref = '/sign-up';
+  if (props.invitation) {
+    signUpHref += `?invitation=${props.invitation.id}`;
+  } else if (props.returnTo && props.returnTo !== '/') {
+    signUpHref += `?returnTo=${encodeURIComponent(props.returnTo)}`;
+  }
   const form = useForm({
     resolver: zodResolver(SignInValidation),
     defaultValues: {
@@ -46,7 +56,9 @@ export const SignInForm = (props: { allowSignup: boolean; invitation?: AuthInvit
       return;
     }
 
-    router.push(props.invitation ? `/accept-invitation/${props.invitation.id}` : '/dashboard');
+    router.push(
+      props.invitation ? `/accept-invitation/${props.invitation.id}` : (props.returnTo ?? '/'),
+    );
     router.refresh();
   });
 

@@ -80,6 +80,39 @@ const hasPermission = async (options: {
 };
 
 test.describe('Organization', () => {
+  test('rejects reserved and malformed organization slugs on creation and updates', async ({
+    request,
+    baseURL,
+  }) => {
+    const headers = { Origin: baseURL ?? '' };
+    await signUp(request, 'Owner');
+    const organizationId = await createOrg(request, headers);
+    const slugs = [
+      ...['api', 'admin', 'account', 'onboarding', 'sv', 'about', 'counter'].map((slug) => ({
+        slug,
+        code: 'ORGANIZATION_SLUG_RESERVED',
+      })),
+      { slug: 'north/east', code: 'INVALID_ORGANIZATION_SLUG' },
+      { slug: '..', code: 'INVALID_ORGANIZATION_SLUG' },
+    ];
+    await Promise.all(
+      slugs.map(async ({ slug, code }) => {
+        const create = await request.post('/api/auth/organization/create', {
+          headers,
+          data: { name: 'Reserved', slug },
+        });
+        expect(create.status()).toBe(400);
+        expect(await create.json()).toMatchObject({ code });
+        const update = await request.post('/api/auth/organization/update', {
+          headers,
+          data: { organizationId, data: { slug } },
+        });
+        expect(update.status()).toBe(400);
+        expect(await update.json()).toMatchObject({ code });
+      }),
+    );
+  });
+
   test.describe('Multi-tenancy flow', () => {
     test('owner creates an organization, invites a member, and the member accepts', async ({
       playwright,

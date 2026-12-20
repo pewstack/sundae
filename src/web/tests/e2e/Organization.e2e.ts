@@ -1,27 +1,41 @@
 import { faker } from '@faker-js/faker';
 import { expect, test } from '@playwright/test';
+import { createFirstOrganization, signUp } from './Onboarding';
 
 test.describe('Organization', () => {
-  test('signs up, creates an organization, and invites a member', async ({ page }) => {
-    await page.goto('/sign-up');
-    await page.getByLabel('Name').fill('Owner');
-    const owner = faker.internet.email();
-    await page.getByLabel('Email address').fill(owner);
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
-
-    await expect(page).toHaveURL(/dashboard\/organization$/u);
-
-    const organizationName = `Acme ${faker.string.alphanumeric(6)}`;
-
-    await page.getByLabel('Name', { exact: true }).fill(organizationName);
+  test('protects reserved slugs and opens account settings outside the workspace', async ({
+    page,
+  }) => {
+    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await page.goto('/organization');
+    await page.getByLabel('Name', { exact: true }).fill('Admin');
     await page.getByRole('button', { name: 'Create organization' }).click();
+    await expect(page.getByLabel('Slug')).toHaveValue(/^admin-[0-9]+$/u);
+    await expect(page.getByLabel('Slug')).not.toBeEditable();
+    const slug = await page.getByLabel('Slug').inputValue();
 
+    await page.getByRole('link', { name: 'Users' }).click();
+    await expect(page).toHaveURL(`/${slug}/users`);
+    await expect(page.getByRole('heading', { name: 'Members of Admin' })).toBeVisible();
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('button', { name: 'Manage your account' }).click();
+    await expect(page).toHaveURL('/account');
+    await page.getByRole('link', { name: 'Users' }).click();
+    await expect(page).toHaveURL(`/${slug}/users`);
+    await page.goto('/fr');
+    await expect(page).toHaveURL(`/fr/${slug}`);
+  });
+
+  test('signs up, creates an organization, and invites a member', async ({ page }) => {
+    const owner = faker.internet.email();
+    await signUp(page, { name: 'Owner', email: owner });
+    const organizationName = await createFirstOrganization(page);
+
+    await expect(page.getByRole('button', { name: /Switch organization/u })).toHaveCount(0);
+    const slug = await page.getByLabel('Slug').inputValue();
     const organization = page.getByRole('button', {
       name: `Switch organization — ${organizationName}`,
     });
-    await expect(organization).toBeVisible();
-    const slug = await page.getByLabel('Slug').inputValue();
     const logo = page.getByLabel('Organization logo', { exact: true });
     await logo.setInputFiles({
       name: 'logo.png',
@@ -46,8 +60,7 @@ test.describe('Organization', () => {
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('button', { name: 'Upload logo' })).toBeVisible();
-    await organization.click();
-    await page.getByRole('menuitem', { name: 'Create an organization' }).click();
+    await page.getByRole('button', { name: 'Create an organization' }).click();
     await page.getByLabel('Name', { exact: true }).fill(organizationName);
     await page.getByRole('button', { name: 'Create organization' }).click();
     await expect(organization).toBeVisible();
@@ -55,7 +68,7 @@ test.describe('Organization', () => {
 
     await expect(page.getByRole('button', { name: 'Send invitation' })).toHaveCount(0);
     await page.getByRole('link', { name: 'Users' }).click();
-    await expect(page).toHaveURL(/dashboard\/users$/u);
+    await expect(page).toHaveURL(`/${slug}-2/users`);
     await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeVisible();
     await expect(
       page.getByRole('heading', { name: `Members of ${organizationName}` }),
@@ -102,12 +115,8 @@ test.describe('Organization', () => {
 
   test('discards edits only after confirming an organization switch', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
-    await page.goto('/sign-up');
-    await page.getByLabel('Name', { exact: true }).fill('Owner');
-    await page.getByLabel('Email address').fill(faker.internet.email());
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
-    await expect(page).toHaveURL(/dashboard\/organization$/u);
+    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await page.goto('/organization');
 
     const first = 'A very long organization name for a small screen';
     const second = 'Second organization';
@@ -115,14 +124,12 @@ test.describe('Organization', () => {
     const create = async (name: string) => {
       await page.getByLabel('Name', { exact: true }).fill(name);
       await page.getByRole('button', { name: 'Create organization' }).click();
-      const switcher = page.getByRole('button', { name: `Switch organization — ${name}` });
-      await expect(switcher).toBeVisible();
       await expect(field).toHaveValue(name);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     };
     await create(first);
-    await page.getByRole('button', { name: `Switch organization — ${first}` }).click();
-    await page.getByRole('menuitem', { name: 'Create an organization' }).click();
+    await expect(page.getByRole('button', { name: /Switch organization/u })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Create an organization' }).click();
     await create(second);
 
     await field.fill('Temporary');
@@ -146,18 +153,12 @@ test.describe('Organization', () => {
   });
 
   test('shows invitations and role creation in French on a narrow screen', async ({ page }) => {
-    await page.goto('/sign-up');
-    await page.getByLabel('Name', { exact: true }).fill('Owner');
-    await page.getByLabel('Email address').fill(faker.internet.email());
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
-    await expect(page).toHaveURL(/dashboard\/organization$/u);
-    await page.getByLabel('Name', { exact: true }).fill('Riverside');
-    await page.getByRole('button', { name: 'Create organization' }).click();
-    await expect(page.getByLabel('Organization name')).toHaveValue('Riverside');
+    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await createFirstOrganization(page, 'Riverside');
 
     await page.setViewportSize({ width: 320, height: 720 });
-    await page.goto('/fr/dashboard/users');
+    const slug = await page.getByLabel('Slug').inputValue();
+    await page.goto(`/fr/${slug}/users`);
     await page.getByRole('tab', { name: 'Invitations' }).click();
     await expect(page.getByRole('textbox', { name: 'Adresse e-mail', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: "Envoyer l'invitation" })).toBeVisible();
@@ -165,7 +166,7 @@ test.describe('Organization', () => {
       320,
     );
 
-    await page.goto('/fr/dashboard/permissions');
+    await page.goto(`/fr/${slug}/permissions`);
     await page.getByRole('tab', { name: 'Ajouter un rôle' }).click();
     await expect(page.getByRole('textbox', { name: 'Nom du rôle' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Ajouter un rôle' })).toBeVisible();
@@ -175,16 +176,8 @@ test.describe('Organization', () => {
   });
 
   test('configures the default member role and adds a custom one', async ({ page }) => {
-    await page.goto('/sign-up');
-    await page.getByLabel('Name', { exact: true }).fill('Owner');
-    await page.getByLabel('Email address').fill(faker.internet.email());
-    await page.getByLabel('Password').fill('password123');
-    await page.getByRole('button', { name: 'Sign up' }).click();
-
-    await expect(page).toHaveURL(/dashboard\/organization$/u);
-
-    await page.getByLabel('Name', { exact: true }).fill(`Acme ${faker.string.alphanumeric(6)}`);
-    await page.getByRole('button', { name: 'Create organization' }).click();
+    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await createFirstOrganization(page);
 
     await page.getByRole('link', { name: 'Roles & permissions' }).click();
     const roleName = page.getByLabel('Role name');

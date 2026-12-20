@@ -1,0 +1,98 @@
+import { sundaeConfig } from '@sundae/config';
+import { accountPath, appMenus, churchesSection } from './AppMenus';
+
+const sections = new Set(appMenus.organizations.sections.map(({ path }) => path.slice(1)));
+const globalPages = new Set([accountPath.slice(1), 'onboarding']);
+const reserved = new Set([
+  ...sections,
+  ...sundaeConfig.i18n.locales,
+  ...globalPages,
+  'sign-in',
+  'sign-up',
+  'accept-invitation',
+  'about',
+  'portfolio',
+  appMenus.counter.path.slice(1),
+  'auth',
+  'admin',
+  'settings',
+  'api',
+  'monitoring',
+  '_next',
+  '_vercel',
+]);
+
+export function isReservedOrganizationSlug(slug: string) {
+  return reserved.has(slug.toLowerCase());
+}
+
+// A church can share a slug with an organization section, such as /acme/users.
+export function churchSegment(slug: string) {
+  return sections.has(slug) ? `~${slug}` : slug;
+}
+
+export function workspaceRoot(organizationSlug: string, churchSlug?: string) {
+  return churchSlug ? `/${organizationSlug}/${churchSegment(churchSlug)}` : `/${organizationSlug}`;
+}
+
+/**
+ * Mounts a manifest destination under the current workspace, leaving setup links unscoped.
+ * @param root Verified workspace path, or null before setup.
+ * @param path Destination from the app manifest.
+ * @returns A locale-independent workspace URL.
+ */
+export function workspacePath(root: string | null, path: string) {
+  if (!root || path === accountPath) {
+    return path;
+  }
+  return path === appMenus.organizations.path ? root : `${root}${path}`;
+}
+
+/**
+ * Chooses a destination within the user's sole organization without saving a preference.
+ * @param options Accessible workspace and the requested destination.
+ * @param options.organizationSlug Slug of the only organization.
+ * @param options.churches Churches the user can open in that organization.
+ * @param options.savedChurchId Last selected church in this organization.
+ * @param options.section Destination selected from the setup or account menu.
+ * @returns The scoped path or the church list when the user has a choice to make.
+ */
+export function singleOrganizationLanding(options: {
+  organizationSlug: string;
+  churches: readonly { id: string; slug: string }[];
+  savedChurchId?: string | null;
+  section?: string;
+}) {
+  const { churches, organizationSlug, savedChurchId, section } = options;
+  const church =
+    churches.length === 1 ? churches[0] : churches.find((item) => item.id === savedChurchId);
+  const root = workspaceRoot(organizationSlug, church?.slug);
+  if (section) {
+    return workspacePath(root, section);
+  }
+  return !church && churches.length > 1 ? workspacePath(root, churchesSection.path) : root;
+}
+
+// Only the first segment can collide with public routes and locale prefixes.
+export function isDashboardPath(path: string) {
+  const [, first] = path.split('/');
+  return (
+    !first || globalPages.has(first) || sections.has(first) || !isReservedOrganizationSlug(first)
+  );
+}
+
+/**
+ * Accepts only local workspace destinations supplied by the sign-in flow.
+ * @param path Untrusted return path.
+ * @returns A workspace link, defaulting to the signed-in entrance.
+ */
+export function dashboardReturnTo(path: unknown) {
+  if (
+    typeof path !== 'string' ||
+    !/^\/(?:[a-zA-Z0-9_~-]+\/)*[a-zA-Z0-9_~-]*(?:\?[^#]*)?$/u.test(path)
+  ) {
+    return '/';
+  }
+  const [pathname = '/'] = path.split('?');
+  return isDashboardPath(pathname) ? path : '/';
+}

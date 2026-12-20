@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test';
 
 test.describe('Sanity', () => {
   test.describe('Static pages', () => {
-    test('should send the landing page to the dashboard', async ({ page }) => {
+    test('redirects signed-out visitors from the root to sign-in', async ({ page }) => {
       await page.goto('/');
 
       await expect(page).toHaveURL(/sign-in$/u);
