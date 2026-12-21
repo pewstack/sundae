@@ -403,7 +403,9 @@ export function PlanDetail(props: {
       )}
       <Schedule plan={plan} />
       <dl className="grid gap-3 print:gap-1">
-        {(['theme', 'scripture', 'notes'] as const).map(
+        {(
+          ['series', 'season', 'theme', 'speaker', 'worshipLeader', 'scripture', 'notes'] as const
+        ).map(
           (field) =>
             plan[field] && (
               <div key={field} className="print:break-inside-avoid">

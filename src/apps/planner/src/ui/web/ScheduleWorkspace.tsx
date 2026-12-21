@@ -7,9 +7,16 @@ import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/com
 import { CalendarDaysIcon, CheckIcon, ChevronRightIcon, RefreshCwIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { PersonalSchedule, ScheduleAction, Opening, Duty } from '../../contracts';
+import type {
+  CalendarAction,
+  PersonalSchedule,
+  ScheduleAction,
+  Opening,
+  Duty,
+} from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
 import { slotMinutes } from '../../Volunteers';
+import { CalendarSubscription } from './CalendarSubscription';
 import { PositionStatus, useScheduleChange } from './Team';
 
 function DateLabel(props: { date: string }) {
@@ -226,6 +233,8 @@ function Openings(props: { entries: Opening[]; onPlan: (id: string) => void }) {
 export function ScheduleWorkspace(props: {
   churchName: string;
   personal?: PersonalSchedule;
+  accountKey?: string;
+  onCalendar?: CalendarAction;
   openings?: Opening[];
   onChange?: ScheduleAction;
   onRefresh: () => void;
@@ -267,7 +276,16 @@ export function ScheduleWorkspace(props: {
               </Empty>
             )}
           </section>
-          <Availability dates={personal.dates} onChange={onChange} />
+          <div className="grid min-w-0 content-start gap-5">
+            <Availability dates={personal.dates} onChange={onChange} />
+            {props.onCalendar && (
+              <CalendarSubscription
+                key={props.accountKey}
+                active={personal.calendar}
+                onCalendar={props.onCalendar}
+              />
+            )}
+          </div>
         </WorkspaceColumns>
       )}
     </div>

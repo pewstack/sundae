@@ -215,6 +215,10 @@ async function reusePlan(
     date: change.date,
     title,
     theme,
+    series: source.series,
+    season: source.season,
+    speaker: source.speaker,
+    worshipLeader: source.worshipLeader,
     scripture,
     notes,
   });

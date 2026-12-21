@@ -9,8 +9,15 @@ const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
 
   integrations: [Sentry.consoleLoggingIntegration()],
 
-  // Adjust this value in production, or use tracesSampler for greater control
-  tracesSampleRate: 1,
+  // The subscription URL is a bearer credential. Drop both transactions and errors.
+  tracesSampler: ({ normalizedRequest }) =>
+    normalizedRequest?.url?.includes('/api/planner/calendar.ics') ? 0 : 1,
+  beforeSendTransaction: (event) =>
+    event.request?.url?.includes('/api/planner/calendar.ics') ||
+    event.transaction?.includes('/api/planner/calendar.ics')
+      ? null
+      : event,
+  beforeSend: (event) => (event.request?.url?.includes('/api/planner/calendar.ics') ? null : event),
 
   // Enable logs to be sent to Sentry
   enableLogs: true,

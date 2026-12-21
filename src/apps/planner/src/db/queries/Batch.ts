@@ -1,0 +1,175 @@
+import type { Database } from '@sundae/libs/db';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import type { BatchReview, PlannerResult, PlanTime, Recurrence } from '../../contracts';
+import { recurrenceDates } from '../../MultiWeek';
+import { copySchedule, revisionIds } from '../../Order';
+import { batchSchema } from '../../validations';
+import {
+  plannerPlanTable as plan,
+  plannerPositionTable as position,
+  plannerServiceTypeTable as service,
+  plannerTemplateTable as template,
+} from '../index';
+import { digest } from './Digest';
+import type { Scope } from './Music';
+import { reusableOrder } from './Music';
+import { rotate } from './Rotation';
+
+type ScopeWithReview = Scope & { fingerprint?: string };
+
+async function clockError(
+  scope: Scope,
+  schedule: { dates: string[]; times: PlanTime[]; timezone: string },
+) {
+  if (!schedule.dates.length) {
+    return null;
+  }
+  const { dates, times, timezone } = schedule;
+  const result = await scope.db.execute(sql`
+    WITH slots AS (
+      SELECT day::date + (slot->>'dayOffset')::int + (slot->>'time')::time AS wall,
+        slot->>'kind' AS kind
+      FROM jsonb_array_elements_text(${JSON.stringify(dates)}::jsonb) AS day,
+           jsonb_array_elements(${JSON.stringify(times)}::jsonb) AS slot
+    )
+    SELECT bool_or((wall AT TIME ZONE ${timezone}) AT TIME ZONE ${timezone} <> wall) AS gap,
+           bool_or(kind = 'service' AND wall AT TIME ZONE ${timezone} <= CURRENT_TIMESTAMP) AS past
+    FROM slots
+  `);
+  if (result.rows[0]?.gap) {
+    return 'invalid_time';
+  }
+  return result.rows[0]?.past ? 'invalid_range' : null;
+}
+
+async function repeat(
+  scope: ScopeWithReview,
+  input: Recurrence,
+): Promise<BatchReview | PlannerResult> {
+  const { db, churchId } = scope;
+  const { serviceTypeId, templateId, series, season } = input;
+  const dates = recurrenceDates(input);
+  if (!dates.length) {
+    return 'invalid_range';
+  }
+  // Serialize batches for a service type before checking dates, including retries.
+  const [type] = await db
+    .select()
+    .from(service)
+    .where(and(eq(service.churchId, churchId), eq(service.id, serviceTypeId)))
+    .for('update');
+  const [base] = templateId
+    ? await db
+        .select()
+        .from(template)
+        .where(
+          and(
+            eq(template.churchId, churchId),
+            eq(template.id, templateId),
+            eq(template.serviceTypeId, serviceTypeId),
+          ),
+        )
+    : [];
+  if (!type || (templateId && !base)) {
+    return 'unavailable';
+  }
+  const { timezone, venue } = base ?? type;
+  const times = base?.times ?? [
+    { id: type.id, kind: 'service' as const, time: type.time, dayOffset: 0, label: '' },
+  ];
+  const existing = await db
+    .select({ date: plan.date })
+    .from(plan)
+    .where(
+      and(
+        eq(plan.churchId, churchId),
+        eq(plan.serviceTypeId, serviceTypeId),
+        inArray(plan.date, dates),
+      ),
+    );
+  const taken = new Set(existing.map((row) => row.date));
+  const pending = dates.filter((date) => !taken.has(date));
+  const error = await clockError(scope, { dates: pending, times, timezone });
+  if (error) {
+    return error;
+  }
+  const order = base ? await reusableOrder(scope, base.order) : { items: [], targetMinutes: null };
+  const manual = base ? revisionIds(base.order).length - revisionIds(order).length : 0;
+  const { lessons, ...rule } = input;
+  if (
+    scope.fingerprint !== undefined &&
+    Object.keys(lessons ?? {}).some((day) => !pending.includes(day))
+  ) {
+    return 'invalid';
+  }
+  const review: BatchReview = {
+    fingerprint: await digest(
+      JSON.stringify([churchId, rule, type.version, pending, revisionIds(order)]),
+    ),
+    schedule: { timezone, venue, times, manual },
+    dates: dates.map((date) => ({ date, skip: taken.has(date) ? 'duplicate_date' : undefined })),
+  };
+  if (scope.fingerprint === undefined) {
+    return review;
+  }
+  if (scope.fingerprint !== review.fingerprint || !pending.length) {
+    return 'conflict';
+  }
+  const drafts = pending.map((date) => ({
+    id: crypto.randomUUID(),
+    churchId,
+    date,
+    serviceTypeId,
+    series,
+    season,
+    timezone,
+    venue,
+    title: '',
+    theme: '',
+    scripture: '',
+    notes: '',
+    ...lessons?.[date],
+    ...copySchedule({ times, order, positions: base?.positions }),
+  }));
+  await db.insert(plan).values(drafts.map(({ positions: _positions, ...row }) => row));
+  const slots = drafts.flatMap((draft) =>
+    draft.positions.map((row) => ({ ...row, churchId, planId: draft.id })),
+  );
+  if (slots.length) {
+    await db.insert(position).values(slots);
+  }
+  return 'ok';
+}
+
+export async function planBatch(options: {
+  db: Database;
+  churchId: string;
+  canEdit: boolean;
+  coordinatorId?: string;
+  songs?: Scope['songs'];
+  input: unknown;
+  fingerprint?: string;
+}): Promise<BatchReview | PlannerResult> {
+  if (!options.canEdit) {
+    return 'unavailable';
+  }
+  const parsed = batchSchema.safeParse(options.input);
+  if (!parsed.success) {
+    return 'invalid';
+  }
+  const { data } = parsed;
+  return await options.db.transaction(async (db) => {
+    const scope = {
+      db,
+      churchId: options.churchId,
+      songs: options.songs,
+      fingerprint: options.fingerprint,
+    };
+    if (data.type === 'repeat') {
+      return await repeat(scope, data);
+    }
+    return options.coordinatorId
+      ? await rotate({ ...scope, coordinatorId: options.coordinatorId }, data)
+      : 'unavailable';
+  });
+}

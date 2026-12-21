@@ -5,6 +5,7 @@ import { maxDayOffset } from '../../Schedule';
 import { dutyIntervals, dutyTimes, overlaps, unavailableDuring } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
+  plannerCalendarTable as calendar,
   plannerServiceTypeTable as service,
   plannerPublicationTable as publication,
   plannerPositionTable as position,
@@ -43,6 +44,12 @@ export async function latestDelivery(scope: ChurchScope, requestId: string) {
   return last;
 }
 
+export const scheduleStarts = sql<Record<string, number>>`(
+      SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
+        ((${plan.date} + (slot->>'dayOffset')::int + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})))
+      FROM jsonb_array_elements(${plan.times}) AS slot
+    )`;
+
 async function board(scope: ChurchScope & { userId: string; personal?: boolean; planId?: string }) {
   const { db, churchId, personal, userId, planId } = scope;
   const accounts = await roster(scope, personal ? [userId] : undefined);
@@ -78,11 +85,7 @@ async function board(scope: ChurchScope & { userId: string; personal?: boolean; 
       cancelled: plan.cancelled,
       service: service.name,
       published: publication.id,
-      starts: sql<Record<string, number>>`(
-      SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
-        ((${plan.date} + (slot->>'dayOffset')::int + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})))
-      FROM jsonb_array_elements(${plan.times}) AS slot
-    )`,
+      starts: scheduleStarts,
     })
     .from(position)
     .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
@@ -266,6 +269,14 @@ export async function readPersonalSchedule(options: ReadScope): Promise<Personal
         });
       }
     }
-    return { duties, dates: data.dates.map((day) => day.date) };
+    const [feed] = await db
+      .select({ membership: calendar.membership })
+      .from(calendar)
+      .where(and(eq(calendar.churchId, options.churchId), eq(calendar.userId, options.userId)));
+    return {
+      calendar: Boolean(feed && feed.membership === data.accounts.get(options.userId)?.membership),
+      duties,
+      dates: data.dates.map((day) => day.date),
+    };
   }, readOnly);
 }

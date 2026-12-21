@@ -13,6 +13,11 @@ import type {
   ServiceType,
 } from '@sundae/app-planner/contracts';
 import {
+  changeCalendar,
+  readCalendar,
+  readOverview,
+  planBatch,
+  copyItems,
   changePlanner,
   changeSchedule,
   readPersonalSchedule,
@@ -84,6 +89,10 @@ const plan: PlanEdit = {
   date: '2025-03-02',
   timezone: serviceType.timezone,
   theme: 'Peace',
+  series: '',
+  season: '',
+  speaker: '',
+  worshipLeader: '',
   venue: serviceType.venue,
   scripture: 'John 12',
   notes: 'Private notes',
@@ -888,12 +897,14 @@ test.describe('Volunteer scheduling', () => {
   });
   test.beforeEach(async () => {
     deliveries.length = 0;
-    await store.db.$client.query('DELETE FROM planner_plan; DELETE FROM planner_unavailable');
+    await store.db.$client.query(
+      'DELETE FROM planner_plan; DELETE FROM planner_unavailable; DELETE FROM planner_calendar',
+    );
   });
 
   test('keeps unsent assignments private and retries only a failed delivery with the original key', async () => {
     const target = await create('2031-03-02');
-    expect(await personal()).toEqual({ duties: [], dates: [] });
+    expect(await personal()).toEqual({ calendar: false, duties: [], dates: [] });
     expect(await personal('outsider')).toBeNull();
     expect(await openings('musician')).toBeNull();
     const request = { ...target, type: 'request', version: 3 } as const;
@@ -931,7 +942,7 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...target, type: 'remind', version: 7 })).toBe('conflict');
     expect(await schedule({ ...target, type: 'assign', version: 7, userId: 'editor' })).toBe('ok');
     expect(await schedule({ ...reply, response: 'accepted' }, 'musician')).toBe('conflict');
-    expect(await personal()).toEqual({ duties: [], dates: [] });
+    expect(await personal()).toEqual({ calendar: false, duties: [], dates: [] });
     expect(deliveries).toHaveLength(3);
   });
 
@@ -1092,6 +1103,357 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...retry, version: 5 })).toBe('conflict');
     expect(await schedule({ ...target, type: 'remind', version: 5 })).toBe('ok');
     expect(deliveries[2]?.idempotencyKey).not.toBe(deliveries[0]?.idempotencyKey);
+  });
+
+  const calendar = async (operation: string, userId = 'musician') =>
+    await changeCalendar({
+      db: store.db,
+      churchId: 'north',
+      userId,
+      operation,
+      locale: 'fr',
+    });
+  const accept = async (id: string) => {
+    const inbox = await personal();
+    const duty = inbox?.duties.find((row) => row.id === id && row.status === 'pending');
+    expect(
+      await schedule(
+        { type: 'respond', id, requestId: duty?.requestId ?? '', response: 'accepted' },
+        'musician',
+      ),
+    ).toBe('ok');
+  };
+
+  test('limits subscriptions to current accepted service and rehearsal times with stable revisions', async () => {
+    const target = await create('2031-03-09');
+    const { db } = store;
+    const token = (await calendar('generate')) ?? '';
+    expect(token).toMatch(/^[a-f0-9]{64}$/u);
+    const storage = await db.$client.query('SELECT * FROM planner_calendar');
+    expect(JSON.stringify(storage.rows)).not.toContain(token);
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    expect(await readCalendar(db, token)).toMatchObject({ events: [] });
+    await accept(target.id);
+    const initial = await readCalendar(db, token);
+    expect(initial?.events).toMatchObject([
+      { kind: 'rehearsal', start: Date.parse('2031-03-06T00:30Z'), sequence: 5 },
+      { kind: 'service', start: Date.parse('2031-03-09T15:00Z'), sequence: 5 },
+    ]);
+    expect(JSON.stringify(initial)).not.toMatch(
+      /Private|Choir|Peace|John|Palm|Max|@example|musician/u,
+    );
+    const other = await calendar('generate', 'editor');
+    expect(await readCalendar(db, other ?? '')).toMatchObject({ events: [] });
+    expect(await schedule({ ...target, type: 'assign', userId: null, version: 5 })).toBe('ok');
+    expect(await readCalendar(db, token)).toMatchObject({ events: [] });
+    expect(
+      await store.save({
+        type: 'plan',
+        plan: { ...plan, id: target.id, date: '2031-03-09', venue: 'Chapel', version: 6 },
+      }),
+    ).toBe('ok');
+    expect(await schedule({ ...target, type: 'assign', userId: 'musician', version: 7 })).toBe(
+      'ok',
+    );
+    expect(await schedule({ ...target, type: 'request', version: 8 })).toBe('ok');
+    await accept(target.id);
+    const updated = await readCalendar(db, token);
+    expect(updated?.events.map((event) => event.uid)).toEqual(
+      initial?.events.map((event) => event.uid),
+    );
+    expect(updated?.events[1]).toMatchObject({ sequence: 10, venue: 'Chapel' });
+    expect(await store.save({ type: 'cancel', id: target.id, cancelled: true, version: 10 })).toBe(
+      'ok',
+    );
+    expect(await readCalendar(db, token)).toMatchObject({ events: [] });
+  });
+
+  test('groups accepted positions by slot and retains distinct prior service days in workloads', async () => {
+    const { db } = store;
+    const target = await create('2031-03-09');
+    const { id } = target;
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    await accept(id);
+    expect(
+      await schedule({ id, version: 5, type: 'position', name: 'Choir', serviceId: null }),
+    ).toBe('ok');
+    const state = await detail(id);
+    const positionId = state?.team?.positions.find((row) => row.name === 'Choir')?.id ?? '';
+    expect(await schedule({ id, positionId, type: 'assign', userId: 'musician', version: 6 })).toBe(
+      'ok',
+    );
+    expect(await schedule({ id, positionId, type: 'request', version: 7 })).toBe('ok');
+    await accept(id);
+    const token = (await calendar('generate')) ?? '';
+    const feed = await readCalendar(db, token);
+    expect(feed?.events).toHaveLength(3);
+    expect(feed?.events.find((row) => row.kind === 'rehearsal')?.positions.toSorted()).toEqual([
+      'Choir',
+      'Piano',
+    ]);
+    // Move the fixture into history without changing the system clock.
+    await db.$client.query("UPDATE planner_plan SET date='2021-03-07' WHERE id=$1", [id]);
+    const history = await readOverview({
+      db,
+      ...north,
+      coordinatorId: 'editor',
+      view: { from: '2021-03-01', to: '2021-03-31' },
+    });
+    expect(history?.team?.people.find((person) => person.userId === 'musician')).toMatchObject({
+      dates: ['2021-03-07'],
+      accepted: 2,
+    });
+    expect(await readCalendar(db, token)).toMatchObject({ events: [] });
+  });
+
+  test('invalidates old keys and rechecks the grant, installation and original membership on refresh', async () => {
+    const { db } = store;
+    expect(await calendar('generate', 'outsider')).toBeNull();
+    expect(await calendar('forged')).toBeNull();
+    const first = (await calendar('generate')) ?? '';
+    const second = (await calendar('generate')) ?? '';
+    expect(await readCalendar(db, first)).toBeNull();
+    expect(await readCalendar(db, second)).toMatchObject({ locale: 'fr' });
+    await grant({});
+    expect(await readCalendar(db, second)).toBeNull();
+    await grant({ 'planner.plans': ['read'] });
+    await db.$client.query('UPDATE church_app SET enabled=false');
+    expect(await readCalendar(db, second)).toBeNull();
+    await db.$client.query(
+      "UPDATE church_app SET enabled=true; UPDATE church_member SET id='changed' WHERE id='direct'",
+    );
+    expect(await readCalendar(db, second)).toBeNull();
+    await db.$client.query("UPDATE church_member SET id='direct' WHERE id='changed'");
+    expect(await calendar('revoke')).toBe('');
+    expect(await readCalendar(db, second)).toBeNull();
+  });
+
+  const period = { from: '2031-03-02', to: '2031-03-30', serviceTypeId: serviceType.id };
+  const overview = async (scope = north, coordinatorId?: string) =>
+    await readOverview({
+      db: store.db,
+      ...scope,
+      coordinatorId,
+      view: period,
+    });
+  const recurrence = {
+    type: 'repeat',
+    first: period.from,
+    serviceTypeId: serviceType.id,
+    series: 'Exodus',
+    season: 'Lent',
+    weeks: 1,
+    end: { count: 5 },
+  };
+  const batch = async (input: unknown, fingerprint?: string, coordinatorId = 'editor') =>
+    await planBatch({
+      db: store.db,
+      ...north,
+      coordinatorId,
+      input,
+      fingerprint,
+    });
+  const preview = async (input: unknown) => {
+    const result = await batch(input);
+    if (typeof result === 'string') {
+      throw new TypeError(result);
+    }
+    return result;
+  };
+
+  test('creates reviewed drafts across DST once and isolates published metadata from later edits', async () => {
+    const { db } = store;
+    const gap = { ...serviceType, id: crypto.randomUUID(), name: 'Night', time: '02:30' };
+    expect(await store.save({ type: 'serviceType', serviceType: gap })).toBe('ok');
+    expect(await batch({ ...recurrence, serviceTypeId: gap.id })).toBe('invalid_time');
+    expect(await batch({ ...recurrence, first: '2020-03-01' })).toBe('invalid_range');
+    expect(await planBatch({ db, ...reader, input: recurrence })).toBe('unavailable');
+    expect(await planBatch({ db, ...south, input: recurrence })).toBe('unavailable');
+    const review = await preview(recurrence);
+    const empty = await overview();
+    expect(empty?.plans).toEqual([]);
+    const input = {
+      ...recurrence,
+      lessons: { [period.from]: { theme: 'Freedom', scripture: 'Exodus 1' } },
+    };
+    expect(await batch(input, review.fingerprint)).toBe('ok');
+    expect(await batch(recurrence, review.fingerprint)).toBe('conflict');
+    const repeated = await preview(recurrence);
+    expect(repeated.dates.every((row) => row.skip === 'duplicate_date')).toBeTruthy();
+    const draft = await overview();
+    expect(draft?.plans).toHaveLength(5);
+    expect(draft?.plans[0]).toMatchObject({
+      series: 'Exodus',
+      season: 'Lent',
+      theme: 'Freedom',
+      services: [{ time: '09:00', reading: 'Exodus 1' }],
+    });
+    const unpublished = await overview(reader);
+    expect(unpublished?.plans).toEqual([]);
+    const id = draft?.plans[0]?.id ?? '';
+    const start = async (index: number) => {
+      const result = await detail(draft?.plans[index]?.id ?? '');
+      return Object.values(result?.active?.starts ?? {})[0] ?? 0;
+    };
+    expect((await start(1)) - (await start(0))).toBe(167 * 3_600_000);
+    expect(
+      await changePlanner({
+        db,
+        ...north,
+        publisher: { id: 'editor', name: 'Sam' },
+        change: { type: 'publish', id, version: 1, serviceTypeVersion: 1 },
+      }),
+    ).toBe('ok');
+    expect(
+      await store.save({
+        type: 'plan',
+        plan: {
+          ...plan,
+          id,
+          date: period.from,
+          series: 'Unpublished',
+          speaker: 'Draft speaker',
+          version: 2,
+        },
+      }),
+    ).toBe('ok');
+    const visible = await overview(reader, 'editor');
+    expect(visible?.plans).toHaveLength(1);
+    expect(visible?.plans[0]?.series).toBe('Exodus');
+    expect(JSON.stringify(visible)).not.toMatch(
+      /Unpublished|Draft speaker|coverage|requestId|volunteers|draft|team|Private/u,
+    );
+    const restricted = await overview(north, 'musician');
+    expect(restricted?.team).toBeUndefined();
+    const otherChurch = await overview(south);
+    expect(otherChurch?.plans).toEqual([]);
+    const history = await readOverview({
+      db,
+      ...north,
+      view: { from: '2031-03-09', to: '2031-03-15', compare: true },
+    });
+    expect(history?.plans.map((row) => row.date)).toEqual(['2031-03-02', '2031-03-09']);
+  });
+
+  test('rotates consecutive weeks with warnings and never replaces an accepted position or sends requests', async () => {
+    const target = await create(period.from);
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    await accept(target.id);
+    expect(
+      await store.save({ type: 'saveTemplate', name: 'Rotation', id: target.id, version: 5 }),
+    ).toBe('ok');
+    const templates = await store.read('templates');
+    const templateId = templates?.templates?.find((row) => row.name === 'Rotation')?.id;
+    const rule = { ...recurrence, templateId };
+    const review = await preview(rule);
+    expect(review.dates[0]?.skip).toBe('duplicate_date');
+    expect(await batch(rule, review.fingerprint)).toBe('ok');
+    const extra = await create(
+      '2031-04-06',
+      plan.times.map((slot) => (slot.kind === 'rehearsal' ? { ...slot, dayOffset: -25 } : slot)),
+    );
+    expect(extra.id).not.toBe(target.id);
+    const rotation = {
+      type: 'rotate',
+      ...period,
+      name: 'Piano',
+      time: '11:00',
+      every: 1,
+      users: ['musician', 'editor'],
+    };
+    expect(await batch(rotation, undefined, 'musician')).toBe('unavailable');
+    expect(await batch({ ...rotation, users: ['outsider'] })).toBe('unavailable');
+    const stale = await preview(rotation);
+    expect(
+      await schedule({ type: 'availability', date: '2031-03-12', unavailable: true }, 'musician'),
+    ).toBe('ok');
+    expect(await batch(rotation, stale.fingerprint)).toBe('conflict');
+    const current = await preview(rotation);
+    expect(current.dates).toMatchObject([
+      { date: period.from, skip: 'occupied' },
+      { date: '2031-03-09', userId: 'editor' },
+      { date: '2031-03-16', userId: 'musician', warnings: { unavailable: true, overlap: true } },
+      { date: '2031-03-23', userId: 'editor' },
+      { date: '2031-03-30', userId: 'musician' },
+    ]);
+    expect(await batch(rotation, current.fingerprint)).toBe('ok');
+    expect(await batch(rotation, current.fingerprint)).toBe('conflict');
+    const stats = await overview(north, 'editor');
+    expect(stats?.plans[0]?.services.map((slot) => slot.coverage)).toEqual([
+      { accepted: 0, required: 0 },
+      { accepted: 1, required: 1 },
+    ]);
+    expect(stats?.team?.people.find((row) => row.userId === 'musician')).toMatchObject({
+      accepted: 1,
+      assigned: 2,
+      dates: ['2031-03-02', '2031-03-16', '2031-03-30'],
+    });
+    const inbox = await personal();
+    expect(inbox?.duties).toHaveLength(1);
+    expect(deliveries).toHaveLength(1);
+    const unpublished = await overview(reader);
+    expect(unpublished?.plans).toEqual([]);
+  });
+
+  test('appends only selected items with exact pins and remapped links without changing either publication', async () => {
+    const { db } = store;
+    const first = await create(period.from);
+    const second = await create(period.to);
+    const pin = await publish(db, newSong());
+    const item = { ...appearance(pin), positionId: first.positionId, serviceIds: [serviceId] };
+    expect(
+      await store.save(
+        {
+          type: 'order',
+          id: first.id,
+          version: 3,
+          order: { targetMinutes: null, items: [item, baptism(serviceId)] },
+        },
+        planner,
+      ),
+    ).toBe('ok');
+    const approveTarget = async (id: string, version: number) =>
+      await changePlanner({
+        db,
+        ...north,
+        publisher: { id: 'editor', name: 'Sam' },
+        change: {
+          type: 'publish',
+          id,
+          version,
+          serviceTypeVersion: 1,
+          reviewedLeaders: ['Piano'],
+        },
+      });
+    expect(await approveTarget(first.id, 4)).toBe('ok');
+    expect(await approveTarget(second.id, 3)).toBe('ok');
+    const input = {
+      source: { id: first.id, version: 5 },
+      destination: { id: second.id, version: 4 },
+      items: [item.id],
+    };
+    expect(await copyItems({ db, ...reader, input })).toBe('unavailable');
+    expect(await copyItems({ db, ...south, input })).toBe('conflict');
+    expect(await copyItems({ db, ...north, input })).toBe('invalid_chart');
+    expect(await copyItems({ db, ...planner, input })).toBe('ok');
+    expect(await copyItems({ db, ...planner, input })).toBe('conflict');
+    const edited = await detail(second.id);
+    expect(edited?.active?.order.items).toMatchObject([
+      {
+        title: 'Light',
+        revisionId: pin,
+        key: 'D',
+        positionId: second.positionId,
+        serviceIds: [serviceId],
+      },
+    ]);
+    expect(edited?.active?.order.items[0]?.id).not.toEqual(item.id);
+    const original = await detail(first.id);
+    expect(original?.active?.version).toBe(5);
+    const visible = await overview(reader);
+    expect(visible?.plans[0]?.services[1]?.opening).toBe('Light');
+    expect(visible?.plans[1]?.services[1]?.opening).toBe('');
+    expect(JSON.stringify(visible)).not.toMatch(/musician|Piano|pinned|coverage/u);
   });
 
   test('rejects dispatch and responses after membership or app revocation', async () => {

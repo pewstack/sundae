@@ -43,6 +43,13 @@
       "when": 1797868101080,
       "tag": "0005_planner_volunteers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797869777089,
+      "tag": "0006_planner_multi_week",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,7 @@
 
 ## Where we are
 
-The dashboard supports organization creation, church switching, invitations and member removal. Organization invitations use [transactional email](./self-hosting.md#email) or a link the inviter shares directly. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending. [Planner](./apps/planner/index.md) supports dated plans, templates, rehearsal, approved member links and volunteer scheduling. Its [four-service pilot](./apps/planner/roadmap.md#pilot) is also pending.
+The dashboard supports organization creation, church switching, invitations and member removal. Organization invitations use [transactional email](./self-hosting.md#email) or a link the inviter shares directly. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending. [Planner](./apps/planner/index.md) supports dated plans, templates, rehearsal, approved member links, volunteer scheduling and multi-week planning. Its [four-service pilot](./apps/planner/roadmap.md#pilot) is also pending.
 
 ## What belongs where
 
@@ -99,6 +99,8 @@ The band sees a republished key change while last week's set and the library ret
 ## Phase 5. People and scheduling
 
 [Planner 1.1](./apps/planner/index.md#scheduling) lets coordinators assign church accounts independently of People, request replies before publishing an order and see open positions across services. Volunteers answer in **My schedule** on a phone, record unavailable dates and see overlapping commitments. Email is optional. Only an approved order can expose charts, subject to Songs access. Plans and templates copy required positions without sending requests.
+
+[Planner 1.2](./apps/planner/index.md#multi-week) adds Overview, recurring drafts, series and seasons, selected item copies, rotations, workload and [personal calendar subscriptions](./apps/planner/index.md#calendar). The [pilot walkthrough](./apps/planner/roadmap.md#multi-week-pilot) covers calendar privacy and multi-week scheduling.
 
 People is still planned. It will import contacts from CSV, preview duplicates and rejected rows before saving, and limit exports to the active church. When enabled, it will add a picker for contacts without logins.
 

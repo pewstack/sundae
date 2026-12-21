@@ -43,6 +43,10 @@ const plan = z.strictObject({
   venue,
   title: text(160),
   theme: text(200),
+  series: text(160).optional(),
+  season: text(160).optional(),
+  speaker: text(160).optional(),
+  worshipLeader: text(160).optional(),
   scripture: text(500),
   notes: text(10_000),
   times: z.array(slot).min(1).max(maxTimes).refine(validTimes),
@@ -153,3 +157,49 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
     positionId: id,
   }),
 ]) satisfies z.ZodType<ScheduleChange>;
+
+export const overviewSchema = z.strictObject({
+  from: date.optional(),
+  to: date.optional(),
+  serviceTypeId: id.optional(),
+  compare: z.boolean().optional(),
+});
+
+const weeks = z.int().min(1).max(12);
+const unique = (values: string[]) => new Set(values).size === values.length;
+
+export const batchSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('repeat'),
+    serviceTypeId: id,
+    templateId: id.optional(),
+    first: date,
+    lessons: z
+      .record(date, z.strictObject({ theme: text(200), scripture: text(500) }))
+      .refine((value) => Object.keys(value).length <= 52)
+      .optional(),
+    weeks,
+    end: z.union([
+      z.strictObject({ count: z.int().min(1).max(52) }),
+      z.strictObject({ until: date }),
+    ]),
+    series: text(160),
+    season: text(160),
+  }),
+  z.strictObject({
+    type: z.literal('rotate'),
+    serviceTypeId: id,
+    name: text(100).min(1),
+    time: time.nullable(),
+    from: date,
+    to: date,
+    every: weeks,
+    users: z.array(text(255).min(1)).min(1).max(52).refine(unique),
+  }),
+]);
+
+export const copyItemsSchema = z.strictObject({
+  source: z.strictObject(target),
+  destination: z.strictObject(target),
+  items: z.array(id).min(1).max(maxItems).refine(unique),
+});
