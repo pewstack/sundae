@@ -184,3 +184,9 @@ export type SongsActions = {
   verify: () => Promise<{ publicCollectionIds: string[] } | null>;
   verifyChart: (chart: ChartTarget) => Promise<'ok' | 'missing_record' | 'unavailable'>;
 };
+
+export type CollectionChoice = Pick<Collection, 'id' | 'title' | 'version' | 'isPublic'> & {
+  count: number;
+};
+export { applyPreference } from '../Preferences';
+export { revisionKey } from '../Rehearsal';

@@ -15,9 +15,17 @@ import { Input } from '@sundae/design-system/components/input';
 import { ListOrderedIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { OrderItem, Plan, PlannerActions, PlannerResult, ServiceOrder } from '../../contracts';
-import { maxItems, moveItem, sections } from '../../Order';
+import type {
+  MusicActions,
+  OrderItem,
+  Plan,
+  PlannerActions,
+  PlannerResult,
+  ServiceOrder,
+} from '../../contracts';
+import { maxItems, moveItem, orderedItems } from '../../Order';
 import { ItemDialog } from './ItemDialog';
+import { LibrarySong } from './LibrarySong';
 import { OrderView } from './OrderView';
 
 function focusItem(item?: OrderItem) {
@@ -28,6 +36,7 @@ function focusItem(item?: OrderItem) {
 
 function EditorContent(props: {
   plan: Plan;
+  music?: MusicActions;
   pending: boolean;
   onSave: (order: ServiceOrder) => Promise<PlannerResult>;
 }) {
@@ -47,7 +56,7 @@ function EditorContent(props: {
     const next = index === -1 ? [...items, item] : items.with(index, item);
     update({
       ...order,
-      items: sections.flatMap((section) => next.filter((entry) => entry.section === section)),
+      items: orderedItems(next),
     });
     setEditing(undefined);
     focusItem(item);
@@ -65,7 +74,11 @@ function EditorContent(props: {
     focusItem(moved);
   }
   function repeat(item: OrderItem) {
-    const copy = { ...item, id: crypto.randomUUID() };
+    const copy = {
+      ...item,
+      id: crypto.randomUUID(),
+      revisionId: props.music ? item.revisionId : undefined,
+    };
     update({ ...order, items: items.toSpliced(items.indexOf(item) + 1, 0, copy) });
     focusItem(copy);
   }
@@ -117,17 +130,22 @@ function EditorContent(props: {
                 }}
               />
             </Field>
-            <Button
-              id="add-item"
-              variant="outline"
-              disabled={items.length >= maxItems}
-              onClick={() => {
-                setEditing('add');
-              }}
-            >
-              <PlusIcon aria-hidden="true" />
-              {t('add_item')}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {props.music && items.length < maxItems && (
+                <LibrarySong music={props.music} onChange={apply} />
+              )}
+              <Button
+                id="add-item"
+                variant="outline"
+                disabled={items.length >= maxItems}
+                onClick={() => {
+                  setEditing('add');
+                }}
+              >
+                <PlusIcon aria-hidden="true" />
+                {t('add_item')}
+              </Button>
+            </div>
           </div>
           <OrderView
             plan={{ ...props.plan, order }}
@@ -151,6 +169,7 @@ function EditorContent(props: {
       </form>
       {editing && (
         <ItemDialog
+          music={props.music}
           initial={editing === 'add' ? undefined : editing}
           services={props.plan.times.filter((slot) => slot.kind === 'service')}
           onCancel={() => {
@@ -164,7 +183,11 @@ function EditorContent(props: {
   );
 }
 
-export function OrderEditor(props: { plan: Plan; onSave: PlannerActions['change'] }) {
+export function OrderEditor(props: {
+  plan: Plan;
+  music?: MusicActions;
+  onSave: PlannerActions['change'];
+}) {
   const t = useTranslations('Planner');
   // Keep the service clocks and the expected version together until the editor closes.
   const [base, setBase] = useState<Plan>();
@@ -187,6 +210,7 @@ export function OrderEditor(props: { plan: Plan; onSave: PlannerActions['change'
       {base && (
         <EditorContent
           plan={base}
+          music={props.music}
           pending={pending}
           onSave={async (order) => {
             setPending(true);

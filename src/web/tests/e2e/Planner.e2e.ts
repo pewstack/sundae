@@ -41,6 +41,25 @@ async function saveDraft(page: Page) {
   await expect(page).toHaveURL(/[?&]plan=/u);
 }
 
+async function publishSong(page: Page, root: string) {
+  const settings = await page.context().newPage();
+  await settings.goto(`${root}/churches`);
+  await settings.getByRole('link', { name: 'North', exact: true }).click();
+  await settings.getByRole('button', { name: 'Enable Songs' }).click();
+  await expect(settings.getByRole('button', { name: 'Disable Songs' })).toBeVisible();
+
+  await page.goto(`${root}/songs`);
+  await page.getByRole('button', { name: 'New song' }).click();
+  const create = page.getByRole('form', { name: 'New song' });
+  await create.getByLabel('Title', { exact: true }).fill('Daybreak');
+  await create.getByRole('button', { name: 'ChordPro source editor' }).click();
+  await create.getByLabel('Lyrics and chords').fill('[G]Rehearsed words');
+  await create.getByRole('button', { name: 'Save song' }).click();
+  await expect(page.getByRole('heading', { name: 'Daybreak', exact: true })).toBeVisible();
+
+  return settings;
+}
+
 test.describe('Planner', () => {
   test('reopens a draft on a phone and copies the local schedule across daylight saving', async ({
     page,
@@ -358,5 +377,138 @@ test.describe('Planner', () => {
     expect(
       await french.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();
+  });
+
+  test('rehearses two keys around a service-specific cue and hides charts when Songs closes', async ({
+    page,
+  }) => {
+    test.slow();
+    const root = await startPlanning(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Add service time' }).click();
+    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await saveDraft(page);
+    const draft = page.url();
+    const settings = await publishSong(page, root);
+    await page.goto(draft);
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    const order = page.getByRole('dialog', { name: 'Edit order' });
+    await order.getByRole('button', { name: 'Add from library' }).click();
+    const library = page.getByRole('dialog', { name: 'Add from library' });
+    await library.getByRole('searchbox').fill('Rehearsed');
+    await library.getByRole('button', { name: /Daybreak/u }).click();
+    await order.getByRole('button', { name: 'Options for Daybreak' }).click();
+    await page.getByRole('menuitem', { name: 'Repeat item' }).click();
+    await order.getByRole('button', { name: 'Edit item Daybreak' }).last().click();
+    const editor = page.getByRole('dialog', { name: 'Edit item' });
+    await editor.getByLabel('Key', { exact: true }).selectOption('D');
+    await expect(editor.getByRole('region', { name: 'Preview' })).toContainText(
+      '[D]Rehearsed words',
+    );
+    await editor.getByRole('button', { name: 'Apply changes' }).click();
+    await order.getByRole('button', { name: 'Add item' }).click();
+    const item = page.getByRole('dialog', { name: 'Add item' });
+    await item.getByLabel('Title', { exact: true }).fill('Baptism');
+    await item.getByLabel('Transition cue').fill('Lower lights');
+    await item.getByRole('checkbox', { name: '10:00' }).uncheck();
+    await item.getByRole('button', { name: 'Add item' }).click();
+    await order.getByRole('button', { name: 'Move Baptism up' }).click();
+    await order.getByRole('button', { name: 'Save order' }).click();
+    await expect(order).toBeHidden();
+
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.getByRole('tab', { name: 'Music' }).click();
+    const music = page.getByRole('tabpanel', { name: 'Music' });
+    await expect(music).toContainText('Rehearsed words');
+    await expect(music).not.toContainText('Baptism');
+    await page.getByRole('article').getByRole('button', { name: /11:30/u }).click();
+    await expect(music).toContainText('Baptism');
+    await music.getByLabel('Capo', { exact: true }).selectOption('2');
+    await music.getByRole('button', { name: 'Stage mode' }).click();
+    await expect(dialog).toContainText('Capo 2 · Sounds in G');
+    await expect(dialog).toContainText('Next · Baptism · Lower lights');
+    await page.keyboard.press('ArrowRight');
+    await expect(dialog).toContainText('Lower lights');
+    await expect(dialog).not.toContainText('Rehearsed words');
+    await dialog.getByRole('button', { name: 'Next item' }).click();
+    await expect(dialog).toContainText('Capo 0 · Sounds in D');
+    expect(
+      await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBeTruthy();
+    await page.keyboard.press('Escape');
+    await expect(music).toContainText('[D]Rehearsed words');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    await settings.getByRole('button', { name: 'Disable Songs' }).click();
+    await expect(settings.getByRole('button', { name: 'Enable Songs' })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(music).not.toContainText('Rehearsed words');
+    await page.reload();
+    const detail = page.getByRole('article');
+    await expect(detail.getByText('Daybreak', { exact: true })).toHaveCount(2);
+    await expect(detail.getByText('G', { exact: true })).toBeVisible();
+    await expect(detail.getByText('D', { exact: true })).toBeVisible();
+    await expect(detail.getByRole('button', { name: 'Import collection' })).toHaveCount(0);
+    await settings.close();
+  });
+
+  test('adds a chart from Songs, imports a collection and adopts a new revision once', async ({
+    page,
+  }) => {
+    test.slow();
+    const root = await startPlanning(page);
+    await saveDraft(page);
+    const draft = page.url();
+    const settings = await publishSong(page, root);
+    await settings.close();
+    const dialog = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Add to plan' }).click();
+    await expect(dialog.getByLabel('Upcoming')).toContainText('Sunday worship');
+    await dialog.getByRole('button', { name: 'Add to plan' }).click();
+    await expect(page.getByText('Song added to the plan')).toBeVisible();
+    await page.getByRole('link', { name: 'Collections' }).click();
+    await page.getByRole('button', { name: 'New collection' }).click();
+    await dialog.getByLabel('Collection name').fill('Rehearsal');
+    await dialog.getByRole('button', { name: 'Create collection' }).click();
+    await page.getByRole('button', { name: 'Add from library' }).click();
+    await dialog.getByRole('button', { name: /Daybreak/u }).click();
+    await expect(dialog).toBeHidden();
+    await page.goto(draft);
+    await page.getByRole('button', { name: 'Import collection' }).click();
+    await expect(dialog.getByLabel('Collection', { exact: true })).toContainText('Rehearsal');
+    await dialog.getByRole('button', { name: 'Import collection' }).click();
+    await expect(page.getByRole('article').getByText('Daybreak', { exact: true })).toHaveCount(2);
+
+    await page.goto(`${root}/songs`);
+    await page.getByRole('button', { name: 'Edit song' }).click();
+    const edit = page.getByRole('form', { name: 'Edit song' });
+    await edit.getByRole('button', { name: 'ChordPro source editor' }).click();
+    await edit.getByLabel('Lyrics and chords').fill('[G]Updated lyrics');
+    await edit.getByRole('button', { name: 'Publish revision' }).click();
+    await expect(edit).toBeHidden();
+
+    await page.goto(draft);
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    await dialog.getByRole('button', { name: 'Edit item Daybreak' }).first().click();
+    const item = page.getByRole('dialog', { name: 'Edit item' });
+    await expect(item).toContainText('Rehearsed words');
+    await item.getByLabel('Arrangement and version').selectOption({ label: 'Acoustic · v2 · G' });
+    await expect(item).toContainText('Updated lyrics');
+    expect(
+      await item.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBeTruthy();
+    await item.getByRole('button', { name: 'Use this version' }).click();
+    await item.getByRole('button', { name: 'Apply changes' }).click();
+    await page.getByRole('button', { name: 'Save order' }).click();
+    await page.getByRole('tab', { name: 'Music' }).click();
+    const music = page.getByRole('tabpanel', { name: 'Music' });
+    await expect(music).toContainText('Updated lyrics');
+    await music
+      .getByRole('button', { name: /Daybreak/u })
+      .last()
+      .click();
+    await expect(music).toContainText('Rehearsed words');
   });
 });

@@ -4,6 +4,7 @@ import {
   copySchedule,
   durationLabel,
   moveItem,
+  orderedItems,
   parseDuration,
   reconcileOrder,
   timeOrder,
@@ -84,6 +85,20 @@ describe(timeOrder, () => {
   });
 });
 
+describe(orderedItems, () => {
+  it('places a repeated chart before the postlude without changing the source order', () => {
+    const first = { ...song, revisionId: crypto.randomUUID() };
+    const repeat = { ...first, id: crypto.randomUUID(), key: 'D' };
+    const postlude: OrderItem = { ...song, id: crypto.randomUUID(), section: 'after' };
+    const source = [first, postlude, baptism, repeat];
+    const items = orderedItems(source);
+    expect(items).toStrictEqual([first, baptism, repeat, postlude]);
+    expect(source[1]).toBe(postlude);
+    expect(first.key).toBe('G');
+    expect(timeOrder({ ...order, items }, early.id).offsets.has(baptism.id)).toBeFalsy();
+  });
+});
+
 describe(parseDuration, () => {
   it('accepts whole minutes and round trips elapsed seconds', () => {
     expect(parseDuration('4')).toBe(240);
@@ -140,6 +155,11 @@ describe('Order validation', () => {
       [{ ...song, serviceIds: [late.id, late.id] }],
       [{ ...song, churchId: 'other' }],
       [{ ...song, libraryId: crypto.randomUUID() }],
+      [{ ...song, revisionId: 'unknown' }],
+      [{ ...song, revisionId: crypto.randomUUID(), key: 'H' }],
+      [{ ...song, revisionId: crypto.randomUUID(), chart: 'Copied chart' }],
+      [{ ...song, revisionId: crypto.randomUUID(), capo: 2 }],
+      [{ ...baptism, revisionId: crypto.randomUUID() }],
     ].map((items) => ({ items })),
   )('rejects invalid items in case %#', ({ items }) => {
     expect(

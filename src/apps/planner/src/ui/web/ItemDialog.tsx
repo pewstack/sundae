@@ -16,8 +16,16 @@ import { NativeSelect, NativeSelectOption } from '@sundae/design-system/componen
 import { Textarea } from '@sundae/design-system/components/textarea';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { OrderItem, PlanTime } from '../../contracts';
-import { durationLabel, includesService, kinds, parseDuration, sections } from '../../Order';
+import type { MusicActions, OrderItem, PlanTime } from '../../contracts';
+import {
+  durationLabel,
+  includesService,
+  kinds,
+  newItem,
+  parseDuration,
+  sections,
+} from '../../Order';
+import { SongFields } from './LibrarySong';
 
 function ServiceChoices(props: {
   services: PlanTime[];
@@ -70,28 +78,13 @@ function ServiceChoices(props: {
 
 export function ItemDialog(props: {
   initial?: OrderItem;
+  music?: MusicActions;
   services: PlanTime[];
   onCancel: () => void;
   onApply: (item: OrderItem) => void;
 }) {
   const t = useTranslations('Planner');
-  const [item, setItem] = useState<OrderItem>(
-    () =>
-      props.initial ?? {
-        id: crypto.randomUUID(),
-        kind: 'general',
-        section: 'during',
-        title: '',
-        key: '',
-        duration: 0,
-        serviceIds: null,
-        leader: '',
-        cue: '',
-        notes: '',
-        music: '',
-        technical: '',
-      },
-  );
+  const [item, setItem] = useState(() => props.initial ?? newItem());
   const [length, setLength] = useState(durationLabel(item.duration));
   const duration = item.kind === 'heading' ? 0 : parseDuration(length);
   const title = t(props.initial ? 'edit_item' : 'add_item');
@@ -130,7 +123,7 @@ export function ItemDialog(props: {
                 onChange={(event) => {
                   const kind = kinds.find((value) => value === event.target.value);
                   if (kind) {
-                    setItem({ ...item, kind });
+                    setItem({ ...item, kind, revisionId: undefined });
                   }
                 }}
               >
@@ -164,14 +157,15 @@ export function ItemDialog(props: {
               <Input
                 required={!optional}
                 pattern={optional ? undefined : '.*\\S.*'}
-                maxLength={200}
+                maxLength={300}
+                readOnly={Boolean(item.revisionId)}
                 value={item.title}
                 onChange={(event) => {
                   setItem({ ...item, title: event.target.value });
                 }}
               />
             </Field>
-            {item.kind === 'song' && (
+            {item.kind === 'song' && !item.revisionId && (
               <Field label={t('song_key')} className="w-24">
                 <Input
                   maxLength={20}
@@ -203,6 +197,9 @@ export function ItemDialog(props: {
               </Field>
             )}
           </div>
+          {(item.kind === 'song' || optional) && (props.music ?? item.revisionId) && (
+            <SongFields item={item} music={props.music} onChange={setItem} />
+          )}
           <ServiceChoices
             services={props.services}
             item={item}

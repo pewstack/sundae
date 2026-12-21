@@ -14,9 +14,10 @@ import {
   Undo2Icon,
 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { Plan, PlannerActions, ServiceType } from '../../contracts';
+import type { MusicActions, Plan, PlannerActions, ServiceType } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
+import { ImportCollection } from './MusicDialog';
 import { OrderEditor } from './OrderEditor';
 import { OrderView } from './OrderView';
 
@@ -151,6 +152,7 @@ function Schedule(props: { plan: Plan }) {
 export function PlanDetail(props: {
   plan: Plan;
   types: ServiceType[];
+  music?: MusicActions;
   selected: boolean;
   onSave: PlannerActions['change'];
   onBack: () => void;
@@ -195,10 +197,17 @@ export function PlanDetail(props: {
       <section className="grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-heading-3 text-heading">{t('order')}</h3>
-          {!plan.archived && <OrderEditor plan={plan} onSave={props.onSave} />}
+          {!plan.archived && (
+            <div className="flex flex-wrap gap-2">
+              {props.music && (
+                <ImportCollection plan={plan} music={props.music} onSave={props.onSave} />
+              )}
+              <OrderEditor plan={plan} music={props.music} onSave={props.onSave} />
+            </div>
+          )}
         </div>
         {plan.order.items.length || plan.order.targetMinutes ? (
-          <OrderView plan={plan} />
+          <OrderView plan={plan} music={props.music} />
         ) : (
           <p className="text-body-sm text-subtle-foreground">{t('empty_order')}</p>
         )}

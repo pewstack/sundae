@@ -6,9 +6,18 @@ import peace from '@sundae/first-light/peace.svg';
 import river from '@sundae/first-light/river.svg';
 import { MusicIcon } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import { chartSections, keys, lyrics, plainText, syllables } from '../../Chart';
+import {
+  chartSections,
+  keys,
+  lyrics,
+  plainText,
+  syllables,
+  shapesFor,
+  transposeChart,
+} from '../../Chart';
 import type { Key } from '../../Chart';
 import { comment } from '../../ChordPro';
+import type { Song } from '../../contracts';
 
 function imageUrl(image: string | { src: string }) {
   return typeof image === 'string' ? image : image.src;
@@ -212,4 +221,18 @@ export function Chart(props: {
       )}
     </div>
   );
+}
+
+export function PerformanceChart(props: {
+  song: Song;
+  performanceKey: Key;
+  capo?: number;
+  chords: boolean;
+  large?: boolean;
+  section?: number;
+  library?: boolean;
+}) {
+  const { song, performanceKey, capo = 0, ...display } = props;
+  const shapes = shapesFor(performanceKey, capo);
+  return <Chart {...display} chart={transposeChart(song.chart, { from: song.key, to: shapes })} />;
 }

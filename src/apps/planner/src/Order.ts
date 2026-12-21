@@ -79,3 +79,28 @@ export function moveItem(items: OrderItem[], move: { from: string; to: string })
   }
   return items.toSpliced(from, 1).toSpliced(to, 0, item);
 }
+
+export function newItem(): OrderItem {
+  return {
+    id: crypto.randomUUID(),
+    kind: 'general',
+    section: 'during',
+    title: '',
+    key: '',
+    duration: 0,
+    serviceIds: null,
+    leader: '',
+    cue: '',
+    notes: '',
+    music: '',
+    technical: '',
+  };
+}
+
+export function orderedItems(items: OrderItem[]) {
+  return sections.flatMap((section) => items.filter((item) => item.section === section));
+}
+
+export function revisionIds(order: ServiceOrder) {
+  return order.items.flatMap((item) => (item.revisionId ? [item.revisionId] : []));
+}

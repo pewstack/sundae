@@ -15,8 +15,8 @@ import {
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
-
-type Scope = { db: DbExecutor; churchId: string };
+import type { Scope } from './Music';
+import { appendMusic, reusableOrder, validPins } from './Music';
 
 async function saveType(scope: Scope, edit: ServiceType): Promise<PlannerResult> {
   const { db, churchId } = scope;
@@ -90,23 +90,39 @@ async function savePlan(
 
 async function saveOrder(
   scope: Scope,
-  change: Extract<PlannerChange, { type: 'order' }>,
+  change: Extract<PlannerChange, { type: 'order' | 'importCollection' | 'appendSong' }>,
 ): Promise<PlannerResult> {
   const { db, churchId } = scope;
   const target = and(planTarget(churchId, change), eq(plan.archived, false));
-  const [current] = await db.select({ times: plan.times }).from(plan).where(target);
+  const [current] = await db
+    .select({ times: plan.times, order: plan.order })
+    .from(plan)
+    .where(target);
   if (!current) {
     return 'conflict';
+  }
+  const order =
+    change.type === 'order'
+      ? change.order
+      : await appendMusic(scope, { order: current.order, change });
+  if (typeof order === 'string') {
+    return order;
+  }
+  if (
+    change.type === 'order' &&
+    !(await validPins(scope, { current: current.order, next: order }))
+  ) {
+    return 'invalid_chart';
   }
   const services = new Set(
     current.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id),
   );
-  if (change.order.items.some((item) => item.serviceIds?.some((id) => !services.has(id)))) {
+  if (order.items.some((item) => item.serviceIds?.some((id) => !services.has(id)))) {
     return 'invalid_order';
   }
   const [updated] = await db
     .update(plan)
-    .set({ order: change.order, version: change.version + 1 })
+    .set({ order, version: change.version + 1 })
     .where(target)
     .returning({ id: plan.id });
   return updated ? 'ok' : 'conflict';
@@ -122,7 +138,13 @@ async function reusePlan(
     return 'conflict';
   }
   const { serviceTypeId, timezone, venue, title, theme, scripture, notes } = source;
-  const defaults = { serviceTypeId, timezone, venue, ...copySchedule(source) };
+  const order = await reusableOrder(scope, source.order);
+  const defaults = {
+    serviceTypeId,
+    timezone,
+    venue,
+    ...copySchedule({ times: source.times, order }),
+  };
   if (change.type === 'saveTemplate') {
     await db
       .insert(template)
@@ -152,7 +174,11 @@ async function applyChange(scope: Scope, change: PlannerChange): Promise<Planner
   if (change.type === 'plan') {
     return await savePlan(scope, change.plan);
   }
-  if (change.type === 'order') {
+  if (
+    change.type === 'order' ||
+    change.type === 'importCollection' ||
+    change.type === 'appendSong'
+  ) {
     return await saveOrder(scope, change);
   }
   if (change.type === 'copy' || change.type === 'saveTemplate') {
@@ -178,7 +204,7 @@ async function applyChange(scope: Scope, change: PlannerChange): Promise<Planner
       theme: '',
       scripture: '',
       notes: '',
-      ...copySchedule(source),
+      ...copySchedule({ times: source.times, order: await reusableOrder(scope, source.order) }),
     });
   }
   const target = planTarget(churchId, change);
@@ -201,6 +227,7 @@ export async function changePlanner(options: {
   db: Database;
   churchId: string;
   canEdit: boolean;
+  songs?: Scope['songs'];
   change: unknown;
 }): Promise<PlannerResult> {
   if (!options.canEdit) {
@@ -212,7 +239,8 @@ export async function changePlanner(options: {
   }
   try {
     return await options.db.transaction(
-      async (db) => await applyChange({ db, churchId: options.churchId }, parsed.data),
+      async (db) =>
+        await applyChange({ db, churchId: options.churchId, songs: options.songs }, parsed.data),
     );
   } catch (error) {
     const cause = error instanceof DrizzleQueryError ? error.cause : undefined;

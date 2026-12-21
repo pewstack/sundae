@@ -7,6 +7,7 @@ import { plannerPath } from '@/libs/PlannerNavigation';
 
 export function PlannerDashboardHost(props: {
   churchName: string;
+  workspaceKey: string;
   canEdit: boolean;
   snapshot: PlannerSnapshot;
   actions: PlannerActions;
@@ -16,6 +17,7 @@ export function PlannerDashboardHost(props: {
   const pathname = usePathname();
   return (
     <PlannerWorkspace
+      key={props.workspaceKey}
       {...props}
       onNavigate={(view) => {
         router.push(plannerPath(pathname.replace(/\/templates$/u, ''), view), { scroll: false });
