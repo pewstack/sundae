@@ -10,7 +10,7 @@ import type {
   TeamPosition,
 } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
-import { dutyTimes, overlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
+import { dutyTimes, indexOverlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerCalendarTable as calendar,
@@ -63,7 +63,12 @@ export const scheduleStarts = sql<Record<string, number>>`(
       FROM jsonb_array_elements(${plan.times}) AS slot
     )`;
 
-type BoardScope = ChurchScope & { userId: string; personal?: boolean; planId?: string };
+type BoardScope = ChurchScope & {
+  userId: string;
+  personal?: boolean;
+  openingsOnly?: boolean;
+  planId?: string;
+};
 type Accounts = Awaited<ReturnType<typeof roster>>;
 
 async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: number) {
@@ -148,39 +153,47 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
       intervals: active ? duty.intervals : [],
     };
   });
-  const visible = duties.filter(({ row, times }) =>
-    planId
+  const visible = duties.filter(({ row, user, times }) => {
+    // Accepted duties still block other positions. A revoked assignee leaves an opening.
+    if (scope.openingsOnly && user && row.position.status === 'accepted') {
+      return false;
+    }
+    return planId
       ? row.position.planId === planId && (times.length || locksSchedule(row.position))
-      : times.length,
+      : times.length;
+  });
+  const users = new Set(
+    visible.flatMap(({ user, intervals }) => (user && intervals.length ? [user.userId] : [])),
   );
-  const users = visible.flatMap(({ row }) => (row.position.userId ? [row.position.userId] : []));
   const dates = await db
     .select({ userId: unavailable.userId, date: unavailable.date })
     .from(unavailable)
     .where(
       and(
         eq(unavailable.churchId, churchId),
-        personal
-          ? eq(unavailable.userId, userId)
-          : inArray(unavailable.userId, [...new Set(users)]),
+        personal ? eq(unavailable.userId, userId) : inArray(unavailable.userId, [...users]),
       ),
     )
     .orderBy(unavailable.date);
-  const datesByUser = Map.groupBy(dates, (day) => day.userId);
+  const datesByUser = new Map<string, string[]>();
+  for (const day of dates) {
+    const days = datesByUser.get(day.userId) ?? [];
+    days.push(day.date);
+    datesByUser.set(day.userId, days);
+  }
   const byUser = Map.groupBy(
-    duties.filter((duty) => duty.intervals.length),
+    duties.filter(({ user, intervals }) => user && intervals.length && users.has(user.userId)),
     (duty) => duty.user?.userId,
   );
+  const conflicts = new Map([...byUser].map(([id, entries]) => [id, indexOverlaps(entries)]));
   const result = visible.map((duty) => {
     const { row, user, times, intervals } = duty;
-    const others = byUser.get(user?.userId) ?? [];
     const warnings = {
-      overlap:
-        intervals.length > 0 && others.some((other) => other !== duty && overlaps(duty, other)),
+      overlap: conflicts.get(user?.userId)?.(duty) ?? false,
       unavailable: unavailableDuring({
         intervals,
         timezone: row.timezone,
-        dates: datesByUser.get(user?.userId ?? '')?.map((day) => day.date) ?? [],
+        dates: datesByUser.get(user?.userId ?? '') ?? [],
       }),
     };
     return { row, user, times, warnings };
@@ -300,26 +313,20 @@ const readOnly = {
 
 export async function readOpenings(options: ReadScope): Promise<Opening[] | null> {
   return await options.db.transaction(async (db) => {
-    const data = await board({ ...options, db });
+    const data = await board({ ...options, db, openingsOnly: true });
     if (!data) {
       return null;
     }
-    return data.result.flatMap(({ row, entry }) =>
-      entry.status === 'accepted'
-        ? []
-        : [
-            {
-              planId: row.position.planId,
-              date: row.date,
-              service: row.service,
-              position: entry,
-              time: dutyTimes(row.times, entry.serviceId)
-                .filter((time) => time.kind === 'service')
-                .map((time) => time.time)
-                .join(' · '),
-            },
-          ],
-    );
+    return data.result.map(({ row, entry }) => ({
+      planId: row.position.planId,
+      date: row.date,
+      service: row.service,
+      position: entry,
+      time: dutyTimes(row.times, entry.serviceId)
+        .filter((time) => time.kind === 'service')
+        .map((time) => time.time)
+        .join(' · '),
+    }));
   }, readOnly);
 }
 

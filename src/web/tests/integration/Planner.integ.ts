@@ -1809,6 +1809,27 @@ test.describe('Volunteer scheduling', () => {
     ).toBe('ok');
   };
 
+  test('hides accepted positions from openings but keeps their rehearsal conflicts', async () => {
+    const first = await create('2031-03-02');
+    expect(await schedule({ ...first, type: 'request', version: 3 })).toBe('ok');
+    await accept(first.id);
+    const times = plan.times.map((slot) =>
+      slot.kind === 'rehearsal' ? { ...slot, dayOffset: -11 } : slot,
+    );
+    const second = await create('2031-03-09', times);
+    expect(await openings()).toMatchObject([
+      { planId: second.id, position: { status: 'assigned', overlap: true } },
+    ]);
+
+    await store.db.$client.query("UPDATE planner_position SET membership='former' WHERE id=$1", [
+      first.positionId,
+    ]);
+    expect(await openings()).toMatchObject([
+      { planId: first.id, position: { status: 'revoked', overlap: false } },
+      { planId: second.id, position: { status: 'assigned', overlap: false } },
+    ]);
+  });
+
   const expectWithdrawal = async (state: 'past' | 'cancelled') => {
     const target = await create('2031-03-02');
     const { id, positionId } = target;

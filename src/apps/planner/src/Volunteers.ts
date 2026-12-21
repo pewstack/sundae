@@ -47,6 +47,37 @@ export function overlaps(left: ScheduledDuty, right: ScheduledDuty) {
   );
 }
 
+// Bucket by elapsed UTC days, including every day a rehearsal or service touches.
+function dutyDays(duty: ScheduledDuty) {
+  const days = new Set<number>();
+  for (const { start, end } of duty.intervals) {
+    const last = Math.floor((end - 1) / 86_400_000);
+    for (let day = Math.floor(start / 86_400_000); day <= last; day += 1) {
+      days.add(day);
+    }
+  }
+  return days;
+}
+
+export function indexOverlaps(duties: ScheduledDuty[]) {
+  const byDay = new Map<number, ScheduledDuty[]>();
+  for (const duty of duties) {
+    for (const day of dutyDays(duty)) {
+      const entries = byDay.get(day) ?? [];
+      entries.push(duty);
+      byDay.set(day, entries);
+    }
+  }
+  return (duty: ScheduledDuty) => {
+    for (const day of dutyDays(duty)) {
+      if (byDay.get(day)?.some((other) => other !== duty && overlaps(duty, other))) {
+        return true;
+      }
+    }
+    return false;
+  };
+}
+
 // An event ending at midnight leaves the next local day free.
 export function unavailableDuring(options: {
   intervals: Interval[];
