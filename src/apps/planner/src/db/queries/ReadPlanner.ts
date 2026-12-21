@@ -135,3 +135,38 @@ export async function readPlanner(options: {
     hasNext: rows.length > pageSize,
   };
 }
+
+/**
+ * Lists upcoming destinations without disclosing draft notes or orders to Songs.
+ * @param options Verified Planner and Songs access for this church.
+ * @returns The next twenty editable services and their versions.
+ */
+export async function readSongDestinations(options: {
+  db: Database;
+  churchId: string;
+  canEdit: boolean;
+}) {
+  if (!options.canEdit) {
+    return [];
+  }
+  const time = sql<string>`jsonb_path_query_first(${plan.times}, '$[*] ? (@.kind == "service").time') #>> '{}'`;
+  return await options.db
+    .select({
+      id: plan.id,
+      version: plan.version,
+      title: plan.title,
+      date: plan.date,
+      service: serviceType.name,
+      time,
+    })
+    .from(plan)
+    .innerJoin(
+      serviceType,
+      and(eq(serviceType.id, plan.serviceTypeId), eq(serviceType.churchId, plan.churchId)),
+    )
+    .where(
+      and(eq(plan.churchId, options.churchId), dateFilter('upcoming'), eq(plan.cancelled, false)),
+    )
+    .orderBy(plan.date, time, plan.id)
+    .limit(pageSize);
+}

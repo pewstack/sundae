@@ -18,18 +18,27 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { shapesFor, transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
 import type { PreferenceEdit, Preferences, Song } from '../../contracts';
-import { Chart, SectionMarker, useChartSections } from './Chart';
-import { PersonalControls } from './PersonalControls';
+import { PerformanceChart, SectionMarker, useChartSections } from './Chart';
+import { PerformancePart, PersonalControls } from './PersonalControls';
 import { SaveError } from './SaveError';
 import { keepScreenAwake } from './WakeLock';
 
+type StageItem = { id: string; context?: React.ReactNode; cue?: string } & (
+  | { song: Song; key: Key; title?: never }
+  | { title: string; song?: never; key?: never }
+);
+
 type StageProps = {
-  items: { id: string; song: Song; key: Key }[];
+  items: StageItem[];
   selected: string;
-  performanceKey: Key;
+  performanceKey?: Key;
+  navigation?: {
+    previous: string;
+    next: string;
+    position: (current: number, total: number) => string;
+  };
   preferences: Preferences;
   onPreferences: (edit: PreferenceEdit) => void;
   inCollection: boolean;
@@ -152,6 +161,100 @@ function StageSettings(
   );
 }
 
+function StageHeading(props: {
+  item: StageItem;
+  performanceKey?: Key;
+  capo: number;
+  section?: number;
+  sections: ReturnType<typeof useChartSections>;
+}) {
+  const t = useTranslations('Songs');
+  const { item, performanceKey: key, capo, section, sections } = props;
+  const { song } = item;
+  return (
+    <div className="min-w-0 flex-1" aria-live="polite" aria-atomic="true">
+      <DialogTitle className="text-heading-2 wrap-anywhere">
+        {song ? song.title || t('untitled') : item.title}
+      </DialogTitle>
+      {song && key && (
+        <>
+          <p className="text-body-sm wrap-anywhere">
+            {t('arrangement_revision', { name: song.arrangement, revision: song.revision })}
+          </p>
+          <PerformancePart performanceKey={key} capo={capo} />
+          {key !== item.key && <p className="text-caption">{t('personal_hint')}</p>}
+        </>
+      )}
+      {section !== undefined && (
+        <span className="sr-only">
+          {t('section', { number: section + 1 })} {sections[section]?.title}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function StageNavigation(
+  props: Pick<StageProps, 'items' | 'navigation'> & {
+    index: number;
+    keyFor: (item: StageItem) => Key | undefined;
+    onChange: (offset: number) => void;
+  },
+) {
+  const t = useTranslations('Songs');
+  const { index } = props;
+  const next = props.items[index + 1];
+  return (
+    <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+      <Button
+        variant="outline"
+        size="icon"
+        className="size-12"
+        aria-label={props.navigation?.previous ?? t('previous')}
+        aria-keyshortcuts="ArrowLeft"
+        disabled={!index}
+        onClick={() => {
+          props.onChange(-1);
+        }}
+      >
+        <ChevronLeftIcon aria-hidden="true" />
+      </Button>
+      <div className="grid min-w-0 gap-1 text-center" aria-live="polite">
+        <p className="text-label">
+          {props.navigation?.position(index + 1, props.items.length) ??
+            t('position', { current: index + 1, total: props.items.length })}
+        </p>
+        {next && (
+          <p className="flex min-w-0 items-center justify-center gap-2 text-body-sm text-primary">
+            <span className="line-clamp-2 wrap-anywhere">
+              {t('up_next', { title: next.song ? next.song.title : next.title })}
+              {next.cue && ` · ${next.cue}`}
+            </span>
+            {next.song && (
+              <span className="shrink-0 rounded-xs bg-secondary px-2 py-1 text-label">
+                {props.keyFor(next)}
+              </span>
+            )}
+          </p>
+        )}
+      </div>
+      <Button
+        variant="outline"
+        size="icon"
+        className="size-12"
+        aria-label={props.navigation?.next ?? t('next')}
+        aria-keyshortcuts="ArrowRight"
+        disabled={!next}
+        onClick={() => {
+          props.onChange(1);
+        }}
+      >
+        <ChevronRightIcon aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
 function StageChart(
   props: StageProps & {
     position: Position;
@@ -164,7 +267,7 @@ function StageChart(
   const chart = useRef<HTMLElement>(null);
   const index = props.items.findIndex((item) => item.id === props.position.id);
   const item = props.items[index];
-  const sections = useChartSections(item?.song.chart ?? '');
+  const sections = useChartSections(item?.song?.chart ?? '');
   if (!item) {
     return null;
   }
@@ -172,11 +275,9 @@ function StageChart(
   const section =
     props.position.section === undefined ? undefined : sections[props.position.section]?.position;
   const keyFor = (entry: StageProps['items'][number]) =>
-    entry.id === props.selected ? props.performanceKey : entry.key;
+    entry.id === props.selected && props.performanceKey ? props.performanceKey : entry.key;
   const key = keyFor(item);
   const capo = props.preferences.capos[id] ?? 0;
-  const shapes = shapesFor(key, capo);
-  const next = props.items[index + 1];
 
   function jump(position: Position) {
     chart.current?.scrollTo(0, 0);
@@ -226,33 +327,29 @@ function StageChart(
     >
       <div className="grid min-w-0 gap-2">
         <div className="flex items-start gap-1">
-          <div className="min-w-0 flex-1" aria-live="polite" aria-atomic="true">
-            <DialogTitle className="text-heading-2">{song.title || t('untitled')}</DialogTitle>
-            <p className="text-body-sm">
-              {t('arrangement_revision', { name: song.arrangement, revision: song.revision })}
-            </p>
-            <p className="text-label text-primary">{t('part', { shapes, capo, key })}</p>
-            {key !== item.key && <p className="text-caption">{t('personal_hint')}</p>}
-            {section !== undefined && (
-              <span className="sr-only">
-                {t('section', { number: section + 1 })} {sections[section]?.title}
-              </span>
-            )}
-          </div>
-          <Button
-            size="icon"
-            className="size-11"
-            variant="ghost"
-            aria-label={t('stage_settings')}
-            title={t('stage_settings')}
-            aria-expanded={settings}
-            aria-controls={settingsId}
-            onClick={() => {
-              setSettings(!settings);
-            }}
-          >
-            <Settings2Icon aria-hidden="true" />
-          </Button>
+          <StageHeading
+            item={item}
+            performanceKey={key}
+            capo={capo}
+            section={section}
+            sections={sections}
+          />
+          {song && (
+            <Button
+              size="icon"
+              className="size-11"
+              variant="ghost"
+              aria-label={t('stage_settings')}
+              title={t('stage_settings')}
+              aria-expanded={settings}
+              aria-controls={settingsId}
+              onClick={() => {
+                setSettings(!settings);
+              }}
+            >
+              <Settings2Icon aria-hidden="true" />
+            </Button>
+          )}
           <DialogClose asChild>
             <Button size="icon" className="size-11" variant="outline" aria-label={t('close')}>
               <XIcon aria-hidden="true" />
@@ -260,7 +357,7 @@ function StageChart(
           </DialogClose>
         </div>
         <StageSettings
-          visible={settings}
+          visible={settings && Boolean(song)}
           id={settingsId}
           itemId={id}
           preferences={props.preferences}
@@ -279,61 +376,26 @@ function StageChart(
       </div>
       <section
         ref={chart}
-        aria-label={t('chart')}
+        aria-label={song ? t('chart') : item.title}
         aria-keyshortcuts="PageDown PageUp"
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard users focus and scroll long charts.
         tabIndex={0}
         className="@container min-w-0 overflow-y-auto overscroll-contain py-1"
       >
-        <Chart
-          chart={transposeChart(song.chart, { from: song.key, to: shapes })}
-          chords={props.preferences.chords}
-          large={props.preferences.large}
-          section={section}
-        />
+        {item.context}
+        {song && key && (
+          <PerformanceChart
+            song={song}
+            performanceKey={key}
+            capo={capo}
+            chords={props.preferences.chords}
+            large={props.preferences.large}
+            section={section}
+          />
+        )}
       </section>
       {props.inCollection && (
-        <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-12"
-            aria-label={t('previous')}
-            aria-keyshortcuts="ArrowLeft"
-            disabled={!index}
-            onClick={() => {
-              changeSong(-1);
-            }}
-          >
-            <ChevronLeftIcon aria-hidden="true" />
-          </Button>
-          <div className="grid min-w-0 gap-1 text-center" aria-live="polite">
-            <p className="text-label">
-              {t('position', { current: index + 1, total: props.items.length })}
-            </p>
-            {next && (
-              <p className="flex min-w-0 items-center justify-center gap-2 text-body-sm text-primary">
-                <span className="line-clamp-2">{t('up_next', { title: next.song.title })}</span>
-                <span className="shrink-0 rounded-xs bg-secondary px-2 py-1 text-label">
-                  {keyFor(next)}
-                </span>
-              </p>
-            )}
-          </div>
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-12"
-            aria-label={t('next')}
-            aria-keyshortcuts="ArrowRight"
-            disabled={!next}
-            onClick={() => {
-              changeSong(1);
-            }}
-          >
-            <ChevronRightIcon aria-hidden="true" />
-          </Button>
-        </div>
+        <StageNavigation {...props} index={index} keyFor={keyFor} onChange={changeSong} />
       )}
     </DialogContent>
   );

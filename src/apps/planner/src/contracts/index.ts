@@ -1,3 +1,11 @@
+import type {
+  CollectionChoice,
+  PreferenceEdit,
+  Preferences,
+  Song,
+  SongsActions,
+} from '@sundae/app-songs/contracts';
+
 export type ServiceType = {
   id: string;
   version: number;
@@ -35,6 +43,8 @@ export type OrderItem = {
   kind: 'heading' | 'general' | 'reading' | 'song' | 'placeholder';
   title: string;
   key: string;
+  /** An immutable Songs revision identifies both song and arrangement. */
+  revisionId?: string;
   leader: string;
   duration: number; // Elapsed seconds.
   cue: string;
@@ -94,6 +104,8 @@ type Target = Pick<Plan, 'id' | 'version'>;
 export type PlannerChange =
   | { type: 'serviceType'; serviceType: ServiceType }
   | { type: 'plan'; plan: PlanEdit }
+  | (Target & { type: 'appendSong'; revisionId: string; key: string })
+  | (Target & { type: 'importCollection'; collectionId: string; collectionVersion: number })
   | (Target & { type: 'order'; order: ServiceOrder })
   | (Target & { type: 'saveTemplate'; name: string })
   | { type: 'useTemplate'; id: string; date: string; newId: string }
@@ -108,12 +120,33 @@ export type PlannerResult =
   | 'duplicate_template'
   | 'service_in_use'
   | 'invalid_order'
+  | 'invalid_chart'
+  | 'collection_unavailable'
+  | 'collection_limit'
   | 'invalid'
   | 'invalid_time'
   | 'unavailable'
   | 'failed';
 
+export type SongDestination = Target &
+  Pick<Plan, 'date' | 'title'> & { time: string; service: string };
+
+export type SongPlanActions = {
+  plans: () => Promise<SongDestination[] | null>;
+  append: (change: Extract<PlannerChange, { type: 'appendSong' }>) => Promise<PlannerResult>;
+};
+
+export type PlanMusic = { charts: Song[]; preferences: Preferences };
+
+export type MusicActions = {
+  lookup: SongsActions['lookup'];
+  collections: () => Promise<CollectionChoice[] | null>;
+  rehearse: () => Promise<PlanMusic | null>;
+  preferences: (edit: PreferenceEdit) => Promise<Preferences | null>;
+};
+
 export type PlannerActions = {
+  music?: MusicActions;
   change: (change: PlannerChange) => Promise<PlannerResult>;
-  verify: () => Promise<boolean>;
+  verify: () => Promise<{ music: boolean } | null>;
 };

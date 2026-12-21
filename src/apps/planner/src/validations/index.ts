@@ -1,3 +1,4 @@
+import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
 import type { PlannerChange, PlannerView } from '../contracts';
 import { kinds, maxItems, sections } from '../Order';
@@ -51,7 +52,8 @@ const item = z
     id,
     kind: z.enum(kinds),
     section: z.enum(sections),
-    title: text(200),
+    title: text(300),
+    revisionId: id.optional(),
     key: text(20),
     leader: text(160),
     duration: z.int().min(0).max(59_999),
@@ -69,7 +71,8 @@ const item = z
   .refine(
     (entry) =>
       (entry.kind === 'placeholder' || entry.title.length > 0) &&
-      (entry.kind === 'song' || !entry.key) &&
+      (entry.kind === 'song' || (!entry.key && !entry.revisionId)) &&
+      (!entry.revisionId || parseKey(entry.key) === entry.key) &&
       (entry.kind !== 'heading' || entry.duration === 0),
   );
 
@@ -84,6 +87,18 @@ const order = z.strictObject({
 export const plannerChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('serviceType'), serviceType }),
   z.strictObject({ type: z.literal('plan'), plan }),
+  z.strictObject({
+    type: z.literal('appendSong'),
+    ...target,
+    revisionId: id,
+    key: text(20).refine((value) => parseKey(value) === value),
+  }),
+  z.strictObject({
+    type: z.literal('importCollection'),
+    ...target,
+    collectionId: id,
+    collectionVersion: version.positive(),
+  }),
   z.strictObject({ type: z.literal('order'), ...target, order }),
   z.strictObject({ type: z.literal('saveTemplate'), ...target, name: text(100).min(1) }),
   z.strictObject({ type: z.literal('useTemplate'), id, date, newId: id }),

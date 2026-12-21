@@ -6,6 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@sundae/design-system/components/dropdown-menu';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
 import { cn } from '@sundae/design-system/lib/utils';
 import {
   ArrowDownIcon,
@@ -22,9 +23,10 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { OrderItem, Plan, PlanTime } from '../../contracts';
-import { durationLabel, maxItems, sections, timeOrder } from '../../Order';
+import type { MusicActions, OrderItem, Plan, PlanTime } from '../../contracts';
+import { durationLabel, maxItems, orderedItems, sections, timeOrder } from '../../Order';
 import { localDate } from '../../Schedule';
+import { MusicView } from './MusicView';
 
 type Editing = {
   onEdit: (item: OrderItem) => void;
@@ -228,7 +230,7 @@ function useClock(plan: Plan) {
   };
 }
 
-export function OrderView(props: { plan: Plan; editing?: Editing }) {
+export function OrderView(props: { plan: Plan; editing?: Editing; music?: MusicActions }) {
   const t = useTranslations('Planner');
   const { plan, editing } = props;
   const { order } = plan;
@@ -240,6 +242,62 @@ export function OrderView(props: { plan: Plan; editing?: Editing }) {
   if (!current) {
     return null;
   }
+  const list = sections.map((section) => {
+    const items = order.items.filter(
+      (item) => item.section === section && (editing !== undefined || current.offsets.has(item.id)),
+    );
+    if (!items.length) {
+      return null;
+    }
+    return (
+      <section key={section}>
+        <h4 className="mb-1 text-caption-bold text-subtle-foreground">{t(section)}</h4>
+        <ol className="divide-y divide-border border-y border-border">
+          {items.map((item, index) => {
+            const offset = current.offsets.get(item.id);
+            const name = item.title || t('placeholder');
+            return (
+              <li
+                key={item.id}
+                className="grid min-w-0 grid-cols-[auto_1fr] items-start gap-x-2 py-1.5 @md/order:grid-cols-[5rem_1fr_auto]"
+              >
+                <div
+                  className={cn(
+                    'grid gap-0.5 text-caption text-subtle-foreground',
+                    editing && 'pt-1.5',
+                  )}
+                  data-numeric
+                >
+                  {offset !== undefined && (
+                    <span className="text-body-sm font-semibold text-foreground">
+                      {clock(current.slot, offset)}
+                    </span>
+                  )}
+                  {item.kind !== 'heading' && <span>{durationLabel(item.duration)}</span>}
+                </div>
+                <div className="grid min-w-0 gap-1">
+                  <ItemTitle item={item} name={name} services={services} editing={editing} />
+                  <ItemNotes item={item} />
+                </div>
+                {editing && (
+                  <div className="col-span-2 justify-self-end @md/order:col-span-1">
+                    <ItemTools
+                      item={item}
+                      name={name}
+                      editing={editing}
+                      previous={items[index - 1]}
+                      next={items[index + 1]}
+                      full={order.items.length >= maxItems}
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    );
+  });
   return (
     <div className="@container/order grid min-w-0 gap-3 text-body-sm">
       <div className="flex flex-wrap gap-2" aria-live="polite">
@@ -275,63 +333,30 @@ export function OrderView(props: { plan: Plan; editing?: Editing }) {
           {t('target', { minutes: order.targetMinutes })}
         </p>
       )}
-      {sections.map((section) => {
-        const items = order.items.filter(
-          (item) =>
-            item.section === section && (editing !== undefined || current.offsets.has(item.id)),
-        );
-        if (!items.length) {
-          return null;
-        }
-        return (
-          <section key={section}>
-            <h4 className="mb-1 text-caption-bold text-subtle-foreground">{t(section)}</h4>
-            <ol className="divide-y divide-border border-y border-border">
-              {items.map((item, index) => {
+      {editing || !order.items.some((item) => item.kind === 'song') ? (
+        list
+      ) : (
+        <Tabs defaultValue="order" className="min-w-0">
+          <TabsList aria-label={t('order')}>
+            <TabsTrigger value="order">{t('order_tab')}</TabsTrigger>
+            <TabsTrigger value="music">{t('music_tab')}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="order" className="grid gap-3">
+            {list}
+          </TabsContent>
+          <TabsContent value="music" className="min-w-0">
+            <MusicView
+              key={`${plan.version}.${Boolean(props.music)}`}
+              music={props.music}
+              service={current.slot}
+              items={orderedItems(order.items).flatMap((item) => {
                 const offset = current.offsets.get(item.id);
-                const name = item.title || t('placeholder');
-                return (
-                  <li
-                    key={item.id}
-                    className="grid min-w-0 grid-cols-[auto_1fr] items-start gap-x-2 py-1.5 @md/order:grid-cols-[5rem_1fr_auto]"
-                  >
-                    <div
-                      className={cn(
-                        'grid gap-0.5 text-caption text-subtle-foreground',
-                        editing && 'pt-1.5',
-                      )}
-                      data-numeric
-                    >
-                      {offset !== undefined && (
-                        <span className="text-body-sm font-semibold text-foreground">
-                          {clock(current.slot, offset)}
-                        </span>
-                      )}
-                      {item.kind !== 'heading' && <span>{durationLabel(item.duration)}</span>}
-                    </div>
-                    <div className="grid min-w-0 gap-1">
-                      <ItemTitle item={item} name={name} services={services} editing={editing} />
-                      <ItemNotes item={item} />
-                    </div>
-                    {editing && (
-                      <div className="col-span-2 justify-self-end @md/order:col-span-1">
-                        <ItemTools
-                          item={item}
-                          name={name}
-                          editing={editing}
-                          previous={items[index - 1]}
-                          next={items[index + 1]}
-                          full={order.items.length >= maxItems}
-                        />
-                      </div>
-                    )}
-                  </li>
-                );
+                return offset === undefined ? [] : [{ item, time: clock(current.slot, offset) }];
               })}
-            </ol>
-          </section>
-        );
-      })}
+            />
+          </TabsContent>
+        </Tabs>
+      )}
     </div>
   );
 }

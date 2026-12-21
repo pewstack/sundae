@@ -1,5 +1,7 @@
 'use client';
 
+import type { SongPlanActions } from '@sundae/app-planner/contracts';
+import { AddToPlan } from '@sundae/app-planner/ui/web';
 import type { SongsActions, SongsSection, SongsView } from '@sundae/app-songs/contracts';
 import { SongsWorkspace } from '@sundae/app-songs/ui/web';
 import { useSearchParams } from 'next/navigation';
@@ -12,6 +14,7 @@ function linkTo(view: SongsView) {
 
 export function SongsDashboardHost(props: {
   section: SongsSection;
+  planner?: SongPlanActions;
   churchName: string;
   actions: SongsActions;
   storageKey: string;
@@ -23,6 +26,21 @@ export function SongsDashboardHost(props: {
     <SongsWorkspace
       key={`${props.storageKey}.${props.section}`}
       {...props}
+      renderSongExtras={(song, performanceKey) =>
+        props.planner && !song.archived
+          ? {
+              chartFooter: (
+                <AddToPlan
+                  key={song.revisionId}
+                  actions={props.planner}
+                  song={song}
+                  performanceKey={performanceKey}
+                />
+              ),
+              files: null,
+            }
+          : null
+      }
       getLink={linkTo}
       getCollectionEntryLink={(collection, song) =>
         songsPath(props.collectionsPath, { collection, song })

@@ -1,2 +1,3 @@
 export { changePlanner } from './ChangePlanner';
-export { readPlanner } from './ReadPlanner';
+export { readPlanner, readSongDestinations } from './ReadPlanner';
+export { readPlannerMusic } from './Music';
