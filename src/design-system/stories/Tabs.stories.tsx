@@ -2,6 +2,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/
 import preview from '@sundae/storybook/preview';
 import { useTranslations } from 'next-intl';
 import { expect } from 'storybook/test';
+import { usage } from './usage';
 
 function ServiceTabs(props: React.ComponentProps<typeof Tabs>) {
   const t = useTranslations('Stories');
@@ -38,7 +39,18 @@ Use Left and Right for horizontal tabs, Up and Down for vertical tabs. Arrow key
   render: ServiceTabs,
 });
 
-export const Horizontal = meta.story({});
+export const Horizontal = meta.story({
+  parameters: usage(`import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
+
+<Tabs defaultValue="order">
+  <TabsList aria-label={t('service')}>
+    <TabsTrigger value="order">{t('order')}</TabsTrigger>
+    <TabsTrigger value="songs">{t('songs')}</TabsTrigger>
+  </TabsList>
+  <TabsContent value="order">{t('service')}</TabsContent>
+  <TabsContent value="songs">{t('no_songs')}</TabsContent>
+</Tabs>;`),
+});
 export const Vertical = meta.story({ args: { orientation: 'vertical' } });
 
 function selectionWave(tab: HTMLElement) {

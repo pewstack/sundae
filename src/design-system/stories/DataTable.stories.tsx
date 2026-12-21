@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { expect, within } from 'storybook/test';
 import { storyMessages } from './messages';
 import { team, tones } from './Team';
+import { usage } from './usage';
 
 const members = [...team];
 
@@ -146,6 +147,16 @@ Choose a stable row ID so selection survives sorting and page changes. The heade
 });
 
 export const Directory = meta.story({
+  parameters: usage(`import { DataTable } from '@sundae/design-system/components/data-table';
+
+<DataTable
+  aria-label={t('team')}
+  data={[{ id: '1', name: t('leader') }]}
+  getRowId={(member) => member.id}
+  columns={[{ accessorKey: 'name', header: t('members') }]}
+  searchLabel={t('search')}
+  empty={t('no_members')}
+/>;`),
   render: MemberDirectory,
   tags: ['visual'],
   async play({ canvas }) {

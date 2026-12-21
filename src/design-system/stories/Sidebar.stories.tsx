@@ -1,6 +1,7 @@
 import preview from '@sundae/storybook/preview';
 import { expect, within } from 'storybook/test';
 import { storyMessages } from './messages';
+import { usage } from './usage';
 import { Workspace } from './Workspace';
 
 const meta = preview.meta({
@@ -26,6 +27,19 @@ Ctrl+B or ⌘B toggles the sidebar outside text fields. Below 768px, choosing a 
 });
 
 export const Expanded = meta.story({
+  parameters: usage(`import {
+  Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger,
+} from '@sundae/design-system/components/sidebar';
+
+<SidebarProvider>
+  <Sidebar aria-label={t('sidebar_navigation')} closeLabel={t('sidebar_close')}>
+    <SidebarContent>{t('songs')}</SidebarContent>
+  </Sidebar>
+  <SidebarInset>
+    <SidebarTrigger aria-label={t('sidebar_toggle')} />
+    {t('no_songs')}
+  </SidebarInset>
+</SidebarProvider>;`),
   tags: ['visual'],
 });
 

@@ -18,6 +18,7 @@ import { useState } from 'react';
 import { expect } from 'storybook/test';
 import { storyMessages } from './messages';
 import { team, tones } from './Team';
+import { usage } from './usage';
 
 const songs = [
   { title: 'morning', key: 'G', minutes: 5 },
@@ -148,7 +149,27 @@ const meta = preview.meta({
   },
 });
 
-export const WithTotals = meta.story({ render: SongList });
+export const WithTotals = meta.story({
+  parameters: usage(`import {
+  Table, TableBody, TableCell, TableFooter, TableHead, TableRow,
+} from '@sundae/design-system/components/table';
+
+<Table aria-label={t('songs')}>
+  <TableBody>
+    <TableRow>
+      <TableHead scope="row">{t('morning')}</TableHead>
+      <TableCell data-numeric>{t('duration', { minutes: 5 })}</TableCell>
+    </TableRow>
+  </TableBody>
+  <TableFooter>
+    <TableRow>
+      <TableHead scope="row">{t('total')}</TableHead>
+      <TableCell data-numeric>{t('duration', { minutes: 5 })}</TableCell>
+    </TableRow>
+  </TableFooter>
+</Table>;`),
+  render: SongList,
+});
 
 export const RowSelection = meta.story({
   render: TeamTable,

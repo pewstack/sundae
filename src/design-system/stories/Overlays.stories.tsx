@@ -2,6 +2,7 @@ import preview from '@sundae/storybook/preview';
 import { expect, waitFor, within } from 'storybook/test';
 import { storyMessages } from './messages';
 import { ContextHelp, EditService } from './Overlays';
+import { usage } from './usage';
 
 const meta = preview.meta({
   title: 'Components/Overlays',
@@ -18,6 +19,19 @@ Use Popover for controls that belong to a specific trigger. Keep Tooltip hints s
 });
 
 export const DialogAndAlertDialog = meta.story({
+  parameters: usage(`import { Button } from '@sundae/design-system/components/button';
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger,
+} from '@sundae/design-system/components/dialog';
+
+<Dialog>
+  <DialogTrigger asChild><Button>{t('service')}</Button></DialogTrigger>
+  <DialogContent>
+    <DialogTitle>{t('service')}</DialogTitle>
+    <DialogDescription>{t('hall')}</DialogDescription>
+    <DialogClose asChild><Button>{t('close')}</Button></DialogClose>
+  </DialogContent>
+</Dialog>;`),
   render: () => <EditService />,
   async play({ canvas, canvasElement, userEvent }) {
     const labels = storyMessages().Stories;
