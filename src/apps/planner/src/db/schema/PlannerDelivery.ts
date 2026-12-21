@@ -13,6 +13,7 @@ export const plannerDeliveryTable = pgTable(
     locale: text('locale').notNull(),
     outcome: text('outcome').$type<DeliveryOutcome | 'sending'>().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    retriedAt: timestamp('retried_at', { withTimezone: true }),
   },
   (table) => [
     foreignKey({

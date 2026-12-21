@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { setChurchMembership } from '@sundae/app-churches/queries';
-import { changeSchedule } from '@sundae/app-planner/queries';
+import type { DeliveryOutcome, Dispatch } from '@sundae/app-planner/contracts';
+import { changeSchedule, readPersonalSchedule } from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
 import { waitForBlockedQueries, withPostgres } from './PostgresFixture';
 import { initializeSongs } from './SongsFixture';
@@ -23,7 +24,97 @@ async function assignReader(db: Database) {
   return { id, positionId };
 }
 
+function pausedDispatch() {
+  const started = Promise.withResolvers<string>();
+  const result = Promise.withResolvers<DeliveryOutcome>();
+  const dispatch: Dispatch = async (message) => {
+    started.resolve(message.idempotencyKey);
+    return await result.promise;
+  };
+  return { dispatch, started: started.promise, finish: result.resolve };
+}
+
 test.describe('Planner dispatch', () => {
+  test('releases the connection for edits and a volunteer response while email is pending', async () => {
+    await withPostgres(async (db) => {
+      const { id, positionId } = await assignReader(db);
+      const email = pausedDispatch();
+      const scope = {
+        db,
+        churchId: 'north',
+        userId: 'editor',
+        locale: 'en',
+        dispatch: email.dispatch,
+      };
+      const request = changeSchedule({
+        ...scope,
+        change: { type: 'request', id, positionId, version: 1 },
+        reviewedWarnings: [{ id: positionId, overlap: false, unavailable: false }],
+      });
+      try {
+        await email.started;
+        expect(db.$client.idleCount).toBe(db.$client.totalCount);
+        const edit = { type: 'position', id, name: 'Guitar', serviceId: null, version: 2 };
+        expect(await changeSchedule({ ...scope, change: edit })).toBe('ok');
+        const reader = { db, churchId: 'north', userId: 'reader' };
+        const inbox = await readPersonalSchedule(reader);
+        const requestId = inbox?.duties[0]?.requestId;
+        const reply = { type: 'respond', id, requestId, response: 'accepted' };
+        expect(await changeSchedule({ ...scope, ...reader, change: reply })).toBe('ok');
+      } finally {
+        email.finish('sent');
+        await request;
+      }
+      const row = await db.$client.query(
+        'SELECT status, outcome FROM planner_position JOIN planner_delivery USING (request_id)',
+      );
+      expect(row.rows).toStrictEqual([{ status: 'accepted', outcome: 'sent' }]);
+    });
+  });
+
+  test('keeps a stale completion from finalizing a retry with the same provider key', async () => {
+    await withPostgres(async (db) => {
+      const { id, positionId } = await assignReader(db);
+      const original = pausedDispatch();
+      const retry = pausedDispatch();
+      const scope = {
+        db,
+        churchId: 'north',
+        userId: 'editor',
+        locale: 'en',
+        reviewedWarnings: [{ id: positionId, overlap: false, unavailable: false }],
+      };
+      const request = changeSchedule({
+        ...scope,
+        change: { type: 'request', id, positionId, version: 1 },
+        dispatch: original.dispatch,
+      });
+      const key = await original.started;
+      await db.$client.query("UPDATE planner_delivery SET created_at=now()-interval '3 minutes'");
+      const change = { type: 'retry', id, positionId, version: 2 };
+      const recovery = changeSchedule({ ...scope, change, dispatch: retry.dispatch });
+      try {
+        expect(await retry.started).toBe(key);
+        original.finish('failed');
+        expect(await request).toBe('ok');
+        const pending = await db.$client.query('SELECT outcome FROM planner_delivery');
+        expect(pending.rows).toStrictEqual([{ outcome: 'sending' }]);
+        const duplicate = await changeSchedule({
+          ...scope,
+          change: { ...change, version: 3 },
+          dispatch: original.dispatch,
+        });
+        expect(duplicate).toBe('conflict');
+      } finally {
+        original.finish('failed');
+        retry.finish('sent');
+        await Promise.all([request, recovery]);
+      }
+      const sent = await db.$client.query('SELECT id, outcome FROM planner_delivery');
+      expect(sent.rows).toStrictEqual([{ id: key, outcome: 'sent' }]);
+    });
+  });
+
   test('waits for church membership removal without deadlocking or sending a request', async () => {
     await withPostgres(async (db) => {
       const { id, positionId } = await assignReader(db);
