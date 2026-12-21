@@ -6,11 +6,16 @@ export type SongSection = {
   lines: string[];
   start?: string;
   end?: string;
-  after?: string[];
+  sourceIndex?: number;
   repeatOf?: number;
 };
 
-type Structure = { headers: string[]; sections: SongSection[]; newline: string };
+type Structure = {
+  headers: string[];
+  sections: SongSection[];
+  gaps: string[][];
+  newline: string;
+};
 type Labels = SectionLabels & { first: string };
 type Directive = NonNullable<ReturnType<typeof directive>>;
 
@@ -55,6 +60,12 @@ function readBlock(options: {
   return undefined;
 }
 
+function appendSection(structure: Structure, section: SongSection) {
+  section.sourceIndex = structure.sections.length;
+  structure.sections.push(section);
+  structure.gaps.push([]);
+}
+
 function appendLine(structure: Structure, line: string, first: string) {
   const { sections, headers } = structure;
   const previous = sections.at(-1);
@@ -64,12 +75,10 @@ function appendLine(structure: Structure, line: string, first: string) {
     line.trim() &&
     (comment(line) !== undefined || (!directive(line) && !line.startsWith('#')))
   ) {
-    sections.push({ title: first, lines: [line] });
-  } else if (previous) {
-    previous.after ??= [];
-    previous.after.push(line);
+    appendSection(structure, { title: first, lines: [line] });
   } else {
-    headers.push(line);
+    const gap = structure.gaps.at(-1) ?? headers;
+    gap.push(line);
   }
 }
 
@@ -82,7 +91,7 @@ function appendLine(structure: Structure, line: string, first: string) {
 export function readStructure(chart: string, labels: Labels): Structure | undefined {
   const lines = chart ? chart.split(/\r\n?|\n/u) : [];
   const newline = chart.match(/\r\n?|\n/u)?.[0] ?? '\n';
-  const structure: Structure = { headers: [], sections: [], newline };
+  const structure: Structure = { headers: [], sections: [], gaps: [], newline };
   const { sections } = structure;
   let chorus = -1;
   for (let index = 0; index < lines.length; index += 1) {
@@ -96,28 +105,53 @@ export function readStructure(chart: string, labels: Labels): Structure | undefi
       if (item.name === 'start_of_chorus') {
         chorus = sections.length;
       }
-      sections.push(section);
+      appendSection(structure, section);
       index += section.lines.length + 1;
     } else if (item?.name.startsWith('end_of_')) {
       return undefined;
     } else if (item?.name === 'chorus') {
       const title = chorusHeading(item, sections[chorus]?.title ?? labels.chorus);
-      sections.push({ title, start: line, repeatOf: chorus, lines: [] });
+      appendSection(structure, { title, start: line, repeatOf: chorus, lines: [] });
     } else if (line.startsWith('# ') && line.slice(2).trim()) {
-      sections.push({ title: line.slice(2), start: line, lines: [] });
+      appendSection(structure, { title: line.slice(2), start: line, lines: [] });
     } else {
       appendLine(structure, line, labels.first);
     }
   }
   if (!sections.length) {
-    sections.push(createSection('verse', labels.first));
+    appendSection(structure, createSection('verse', labels.first));
   }
   return structure;
 }
 
+// A gap stays before the next surviving section in the original source order.
+function outsideLines(structure: Structure) {
+  const remaining = new Set(structure.sections.map((section) => section.sourceIndex));
+  const before = new Map<number, string[]>();
+  let trailing: string[] = [];
+  for (const [index, lines] of structure.gaps.entries()) {
+    trailing.push(...lines);
+    if (trailing.length && remaining.has(index + 1)) {
+      before.set(index + 1, trailing);
+      trailing = [];
+    }
+  }
+  before.set(structure.gaps.length, trailing);
+  return before;
+}
+
 export function writeStructure(structure: Structure) {
   const source = [...structure.headers];
+  const before = outsideLines(structure);
+  const end = structure.gaps.length;
   for (const [index, section] of structure.sections.entries()) {
+    // Copies share one gap. New sections follow all lines in the original chart.
+    const position = section.sourceIndex ?? end;
+    const gap = before.get(position);
+    if (gap) {
+      source.push(...gap);
+      before.delete(position);
+    }
     const previous = structure.sections[index - 1];
     // Two unmarked sections would otherwise merge when duplicating or moving a verse.
     if (!section.start && previous && !previous.end && previous.repeatOf === undefined) {
@@ -131,10 +165,8 @@ export function writeStructure(structure: Structure) {
     if (section.end) {
       source.push(section.end);
     }
-    if (section.after) {
-      source.push(...section.after);
-    }
   }
+  source.push(...(before.get(end) ?? []));
   return source.join(structure.newline);
 }
 

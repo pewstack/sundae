@@ -25,6 +25,57 @@ function apply(source: string, edit: SectionEdit) {
 }
 
 describe(editSections, () => {
+  describe('lines outside section markers', () => {
+    const header = '{key: G}';
+    const verse = '{sov}\n[G]Light\n{eov}';
+    const change = '{key: D}\n{x_custom: Choir only}';
+    const chorus = '{soc}\n[D]Rise\n{eoc}';
+    const source = [header, verse, change, chorus].join('\n');
+
+    it('keeps the key change before the chorus when deleting the verse', () => {
+      expect(apply(source, { type: 'delete', index: 0 })).toBe([header, change, chorus].join('\n'));
+    });
+
+    it('copies only the selected block on either side of a key change', () => {
+      expect(apply(source, { type: 'duplicate', index: 0 })).toBe(
+        [header, verse, verse, change, chorus].join('\n'),
+      );
+      expect(apply(source, { type: 'duplicate', index: 1 })).toBe(
+        [header, verse, change, chorus, chorus].join('\n'),
+      );
+    });
+
+    it('keeps directives before the chorus and its repeat when moving the verse', () => {
+      const repeat = '\n{x_repeat: Twice}\n{chorus}';
+      const moved = apply(source + repeat, { type: 'move', index: 0, to: 2 });
+      expect(moved).toBe([header, change, chorus + repeat, verse].join('\n'));
+      expect(score(moved).sections[1]?.repeatOf).toBe(0);
+    });
+
+    it('retains both surrounding gaps when deleting a section before a linked chorus', () => {
+      const bridge = '{sob}\nStay\n{eob}';
+      const gap = '\n#note\n{x_custom: Solo}';
+      const chart = [header, verse, gap, bridge, change, chorus, '{chorus}'].join('\n');
+      expect(apply(chart, { type: 'delete', index: 1 })).toBe(
+        [header, verse, gap, change, chorus, '{chorus}'].join('\n'),
+      );
+    });
+
+    it('preserves trailing directives and CRLF endings across edits to the final section', () => {
+      const footer = '{x_end: Fine}\n\n';
+      const chart = (body: string) => `${body}\n${footer}`.replaceAll('\n', '\r\n');
+      expect(apply(chart(source), { type: 'delete', index: 1 })).toBe(
+        chart([header, verse, change].join('\n')),
+      );
+      expect(apply(chart(source), { type: 'duplicate', index: 1 })).toBe(
+        chart([source, chorus].join('\n')),
+      );
+      expect(apply(chart(source), { type: 'move', index: 1, to: 0 })).toBe(
+        chart([header, change, chorus, verse].join('\n')),
+      );
+    });
+  });
+
   it('rejects moving a repeat across a chorus in either direction', () => {
     const chart = score(dawn);
     for (const to of [0, 2]) {

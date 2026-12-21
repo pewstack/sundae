@@ -43,7 +43,11 @@ function proposeEdit(sections: SongSection[], edit: SectionEdit) {
       if (current.repeatOf !== undefined) {
         return null;
       }
-      const renamed = { ...edit.replacement, lines: current.lines, after: current.after };
+      const renamed = {
+        ...edit.replacement,
+        lines: current.lines,
+        sourceIndex: current.sourceIndex,
+      };
       return { sections: sections.with(index, renamed), active: index };
     }
     default: {

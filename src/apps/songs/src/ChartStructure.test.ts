@@ -68,6 +68,13 @@ describe(readStructure, () => {
     );
   });
 
+  it('keeps the original CRLF blank line before an appended chorus repeat', () => {
+    const source = '{soc}\r\n[G]Rise\r\n{eoc}\r\n{chorus: Final}\r\n';
+    const score = readStructure(source, labels);
+    score?.sections.push({ title: 'Chorus', start: '{chorus}', lines: [] });
+    expect(score && writeStructure(score)).toBe(`${source}\r\n{chorus}`);
+  });
+
   it('keeps duplicates of an unmarked verse separate when reopening', () => {
     const score = readStructure('[G]Sing', labels);
     if (!score) {
