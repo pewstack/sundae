@@ -79,46 +79,56 @@ function DeliveryStatus(props: { entry: TeamPosition; plan: Plan }) {
   );
 }
 
-function PositionRow(props: TeamProps & { entry: TeamPosition }) {
+function PositionHeading(props: { plan: Plan; entry: TeamPosition }) {
   const { plan, entry } = props;
+  const t = useTranslations('Planner');
+  const time = plan.times.find((slot) => slot.id === entry.serviceId);
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+      <h4 className="text-heading-4">{entry.name}</h4>
+      <span className="text-caption text-subtle-foreground">{time?.time ?? t('all_services')}</span>
+      <PositionStatus entry={entry} />
+      {entry.volunteer && (
+        <span className="text-body-sm">{entry.volunteer.name || t('unnamed')}</span>
+      )}
+    </div>
+  );
+}
+
+function PositionRow(props: TeamProps & { entry: TeamPosition }) {
+  const { plan, entry, team } = props;
   const t = useTranslations('Planner');
 
   const { busy, error, submit } = useScheduleChange(props.onChange);
-  const [selected, setSelected] = useState(entry.volunteer?.userId ?? '');
-  const time = plan.times.find((slot) => slot.id === entry.serviceId);
+  const current = entry.volunteer?.userId ?? '';
+  const [choice, setChoice] = useState(current);
+  const selected = team.withdrawOnly ? '' : choice;
   const target = { id: plan.id, version: plan.version, positionId: entry.id };
   const assign = entry.status === 'open' ? 'assign' : 'replace';
   const action = selected ? assign : 'withdraw';
   return (
     <li className="grid min-w-0 gap-2 py-3">
-      <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-        <h4 className="text-heading-4">{entry.name}</h4>
-        <span className="text-caption text-subtle-foreground">
-          {time?.time ?? t('all_services')}
-        </span>
-        <PositionStatus entry={entry} />
-        {entry.volunteer && (
-          <span className="text-body-sm">{entry.volunteer.name || t('unnamed')}</span>
-        )}
-      </div>
+      <PositionHeading plan={plan} entry={entry} />
       <fieldset disabled={busy} className="grid min-w-0 gap-2" aria-label={entry.name}>
         <div className="flex flex-wrap items-center gap-2">
-          <NativeSelect
-            aria-label={t('volunteer_for', { name: entry.name })}
-            value={selected}
-            onChange={(event) => {
-              setSelected(event.target.value);
-            }}
-            className="max-w-full"
-          >
-            <NativeSelectOption value="">{t('unassigned')}</NativeSelectOption>
-            {props.team.volunteers.map((user) => (
-              <NativeSelectOption key={user.userId} value={user.userId}>
-                {user.name || t('unnamed')}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          {selected !== (entry.volunteer?.userId ?? '') || entry.status === 'revoked' ? (
+          {!team.withdrawOnly && (
+            <NativeSelect
+              aria-label={t('volunteer_for', { name: entry.name })}
+              value={selected}
+              onChange={(event) => {
+                setChoice(event.target.value);
+              }}
+              className="max-w-full"
+            >
+              <NativeSelectOption value="">{t('unassigned')}</NativeSelectOption>
+              {team.volunteers.map((user) => (
+                <NativeSelectOption key={user.userId} value={user.userId}>
+                  {user.name || t('unnamed')}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          )}
+          {team.withdrawOnly || selected !== current || entry.status === 'revoked' ? (
             <Button
               variant="outline"
               onClick={() => {
@@ -197,9 +207,13 @@ export function ServiceTeam(props: TeamProps) {
     <section className="grid min-w-0 gap-2 print:hidden">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-heading-3 text-heading">{t('team')}</h3>
-        <Badge>{t('confirmed', { count, total: team.positions.length })}</Badge>
+        {!team.withdrawOnly && (
+          <Badge>{t('confirmed', { count, total: team.positions.length })}</Badge>
+        )}
       </div>
-      <p className="text-body-sm text-subtle-foreground">{t('team_hint')}</p>
+      <p className="text-body-sm text-subtle-foreground">
+        {t(team.withdrawOnly ? 'schedule_locked' : 'team_hint')}
+      </p>
       <ul className="min-w-0 divide-y divide-border">
         {team.positions.map((entry) => (
           <PositionRow
@@ -209,7 +223,7 @@ export function ServiceTeam(props: TeamProps) {
           />
         ))}
       </ul>
-      {team.positions.length < 100 && (
+      {!team.withdrawOnly && team.positions.length < 100 && (
         <form
           className="flex min-w-0 flex-wrap items-end gap-2"
           onSubmit={async (event) => {

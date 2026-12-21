@@ -253,7 +253,7 @@ export type TeamPosition = Position &
     canRetry?: boolean;
   };
 
-export type Team = { positions: TeamPosition[]; volunteers: Volunteer[] };
+export type Team = { positions: TeamPosition[]; volunteers: Volunteer[]; withdrawOnly?: boolean };
 export type LeaderChoice = Position & { leader: string };
 
 export type ScheduleChange =
