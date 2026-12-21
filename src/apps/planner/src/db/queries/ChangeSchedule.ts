@@ -1,6 +1,6 @@
 import { userTable } from '@sundae/app-users/db';
 import type { Database } from '@sundae/libs/db';
-import { and, eq, getTableColumns } from 'drizzle-orm';
+import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
 import type {
   Dispatch,
   Plan,
@@ -16,7 +16,12 @@ import {
   plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
 } from '../index';
-import { dispatchOptions, latestDelivery, scheduleStarts, warningsChanged } from './ReadSchedule';
+import {
+  dispatchOptions,
+  lockLatestDelivery,
+  scheduleStarts,
+  warningsChanged,
+} from './ReadSchedule';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import { roster, assignee, locksSchedule, positionsFor } from './Volunteers';
 
@@ -64,14 +69,20 @@ async function prepareMessage(
 ): Promise<Result> {
   const { db, churchId, locale } = scope;
   const requestId = row.requestId ?? crypto.randomUUID();
-  const latest = row.requestId ? await latestDelivery(scope, requestId) : undefined;
+  const latest = row.requestId ? await lockLatestDelivery(scope, requestId) : undefined;
   const { canRetry, canRemind } = dispatchOptions(latest);
   if (change.type === 'retry') {
     if (row.status !== 'pending' || !latest || !canRetry) {
       return 'conflict';
     }
-    await db.update(delivery).set({ outcome: 'sending' }).where(eq(delivery.id, latest.id));
-    return latest;
+    // Keep the original key and expiry, but give each retry its own claim.
+    const retriedAt = new Date(Math.max(Date.now(), (latest.retriedAt?.getTime() ?? 0) + 1));
+    const [claimed] = await db
+      .update(delivery)
+      .set({ outcome: 'sending', retriedAt })
+      .where(eq(delivery.id, latest.id))
+      .returning();
+    return claimed ?? 'conflict';
   }
   if (change.type === 'request' && row.status === 'assigned') {
     await db
@@ -225,7 +236,7 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
     if (!accounts.has(userId)) {
       return 'unavailable';
     }
-    // Dispatch holds a share lock on this user through the final warning check and send.
+    // Dispatch holds a share lock on this user through the final warning check.
     await db
       .select({ id: userTable.id })
       .from(userTable)
@@ -267,10 +278,22 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
   return result;
 }
 
-// The inbox and opaque key are durable before any external call. Serialize
-// dispatch with replacement, responses and cancellation, including crash recovery.
+function deliveryClaim(message: Booking) {
+  return and(
+    eq(delivery.churchId, message.churchId),
+    eq(delivery.id, message.id),
+    eq(delivery.requestId, message.requestId),
+    eq(delivery.positionId, message.positionId),
+    eq(delivery.outcome, 'sending'),
+    message.retriedAt ? eq(delivery.retriedAt, message.retriedAt) : isNull(delivery.retriedAt),
+  );
+}
+
+// Serialize authorization with replacement, responses and cancellation. Release
+// the connection before calling the provider, then finalize only our own claim.
 async function deliver(options: Options, planId: string, message: Booking): Promise<PlannerResult> {
-  return await options.db.transaction(async (db) => {
+  type Payload = Parameters<Dispatch>[0] | PlannerResult;
+  const payload = await options.db.transaction<Payload>(async (db) => {
     const { churchId, userId } = options;
     const scope = { db, churchId, userId, reviewedWarnings: options.reviewedWarnings };
     const [active] = await db
@@ -278,8 +301,13 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
       .from(plan)
       .where(schedulePlan(scope, planId))
       .for('update');
-    const latest = await latestDelivery(scope, message.requestId);
-    if (!active || latest?.id !== message.id || latest.outcome !== 'sending') {
+    const latest = await lockLatestDelivery(scope, message.requestId);
+    if (
+      !active ||
+      latest?.id !== message.id ||
+      latest.outcome !== 'sending' ||
+      latest.retriedAt?.getTime() !== message.retriedAt?.getTime()
+    ) {
       return 'conflict';
     }
     const positions = await positionsFor(scope, planId);
@@ -295,24 +323,23 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
     const accounts = await roster({ ...scope, dispatch: true }, [userId, row.userId]);
     const recipient = assignee(row, accounts);
     const allowed = accounts.get(userId)?.coordinator && recipient;
-    // Availability can change between booking and dispatch. Preserve the key for a reviewed retry.
-    if (allowed && (await staleWarnings(scope, { row, accounts }))) {
-      await db.update(delivery).set({ outcome: 'failed' }).where(eq(delivery.id, message.id));
-      return 'conflict';
+    if (!allowed || (await staleWarnings(scope, { row, accounts }))) {
+      await db.update(delivery).set({ outcome: 'failed' }).where(deliveryClaim(message));
+      return allowed ? 'conflict' : 'unavailable';
     }
-    const outcome = allowed
-      ? await options
-          .dispatch({
-            to: allowed.email,
-            idempotencyKey: message.id,
-            reminder: message.reminder,
-            locale: message.locale,
-          })
-          .catch(() => 'failed' as const)
-      : 'failed';
-    await db.update(delivery).set({ outcome }).where(eq(delivery.id, message.id));
-    return allowed ? 'ok' : 'unavailable';
+    return {
+      to: allowed.email,
+      idempotencyKey: message.id,
+      reminder: message.reminder,
+      locale: message.locale,
+    };
   });
+  if (typeof payload === 'string') {
+    return payload;
+  }
+  const outcome = await options.dispatch(payload).catch(() => 'failed' as const);
+  await options.db.update(delivery).set({ outcome }).where(deliveryClaim(message));
+  return 'ok';
 }
 
 export async function changeSchedule(options: Options): Promise<PlannerResult> {

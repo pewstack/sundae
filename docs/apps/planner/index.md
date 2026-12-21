@@ -98,6 +98,8 @@ Conflicts are warnings. Planner compares assignments in the same church, includi
 
 ### Email and recovery
 
+**Operator setup.** Apply migration `0008_planner_delivery_retry` after the earlier migrations before deploying this version. It records when a retry starts so delayed email results cannot overwrite a newer attempt.
+
 [Configure email](../../self-hosting.md#email) for optional delivery. The message uses the coordinator’s interface language and links to **My schedule**. It contains no plan details or sign-in token. The member must sign in and still have access. Removing membership closes access to old requests, even after rejoining. Disabling Planner also closes the pages and actions.
 
 | Latest delivery | What to do |

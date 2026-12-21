@@ -27,7 +27,9 @@ type ReadScope = { db: Database; churchId: string; userId: string };
 type Delivery = typeof delivery.$inferSelect;
 
 export function dispatchOptions(latest?: Delivery) {
-  const age = latest ? Date.now() - latest.createdAt.getTime() : 0;
+  const now = Date.now();
+  const age = latest ? now - latest.createdAt.getTime() : 0;
+  const attemptAge = latest?.retriedAt ? now - latest.retriedAt.getTime() : age;
   return {
     canRemind: Boolean(
       latest &&
@@ -36,19 +38,21 @@ export function dispatchOptions(latest?: Delivery) {
     ),
     canRetry: Boolean(
       latest &&
-      (latest.outcome === 'failed' || (latest.outcome === 'sending' && age >= 120_000)) &&
+      (latest.outcome === 'failed' || (latest.outcome === 'sending' && attemptAge >= 120_000)) &&
       age < 82_800_000,
     ),
   };
 }
 
-export async function latestDelivery(scope: ChurchScope, requestId: string) {
+// A late provider result must not race the retry decision and claim.
+export async function lockLatestDelivery(scope: ChurchScope, requestId: string) {
   const [last] = await scope.db
     .select()
     .from(delivery)
     .where(and(eq(delivery.churchId, scope.churchId), eq(delivery.requestId, requestId)))
     .orderBy(desc(delivery.createdAt))
-    .limit(1);
+    .limit(1)
+    .for('update');
   return last;
 }
 
