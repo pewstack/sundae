@@ -4,13 +4,7 @@ import {
   createNavigationResolver,
   resolveEnabledApps,
 } from '@sundae/libs/registry';
-import {
-  CalendarDaysIcon,
-  ClipboardCheckIcon,
-  ContactRoundIcon,
-  MusicIcon,
-  SettingsIcon,
-} from 'lucide-react';
+import { CalendarDaysIcon, ClipboardCheckIcon, ContactRoundIcon, MusicIcon } from 'lucide-react';
 import type messages from './locales/en.json';
 
 type StoryKey = `Stories.${keyof typeof messages.Stories}`;
@@ -51,26 +45,37 @@ const definitions = {
   },
 } as const satisfies Record<string, AppDefinition<StoryKey>>;
 
-// Settings belongs to the platform. Check-ins only demonstrates cross-app navigation.
-const organization = {
-  id: 'organization',
-  nameTransKey: 'Stories.settings_title',
-  appearance: { icon: 'settings', accent: 'blue' },
-} as const;
-
+// Mirror the installed apps independently of the navigation examples.
 export const workspacePalettes = [
-  organization,
+  {
+    id: 'organizations',
+    nameTransKey: 'Stories.app_organizations',
+    appearance: { icon: 'building', accent: 'blue' },
+  },
+  {
+    id: 'users',
+    nameTransKey: 'Stories.app_users',
+    appearance: { icon: 'user', accent: 'slate' },
+  },
+  {
+    id: 'churches',
+    nameTransKey: 'Stories.app_churches',
+    appearance: { icon: 'church', accent: 'amber' },
+  },
+  {
+    id: 'counter',
+    nameTransKey: 'Stories.app_counter',
+    appearance: { icon: 'hash', accent: 'pine' },
+  },
   definitions.songs,
-  definitions.services,
-  definitions.people,
-];
+] as const;
+
 const apps = Object.values(definitions);
 
 export const icons = {
   calendar: CalendarDaysIcon,
   'clipboard-check': ClipboardCheckIcon,
   music: MusicIcon,
-  settings: SettingsIcon,
   users: ContactRoundIcon,
 };
 

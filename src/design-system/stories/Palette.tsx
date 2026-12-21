@@ -1,9 +1,9 @@
-import { Card, CardTitle } from '@sundae/design-system/components/card';
+import { AppIcon } from '@sundae/design-system/components/app-icon';
+import { Card, CardDescription, CardTitle } from '@sundae/design-system/components/card';
 import { useSurfaceAttributes } from '@sundae/design-system/components/surface';
-import { SundaeCup } from '@sundae/design-system/components/wordmark';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { icons, workspacePalettes } from './WorkspaceApps';
+import { workspacePalettes } from './WorkspaceApps';
 
 // Each sample pairs opaque sRGB text and background utilities from the actual theme.
 const samples = [
@@ -60,10 +60,10 @@ function ColorPair(props: { classes: string; label: string }) {
   }
 
   return (
-    <li className="grid gap-2">
+    <li className="grid content-start gap-1">
       <span
         ref={measure}
-        className={`grid min-h-20 content-center gap-1 rounded-md border border-border px-4 py-2 ${props.classes}`}
+        className={`flex flex-wrap items-baseline justify-between gap-x-2 rounded-md border border-border px-3 py-2 ${props.classes}`}
       >
         <strong className="text-label">{props.label}</strong>
         <span data-contrast={contrast} data-numeric className="text-caption">
@@ -77,11 +77,14 @@ function ColorPair(props: { classes: string; label: string }) {
 
 export function Palette() {
   const t = useTranslations('Stories');
-  const theme = useSurfaceAttributes()['data-theme'];
+  const surface = useSurfaceAttributes();
+  const theme = surface['data-theme'] ?? 'day';
+  const palette = surface['data-palette'] ?? 'default';
   return (
     <Card>
       <CardTitle>{t('colors')}</CardTitle>
-      <ul key={theme} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <CardDescription>{t('color_description')}</CardDescription>
+      <ul key={`${theme}-${palette}`} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {samples.map(([label, classes]) => (
           <ColorPair key={label} classes={classes} label={t(label)} />
         ))}
@@ -89,6 +92,9 @@ export function Palette() {
       <div className="flex flex-wrap gap-6 py-3 text-body-sm">
         <span className="rounded-sm px-2 py-1 outline-2 outline-offset-2 outline-ring">
           {t('color_focus')} <code>ring</code>
+        </span>
+        <span className="rounded-sm border border-input px-2 py-1">
+          {t('color_input')} <code>border-input</code>
         </span>
         <span className="border-b border-border py-1">
           {t('color_line')} <code>border</code>
@@ -103,52 +109,44 @@ export function AppPalette() {
   return (
     <Card>
       <CardTitle>{t('Stories.app_palettes')}</CardTitle>
-      <p className="max-w-prose text-body-md">{t('Stories.app_palette_description')}</p>
-      <ul className="grid gap-x-8 gap-y-6 md:grid-cols-2">
-        {workspacePalettes.map((app) => {
-          const Icon = icons[app.appearance.icon];
-          return (
-            <li
-              key={app.id}
-              data-palette={app.appearance.accent}
-              className="grid gap-3 border-t border-border pt-4"
-            >
+      <CardDescription>
+        {t.rich('Stories.app_palette_description', { code: (text) => <code>{text}</code> })}
+      </CardDescription>
+      <ul className="max-w-2xl divide-y divide-border">
+        {workspacePalettes.map((app) => (
+          <li
+            key={app.id}
+            data-palette={app.appearance.accent}
+            className="grid grid-cols-2 items-center gap-2 py-2 sm:grid-cols-[2fr_1fr_1fr]"
+          >
+            <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
+              <span
+                data-app-accent={app.id}
+                className="size-9 shrink-0 rounded-md bg-(--palette-base)"
+              />
               <div>
-                <h3 className="text-heading-3">{t(app.nameTransKey)}</h3>
-                <code className="text-caption wrap-anywhere text-subtle-foreground">
-                  {app.appearance.accent}
+                <h3 className="text-label">{t(app.nameTransKey)}</h3>
+                <code className="text-caption text-muted-foreground">
+                  {`data-palette="${app.appearance.accent}"`}
                 </code>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-center text-caption">
-                <div>
-                  <div
-                    data-app-accent={app.id}
-                    className="mb-2 h-16 rounded-md bg-(--palette-base)"
-                  />
-                  {t('Stories.app_accent')}
-                </div>
-                <div>
-                  <div
-                    data-app-day={app.id}
-                    className="mb-2 grid h-16 place-items-center rounded-md bg-(--palette-soft) text-(color:--palette-base)"
-                  >
-                    <Icon aria-hidden="true" className="size-6" />
-                  </div>
-                  {t('Stories.app_soft_tint')}
-                </div>
-                <div>
-                  <div
-                    data-app-stage={app.id}
-                    className="mb-2 grid h-16 place-items-center rounded-md bg-stage text-(color:--palette-light)"
-                  >
-                    <SundaeCup src="./brand/sundae.svg" />
-                  </div>
-                  {t('Stories.app_stage_tint')}
-                </div>
-              </div>
-            </li>
-          );
-        })}
+            </div>
+            <div
+              data-app-day={app.id}
+              className="flex h-9 items-center justify-center gap-2 rounded-md bg-(--palette-soft) text-label text-(color:--palette-base) [&_svg]:size-4"
+            >
+              <AppIcon name={app.appearance.icon} />
+              {t('Stories.app_day')}
+            </div>
+            <div
+              data-app-stage={app.id}
+              className="flex h-9 items-center justify-center gap-2 rounded-md bg-stage text-label text-(color:--palette-light) [&_svg]:size-4"
+            >
+              <AppIcon name={app.appearance.icon} />
+              {t('Stories.app_stage')}
+            </div>
+          </li>
+        ))}
       </ul>
     </Card>
   );
