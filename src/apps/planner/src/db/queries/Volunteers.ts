@@ -20,7 +20,7 @@ type Account = {
   userId: string;
   membership: string;
   name: string;
-  email: string;
+  verifiedEmail: string | null;
   coordinator: boolean;
 };
 
@@ -64,7 +64,9 @@ export async function roster(scope: ChurchScope & { dispatch?: boolean }, ids?: 
     .select({
       userId: userTable.id,
       name: userTable.name,
-      email: scope.dispatch ? userTable.email : sql<string>`''`,
+      verifiedEmail: scope.dispatch
+        ? sql<string | null>`case when ${userTable.emailVerified} then ${userTable.email} end`
+        : sql<null>`null`,
       orgMember: organizationMemberTable.id,
       organizationRole: organizationMemberTable.role,
       churchMember: churchMemberTable.id,
@@ -119,7 +121,7 @@ export async function roster(scope: ChurchScope & { dispatch?: boolean }, ids?: 
       accounts.set(row.userId, {
         userId: row.userId,
         name: row.name.includes('@') ? '' : row.name.trim().slice(0, 160),
-        email: row.email,
+        verifiedEmail: row.verifiedEmail,
         membership: JSON.stringify([row.orgMember, row.churchMember]),
         coordinator: allows(permissions, {
           'planner.plans': ['write'],

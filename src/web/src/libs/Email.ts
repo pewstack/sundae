@@ -2,6 +2,9 @@ import type { EmailMessage } from './EmailTransport';
 import { deliverEmail } from './EmailTransport';
 import { Env } from './Env';
 
+const apiKey = Env.NODE_ENV === 'test' ? undefined : Env.RESEND_API_KEY;
+export const emailConfigured = Boolean(apiKey && Env.EMAIL_FROM);
+
 /**
  * Sends transactional email through the deployment’s configured account.
  * @param message One recipient and the message to send.
@@ -9,7 +12,7 @@ import { Env } from './Env';
  */
 export async function sendEmail(message: EmailMessage) {
   return await deliverEmail({
-    apiKey: Env.NODE_ENV === 'test' ? undefined : Env.RESEND_API_KEY,
+    apiKey,
     from: Env.EMAIL_FROM,
     message,
   });

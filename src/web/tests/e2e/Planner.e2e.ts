@@ -1014,9 +1014,9 @@ test.describe('Volunteer scheduling', () => {
     await reader.reload();
     await expect(reader.getByText('No upcoming requests')).toBeVisible();
     await page.getByRole('button', { name: 'Send request' }).press('Enter');
-    await expect(page.getByText(/In app only · Email not configured/u)).toBeVisible();
+    await expect(page.getByText(/In app only · Email address unverified/u)).toBeVisible();
     await page.getByRole('button', { name: 'Send reminder' }).press('Enter');
-    await expect(page.getByText(/Reminder · .*In app only/u)).toBeVisible();
+    await expect(page.getByText(/Reminder · .*Email address unverified/u)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
@@ -1027,6 +1027,7 @@ test.describe('Volunteer scheduling', () => {
     await expect(reader.getByText('11:30', { exact: true })).toBeVisible();
     await expect(reader.getByText('10:00', { exact: true })).toHaveCount(0);
     await expect(reader.getByText(/Reminder ·/u)).toBeVisible();
+    await expect(reader.getByRole('button', { name: 'Send verification email' })).toHaveCount(0);
     await expect(reader.getByRole('button', { name: 'View published plan' })).toHaveCount(0);
     expect(await reader.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,

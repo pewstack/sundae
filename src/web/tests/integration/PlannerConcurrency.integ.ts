@@ -11,6 +11,7 @@ async function assignReader(db: Database) {
   const id = crypto.randomUUID();
   const positionId = crypto.randomUUID();
   await db.$client.query(`
+    UPDATE "user" SET email_verified = true WHERE id = 'reader';
     INSERT INTO church_app (id, church_id, app_id, enabled) VALUES ('planner-north', 'north', 'planner', true);
     UPDATE church_role SET permission = '{"planner.plans":["read"]}' WHERE id = 'north-member';
     INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)

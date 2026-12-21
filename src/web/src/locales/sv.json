@@ -1,4 +1,8 @@
 {
+  "VerificationEmail": {
+    "subject": "Verifiera din e-postadress",
+    "body": "Följ länken för att verifiera kontots e-postadress. Om du inte har begärt detta kan du ignorera meddelandet.\n\n{link}"
+  },
   "InvitationEmail": {
     "subject": "Gå med i en organisation på {name}",
     "body": "Du har bjudits in till {organization} på {name}. Öppna länken och logga in eller skapa ett konto med den här e-postadressen.\n\n{link}\n\nOm du inte känner igen inbjudan kan du bortse från den."

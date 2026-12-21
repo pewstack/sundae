@@ -1244,9 +1244,10 @@ test.describe('Volunteer scheduling', () => {
   });
   test.beforeEach(async () => {
     deliveries.length = 0;
-    await store.db.$client.query(
-      'DELETE FROM planner_plan; DELETE FROM planner_unavailable; DELETE FROM planner_calendar',
-    );
+    await store.db.$client.query(`
+      DELETE FROM planner_plan; DELETE FROM planner_unavailable; DELETE FROM planner_calendar;
+      UPDATE "user" SET email = 'max@example.com', email_verified = true WHERE id = 'musician';
+    `);
   });
 
   test('keeps confirmations per service, corrects recall across revisions and retains archived evidence', async () => {
@@ -1854,6 +1855,65 @@ test.describe('Volunteer scheduling', () => {
       ),
     ).toBe('ok');
   };
+
+  test('keeps requests, reminders and replies in app for an unverified address', async () => {
+    await store.db.$client.query(`UPDATE "user" SET email_verified = false WHERE id = 'musician'`);
+    const target = await create('2031-03-02');
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    const draft = await detail(target.id);
+    expect(draft?.team?.positions[0]).toMatchObject({
+      status: 'pending',
+      delivery: 'unverified',
+      canRetry: false,
+      canRemind: true,
+    });
+    expect(await schedule({ ...target, type: 'remind', version: 4 })).toBe('ok');
+    const inbox = await personal();
+    expect(inbox?.duties[0]?.remindedAt).toBeTruthy();
+    await accept(target.id);
+    expect(await personal()).toMatchObject({ duties: [{ status: 'accepted' }] });
+    expect(deliveries).toHaveLength(0);
+  });
+
+  test('rechecks a changed address for retries and reminders after verification', async () => {
+    const target = await create('2031-03-02');
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    expect(deliveries[0]?.to).toBe('max@example.com');
+    await store.db.$client.query(`
+      UPDATE "user" SET email = 'new@example.com', email_verified = false WHERE id = 'musician'
+    `);
+    expect(await schedule({ ...target, type: 'retry', version: 4 })).toBe('ok');
+    const draft = await detail(target.id);
+    expect(draft?.team?.positions[0]?.delivery).toBe('unverified');
+    expect(deliveries).toHaveLength(1);
+    await store.db.$client.query(`UPDATE "user" SET email_verified = true WHERE id = 'musician'`);
+    expect(await schedule({ ...target, type: 'remind', version: 5 })).toBe('ok');
+    expect(deliveries[1]).toMatchObject({ to: 'new@example.com', reminder: true });
+    await store.db.$client.query(`
+      UPDATE planner_delivery SET created_at = created_at - interval '25 hours';
+      UPDATE "user" SET email_verified = false WHERE id = 'musician';
+    `);
+    expect(await schedule({ ...target, type: 'remind', version: 6 })).toBe('ok');
+    expect(deliveries).toHaveLength(2);
+    await accept(target.id);
+  });
+
+  test('keeps a verified volunteer’s request available when email is disabled', async () => {
+    const target = await create('2031-03-02');
+    const result = await changeSchedule({
+      db: store.db,
+      churchId: 'north',
+      userId: 'editor',
+      locale: 'en',
+      change: { ...target, type: 'request', version: 3 },
+      reviewedWarnings: [{ id: target.positionId, overlap: false, unavailable: false }],
+      dispatch: async () => await Promise.resolve('unconfigured' as const),
+    });
+    expect(result).toBe('ok');
+    const draft = await detail(target.id);
+    expect(draft?.team?.positions[0]?.delivery).toBe('unconfigured');
+    await accept(target.id);
+  });
 
   test('hides accepted positions from openings but keeps their rehearsal conflicts', async () => {
     const first = await create('2031-03-02');
