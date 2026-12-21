@@ -96,23 +96,25 @@ async function savePlan(
   ) {
     return 'position_in_use';
   }
+  const scheduleChanged =
+    current.date !== fields.date ||
+    current.timezone !== fields.timezone ||
+    current.venue !== fields.venue ||
+    current.times.length !== fields.times.length ||
+    current.times.some((slot, index) => {
+      const next = fields.times[index];
+      return (
+        !next ||
+        slot.id !== next.id ||
+        slot.dayOffset !== next.dayOffset ||
+        slot.time !== next.time ||
+        slot.kind !== next.kind ||
+        slotMinutes(slot) !== slotMinutes(next)
+      );
+    });
   if (
-    required.some((row) => row.status === 'pending' || row.status === 'accepted') &&
-    (current.date !== edit.date ||
-      current.timezone !== edit.timezone ||
-      current.venue !== edit.venue ||
-      current.times.length !== fields.times.length ||
-      current.times.some((slot, index) => {
-        const next = fields.times[index];
-        return (
-          !next ||
-          slot.id !== next.id ||
-          slot.dayOffset !== next.dayOffset ||
-          slot.time !== next.time ||
-          slot.kind !== next.kind ||
-          slotMinutes(slot) !== slotMinutes(next)
-        );
-      }))
+    scheduleChanged &&
+    required.some((row) => row.status === 'pending' || row.status === 'accepted')
   ) {
     return 'schedule_locked';
   }
@@ -125,7 +127,23 @@ async function savePlan(
     .set({ ...fields, order, version: version + 1 })
     .where(target)
     .returning({ id: plan.id });
-  return updated ? 'ok' : 'conflict';
+  if (!updated) {
+    return 'conflict';
+  }
+  // A declined request must not expose the new draft schedule to the previous volunteer.
+  if (scheduleChanged && required.some((row) => row.status === 'declined')) {
+    await db
+      .update(position)
+      .set({ userId: null, membership: null, status: null, respondedAt: null, requestId: null })
+      .where(
+        and(
+          eq(position.churchId, churchId),
+          eq(position.planId, id),
+          eq(position.status, 'declined'),
+        ),
+      );
+  }
+  return 'ok';
 }
 
 async function validMembers(

@@ -1285,6 +1285,60 @@ test.describe('Volunteer scheduling', () => {
     expect(deliveries).toHaveLength(3);
   });
 
+  const decline = async (date: string) => {
+    const target = await create(date);
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    const inbox = await personal();
+    const requestId = inbox?.duties.find((row) => row.id === target.id)?.requestId ?? '';
+    const reply = { type: 'respond', id: target.id, requestId, response: 'declined' } as const;
+    expect(await schedule(reply, 'musician')).toBe('ok');
+    return { ...target, requestId };
+  };
+
+  const expectReopened = async (edit: Partial<PlanEdit>) => {
+    const date = '2031-03-02';
+    const { id, positionId } = await decline(date);
+    const changed = { ...plan, id, date, version: 5, ...edit };
+    expect(await store.save({ type: 'plan', plan: changed })).toBe('ok');
+    expect(await personal()).toMatchObject({ duties: [] });
+    const draft = await detail(id);
+    expect(draft?.team?.positions).toMatchObject([
+      { id: positionId, serviceId, status: 'open', volunteer: undefined, delivery: undefined },
+    ]);
+  };
+
+  for (const [field, edit] of Object.entries({
+    date: { date: '2031-03-09' },
+    venue: { venue: 'Chapel' },
+    timezone: { timezone: 'UTC' },
+    duration: {
+      times: plan.times.map((slot) => (slot.id === serviceId ? { ...slot, minutes: 90 } : slot)),
+    },
+    rehearsal: {
+      times: plan.times.map((slot) =>
+        slot.kind === 'rehearsal' ? { ...slot, time: '20:00' } : slot,
+      ),
+    },
+  })) {
+    test(`reopens a declined position when the ${field} changes`, async () => {
+      await expectReopened(edit);
+    });
+  }
+
+  test('keeps declines for unrelated edits and changes to other plans', async () => {
+    const date = '2031-03-02';
+    const { id, requestId } = await decline(date);
+    const times = plan.times.map((slot) =>
+      slot.id === serviceId ? { ...slot, label: 'New label', minutes: 60 } : slot,
+    );
+    const renamed = { ...plan, id, date, version: 5, title: 'New title', times };
+    expect(await store.save({ type: 'plan', plan: renamed })).toBe('ok');
+    const other = await decline('2031-03-09');
+    const moved = { ...plan, id: other.id, date: '2031-03-16', version: 5 };
+    expect(await store.save({ type: 'plan', plan: moved })).toBe('ok');
+    expect(await personal()).toMatchObject({ duties: [{ id, requestId, status: 'declined' }] });
+  });
+
   test('flags overlapping rehearsals across plans and clears conflicts after cancellation', async () => {
     const first = await create('2031-03-02');
     const times = plan.times.map((slot) =>
