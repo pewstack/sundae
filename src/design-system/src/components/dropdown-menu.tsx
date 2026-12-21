@@ -3,7 +3,7 @@
 import { cn } from '@sundae/design-system/lib/utils';
 import { CheckIcon, MinusIcon } from 'lucide-react';
 import { DropdownMenu as MenuPrimitive } from 'radix-ui';
-import { useSurfaceAttributes } from './surface';
+import { useSurfaceTheme } from './surface';
 
 export const DropdownMenu = MenuPrimitive.Root;
 export const DropdownMenuTrigger = MenuPrimitive.Trigger;
@@ -11,7 +11,7 @@ export const DropdownMenuGroup = MenuPrimitive.Group;
 export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
 
 export function DropdownMenuContent(props: React.ComponentProps<typeof MenuPrimitive.Content>) {
-  const surface = useSurfaceAttributes();
+  const theme = useSurfaceTheme();
 
   return (
     <MenuPrimitive.Portal>
@@ -19,7 +19,7 @@ export function DropdownMenuContent(props: React.ComponentProps<typeof MenuPrimi
         align="end"
         sideOffset={6}
         collisionPadding={12}
-        {...surface}
+        data-theme={theme}
         {...props}
         data-slot="dropdown-menu-content"
         className={cn(

@@ -1,9 +1,4 @@
-import type {
-  AppDefinition,
-  AppPalette,
-  createNavigationResolver,
-  PermissionSet,
-} from '@sundae/libs/registry';
+import type { AppDefinition, createNavigationResolver, PermissionSet } from '@sundae/libs/registry';
 import { allows, normalizeAppPath } from '@sundae/libs/registry';
 import { appMenus } from './AppMenus';
 
@@ -45,7 +40,9 @@ export function resolveDashboardApps<Key extends string>(options: {
     return [
       {
         id: app.id,
-        ...menu,
+        path: menu.path,
+        nameTransKey: menu.nameTransKey,
+        appearance: app.appearance,
         sections: [
           ...menu.sections.filter((section) => section.appId === app.id),
           ...menu.sections.filter((section) => section.appId !== app.id),
@@ -59,11 +56,11 @@ export type Destination = {
   path: string;
   name: string;
   icon?: string;
+  accent?: string;
 };
 
 export type WorkspaceApp = Destination & {
   id: string;
-  palette?: AppPalette;
   sections: (Destination & { pinId: string })[];
 };
 
@@ -73,10 +70,7 @@ export type WorkspaceApp = Destination & {
  * @param pathname Current path relative to the locale root.
  * @returns The closest matching destination, if any.
  */
-export function activeDestination<T extends { path: string }>(
-  items: readonly T[],
-  pathname: string,
-) {
+export function activeDestination<T extends Destination>(items: readonly T[], pathname: string) {
   const path = normalizeAppPath(pathname);
   return items
     .filter((item) => path === item.path || path.startsWith(`${item.path}/`))

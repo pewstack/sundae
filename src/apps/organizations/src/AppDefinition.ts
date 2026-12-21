@@ -11,6 +11,6 @@ export const organizationsApp = {
   depends_on: ['users'],
   nameTransKey: 'Organization.name',
   descriptionTransKey: 'Organization.description',
-  appearance: { icon: 'building', palette: 'blue' },
+  appearance: { icon: 'building', accent: 'blue' },
   permissions: organizationPermissions,
 } as const satisfies AppDefinition;

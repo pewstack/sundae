@@ -5,6 +5,14 @@ import { useTranslations } from 'next-intl';
 import type { navigationFor } from '@/libs/Apps';
 import { Link, usePathname } from '@/libs/I18nNavigation';
 
+const accents = new Map([
+  ['blue', 'text-blue-700'],
+  ['emerald', 'text-emerald-700'],
+  ['orange', 'text-orange-800'],
+  ['pink', 'text-pink-700'],
+  ['violet', 'text-violet-700'],
+]);
+
 const icons = new Map([
   ['hash', 'M10 3 6 21M18 3l-4 18M4 9h17M3 15h17'],
   ['calendar', 'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4'],
@@ -20,6 +28,7 @@ type Menu = NonNullable<ReturnType<typeof navigationFor>>;
 export const AppNavigation = (props: { menu: Menu }) => {
   const t = useTranslations();
   const pathname = normalizeAppPath(usePathname());
+  const accent = accents.get(props.menu.accent ?? '') ?? 'text-gray-900';
 
   return (
     <nav aria-label={t(props.menu.nameTransKey)} className="mb-5">
@@ -28,8 +37,8 @@ export const AppNavigation = (props: { menu: Menu }) => {
           const current = pathname === section.path;
           const icon = icons.get(section.icon ?? '');
           const style = current
-            ? 'border-current font-semibold text-primary'
-            : 'border-transparent text-subtle-foreground hover:border-input';
+            ? `border-current font-semibold ${accent}`
+            : 'border-transparent text-gray-700 hover:border-gray-400';
 
           return (
             <li key={section.id}>

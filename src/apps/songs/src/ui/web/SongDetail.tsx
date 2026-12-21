@@ -382,7 +382,7 @@ export function SongDetail(props: DetailProps) {
   return (
     <>
       {inLibrary && (
-        <header className="@container min-w-0 border-b border-border py-2.5 @max-3xl/workspace:grid @max-3xl/workspace:gap-3 @3xl/workspace:flex @3xl/workspace:min-h-15 @3xl/workspace:flex-col @3xl/workspace:justify-center @3xl/workspace:py-1.5 @3xl/workspace:ps-5 @5xl/workspace:pe-4 @6xl/workspace:ps-6 print:border-0 print:p-0">
+        <header className="@container min-w-0 border-b border-border py-2.5 @max-3xl/workspace:grid @max-3xl/workspace:gap-3 @3xl/workspace:flex @3xl/workspace:min-h-15 @3xl/workspace:flex-col @3xl/workspace:justify-center @3xl/workspace:py-1.5 @3xl/workspace:ps-5 @6xl/workspace:ps-6 print:border-0 print:p-0">
           {heading}
         </header>
       )}

@@ -48,7 +48,7 @@ const meta = preview.meta({
     controls: { include: ['variant', 'size', 'disabled', 'loading'] },
     docs: {
       description: {
-        component: `Give each task one primary verb. Use secondary for a related action, outline for Cancel and ghost for a labeled utility. Use destructive-ghost to open a confirmation and destructive to confirm a consequential change. Reserve the dark pill for entering Stage mode.
+        component: `Give each task one primary verb. Use secondary for a related action, outline for Cancel and ghost for a labeled utility. Use destructive-ghost to open a confirmation and destructive to confirm a consequential change. Reserve the evergreen pill for entering Stage mode.
 
 Buttons default to \`type="button"\`. Set \`type="submit"\` explicitly. Loading blocks repeat submissions and keeps an accessible name. Name icon-only buttons. For navigation, wrap one link with \`asChild\` to preserve link semantics. A link variant alone still renders a button.`,
       },

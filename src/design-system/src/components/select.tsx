@@ -4,7 +4,7 @@ import { cn } from '@sundae/design-system/lib/utils';
 import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 import { Select as SelectPrimitive } from 'radix-ui';
 import { inputStyles } from './input';
-import { useSurfaceAttributes } from './surface';
+import { useSurfaceTheme } from './surface';
 
 export function Select(
   props: Omit<React.ComponentProps<typeof SelectPrimitive.Root>, 'children'> & {
@@ -27,7 +27,7 @@ export function Select(
     'aria-label': ariaLabel,
     ...rootProps
   } = props;
-  const surface = useSurfaceAttributes();
+  const theme = useSurfaceTheme();
 
   return (
     <SelectPrimitive.Root {...rootProps}>
@@ -53,7 +53,7 @@ export function Select(
           position="popper"
           sideOffset={6}
           collisionPadding={12}
-          {...surface}
+          data-theme={theme}
           data-slot="select-content"
           className="z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-y-auto rounded-md border border-border bg-popover p-1 text-body-sm wrap-anywhere text-popover-foreground shadow-floating"
         >

@@ -1,7 +1,6 @@
 'use client';
 
 import { cn } from '@sundae/design-system/lib/utils';
-import type { AppPalette } from '@sundae/libs/registry';
 import { CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, LayoutGridIcon } from 'lucide-react';
 import {
   DropdownMenu,
@@ -12,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from './dropdown-menu';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from './sidebar';
-import { usePaletteReveal } from './use-palette-reveal';
+import { useSurfaceTheme } from './surface';
 
 // Move by tile or row and leave typeahead, Home and End to Radix.
 function moveFocus(event: React.KeyboardEvent<HTMLDivElement>, columns: number) {
@@ -38,9 +37,13 @@ function moveFocus(event: React.KeyboardEvent<HTMLDivElement>, columns: number) 
   }
 }
 
+function brandColor(stage: boolean, color?: string) {
+  return stage && color ? `color-mix(in srgb, ${color} 32%, var(--color-on-dark))` : color;
+}
+
 type AppMenuProps<Id extends string> = {
   label: string;
-  apps: readonly { id: Id; name: string; icon: React.ReactNode; palette?: AppPalette }[];
+  apps: readonly { id: Id; name: string; icon: React.ReactNode; primaryColor?: string }[];
   activeApp?: Id;
   onAppChange: (id: Id) => void;
   className?: string;
@@ -66,7 +69,6 @@ function AppMenuContent<Id extends string>(props: AppMenuProps<Id> & { side: 'bo
         {props.apps.map((app) => (
           <DropdownMenuItem
             key={app.id}
-            data-app-palette={app.palette}
             aria-current={app.id === props.activeApp || undefined}
             className="relative flex-col justify-center gap-1 rounded-md px-1 py-2 text-center text-caption-bold only:col-span-full aria-current:bg-accent aria-current:text-accent-foreground data-highlighted:bg-muted dark:aria-current:bg-primary/10"
             onSelect={() => {
@@ -75,8 +77,8 @@ function AppMenuContent<Id extends string>(props: AppMenuProps<Id> & { side: 'bo
           >
             <span
               aria-hidden="true"
-              data-palette={app.palette}
-              className="text-primary [&_svg]:size-8 [&_svg]:rounded-md [&_svg]:bg-current/10 [&_svg]:p-1.5 dark:[&_svg]:bg-current/15"
+              style={{ color: app.primaryColor }}
+              className="text-brand-pine [&_svg]:size-8 [&_svg]:rounded-md [&_svg]:bg-current/10 [&_svg]:p-1.5 dark:[&_svg]:bg-canvas"
             >
               {app.icon}
             </span>
@@ -100,6 +102,7 @@ export function AppSwitcher<Id extends string>(
   const { isMobile, open, setOpenMobile } = useSidebar();
   const compact = !isMobile && !open;
   const active = props.apps.find((app) => app.id === props.activeApp);
+  const color = brandColor(useSurfaceTheme() === 'stage', active?.primaryColor);
   const compactBrand = compact && (props.compactBrand ?? active?.icon);
   if (props.apps.length === 0) {
     return null;
@@ -118,7 +121,7 @@ export function AppSwitcher<Id extends string>(
                   event.preventDefault();
                 }
               }}
-              data-palette={active?.palette}
+              style={{ color }}
               className={cn(
                 'rounded-md text-primary aria-expanded:bg-accent',
                 !compact && 'ps-2.5 pe-2',
@@ -157,7 +160,7 @@ export function AppSwitcher<Id extends string>(
 export function AppNavigation<Id extends string>(
   props: AppMenuProps<Id> & { shortcuts: readonly Id[] },
 ) {
-  const prepareReveal = usePaletteReveal();
+  const stage = useSurfaceTheme() === 'stage';
   if (!props.apps.length) {
     return null;
   }
@@ -165,7 +168,6 @@ export function AppNavigation<Id extends string>(
   return (
     <nav
       data-slot="app-navigation"
-      onClickCapture={prepareReveal}
       aria-label={props.label}
       className={cn('flex items-center self-stretch lg:pt-2', props.className)}
     >
@@ -174,11 +176,11 @@ export function AppNavigation<Id extends string>(
         if (!app) {
           return null;
         }
+        const color = app.primaryColor;
         return (
           <button
             key={id}
             type="button"
-            data-app-palette={app.palette}
             aria-current={props.activeApp === id ? 'page' : undefined}
             className="relative hidden cursor-pointer items-center gap-1.5 self-stretch rounded-t-lg px-3 text-label text-subtle-foreground hover:text-primary focus-visible:-outline-offset-4 aria-[current=page]:font-semibold aria-[current=page]:text-primary lg:flex pointer-coarse:min-h-11"
             onClick={() => {
@@ -187,8 +189,8 @@ export function AppNavigation<Id extends string>(
           >
             <span
               aria-hidden="true"
-              data-palette={app.palette}
-              className="text-primary [&_svg]:size-[1.1em] [&_svg]:stroke-[1.8]"
+              className="[&_svg]:size-[1.1em] [&_svg]:stroke-[1.8]"
+              style={{ color: brandColor(stage, color) }}
             >
               {app.icon}
             </span>

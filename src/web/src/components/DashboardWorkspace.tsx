@@ -1,11 +1,7 @@
 'use client';
 
-import { organizationsApp } from '@sundae/app-organizations/definition';
-import { songsApp } from '@sundae/app-songs/definition';
-import { usersApp } from '@sundae/app-users/definition';
 import { useUsersAuth } from '@sundae/app-users/ui';
 import { SignOutButton, UserAvatar } from '@sundae/app-users/ui/web';
-import { AppIcon } from '@sundae/design-system/components/app-icon';
 import { AppNavigation } from '@sundae/design-system/components/app-switcher';
 import { Button } from '@sundae/design-system/components/button';
 import {
@@ -16,12 +12,10 @@ import {
 } from '@sundae/design-system/components/dropdown-menu';
 import { PopoverClose } from '@sundae/design-system/components/popover';
 import { SidebarMenu } from '@sundae/design-system/components/sidebar';
-import { Surface } from '@sundae/design-system/components/surface';
 import {
   WorkspaceContent,
   WorkspaceShell,
   WorkspaceSidebar,
-  WorkspaceSidebarIllustration,
 } from '@sundae/design-system/components/workspace';
 import {
   WorkspaceAccount,
@@ -33,13 +27,13 @@ import {
 import { WorkspaceMenuItem, WorkspacePins } from '@sundae/design-system/components/workspace-menu';
 import hillside from '@sundae/first-light/hillside.svg';
 import organizationSettings from '@sundae/first-light/organization-settings.svg';
-import songs from '@sundae/first-light/songs.svg';
 import { ChurchIcon, LogOutIcon, Settings2Icon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { DashboardMenu } from '@/libs/DashboardMenu';
 import type { Destination, WorkspaceApp } from '@/libs/DashboardNavigation';
 import { activeDestination, dashboardView } from '@/libs/DashboardNavigation';
 import { Link, usePathname, useRouter } from '@/libs/I18nNavigation';
+import { AppIcon, appColor } from './AppAppearance';
 import { ChurchSwitch, useChurchSwitch } from './ChurchSwitch';
 import { LocaleSwitcher } from './LocaleSwitcher';
 import { useDashboardHistory } from './useDashboardHistory';
@@ -48,11 +42,6 @@ import { Wordmark } from './Wordmark';
 
 type DashboardUser = { id: string; name: string; email: string; image?: string | null };
 type Invitation = { id: string; organizationName: string };
-
-const sidebarIllustrations: Record<string, React.ReactElement> = {
-  [organizationsApp.id]: <WorkspaceSidebarIllustration src={organizationSettings.src} />,
-  [songsApp.id]: <WorkspaceSidebarIllustration src={songs.src} />,
-};
 
 function ChurchMenu(props: { menu: DashboardMenu; className: string }) {
   const t = useTranslations('DashboardLayout');
@@ -277,6 +266,11 @@ function DashboardSidebar(props: {
     churchId: props.menu.activeChurchId,
     appId: props.app.id,
   });
+  const color = appColor(props.app.accent);
+  const colors: React.CSSProperties & Record<'--primary' | '--accent', string> = {
+    '--primary': color,
+    '--accent': `color-mix(in srgb, ${color} 10%, var(--color-canvas))`,
+  };
   const { sections } = props.app;
   const activeSection = activeDestination(sections, props.pathname);
   const options = sections.map((item) => ({ id: item.pinId, name: item.name }));
@@ -304,10 +298,13 @@ function DashboardSidebar(props: {
       closeLabel={t('sidebar_close')}
       toggleLabel={t('sidebar_toggle')}
       icon={<AppIcon name={props.app.icon} />}
+      style={colors}
       mobileContext={
         <ChurchMenu menu={props.menu} className="mx-4 flex border-b border-border before:hidden" />
       }
-      illustration={sidebarIllustrations[props.app.id] ?? hillside.src}
+      illustration={
+        props.app.id === props.menu.apps[0].id ? organizationSettings.src : hillside.src
+      }
     >
       {sections.length > 1 && (
         <SidebarMenu aria-label={props.app.name}>{sections.map(destination)}</SidebarMenu>
@@ -339,83 +336,71 @@ export function DashboardWorkspace(props: {
   const history = useDashboardHistory();
   const { apps, accountPath } = props.menu;
   const { app, shortcuts } = dashboardView(apps, pathname);
-  const palette = pathname === accountPath ? usersApp.appearance.palette : app.palette;
 
   return (
-    <Surface data-palette={palette}>
-      <ChurchSwitch root={props.menu.root} appId={app.id === apps[0].id ? undefined : app.id}>
-        <WorkspaceShell
-          toggleLabel={t('sidebar_toggle')}
-          brand={
-            <>
-              <Wordmark className="w-22 min-w-0" />
-              <ChurchMenu menu={props.menu} className="sm:hidden lg:flex" />
-            </>
-          }
-          compactContext={
-            <>
-              <ChurchMenu menu={props.menu} className="flex before:hidden" />
-              <span className="max-w-1/2 truncate text-label font-semibold text-heading">
-                {app.name}
-              </span>
-            </>
-          }
-          navigation={
-            <AppNavigation
-              label={t('all_apps')}
-              activeApp={app.id}
-              apps={apps.map((item) => ({
-                id: item.id,
-                name: item.name,
-                icon: <AppIcon name={item.icon} />,
-                palette: item.palette,
-              }))}
-              shortcuts={shortcuts.map((item) => item.id)}
-              onAppChange={(id) => {
-                const next = apps.find((item) => item.id === id);
-                if (next) {
-                  router.push(next.path);
-                }
+    <ChurchSwitch root={props.menu.root} appId={app.id === apps[0].id ? undefined : app.id}>
+      <WorkspaceShell
+        toggleLabel={t('sidebar_toggle')}
+        brand={
+          <>
+            <Wordmark className="w-22 min-w-0" />
+            <ChurchMenu menu={props.menu} className="sm:hidden lg:flex" />
+          </>
+        }
+        compactContext={
+          <>
+            <ChurchMenu menu={props.menu} className="flex before:hidden" />
+            <span className="max-w-1/2 truncate text-label font-semibold text-heading">
+              {app.name}
+            </span>
+          </>
+        }
+        navigation={
+          <AppNavigation
+            label={t('all_apps')}
+            activeApp={app.id}
+            apps={apps.map((item) => ({
+              id: item.id,
+              name: item.name,
+              icon: <AppIcon name={item.icon} />,
+              primaryColor: appColor(item.accent),
+            }))}
+            shortcuts={shortcuts.map((item) => item.id)}
+            onAppChange={(id) => {
+              const next = apps.find((item) => item.id === id);
+              if (next) {
+                router.push(next.path);
+              }
+            }}
+          />
+        }
+        utilities={
+          <>
+            <DashboardSearch
+              key={history.route}
+              menu={props.menu}
+              initialQuery={history.query}
+              onNavigate={(path, query) => {
+                history.saveSearch(query);
+                router.push(path);
               }}
             />
-          }
-          utilities={
-            <>
-              <DashboardSearch
-                key={history.route}
-                menu={props.menu}
-                initialQuery={history.query}
-                onNavigate={(path, query) => {
-                  history.saveSearch(query);
-                  router.push(path);
-                }}
-              />
-              <DashboardNotifications invitations={props.invitations} />
-              <DashboardAccount user={props.user} accountPath={accountPath} />
-            </>
-          }
-          sidebar={
-            <DashboardSidebar
-              key={app.id}
-              userId={props.user.id}
-              menu={props.menu}
-              app={app}
-              pathname={pathname}
-            />
-          }
-        >
-          <WorkspaceContent
-            {...history.content}
-            className={
-              app.id === songsApp.id && pathname === app.path
-                ? 'sm:-me-4 sm:pe-4 print:me-0 print:pe-0'
-                : undefined
-            }
-          >
-            {props.children}
-          </WorkspaceContent>
-        </WorkspaceShell>
-      </ChurchSwitch>
-    </Surface>
+            <DashboardNotifications invitations={props.invitations} />
+            <DashboardAccount user={props.user} accountPath={accountPath} />
+          </>
+        }
+        sidebar={
+          <DashboardSidebar
+            key={app.id}
+            userId={props.user.id}
+            menu={props.menu}
+            app={app}
+            pathname={pathname}
+          />
+        }
+      >
+        <WorkspaceContent {...history.content}>{props.children}</WorkspaceContent>
+      </WorkspaceShell>
+    </ChurchSwitch>
   );
 }

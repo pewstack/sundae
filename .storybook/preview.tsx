@@ -75,7 +75,6 @@ export default definePreview({
             lang="en"
             data-testid={screenshot || context.tags.includes('visual') ? 'visual' : undefined}
             data-screenshot={screenshot || undefined}
-            data-palette={context.parameters.palette}
             data-theme={stage ? 'stage' : undefined}
             className={workspace ? undefined : padding}
           >

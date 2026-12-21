@@ -3,7 +3,7 @@
 import { cn } from '@sundae/design-system/lib/utils';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
 import { dialogContentStyles, dialogOverlayStyles } from './dialog';
-import { useSurfaceAttributes } from './surface';
+import { useSurfaceTheme } from './surface';
 
 export const AlertDialog = AlertDialogPrimitive.Root;
 export const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
@@ -14,17 +14,17 @@ export { DialogHeader as AlertDialogHeader, DialogFooter as AlertDialogFooter } 
 export function AlertDialogContent(
   props: React.ComponentProps<typeof AlertDialogPrimitive.Content>,
 ) {
-  const surface = useSurfaceAttributes();
+  const theme = useSurfaceTheme();
 
   return (
     <AlertDialogPrimitive.Portal>
       <AlertDialogPrimitive.Overlay
-        {...surface}
+        data-theme={theme}
         data-slot="dialog-overlay"
         className={dialogOverlayStyles}
       />
       <AlertDialogPrimitive.Content
-        {...surface}
+        data-theme={theme}
         {...props}
         data-slot="dialog-content"
         className={cn(dialogContentStyles, 'sm:max-w-md', props.className)}

@@ -13,7 +13,7 @@ const meta = preview.meta({
       description: {
         component: `Place AppSwitcher in SidebarHeader to keep it above the scrolling navigation. Pass the enabled apps with localized names and icons. Derive activeApp from the current route and navigate in onAppChange. See [the routing example](?path=/docs/introduction-getting-started--docs#compose-workspace-navigation).
 
-Give each app a [palette](?path=/story/foundations-first-light--app-palettes) in its definition. Pass the palette name to its switcher entry and apply the active palette to the surrounding Surface. Use SVGs that inherit currentColor for the app icon, brand and compactBrand. Stage uses a lighter tint for contrast.
+Give each app its own [accent color and palette](?path=/story/foundations-first-light--app-palettes). Pass its base accent as primaryColor and use SVGs that inherit currentColor for the app icon, brand and compactBrand. The wordmark in the expanded header and the cup in the icon rail follow the active app. Stage uses a lighter tint for contrast.
 
 Use the arrow keys to move between apps, Enter to select one or Escape to return to the launcher. In the mobile drawer, the grid opens below the button and selecting an app closes the drawer.`,
       },

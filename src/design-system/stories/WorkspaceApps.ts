@@ -20,7 +20,7 @@ const definitions = {
     id: 'services',
     nameTransKey: 'Stories.services',
     descriptionTransKey: 'Stories.services_description',
-    appearance: { icon: 'calendar', palette: 'green' },
+    appearance: { icon: 'calendar', accent: 'green' },
     permissions: [
       {
         key: 'services.edit',
@@ -34,19 +34,19 @@ const definitions = {
     id: 'people',
     nameTransKey: 'Stories.people',
     descriptionTransKey: 'Stories.people_description',
-    appearance: { icon: 'users', palette: 'orange' },
+    appearance: { icon: 'users', accent: 'orange' },
   },
   songs: {
     id: 'songs',
     nameTransKey: 'Stories.app_songs',
     descriptionTransKey: 'Stories.songs_description',
-    appearance: { icon: 'music', palette: 'rose' },
+    appearance: { icon: 'music', accent: 'rose' },
   },
   checkins: {
     id: 'checkins',
     nameTransKey: 'Stories.check_ins',
     descriptionTransKey: 'Stories.check_ins_description',
-    appearance: { icon: 'clipboard-check', palette: 'violet' },
+    appearance: { icon: 'clipboard-check', accent: 'violet' },
     depends_on: ['people'],
   },
 } as const satisfies Record<string, AppDefinition<StoryKey>>;
@@ -55,7 +55,7 @@ const definitions = {
 export const organization = {
   id: 'organization',
   nameTransKey: 'Stories.settings_title',
-  appearance: { icon: 'settings', palette: 'blue' },
+  appearance: { icon: 'settings', accent: 'blue' },
 } as const;
 
 export const serviceApp = definitions.services;
@@ -70,6 +70,23 @@ export const icons = {
   settings: SettingsIcon,
   users: ContactRoundIcon,
 };
+
+const accents = {
+  blue: 'var(--color-app-organization)',
+  rose: 'var(--color-app-songs)',
+  green: 'var(--color-app-services)',
+  orange: 'var(--color-app-people)',
+  violet: 'var(--color-app-checkins)',
+};
+
+export function appPalette(accent: keyof typeof accents) {
+  const color = accents[accent];
+  return {
+    color,
+    soft: `color-mix(in srgb, ${color} 10%, var(--color-canvas))`,
+    stage: `color-mix(in srgb, ${color} 32%, var(--color-on-dark))`,
+  };
+}
 
 type AppId = (typeof apps)[number]['id'];
 const checkInsPath = '/check-ins';

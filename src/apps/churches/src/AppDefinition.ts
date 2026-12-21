@@ -14,6 +14,6 @@ export const churchesApp = {
   depends_on: ['organizations'],
   nameTransKey: 'Churches.name',
   descriptionTransKey: 'Churches.description',
-  appearance: { icon: 'church', palette: 'amber' },
+  appearance: { icon: 'church', accent: 'amber' },
   permissions: churchPermissions,
 } as const satisfies AppDefinition;

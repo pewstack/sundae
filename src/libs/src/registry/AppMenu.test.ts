@@ -7,14 +7,14 @@ const services = {
   id: 'services',
   nameTransKey: 'Services.name',
   descriptionTransKey: 'Services.description',
-  appearance: { icon: 'calendar', palette: 'blue' },
+  appearance: { icon: 'calendar', accent: 'blue' },
 } as const satisfies AppDefinition;
 
 const scheduling = {
   id: 'scheduling',
   nameTransKey: 'Scheduling.name',
   descriptionTransKey: 'Scheduling.description',
-  appearance: { icon: 'users', palette: 'green' },
+  appearance: { icon: 'users', accent: 'emerald' },
   permissions: [
     {
       key: 'scheduling.manage',
@@ -69,7 +69,7 @@ describe(createNavigationResolver, () => {
     const menu = navigationFor(granted);
 
     expect(menu?.nameTransKey).toBe('Services.name');
-    expect(menu?.appearance).toStrictEqual(services.appearance);
+    expect(menu?.accent).toBe('blue');
     expect(menu?.sections.map((section) => section.id)).toStrictEqual([
       'plans',
       'templates',

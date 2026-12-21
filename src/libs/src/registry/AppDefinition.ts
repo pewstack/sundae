@@ -1,17 +1,7 @@
-/** Names a palette shared by clients. Each client owns the color values. */
-export type AppPalette =
-  | 'pine'
-  | 'blue'
-  | 'rose'
-  | 'amber'
-  | 'slate'
-  | 'green'
-  | 'orange'
-  | 'violet';
-
+/** Identifies the icon and accent token a client uses for an app. */
 type AppAppearance = {
   icon: string;
-  palette: AppPalette;
+  accent: string;
 };
 
 /** What a role may do with a resource. Reading never implies writing. */

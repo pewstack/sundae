@@ -417,7 +417,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
           className={cn(
             '@2xl:grid-cols-1 print:block',
             page
-              ? 'min-h-0 flex-1 items-stretch gap-0 pt-0 @max-3xl:content-start @3xl:grid-cols-[clamp(16rem,23%,19.375rem)_minmax(0,1fr)] @3xl:grid-rows-[auto_minmax(0,1fr)] @5xl:-me-4 print:me-0'
+              ? 'min-h-0 flex-1 items-stretch gap-0 pt-0 @max-3xl:content-start @3xl:grid-cols-[clamp(16rem,23%,19.375rem)_minmax(0,1fr)] @3xl:grid-rows-[auto_minmax(0,1fr)]'
               : active && '@3xl:grid-cols-[minmax(16rem,1fr)_minmax(0,1.8fr)]',
           )}
         >

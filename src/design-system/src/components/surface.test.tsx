@@ -22,32 +22,28 @@ import { Surface } from './surface';
 describe(Surface, () => {
   it('preserves stage mode and focuses the safe action in a confirmation', async () => {
     await render(
-      <Surface data-palette="rose">
-        <Surface data-theme="stage">
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button>Remove member</Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogTitle>Remove member?</AlertDialogTitle>
-              <AlertDialogDescription>This removes access.</AlertDialogDescription>
-              <AlertDialogCancel asChild>
-                <Button>Cancel</Button>
-              </AlertDialogCancel>
-              <AlertDialogAction asChild>
-                <Button>Remove</Button>
-              </AlertDialogAction>
-            </AlertDialogContent>
-          </AlertDialog>
-        </Surface>
+      <Surface data-theme="stage">
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button>Remove member</Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogTitle>Remove member?</AlertDialogTitle>
+            <AlertDialogDescription>This removes access.</AlertDialogDescription>
+            <AlertDialogCancel asChild>
+              <Button>Cancel</Button>
+            </AlertDialogCancel>
+            <AlertDialogAction asChild>
+              <Button>Remove</Button>
+            </AlertDialogAction>
+          </AlertDialogContent>
+        </AlertDialog>
       </Surface>,
     );
 
     const trigger = page.getByRole('button', { name: 'Remove member', exact: true });
     await trigger.click();
-    const dialog = page.getByRole('alertdialog');
-    await expect.element(dialog).toHaveAttribute('data-theme', 'stage');
-    await expect.element(dialog).toHaveAttribute('data-palette', 'rose');
+    await expect.element(page.getByRole('alertdialog')).toHaveAttribute('data-theme', 'stage');
     await expect.element(page.getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     await expect.element(trigger).toHaveFocus();

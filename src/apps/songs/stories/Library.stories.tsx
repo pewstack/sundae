@@ -2,7 +2,6 @@ import preview from '@sundae/storybook/preview';
 import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
 import { IntlProvider, useTranslations } from 'use-intl';
-import { songsApp } from '../src/AppDefinition';
 import { transposeChart } from '../src/Chart';
 import type { Song, SongsActions, SongsSection, SongsView } from '../src/contracts';
 import en from '../src/locales/en.json';
@@ -74,7 +73,6 @@ const meta = preview.meta({
     },
   ],
   parameters: {
-    palette: songsApp.appearance.palette,
     controls: { disable: true },
     docs: {
       description: {

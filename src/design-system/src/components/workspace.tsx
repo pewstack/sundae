@@ -50,42 +50,15 @@ export function WorkspaceShell(
   );
 }
 
-export function WorkspaceIllustration(props: { src: string; className?: string }) {
-  // Mask the tint with the same artwork to preserve the transparent sky.
-  const image = `url("${props.src}")`;
-  return (
-    <div
-      aria-hidden="true"
-      data-slot="workspace-illustration"
-      className={cn(
-        'aspect-[256/148] shrink-0 bg-cover bg-bottom mask-cover mask-bottom',
-        props.className,
-      )}
-      style={{ backgroundImage: image, maskImage: image }}
-    />
-  );
-}
-
-export function WorkspaceSidebarIllustration(props: { src: string }) {
-  // The SVG's opacity layers shade the active app's primary color.
-  return (
-    <div
-      aria-hidden="true"
-      data-slot="sidebar-illustration"
-      className="aspect-[256/120] shrink-0 bg-primary mask-cover mask-bottom opacity-45 dark:opacity-30 [@media(height<30rem)]:hidden"
-      style={{ maskImage: `url("${props.src}")` }}
-    />
-  );
-}
-
 export function WorkspaceSidebar(props: {
   label: string;
   closeLabel: string;
   toggleLabel: string;
   title: string;
   icon: React.ReactNode;
-  illustration?: string | React.ReactElement;
+  illustration?: string;
   mobileContext?: React.ReactNode;
+  style?: React.CSSProperties;
   children: React.ReactNode;
 }) {
   const { open, isMobile } = useSidebar();
@@ -95,6 +68,7 @@ export function WorkspaceSidebar(props: {
       aria-label={props.label}
       closeLabel={props.closeLabel}
       className="group/workspace bg-sidebar dark:bg-sidebar"
+      style={props.style}
     >
       {isMobile && props.mobileContext}
       <SidebarHeader className={expanded ? 'ps-3.5 pe-1.5' : 'justify-center px-0'}>
@@ -117,12 +91,13 @@ export function WorkspaceSidebar(props: {
         {!isMobile && <SidebarTrigger aria-label={props.toggleLabel} />}
       </SidebarHeader>
       <SidebarContent className="pt-0">{props.children}</SidebarContent>
-      {expanded &&
-        (typeof props.illustration === 'string' ? (
-          <WorkspaceIllustration src={props.illustration} className="max-h-[17dvh]" />
-        ) : (
-          props.illustration
-        ))}
+      {expanded && props.illustration && (
+        <div
+          aria-hidden="true"
+          className="aspect-[256/148] max-h-[17dvh] shrink-0 bg-cover bg-bottom"
+          style={{ backgroundImage: `url("${props.illustration}")` }}
+        />
+      )}
     </Sidebar>
   );
 }

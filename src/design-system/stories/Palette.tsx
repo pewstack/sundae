@@ -1,9 +1,9 @@
 import { Card, CardTitle } from '@sundae/design-system/components/card';
-import { useSurfaceAttributes } from '@sundae/design-system/components/surface';
+import { useSurfaceTheme } from '@sundae/design-system/components/surface';
 import { SundaeCup } from '@sundae/design-system/components/wordmark';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { icons, workspacePalettes } from './WorkspaceApps';
+import { appPalette, icons, workspacePalettes } from './WorkspaceApps';
 
 // Each sample pairs opaque sRGB text and background utilities from the actual theme.
 const samples = [
@@ -24,29 +24,15 @@ const samples = [
 ] as const;
 
 function luminance(color: string) {
-  // color-mix() serializes as color(srgb …) with channels in the range 0–1.
-  const srgb = color.startsWith('color(srgb ');
   const values = color.match(/[\d.]+/gu)?.map((value) => {
-    const channel = srgb ? Number(value) : Number(value) / 255;
+    const channel = Number(value) / 255;
     return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
   });
   const [red, green, blue] = values ?? [];
-  if (
-    (!srgb && !color.startsWith('rgb(')) ||
-    red === undefined ||
-    green === undefined ||
-    blue === undefined
-  ) {
+  if (!color.startsWith('rgb(') || red === undefined || green === undefined || blue === undefined) {
     throw new Error(`Expected an opaque sRGB color, received ${color}`);
   }
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
-
-export function contrastRatio(element: Element) {
-  const styles = getComputedStyle(element);
-  const text = luminance(styles.color);
-  const background = luminance(styles.backgroundColor);
-  return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
 }
 
 function ColorPair(props: { classes: string; label: string }) {
@@ -55,7 +41,10 @@ function ColorPair(props: { classes: string; label: string }) {
 
   function measure(element: HTMLSpanElement | null) {
     if (element) {
-      setContrast(contrastRatio(element));
+      const styles = getComputedStyle(element);
+      const text = luminance(styles.color);
+      const background = luminance(styles.backgroundColor);
+      setContrast((Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05));
     }
   }
 
@@ -77,7 +66,7 @@ function ColorPair(props: { classes: string; label: string }) {
 
 export function Palette() {
   const t = useTranslations('Stories');
-  const theme = useSurfaceAttributes()['data-theme'];
+  const theme = useSurfaceTheme();
   return (
     <Card>
       <CardTitle>{t('colors')}</CardTitle>
@@ -107,30 +96,28 @@ export function AppPalette() {
       <ul className="grid gap-x-8 gap-y-6 md:grid-cols-2">
         {workspacePalettes.map((app) => {
           const Icon = icons[app.appearance.icon];
+          const palette = appPalette(app.appearance.accent);
           return (
-            <li
-              key={app.id}
-              data-palette={app.appearance.palette}
-              className="grid gap-3 border-t border-border pt-4"
-            >
+            <li key={app.id} className="grid gap-3 border-t border-border pt-4">
               <div>
                 <h3 className="text-heading-3">{t(app.nameTransKey)}</h3>
                 <code className="text-caption wrap-anywhere text-subtle-foreground">
-                  {app.appearance.palette}
+                  {app.appearance.accent} → {palette.color}
                 </code>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center text-caption">
                 <div>
                   <div
                     data-app-accent={app.id}
-                    className="mb-2 h-16 rounded-md bg-(--palette-base)"
+                    className="mb-2 h-16 rounded-md"
+                    style={{ backgroundColor: palette.color }}
                   />
                   {t('Stories.app_accent')}
                 </div>
                 <div>
                   <div
-                    data-app-day={app.id}
-                    className="mb-2 grid h-16 place-items-center rounded-md bg-(--palette-soft) text-(color:--palette-base)"
+                    className="mb-2 grid h-16 place-items-center rounded-md"
+                    style={{ color: palette.color, backgroundColor: palette.soft }}
                   >
                     <Icon aria-hidden="true" className="size-6" />
                   </div>
@@ -138,8 +125,8 @@ export function AppPalette() {
                 </div>
                 <div>
                   <div
-                    data-app-stage={app.id}
-                    className="mb-2 grid h-16 place-items-center rounded-md bg-stage text-(color:--palette-light)"
+                    className="mb-2 grid h-16 place-items-center rounded-md bg-stage"
+                    style={{ color: palette.stage }}
                   >
                     <SundaeCup src="./brand/sundae.svg" />
                   </div>

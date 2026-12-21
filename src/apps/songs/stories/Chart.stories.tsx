@@ -2,7 +2,6 @@ import preview from '@sundae/storybook/preview';
 import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
 import { IntlProvider } from 'use-intl';
-import { songsApp } from '../src/AppDefinition';
 import type { SongEdit } from '../src/contracts';
 import en from '../src/locales/en.json';
 import fr from '../src/locales/fr.json';
@@ -13,7 +12,6 @@ import { sampleActions } from './SampleActions';
 const meta = preview.meta({
   title: 'Prototypes/Songs/Chart',
   tags: ['fictional', 'visual'],
-  parameters: { palette: songsApp.appearance.palette },
   decorators: [
     (Story, context) => {
       const french = context.globals.locale === 'fr';

@@ -19,7 +19,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from './dropdown-menu';
-import { useSurfaceAttributes } from './surface';
+import { useSurfaceTheme } from './surface';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
 
 const mobileQuery = '(width < 48rem)';
@@ -152,17 +152,21 @@ export function Sidebar(
 ) {
   const { closeLabel, collapsible = 'icon', className, ...navigation } = props;
   const { id, isMobile, state } = useSidebar();
-  const surface = useSurfaceAttributes();
+  const theme = useSurfaceTheme();
   const styles =
     'flex min-h-0 flex-col bg-card text-card-foreground dark:bg-background print:hidden';
 
   if (isMobile) {
     return (
       <Drawer.Portal>
-        <Drawer.Overlay data-slot="dialog-overlay" {...surface} className={dialogOverlayStyles} />
+        <Drawer.Overlay
+          data-slot="dialog-overlay"
+          data-theme={theme}
+          className={dialogOverlayStyles}
+        />
         <Drawer.Content
           data-slot="sidebar-drawer"
-          {...surface}
+          data-theme={theme}
           aria-describedby={undefined}
           className="fixed inset-y-0 start-0 z-50 flex w-[min(16rem,100%-2.75rem)] flex-col rounded-e-xl bg-card text-card-foreground shadow-overlay dark:bg-background"
         >

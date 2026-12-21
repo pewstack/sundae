@@ -6,6 +6,6 @@ export const counterApp = {
   id: 'counter',
   nameTransKey: 'Counter.name',
   descriptionTransKey: 'Counter.description',
-  appearance: { icon: 'hash', palette: 'pine' },
+  appearance: { icon: 'hash', accent: 'blue' },
   permissions: counterPermissions,
 } as const satisfies AppDefinition;

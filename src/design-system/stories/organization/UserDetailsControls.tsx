@@ -47,7 +47,7 @@ import { administersOrganization, churches, roles } from './members';
 
 export function MemberPortrait(props: { member: DetailsProps['member']; className?: string }) {
   return (
-    <Avatar className={props.className}>
+    <Avatar className={cn('bg-brand-pine-soft', props.className)}>
       <Portrait design={props.member.design} alt="" className="size-full" />
     </Avatar>
   );

@@ -5,6 +5,6 @@ export const songsApp = {
   id: 'songs',
   nameTransKey: 'Songs.name',
   descriptionTransKey: 'Songs.description',
-  appearance: { icon: 'music', palette: 'rose' },
+  appearance: { icon: 'music', accent: 'rose' },
   permissions: songsPermissions,
 } as const satisfies AppDefinition;

@@ -16,7 +16,7 @@ export const buttonVariants = cva(
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
         'destructive-ghost': 'text-destructive hover:bg-danger-soft',
         ghost: 'text-subtle-foreground hover:bg-accent hover:text-accent-foreground',
-        stage: 'rounded-full bg-heading text-button-sm text-primary-foreground hover:bg-primary',
+        stage: 'rounded-full bg-evergreen text-button-sm text-canvas hover:bg-brand-pine',
         link: 'text-primary underline-offset-4 hover:underline focus-visible:underline',
       },
       size: {

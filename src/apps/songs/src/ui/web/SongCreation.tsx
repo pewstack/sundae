@@ -44,7 +44,7 @@ function CreationHeader(
 ) {
   const t = useTranslations('Songs');
   return (
-    <header className="flex min-h-15 shrink-0 flex-wrap items-center gap-2 border-b border-border py-1.5 text-heading @5xl/workspace:pe-4">
+    <header className="flex min-h-15 shrink-0 flex-wrap items-center gap-2 border-b border-border py-1.5 text-heading">
       <Button
         variant="ghost"
         size="icon"
@@ -230,7 +230,7 @@ export function SongCreation(props: CreationProps) {
       className="@container/workspace flex flex-col wrap-anywhere md:h-full"
       onSubmit={props.onSubmit}
     >
-      <div className="flex min-h-0 flex-1 flex-col @max-5xl/workspace:overflow-y-auto @5xl/workspace:-me-4">
+      <div className="flex min-h-0 flex-1 flex-col @max-5xl/workspace:overflow-y-auto">
         <CreationHeader
           heading={props.heading}
           saveLabel={props.saveLabel}

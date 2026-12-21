@@ -2,7 +2,7 @@
 
 import { cn } from '@sundae/design-system/lib/utils';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { useSurfaceAttributes } from './surface';
+import { useSurfaceTheme } from './surface';
 
 export const dialogOverlayStyles = 'fixed inset-0 z-50 bg-stage/48';
 export const dialogContentStyles =
@@ -50,17 +50,17 @@ export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
 
 export function DialogContent(props: React.ComponentProps<typeof DialogPrimitive.Content>) {
-  const surface = useSurfaceAttributes();
+  const theme = useSurfaceTheme();
 
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
-        {...surface}
+        data-theme={theme}
         data-slot="dialog-overlay"
         className={dialogOverlayStyles}
       />
       <DialogPrimitive.Content
-        {...surface}
+        data-theme={theme}
         {...props}
         data-slot="dialog-content"
         className={cn(dialogContentStyles, props.className)}

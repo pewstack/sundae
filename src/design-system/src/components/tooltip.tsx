@@ -2,21 +2,21 @@
 
 import { cn } from '@sundae/design-system/lib/utils';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
-import { useSurfaceAttributes } from './surface';
+import { useSurfaceTheme } from './surface';
 
 export const TooltipProvider = TooltipPrimitive.Provider;
 export const Tooltip = TooltipPrimitive.Root;
 export const TooltipTrigger = TooltipPrimitive.Trigger;
 
 export function TooltipContent(props: React.ComponentProps<typeof TooltipPrimitive.Content>) {
-  const surface = useSurfaceAttributes();
+  const theme = useSurfaceTheme();
 
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
         sideOffset={6}
         collisionPadding={12}
-        {...surface}
+        data-theme={theme}
         {...props}
         data-slot="tooltip-content"
         className={cn(
