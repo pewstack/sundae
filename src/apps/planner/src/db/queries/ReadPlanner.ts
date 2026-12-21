@@ -1,10 +1,12 @@
 import { churchTable } from '@sundae/app-churches/db';
-import type { Database } from '@sundae/libs/db';
+import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, asc, desc, eq, getTableColumns, gte, lt, sql } from 'drizzle-orm';
 import type { PlannerSnapshot, PlannerView } from '../../contracts';
+import { planChanges } from '../../Publication';
 import { plannerViewSchema } from '../../validations';
 import {
   plannerPlanTable as plan,
+  plannerPublicationTable as publication,
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
@@ -13,24 +15,138 @@ const pageSize = 20;
 const { churchId: _church, ...typeFields } = getTableColumns(serviceType);
 const { churchId: _owner, ...planFields } = getTableColumns(plan);
 
-function dateFilter(tab: PlannerView['tab']) {
-  const today = sql`(CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date`;
+type Source = typeof plan | typeof publication;
+
+function starts(source: Source) {
+  // Resolve local starts once in PostgreSQL so elapsed durations cross clock changes.
+  return sql<Record<string, number>>`(
+    SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
+      ((${source.date} + (slot->>'time')::time) AT TIME ZONE ${source.timezone})))
+    FROM jsonb_array_elements(${source.times}) AS slot WHERE slot->>'kind' = 'service'
+  )`;
+}
+
+async function detail(
+  db: DbExecutor,
+  options: {
+    churchId: string;
+    id: string;
+    published: boolean;
+    types: PlannerSnapshot['types'];
+  },
+) {
+  const { churchId, id, published, types } = options;
+  const [approved] = await db
+    .select({ record: publication, starts: starts(publication) })
+    .from(publication)
+    .where(
+      and(
+        eq(publication.churchId, churchId),
+        eq(publication.id, id),
+        published ? eq(publication.archived, false) : undefined,
+      ),
+    );
+  const metadata = approved && {
+    author: approved.record.author,
+    publishedAt: approved.record.publishedAt.toISOString(),
+    serviceName: approved.record.serviceName,
+    changes: approved.record.changes,
+  };
+  if (published) {
+    if (!approved) {
+      return null;
+    }
+    const {
+      churchId: _churchId,
+      authorId: _id,
+      author: _author,
+      publishedAt: _at,
+      changes: _changes,
+      serviceName: _name,
+      ...fields
+    } = approved.record;
+    return { active: { ...fields, starts: approved.starts }, publication: metadata };
+  }
+  const [active] = await db
+    .select({ ...planFields, starts: starts(plan) })
+    .from(plan)
+    .where(and(eq(plan.churchId, churchId), eq(plan.id, id)));
+  const type = types.find((row) => row.id === active?.serviceTypeId);
+  if (!active || !type) {
+    return null;
+  }
+  return {
+    active,
+    publication: metadata,
+    pendingChanges: planChanges({ ...active, serviceName: type.name }, approved?.record),
+  };
+}
+
+function dateFilter(tab: PlannerView['tab'], source: Source) {
+  const today = sql`(CURRENT_TIMESTAMP AT TIME ZONE ${source.timezone})::date`;
   if (tab === 'archived') {
-    return eq(plan.archived, true);
+    return eq(source.archived, true);
   }
   return and(
-    eq(plan.archived, false),
-    tab === 'past' ? lt(plan.date, today) : gte(plan.date, today),
+    eq(source.archived, false),
+    tab === 'past' ? lt(source.date, today) : gte(source.date, today),
   );
 }
 
-/**
- * Reads one list page and the requested detail within the verified church.
- * @param options Verified church scope and request data.
- * @returns The visible records, or null for an unavailable target.
- */
-export async function readPlanner(options: {
-  db: Database;
+// Build the filter from approved names, even when a service type has since been renamed.
+async function publishedTypes(db: DbExecutor, churchId: string) {
+  return await db
+    .selectDistinctOn([publication.serviceTypeId], {
+      id: publication.serviceTypeId,
+      name: publication.serviceName,
+      venue: publication.venue,
+      timezone: publication.timezone,
+      version: publication.version,
+      time: sql<string>`jsonb_path_query_first(${publication.times}, '$[*] ? (@.kind == "service").time') #>> '{}'`,
+    })
+    .from(publication)
+    .where(and(eq(publication.churchId, churchId), eq(publication.archived, false)))
+    .orderBy(publication.serviceTypeId, desc(publication.publishedAt));
+}
+
+async function listPlans(options: {
+  db: DbExecutor;
+  churchId: string;
+  view: PlannerView;
+  source: Source;
+}) {
+  const { db, churchId, view, source } = options;
+  const scope = eq(source.churchId, churchId);
+  const order = view.tab === 'upcoming' ? asc : desc;
+  // Schedules are chronological, including when a rehearsal precedes the service.
+  const firstService = sql`jsonb_path_query_first(${source.times}, '$[*] ? (@.kind == "service").time')`;
+  return await db
+    .select({
+      id: source.id,
+      ...(source === publication ? { serviceName: publication.serviceName } : {}),
+      date: source.date,
+      serviceTypeId: source.serviceTypeId,
+      title: source.title,
+      theme: source.theme,
+      cancelled: source.cancelled,
+      times: source.times,
+    })
+    .from(source)
+    .where(
+      and(
+        scope,
+        dateFilter(view.tab, source),
+        source === publication ? eq(source.archived, false) : undefined,
+        view.serviceTypeId ? eq(source.serviceTypeId, view.serviceTypeId) : undefined,
+      ),
+    )
+    .orderBy(order(source.date), order(firstService), order(source.id))
+    .limit(pageSize + 1)
+    .offset(view.page * pageSize);
+}
+
+async function readSnapshot(options: {
+  db: DbExecutor;
   churchId: string;
   canEdit: boolean;
   view?: PlannerView | 'templates';
@@ -38,7 +154,7 @@ export async function readPlanner(options: {
   const { db, churchId, canEdit } = options;
   const templates = options.view === 'templates';
   const parsed = plannerViewSchema.optional().safeParse(templates ? undefined : options.view);
-  if (!parsed.success || (!canEdit && (templates || parsed.data?.plan))) {
+  if (!parsed.success || (!canEdit && templates)) {
     return null;
   }
   const view = parsed.data;
@@ -49,11 +165,15 @@ export async function readPlanner(options: {
   if (!church) {
     return null;
   }
-  const types = await db
-    .select(typeFields)
-    .from(serviceType)
-    .where(eq(serviceType.churchId, churchId))
-    .orderBy(serviceType.name);
+  const published = !canEdit || Boolean(view?.published);
+  const types =
+    published && view
+      ? await publishedTypes(db, churchId)
+      : await db
+          .select(typeFields)
+          .from(serviceType)
+          .where(eq(serviceType.churchId, churchId))
+          .orderBy(serviceType.name);
   const base = { ...church, types, plans: [], hasNext: false };
   if (templates) {
     const rows = await db
@@ -77,63 +197,42 @@ export async function readPlanner(options: {
       })),
     };
   }
-  // Only service types are visible to readers until a published revision exists.
-  if (!view || !canEdit) {
+  if (!view) {
     return base;
   }
-  const scope = eq(plan.churchId, churchId);
-  const order = view.tab === 'upcoming' ? asc : desc;
-  // Schedules are chronological, including when a rehearsal precedes the service.
-  const firstService = sql`jsonb_path_query_first(${plan.times}, '$[*] ? (@.kind == "service").time')`;
-  const rows = await db
-    .select({
-      id: plan.id,
-      date: plan.date,
-      serviceTypeId: plan.serviceTypeId,
-      title: plan.title,
-      theme: plan.theme,
-      cancelled: plan.cancelled,
-      times: plan.times,
-    })
-    .from(plan)
-    .where(
-      and(
-        scope,
-        dateFilter(view.tab),
-        view.serviceTypeId ? eq(plan.serviceTypeId, view.serviceTypeId) : undefined,
-      ),
-    )
-    .orderBy(order(plan.date), order(firstService), order(plan.id))
-    .limit(pageSize + 1)
-    .offset(view.page * pageSize);
-
-  const id = view.plan ?? rows[0]?.id;
-  const [active] = id
-    ? await db
-        .select({
-          ...planFields,
-          // Resolve local starts once in PostgreSQL so elapsed durations cross clock changes.
-          starts: sql<Record<string, number>>`(
-            SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
-              ((${plan.date} + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})))
-            FROM jsonb_array_elements(${plan.times}) AS slot WHERE slot->>'kind' = 'service'
-          )`,
-        })
-        .from(plan)
-        .where(and(scope, eq(plan.id, id)))
-    : [];
-  if (view.plan && !active) {
+  const source = published ? publication : plan;
+  const rows = await listPlans({ db, churchId, view, source });
+  const id = view.plan ?? rows.at(0)?.id;
+  const selected = id ? await detail(db, { churchId, id, published, types }) : undefined;
+  if (selected === null) {
     return null;
   }
   return {
     ...base,
-    active,
+    ...selected,
     plans: rows.slice(0, pageSize).map(({ times, ...row }) => ({
       ...row,
       services: times.filter((item) => item.kind === 'service').map((item) => item.time),
     })),
     hasNext: rows.length > pageSize,
   };
+}
+
+/**
+ * Reads one list page and the requested detail within the verified church.
+ * @param options Verified church scope and request data.
+ * @returns The visible records, or null for an unavailable target.
+ */
+export async function readPlanner(options: {
+  db: Database;
+  churchId: string;
+  canEdit: boolean;
+  view?: PlannerView | 'templates';
+}): Promise<PlannerSnapshot | null> {
+  return await options.db.transaction(async (db) => await readSnapshot({ ...options, db }), {
+    isolationLevel: 'repeatable read',
+    accessMode: 'read only',
+  });
 }
 
 /**
@@ -165,7 +264,11 @@ export async function readSongDestinations(options: {
       and(eq(serviceType.id, plan.serviceTypeId), eq(serviceType.churchId, plan.churchId)),
     )
     .where(
-      and(eq(plan.churchId, options.churchId), dateFilter('upcoming'), eq(plan.cancelled, false)),
+      and(
+        eq(plan.churchId, options.churchId),
+        dateFilter('upcoming', plan),
+        eq(plan.cancelled, false),
+      ),
     )
     .orderBy(plan.date, time, plan.id)
     .limit(pageSize);

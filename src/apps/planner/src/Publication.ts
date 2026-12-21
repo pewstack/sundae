@@ -1,0 +1,90 @@
+import type { OrderItem, PlanDifference, PlanEdit, ServiceOrder } from './contracts';
+import { orderedItems } from './Order';
+
+type Contents = PlanEdit & { order: ServiceOrder; serviceName: string };
+
+function itemChanges(item: OrderItem, previous: OrderItem | undefined, position: number) {
+  const ref = { position, title: item.title };
+  const changes: PlanDifference[] = [];
+  if (!previous) {
+    changes.push({ kind: 'added', ...ref });
+    return changes;
+  }
+  if (previous.key !== item.key) {
+    changes.push({ kind: 'key_changed', ...ref, from: previous.key, to: item.key });
+  }
+  if (previous.revisionId !== item.revisionId) {
+    changes.push({ kind: 'revised', ...ref });
+  }
+  const fields = [
+    'kind',
+    'section',
+    'title',
+    'leader',
+    'duration',
+    'cue',
+    'notes',
+    'music',
+    'technical',
+  ] as const;
+  if (
+    fields.some((key) => previous[key] !== item[key]) ||
+    previous.serviceIds?.join(',') !== item.serviceIds?.join(',')
+  ) {
+    changes.push({ kind: 'updated', ...ref });
+  }
+  return changes;
+}
+
+// Persist structured differences, so the member can read or share them in their own language.
+export function planChanges(next: Contents, previous?: Contents): PlanDifference[] {
+  if (!previous) {
+    return [{ kind: 'first' }];
+  }
+  const changes: PlanDifference[] = [];
+  const details: Extract<PlanDifference, { kind: 'details' }> = { kind: 'details', fields: [] };
+  if (previous.serviceTypeId !== next.serviceTypeId || previous.serviceName !== next.serviceName) {
+    details.fields.push('service_type');
+  }
+  for (const field of [
+    'date',
+    'timezone',
+    'title',
+    'theme',
+    'venue',
+    'scripture',
+    'notes',
+  ] as const) {
+    if (previous[field] !== next[field]) {
+      details.fields.push(field);
+    }
+  }
+  if (JSON.stringify(previous.times) !== JSON.stringify(next.times)) {
+    details.fields.push('schedule');
+  }
+  if (details.fields.length) {
+    changes.push(details);
+  }
+  if (previous.order.targetMinutes !== next.order.targetMinutes) {
+    changes.push({ kind: 'target_changed' });
+  }
+  const before = orderedItems(previous.order.items);
+  const after = orderedItems(next.order.items);
+  const old = new Map(before.map((item) => [item.id, item]));
+  const kept = new Set(after.map((item) => item.id));
+  const remaining = before.filter((item) => kept.has(item.id));
+  if (
+    after.filter((item) => old.has(item.id)).some((item, index) => remaining[index]?.id !== item.id)
+  ) {
+    changes.push({ kind: 'reordered' });
+  }
+  for (const [index, item] of before.entries()) {
+    if (!kept.has(item.id)) {
+      changes.push({ kind: 'removed', position: index + 1, title: item.title });
+    }
+  }
+  for (const [index, item] of after.entries()) {
+    changes.push(...itemChanges(item, old.get(item.id), index + 1));
+  }
+  return changes;
+}

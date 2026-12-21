@@ -6,6 +6,7 @@ export function plannerView(params: Record<string, string | string[] | undefined
     tab: params.tab === 'past' || params.tab === 'archived' ? params.tab : 'upcoming',
     page: Number.isSafeInteger(page) && page > 0 ? page - 1 : 0,
     serviceTypeId: typeof params.type === 'string' ? params.type : undefined,
+    ...(params.published === '1' ? { published: true } : {}),
     plan: typeof params.plan === 'string' ? params.plan : undefined,
   };
 }
@@ -23,6 +24,9 @@ export function plannerPath(path: string, view: PlannerView) {
   }
   if (view.plan) {
     params.set('plan', view.plan);
+  }
+  if (view.published) {
+    params.set('published', '1');
   }
   return params.size ? `${path}?${params.toString()}` : path;
 }

@@ -66,6 +66,32 @@ export type Plan = PlanEdit & {
   starts: Record<string, number>;
 };
 
+export type PlanDifference =
+  | { kind: 'first' | 'reordered' | 'target_changed' }
+  | {
+      kind: 'details';
+      fields: (
+        | 'service_type'
+        | 'date'
+        | 'timezone'
+        | 'title'
+        | 'theme'
+        | 'venue'
+        | 'scripture'
+        | 'notes'
+        | 'schedule'
+      )[];
+    }
+  | { kind: 'added' | 'removed' | 'revised' | 'updated'; position: number; title: string }
+  | { kind: 'key_changed'; position: number; title: string; from: string; to: string };
+
+export type Publication = {
+  author: string;
+  publishedAt: string;
+  serviceName: string;
+  changes: PlanDifference[];
+};
+
 export type TemplateSummary = {
   id: string;
   name: string;
@@ -81,12 +107,14 @@ export type PlanSummary = Pick<
   'id' | 'date' | 'serviceTypeId' | 'title' | 'theme' | 'cancelled'
 > & {
   services: string[];
+  serviceName?: string;
 };
 
 export type PlannerView = {
   tab: 'upcoming' | 'past' | 'archived';
   serviceTypeId?: string;
   plan?: string;
+  published?: boolean;
   page: number;
 };
 
@@ -95,13 +123,18 @@ export type PlannerSnapshot = {
   timezone: string;
   plans: PlanSummary[];
   active?: Plan;
+  publication?: Publication;
+  pendingChanges?: PlanDifference[];
   templates?: TemplateSummary[];
   hasNext: boolean;
 };
 
 type Target = Pick<Plan, 'id' | 'version'>;
 
+export type PlanSource = Target & { source: 'draft' | 'published' };
+
 export type PlannerChange =
+  | (Target & { type: 'publish'; serviceTypeVersion: number })
   | { type: 'serviceType'; serviceType: ServiceType }
   | { type: 'plan'; plan: PlanEdit }
   | (Target & { type: 'appendSong'; revisionId: string; key: string })
@@ -142,11 +175,11 @@ export type MusicActions = {
   lookup: SongsActions['lookup'];
   collections: () => Promise<CollectionChoice[] | null>;
   rehearse: () => Promise<PlanMusic | null>;
-  preferences: (edit: PreferenceEdit) => Promise<Preferences | null>;
+  preferences: (edit: PreferenceEdit) => Promise<Preferences | 'changed' | null>;
 };
 
 export type PlannerActions = {
   music?: MusicActions;
   change: (change: PlannerChange) => Promise<PlannerResult>;
-  verify: () => Promise<{ music: boolean } | null>;
+  verify: () => Promise<{ music: boolean; changed: boolean } | null>;
 };

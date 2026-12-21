@@ -13,6 +13,7 @@ import type {
   PlannerResult,
   PlannerSnapshot,
   PlannerView,
+  ServiceType,
 } from '../../contracts';
 import { localDate } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
@@ -44,6 +45,9 @@ function afterChange(
   ) {
     return undefined;
   }
+  if (change.type === 'publish') {
+    return { ...view, plan: change.id, published: true };
+  }
   if (change.type === 'archive' && change.archived) {
     return { ...view, tab: 'archived', plan: change.id, page: 0 };
   }
@@ -69,29 +73,38 @@ function afterChange(
   };
 }
 
-function useAccess(actions: PlannerActions) {
+function useAccess(actions: PlannerActions, version?: number) {
   const [musicRevoked, setMusicRevoked] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
 
-  const verify = useEffectEvent(async () => {
-    if (!unavailable && document.visibilityState === 'visible') {
-      try {
-        const access = await actions.verify();
-        if (access) {
-          setMusicRevoked(!access.music);
-        } else {
-          setUnavailable(true);
-        }
-      } catch {
-        setUnavailable(true);
+  const [outdated, setOutdated] = useState<number>();
+  const changed = version !== undefined && outdated === version;
+
+  async function verify() {
+    try {
+      const access = await actions.verify();
+      if (access) {
+        setMusicRevoked(!access.music);
+        setOutdated(access.changed ? version : undefined);
+        return !access.changed;
       }
+    } catch {
+      // Clear protected content when verification is unavailable.
+    }
+    setUnavailable(true);
+    return false;
+  }
+
+  const checkVisible = useEffectEvent(() => {
+    if (!unavailable && document.visibilityState === 'visible') {
+      void verify();
     }
   });
 
   // Recheck long-lived tabs without replacing the base version of an open editor.
   useEffect(() => {
     function checkAccess() {
-      void verify();
+      checkVisible();
     }
     const timer = window.setInterval(checkAccess, 30_000);
     window.addEventListener('focus', checkAccess);
@@ -104,6 +117,8 @@ function useAccess(actions: PlannerActions) {
   }, []);
 
   return {
+    verify,
+    changed,
     music: musicRevoked ? undefined : actions.music,
     unavailable,
     setUnavailable,
@@ -111,9 +126,56 @@ function useAccess(actions: PlannerActions) {
   };
 }
 
+function CreatePlan(props: {
+  initial?: ServiceType;
+  snapshot: PlannerSnapshot;
+  onSave: PlannerActions['change'];
+}) {
+  const t = useTranslations('Planner');
+  const { initial } = props;
+  if (!initial) {
+    return <TypeEditor timezone={props.snapshot.timezone} onSave={props.onSave} />;
+  }
+  return (
+    <ChangeDialog
+      title={t('new_plan')}
+      hint={t('plan_hint')}
+      submit={t('save_plan')}
+      create={() => ({ type: 'plan', plan: newPlan(initial) })}
+      types={props.snapshot.types}
+      onSave={props.onSave}
+    >
+      <Button>
+        <PlusIcon aria-hidden="true" />
+        {t('new_plan')}
+      </Button>
+    </ChangeDialog>
+  );
+}
+
+function workspaceSection(options: {
+  snapshot: PlannerSnapshot;
+  view?: PlannerView;
+  canEdit: boolean;
+}) {
+  const { snapshot, view, canEdit } = options;
+  if (snapshot.templates) {
+    return 'templates';
+  }
+  if (!view) {
+    return 'service_types';
+  }
+  if (!snapshot.types.length) {
+    return canEdit ? 'service_types' : 'no_published';
+  }
+  return 'plans';
+}
+
 export function PlannerWorkspace(props: {
   churchName: string;
   canEdit: boolean;
+  canPublish: boolean;
+  getMemberLink: (id: string) => string;
   snapshot: PlannerSnapshot;
   actions: PlannerActions;
   view?: PlannerView;
@@ -122,10 +184,14 @@ export function PlannerWorkspace(props: {
   onTemplates: () => void;
 }) {
   const t = useTranslations('Planner');
-  const { view, snapshot, canEdit } = props;
+  const { view, snapshot } = props;
+  const canEdit = props.canEdit && !view?.published;
   const { types, active, templates } = snapshot;
   const [pending, startTransition] = useTransition();
-  const { music, unavailable, setUnavailable, setMusicRevoked } = useAccess(props.actions);
+  const { music, unavailable, setUnavailable, setMusicRevoked, changed, verify } = useAccess(
+    props.actions,
+    active?.version,
+  );
 
   async function save(change: PlannerChange): Promise<PlannerResult> {
     try {
@@ -163,6 +229,7 @@ export function PlannerWorkspace(props: {
   }
   const heading = view ? 'plans' : 'service_types';
   const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
+  const section = workspaceSection({ snapshot, view, canEdit });
   return (
     <>
       <WorkspacePageHeader
@@ -184,43 +251,45 @@ export function PlannerWorkspace(props: {
             >
               <RefreshCwIcon aria-hidden="true" />
             </Button>
-            {canEdit &&
-              !templates &&
-              (view && initial ? (
-                <ChangeDialog
-                  title={t('new_plan')}
-                  hint={t('plan_hint')}
-                  submit={t('save_plan')}
-                  create={() => ({ type: 'plan', plan: newPlan(initial) })}
-                  types={types}
-                  onSave={save}
-                >
-                  <Button>
-                    <PlusIcon aria-hidden="true" />
-                    {t('new_plan')}
-                  </Button>
-                </ChangeDialog>
-              ) : (
-                <TypeEditor timezone={snapshot.timezone} onSave={save} />
-              ))}
+            {canEdit && !templates && (
+              <CreatePlan initial={view ? initial : undefined} snapshot={snapshot} onSave={save} />
+            )}
           </div>
         }
       />
-      {view && !canEdit && (
+      {changed && (
+        <Alert variant="warning" className="mt-2">
+          {t('version_changed')}
+        </Alert>
+      )}
+      {section === 'no_published' && (
         <Empty className="py-12">
           <CalendarDaysIcon aria-hidden="true" />
           <h2 className="text-heading-3 text-heading">{t('no_published')}</h2>
         </Empty>
       )}
-      {view && canEdit && initial && (
-        <WorkspaceColumns className="@2xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.2fr)]">
-          <PlanList view={view} snapshot={snapshot} onNavigate={props.onNavigate} />
+      {view && section === 'plans' && (
+        <WorkspaceColumns className="@2xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.2fr)] print:block">
+          <PlanList
+            canEdit={canEdit}
+            view={view}
+            snapshot={snapshot}
+            onNavigate={props.onNavigate}
+          />
           {active && (
             <PlanDetail
               key={active.id}
               plan={active}
               music={music}
-              types={types}
+              snapshot={snapshot}
+              canEdit={props.canEdit}
+              canPublish={props.canPublish}
+              changed={changed}
+              onVerify={verify}
+              getLink={() => props.getMemberLink(active.id)}
+              onSwitch={() => {
+                props.onNavigate({ tab: view.tab, page: 0, plan: active.id, published: canEdit });
+              }}
               selected={Boolean(view.plan)}
               onSave={save}
               onBack={() => {
@@ -231,7 +300,7 @@ export function PlannerWorkspace(props: {
         </WorkspaceColumns>
       )}
       {templates && <Templates templates={templates} types={types} onSave={save} />}
-      {!templates && (!view || (canEdit && !initial)) && (
+      {section === 'service_types' && (
         <ServiceTypes types={types} canEdit={canEdit} onSave={save} />
       )}
     </>

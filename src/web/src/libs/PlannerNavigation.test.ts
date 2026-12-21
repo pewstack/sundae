@@ -28,6 +28,12 @@ describe(plannerPath, () => {
     });
   });
 
+  it('keeps the approved source on a localized member link', () => {
+    const view = plannerView({ plan: 'sunday', published: '1', version: '3' });
+    expect(view.published).toBeTruthy();
+    expect(plannerPath(path, view)).toBe(`${path}?plan=sunday&published=1`);
+  });
+
   it('opens the first upcoming page for unknown tabs and negative pages', () => {
     expect(plannerPath(path, plannerView({ tab: 'unknown', page: '-1' }))).toBe(path);
   });
