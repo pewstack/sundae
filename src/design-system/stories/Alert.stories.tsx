@@ -1,6 +1,7 @@
 import { Alert, AlertTitle } from '@sundae/design-system/components/alert';
 import preview from '@sundae/storybook/preview';
 import { useTranslations } from 'next-intl';
+import { usage } from './usage';
 
 const messages = {
   info: 'rehearsal',
@@ -52,7 +53,12 @@ const meta = preview.meta({
   },
 });
 
-export const Playground = meta.story({});
+export const Playground = meta.story({
+  parameters: usage(`import { Alert } from '@sundae/design-system/components/alert';
+
+<Alert variant="info">{t('rehearsal')}</Alert>;`),
+});
+
 export const Tones = meta.story({
   parameters: { controls: { disable: true } },
   render: AlertTones,

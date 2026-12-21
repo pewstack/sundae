@@ -1,6 +1,7 @@
 import preview from '@sundae/storybook/preview';
 import { expect } from 'storybook/test';
 import { AudienceChoice, Publication, Reminder, VolumeControl } from './Controls';
+import { usage } from './usage';
 
 const meta = preview.meta({
   title: 'Components/Forms/Selection controls',
@@ -14,7 +15,17 @@ const meta = preview.meta({
   },
 });
 
-export const Checkbox = meta.story({ render: (props) => <Reminder {...props} /> });
+export const Checkbox = meta.story({
+  render: (props) => <Reminder {...props} />,
+  parameters: usage(`import { Checkbox } from '@sundae/design-system/components/checkbox';
+import { Label } from '@sundae/design-system/components/label';
+
+<Label>
+  <Checkbox name="reminder" defaultChecked />
+  {t('reminder')}
+</Label>;`),
+});
+
 export const Switch = meta.story({
   render: (props) => <Publication {...props} />,
   async play({ canvas, userEvent }) {

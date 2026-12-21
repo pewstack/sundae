@@ -58,7 +58,8 @@ export default definePreview({
     layout: 'fullscreen',
     backgrounds: { disable: true },
     docs: {
-      codePanel: true,
+      canvas: { sourceState: 'none' },
+      codePanel: false,
       page: HandbookPage,
       theme: { ...firstLight, fontBase: 'Outfit, system-ui, sans-serif' },
     },

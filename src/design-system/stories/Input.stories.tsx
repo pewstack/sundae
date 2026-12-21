@@ -2,6 +2,7 @@ import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import preview from '@sundae/storybook/preview';
 import { useTranslations } from 'next-intl';
+import { usage } from './usage';
 
 function ServiceName(props: React.ComponentProps<typeof Input>) {
   const t = useTranslations('Stories');
@@ -48,7 +49,15 @@ const meta = preview.meta({
   },
 });
 
-export const Playground = meta.story({});
+export const Playground = meta.story({
+  parameters: usage(`import { Field } from '@sundae/design-system/components/field';
+import { Input } from '@sundae/design-system/components/input';
+
+<Field label={t('title')} description={t('title_hint')}>
+  <Input name="title" defaultValue={t('service')} required />
+</Field>;`),
+});
+
 export const Invalid = meta.story({ args: { 'aria-invalid': true } });
 
 /** A read-only value can still be focused, copied and submitted. A disabled input is skipped. */

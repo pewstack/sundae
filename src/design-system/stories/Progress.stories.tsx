@@ -1,6 +1,7 @@
 import { Progress } from '@sundae/design-system/components/progress';
 import preview from '@sundae/storybook/preview';
 import { useTranslations } from 'next-intl';
+import { usage } from './usage';
 
 function TeamProgress(props: Pick<React.ComponentProps<typeof Progress>, 'value' | 'variant'>) {
   const t = useTranslations('Stories');
@@ -53,7 +54,17 @@ const meta = preview.meta({
   },
 });
 
-export const Playground = meta.story({});
+export const Playground = meta.story({
+  parameters: usage(`import { Progress } from '@sundae/design-system/components/progress';
+
+const value = 60;
+
+<div className="flex items-center gap-3">
+  {t('accepted')}
+  <Progress value={value} aria-label={t('accepted')} />
+  <span data-numeric>{t('percent', { value })}</span>
+</div>;`),
+});
 
 /** Pass the actual count and total as `value` and `max`. */
 export const CompactCounts = meta.story({

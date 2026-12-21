@@ -4,6 +4,7 @@ import { MonitorPlayIcon, SaveIcon, Trash2Icon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { expect } from 'storybook/test';
 import { storyMessages } from './messages';
+import { usage } from './usage';
 
 const variants = [
   { variant: 'default', caption: 'button_default' },
@@ -80,7 +81,15 @@ const meta = preview.meta({
   },
 });
 
-export const Playground = meta.story({});
+export const Playground = meta.story({
+  parameters: usage(`import { Button } from '@sundae/design-system/components/button';
+import { SaveIcon } from 'lucide-react';
+
+<Button type="submit">
+  <SaveIcon aria-hidden="true" />
+  {t('save')}
+</Button>;`),
+});
 
 /** Use `destructive-ghost` to open a confirmation and `destructive` to confirm it. Reserve `stage` for entering Stage mode. */
 export const Variants = meta.story({

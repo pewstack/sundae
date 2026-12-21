@@ -13,6 +13,7 @@ import preview from '@sundae/storybook/preview';
 import { MusicIcon, XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { usage } from './usage';
 
 function Notification() {
   const t = useTranslations('Stories');
@@ -85,6 +86,25 @@ const meta = preview.meta({
   },
 });
 
-export const ToastNotification = meta.story({ name: 'Toast', render: Notification });
+export const ToastNotification = meta.story({
+  name: 'Toast',
+  render: Notification,
+  parameters: usage(`import {
+  Toast,
+  ToastClose,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+} from '@sundae/design-system/components/toast';
+
+<ToastProvider label={t('notification')}>
+  <Toast defaultOpen>
+    <ToastTitle>{t('saved')}</ToastTitle>
+    <ToastClose>{t('close')}</ToastClose>
+  </Toast>
+  <ToastViewport label={t('notifications', { hotkey: '{hotkey}' })} />
+</ToastProvider>;`),
+});
+
 export const SkeletonAndSpinner = meta.story({ render: Loading });
 export const EmptyState = meta.story({ render: NoSongs });
