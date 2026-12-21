@@ -681,8 +681,11 @@ test.describe('Planner publication', () => {
     const change = { type: 'order', id: plan.id, version: 2, order } as const;
     expect(await store.save(change, planner)).toBe('ok');
     expect(await changePlanner({ ...scope, change: { ...approve, version: 3 } })).toBe('ok');
-    const published = await readPlanner({ ...scope, view: { ...view, published: true } });
     const serviceId = times.find((slot) => slot.time === edge.time)?.id;
+    const published = await readPlanner({
+      ...scope,
+      view: { ...view, published: true, serviceId },
+    });
     const input = published?.completions?.find((row) => row.serviceId === serviceId);
     const target = { id: plan.id, version: 4, source: 'published' } as const;
     expect(await saveCompletion({ ...scope, target, input })).toBe('ok');
@@ -690,10 +693,18 @@ test.describe('Planner publication', () => {
     const overview = await readOverview({ ...scope, ...reader, view: {} });
     expect(overview?.period).toMatchObject({ from: plan.date, to: '2025-03-29' });
     expect(overview?.plans).toMatchObject([
-      { date: plan.date, timezone, services: [{ time: '00:15' }, { time: '23:30' }] },
+      {
+        date: plan.date,
+        timezone,
+        services: times.map(({ id, time }) => ({ serviceId: id, time })),
+      },
     ]);
     const history = await readMusicHistory(scope);
     expect(history?.through).toBe(plan.date);
+    const appearances = history?.songs[0]?.appearances;
+    expect(appearances?.find((row) => row.evidence === 'performed')?.serviceId).toBe(serviceId);
+    const planned = appearances?.filter((row) => row.evidence !== 'performed');
+    expect(planned?.map((row) => row.serviceId)).toStrictEqual(times.map((slot) => slot.id));
     expect(history?.songs[0]).toMatchObject({
       lastPerformed: plan.date,
       performed: 1,
@@ -1475,6 +1486,7 @@ test.describe('Volunteer scheduling', () => {
       canRetry: true,
     });
     const inbox = await personal();
+    expect(inbox?.duties[0]?.serviceId).toBe(serviceId);
     expect(inbox?.duties[0]?.times.map((slot) => slot.time)).toEqual(['19:30', '08:15', '11:00']);
     expect(JSON.stringify(inbox)).not.toMatch(
       /Palm Sunday|Private notes|Choir|Peace|John 12|Max|@example|Baptism/u,

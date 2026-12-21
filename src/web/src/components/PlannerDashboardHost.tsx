@@ -22,9 +22,9 @@ export function PlannerDashboardHost(props: {
       onNavigate={(view) => {
         router.push(plannerPath(pathname.replace(/\/templates$/u, ''), view), { scroll: false });
       }}
-      getMemberLink={(id) =>
+      getMemberLink={(target) =>
         new URL(
-          plannerPath(pathname, { tab: 'upcoming', page: 0, plan: id, published: true }),
+          plannerPath(pathname, { tab: 'upcoming', page: 0, ...target, published: true }),
           window.location.origin,
         ).href
       }

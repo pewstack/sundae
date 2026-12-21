@@ -60,6 +60,7 @@ export function serviceSummary(options: {
   const songs = included.filter((item) => item.kind === 'song');
   const required = positions?.filter((row) => !row.serviceId || row.serviceId === slot.id);
   return {
+    serviceId: slot.id,
     time: slot.time,
     opening: opening?.kind === 'song' ? opening.title : '',
     reading:

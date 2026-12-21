@@ -1,12 +1,17 @@
+import { loadMessages } from '@sundae/app-songs/locales';
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import type { Plan, PlannerActions, PlannerView, ScheduleAction, Team } from '../../contracts';
-import messages from '../../locales/en.json';
+import plannerMessages from '../../locales/en.json';
+import { serviceSummary } from '../../MultiWeek';
+import { newItem } from '../../Order';
+import { OverviewWorkspace } from './OverviewWorkspace';
 import { newPlan } from './PlanFields';
 import { PlannerWorkspace } from './PlannerWorkspace';
 
+const messages = { ...plannerMessages, ...(await loadMessages('en')) };
 const verified = { music: true, changed: false };
 const service = {
   id: 'sun',
@@ -16,6 +21,7 @@ const service = {
   timezone: 'UTC',
   time: '10:00',
 };
+const late = { id: 'late', kind: 'service', dayOffset: 0, time: '11:30', label: '' } as const;
 const active = {
   ...newPlan(service),
   title: 'Private plan',
@@ -32,6 +38,8 @@ function workspace(
     workspaceKey?: string;
     requiresSongsToPublish?: boolean;
     plan?: Plan;
+    view?: PlannerView;
+    onNavigate?: (view: PlannerView) => void;
     team?: Team;
     schedule?: ScheduleAction;
   } = {},
@@ -44,11 +52,19 @@ function workspace(
         churchName={workspaceKey}
         canEdit
         canPublish
-        view={{ tab: 'upcoming', page: 0, plan: active.id }}
+        view={options.view ?? { tab: 'upcoming', page: 0, plan: active.id }}
         snapshot={{
           active: options.plan ?? active,
           team: options.team,
-          pendingChanges: [{ kind: 'first' }],
+          pendingChanges: options.view?.published ? undefined : [{ kind: 'first' }],
+          publication: options.view?.published
+            ? {
+                author: 'Sam',
+                publishedAt: '2026-03-01T10:00:00Z',
+                serviceName: service.name,
+                changes: [{ kind: 'first' }],
+              }
+            : undefined,
           requiresSongsToPublish: options.requiresSongsToPublish,
           types: [service],
           timezone: 'UTC',
@@ -57,7 +73,7 @@ function workspace(
         }}
         actions={{ verify, change: vi.fn<PlannerActions['change']>(), schedule: options.schedule }}
         getMemberLink={() => ''}
-        onNavigate={vi.fn<(view: PlannerView) => void>()}
+        onNavigate={options.onNavigate ?? vi.fn<(view: PlannerView) => void>()}
         onRefresh={vi.fn<() => void>()}
         onTemplates={vi.fn<() => void>()}
       />
@@ -65,7 +81,72 @@ function workspace(
   );
 }
 
+describe(OverviewWorkspace, () => {
+  it('links each published time to its own service', async () => {
+    const times = [...active.times, late];
+    const services = times.map((slot) =>
+      serviceSummary({ slot, items: [], music: false, scripture: '' }),
+    );
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <OverviewWorkspace
+          churchName="North"
+          overview={{
+            period: { from: active.date, to: active.date },
+            compare: false,
+            types: [service],
+            plans: [{ ...active, service: service.name, services }],
+          }}
+          onPeriod={vi.fn<() => void>()}
+          planLink={(view) =>
+            [view.published ? '/published' : '/draft', view.plan, view.serviceId].join('/')
+          }
+        />
+      </IntlProvider>,
+    );
+    await expect
+      .element(page.getByRole('link', { name: /11:30/u }))
+      .toHaveAttribute('href', `/published/${active.id}/late`);
+  });
+});
+
 describe(PlannerWorkspace, () => {
+  it('opens the linked service in Order and Music and keeps it on the draft', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const song = { ...newItem(), kind: 'song' as const, title: 'Light', serviceIds: [late.id] };
+    const plan = {
+      ...active,
+      times: [...active.times, late],
+      starts: { [late.id]: Date.parse(`${active.date}T11:30:00Z`) },
+      order: { items: [song], targetMinutes: null },
+    };
+    const view = {
+      tab: 'upcoming',
+      page: 0,
+      plan: plan.id,
+      serviceId: late.id,
+      published: true,
+    } as const;
+    const screen = await render(workspace(verify, { plan, view, onNavigate }));
+    const second = page.getByRole('button', { name: /11:30 – 11:30/u });
+    await expect.element(second).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(page.getByText(song.title)).toBeVisible();
+    await page.getByRole('tab', { name: 'Music' }).click();
+    const music = page.getByRole('tabpanel', { name: 'Music' });
+    await expect.element(music.getByRole('button', { name: /Light/u })).toHaveTextContent('11:30');
+    await page.getByRole('button', { name: 'Open draft' }).click();
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith({ ...view, published: false });
+
+    await screen.rerender(workspace(verify, { plan, view: { ...view, serviceId: 'removed' } }));
+    await expect.element(second).toHaveAttribute('aria-pressed', 'false');
+    await expect
+      .element(page.getByRole('button', { name: /10:00 –/u }))
+      .toHaveAttribute('aria-pressed', 'true');
+    await second.click();
+    await expect.element(second).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('limits an ended service to withdrawals while later services remain editable', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');

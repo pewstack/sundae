@@ -43,7 +43,7 @@ export async function readMusicHistory(scope: MusicScope & { songId?: string; no
   const result = await db.execute<Evidence>(sql`
     WITH services AS (${slots} AND p.church_id = ${churchId}),
     appearances AS (
-      SELECT s.church_id, s.id, s.date, s.archived, s.service_name, s.clock, s.instant, item, ordinal, CASE
+      SELECT s.church_id, s.id, s.service_id, s.date, s.archived, s.service_name, s.clock, s.instant, item, ordinal, CASE
         WHEN instant > ${calendar.instant}::timestamptz THEN 'upcoming'
         WHEN EXISTS (SELECT FROM jsonb_array_elements(actual) report
           WHERE report->>'id' = item->>'id' AND report->>'revisionId' = item->>'revisionId'
@@ -53,11 +53,12 @@ export async function readMusicHistory(scope: MusicScope & { songId?: string; no
       WHERE item->>'revisionId' IS NOT NULL AND
         (item->>'serviceIds' IS NULL OR item->'serviceIds' ? service_id)
       UNION ALL
-      SELECT s.church_id, s.id, s.date, s.archived, s.service_name, s.clock, s.instant, item, ordinal, 'performed'
+      SELECT s.church_id, s.id, s.service_id, s.date, s.archived, s.service_name, s.clock, s.instant, item, ordinal, 'performed'
       FROM services s, jsonb_array_elements(actual) WITH ORDINALITY AS entry(item, ordinal)
       WHERE item->>'skipped' = 'false'
     )
-    SELECT s.id AS "planId", s.archived, coalesce(item->>'added' = 'true', false) AS added, s.date::text AS date, s.clock AS time, s.service_name AS service,
+    SELECT s.id AS "planId", s.service_id AS "serviceId", s.archived, coalesce(item->>'added' = 'true', false) AS added,
+      s.date::text AS date, s.clock AS time, s.service_name AS service,
       song.id AS "songId", song.title, r.arrangement_id AS "arrangementId", r.revision, r.fields->>'arrangement' AS arrangement,
       item->>'leader' AS leader, item->>'key' AS key, evidence
     FROM appearances s

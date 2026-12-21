@@ -134,6 +134,10 @@ export const plannerViewSchema = z.strictObject({
   tab: z.enum(['upcoming', 'past', 'archived']),
   serviceTypeId: id.optional(),
   plan: id.optional(),
+  serviceId: z
+    .string()
+    .transform((value) => id.safeParse(value).data)
+    .optional(),
   published: z.boolean().optional(),
   page: z.int().min(0).max(1_000_000),
 }) satisfies z.ZodType<PlannerView>;

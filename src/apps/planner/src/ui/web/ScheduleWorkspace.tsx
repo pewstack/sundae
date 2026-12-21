@@ -10,6 +10,7 @@ import { useFormatter, useTranslations } from 'use-intl';
 import type {
   CalendarAction,
   PersonalSchedule,
+  PlannerView,
   ScheduleAction,
   Opening,
   Duty,
@@ -18,6 +19,8 @@ import { dateAtOffset } from '../../Schedule';
 import { slotMinutes } from '../../Volunteers';
 import { CalendarSubscription } from './CalendarSubscription';
 import { PositionStatus, useScheduleChange } from './Team';
+
+type OpenPlan = (view: PlannerView) => void;
 
 function DateLabel(props: { date: string }) {
   const format = useFormatter();
@@ -94,7 +97,7 @@ function Availability(props: { dates: string[]; onChange: ScheduleAction }) {
   );
 }
 
-function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: (id: string) => void }) {
+function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: OpenPlan }) {
   const t = useTranslations('Planner');
   const format = useFormatter();
   const { duty } = props;
@@ -178,7 +181,13 @@ function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: (id: 
           <Button
             variant="link"
             onClick={() => {
-              props.onPlan(duty.id);
+              props.onPlan({
+                tab: 'upcoming',
+                page: 0,
+                plan: duty.id,
+                serviceId: duty.serviceId ?? undefined,
+                published: true,
+              });
             }}
           >
             {t('view_published')}
@@ -190,7 +199,7 @@ function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: (id: 
   );
 }
 
-function Openings(props: { entries: Opening[]; onPlan: (id: string) => void }) {
+function Openings(props: { entries: Opening[]; onPlan: OpenPlan }) {
   const t = useTranslations('Planner');
   if (!props.entries.length) {
     return (
@@ -208,7 +217,12 @@ function Openings(props: { entries: Opening[]; onPlan: (id: string) => void }) {
             variant="ghost"
             className="w-full justify-between px-2 py-3 text-start"
             onClick={() => {
-              props.onPlan(planId);
+              props.onPlan({
+                tab: 'upcoming',
+                page: 0,
+                plan: planId,
+                serviceId: position.serviceId ?? undefined,
+              });
             }}
           >
             <span className="grid min-w-0 gap-1">
@@ -238,7 +252,7 @@ export function ScheduleWorkspace(props: {
   openings?: Opening[];
   onChange?: ScheduleAction;
   onRefresh: () => void;
-  onPlan: (id: string) => void;
+  onPlan: OpenPlan;
 }) {
   const t = useTranslations('Planner');
   const { personal, onChange } = props;

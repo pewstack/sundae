@@ -7,10 +7,16 @@ import { WorkspacePageHeader } from '@sundae/design-system/components/workspace'
 import { HistoryIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { Appearance, HistoryAction, MusicHistory, SongHistory } from '../../contracts';
+import type {
+  Appearance,
+  HistoryAction,
+  MusicHistory,
+  PlannerView,
+  SongHistory,
+} from '../../contracts';
 import { summarizeSong } from '../../History';
 
-type Link = (id: string, past: boolean) => string;
+type Link = (view: PlannerView) => string;
 
 function useDate() {
   const format = useFormatter();
@@ -51,7 +57,13 @@ function Events(props: { rows: Appearance[]; planLink?: Link }) {
               {props.planLink && !event.archived ? (
                 <a
                   className="text-primary underline underline-offset-2"
-                  href={props.planLink(event.planId, event.evidence !== 'upcoming')}
+                  href={props.planLink({
+                    tab: event.evidence === 'upcoming' ? 'upcoming' : 'past',
+                    page: 0,
+                    plan: event.planId,
+                    serviceId: event.serviceId,
+                    published: true,
+                  })}
                 >
                   {label}
                 </a>

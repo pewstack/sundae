@@ -86,7 +86,7 @@ export function PlanList(props: {
                       className="w-full justify-start gap-3 px-2 py-2 text-start aria-pressed:bg-accent aria-pressed:text-accent-foreground"
                       aria-pressed={snapshot.active?.id === item.id}
                       onClick={() => {
-                        props.onNavigate({ ...view, plan: item.id });
+                        props.onNavigate({ ...view, plan: item.id, serviceId: undefined });
                       }}
                     >
                       <time

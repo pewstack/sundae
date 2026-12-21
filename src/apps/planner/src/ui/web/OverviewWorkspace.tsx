@@ -21,6 +21,7 @@ import type {
   OverviewPlan,
   OverviewService,
   Period,
+  PlannerView,
   Workload,
 } from '../../contracts';
 import { musicReadiness, movePeriod, periodLength } from '../../MultiWeek';
@@ -33,7 +34,7 @@ type Props = {
   churchName: string;
   actions?: OverviewActions;
   onPeriod: (period: Period, compare: boolean) => void;
-  planLink: (id: string, past: boolean) => string;
+  planLink: (view: PlannerView) => string;
 };
 
 function PeriodControls(props: Pick<Props, 'overview' | 'onPeriod'>) {
@@ -220,7 +221,7 @@ function ServiceColumn(props: {
   );
 }
 
-function ServiceGrid(props: Pick<Props, 'overview' | 'planLink'>) {
+function ServiceGrid(props: Pick<Props, 'overview' | 'planLink'> & { published: boolean }) {
   const t = useTranslations('Planner');
   const { plans, period } = props.overview;
   const [series, setSeries] = useState('');
@@ -263,11 +264,17 @@ function ServiceGrid(props: Pick<Props, 'overview' | 'planLink'>) {
         <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3 @6xl:grid-cols-4">
           {services.map(({ plan, service }) => (
             <ServiceColumn
-              key={plan.id + service.time}
+              key={plan.id + service.serviceId}
               plan={plan}
               service={service}
               previous={plan.date < period.from}
-              link={props.planLink(plan.id, plan.date < localDate(plan.timezone))}
+              link={props.planLink({
+                tab: plan.date < localDate(plan.timezone) ? 'past' : 'upcoming',
+                page: 0,
+                plan: plan.id,
+                serviceId: service.serviceId,
+                published: props.published,
+              })}
             />
           ))}
         </div>
@@ -356,7 +363,7 @@ export function OverviewWorkspace(props: Props) {
           )}
         </div>
       )}
-      <ServiceGrid overview={overview} planLink={props.planLink} />
+      <ServiceGrid overview={overview} planLink={props.planLink} published={!actions} />
       {team && <Workloads people={team.people} period={overview.period} />}
     </div>
   );
