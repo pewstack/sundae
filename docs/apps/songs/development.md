@@ -28,8 +28,6 @@ The [web client](../../architecture.md#what-a-client-lends-an-app) supplies acti
 - PostgreSQL decides what a library page holds. Publishing stores the folded credits and lyrics of each revision beside its chart, and a `pg_trgm` index matches a partial word or a remembered phrase against them. A search, a key filter, favorites and a deep link each return one page of songs, so neither the chart text nor the number of songs in the church sets the size of a reply. The application re-reads only the open page to choose the lyric excerpt it shows. PGlite needs the extension at startup: `pglite-server -e pg_trgm`.
 - An open editor or stage chart keeps its working version during background access checks. Use **Refresh** to fetch later changes. A lost session or revoked permission blocks new requests. Access changes cannot recall material already downloaded or printed.
 
-The dashboard never seeds production data from the prototype. Storybook uses fictional charts and in-memory actions.
-
 ## Four-rehearsal pilot {#pilot}
 
 Use the [setup guide](../../self-hosting.md) and agree on an observer and a leader at each participating church. Gather music the church may use, a five-song rehearsal collection, an editor, two readers, their normal devices and a permitted paper fallback. Ask the leader to show their previous preparation process. Observe each rehearsal before offering help.

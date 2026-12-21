@@ -8,7 +8,6 @@ outline: [2, 3]
 
 | Milestone | What musicians can do | Status |
 | --- | --- | --- |
-| [Prototype](#prototype-with-musicians) | Try the workflow with sample music. | Available in Storybook |
 | [M1 · Library](#m1) | Save a chart and find it on another device. | Implemented |
 | [M2 · Charts](#m2) | Import, edit, transpose and print a part. | Implemented |
 | [M3 · Rehearsal](#m3) | Prepare a collection for the band. | Implemented |
@@ -28,11 +27,11 @@ outline: [2, 3]
 - Check access to the selected church’s music on every request.
 - Make the full rehearsal workflow usable without AI, paid integrations or Services.
 
-## Prototype with musicians
+## Walkthrough with musicians
 
-Use the fictional Songs stories in Storybook for a walkthrough on a phone and desktop. Ask a musician to find a song by a lyric, insert a chord above a syllable, publish a song and prepare the guitarist’s part. Before they save, ask them to predict [who sees each change](#who-sees-a-key-change).
+Use a test church in the [dashboard](./index.md) on a phone and desktop. Ask a musician to find a song by a lyric, insert a chord above a syllable, publish a song and prepare the guitarist’s part. Before they save, ask them to predict [who sees each change](#who-sees-a-key-change).
 
-For the [pilot](./development.md#pilot), use the [dashboard](./index.md) with a real church workspace and authorized accounts. Each musician controls their own place in the collection. Following a leader across devices remains a [later proposal](#m7).
+For the [pilot](./development.md#pilot), use a real church workspace and authorized accounts. Each musician controls their own place in the collection. Following a leader across devices remains a [later proposal](#m7).
 
 ## First release
 
