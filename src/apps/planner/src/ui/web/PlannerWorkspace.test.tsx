@@ -66,6 +66,41 @@ function workspace(
 }
 
 describe(PlannerWorkspace, () => {
+  it('limits an ended service to withdrawals while later services remain editable', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const early = { id: 'early', kind: 'service', dayOffset: 0, time: '08:00', label: '' } as const;
+    const plan = { ...active, times: [early, ...active.times] };
+    const team: Team = {
+      endedServiceIds: [early.id],
+      volunteers: [],
+      positions: [
+        {
+          id: 'piano',
+          name: 'Piano',
+          serviceId: early.id,
+          status: 'pending',
+          overlap: false,
+          unavailable: false,
+        },
+      ],
+    };
+    await render(workspace(verify, { plan, team, schedule }));
+    const select = page.getByRole('combobox', { name: 'Service time', exact: true });
+    await expect.element(select).toHaveTextContent('10:00');
+    await expect.element(select).not.toHaveTextContent('08:00');
+    const volunteer = page.getByRole('combobox', { name: 'Volunteer for Piano' });
+    await expect.element(volunteer).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Clear assignment' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      type: 'assign',
+      id: plan.id,
+      version: plan.version,
+      positionId: 'piano',
+      userId: null,
+    });
+  });
+
   it('limits a cancelled team to clearing the current assignment', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');

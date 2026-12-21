@@ -1,8 +1,8 @@
 import type { Database } from '@sundae/libs/db';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
-import type { Duty, Opening, PersonalSchedule, Team, TeamPosition } from '../../contracts';
+import type { Duty, Opening, PersonalSchedule, Plan, Team, TeamPosition } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
-import { dutyIntervals, dutyTimes, overlaps, unavailableDuring } from '../../Volunteers';
+import { dutyTimes, overlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerCalendarTable as calendar,
@@ -50,7 +50,10 @@ export const scheduleStarts = sql<Record<string, number>>`(
       FROM jsonb_array_elements(${plan.times}) AS slot
     )`;
 
-async function board(scope: ChurchScope & { userId: string; personal?: boolean; planId?: string }) {
+async function board(
+  scope: ChurchScope & { userId: string; personal?: boolean; planId?: string },
+  now = Date.now(),
+) {
   const { db, churchId, personal, userId, planId } = scope;
   const accounts = await roster(scope, personal ? [userId] : undefined);
   const actor = accounts.get(userId);
@@ -60,7 +63,6 @@ async function board(scope: ChurchScope & { userId: string; personal?: boolean; 
   // A rehearsal may fall on either side of the service. Include both plans'
   // maximum offsets, one day of elapsed time and the time-zone difference.
   const margin = 2 * maxDayOffset + 3;
-  const upcoming = sql<boolean>`${plan.date} >= (CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date`;
   const selected = planId
     ? await db
         .select({ date: plan.date })
@@ -77,7 +79,6 @@ async function board(scope: ChurchScope & { userId: string; personal?: boolean; 
   const rows = await db
     .select({
       position,
-      upcoming,
       date: plan.date,
       times: plan.times,
       timezone: plan.timezone,
@@ -121,8 +122,18 @@ async function board(scope: ChurchScope & { userId: string; personal?: boolean; 
       ),
     )
     .orderBy(plan.date, plan.id, position.createdAt, position.id);
-  const visible = rows.filter((row) => (planId ? row.position.planId === planId : row.upcoming));
-  const users = visible.flatMap((row) => (row.position.userId ? [row.position.userId] : []));
+  const duties = rows.map((row) => {
+    const user = assignee(row.position, accounts);
+    const active = user && !row.cancelled && row.position.status !== 'declined';
+    const duty = remainingDuty({ ...row, serviceId: row.position.serviceId, now });
+    return { row, user, times: duty.times, intervals: active ? duty.intervals : [] };
+  });
+  const visible = duties.filter(({ row, times }) =>
+    planId
+      ? row.position.planId === planId && (times.length || locksSchedule(row.position))
+      : times.length,
+  );
+  const users = visible.flatMap(({ row }) => (row.position.userId ? [row.position.userId] : []));
   const dates = await db
     .select({ userId: unavailable.userId, date: unavailable.date })
     .from(unavailable)
@@ -136,7 +147,7 @@ async function board(scope: ChurchScope & { userId: string; personal?: boolean; 
     )
     .orderBy(unavailable.date);
   const datesByUser = Map.groupBy(dates, (day) => day.userId);
-  const requests = visible.flatMap((row) =>
+  const requests = visible.flatMap(({ row }) =>
     row.position.requestId ? [row.position.requestId] : [],
   );
   const deliveries = await db
@@ -145,22 +156,12 @@ async function board(scope: ChurchScope & { userId: string; personal?: boolean; 
     .where(and(eq(delivery.churchId, churchId), inArray(delivery.requestId, requests)))
     .orderBy(delivery.requestId, desc(delivery.createdAt));
   const latest = new Map(deliveries.map((row) => [row.requestId, row]));
-  const duties = rows.map((row) => {
-    const user = assignee(row.position, accounts);
-    const active = user && !row.cancelled && row.position.status !== 'declined';
-    const intervals = active ? dutyIntervals({ ...row, serviceId: row.position.serviceId }) : [];
-    return { row, user, intervals };
-  });
   const byUser = Map.groupBy(
     duties.filter((duty) => duty.intervals.length),
     (duty) => duty.user?.userId,
   );
-  const byId = new Map(duties.map((duty) => [duty.row.position.id, duty]));
-  const result = visible.map((row) => {
+  const result = visible.map(({ row, user, times, intervals }) => {
     const slot = row.position;
-    const duty = byId.get(slot.id);
-    const intervals = duty?.intervals ?? [];
-    const user = duty?.user;
     const others = byUser.get(user?.userId) ?? [];
     const last = slot.requestId ? latest.get(slot.requestId) : undefined;
     const warnings = {
@@ -184,14 +185,14 @@ async function board(scope: ChurchScope & { userId: string; personal?: boolean; 
       delivery: last?.outcome,
       lastSent: last?.createdAt.toISOString(),
       reminder: last?.reminder,
-      ...dispatchOptions(last),
+      ...dispatchOptions(times.length ? last : undefined),
     };
-    return { row, entry, warnings };
+    return { row, entry, warnings, times };
   });
   return { result, dates, accounts };
 }
 
-export async function readWithdrawals(
+async function readWithdrawals(
   scope: ChurchScope & { userId: string; planId: string },
 ): Promise<Team | undefined> {
   const positions = await positionsFor(scope, scope.planId);
@@ -221,13 +222,23 @@ export async function readWithdrawals(
 }
 
 export async function readTeam(
-  scope: ChurchScope & { userId: string; planId: string },
+  scope: ChurchScope & { userId: string; active: Plan },
 ): Promise<Team | undefined> {
-  const data = await board(scope);
+  const { active } = scope;
+  const target = { ...scope, planId: active.id };
+  const now = Date.now();
+  const { times } = remainingDuty({ ...active, serviceId: null, now });
+  if (active.cancelled || !times.length) {
+    return await readWithdrawals(target);
+  }
+  const data = await board(target, now);
   if (!data) {
     return undefined;
   }
   return {
+    endedServiceIds: active.times
+      .filter((slot) => slot.kind === 'service' && !dutyTimes(times, slot.id).length)
+      .map((slot) => slot.id),
     positions: data.result.map(({ entry }) => entry),
     volunteers: [...data.accounts.values()].map(({ userId, name }) => ({
       userId,
@@ -273,8 +284,8 @@ export async function readPersonalSchedule(options: ReadScope): Promise<Personal
       return null;
     }
     const duties: Duty[] = [];
-    for (const { row, entry, warnings } of data.result) {
-      const { status, requestId, name, serviceId, planId } = row.position;
+    for (const { row, entry, warnings, times } of data.result) {
+      const { status, requestId, name, planId } = row.position;
       if (requestId && status && status !== 'assigned') {
         duties.push({
           id: planId,
@@ -288,7 +299,7 @@ export async function readPersonalSchedule(options: ReadScope): Promise<Personal
           cancelled: row.cancelled,
           published: Boolean(row.published),
           remindedAt: entry.reminder ? entry.lastSent : undefined,
-          times: dutyTimes(row.times, serviceId).map(({ id, dayOffset, time, kind, minutes }) => ({
+          times: times.map(({ id, dayOffset, time, kind, minutes }) => ({
             id,
             dayOffset,
             time,

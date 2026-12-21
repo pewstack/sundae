@@ -11,15 +11,26 @@ export function dutyTimes(times: PlanTime[], serviceId: string | null) {
 
 type Interval = { start: number; end: number };
 
-export function dutyIntervals(options: {
+export function remainingDuty(options: {
   times: PlanTime[];
   starts: Record<string, number>;
   serviceId: string | null;
+  now: number;
 }) {
-  return dutyTimes(options.times, options.serviceId).map((slot) => {
-    const start = options.starts[slot.id] ?? 0;
-    return { start, end: start + slotMinutes(slot) * 60_000 };
-  });
+  const times: PlanTime[] = [];
+  const intervals: Interval[] = [];
+  for (const slot of dutyTimes(options.times, options.serviceId)) {
+    const start = options.starts[slot.id];
+    if (start === undefined) {
+      continue;
+    }
+    const end = start + slotMinutes(slot) * 60_000;
+    if (end > options.now) {
+      times.push(slot);
+      intervals.push({ start, end });
+    }
+  }
+  return { times, intervals };
 }
 
 export function overlaps(left: Interval[], right: Interval[]) {

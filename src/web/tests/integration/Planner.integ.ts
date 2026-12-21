@@ -1827,6 +1827,86 @@ test.describe('Volunteer scheduling', () => {
     return result;
   };
 
+  test('schedules a future rehearsal after the service date', async () => {
+    const date = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const times = plan.times.map((slot) =>
+      slot.kind === 'rehearsal' ? { ...slot, dayOffset: 4 } : slot,
+    );
+    const target = await create(date, times);
+    expect(await schedule({ ...target, type: 'assign', version: 3, userId: null })).toBe('ok');
+    const rotation = {
+      type: 'rotate',
+      from: date,
+      to: date,
+      serviceTypeId: serviceType.id,
+      name: 'Piano',
+      time: '11:00',
+      every: 1,
+      users: ['musician'],
+    };
+    const review = await preview(rotation);
+    expect(review.dates).toMatchObject([{ date, userId: 'musician' }]);
+    expect(await batch(rotation, review.fingerprint)).toBe('ok');
+    expect(await openings()).toMatchObject([{ planId: target.id }]);
+    expect(await schedule({ ...target, type: 'request', version: 5 })).toBe('ok');
+    expect(await schedule({ ...target, type: 'retry', version: 6 })).toBe('ok');
+    expect(await schedule({ ...target, type: 'remind', version: 7 })).toBe('ok');
+    expect(await personal()).toMatchObject({
+      duties: [{ times: [{ kind: 'rehearsal', dayOffset: 4 }] }],
+    });
+    await accept(target.id);
+    expect(await openings()).toEqual([]);
+  });
+
+  test('closes only ended positions today and preserves withdrawals', async () => {
+    const times = plan.times
+      .filter((slot) => slot.kind === 'service')
+      .map((slot) => ({ ...slot, time: slot.id === serviceId ? '03:00' : '22:00' }));
+    const target = await create('2031-03-02', times);
+    const unsent = await create('2031-03-09', times);
+    const { id } = target;
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    const inbox = await personal();
+    const requestId = inbox?.duties[0]?.requestId ?? '';
+
+    // Keep local time between 06:00 and 18:00 regardless of when the test runs.
+    const now = new Date();
+    const hour = now.getUTCHours();
+    const timezone = hour >= 6 && hour < 18 ? 'UTC' : 'Pacific/Tarawa';
+    const date = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(now);
+    await store.db.$client.query('UPDATE planner_plan SET date=$1, timezone=$2', [date, timezone]);
+    const draft = await detail(id);
+    expect(draft?.team).toMatchObject({
+      endedServiceIds: [serviceId],
+      positions: [{ status: 'pending', canRetry: false, canRemind: false }],
+    });
+    expect(await personal()).toMatchObject({ duties: [] });
+    expect(await openings()).toEqual([]);
+    expect(await schedule({ ...unsent, type: 'request', version: 3 })).toBe('conflict');
+    expect(await schedule({ ...target, type: 'retry', version: 4 })).toBe('conflict');
+    await store.db.$client.query("UPDATE planner_delivery SET outcome='sent'");
+    expect(await schedule({ ...target, type: 'remind', version: 4 })).toBe('conflict');
+    const reply = { type: 'respond', id, requestId, response: 'accepted' } as const;
+    expect(await schedule(reply, 'musician')).toBe('conflict');
+    expect(await schedule({ ...target, type: 'assign', version: 4, userId: null })).toBe('ok');
+    const rotation = await preview({
+      type: 'rotate',
+      from: date,
+      to: date,
+      serviceTypeId: serviceType.id,
+      name: 'Piano',
+      time: '03:00',
+      every: 1,
+      users: ['musician'],
+    });
+    expect(rotation.dates).toEqual([]);
+    const add = { type: 'position', name: 'Choir', id, version: 5, serviceId } as const;
+    expect(await schedule(add)).toBe('conflict');
+    expect(await schedule({ ...add, serviceId: null })).toBe('ok');
+    expect(await openings()).toMatchObject([{ position: { name: 'Choir' } }]);
+    expect(deliveries).toHaveLength(1);
+  });
+
   test('creates reviewed drafts across DST once and isolates published metadata from later edits', async () => {
     const { db } = store;
     const gap = { ...serviceType, id: crypto.randomUUID(), name: 'Night', time: '02:30' };

@@ -95,6 +95,13 @@ function PositionHeading(props: { plan: Plan; entry: TeamPosition }) {
   );
 }
 
+function withdrawOnlyFor(team: Team, entry: TeamPosition) {
+  return (
+    Boolean(team.withdrawOnly) ||
+    (entry.serviceId && team.endedServiceIds?.includes(entry.serviceId))
+  );
+}
+
 function PositionRow(props: TeamProps & { entry: TeamPosition }) {
   const { plan, entry, team } = props;
   const t = useTranslations('Planner');
@@ -102,7 +109,8 @@ function PositionRow(props: TeamProps & { entry: TeamPosition }) {
   const { busy, error, submit } = useScheduleChange(props.onChange);
   const current = entry.volunteer?.userId ?? '';
   const [choice, setChoice] = useState(current);
-  const selected = team.withdrawOnly ? '' : choice;
+  const withdrawOnly = withdrawOnlyFor(team, entry);
+  const selected = withdrawOnly ? '' : choice;
   const target = { id: plan.id, version: plan.version, positionId: entry.id };
   const assign = entry.status === 'open' ? 'assign' : 'replace';
   const action = selected ? assign : 'withdraw';
@@ -111,7 +119,7 @@ function PositionRow(props: TeamProps & { entry: TeamPosition }) {
       <PositionHeading plan={plan} entry={entry} />
       <fieldset disabled={busy} className="grid min-w-0 gap-2" aria-label={entry.name}>
         <div className="flex flex-wrap items-center gap-2">
-          {!team.withdrawOnly && (
+          {!withdrawOnly && (
             <NativeSelect
               aria-label={t('volunteer_for', { name: entry.name })}
               value={selected}
@@ -128,7 +136,7 @@ function PositionRow(props: TeamProps & { entry: TeamPosition }) {
               ))}
             </NativeSelect>
           )}
-          {team.withdrawOnly || selected !== current || entry.status === 'revoked' ? (
+          {withdrawOnly || selected !== current || entry.status === 'revoked' ? (
             <Button
               variant="outline"
               onClick={() => {
@@ -262,7 +270,9 @@ export function ServiceTeam(props: TeamProps) {
             >
               <NativeSelectOption value="">{t('all_services')}</NativeSelectOption>
               {plan.times
-                .filter((slot) => slot.kind === 'service')
+                .filter(
+                  (slot) => slot.kind === 'service' && !team.endedServiceIds?.includes(slot.id),
+                )
                 .map((slot) => (
                   <NativeSelectOption key={slot.id} value={slot.id}>
                     {slot.time}

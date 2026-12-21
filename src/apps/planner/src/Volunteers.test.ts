@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlanTime } from './contracts';
 import { copySchedule, newItem } from './Order';
 import { scheduleChangeSchema } from './validations';
-import { dutyIntervals, overlaps, unavailableDuring, validLeaders } from './Volunteers';
+import { overlaps, remainingDuty, unavailableDuring, validLeaders } from './Volunteers';
 
 const service: PlanTime = {
   id: crypto.randomUUID(),
@@ -23,16 +23,32 @@ const rehearsal: PlanTime = {
 const position = { id: crypto.randomUUID(), serviceId: second.id, name: 'Piano' };
 const times = [rehearsal, service, second];
 
-describe(dutyIntervals, () => {
+describe(remainingDuty, () => {
+  const starts = { [service.id]: 0, [second.id]: 3_600_000, [rehearsal.id]: -54_000_000 };
+
   it('includes the rehearsal and only the assigned service', () => {
-    const starts = { [service.id]: 0, [second.id]: 3_600_000, [rehearsal.id]: -54_000_000 };
-    const slots = dutyIntervals({ times, starts, serviceId: second.id });
+    const { intervals: slots } = remainingDuty({
+      times,
+      starts,
+      serviceId: second.id,
+      now: -54_000_000,
+    });
     expect(slots).toStrictEqual([
       { start: -54_000_000, end: -48_600_000 },
       { start: 3_600_000, end: 7_200_000 },
     ]);
     expect(overlaps(slots, [{ start: 0, end: 3_600_000 }])).toBeFalsy();
     expect(overlaps(slots, [{ start: -49_000_000, end: -48_000_000 }])).toBeTruthy();
+  });
+
+  it('keeps ongoing intervals until their exact end and excludes unrelated services', () => {
+    const duty = { times, starts, serviceId: service.id };
+    expect(remainingDuty({ ...duty, now: -48_600_000 }).times).toStrictEqual([service]);
+    expect(remainingDuty({ ...duty, now: 3_599_999 }).times).toStrictEqual([service]);
+    expect(remainingDuty({ ...duty, now: 3_600_000 }).times).toStrictEqual([]);
+    expect(remainingDuty({ ...duty, serviceId: null, now: 3_600_000 }).times).toStrictEqual([
+      second,
+    ]);
   });
 
   it('uses the service zone and excludes an exact midnight finish', () => {

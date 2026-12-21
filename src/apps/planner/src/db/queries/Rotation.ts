@@ -2,7 +2,7 @@ import { and, between, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, Rotation } from '../../contracts';
 import { periodLength } from '../../MultiWeek';
 import { maxDayOffset } from '../../Schedule';
-import { dutyIntervals, overlaps, unavailableDuring } from '../../Volunteers';
+import { overlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
@@ -35,7 +35,6 @@ async function candidates(scope: Scope, input: Rotation) {
         eq(plan.archived, false),
         eq(plan.cancelled, false),
         between(plan.date, input.from, input.to),
-        sql`${plan.date} >= (CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date`,
       ),
     )
     .orderBy(plan.id)
@@ -54,19 +53,23 @@ async function candidates(scope: Scope, input: Rotation) {
       ),
     );
   const byPlan = Map.groupBy(rows, (row) => row.planId);
+  const now = Date.now();
   return records
     .flatMap((record) => {
-      const matching = byPlan
-        .get(record.id)
-        ?.filter((row) =>
-          row.serviceId
-            ? record.times.some((slot) => slot.id === row.serviceId && slot.time === input.time)
-            : input.time === null,
-        );
-      if (!matching?.length) {
+      const matching = (byPlan.get(record.id) ?? []).filter((row) =>
+        row.serviceId
+          ? record.times.some((slot) => slot.id === row.serviceId && slot.time === input.time)
+          : input.time === null,
+      );
+      const [first] = matching;
+      if (!first) {
         return [];
       }
-      return [{ ...record, slot: matching.length === 1 ? matching[0] : undefined }];
+      const { intervals } = remainingDuty({ ...record, serviceId: first.serviceId, now });
+      if (!intervals.length) {
+        return [];
+      }
+      return [{ ...record, intervals, slot: matching.length === 1 ? first : undefined }];
     })
     .toSorted((a, b) => a.date.localeCompare(b.date))
     .filter((_, index) => index % input.every === 0);
@@ -93,13 +96,14 @@ async function constraints(scope: Scope, input: Rotation, accounts: Accounts) {
         inArray(position.status, ['assigned', 'pending', 'accepted']),
       ),
     );
+  const now = Date.now();
   const busy = bookings.flatMap((row) => {
     const user = assignee(row.slot, accounts);
     return user
       ? [
           {
             userId: user.userId,
-            intervals: dutyIntervals({ ...row, serviceId: row.slot.serviceId }),
+            intervals: remainingDuty({ ...row, serviceId: row.slot.serviceId, now }).intervals,
           },
         ]
       : [];
@@ -118,7 +122,7 @@ type Proposal = {
   id: string;
   positionId: string;
   timezone: string;
-  intervals: ReturnType<typeof dutyIntervals>;
+  intervals: ReturnType<typeof remainingDuty>['intervals'];
 };
 
 async function reviewRotation(scope: Scope, input: Rotation, accounts: Accounts) {
@@ -139,7 +143,7 @@ async function reviewRotation(scope: Scope, input: Rotation, accounts: Accounts)
       userId: user.userId,
       membership: user.membership,
       positionId: slot.id,
-      intervals: dutyIntervals({ ...row, serviceId: slot.serviceId }),
+      intervals: row.intervals,
     });
   }
   const existing = await constraints(scope, input, accounts);
