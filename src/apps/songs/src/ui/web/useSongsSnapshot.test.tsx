@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from 'vitest-browser-react';
-import type { Collection, SongsActions, SongsResult, SongsSnapshot } from '../../contracts';
-import { initialFilters, libraryPage } from '../../Library';
+import type {
+  Collection,
+  SongsActions,
+  SongsQuery,
+  SongsResult,
+  SongsSnapshot,
+} from '../../contracts';
+import { initialFilters, libraryMatches, libraryPage } from '../../Library';
 import { defaultPreferences } from '../../Preferences';
 import { useSongsSnapshot } from './useSongsSnapshot';
 
@@ -28,6 +34,36 @@ const library = {
   filters: initialFilters,
   search: 'unreleased lyric',
 } as const;
+const favoritesQuery = {
+  section: 'library',
+  filters: { ...initialFilters, tab: 'favorites' },
+} as const;
+
+function favoriteSongs(favorites: string[]) {
+  const items = libraryMatches(
+    ['dawn', 'dusk'].map((id) => ({
+      id,
+      songId: id,
+      revisionId: id,
+      revision: 1,
+      publishedAt: '2026-01-01',
+      title: id,
+      writer: '',
+      artist: '',
+      arrangement: 'Acoustic',
+      key: 'G',
+      tempo: 90,
+      chart: '',
+    })),
+  );
+  const page = libraryPage({
+    items,
+    filters: favoritesQuery.filters,
+    favorites: new Set(favorites),
+  });
+  const preferences = { ...defaultPreferences, favorites };
+  return { ...loaded, snapshot: { ...snapshot, page, preferences } };
+}
 
 function setup() {
   const actions = {
@@ -56,6 +92,45 @@ function setup() {
   return { actions, open, searchLibrary };
 }
 
+async function overlapFavoriteRemovals() {
+  const { actions } = setup();
+  const refresh = Promise.withResolvers<SongsResult>();
+  const second = Promise.withResolvers<Awaited<ReturnType<SongsActions['change']>>>();
+  actions.read
+    .mockResolvedValueOnce(favoriteSongs(['dawn', 'dusk']))
+    .mockReturnValueOnce(refresh.promise);
+  actions.change
+    .mockResolvedValueOnce({
+      status: 'preferences',
+      preferences: { ...defaultPreferences, favorites: ['dusk'] },
+      canEdit: true,
+    })
+    .mockReturnValueOnce(second.promise);
+  const { result, act, rerender } = await renderHook((query: SongsQuery = favoritesQuery) =>
+    useSongsSnapshot(actions, query),
+  );
+  async function runTimers() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  }
+  await runTimers();
+  await act(async () => {
+    await result.current.savePreferences({ setting: 'favorite', songId: 'dawn', value: false });
+  });
+  await runTimers();
+  expect(actions.read).toHaveBeenCalledTimes(2);
+  await act(() => {
+    void result.current.savePreferences({ setting: 'favorite', songId: 'dusk', value: false });
+  });
+  await act(async () => {
+    refresh.resolve(favoriteSongs(['dusk']));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(actions.read).toHaveBeenCalledTimes(2);
+  return { actions, result, act, rerender, second, runTimers };
+}
+
 describe(useSongsSnapshot, () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -63,6 +138,54 @@ describe(useSongsSnapshot, () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it.each([
+    { outcome: 'succeeds', favorites: [] },
+    { outcome: 'fails', favorites: ['dusk'] },
+  ])('refreshes favorites when an overlapping removal $outcome', async ({ outcome, favorites }) => {
+    const { actions, result, act, second, runTimers } = await overlapFavoriteRemovals();
+    actions.read.mockResolvedValue(favoriteSongs(favorites));
+    await act(async () => {
+      second.resolve(
+        outcome === 'fails'
+          ? { status: 'failed' }
+          : {
+              status: 'preferences',
+              preferences: { ...defaultPreferences, favorites },
+              canEdit: true,
+            },
+      );
+      await second.promise;
+    });
+    await runTimers();
+    expect(result.current.preferences?.favorites).toStrictEqual(favorites);
+    const page = result.current.data?.snapshot.page;
+    expect(page?.items.map(({ song }) => song.songId)).toStrictEqual(favorites);
+    expect(page?.count).toBe(favorites.length);
+    expect(actions.read).toHaveBeenCalledTimes(3);
+  });
+
+  it('loads another view without waiting for or restarting after a favorite removal', async () => {
+    const { actions, result, act, rerender, second, runTimers } = await overlapFavoriteRemovals();
+    const navigation = Promise.withResolvers<SongsResult>();
+    actions.read.mockReturnValueOnce(navigation.promise);
+    const query = { section: 'collections', collection: friday.id } as const;
+    await rerender(query);
+    await runTimers();
+    expect(actions.read).toHaveBeenLastCalledWith(query);
+
+    await act(async () => {
+      second.resolve({ status: 'failed' });
+      await second.promise;
+    });
+    await runTimers();
+    await act(async () => {
+      navigation.resolve(loaded);
+      await navigation.promise;
+    });
+    expect(result.current.data?.snapshot).toStrictEqual(snapshot);
+    expect(actions.read).toHaveBeenCalledTimes(3);
   });
 
   it('keeps private lyrics out of preference saves without reloading the library', async () => {

@@ -167,7 +167,10 @@ export function useSongsSnapshot(actions: SongsActions, query: SongsQuery) {
   });
 
   const page = data?.snapshot.page;
-  const outdated =
+  // A preference save cancels this view's read. Retry stale favorites once all edits settle.
+  const refreshFavorites =
+    data?.key === key &&
+    pending.length === 0 &&
     page?.filters.tab === 'favorites' &&
     page.items.some(({ song }) => !data?.snapshot.preferences.favorites?.includes(song.songId));
   const load = useEffectEvent(() => {
@@ -179,13 +182,13 @@ export function useSongsSnapshot(actions: SongsActions, query: SongsQuery) {
   useEffect(() => {
     requests.current += 1;
     const timer =
-      (data?.key === key && !outdated) || unavailable
+      (data?.key === key && !refreshFavorites) || unavailable
         ? undefined
         : window.setTimeout(load, search ? 150 : 0);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [key, search, outdated, data?.key, unavailable]);
+  }, [key, search, refreshFavorites, data?.key, unavailable]);
 
   useEffect(() => {
     function checkAccess(event: FocusEvent | PageTransitionEvent) {
