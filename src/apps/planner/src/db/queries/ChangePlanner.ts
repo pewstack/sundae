@@ -167,21 +167,21 @@ async function saveOrder(
   if (!current) {
     return 'conflict';
   }
-  const order =
-    change.type === 'order'
-      ? change.order
-      : await appendMusic(scope, { order: current.order, change });
-  if (typeof order === 'string') {
-    return order;
-  }
-  if (
-    change.type === 'order' &&
-    !(await validPins(current.cancelled ? { ...scope, songs: undefined } : scope, {
-      current: current.order,
-      next: order,
-    }))
-  ) {
-    return 'invalid_chart';
+  let order: ServiceOrder;
+  if (change.type === 'order') {
+    // Songs access can change without advancing the draft version.
+    const { chartDetailsHidden, ...submitted } = change.order;
+    const access = current.cancelled || chartDetailsHidden ? { ...scope, songs: undefined } : scope;
+    if (!(await validPins(access, { current: current.order, next: submitted }))) {
+      return 'invalid_chart';
+    }
+    order = submitted;
+  } else {
+    const appended = await appendMusic(scope, { order: current.order, change });
+    if (typeof appended === 'string') {
+      return appended;
+    }
+    order = appended;
   }
   const services = new Set(
     current.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id),

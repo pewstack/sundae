@@ -93,6 +93,7 @@ const item = z
   );
 
 const order = z.strictObject({
+  chartDetailsHidden: z.literal(true).optional(),
   targetMinutes: z.int().min(1).max(1440).nullable(),
   items: z
     .array(item)

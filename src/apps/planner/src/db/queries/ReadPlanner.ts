@@ -1,7 +1,7 @@
 import { churchTable } from '@sundae/app-churches/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, asc, desc, eq, getTableColumns, gte, lt, sql } from 'drizzle-orm';
-import type { PlannerSnapshot, PlannerView } from '../../contracts';
+import type { Plan, PlannerSnapshot, PlannerView } from '../../contracts';
 import { withoutChartDetails } from '../../Order';
 import { planChanges } from '../../Publication';
 import { localDate } from '../../Schedule';
@@ -196,12 +196,15 @@ async function prepareMusic(
   },
 ): Promise<PlannerSnapshot['musicians']> {
   const { selected, team } = selection;
-  const active = selected?.active;
-  if (!active) {
+  if (!selected) {
     return undefined;
   }
+  const active: Plan = selected.active;
   if (!scope.songs || active.cancelled || active.archived) {
     active.order = { ...active.order, items: active.order.items.map(withoutChartDetails) };
+    if (selected.pendingChanges && active.order.items.some((item) => item.revisionId)) {
+      active.order.chartDetailsHidden = true;
+    }
   }
   if (
     !scope.coordinatorId ||
