@@ -16,6 +16,12 @@
   size-adjust: 103%;
 }
 
+.sbdocs p > code,
+.sbdocs li > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Keep handbook artwork out of the component canvas. */
 .sbdocs .first-light-art,
 .sbdocs .first-light-logos {
