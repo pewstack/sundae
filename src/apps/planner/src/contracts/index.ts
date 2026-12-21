@@ -234,6 +234,7 @@ export type Position = { id: string; name: string; serviceId: string | null };
 export type Volunteer = { userId: string; name: string };
 export type ResponseStatus = 'assigned' | 'pending' | 'accepted' | 'declined';
 export type DeliveryOutcome = 'sent' | 'unconfigured' | 'failed';
+export type DeliveryState = DeliveryOutcome | 'sending' | 'superseded';
 export type Dispatch = (message: {
   to: string;
   locale: string;
@@ -249,7 +250,7 @@ export type TeamPosition = Position &
   Warnings & {
     volunteer?: Volunteer;
     status: ResponseStatus | 'open' | 'revoked';
-    delivery?: DeliveryOutcome | 'sending';
+    delivery?: DeliveryState;
     lastSent?: string;
     reminder?: boolean;
     canRemind?: boolean;

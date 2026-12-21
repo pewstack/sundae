@@ -225,6 +225,7 @@
     "retry": "Retry email",
     "delivery_sent": "In app and accepted by email provider",
     "delivery_sending": "In app · Sending email…",
+    "delivery_superseded": "In app · Email skipped",
     "delivery_failed": "In app · Email failed",
     "delivery_unconfigured": "In app only · Email not configured",
     "request_subject": "Volunteer request",

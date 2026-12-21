@@ -1,5 +1,5 @@
 import { userTable } from '@sundae/app-users/db';
-import type { Database } from '@sundae/libs/db';
+import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
 import type {
   Dispatch,
@@ -289,6 +289,15 @@ function deliveryClaim(message: Booking) {
   );
 }
 
+async function finishDelivery(options: {
+  db: DbExecutor;
+  message: Booking;
+  outcome: Exclude<Booking['outcome'], 'sending'>;
+}) {
+  const { db, message, outcome } = options;
+  await db.update(delivery).set({ outcome }).where(deliveryClaim(message));
+}
+
 // Serialize authorization with replacement, responses and cancellation. Release
 // the connection before calling the provider, then finalize only our own claim.
 async function deliver(options: Options, planId: string, message: Booking): Promise<PlannerResult> {
@@ -308,6 +317,7 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
       latest.outcome !== 'sending' ||
       latest.retriedAt?.getTime() !== message.retriedAt?.getTime()
     ) {
+      await finishDelivery({ db, message, outcome: 'superseded' });
       return 'conflict';
     }
     const positions = await positionsFor(scope, planId);
@@ -318,13 +328,14 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
       row.status !== 'pending' ||
       !activeSchedule(active, row.serviceId)
     ) {
+      await finishDelivery({ db, message, outcome: 'superseded' });
       return 'conflict';
     }
     const accounts = await roster({ ...scope, dispatch: true }, [userId, row.userId]);
     const recipient = assignee(row, accounts);
     const allowed = accounts.get(userId)?.coordinator && recipient;
     if (!allowed || (await staleWarnings(scope, { row, accounts }))) {
-      await db.update(delivery).set({ outcome: 'failed' }).where(deliveryClaim(message));
+      await finishDelivery({ db, message, outcome: 'failed' });
       return allowed ? 'conflict' : 'unavailable';
     }
     return {
@@ -338,7 +349,7 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
     return payload;
   }
   const outcome = await options.dispatch(payload).catch(() => 'failed' as const);
-  await options.db.update(delivery).set({ outcome }).where(deliveryClaim(message));
+  await finishDelivery({ db: options.db, message, outcome });
   return 'ok';
 }
 
