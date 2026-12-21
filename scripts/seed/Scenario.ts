@@ -4,6 +4,7 @@ import { counterApp } from '@sundae/app-counter/definition';
 import { seeder as counterSeeder } from '@sundae/app-counter/seed';
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import { seeder as organizationsSeeder } from '@sundae/app-organizations/seed';
+import { plannerApp } from '@sundae/app-planner/definition';
 import { songsApp } from '@sundae/app-songs/definition';
 import { seeder as songsSeeder } from '@sundae/app-songs/seed';
 import { usersApp } from '@sundae/app-users/definition';
@@ -22,7 +23,7 @@ import { sundaeConfig } from '../../sundae.config';
  */
 export const seedScenario = async (runtime: AppRuntime) => {
   const catalog = createAppCatalog({
-    installed: [usersApp, organizationsApp, churchesApp, counterApp, songsApp],
+    installed: [usersApp, organizationsApp, churchesApp, counterApp, songsApp, plannerApp],
     offered: sundaeConfig.settings.apps,
   });
 

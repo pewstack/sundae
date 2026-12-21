@@ -1,0 +1,58 @@
+import { plannerApp } from '@sundae/app-planner/definition';
+import { createAppCatalog, resolveEnabledApps } from '@sundae/libs/registry';
+import { describe, expect, it } from 'vitest';
+import { navigationFor } from './Apps';
+import { resolveDashboardApps } from './DashboardNavigation';
+import { plannerPath, plannerView } from './PlannerNavigation';
+
+describe(plannerPath, () => {
+  const path = '/fr/acme/north/planner';
+
+  it('restores a localized, filtered view without exposing plan details', () => {
+    const view = {
+      tab: 'archived',
+      page: 2,
+      serviceTypeId: 'choir',
+      plan: 'sunday',
+      notes: 'private',
+    } as const;
+    const url = plannerPath(path, view);
+    expect(url).toBe(`${path}?tab=archived&type=choir&page=3&plan=sunday`);
+    expect(
+      plannerView(Object.fromEntries(new URL(url, 'https://example.test').searchParams)),
+    ).toStrictEqual({
+      tab: 'archived',
+      page: 2,
+      serviceTypeId: 'choir',
+      plan: 'sunday',
+    });
+  });
+
+  it('opens the first upcoming page for unknown tabs and negative pages', () => {
+    expect(plannerPath(path, plannerView({ tab: 'unknown', page: '-1' }))).toBe(path);
+  });
+});
+
+const menu = (options: { offered: string[]; enabledIds: string[]; read: boolean }) => {
+  const catalog = createAppCatalog({ installed: [plannerApp], offered: options.offered });
+  const apps = resolveEnabledApps({ catalog, enabledIds: options.enabledIds });
+  return resolveDashboardApps({
+    apps,
+    navigationFor,
+    canAccessPublicApp: () => false,
+    permissions: options.read ? { 'planner.plans': ['read'] } : {},
+  });
+};
+
+describe('Planner navigation', () => {
+  it('requires an offer, a church activation and a read grant without requiring Songs', () => {
+    const active = { offered: ['planner'], enabledIds: ['planner'], read: true };
+    expect(menu(active)[0]?.sections.map((entry) => entry.path)).toStrictEqual([
+      '/planner',
+      '/planner/service-types',
+    ]);
+    expect(menu({ ...active, offered: [] })).toStrictEqual([]);
+    expect(menu({ ...active, enabledIds: [] })).toStrictEqual([]);
+    expect(menu({ ...active, read: false })).toStrictEqual([]);
+  });
+});
