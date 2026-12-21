@@ -2262,6 +2262,42 @@ test.describe('Volunteer scheduling', () => {
     expect(unpublished?.plans).toEqual([]);
   });
 
+  test('saves a full order after copying items past one MiB', async () => {
+    const source = { id: plan.id, version: 2 };
+    const destination = { id: crypto.randomUUID(), version: 1 };
+    const items = Array.from({ length: 100 }, () => ({
+      ...baptism(serviceId),
+      notes: '雪'.repeat(2000),
+    }));
+    const order = { targetMinutes: null, items };
+    expect(Buffer.byteLength(JSON.stringify(order))).toBeLessThan(1024 * 1024);
+    expect(await store.save({ type: 'plan', plan })).toBe('ok');
+    expect(await store.save({ type: 'order', id: plan.id, version: 1, order })).toBe('ok');
+    expect(
+      await store.save({ type: 'copy', ...source, newId: destination.id, date: '2031-03-09' }),
+    ).toBe('ok');
+    const input = { source, destination, items: items.map((item) => item.id) };
+    expect(await copyItems({ db: store.db, ...north, input })).toBe('ok');
+    const snapshot = await detail(destination.id);
+    const combined = { targetMinutes: 60, items: snapshot?.active?.order.items ?? [] };
+    expect(combined.items).toHaveLength(200);
+    expect(Buffer.byteLength(JSON.stringify(combined))).toBeGreaterThan(1024 * 1024);
+    expect(
+      await store.save({ type: 'order', id: destination.id, version: 2, order: combined }),
+    ).toBe('ok');
+    expect(
+      await copyItems({
+        db: store.db,
+        ...north,
+        input: {
+          source,
+          destination: { ...destination, version: 3 },
+          items: input.items.slice(0, 1),
+        },
+      }),
+    ).toBe('copy_mismatch');
+  });
+
   test('appends only selected items with exact pins and remapped links without changing either publication', async () => {
     const { db } = store;
     const first = await create(period.from);
