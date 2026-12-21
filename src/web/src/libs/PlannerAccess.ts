@@ -21,6 +21,7 @@ import {
   copyItems,
   readOverview,
   planBatch,
+  calendarGeneration,
   changeCalendar,
   changeSchedule,
   readOpenings,
@@ -320,7 +321,13 @@ export async function getScheduleAccess(params: DashboardParams, view: 'personal
       return null;
     }
     revalidatePlanner();
-    return token ? new URL(`/api/planner/calendar.ics?token=${token}`, getBaseUrl()).href : '';
+    if (!token) {
+      return 'revoked';
+    }
+    return {
+      url: new URL(`/api/planner/calendar.ics?token=${token}`, getBaseUrl()).href,
+      generation: await calendarGeneration({ token }),
+    };
   };
   return {
     churchName,

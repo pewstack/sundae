@@ -15,6 +15,7 @@ import type {
   ServiceType,
 } from '@sundae/app-planner/contracts';
 import {
+  calendarGeneration,
   changeCalendar,
   readCalendar,
   readMusicHistory,
@@ -1567,7 +1568,7 @@ test.describe('Volunteer scheduling', () => {
 
   test('keeps unsent assignments private and retries only a failed delivery with the original key', async () => {
     const target = await create('2031-03-02');
-    expect(await personal()).toEqual({ calendar: false, duties: [], dates: [] });
+    expect(await personal()).toStrictEqual({ calendarGeneration: null, duties: [], dates: [] });
     expect(await personal('outsider')).toBeNull();
     expect(await openings('musician')).toBeNull();
     const request = { ...target, type: 'request', version: 3 } as const;
@@ -1606,7 +1607,7 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...target, type: 'remind', version: 7 })).toBe('conflict');
     expect(await schedule({ ...target, type: 'assign', version: 7, userId: 'editor' })).toBe('ok');
     expect(await schedule({ ...reply, response: 'accepted' }, 'musician')).toBe('conflict');
-    expect(await personal()).toEqual({ calendar: false, duties: [], dates: [] });
+    expect(await personal()).toStrictEqual({ calendarGeneration: null, duties: [], dates: [] });
     expect(deliveries).toHaveLength(3);
   });
 
@@ -2038,7 +2039,7 @@ test.describe('Volunteer scheduling', () => {
     await db.$client.query("UPDATE organization_member SET role='admin' WHERE user_id='musician'");
     expect(await openings('musician')).toEqual([]);
     expect(await personal()).toMatchObject({
-      calendar: true,
+      calendarGeneration: await calendarGeneration({ token }),
       duties: [{ id, status: 'accepted' }],
     });
     expect(await readCalendar(db, token)).toEqual(feed);
@@ -2152,7 +2153,20 @@ test.describe('Volunteer scheduling', () => {
     expect(await calendar('generate', 'outsider')).toBeNull();
     expect(await calendar('forged')).toBeNull();
     const first = (await calendar('generate')) ?? '';
+    const generation = await calendarGeneration({ token: first });
+    const storage = await db.$client.query('SELECT digest FROM planner_calendar');
+    expect(generation).not.toBe(first);
+    expect(JSON.stringify(storage.rows)).not.toContain(generation);
+    expect(await personal()).toStrictEqual({
+      calendarGeneration: generation,
+      duties: [],
+      dates: [],
+    });
+
     const second = (await calendar('generate')) ?? '';
+    const replacement = await calendarGeneration({ token: second });
+    expect(replacement).not.toBe(generation);
+    expect(await personal()).toMatchObject({ calendarGeneration: replacement });
     expect(await readCalendar(db, first)).toBeNull();
     expect(await readCalendar(db, second)).toMatchObject({ locale: 'fr' });
     await grant({});
@@ -2164,8 +2178,10 @@ test.describe('Volunteer scheduling', () => {
       "UPDATE church_app SET enabled=true; UPDATE church_member SET id='changed' WHERE id='direct'",
     );
     expect(await readCalendar(db, second)).toBeNull();
+    expect(await personal()).toMatchObject({ calendarGeneration: null });
     await db.$client.query("UPDATE church_member SET id='direct' WHERE id='changed'");
     expect(await calendar('revoke')).toBe('');
+    expect(await personal()).toMatchObject({ calendarGeneration: null });
     expect(await readCalendar(db, second)).toBeNull();
   });
 

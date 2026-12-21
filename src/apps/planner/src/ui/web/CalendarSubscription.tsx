@@ -5,22 +5,68 @@ import { Input } from '@sundae/design-system/components/input';
 import { CalendarSyncIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { CalendarAction } from '../../contracts';
+import type { CalendarAction, CalendarLink } from '../../contracts';
 
-export function CalendarSubscription(props: { active: boolean; onCalendar: CalendarAction }) {
+function CopyLink(props: { url: string }) {
   const t = useTranslations('Planner');
-  const [link, setLink] = useState('');
+  const [message, setMessage] = useState<'copied' | 'copy_manually'>();
+  return (
+    <div className="grid min-w-0 gap-2">
+      <p className="text-caption">{t('calendar_once')}</p>
+      <Field label={t('calendar_url')}>
+        <Input
+          readOnly
+          value={props.url}
+          onFocus={(event) => {
+            event.target.select();
+          }}
+        />
+      </Field>
+      <Button
+        variant="outline"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(props.url);
+            setMessage('copied');
+          } catch {
+            setMessage('copy_manually');
+          }
+        }}
+      >
+        {t('copy_link')}
+      </Button>
+      <output className="text-caption text-primary">{message && t(message)}</output>
+    </div>
+  );
+}
+
+export function CalendarSubscription(props: {
+  generation: string | null;
+  onCalendar: CalendarAction;
+}) {
+  const t = useTranslations('Planner');
+  const [generation, setGeneration] = useState(props.generation);
+  const [link, setLink] = useState<CalendarLink>();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<'failed' | 'copied' | 'copy_manually' | 'revoked'>();
+  const [message, setMessage] = useState<'failed' | 'revoked'>();
+
+  // The action can return the new link before or after its refreshed schedule.
+  if (generation !== props.generation) {
+    setGeneration(props.generation);
+    if (link && link.generation !== props.generation) {
+      setLink(undefined);
+    }
+  }
+
   async function change(operation: 'generate' | 'revoke') {
     setBusy(true);
+    setLink(undefined);
     setMessage(undefined);
     const result = await props.onCalendar(operation).catch(() => null);
-    setLink(result ?? '');
-    if (result === null) {
-      setMessage('failed');
-    } else if (!result) {
-      setMessage('revoked');
+    if (result && result !== 'revoked') {
+      setLink(result);
+    } else {
+      setMessage(result ?? 'failed');
     }
     setBusy(false);
   }
@@ -32,7 +78,7 @@ export function CalendarSubscription(props: { active: boolean; onCalendar: Calen
         {t('private_calendar')}
       </h2>
       <p className="text-body-sm text-subtle-foreground">{t('calendar_hint')}</p>
-      {props.active && <p className="text-caption text-primary">{t('calendar_active')}</p>}
+      {props.generation && <p className="text-caption text-primary">{t('calendar_active')}</p>}
       <div className="flex flex-wrap gap-2">
         <Button
           variant="outline"
@@ -41,9 +87,9 @@ export function CalendarSubscription(props: { active: boolean; onCalendar: Calen
             void change('generate');
           }}
         >
-          {t(props.active ? 'regenerate' : 'generate')}
+          {t(props.generation ? 'regenerate' : 'generate')}
         </Button>
-        {props.active && (
+        {props.generation && (
           <Button
             variant="ghost"
             disabled={busy}
@@ -55,37 +101,12 @@ export function CalendarSubscription(props: { active: boolean; onCalendar: Calen
           </Button>
         )}
       </div>
-      {link && props.active && (
-        <div className="grid min-w-0 gap-2">
-          <p className="text-caption">{t('calendar_once')}</p>
-          <Field label={t('calendar_url')}>
-            <Input
-              readOnly
-              value={link}
-              onFocus={(event) => {
-                event.target.select();
-              }}
-            />
-          </Field>
-          <Button
-            variant="outline"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(link);
-                setMessage('copied');
-              } catch {
-                setMessage('copy_manually');
-              }
-            }}
-          >
-            {t('copy_link')}
-          </Button>
-        </div>
+      {link && link.generation === props.generation && (
+        <CopyLink key={link.generation} url={link.url} />
       )}
-      {message === 'failed' ? (
-        <Alert variant="destructive">{t('failed')}</Alert>
-      ) : (
-        <output className="text-caption text-primary">{message && t(message)}</output>
+      {message === 'failed' && <Alert variant="destructive">{t('failed')}</Alert>}
+      {message === 'revoked' && !props.generation && (
+        <output className="text-caption text-primary">{t('revoked')}</output>
       )}
     </section>
   );
