@@ -74,10 +74,12 @@ export const IconRail = meta.story({
 });
 
 export const MobileDrawer = AppGrid.extend({
+  tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'mobile' } },
 });
 
 export const DisabledApp = meta.story({
+  tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'desktop' } },
   parameters: {
     docs: {
