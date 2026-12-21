@@ -1,22 +1,30 @@
 import preview from '@sundae/storybook/preview';
 import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
-import { IntlProvider } from 'use-intl';
+import { useTranslations } from 'use-intl';
 import type { SongsView } from '../src/contracts';
-import en from '../src/locales/en.json';
-import fr from '../src/locales/fr.json';
 import { SongsWorkspace } from '../src/ui/web/Library';
+import { songMessages, withSongMessages } from './messages';
 import { sampleActions } from './SampleActions';
 import { useSamples } from './useSamples';
 
 function Rehearsal() {
   const [view, setView] = useState<SongsView>({});
   const { songs, collections } = useSamples();
+  const sample = useTranslations('SongStories');
   // oxlint-disable-next-line react/hook-use-state -- Keep the same in-memory store across navigation.
   const [actions] = useState(() => {
     const [opening] = songs;
     const alternate = opening
-      ? [{ ...opening, arrangement: 'Duo', id: 'duo', revisionId: 'duo', key: 'Dm' as const }]
+      ? [
+          {
+            ...opening,
+            arrangement: sample('duo'),
+            id: 'duo',
+            revisionId: 'duo',
+            key: 'Dm' as const,
+          },
+        ]
       : [];
     return sampleActions({ songs: [...songs, ...alternate], collections, canEdit: true });
   });
@@ -35,25 +43,21 @@ function Rehearsal() {
 const meta = preview.meta({
   title: 'Prototypes/Songs/Rehearsal',
   tags: ['fictional', 'visual'],
-  decorators: [
-    (Story, context) => {
-      const french = context.globals.locale === 'fr';
-      return (
-        <IntlProvider locale={french ? 'fr' : 'en'} messages={french ? fr : en} timeZone="UTC">
-          <Story />
-        </IntlProvider>
-      );
-    },
-  ],
+  decorators: [withSongMessages],
   render: Rehearsal,
 });
 
 export const StageMobile = meta.story({
   globals: { locale: 'fr', viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement, userEvent }) {
-    const labels = fr.Songs;
+    const { Songs: labels, SongStories: samples } = songMessages('fr');
     const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await canvas.findByRole('button', { name: /^1 Lumière du matin/u }));
+    await userEvent.click(
+      await canvas.findByRole('button', {
+        name: (name) => name.startsWith(`1 ${samples.morning.title}`),
+      }),
+    );
+    await expect(canvas.queryByRole('button', { name: samples.play })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: labels.stage }));
     const dialog = await page.findByRole('dialog');
     const stage = within(dialog);
@@ -74,10 +78,10 @@ export const StageMobile = meta.story({
     await expect(chart.scrollWidth).toBeLessThanOrEqual(chart.clientWidth);
     await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
     await userEvent.keyboard('{ArrowRight}');
-    await expect(stage.getByRole('heading', { name: labels.river.title })).toBeVisible();
+    await expect(stage.getByRole('heading', { name: samples.river.title })).toBeVisible();
     await expect(stage.getByRole('combobox', { name: labels.capo })).toHaveValue('0');
     await userEvent.keyboard('{Escape}');
-    await expect(await canvas.findByRole('heading', { name: labels.river.title })).toBeVisible();
+    await expect(await canvas.findByRole('heading', { name: samples.river.title })).toBeVisible();
     await waitFor(async () => {
       await expect(canvas.getByRole('button', { name: labels.stage })).toHaveFocus();
     });
@@ -87,8 +91,8 @@ export const StageMobile = meta.story({
 });
 
 export const ClaimCollection = meta.story({
-  async play({ canvas, canvasElement, userEvent }) {
-    const labels = en.Songs;
+  async play({ canvas, canvasElement, userEvent, globals }) {
+    const { Songs: labels, SongStories: samples } = songMessages(globals.locale);
     const page = within(canvasElement.ownerDocument.body);
     const picker = { name: labels.collection };
     const initial = await canvas.findByRole('combobox', picker);
@@ -99,28 +103,32 @@ export const ClaimCollection = meta.story({
     await waitFor(async () => {
       await expect(canvas.queryByRole('button', claim)).not.toBeInTheDocument();
     });
-    await expect(canvas.getByRole('combobox', picker)).toHaveDisplayValue('Last week · Public');
+    await expect(canvas.getByRole('combobox', picker)).toHaveDisplayValue(
+      `${samples.last_week} · ${labels.collection_public}`,
+    );
     await userEvent.click(canvas.getByRole('button', { name: labels.edit_collection }));
     const edit = within(await page.findByRole('dialog'));
     await userEvent.click(edit.getByRole('radio', { name: labels.collection_private }));
     await userEvent.click(edit.getByRole('button', { name: labels.save_collection }));
     await expect(await canvas.findByRole('combobox', picker)).toHaveDisplayValue(
-      'Last week · Private',
+      `${samples.last_week} · ${labels.collection_private}`,
     );
   },
 });
 
 export const PrepareCollection = meta.story({
-  async play({ canvas, canvasElement, userEvent }) {
-    const labels = en.Songs;
+  async play({ canvas, canvasElement, globals, userEvent }) {
+    const { Songs: labels, SongStories: samples } = songMessages(globals.locale);
+    const options = labels.actions.replace('{title}', samples.morning.title);
     const page = within(canvasElement.ownerDocument.body);
     await userEvent.click(await canvas.findByRole('button', { name: labels.duplicate_collection }));
     const duplicate = within(await page.findByRole('dialog'));
     await expect(duplicate.getByRole('radio', { name: labels.collection_private })).toBeChecked();
     await userEvent.click(duplicate.getByRole('button', { name: labels.duplicate_collection }));
     const picker = await canvas.findByRole('combobox', { name: labels.collection });
-    await expect(picker).toHaveDisplayValue('Copy of Friday rehearsal · Private');
-    await userEvent.click(canvas.getByRole('button', { name: 'Options for Light of the morning' }));
+    const title = labels.collection_copy_name.replace('{title}', samples.friday);
+    await expect(picker).toHaveDisplayValue(`${title} · ${labels.collection_private}`);
+    await userEvent.click(canvas.getByRole('button', { name: options }));
     await userEvent.click(await page.findByRole('menuitem', { name: labels.repeat_song }));
     await waitFor(async () => {
       await expect(canvas.getAllByRole('listitem')).toHaveLength(4);
@@ -129,9 +137,7 @@ export const PrepareCollection = meta.story({
     if (!first || !repeat) {
       throw new Error('Missing opening pair');
     }
-    await userEvent.click(
-      within(first).getByRole('button', { name: 'Options for Light of the morning' }),
-    );
+    await userEvent.click(within(first).getByRole('button', { name: options }));
     await userEvent.click(await page.findByRole('menuitem', { name: labels.change_version }));
     const dialog = within(await page.findByRole('dialog'));
     await userEvent.selectOptions(
@@ -140,12 +146,12 @@ export const PrepareCollection = meta.story({
     );
     await userEvent.click(dialog.getByRole('button', { name: labels.apply_version }));
     await waitFor(async () => {
-      await expect(first).toHaveTextContent('Duo');
+      await expect(first).toHaveTextContent(samples.duo);
       await expect(first).toHaveTextContent('Dm');
-      await expect(repeat).toHaveTextContent('Acoustic');
+      await expect(repeat).toHaveTextContent(labels.acoustic);
     });
     await userEvent.selectOptions(picker, 'friday');
     await expect(canvas.getAllByRole('listitem')).toHaveLength(3);
-    await expect(canvas.queryByText('Duo · v1')).not.toBeInTheDocument();
+    await expect(canvas.queryByText(`${samples.duo} · v1`)).not.toBeInTheDocument();
   },
 });

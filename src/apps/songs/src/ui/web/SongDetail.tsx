@@ -24,8 +24,6 @@ import type {
 import { Chart, Cover } from './Chart';
 import { PersonalControls } from './PersonalControls';
 import { ExportChart, PrintChart } from './PrintChart';
-import type { GuideTrack } from './Recording';
-import { Recording } from './Recording';
 import { ArchiveSong, CopyLink, Credits } from './SongActions';
 import { EditSongButton } from './SongEditor';
 import type { SongEditor } from './SongEditor';
@@ -41,7 +39,10 @@ type DetailProps = {
   onToggleDetails: () => void;
   collection?: Collection;
   canEdit: boolean;
-  sample?: GuideTrack;
+  renderExtras?: (
+    song: Song,
+    performanceKey: Key,
+  ) => { chartFooter: React.ReactNode; files: React.ReactNode } | null;
   library: Song[];
   history: Song[];
   collections: Collection[];
@@ -328,6 +329,7 @@ export function SongDetail(props: DetailProps) {
   const previous = song.revisionId !== current.revisionId;
   const baseKey = previous ? song.key : props.active.key;
   const key = preview ?? baseKey;
+  const extras = props.renderExtras?.(song, key);
   const { chords, large, capos } = props.preferences;
   const capo = capos[id] ?? 0;
   const shapes = shapesFor(key, capo);
@@ -436,15 +438,12 @@ export function SongDetail(props: DetailProps) {
             large={large}
             library={inLibrary}
           />
-          {props.sample && (
-            <div className="sticky -bottom-2.5 z-10 mt-auto -mb-2.5 bg-sheet pt-2 pb-2.5 print:hidden">
-              <Recording track={props.sample} name={song.arrangement} performanceKey={key} />
-            </div>
-          )}
+          {extras?.chartFooter}
         </article>
         {inLibrary && (
           <SongInspector
             {...props}
+            additionalFiles={extras?.files}
             detailsId={detailsId}
             song={song}
             current={current}

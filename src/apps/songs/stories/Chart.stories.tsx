@@ -1,27 +1,16 @@
 import preview from '@sundae/storybook/preview';
 import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
-import { IntlProvider } from 'use-intl';
 import type { SongEdit } from '../src/contracts';
-import en from '../src/locales/en.json';
-import fr from '../src/locales/fr.json';
 import { Chart } from '../src/ui/web/Chart';
 import { SongEditor } from '../src/ui/web/SongEditor';
+import { songMessages, withSongMessages } from './messages';
 import { sampleActions } from './SampleActions';
 
 const meta = preview.meta({
   title: 'Prototypes/Songs/Chart',
   tags: ['fictional', 'visual'],
-  decorators: [
-    (Story, context) => {
-      const french = context.globals.locale === 'fr';
-      return (
-        <IntlProvider locale={french ? 'fr' : 'en'} messages={french ? fr : en}>
-          <Story />
-        </IntlProvider>
-      );
-    },
-  ],
+  decorators: [withSongMessages],
 });
 
 export const InlineFormatting = meta.story({
@@ -37,7 +26,7 @@ export const ZoomedChart = meta.story({
   globals: { locale: 'fr', viewport: { value: 'mobile' } },
   render: () => (
     <article lang="fr" style={{ zoom: 2 }}>
-      <h2 className="mb-4 text-heading-3">{fr.Songs.morning.title}</h2>
+      <h2 className="mb-4 text-heading-3">{songMessages('fr').SongStories.morning.title}</h2>
       <Chart
         chart={
           '{sov}\n[D]Lu[E/G♯]mière du matin\n{eov}\n{soc}\n[Bm7]Joie[C] [F♯m7]extraordinaire\n{eoc}'
@@ -51,7 +40,8 @@ export const ZoomedChart = meta.story({
   ),
   async play({ canvas, canvasElement }) {
     await canvasElement.ownerDocument.fonts.ready;
-    await expect(canvas.getByRole('heading', { name: fr.Songs.verse_heading })).toBeVisible();
+    const labels = songMessages('fr').Songs;
+    await expect(canvas.getByRole('heading', { name: labels.verse_heading })).toBeVisible();
     const chord = canvas.getByText('E/G♯').getBoundingClientRect();
     const syllable = canvas.getByText('mière').getBoundingClientRect();
     await expect(chord.left).toBeCloseTo(syllable.left, 0);
@@ -101,7 +91,7 @@ export const KeyboardEditor = meta.story({
   globals: { viewport: { value: 'mobile' } },
   render: Editor,
   async play({ canvas, canvasElement, userEvent }) {
-    const labels = en.Songs;
+    const labels = songMessages().Songs;
     const page = within(canvasElement.ownerDocument.body);
     canvas.getByRole('button', { name: labels.new_song }).focus();
     await userEvent.keyboard('{Enter}');

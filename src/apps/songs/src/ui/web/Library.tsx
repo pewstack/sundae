@@ -24,7 +24,6 @@ import type {
 import { editorTarget, initialFilters, libraryPage, selection } from '../../Library';
 import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
 import { LibraryIndex } from './LibraryIndex';
-import type { GuideTrack } from './Recording';
 import { SaveError, SaveErrorContext } from './SaveError';
 import { CopyLink } from './SongActions';
 import { SongDetail } from './SongDetail';
@@ -159,7 +158,8 @@ type WorkspaceProps = SongsNavigation & {
   churchName: string;
   storageKey: string;
   actions: SongsActions;
-  samples?: GuideTrack[];
+  badge?: string;
+  renderSongExtras?: React.ComponentProps<typeof SongDetail>['renderExtras'];
 };
 
 function WorkspaceActions(props: {
@@ -251,7 +251,7 @@ function WorkspaceFrame(props: {
         <WorkspacePageHeader
           className={cn('shrink-0 print:hidden', props.selected && '@max-3xl:hidden')}
           heading={t(workspace.section)}
-          badge={workspace.samples && <Badge variant="secondary">{t('prototype')}</Badge>}
+          badge={workspace.badge && <Badge variant="secondary">{workspace.badge}</Badge>}
           metadata={workspace.churchName}
           actions={props.actions}
         />
@@ -516,7 +516,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
                 onToggleDetails={() => {
                   setDetailsOpen((open) => !open);
                 }}
-                sample={props.samples?.find((sample) => sample.id === active.song.id)}
+                renderExtras={props.renderSongExtras}
                 collection={collection}
                 churchName={props.churchName}
                 storageKey={props.storageKey}

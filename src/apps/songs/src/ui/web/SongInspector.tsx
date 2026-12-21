@@ -5,9 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@sundae/design-system/c
 import {
   CheckIcon,
   ChevronRightIcon,
-  DownloadIcon,
   FileMusicIcon,
-  HeadphonesIcon,
   HistoryIcon,
   ListMusicIcon,
   ListPlusIcon,
@@ -27,7 +25,6 @@ import type {
 import { addToCollection, songAppearances } from '../../Library';
 import { maxCollectionEntries } from '../../Limits';
 import { ExportChart } from './PrintChart';
-import type { GuideTrack } from './Recording';
 import { SaveError } from './SaveError';
 import { EditSongButton, SongEditor } from './SongEditor';
 
@@ -36,7 +33,7 @@ type InspectorProps = Pick<SongsSnapshot, 'library' | 'history' | 'collections'>
   detailsOpen: boolean;
   current: Song;
   song: Song;
-  sample?: GuideTrack;
+  additionalFiles?: React.ReactNode;
   editor?: React.ComponentProps<typeof SongEditor>;
   onEdit: (editor: 'song' | 'details') => void;
   onSelect: (id: string) => void;
@@ -222,7 +219,7 @@ function VersionHistory(
 
 export function SongInspector(props: InspectorProps) {
   const t = useTranslations('Songs');
-  const { song, current, sample } = props;
+  const { song, current } = props;
   const arrangements = props.library.filter((item) => item.songId === song.songId);
   const appearances = songAppearances(song.songId, props);
   const canAddToCollection = Boolean(props.editor) && props.collections.length > 0;
@@ -281,25 +278,7 @@ export function SongInspector(props: InspectorProps) {
             {t('files')}
             <PaperclipIcon aria-hidden="true" className="size-4 text-primary" />
           </h3>
-          {sample && (
-            <a
-              className="flex min-h-12 items-center gap-2 rounded-sm hover:bg-accent"
-              href={sample.url}
-              download={`${song.title}.mp3`}
-            >
-              <HeadphonesIcon
-                aria-hidden="true"
-                className="size-8 shrink-0 rounded-sm bg-primary/5 p-2 text-primary"
-              />
-              <span className="grid flex-1 text-label">
-                {t('guide_track')}
-                <span className="text-caption font-normal text-subtle-foreground">
-                  {t('audio_file', { key: sample.key })}
-                </span>
-              </span>
-              <DownloadIcon aria-hidden="true" className="size-4 text-subtle-foreground" />
-            </a>
-          )}
+          {props.additionalFiles}
           <ExportChart song={song} onVerify={props.onVerify}>
             <FileMusicIcon
               aria-hidden="true"

@@ -1,12 +1,12 @@
 import preview from '@sundae/storybook/preview';
 import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
-import { IntlProvider, useTranslations } from 'use-intl';
+import { useTranslations } from 'use-intl';
 import { transposeChart } from '../src/Chart';
 import type { Song, SongsActions, SongsSection, SongsView } from '../src/contracts';
-import en from '../src/locales/en.json';
-import fr from '../src/locales/fr.json';
 import { SongsWorkspace } from '../src/ui/web/Library';
+import { songMessages, withSongMessages } from './messages';
+import { renderRecording } from './Recording';
 import { sampleActions } from './SampleActions';
 import { useSamples } from './useSamples';
 
@@ -28,7 +28,8 @@ function Library(props: {
   withArrangements?: boolean;
 }) {
   const t = useTranslations('Songs');
-  const { songs, collections, samples } = useSamples();
+  const sample = useTranslations('SongStories');
+  const { songs, collections } = useSamples();
   const [story, setStory] = useState<{ view: SongsView; actions: SongsActions }>(() => {
     const library = [...songs];
     const [morning, river] = songs;
@@ -50,7 +51,8 @@ function Library(props: {
       churchName="First Light"
       storageKey="sundae.songs.story"
       actions={story.actions}
-      samples={samples}
+      badge={sample('prototype')}
+      renderSongExtras={renderRecording}
       view={story.view}
       onNavigate={(view) => {
         setStory({ ...story, view });
@@ -62,16 +64,7 @@ function Library(props: {
 const meta = preview.meta({
   title: 'Prototypes/Songs/Library',
   tags: ['fictional', 'visual'],
-  decorators: [
-    (Story, context) => {
-      const locale = context.globals.locale === 'fr' ? 'fr' : 'en';
-      return (
-        <IntlProvider locale={locale} messages={locale === 'fr' ? fr : en}>
-          <Story />
-        </IntlProvider>
-      );
-    },
-  ],
+  decorators: [withSongMessages],
   parameters: {
     controls: { disable: true },
     docs: {
@@ -97,7 +90,7 @@ export const Browse = meta.story({
   globals: { viewport: { value: 'desktop' } },
   render: DesktopLibrary,
   async play({ canvas, globals, userEvent }) {
-    const labels = globals.locale === 'fr' ? fr.Songs : en.Songs;
+    const { Songs: labels, SongStories: samples } = songMessages(globals.locale);
     const add = await canvas.findByRole('button', { name: labels.new_song });
     const filter = canvas.getByRole('button', { name: labels.filter }).getBoundingClientRect();
     const stage = canvas.getByRole('button', { name: labels.stage }).getBoundingClientRect();
@@ -117,9 +110,9 @@ export const Browse = meta.story({
     await expect(chart.clientWidth).toBeGreaterThan(width);
 
     await userEvent.click(
-      canvas.getByRole('button', { name: (name) => name.startsWith(labels.river.title) }),
+      canvas.getByRole('button', { name: (name) => name.startsWith(samples.river.title) }),
     );
-    const byline = labels.written_by.replace('{writer}', labels.river.writer);
+    const byline = labels.written_by.replace('{writer}', samples.river.writer);
     await expect(canvas.getByText(byline)).toBeVisible();
     const show = canvas.getByRole('button', { name: labels.show_details });
     await expect(show).toHaveAttribute('aria-expanded', 'false');
@@ -141,22 +134,27 @@ export const NestedArrangements = meta.story({
     </div>
   ),
   async play({ canvas, globals, userEvent }) {
-    const labels = globals.locale === 'fr' ? fr.Songs : en.Songs;
+    const { Songs: labels, SongStories: samples } = songMessages(globals.locale);
     const morning = await canvas.findByRole('button', {
-      name: (name) => name.startsWith(labels.morning.title),
+      name: (name) => name.startsWith(samples.morning.title),
     });
     const river = canvas.getByRole('button', {
-      name: (name) => name.startsWith(labels.river.title),
+      name: (name) => name.startsWith(samples.river.title),
     });
     await userEvent.click(morning);
     await userEvent.click(river);
     await expect(morning).toHaveAttribute('aria-expanded', 'true');
-    const rows = within(canvas.getByRole('list', { name: labels.river.title }));
+    const rows = within(canvas.getByRole('list', { name: samples.river.title }));
     await expect(rows.getAllByRole('button')).toHaveLength(3);
     const band = rows.getByRole('button', { name: (name) => name.startsWith(labels.full_band) });
     await userEvent.click(band);
     await expect(band).toHaveAttribute('aria-pressed', 'true');
-    await expect(canvas.getByRole('heading', { name: labels.river.title })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: samples.play })).not.toBeInTheDocument();
+    const file = canvas.queryByRole('link', {
+      name: (name) => name.startsWith(samples.guide_track),
+    });
+    await expect(file).not.toBeInTheDocument();
+    await expect(canvas.getByRole('heading', { name: samples.river.title })).toBeVisible();
     await expect(canvas.getByRole('combobox', { name: labels.key })).toHaveValue('G');
     const inspector = within(canvas.getByRole('complementary', { name: labels.details }));
     await userEvent.click(
@@ -178,12 +176,12 @@ export const Create = meta.story({
   globals: { viewport: { value: 'desktop' } },
   render: DesktopLibrary,
   async play({ canvas, globals, userEvent }) {
-    const labels = globals.locale === 'fr' ? fr.Songs : en.Songs;
+    const { Songs: labels, SongStories: samples } = songMessages(globals.locale);
     const add = await canvas.findByRole('button', { name: labels.new_song });
     const controlHeight = add.getBoundingClientRect().height;
     const headingSize = (name: string) =>
       getComputedStyle(canvas.getByRole('heading', { name })).fontSize;
-    const titleSize = headingSize(labels.morning.title);
+    const titleSize = headingSize(samples.morning.title);
     const detailsSize = headingSize(labels.details);
     await userEvent.click(add);
     await expect(await canvas.findByRole('heading', { name: labels.structure })).toBeVisible();
@@ -203,15 +201,15 @@ export const Edit = meta.story({
   globals: { viewport: { value: 'desktop' } },
   render: DesktopLibrary,
   async play({ canvas, globals, userEvent }) {
-    const labels = globals.locale === 'fr' ? fr.Songs : en.Songs;
+    const { Songs: labels, SongStories: samples } = songMessages(globals.locale);
     const edit = await canvas.findByRole('button', { name: labels.edit });
     const controlHeight = edit.getBoundingClientRect().height;
-    const heading = canvas.getByRole('heading', { name: labels.morning.title });
+    const heading = canvas.getByRole('heading', { name: samples.morning.title });
     const titleSize = getComputedStyle(heading).fontSize;
     await userEvent.click(edit);
     await expect(await canvas.findByRole('form', { name: labels.edit })).toBeVisible();
     const title = canvas.getByRole('textbox', { name: labels.title });
-    await expect(title).toHaveValue(labels.morning.title);
+    await expect(title).toHaveValue(samples.morning.title);
     await expect(getComputedStyle(title).fontSize).toBe(titleSize);
     const publish = canvas.getByRole('button', { name: labels.publish_revision });
     await expect(publish.getBoundingClientRect().height).toBe(controlHeight);
@@ -228,10 +226,16 @@ export const Edit = meta.story({
 
 export const GuideTrack = meta.story({
   async play({ canvas, globals, userEvent }) {
-    const labels = globals.locale === 'fr' ? fr.Songs : en.Songs;
+    const labels = songMessages(globals.locale).SongStories;
     const search = await canvas.findByRole('searchbox');
     await userEvent.keyboard('/');
     await expect(search).toHaveFocus();
+    const download = canvas.getByRole('link', {
+      name: (name) => name.startsWith(labels.guide_track),
+    });
+    await expect(download).toHaveAttribute('download', `${labels.morning.title}.mp3`);
+    const audio = canvas.getByRole('article').querySelector('audio');
+    await expect(download).toHaveAttribute('href', audio?.src);
     const loop = canvas.getByRole('button', { name: labels.loop });
     await userEvent.click(loop);
     await expect(loop).toHaveAttribute('aria-pressed', 'true');
@@ -256,18 +260,25 @@ export const GuideTrack = meta.story({
 
 export const LyricSearch = meta.story({
   async play({ canvas, globals, userEvent }) {
-    const french = globals.locale === 'fr';
-    const labels = french ? fr.Songs : en.Songs;
-    await userEvent.type(
-      await canvas.findByRole('searchbox'),
-      french ? 'frais sous' : 'beneath the',
-    );
+    const samples = songMessages(globals.locale).SongStories;
+    await userEvent.type(await canvas.findByRole('searchbox'), samples.river.search);
     await expect(canvas.getAllByRole('listitem')).toHaveLength(1);
     await userEvent.click(
-      canvas.getByRole('button', { name: (name) => name.startsWith(labels.river.title) }),
+      canvas.getByRole('button', { name: (name) => name.startsWith(samples.river.title) }),
     );
-    await expect(canvas.getByRole('heading', { name: labels.river.title })).toBeVisible();
+    await expect(canvas.getByRole('heading', { name: samples.river.title })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: samples.play })).toBeVisible();
   },
+});
+
+export const SwedishLyricSearch = LyricSearch.extend({
+  tags: ['!dev'],
+  globals: { locale: 'sv' },
+});
+
+export const RussianLyricSearch = LyricSearch.extend({
+  tags: ['!dev'],
+  globals: { locale: 'ru' },
 });
 
 export const Mobile = meta.story({
@@ -278,11 +289,11 @@ export const Mobile = meta.story({
     </div>
   ),
   async play({ canvas, canvasElement, userEvent }) {
-    const labels = fr.Songs;
+    const { Songs: labels, SongStories: samples } = songMessages('fr');
     await userEvent.click(
-      await canvas.findByRole('button', { name: (name) => name.startsWith(labels.river.title) }),
+      await canvas.findByRole('button', { name: (name) => name.startsWith(samples.river.title) }),
     );
-    const rows = within(canvas.getByRole('list', { name: labels.river.title }));
+    const rows = within(canvas.getByRole('list', { name: samples.river.title }));
     const choir = rows.getByRole('button', { name: (name) => name.startsWith(labels.choir) });
     await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth);
     await userEvent.click(choir);
@@ -292,9 +303,10 @@ export const Mobile = meta.story({
     await expect(choir).toHaveFocus();
     await expect(choir).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(
-      await canvas.findByRole('button', { name: (name) => name.startsWith(labels.peace.title) }),
+      await canvas.findByRole('button', { name: (name) => name.startsWith(samples.peace.title) }),
     );
-    await expect(canvas.getByRole('heading', { name: labels.peace.title })).toBeVisible();
+    await expect(canvas.getByRole('heading', { name: samples.peace.title })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: samples.play })).toBeVisible();
     const settings = canvas.queryByRole('button', { name: labels.stage_settings });
     if (settings) {
       await userEvent.click(settings);
@@ -312,11 +324,16 @@ export const NoResults = meta.story({
 
 export const Friday = meta.story({
   render: () => <Library section="collections" />,
-  async play({ canvas, userEvent }) {
-    const labels = en.Songs;
-    await userEvent.click(await canvas.findByRole('button', { name: /^1 Light of the morning/u }));
+  async play({ canvas, globals, userEvent }) {
+    const { Songs: labels, SongStories: samples } = songMessages(globals.locale);
+    await userEvent.click(
+      await canvas.findByRole('button', {
+        name: (name) => name.startsWith(`1 ${samples.morning.title}`),
+      }),
+    );
     const key = canvas.getByRole('combobox', { name: labels.key });
     await userEvent.selectOptions(key, 'A');
+    await expect(canvas.getByText(samples.recording_mismatch.replace('{key}', 'G'))).toBeVisible();
     await expect(canvas.getByText('E/G♯')).toBeVisible();
     await expect(canvas.getAllByText('F♯m7')[0]).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: labels.save_collection_key }));
@@ -328,9 +345,10 @@ export const Friday = meta.story({
 
 export const ReadOnly = meta.story({
   render: () => <Library readOnly />,
-  async play({ canvas }) {
+  async play({ canvas, globals }) {
+    const labels = songMessages(globals.locale).Songs;
     await canvas.findByRole('searchbox');
-    await expect(canvas.queryByRole('button', { name: en.Songs.new_song })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole('button', { name: en.Songs.edit })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: labels.new_song })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: labels.edit })).not.toBeInTheDocument();
   },
 });

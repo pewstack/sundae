@@ -1,0 +1,42 @@
+{
+  "SongStories": {
+    "prototype": "Prototype",
+    "audio_file": "MP3 · {key}",
+    "guide_track": "Guide track",
+    "rewind": "Back 10 seconds",
+    "forward": "Forward 10 seconds",
+    "loop": "Loop recording",
+    "speed": "Playback speed {rate}×",
+    "mute": "Mute recording",
+    "friday": "Friday rehearsal",
+    "last_week": "Last week",
+    "recording_mismatch": "Track still in {key}",
+    "play": "Play recording",
+    "pause": "Pause recording",
+    "seek": "Playback position",
+    "audio_error": "Recording unavailable",
+    "morning": {
+      "title": "Light of the morning",
+      "writer": "Maya Brooks",
+      "verse": "[G]Morning opens [D/F♯]every door\n[Em7]Sunlight spills a[C]cross the floor",
+      "chorus": "[C]Come together, [G]sing as one\n[D]Lift your voices [G]to the sun",
+      "bridge": "[Em7]Every heart and [C]every name\n[G]In this light we [D]shine the same"
+    },
+    "river": {
+      "title": "By the river",
+      "writer": "Noah Ellis",
+      "verse": "[D]Cool beneath [A/C♯]the willows\n[Bm7]Where the water [G]meets the stones",
+      "chorus": "[G]Carry our song [D]downstream\n[A]Over the rocks and [D]out to sea",
+      "bridge": "[Bm7]Under bridges [G]made of pine\n[D]Your voice echoes [A]into mine",
+      "search": "beneath the"
+    },
+    "peace": {
+      "title": "Go in peace",
+      "writer": "Lina West",
+      "verse": "[A]As the shadows [E/G♯]grow longer\n[F♯m7]And the day gives [D]way to night",
+      "chorus": "[D]Go in peace, [A]carry the light\n[E]Keep it burning [A]through the night",
+      "bridge": "[F♯m7]Every road will [D]lead us home\n[A]No one walks this [E]path alone"
+    },
+    "duo": "Duo"
+  }
+}

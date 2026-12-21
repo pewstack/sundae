@@ -11,18 +11,34 @@ import {
   VolumeXIcon,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { useTranslations } from 'use-intl';
-import type { Key } from '../../Chart';
-import { Cover } from './Chart';
+import type { Key } from '../../../Chart';
+import { Cover } from '../Chart';
 
-export type GuideTrack = { id: string; key: Key; url: string; peaks: number[] };
+type GuideTrack = { id: string; key: Key; url: string; peaks: number[] };
 
 function clock(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }
 
-export function Recording(props: { track: GuideTrack; name: string; performanceKey: Key }) {
-  const t = useTranslations('Songs');
+export function Recording(props: {
+  track: GuideTrack;
+  name: string;
+  performanceKey: Key;
+  labels: {
+    guide: string;
+    error: string;
+    mismatch: string;
+    rewind: string;
+    play: string;
+    pause: string;
+    forward: string;
+    seek: string;
+    loop: string;
+    speed: (rate: number) => string;
+    mute: string;
+  };
+}) {
+  const { labels } = props;
   const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
@@ -68,13 +84,11 @@ export function Recording(props: { track: GuideTrack; name: string; performanceK
       <div className="flex min-w-0 items-center gap-2 @max-lg:flex-1 @lg:max-w-40">
         <Cover id={props.track.id} small />
         <div className="min-w-0">
-          <p className="text-label">{t(failed ? 'audio_error' : 'guide_track')}</p>
+          <p className="text-label">{failed ? labels.error : labels.guide}</p>
           <p className="flex items-center gap-1 text-caption text-subtle-foreground">
             {different && <TriangleAlertIcon aria-hidden="true" className="size-4 text-warning" />}
             <span className="truncate">
-              {different
-                ? t('recording_mismatch', { key: props.track.key })
-                : [props.name, props.track.key].join(' · ')}
+              {different ? labels.mismatch : [props.name, props.track.key].join(' · ')}
             </span>
           </p>
         </div>
@@ -84,8 +98,8 @@ export function Recording(props: { track: GuideTrack; name: string; performanceK
           size="icon"
           variant="ghost"
           disabled={!duration}
-          aria-label={t('rewind')}
-          title={t('rewind')}
+          aria-label={labels.rewind}
+          title={labels.rewind}
           onClick={() => {
             seek(position - 10);
           }}
@@ -96,7 +110,7 @@ export function Recording(props: { track: GuideTrack; name: string; performanceK
           className="rounded-full"
           size="icon"
           disabled={failed}
-          aria-label={t(playing ? 'pause' : 'play')}
+          aria-label={playing ? labels.pause : labels.play}
           onClick={async () => {
             if (playing) {
               player.current?.pause();
@@ -119,8 +133,8 @@ export function Recording(props: { track: GuideTrack; name: string; performanceK
           size="icon"
           variant="ghost"
           disabled={!duration}
-          aria-label={t('forward')}
-          title={t('forward')}
+          aria-label={labels.forward}
+          title={labels.forward}
           onClick={() => {
             seek(position + 10);
           }}
@@ -148,7 +162,7 @@ export function Recording(props: { track: GuideTrack; name: string; performanceK
           </div>
           <Slider
             className="cursor-pointer opacity-0"
-            aria-label={t('seek')}
+            aria-label={labels.seek}
             aria-valuetext={clock(position)}
             max={duration || 1}
             step={0.1}
@@ -169,8 +183,8 @@ export function Recording(props: { track: GuideTrack; name: string; performanceK
           variant="ghost"
           className="aria-pressed:bg-primary/15"
           aria-pressed={loop}
-          aria-label={t('loop')}
-          title={t('loop')}
+          aria-label={labels.loop}
+          title={labels.loop}
           onClick={() => {
             setLoop(!loop);
           }}
@@ -181,8 +195,8 @@ export function Recording(props: { track: GuideTrack; name: string; performanceK
           size="icon"
           variant="ghost"
           className="min-w-8 text-caption-bold"
-          aria-label={t('speed', { rate })}
-          title={t('speed', { rate })}
+          aria-label={labels.speed(rate)}
+          title={labels.speed(rate)}
           onClick={() => {
             const next = rate >= 1.5 ? 0.5 : rate + 0.25;
             if (player.current) {
@@ -197,8 +211,8 @@ export function Recording(props: { track: GuideTrack; name: string; performanceK
           size="icon"
           variant="ghost"
           aria-pressed={muted}
-          aria-label={t('mute')}
-          title={t('mute')}
+          aria-label={labels.mute}
+          title={labels.mute}
           onClick={() => {
             setMuted(!muted);
           }}
