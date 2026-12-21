@@ -2,7 +2,15 @@
 
 import addonA11y from '@storybook/addon-a11y';
 import addonDocs from '@storybook/addon-docs';
-import { DocsPage, useOf } from '@storybook/addon-docs/blocks';
+import {
+  Controls,
+  Description,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+  useOf,
+} from '@storybook/addon-docs/blocks';
 import addonVitest from '@storybook/addon-vitest';
 import { definePreview } from '@storybook/react-vite';
 import { Surface } from '@sundae/design-system/components/surface';
@@ -14,6 +22,7 @@ import './preview.css';
 
 function HandbookPage() {
   const { preparedMeta } = useOf('meta', ['meta']);
+  const { story } = useOf('story', ['story']);
   return (
     <>
       {preparedMeta.tags.includes('fictional') && (
@@ -23,7 +32,13 @@ function HandbookPage() {
           </div>
         </NextIntlClientProvider>
       )}
-      <DocsPage />
+      <Title />
+      <Subtitle />
+      <Description of="meta" />
+      <Description of="story" />
+      <Primary />
+      {!story.parameters.controls?.disable && <Controls />}
+      <Stories includePrimary={false} />
     </>
   );
 }
