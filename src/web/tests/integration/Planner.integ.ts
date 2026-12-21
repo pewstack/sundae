@@ -773,6 +773,52 @@ test.describe('Planner publication', () => {
     );
   });
 
+  const expectRestrictedConfirmation = async (source: 'published order' | 'saved report') => {
+    const { id } = plan;
+    const serviceId = plan.times[0]?.id ?? '';
+    const restricted = { ...north, db: store.db, publisher };
+    const authorized = { ...restricted, songs: musician };
+    const published = { ...view, published: true };
+    const manual = { ...baptism(''), key: 'G', kind: 'song', serviceIds: null } as const;
+    const song = { ...appearance(await publish(store.db, newSong())), serviceIds: [serviceId] };
+    const edit = { type: 'order', id } as const;
+    const manualOrder = { targetMinutes: null, items: [manual] };
+    const libraryOrder = { targetMinutes: null, items: [manual, song] };
+    const initial = source === 'saved report' ? libraryOrder : manualOrder;
+    expect(await store.save({ ...edit, version: 1, order: initial }, authorized)).toBe('ok');
+    expect(await store.save({ ...approve, version: 2 }, authorized)).toBe('ok');
+    const current = await store.read(published, authorized);
+    const input = current?.completions?.find((row) => row.serviceId === serviceId);
+    const target = { id, version: 3, source: 'published' } as const;
+    expect(await saveCompletion({ ...authorized, target, input })).toBe('ok');
+    const confirmed = await store.read(published, authorized);
+    const saved = confirmed?.completions?.find((row) => row.serviceId === serviceId);
+    if (!saved?.token) {
+      throw new Error('Missing confirmation');
+    }
+
+    const order = source === 'published order' ? libraryOrder : manualOrder;
+    expect(await store.save({ ...edit, version: 3, order }, authorized)).toBe('ok');
+    expect(await store.save({ ...approve, version: 4 }, authorized)).toBe('ok');
+    const visible = await store.read(published, restricted);
+    expect(visible?.completions?.map((row) => row.serviceId)).toStrictEqual([plan.times[1]?.id]);
+    const request = { ...restricted, target: { ...target, version: 5 } };
+    const songs = saved.songs.map((item) => ({ ...item, skipped: true }));
+    const correction = { ...saved, songs };
+    expect(await saveCompletion({ ...request, input: correction })).toBe('unavailable');
+    expect(await saveCompletion({ ...request, input: { ...saved, undo: true } })).toBe(
+      'unavailable',
+    );
+    const unchanged = await store.read(published, authorized);
+    expect(unchanged?.completions).toContainEqual(saved);
+  };
+
+  for (const source of ['published order', 'saved report'] as const) {
+    test(`requires Songs access to a confirmation with a library song in the ${source}`, async () => {
+      await expectRestrictedConfirmation(source);
+    });
+  }
+
   test('requires Songs access to publish changes to hidden rehearsal details', async () => {
     const restricted = { ...north, publisher };
     const authorized = { ...planner, publisher };

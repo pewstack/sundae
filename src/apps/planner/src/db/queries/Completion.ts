@@ -40,10 +40,15 @@ export async function reportsFor(scope: Scope, plan: Source, clocks: Record<stri
       continue;
     }
     const saved = rows.find((row) => row.serviceId === serviceId);
-    const songs = saved?.songs ?? plannedSongs(plan, serviceId);
-    if (scope.songs || !songs.some((item) => item.revisionId)) {
-      reports.push({ serviceId, songs, token: saved?.token ?? null });
+    if (
+      !scope.songs &&
+      (saved?.songs.some((item) => item.revisionId) ||
+        plan.order.items.some((item) => item.revisionId && includesService(item, serviceId)))
+    ) {
+      continue;
     }
+    const songs = saved?.songs ?? plannedSongs(plan, serviceId);
+    reports.push({ serviceId, songs, token: saved?.token ?? null });
   }
   return reports;
 }

@@ -143,7 +143,7 @@ A new revision of the same arrangement retains its history. A different arrangem
 
 ## Mark a service completed {#completion}
 
-Completion is optional. An editor with **Plan publishing → Write** opens **View published plan** once a service time has started. Refresh if the plan was already open. For times containing library songs, the publisher also needs Songs access. A manual order can be confirmed without Songs.
+Completion is optional. An editor with **Plan publishing → Write** opens **View published plan** once a service time has started. Refresh if the plan was already open. The publisher also needs Songs access if the published order or the saved report for that time contains library songs. A manual order can be confirmed without Songs.
 
 1. Choose **Mark service completed** beside the correct time. Check the published songs for that time, including repeats. Mark each omitted appearance **Skipped**.
 2. Correct keys and leaders. Coordinators can select current accounts. Use **Add from library** for any extra songs or **Add unlisted song** for a manual entry. A typed title or name never links to a library song or member by spelling alone.
