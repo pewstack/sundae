@@ -174,7 +174,7 @@ jobs:
           github_token: ${{ github.token }}
 
       - name: Download coverage summary
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: coverage-summary
           path: coverage
