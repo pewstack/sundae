@@ -1,0 +1,43 @@
+import {
+  boolean,
+  date,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+} from 'drizzle-orm/pg-core';
+import type { PlanTime } from '../../contracts';
+import { plannerServiceTypeTable } from './PlannerServiceType';
+
+export const plannerPlanTable = pgTable(
+  'planner_plan',
+  {
+    churchId: text('church_id').notNull(),
+    id: text('id').notNull(),
+    serviceTypeId: text('service_type_id').notNull(),
+    date: date('date').notNull(),
+    timezone: text('timezone').notNull(),
+    title: text('title').notNull(),
+    theme: text('theme').notNull(),
+    scripture: text('scripture').notNull(),
+    venue: text('venue').notNull(),
+    notes: text('notes').notNull(),
+    // Store local clocks and relative calendar days together under the plan version.
+    times: jsonb('times').$type<PlanTime[]>().notNull(),
+    cancelled: boolean('cancelled').default(false).notNull(),
+    archived: boolean('archived').default(false).notNull(),
+    version: integer('version').default(1).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.churchId, table.id] }),
+    foreignKey({
+      name: 'planner_plan_service_type_fk',
+      columns: [table.churchId, table.serviceTypeId],
+      foreignColumns: [plannerServiceTypeTable.churchId, plannerServiceTypeTable.id],
+    }).onDelete('cascade'),
+    index('planner_plan_date_idx').on(table.churchId, table.archived, table.date, table.id),
+  ],
+);
