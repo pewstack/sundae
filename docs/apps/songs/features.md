@@ -3,14 +3,14 @@
 Find a proposal by subject or search for its permanent ID. The [roadmap](./roadmap.md) defines the scope of each milestone. Each description below covers the full idea. The **target** names the first part to build.
 
 - **M1–M4** lead to Songs 1.0. **M5–M7** are candidates to revisit after the pilot. **Unscheduled** means no milestone has been chosen.
-- **Status** describes progress independently of the target. A **Prototype** may demonstrate only part of the idea with sample music or simulated controls.
+- **Status** describes progress independently of the target.
 - *Individual* marks personal use and *organization* marks group use. Unmarked proposals can serve both.
 
 | Status | Meaning |
 | --- | --- |
 | Proposed | An idea awaiting a decision. |
 | Research | A question about demand, feasibility or permissions to investigate. |
-| Prototype | An interaction musicians can try with sample data. |
+| Prototyped | Explored with sample music in a retired demo. |
 | Planned | Work selected for a milestone. |
 | In progress | Production implementation has started. |
 | Implemented | The part named in the target is available in the dashboard or operator workflow. Pilot verification is pending. |
@@ -72,7 +72,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | <a id="s131"></a>**S131. Handwritten charts**<br>Read handwritten words and chord symbols. Show the relevant image beside each uncertain passage and leave unreadable text blank. | Unscheduled | Research |
 | <a id="s130"></a>**S130. Import review**<br>Prefill title, artist, writers, key, tempo and capo when available. Flag potential duplicates across formats and keys. Choose a new song, another arrangement or skip. | [M2](./roadmap.md#m2)<br>Preview | Implemented |
 | <a id="s029"></a>**S029. Original files**<br>Retain PDFs, photos, recordings, videos and streaming links. Distinguish fixed pages from editable charts. | [M5](./roadmap.md#m5) | Proposed |
-| <a id="s030"></a>**S030. File matching**<br>Attach files by song, arrangement or key. Flag recordings in a different key from the chart. | [M5](./roadmap.md#m5) | Prototype |
+| <a id="s030"></a>**S030. File matching**<br>Attach files by song, arrangement or key. Flag recordings in a different key from the chart. | [M5](./roadmap.md#m5) | Prototyped |
 | <a id="s031"></a>**S031. Export**<br>Export permitted songs as ChordPro, text or PDF. Preserve unknown directives or warn before losing data. | [M2](./roadmap.md#m2)<br>ChordPro | Implemented |
 | <a id="s032"></a>**S032. Batch migration**<br>Map CSV columns and process folders or archives of documents and charts. Queue uncertain pages and duplicates for review. Retry failed items individually. | [M5](./roadmap.md#m5) | Proposed |
 | <a id="s035"></a>**S035. Planning Center migration** *(organization)*<br>Map Planning Center exports or authorized imports to songs, arrangements, keys and files. Flag missing content. | Unscheduled | Proposed |
@@ -130,7 +130,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | --- | --- | --- |
 | <a id="s007"></a>**S007. My practice queue** *(individual)*<br>Bookmark accessible songs across groups. Show the source and hide entries when access ends. | Unscheduled | Proposed |
 | <a id="s047"></a>**S047. Demo recording**<br>Record takes against a click, trim clips, align favorites to sections and export a demo. | Unscheduled | Research |
-| <a id="s067"></a>**S067. Playback**<br>Play, pause, seek and replay beside the chart. Show title, arrangement and recording key. Open unsupported links externally. | [M5](./roadmap.md#m5) | Prototype |
+| <a id="s067"></a>**S067. Playback**<br>Play, pause, seek and replay beside the chart. Show title, arrangement and recording key. Open unsupported links externally. | [M5](./roadmap.md#m5) | Prototyped |
 | <a id="s068"></a>**S068. Passage loops**<br>Set, remember and clear loop points per player and recording. | [M6](./roadmap.md#m6) | Proposed |
 | <a id="s069"></a>**S069. Metronome and count-in**<br>Use the arrangement’s meter and tempo, with tap tempo, accents, visual pulse, count-in and temporary overrides. | [M6](./roadmap.md#m6) | Proposed |
 | <a id="s070"></a>**S070. Speed and pitch**<br>Slow playback without shifting pitch or transpose to match the chart. Show the new key and a reset button. | Unscheduled | Proposed |

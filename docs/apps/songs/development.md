@@ -27,8 +27,6 @@ The [web client](../../architecture.md#what-a-client-lends-an-app) supplies acti
 - Interrupted edits stay in session storage scoped to the account, church and editor. They are outside database backups.
 - An open editor or stage chart keeps its working version during background access checks. Use **Refresh** to fetch later changes. A lost session or revoked permission blocks new requests. Access changes cannot recall material already downloaded or printed.
 
-The dashboard never seeds production data from the prototype. Storybook uses fictional charts and in-memory actions.
-
 ## Four-rehearsal pilot {#pilot}
 
 Use the [setup guide](../../self-hosting.md) and agree on an observer and a leader at each participating church. Gather music the church may use, a five-song rehearsal collection, an editor, two readers, their normal devices and a permitted paper fallback. Ask the leader to show their previous preparation process. Observe each rehearsal before offering help.
