@@ -2,7 +2,7 @@ import { loadMessages } from '@sundae/app-songs/locales';
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type { Plan, PlannerActions, PlannerView, ScheduleAction, Team } from '../../contracts';
 import plannerMessages from '../../locales/en.json';
 import { serviceSummary } from '../../MultiWeek';
@@ -39,6 +39,7 @@ function workspace(
     canEdit?: boolean;
     requiresSongsToPublish?: boolean;
     plan?: Plan;
+    hasNext?: boolean;
     view?: PlannerView;
     onNavigate?: (view: PlannerView) => void;
     team?: Team;
@@ -70,8 +71,8 @@ function workspace(
           requiresSongsToPublish: options.requiresSongsToPublish,
           types: [service],
           timezone: 'UTC',
-          plans: [],
-          hasNext: false,
+          plans: options.plan ? [{ ...options.plan, services: [service.time] }] : [],
+          hasNext: options.hasNext ?? false,
         }}
         actions={{ verify, change: vi.fn<PlannerActions['change']>(), schedule: options.schedule }}
         getMemberLink={() => ''}
@@ -113,6 +114,54 @@ describe(OverviewWorkspace, () => {
 });
 
 describe(PlannerWorkspace, () => {
+  it('keeps focus on the service type when filtering resets the page', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const view = { tab: 'upcoming', page: 1 } as const;
+    const screen = await render(workspace(verify, { view, plan: active, onNavigate }));
+    const filter = page.getByRole('combobox', { name: 'Service type' });
+    filter.element().focus();
+    await userEvent.keyboard('{ArrowDown}');
+    const filtered = { ...view, page: 0, serviceTypeId: service.id };
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith({ ...filtered, published: undefined });
+
+    const plan = { ...active, id: 'filtered' };
+    await screen.rerender(workspace(verify, { view: filtered, plan, workspaceKey: plan.id }));
+    await expect.element(filter).toHaveFocus();
+  });
+
+  it.each([
+    { from: 0, to: 1, action: 'Next page', focus: 'Next page' },
+    { from: 1, to: 2, action: 'Next page', focus: 'Previous page' },
+    { from: 2, to: 1, action: 'Previous page', focus: 'Previous page' },
+    { from: 1, to: 0, action: 'Previous page', focus: 'Next page' },
+  ])('focuses $focus after moving from page $from to $to', async ({ from, to, action, focus }) => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    function list(index: number) {
+      const plan = { ...active, id: `first-${index}` };
+      return workspace(verify, {
+        workspaceKey: plan.id,
+        plan,
+        view: { tab: 'upcoming', page: index },
+        hasNext: index < 2,
+        onNavigate,
+      });
+    }
+    const screen = await render(list(from));
+    const button = page.getByRole('button', { name: action });
+    button.element().focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith({
+      tab: 'upcoming',
+      page: to,
+      plan: undefined,
+    });
+
+    await screen.rerender(list(to));
+    await expect.element(page.getByRole('button', { name: focus })).toHaveFocus();
+  });
+
   it.each([
     { role: 'editors', list: 'draft', canEdit: true, published: false },
     { role: 'readers', list: 'published', canEdit: false, published: true },
