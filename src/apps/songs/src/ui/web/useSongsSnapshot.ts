@@ -5,6 +5,7 @@ import type {
   SongLookup,
   SongsActions,
   SongsChange,
+  SongsChangeQuery,
   SongsFailure,
   SongsResult,
   SongsQuery,
@@ -35,14 +36,18 @@ function queryKey(query: SongsQuery, snapshot?: SongsSnapshot) {
   ]);
 }
 
-function afterChange(query: SongsQuery, change: SongsChange): SongsQuery {
+function afterChange(query: SongsQuery, change: SongsChange): SongsChangeQuery {
   if (change.type === 'publish') {
     return { section: 'library', song: change.song.id, filters: initialFilters };
   }
-  if (query.section === 'library' && change.type === 'archive') {
-    return { ...query, song: undefined };
+  if (query.section === 'library') {
+    const { search, ...view } = query;
+    if (search) {
+      return null;
+    }
+    return change.type === 'archive' ? { ...view, song: undefined } : view;
   }
-  if (query.section === 'collections' && change.type === 'collection') {
+  if (change.type === 'collection') {
     return { ...query, collection: change.collection.id };
   }
   return query;
@@ -223,8 +228,13 @@ export function useSongsSnapshot(actions: SongsActions, query: SongsQuery) {
               snapshot: { ...current.snapshot, preferences: result.preferences },
             },
         );
-      } else if (result.status === 'ok') {
-        setData({ ...result, key: queryKey(next, result.snapshot) });
+      } else if (result.status === 'ok' || result.status === 'saved') {
+        // Reload a private search through read after navigation, independently of the save.
+        setData(
+          result.status === 'ok' && next
+            ? { ...result, key: queryKey(next, result.snapshot) }
+            : undefined,
+        );
       } else {
         return fail(result.status);
       }

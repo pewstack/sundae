@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from 'vitest-browser-react';
 import type { Collection, SongsActions, SongsResult, SongsSnapshot } from '../../contracts';
+import { initialFilters, libraryPage } from '../../Library';
 import { defaultPreferences } from '../../Preferences';
 import { useSongsSnapshot } from './useSongsSnapshot';
 
@@ -22,6 +23,11 @@ const snapshot: SongsSnapshot = {
   preferences: defaultPreferences,
 };
 const loaded = { status: 'ok', snapshot, canEdit: true } as const;
+const library = {
+  section: 'library',
+  filters: initialFilters,
+  search: 'unreleased lyric',
+} as const;
 
 function setup() {
   const actions = {
@@ -40,7 +46,14 @@ function setup() {
     });
     return hook;
   }
-  return { actions, open };
+  async function searchLibrary() {
+    const hook = await renderHook(() => useSongsSnapshot(actions, library));
+    await hook.act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    return hook;
+  }
+  return { actions, open, searchLibrary };
 }
 
 describe(useSongsSnapshot, () => {
@@ -50,6 +63,62 @@ describe(useSongsSnapshot, () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('keeps private lyrics out of preference saves without reloading the library', async () => {
+    const { actions, searchLibrary } = setup();
+    const { result, act } = await searchLibrary();
+    const edit = { setting: 'large', value: true } as const;
+    const preferences = { ...defaultPreferences, large: true };
+    actions.change.mockResolvedValue({ status: 'preferences', preferences, canEdit: true });
+
+    await act(async () => {
+      await result.current.savePreferences(edit);
+    });
+    expect(actions.change).toHaveBeenCalledExactlyOnceWith({ type: 'preferences', edit }, null);
+    expect(actions.read).toHaveBeenCalledExactlyOnceWith(library);
+    expect(result.current.preferences).toStrictEqual(preferences);
+    expect(result.current.loading).toBeFalsy();
+  });
+
+  it('reloads only the filtered library after archiving a search result', async () => {
+    const { actions, searchLibrary } = setup();
+    const { result, act } = await searchLibrary();
+    const change = { type: 'archive', songId: 'dawn', version: 1, archived: true } as const;
+    actions.change.mockResolvedValue({ status: 'saved' });
+    const page = libraryPage({ filters: initialFilters, items: [], favorites: new Set() });
+    actions.read.mockResolvedValueOnce({ ...loaded, snapshot: { ...snapshot, page } });
+
+    await act(async () => {
+      await expect(result.current.save(change)).resolves.toBeTruthy();
+    });
+    expect(actions.change).toHaveBeenCalledExactlyOnceWith(change, null);
+    expect(result.current.loading).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    expect(actions.read.mock.calls).toStrictEqual([[library], [library]]);
+    expect(result.current.data?.snapshot.page).toStrictEqual(page);
+    expect(result.current.loading).toBeFalsy();
+  });
+
+  it('keeps a collection save successful when reloading the search fails', async () => {
+    const { actions, searchLibrary } = setup();
+    const { result, act } = await searchLibrary();
+    const change = { type: 'collection', collection: sunday } as const;
+    actions.change.mockResolvedValue({ status: 'saved' });
+    actions.read.mockRejectedValueOnce(new Error('Offline'));
+
+    await act(async () => {
+      await expect(result.current.save(change)).resolves.toBeTruthy();
+    });
+    expect(actions.change).toHaveBeenCalledExactlyOnceWith(change, null);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    expect(actions.read.mock.calls).toStrictEqual([[library], [library]]);
+    expect(result.current.error).toBe('failed');
+    expect(result.current.data).toBeUndefined();
   });
 
   it('ignores a late rehearsal response after the musician switches collections', async () => {

@@ -115,6 +115,9 @@ export type SongsQuery =
       archived?: boolean;
     };
 
+/** A null query skips the snapshot so only library reads receive search text. */
+export type SongsChangeQuery = (SongsQuery & { search?: never }) | null;
+
 export type SongLookup =
   | { type: 'picker'; search: string; page: number }
   | { type: 'versions'; songId: string; arrangementId?: string }
@@ -166,8 +169,12 @@ export type SongsActions = {
   lookup: (query: SongLookup) => Promise<SongLookupResult | null>;
   change: (
     change: SongsChange,
-    query: SongsQuery,
-  ) => Promise<SongsResult | { status: 'preferences'; canEdit: boolean; preferences: Preferences }>;
+    query: SongsChangeQuery,
+  ) => Promise<
+    | SongsResult
+    | { status: 'saved' }
+    | { status: 'preferences'; canEdit: boolean; preferences: Preferences }
+  >;
   verify: () => Promise<{ publicCollectionIds: string[] } | null>;
   verifyChart: (chart: ChartTarget) => Promise<'ok' | 'missing_record' | 'unavailable'>;
 };

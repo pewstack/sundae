@@ -1,4 +1,9 @@
-import type { SongsActions, SongsChange, SongsQuery } from '@sundae/app-songs/contracts';
+import type {
+  SongsActions,
+  SongsChange,
+  SongsChangeQuery,
+  SongsQuery,
+} from '@sundae/app-songs/contracts';
 import { songsApp } from '@sundae/app-songs/definition';
 import {
   canReadChart,
@@ -57,10 +62,10 @@ async function resolveAccess(target: Target) {
 async function requestSongs(target: Target, query: SongsQuery): ReturnType<SongsActions['read']>;
 async function requestSongs(
   target: Target,
-  query: SongsQuery,
+  query: SongsChangeQuery,
   change: SongsChange,
 ): ReturnType<SongsActions['change']>;
-async function requestSongs(target: Target, query: SongsQuery, change?: SongsChange) {
+async function requestSongs(target: Target, query: SongsQuery | null, change?: SongsChange) {
   try {
     const access = await resolveAccess(target);
     if (!access) {
@@ -77,6 +82,9 @@ async function requestSongs(target: Target, query: SongsQuery, change?: SongsCha
       if (result !== 'ok') {
         return { status: result };
       }
+    }
+    if (query === null) {
+      return { status: 'saved' } as const;
     }
     return {
       status: 'ok',

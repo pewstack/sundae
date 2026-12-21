@@ -158,7 +158,7 @@ export function sampleActions(options: {
           return { status: 'invalid' };
         }
       }
-      return await Promise.resolve(read(query));
+      return query === null ? { status: 'saved' } : await Promise.resolve(read(query));
     },
   };
 }
