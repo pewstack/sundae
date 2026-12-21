@@ -7,6 +7,7 @@ import {
   ArchiveRestoreIcon,
   ArrowLeftIcon,
   BanIcon,
+  ClipboardPlusIcon,
   CopyIcon,
   MapPinIcon,
   PencilIcon,
@@ -16,10 +17,12 @@ import { useFormatter, useTranslations } from 'use-intl';
 import type { Plan, PlannerActions, ServiceType } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
+import { OrderEditor } from './OrderEditor';
+import { OrderView } from './OrderView';
 
 function PlanTools(props: { plan: Plan; types: ServiceType[]; onSave: PlannerActions['change'] }) {
   const t = useTranslations('Planner');
-  const { archived, cancelled, ...plan } = props.plan;
+  const { archived, cancelled, order: _order, starts: _starts, ...plan } = props.plan;
   const target = { id: plan.id, version: plan.version };
   const archive = t(archived ? 'restore' : 'archive');
   const cancel = t(cancelled ? 'reinstate' : 'cancel');
@@ -55,6 +58,17 @@ function PlanTools(props: { plan: Plan; types: ServiceType[]; onSave: PlannerAct
         <Button variant="outline">
           <CopyIcon aria-hidden="true" />
           {t('copy')}
+        </Button>
+      </ChangeDialog>
+      <ChangeDialog
+        title={t('save_template')}
+        hint={t('template_hint')}
+        create={() => ({ type: 'saveTemplate', ...target, name: '' })}
+        onSave={props.onSave}
+      >
+        <Button variant="outline">
+          <ClipboardPlusIcon aria-hidden="true" />
+          {t('save_template')}
         </Button>
       </ChangeDialog>
       {!archived && (
@@ -178,6 +192,17 @@ export function PlanDetail(props: {
         </div>
       </header>
       <PlanTools {...props} />
+      <section className="grid min-w-0 gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-heading-3 text-heading">{t('order')}</h3>
+          {!plan.archived && <OrderEditor plan={plan} onSave={props.onSave} />}
+        </div>
+        {plan.order.items.length || plan.order.targetMinutes ? (
+          <OrderView plan={plan} />
+        ) : (
+          <p className="text-body-sm text-subtle-foreground">{t('empty_order')}</p>
+        )}
+      </section>
       <Schedule plan={plan} />
       <dl className="grid gap-3">
         {(['theme', 'scripture', 'notes'] as const).map(

@@ -1,0 +1,261 @@
+import { Button } from '@sundae/design-system/components/button';
+import { Checkbox } from '@sundae/design-system/components/checkbox';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@sundae/design-system/components/dialog';
+import { Field } from '@sundae/design-system/components/field';
+import { Input } from '@sundae/design-system/components/input';
+import { Label } from '@sundae/design-system/components/label';
+import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
+import { Textarea } from '@sundae/design-system/components/textarea';
+import { useState } from 'react';
+import { useTranslations } from 'use-intl';
+import type { OrderItem, PlanTime } from '../../contracts';
+import { durationLabel, includesService, kinds, parseDuration, sections } from '../../Order';
+
+function ServiceChoices(props: {
+  services: PlanTime[];
+  item: OrderItem;
+  onChange: (ids: string[] | null) => void;
+}) {
+  const t = useTranslations('Planner');
+  const { item, services } = props;
+  if (services.length < 2 && !item.serviceIds) {
+    return null;
+  }
+  const ids = services.map((service) => service.id);
+  return (
+    <fieldset className="flex min-w-0 flex-wrap gap-x-4">
+      <legend className="text-label">{t('include_at')}</legend>
+      {services.map((service) => (
+        <Label key={service.id} className="min-w-0 cursor-pointer gap-2 text-body-sm">
+          <Checkbox
+            checked={includesService(item, service.id)}
+            onCheckedChange={(checked) => {
+              const selected = (item.serviceIds ?? ids).filter((id) => id !== service.id);
+              if (checked) {
+                selected.push(service.id);
+              }
+              props.onChange(selected.length === ids.length ? null : selected);
+            }}
+          />
+          {service.time}
+          {service.label && ` · ${service.label}`}
+        </Label>
+      ))}
+      {item.serviceIds && (
+        <Button
+          variant="link"
+          onClick={() => {
+            props.onChange(null);
+          }}
+        >
+          {t('all_services')}
+        </Button>
+      )}
+      {item.serviceIds?.length === 0 && (
+        <span role="alert" className="w-full text-caption text-destructive">
+          {t('select_service')}
+        </span>
+      )}
+    </fieldset>
+  );
+}
+
+export function ItemDialog(props: {
+  initial?: OrderItem;
+  services: PlanTime[];
+  onCancel: () => void;
+  onApply: (item: OrderItem) => void;
+}) {
+  const t = useTranslations('Planner');
+  const [item, setItem] = useState<OrderItem>(
+    () =>
+      props.initial ?? {
+        id: crypto.randomUUID(),
+        kind: 'general',
+        section: 'during',
+        title: '',
+        key: '',
+        duration: 0,
+        serviceIds: null,
+        leader: '',
+        cue: '',
+        notes: '',
+        music: '',
+        technical: '',
+      },
+  );
+  const [length, setLength] = useState(durationLabel(item.duration));
+  const duration = item.kind === 'heading' ? 0 : parseDuration(length);
+  const title = t(props.initial ? 'edit_item' : 'add_item');
+  const titleLabel = item.kind === 'reading' ? 'reference' : 'item_title';
+  const optional = item.kind === 'placeholder';
+  function apply(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (duration !== null && item.serviceIds?.length !== 0) {
+      props.onApply({
+        ...item,
+        title: item.title.trim(),
+        duration,
+        key: item.kind === 'song' ? item.key.trim() : '',
+      });
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={props.onCancel}>
+      <DialogContent
+        data-private=""
+        className="sm:max-w-2xl"
+        onInteractOutside={(event) => {
+          event.preventDefault();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{t('item_hint')}</DialogDescription>
+        </DialogHeader>
+        <form className="@container grid min-w-0 gap-3" onSubmit={apply}>
+          <div className="grid gap-3 @sm:grid-cols-2">
+            <Field label={t('item_kind')}>
+              <NativeSelect
+                value={item.kind}
+                onChange={(event) => {
+                  const kind = kinds.find((value) => value === event.target.value);
+                  if (kind) {
+                    setItem({ ...item, kind });
+                  }
+                }}
+              >
+                {kinds.map((kind) => (
+                  <NativeSelectOption key={kind} value={kind}>
+                    {t(kind)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label={t('section')}>
+              <NativeSelect
+                value={item.section}
+                onChange={(event) => {
+                  const section = sections.find((value) => value === event.target.value);
+                  if (section) {
+                    setItem({ ...item, section });
+                  }
+                }}
+              >
+                {sections.map((section) => (
+                  <NativeSelectOption key={section} value={section}>
+                    {t(section)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+          </div>
+          <div className="flex flex-wrap items-start gap-3">
+            <Field label={t(optional ? 'title' : titleLabel)} className="flex-auto basis-48">
+              <Input
+                required={!optional}
+                pattern={optional ? undefined : '.*\\S.*'}
+                maxLength={200}
+                value={item.title}
+                onChange={(event) => {
+                  setItem({ ...item, title: event.target.value });
+                }}
+              />
+            </Field>
+            {item.kind === 'song' && (
+              <Field label={t('song_key')} className="w-24">
+                <Input
+                  maxLength={20}
+                  value={item.key}
+                  onChange={(event) => {
+                    setItem({ ...item, key: event.target.value });
+                  }}
+                />
+              </Field>
+            )}
+            {item.kind !== 'heading' && (
+              <Field
+                label={t('duration')}
+                error={duration === null ? t('invalid_duration') : undefined}
+                className="max-w-full flex-auto basis-36"
+              >
+                <Input
+                  data-numeric
+                  required
+                  maxLength={6}
+                  value={length}
+                  onFocus={(event) => {
+                    event.target.select();
+                  }}
+                  onChange={(event) => {
+                    setLength(event.target.value);
+                  }}
+                />
+              </Field>
+            )}
+          </div>
+          <ServiceChoices
+            services={props.services}
+            item={item}
+            onChange={(serviceIds) => {
+              setItem({ ...item, serviceIds });
+            }}
+          />
+          <div className="grid gap-3 @sm:grid-cols-2">
+            <Field label={t('leader')}>
+              <Input
+                maxLength={160}
+                value={item.leader}
+                onChange={(event) => {
+                  setItem({ ...item, leader: event.target.value });
+                }}
+              />
+            </Field>
+            <Field label={t('cue')}>
+              <Input
+                maxLength={500}
+                value={item.cue}
+                onChange={(event) => {
+                  setItem({ ...item, cue: event.target.value });
+                }}
+              />
+            </Field>
+            {(['notes', 'music', 'technical'] as const).map((field) => (
+              <Field
+                key={field}
+                label={t(field)}
+                className={field === 'notes' ? '@sm:col-span-2' : undefined}
+              >
+                <Textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={item[field]}
+                  onChange={(event) => {
+                    setItem({ ...item, [field]: event.target.value });
+                  }}
+                />
+              </Field>
+            ))}
+          </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">{t('close')}</Button>
+            </DialogClose>
+            <Button type="submit" disabled={duration === null || item.serviceIds?.length === 0}>
+              {t(props.initial ? 'apply_item' : 'add_item')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

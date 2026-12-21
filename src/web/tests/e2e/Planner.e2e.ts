@@ -136,6 +136,12 @@ test.describe('Planner', () => {
     await other.getByRole('button', { name: 'Save draft' }).click();
     await expect(other.getByRole('alert')).toContainText('Someone saved a newer version');
     await expect(other.getByLabel('Theme')).toHaveValue('Still writing');
+    await other.getByRole('button', { name: 'Close', exact: true }).click();
+    await other.getByRole('button', { name: 'Edit order' }).click();
+    await other.getByLabel(/Target length/u).fill('60');
+    await other.getByRole('button', { name: 'Save order' }).click();
+    await expect(other.getByRole('alert')).toContainText('Someone saved a newer version');
+    await expect(other.getByLabel(/Target length/u)).toHaveValue('60');
     await other.close();
     await page.getByRole('link', { name: 'Service types' }).click();
     await page.getByRole('button', { name: 'Edit Sunday worship' }).click();
@@ -196,6 +202,9 @@ test.describe('Planner', () => {
     await reader.goto(`${root}/planner`);
     await expect(reader.getByText('No published plans yet')).toBeVisible();
     await expect(reader.getByRole('button', { name: 'New plan' })).toHaveCount(0);
+    await expect(reader.getByRole('link', { name: 'Templates' })).toHaveCount(0);
+    const templates = await reader.request.get(`${root}/planner/templates`);
+    expect(templates.status()).toBe(404);
     const denied = await reader.request.get(link);
     expect(denied.status()).toBe(404);
     expect(await denied.text()).not.toContain('Private rehearsal notes');
@@ -214,5 +223,140 @@ test.describe('Planner', () => {
     await expect(page.getByText('Planner or this plan is unavailable.')).toBeVisible();
     const disabled = await page.request.get(`${root}/planner/service-types`);
     expect(disabled.status()).toBe(404);
+  });
+
+  test('times a second-service baptism and reuses an independent order from a template', async ({
+    page,
+  }) => {
+    test.slow();
+    await startPlanning(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Add service time' }).click();
+    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await saveDraft(page);
+    const original = page.url();
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    const order = page.getByRole('dialog', { name: 'Edit order' });
+    await order.getByLabel(/Target length/u).fill('10');
+    const item = page.getByRole('dialog', { name: 'Add item' });
+    async function add(kind: string, title: string) {
+      await order.getByRole('button', { name: 'Add item' }).click();
+      await item.getByLabel('Item type').selectOption(kind);
+      if (title) {
+        await item
+          .getByLabel(kind === 'reading' ? 'Scripture reference' : 'Title', { exact: true })
+          .fill(title);
+      }
+    }
+    const apply = item.getByRole('button', { name: 'Add item' });
+    await add('general', 'Sound check');
+    await item.getByLabel('Section').selectOption('before');
+    await item.getByLabel(/Duration/u).fill('5');
+    await apply.click();
+    await add('heading', 'Gathering');
+    await apply.click();
+    await add('reading', 'John 3');
+    await item.getByLabel(/Duration/u).fill('2');
+    await apply.click();
+    await add('song', 'Amazing Grace');
+    await item.getByLabel('Key').fill('G');
+    await item.getByLabel(/Duration/u).fill('3:30');
+    await item.getByLabel('Person or role').fill('Worship leader');
+    await item.getByLabel('Music notes').fill('Piano intro');
+    await item.getByLabel('Transition cue').fill('Lights up');
+    await item.getByLabel('Technical notes').fill('Mic 1');
+    await apply.click();
+    const song = order.getByRole('button', { name: 'Edit item Amazing Grace' });
+    await order.getByRole('button', { name: 'Move Amazing Grace up' }).press('Enter');
+    await expect(song).toBeFocused();
+    const rows = order.getByRole('button', { name: /^Edit item /u });
+    await expect(rows.nth(2)).toHaveAccessibleName('Edit item Amazing Grace');
+    await song.dragTo(order.getByRole('button', { name: 'Edit item John 3' }));
+    await expect(rows.nth(2)).toHaveAccessibleName('Edit item John 3');
+    await order.getByRole('button', { name: 'Options for Amazing Grace' }).click();
+    await page.getByRole('menuitem', { name: 'Repeat item' }).click();
+    await expect(song).toHaveCount(2);
+    await order.getByRole('button', { name: 'Options for Amazing Grace' }).last().click();
+    await page.getByRole('menuitem', { name: 'Remove item' }).click();
+    await expect(song).toHaveCount(1);
+    await add('placeholder', '');
+    await item.getByLabel('Section').selectOption('after');
+    await item.getByLabel(/Duration/u).fill('1');
+    await apply.click();
+    await add('general', 'Baptism');
+    await item.getByLabel(/Duration/u).fill('8');
+    await item.getByRole('checkbox', { name: '10:00' }).uncheck();
+    await apply.click();
+    await expect(order.getByText('10:00 – 10:05:30')).toBeVisible();
+    await expect(order.getByText('11:30 – 11:43:30')).toBeVisible();
+    await expect(order.getByText('3:30 over target')).toBeVisible();
+    await order.getByRole('button', { name: 'Save order' }).click();
+    await expect(dialog).toBeHidden();
+    const detail = page.getByRole('article');
+    await expect(detail.getByRole('heading', { name: 'Gathering' })).toBeVisible();
+    await expect(detail.getByText('09:55')).toBeVisible();
+    await expect(detail.getByText('Baptism')).toHaveCount(0);
+    await detail.getByRole('button', { name: /11:30/u }).click();
+    await expect(detail.getByText('Baptism')).toBeVisible();
+    await expect(detail.getByText('11:43:30', { exact: true })).toBeVisible();
+    await detail.getByRole('button', { name: 'Save as template' }).click();
+    await dialog.getByLabel('Template name').fill('Family worship');
+    await dialog.getByRole('button', { name: 'Save as template' }).click();
+    await expect(page).toHaveURL(/planner\/templates$/u);
+    await page.getByRole('button', { name: 'Use template Family worship' }).click();
+    await dialog.getByLabel('New service date').fill('2030-03-10');
+    await saveDraft(page);
+    await expect(page).not.toHaveURL(original);
+    await expect(detail.getByText('Private rehearsal notes')).toHaveCount(0);
+    await page.setViewportSize({ width: 320, height: 720 });
+    await detail.getByRole('button', { name: /11:30/u }).click();
+    await expect(detail.getByText('Baptism')).toBeVisible();
+    await detail.getByRole('button', { name: 'Edit order' }).click();
+    expect(
+      await order.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBeTruthy();
+    await song.click();
+    const editor = page.getByRole('dialog', { name: 'Edit item' });
+    expect(
+      await editor.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBeTruthy();
+    await editor.getByLabel('Key').fill('D');
+    await editor.getByLabel(/Duration/u).fill('4');
+    await editor.getByRole('button', { name: 'Apply changes' }).click();
+    await order.getByRole('button', { name: 'Save order' }).click();
+    await expect(detail.getByText('D', { exact: true })).toBeVisible();
+    await expect(detail.getByText('10:00 – 10:06')).toBeVisible();
+    await detail.getByRole('button', { name: 'Edit plan' }).click();
+    await dialog.getByRole('button', { name: 'Remove Service time 11:30' }).click();
+    await dialog.getByRole('button', { name: 'Save draft' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Assign it to another service');
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await detail.getByRole('button', { name: 'Edit plan' }).click();
+    await dialog.getByLabel('Service time', { exact: true }).last().fill('08:00');
+    await saveDraft(page);
+    await detail.getByRole('button', { name: /08:00/u }).click();
+    await expect(detail.getByText('Only 08:00')).toBeVisible();
+    await expect(detail.getByText('08:00 – 08:14')).toBeVisible();
+    await page.goto(original);
+    await expect(detail.getByText('G', { exact: true })).toBeVisible();
+    await expect(detail.getByText('Piano intro')).toBeVisible();
+    await expect(detail.getByText('Worship leader')).toBeVisible();
+    await expect(detail.getByText('Lights up')).toBeVisible();
+    await expect(detail.getByText('Mic 1')).toBeVisible();
+    await expect(detail.getByText('10:00 – 10:05:30')).toBeVisible();
+    const localized = new URL(original);
+    localized.pathname = `/fr${localized.pathname}`;
+    await page.goto(localized.href);
+    await detail.getByRole('button', { name: 'Modifier le déroulement' }).click();
+    await expect(dialog.getByText('Dépassement de 3:30')).toBeVisible();
+    expect(
+      await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBeTruthy();
+    await dialog.getByRole('button', { name: /Modifier l’élément Amazing Grace/u }).click();
+    const french = page.getByRole('dialog', { name: 'Modifier l’élément' });
+    await expect(french.getByLabel('Tonalité')).toHaveValue('G');
+    expect(
+      await french.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBeTruthy();
   });
 });
