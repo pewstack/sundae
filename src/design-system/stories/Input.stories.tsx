@@ -24,7 +24,7 @@ const meta = preview.meta({
       description: {
         component: `Use a native type for email, dates, times and numbers. Include a visible label even when you provide a placeholder. A hint explains where the value goes. An error explains how to fix it.
 
-Use read-only for a value people can select and submit. Disable an input only when unavailable. See the failed submission under Patterns for focus behavior.`,
+Use read-only for a value people can select and submit. Disable an input only when unavailable.`,
       },
     },
   },

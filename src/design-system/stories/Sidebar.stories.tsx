@@ -14,13 +14,11 @@ const meta = preview.meta({
   parameters: {
     docs: {
       description: {
-        component: `Use Sidebar to move between sections of a workspace. Keep the [app switcher](?path=/docs/components-navigation-app-switcher--docs) in SidebarHeader and account information in SidebarFooter so the menu can scroll independently. Mark the current destination with a heavier label and a soft tint of the workspace accent in both the expanded menu and the icon rail. The default accent is pine. Compact rows expand to 44px on touch screens.
+        component: `Use Sidebar for compact, standalone navigation. The dashboard uses \`WorkspaceShell\` with \`AppNavigation\` in the header.
 
-Wrap Sidebar and SidebarInset in SidebarProvider. Place SidebarTrigger outside the navigation so it stays reachable. Use defaultOpen for the initial desktop state or pass open and onOpenChange to control it. Ctrl+B or ⌘B toggles navigation while focus is inside the layout, outside text entry fields.
+Wrap Sidebar and SidebarInset in SidebarProvider. Keep SidebarTrigger in the inset so it stays reachable when the menu closes. Use \`isActive\` on the current page and its parent group. The icon rail opens groups in a flyout.
 
-Group related pages with SidebarMenuSub and SidebarMenuSubItem. Set isActive on the group that contains the current page so it starts expanded and stays highlighted when closed. The icon rail opens the same pages in a flyout. On mobile, expanding a group keeps the drawer open until you choose a destination.
-
-Use SidebarMenuButton with an icon, a label in a span and a translated tooltip. Set isActive on the current destination. Pass asChild to wrap a single link for routes. Below 768px the menu opens as a focus-trapped drawer. Choosing an item or pressing Escape closes it without changing the desktop preference. See [the routing example](?path=/docs/introduction-getting-started--docs#compose-workspace-navigation) for the full composition.`,
+Ctrl+B or ⌘B toggles the sidebar outside text fields. Below 768px, choosing a page or pressing Escape closes the drawer.`,
       },
     },
   },
@@ -34,35 +32,24 @@ export const RestrictedSection = meta.story({
   tags: ['!dev', '!autodocs'],
   args: { canEditServices: false },
   globals: { viewport: { value: 'desktop' } },
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'A team member can view the plan and roster. Service settings require the services.edit permission.',
-      },
-    },
-  },
   async play({ canvas, userEvent }) {
     const labels = storyMessages().Stories;
     await expect(canvas.queryByRole('button', { name: labels.settings })).not.toBeInTheDocument();
     const team = canvas.getByRole('button', { name: labels.team });
     await userEvent.click(team);
     await expect(team).toHaveAttribute('aria-current', 'page');
-    await expect(canvas.getByRole('button', { name: labels.filter })).toBeVisible();
+    await expect(canvas.getByRole('heading', { name: labels.team })).toBeVisible();
+    const filter = canvas.getByRole('button', { name: labels.filter });
+    await expect(filter).toBeVisible();
+    await userEvent.click(filter);
+    await expect(filter).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas.getByRole('status')).toHaveTextContent(labels.accepted);
   },
 });
 
 export const CrossAppNavigation = meta.story({
   tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'desktop' } },
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'People hosts a link to Check-ins. Selecting it keeps the People group open and makes Check-ins the active app in the switcher.',
-      },
-    },
-  },
   async play({ canvas, userEvent }) {
     const labels = storyMessages().Stories;
     await expect(canvas.getByRole('button', { name: labels.settings })).toBeVisible();
@@ -70,6 +57,7 @@ export const CrossAppNavigation = meta.story({
     const checkIns = canvas.getByRole('button', { name: labels.check_ins });
     await userEvent.click(checkIns);
     await expect(checkIns).toHaveAttribute('aria-current', 'page');
+    await expect(canvas.getByRole('heading', { name: labels.check_ins })).toBeVisible();
     await expect(canvas.getByRole('progressbar', { name: labels.checked_in })).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: (name) => name.includes(labels.switch_apps) }),
@@ -124,7 +112,7 @@ export const KeyboardNavigation = meta.story({
     await expect(directory).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     await expect(directory).toHaveAttribute('aria-current', 'page');
-    await expect(canvas.getByRole('searchbox')).toBeVisible();
+    await expect(canvas.getByRole('searchbox', { name: labels.search })).toBeVisible();
     await userEvent.keyboard('{Control>}b{/Control}');
     await expect(trigger).toHaveFocus();
     await expect(canvas.queryByRole('navigation')).not.toBeInTheDocument();

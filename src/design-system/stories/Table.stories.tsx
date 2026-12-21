@@ -1,4 +1,5 @@
 import { Avatar, AvatarImage } from '@sundae/design-system/components/avatar';
+import { Card, CardTitle } from '@sundae/design-system/components/card';
 import { Checkbox } from '@sundae/design-system/components/checkbox';
 import { Status } from '@sundae/design-system/components/status';
 import {
@@ -6,6 +7,7 @@ import {
   TableBody,
   TableCaption,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -15,14 +17,59 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { expect } from 'storybook/test';
 import { storyMessages } from './messages';
-import { SongList, team, tones } from './Patterns';
+import { team, tones } from './Team';
 
-const members = team.filter((person) => person.name !== null);
+const songs = [
+  { title: 'morning', key: 'G', minutes: 5 },
+  { title: 'river', key: 'D', minutes: 4 },
+  { title: 'peace', key: 'C', minutes: 5 },
+] as const;
+const totalMinutes = songs.reduce((sum, song) => sum + song.minutes, 0);
+
+function SongList() {
+  const t = useTranslations('Stories');
+
+  return (
+    <Card>
+      <CardTitle>{t('songs')}</CardTitle>
+      <Table aria-label={t('songs')}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t('song')}</TableHead>
+            <TableHead>{t('key')}</TableHead>
+            <TableHead className="text-end">{t('length')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {songs.map((song) => (
+            <TableRow key={song.title}>
+              <TableHead scope="row">{t(song.title)}</TableHead>
+              <TableCell>{song.key}</TableCell>
+              <TableCell className="text-end whitespace-nowrap" data-numeric>
+                {t('duration', { minutes: song.minutes })}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+        <TableFooter>
+          <TableRow>
+            <TableHead scope="row" colSpan={2}>
+              {t('total')}
+            </TableHead>
+            <TableCell className="text-end whitespace-nowrap" data-numeric>
+              {t('duration', { minutes: totalMinutes })}
+            </TableCell>
+          </TableRow>
+        </TableFooter>
+      </Table>
+    </Card>
+  );
+}
 
 function TeamTable() {
   const t = useTranslations('Stories');
   const [selected, setSelected] = useState<string[]>([]);
-  const allSelected = selected.length === members.length;
+  const allSelected = selected.length === team.length;
   const partiallySelected = selected.length > 0 && !allSelected;
 
   return (
@@ -35,7 +82,7 @@ function TeamTable() {
               aria-label={t('select_all_members')}
               checked={partiallySelected ? 'indeterminate' : allSelected}
               onCheckedChange={(checked) => {
-                setSelected(checked ? members.map((member) => member.name) : []);
+                setSelected(checked ? team.map((member) => member.name) : []);
               }}
             />
           </TableHead>
@@ -45,7 +92,7 @@ function TeamTable() {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {members.map((member) => {
+        {team.map((member) => {
           const checked = selected.includes(member.name);
           return (
             <TableRow key={member.name} data-state={checked ? 'selected' : undefined}>

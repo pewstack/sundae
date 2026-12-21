@@ -130,7 +130,7 @@ export function workspaceNavigation(options: {
   const services = sectionsFor('services');
   const groups = [
     {
-      label: 'organization',
+      label: 'Stories.organization',
       items: [
         {
           host: definitions.people,
@@ -140,7 +140,7 @@ export function workspaceNavigation(options: {
       ],
     },
     {
-      label: 'service',
+      label: 'Stories.services',
       items: [
         {
           host: definitions.services,
