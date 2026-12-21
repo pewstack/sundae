@@ -1,6 +1,7 @@
 import { loadMessages as loadChurchesMessages } from '@sundae/app-churches/locales';
 import { loadMessages as loadCounterMessages } from '@sundae/app-counter/locales';
 import { loadMessages as loadOrganizationsMessages } from '@sundae/app-organizations/locales';
+import { loadMessages as loadPlannerMessages } from '@sundae/app-planner/locales';
 import { loadMessages as loadSongsMessages } from '@sundae/app-songs/locales';
 import { loadMessages as loadUsersMessages } from '@sundae/app-users/locales';
 import { hasLocale } from 'next-intl';
@@ -25,6 +26,7 @@ export default getRequestConfig(async () => {
       ...(await loadOrganizationsMessages(locale)),
       ...(await loadChurchesMessages(locale)),
       ...(await loadCounterMessages(locale)),
+      ...(await loadPlannerMessages(locale)),
       ...(await loadSongsMessages(locale)),
     },
   };

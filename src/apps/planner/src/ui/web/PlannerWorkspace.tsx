@@ -1,0 +1,196 @@
+'use client';
+
+import { Alert } from '@sundae/design-system/components/alert';
+import { Button } from '@sundae/design-system/components/button';
+import { Empty } from '@sundae/design-system/components/empty';
+import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
+import { CalendarDaysIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
+import { useEffect, useEffectEvent, useState, useTransition } from 'react';
+import { useTranslations } from 'use-intl';
+import type {
+  PlannerActions,
+  PlannerChange,
+  PlannerResult,
+  PlannerSnapshot,
+  PlannerView,
+} from '../../contracts';
+import { localDate } from '../../Schedule';
+import { ChangeDialog } from './ChangeDialog';
+import { PlanDetail } from './PlanDetail';
+import { newPlan } from './PlanFields';
+import { PlanList } from './PlanList';
+import { ServiceTypes, TypeEditor } from './ServiceTypes';
+
+export function PlannerUnavailable() {
+  const t = useTranslations('Planner');
+  return (
+    <Alert variant="warning" className="mt-4">
+      {t('unavailable')}
+    </Alert>
+  );
+}
+
+function afterChange(
+  change: PlannerChange,
+  view: PlannerView,
+  snapshot: PlannerSnapshot,
+): PlannerView | undefined {
+  if (change.type === 'serviceType' || change.type === 'cancel') {
+    return undefined;
+  }
+  if (change.type === 'archive' && change.archived) {
+    return { ...view, tab: 'archived', plan: change.id, page: 0 };
+  }
+  const plan = change.type === 'plan' ? change.plan : snapshot.active;
+  if (!plan) {
+    return undefined;
+  }
+  if (
+    change.type === 'plan' &&
+    plan.id === snapshot.active?.id &&
+    plan.date === snapshot.active.date &&
+    plan.serviceTypeId === snapshot.active.serviceTypeId &&
+    plan.timezone === snapshot.active.timezone
+  ) {
+    return { ...view, plan: plan.id };
+  }
+  const date = change.type === 'copy' ? change.date : plan.date;
+  return {
+    tab: date < localDate(plan.timezone) ? 'past' : 'upcoming',
+    serviceTypeId: view.serviceTypeId && plan.serviceTypeId,
+    plan: change.type === 'copy' ? change.newId : plan.id,
+    page: 0,
+  };
+}
+
+export function PlannerWorkspace(props: {
+  churchName: string;
+  canEdit: boolean;
+  snapshot: PlannerSnapshot;
+  actions: PlannerActions;
+  view?: PlannerView;
+  onNavigate: (view: PlannerView) => void;
+  onRefresh: () => void;
+}) {
+  const t = useTranslations('Planner');
+  const { view, snapshot, canEdit } = props;
+  const { types, active } = snapshot;
+  const [unavailable, setUnavailable] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const verify = useEffectEvent(async () => {
+    if (!unavailable && document.visibilityState === 'visible') {
+      try {
+        if (!(await props.actions.verify())) {
+          setUnavailable(true);
+        }
+      } catch {
+        setUnavailable(true);
+      }
+    }
+  });
+
+  // Recheck long-lived tabs without replacing the base version of an open editor.
+  useEffect(() => {
+    function checkAccess() {
+      void verify();
+    }
+    const timer = window.setInterval(checkAccess, 30_000);
+    window.addEventListener('focus', checkAccess);
+    window.addEventListener('pageshow', checkAccess);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkAccess);
+      window.removeEventListener('pageshow', checkAccess);
+    };
+  }, []);
+
+  async function save(change: PlannerChange): Promise<PlannerResult> {
+    try {
+      const result = await props.actions.change(change);
+      if (result === 'unavailable') {
+        setUnavailable(true);
+      }
+      if (result === 'ok' && view) {
+        const next = afterChange(change, view, snapshot);
+        if (next) {
+          props.onNavigate(next);
+        }
+      }
+      return result;
+    } catch {
+      return 'failed';
+    }
+  }
+
+  if (unavailable) {
+    return <PlannerUnavailable />;
+  }
+  const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
+  return (
+    <>
+      <WorkspacePageHeader
+        heading={t(view ? 'plans' : 'service_types')}
+        metadata={props.churchName}
+        actions={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={t('refresh')}
+              loading={pending}
+              onClick={() => {
+                startTransition(props.onRefresh);
+              }}
+            >
+              <RefreshCwIcon aria-hidden="true" />
+            </Button>
+            {canEdit &&
+              (view && initial ? (
+                <ChangeDialog
+                  title={t('new_plan')}
+                  hint={t('plan_hint')}
+                  submit={t('save_plan')}
+                  create={() => ({ type: 'plan', plan: newPlan(initial) })}
+                  types={types}
+                  onSave={save}
+                >
+                  <Button>
+                    <PlusIcon aria-hidden="true" />
+                    {t('new_plan')}
+                  </Button>
+                </ChangeDialog>
+              ) : (
+                <TypeEditor timezone={snapshot.timezone} onSave={save} />
+              ))}
+          </div>
+        }
+      />
+      {view && !canEdit && (
+        <Empty className="py-12">
+          <CalendarDaysIcon aria-hidden="true" />
+          <h2 className="text-heading-3 text-heading">{t('no_published')}</h2>
+        </Empty>
+      )}
+      {view && canEdit && initial && (
+        <WorkspaceColumns className="@2xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.2fr)]">
+          <PlanList view={view} snapshot={snapshot} onNavigate={props.onNavigate} />
+          {active && (
+            <PlanDetail
+              key={active.id}
+              plan={active}
+              types={types}
+              selected={Boolean(view.plan)}
+              onSave={save}
+              onBack={() => {
+                props.onNavigate({ ...view, plan: undefined });
+              }}
+            />
+          )}
+        </WorkspaceColumns>
+      )}
+      {(!view || (canEdit && !initial)) && (
+        <ServiceTypes types={types} canEdit={canEdit} onSave={save} />
+      )}
+    </>
+  );
+}
