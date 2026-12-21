@@ -175,18 +175,3 @@ export function VolumeControl(props: { disabled?: boolean }) {
     </div>
   );
 }
-
-export function SelectionControls() {
-  const t = useTranslations('Stories');
-  return (
-    <Card>
-      <CardTitle>{t('choices')}</CardTitle>
-      <div className="grid">
-        <Reminder />
-        <Publication />
-      </div>
-      <AudienceChoice />
-      <VolumeControl />
-    </Card>
-  );
-}
