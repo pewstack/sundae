@@ -230,7 +230,12 @@ function useClock(plan: Plan) {
   };
 }
 
-export function OrderView(props: { plan: Plan; editing?: Editing; music?: MusicActions }) {
+export function OrderView(props: {
+  plan: Plan;
+  editing?: Editing;
+  music?: MusicActions;
+  changed?: boolean;
+}) {
   const t = useTranslations('Planner');
   const { plan, editing } = props;
   const { order } = plan;
@@ -243,15 +248,16 @@ export function OrderView(props: { plan: Plan; editing?: Editing; music?: MusicA
     return null;
   }
   const list = sections.map((section) => {
-    const items = order.items.filter(
-      (item) => item.section === section && (editing !== undefined || current.offsets.has(item.id)),
-    );
+    const items = order.items.filter((item) => item.section === section);
+    const visible = editing !== undefined || items.some((item) => current.offsets.has(item.id));
     if (!items.length) {
       return null;
     }
     return (
-      <section key={section}>
-        <h4 className="mb-1 text-caption-bold text-subtle-foreground">{t(section)}</h4>
+      <section key={section} className={visible ? undefined : 'hidden print:block'}>
+        <h4 className="mb-1 break-after-avoid text-caption-bold text-subtle-foreground">
+          {t(section)}
+        </h4>
         <ol className="divide-y divide-border border-y border-border">
           {items.map((item, index) => {
             const offset = current.offsets.get(item.id);
@@ -259,7 +265,10 @@ export function OrderView(props: { plan: Plan; editing?: Editing; music?: MusicA
             return (
               <li
                 key={item.id}
-                className="grid min-w-0 grid-cols-[auto_1fr] items-start gap-x-2 py-1.5 @md/order:grid-cols-[5rem_1fr_auto]"
+                className={cn(
+                  'min-w-0 grid-cols-[auto_1fr] items-start gap-x-2 py-1.5 @md/order:grid-cols-[5rem_1fr_auto] print:grid print:break-inside-avoid print:grid-cols-[9rem_1fr]!',
+                  !editing && offset === undefined ? 'hidden' : 'grid',
+                )}
               >
                 <div
                   className={cn(
@@ -269,10 +278,22 @@ export function OrderView(props: { plan: Plan; editing?: Editing; music?: MusicA
                   data-numeric
                 >
                   {offset !== undefined && (
-                    <span className="text-body-sm font-semibold text-foreground">
+                    <span className="text-body-sm font-semibold text-foreground print:hidden">
                       {clock(current.slot, offset)}
                     </span>
                   )}
+                  {!editing &&
+                    runs.map(({ slot, offsets }) => {
+                      const start = offsets.get(item.id);
+                      return (
+                        start !== undefined && (
+                          <span key={slot.id} className="hidden print:block">
+                            {runs.length > 1 && <span>{slot.time} → </span>}
+                            <strong>{clock(slot, start)}</strong>
+                          </span>
+                        )
+                      );
+                    })}
                   {item.kind !== 'heading' && <span>{durationLabel(item.duration)}</span>}
                 </div>
                 <div className="grid min-w-0 gap-1">
@@ -299,7 +320,7 @@ export function OrderView(props: { plan: Plan; editing?: Editing; music?: MusicA
     );
   });
   return (
-    <div className="@container/order grid min-w-0 gap-3 text-body-sm">
+    <div className="@container/order grid min-w-0 gap-3 text-body-sm print:block print:space-y-2">
       <div className="flex flex-wrap gap-2" aria-live="polite">
         {runs.map(({ slot, total, overrun }) => (
           <Button
@@ -333,21 +354,29 @@ export function OrderView(props: { plan: Plan; editing?: Editing; music?: MusicA
           {t('target', { minutes: order.targetMinutes })}
         </p>
       )}
-      {editing || !order.items.some((item) => item.kind === 'song') ? (
+      {editing ||
+      plan.cancelled ||
+      plan.archived ||
+      !order.items.some((item) => item.kind === 'song') ? (
         list
       ) : (
-        <Tabs defaultValue="order" className="min-w-0">
-          <TabsList aria-label={t('order')}>
+        <Tabs defaultValue="order" className="min-w-0 print:block">
+          <TabsList className="print:hidden!" aria-label={t('order')}>
             <TabsTrigger value="order">{t('order_tab')}</TabsTrigger>
             <TabsTrigger value="music">{t('music_tab')}</TabsTrigger>
           </TabsList>
-          <TabsContent value="order" className="grid gap-3">
+          <TabsContent
+            forceMount
+            value="order"
+            className="grid gap-3 data-[state=inactive]:hidden print:block! print:space-y-2"
+          >
             {list}
           </TabsContent>
-          <TabsContent value="music" className="min-w-0">
+          <TabsContent value="music" className="min-w-0 print:hidden">
             <MusicView
               key={`${plan.version}.${Boolean(props.music)}`}
               music={props.music}
+              changed={props.changed}
               service={current.slot}
               items={orderedItems(order.items).flatMap((item) => {
                 const offset = current.offsets.get(item.id);

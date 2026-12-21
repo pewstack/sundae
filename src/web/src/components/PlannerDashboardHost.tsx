@@ -9,6 +9,7 @@ export function PlannerDashboardHost(props: {
   churchName: string;
   workspaceKey: string;
   canEdit: boolean;
+  canPublish: boolean;
   snapshot: PlannerSnapshot;
   actions: PlannerActions;
   view?: PlannerView;
@@ -22,6 +23,12 @@ export function PlannerDashboardHost(props: {
       onNavigate={(view) => {
         router.push(plannerPath(pathname.replace(/\/templates$/u, ''), view), { scroll: false });
       }}
+      getMemberLink={(id) =>
+        new URL(
+          plannerPath(pathname, { tab: 'upcoming', page: 0, plan: id, published: true }),
+          window.location.origin,
+        ).href
+      }
       onTemplates={() => {
         router.push(`${pathname}/templates`);
       }}

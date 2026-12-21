@@ -17,11 +17,12 @@ import type { MusicActions, OrderItem, PlanMusic, PlanTime } from '../../contrac
 
 type TimedItem = { item: OrderItem; time: string };
 
-function ServiceCue(props: TimedItem & { service: PlanTime }) {
+function ServiceCue(props: TimedItem & { service: PlanTime; changed?: boolean }) {
   const t = useTranslations('Planner');
   const { item } = props;
   return (
     <div className="mb-3 grid gap-1 wrap-anywhere whitespace-pre-wrap">
+      {props.changed && <Alert variant="warning">{t('version_changed')}</Alert>}
       <p className="text-label text-primary">
         {props.service.label || t('service')} · {props.service.time}
         {props.time !== props.service.time && ` · ${props.time}`}
@@ -69,7 +70,12 @@ function useRehearsal(music?: MusicActions) {
     setFailed(false);
     try {
       const preferences = await music.preferences(edit);
-      setData((current) => current && preferences && { ...current, preferences });
+      if (preferences === 'changed') {
+        // Keep the open performance intact until the musician refreshes.
+        setFailed(true);
+      } else {
+        setData((current) => current && preferences && { ...current, preferences });
+      }
     } catch {
       setFailed(true);
     }
@@ -86,7 +92,12 @@ function useRehearsal(music?: MusicActions) {
   return { data, preferences, failed, save };
 }
 
-export function MusicView(props: { service: PlanTime; items: TimedItem[]; music?: MusicActions }) {
+export function MusicView(props: {
+  service: PlanTime;
+  items: TimedItem[];
+  music?: MusicActions;
+  changed?: boolean;
+}) {
   const t = useTranslations('Planner');
   const [selected, setSelected] = useState<string>();
   const { data, preferences, failed, save } = useRehearsal(props.music);
@@ -96,7 +107,7 @@ export function MusicView(props: { service: PlanTime; items: TimedItem[]; music?
     const { id, revisionId } = item;
     const song = revisionId && charts.get(revisionId);
     const key = parseKey(item.key);
-    const context = <ServiceCue {...row} service={props.service} />;
+    const context = <ServiceCue {...row} service={props.service} changed={props.changed} />;
     const title = [item.title || t('placeholder'), item.key].filter(Boolean).join(' · ');
     const entry = { id, context, cue: item.cue };
     return song && key ? { ...entry, song, key } : { ...entry, title };

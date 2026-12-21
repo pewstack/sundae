@@ -11,6 +11,7 @@ import type {
 } from '@sundae/app-planner/contracts';
 import {
   changePlanner,
+  planStatus,
   readPlanner,
   readPlannerMusic,
   readSongDestinations,
@@ -396,7 +397,7 @@ test.describe('Planner storage', () => {
       chart: '[G]New words',
     });
     const target = { id, version: 2 };
-    const read = { db, ...planner, target };
+    const read = { db, ...planner, target: { ...target, source: 'draft' as const } };
     expect(await readPlannerMusic({ ...read, canEdit: false })).toBeNull();
     expect(await readPlannerMusic({ ...read, songs: undefined })).toBeNull();
     expect(await readPlannerMusic({ ...read, ...south })).toBeNull();
@@ -418,7 +419,7 @@ test.describe('Planner storage', () => {
     expect(await changeSongs({ db, ...north, ...musician, change: edit })).toMatchObject({
       preferences: { capos: { [first.id]: 2 } },
     });
-    const latest = { ...read, target: { id, version: 3 } };
+    const latest = { ...read, target: { id, version: 3, source: 'draft' as const } };
     const music = await readPlannerMusic(latest);
     expect(music?.preferences.capos).toEqual({ [first.id]: 2 });
     expect(music?.charts).toHaveLength(2);
@@ -458,7 +459,7 @@ test.describe('Planner storage', () => {
     const archive = { type: 'archive', songId: song.songId, version: 2, archived: true } as const;
     expect(await changeSongs({ db, ...library, change: archive })).toBe('ok');
     expect(await save({ ...other, id: first.id }, 2)).toBe('invalid_chart');
-    const preview = { db, ...planner, target };
+    const preview = { db, ...planner, target: { ...target, source: 'draft' as const } };
     expect(await readPlannerMusic({ ...preview, previewId: other.revisionId })).toBeNull();
     expect(await readPlannerMusic({ ...preview, previewId: foreign.revisionId })).toBeNull();
     const archived = await readPlannerMusic({ ...preview, previewId: first.revisionId });
@@ -494,7 +495,11 @@ test.describe('Planner storage', () => {
         order: { items: [{ ...first, key: 'G' }], targetMinutes: null },
       }),
     ).toBe('ok');
-    const music = await readPlannerMusic({ db, ...planner, target: { id, version: 3 } });
+    const music = await readPlannerMusic({
+      db,
+      ...planner,
+      target: { id, version: 3, source: 'draft' as const },
+    });
     expect(music?.charts).toHaveLength(1);
   });
 
@@ -554,7 +559,11 @@ test.describe('Planner storage', () => {
       collection.entries.map(({ revisionId, key }) => ({ revisionId, key })),
     );
     expect(new Set([...rows, ...collection.entries].map((row) => row.id)).size).toBe(6);
-    const music = await readPlannerMusic({ db, ...planner, target: { id, version: 2 } });
+    const music = await readPlannerMusic({
+      db,
+      ...planner,
+      target: { id, version: 2, source: 'draft' },
+    });
     expect(music?.charts).toHaveLength(2);
   });
 
@@ -586,5 +595,172 @@ test.describe('Planner storage', () => {
     expect(await store.save(add, planner)).toBe('conflict');
     const saved = await store.read({ ...upcoming, plan: id });
     expect(saved?.active?.order.items).toMatchObject([{ title: song.title, key: 'D', revisionId }]);
+  });
+});
+
+test.describe('Planner publication', () => {
+  let store: Awaited<ReturnType<typeof openPlanner>>;
+  const publisher = { id: 'editor', name: 'Sam' };
+  const view = { ...past, plan: plan.id };
+  const approve = { type: 'publish', id: plan.id, version: 1, serviceTypeVersion: 1 } as const;
+
+  test.beforeEach(async () => {
+    store = await openPlanner();
+    expect(await store.save({ type: 'serviceType', serviceType })).toBe('ok');
+    expect(await store.save({ type: 'plan', plan })).toBe('ok');
+  });
+  test.afterEach(async () => {
+    await store.close();
+  });
+
+  test('binds approval to the church, publisher, reviewed draft and service name', async () => {
+    const { db } = store;
+    const publishPlan = async (change: unknown) =>
+      await changePlanner({ db, ...north, publisher, change });
+    expect(await store.save(approve)).toBe('unavailable');
+    expect(await changePlanner({ db, ...reader, publisher, change: approve })).toBe('unavailable');
+    expect(await changePlanner({ db, ...south, publisher, change: approve })).toBe('conflict');
+    expect(await publishPlan({ ...approve, author: 'Other' })).toBe('invalid');
+    expect(await store.read({ ...view, published: true })).toBeNull();
+    expect(await publishPlan(approve)).toBe('ok');
+    expect(await publishPlan(approve)).toBe('conflict');
+    expect(await store.save({ type: 'plan', plan: { ...plan, version: 1 } })).toBe('conflict');
+    const original = await store.read(view, reader);
+    expect(original?.publication).toEqual({
+      author: 'Sam',
+      publishedAt: expect.any(String),
+      serviceName: 'Sunday',
+      changes: [{ kind: 'first' }],
+    });
+    expect(original?.active).toMatchObject({ title: plan.title, notes: plan.notes, version: 2 });
+    expect(await store.read({ ...view, published: true })).toEqual(original);
+    expect(await store.read(view, { ...south, canEdit: false })).toBeNull();
+    expect(
+      await store.save({
+        type: 'serviceType',
+        serviceType: { ...serviceType, name: 'Unapproved', version: 1 },
+      }),
+    ).toBe('ok');
+    expect(await publishPlan({ ...approve, version: 2 })).toBe('conflict');
+    const edited = {
+      ...plan,
+      date: '2099-12-01',
+      version: 2,
+      title: 'Unapproved',
+      notes: 'Draft only',
+      times: plan.times.slice(0, 1),
+    };
+    expect(await store.save({ type: 'plan', plan: edited })).toBe('ok');
+    expect(await store.read(view, reader)).toEqual(original);
+    const beforePublication = await store.read(upcoming, reader);
+    expect(beforePublication?.plans).toEqual([]);
+    const review = await store.read(view);
+    expect(review?.pendingChanges).toEqual([
+      { kind: 'details', fields: ['service_type', 'date', 'title', 'notes', 'schedule'] },
+    ]);
+    expect(await publishPlan({ ...approve, version: 2, serviceTypeVersion: 2 })).toBe('conflict');
+    expect(await publishPlan({ ...approve, version: 3, serviceTypeVersion: 2 })).toBe('ok');
+    const latest = await store.read(view, reader);
+    expect(latest?.publication?.changes).toEqual(review?.pendingChanges);
+    expect(latest?.active).toMatchObject({ ...edited, version: 4 });
+    const upcomingList = await store.read(upcoming, reader);
+    expect(upcomingList?.plans).toMatchObject([{ title: edited.title, services: ['11:00'] }]);
+    const pastList = await store.read(past, reader);
+    expect(pastList?.plans).toEqual([]);
+  });
+
+  test('grants archived charts only for the open source and the exact approved appearances', async () => {
+    const { db } = store;
+    const song = newSong();
+    const first = appearance(await publish(db, song));
+    const repeat = { ...first, id: crypto.randomUUID(), key: 'G' };
+    const order = { items: [first, repeat], targetMinutes: 45 };
+    const save = { type: 'order', id: plan.id, version: 1, order } as const;
+    expect(await store.save(save, planner)).toBe('ok');
+    const publishPlan = async (version: number) =>
+      await changePlanner({ db, ...north, publisher, change: { ...approve, version } });
+    expect(await publishPlan(2)).toBe('ok');
+    const revisionId = await publish(db, { ...song, version: 1, chart: '[G]Unapproved' });
+    const next = {
+      ...order,
+      items: [first, { ...repeat, revisionId, key: 'A', technical: 'Mic 3' }],
+    };
+    expect(await store.save({ ...save, order: next, version: 3 }, planner)).toBe('ok');
+    expect(
+      await changeSongs({
+        db,
+        ...library,
+        change: { type: 'archive', songId: song.songId, version: 2, archived: true },
+      }),
+    ).toBe('ok');
+    const target = { id: plan.id, version: 3, source: 'published' } as const;
+    const access = { db, ...reader, songs: musician, target };
+    const approved = await store.read(view, reader);
+    expect(approved?.active?.order).toEqual(order);
+    expect(await planStatus(access)).toEqual({ music: true, changed: false });
+    const pinned = await readPlannerMusic(access);
+    expect(pinned?.charts).toMatchObject([{ chart: song.chart, archived: true }]);
+    expect(await readPlannerMusic({ ...access, songs: undefined })).toBeNull();
+    expect(await readPlannerMusic({ ...access, ...south })).toBeNull();
+    expect(await readPlannerMusic({ ...access, previewId: revisionId })).toBeNull();
+    expect(await readPlannerMusic({ ...access, target: { ...target, version: 4 } })).toBeNull();
+    expect(
+      await readPlannerMusic({ ...access, target: { ...target, version: 4, source: 'draft' } }),
+    ).toBeNull();
+    expect(await publishPlan(4)).toBe('ok');
+    expect(await planStatus(access)).toEqual({ music: true, changed: true });
+    expect(await readPlannerMusic(access)).toBeNull();
+    const latest = await store.read(view, reader);
+    expect(latest?.active?.order).toEqual(next);
+    expect(latest?.publication?.changes).toEqual([
+      { kind: 'key_changed', position: 2, title: 'Light', from: 'G', to: 'A' },
+      { kind: 'revised', position: 2, title: 'Light' },
+      { kind: 'updated', position: 2, title: 'Light' },
+    ]);
+    const revised = await readPlannerMusic({ ...access, target: { ...target, version: 5 } });
+    expect(revised?.charts).toHaveLength(2);
+  });
+
+  test('cancels and withdraws approved plans without releasing pending changes', async () => {
+    const { db } = store;
+    const save = async (change: PlannerChange) =>
+      await changePlanner({ db, ...north, publisher, change });
+    expect(await save(approve)).toBe('ok');
+    expect(
+      await store.save({ type: 'plan', plan: { ...plan, title: 'Pending', version: 2 } }),
+    ).toBe('ok');
+    const cancel = { type: 'cancel', id: plan.id, version: 3, cancelled: true } as const;
+    expect(await store.save(cancel)).toBe('unavailable');
+    expect(await save(cancel)).toBe('ok');
+    const cancelled = await store.read(view, reader);
+    expect(cancelled?.active).toMatchObject({
+      title: plan.title,
+      cancelled: true,
+    });
+    const access = {
+      db,
+      ...reader,
+      songs: musician,
+      target: { source: 'published' as const, id: plan.id, version: 4 },
+    };
+    expect(await readPlannerMusic(access)).toBeNull();
+    expect(await save({ ...approve, version: 4 })).toBe('conflict');
+    const archive = { type: 'archive', id: plan.id, version: 4, archived: true } as const;
+    expect(await store.save(archive)).toBe('unavailable');
+    expect(await save(archive)).toBe('ok');
+    expect(await planStatus(access)).toBeNull();
+    expect(await store.read(view, reader)).toBeNull();
+    const archived = await store.read({ tab: 'archived', page: 0 }, reader);
+    expect(archived?.plans).toEqual([]);
+    expect(await save({ ...approve, version: 5 })).toBe('conflict');
+    expect(await save({ ...archive, version: 5, archived: false })).toBe('ok');
+    expect(await save({ ...cancel, version: 6, cancelled: false })).toBe('ok');
+    const restored = await store.read(view, reader);
+    expect(restored?.active).toMatchObject({
+      title: plan.title,
+      cancelled: false,
+    });
+    const pending = await store.read(view);
+    expect(pending?.active?.title).toBe('Pending');
   });
 });
