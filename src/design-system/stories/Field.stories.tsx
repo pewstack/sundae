@@ -1,5 +1,6 @@
 import preview from '@sundae/storybook/preview';
 import { DirectorySearch, NotesField, VenueField } from './Controls';
+import { usage } from './usage';
 
 const meta = preview.meta({
   parameters: {
@@ -13,7 +14,19 @@ const meta = preview.meta({
   args: { disabled: false, required: false },
 });
 
-export const NativeSelect = meta.story({ render: (props) => <VenueField {...props} /> });
+export const NativeSelect = meta.story({
+  render: (props) => <VenueField {...props} />,
+  parameters: usage(`import { Field } from '@sundae/design-system/components/field';
+import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
+
+<Field label={t('venue')}>
+  <NativeSelect name="venue">
+    <NativeSelectOption value="hall">{t('hall')}</NativeSelectOption>
+    <NativeSelectOption value="chapel">{t('chapel')}</NativeSelectOption>
+  </NativeSelect>
+</Field>;`),
+});
+
 export const Textarea = meta.story({ render: (props) => <NotesField {...props} /> });
 
 /** Use SearchField in a compact toolbar. Pass a localized label and keep the query in the parent. */
