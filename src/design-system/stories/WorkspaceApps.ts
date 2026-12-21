@@ -52,15 +52,18 @@ const definitions = {
 } as const satisfies Record<string, AppDefinition<StoryKey>>;
 
 // Settings belongs to the platform. Check-ins only demonstrates cross-app navigation.
-export const organization = {
+const organization = {
   id: 'organization',
   nameTransKey: 'Stories.settings_title',
   appearance: { icon: 'settings', accent: 'blue' },
 } as const;
 
-export const serviceApp = definitions.services;
-export const plannedApps = [definitions.songs, serviceApp, definitions.people];
-export const workspacePalettes = [organization, ...plannedApps];
+export const workspacePalettes = [
+  organization,
+  definitions.songs,
+  definitions.services,
+  definitions.people,
+];
 const apps = Object.values(definitions);
 
 export const icons = {

@@ -47,39 +47,20 @@ import { plan, songs } from './ServicePlan';
 
 type PlanItem = (typeof plan)[number]['items'][number];
 
-function SongTitle(props: {
-  index: Extract<PlanItem, { song: number }>['song'];
-  onSelect?: (index: number) => void;
-}) {
+function SongTitle(props: { index: Extract<PlanItem, { song: number }>['song'] }) {
   const song = songs[props.index];
   const t = useTranslations('Stories');
-  const title = (
-    <>
+  return (
+    <span className="font-semibold text-balance text-primary">
       {t(song.title)}{' '}
       <Badge className="ms-1 rounded-xs border border-border bg-field px-1.5 py-0 align-middle text-subtle-foreground">
         {song.key}
       </Badge>
-    </>
-  );
-  return props.onSelect ? (
-    <button
-      type="button"
-      className="min-h-6 cursor-pointer text-start font-semibold text-balance text-primary hover:underline pointer-coarse:min-h-11"
-      onClick={() => {
-        props.onSelect?.(props.index);
-      }}
-    >
-      {title}
-    </button>
-  ) : (
-    <span className="font-semibold text-balance text-primary">{title}</span>
+    </span>
   );
 }
 
-export function OrderOfService(props: {
-  currentSong?: number;
-  onSelectSong?: (index: number) => void;
-}) {
+export function OrderOfService() {
   const t = useTranslations('Stories');
 
   return (
@@ -100,14 +81,7 @@ export function OrderOfService(props: {
                 style={{ backgroundImage: `url("${section.art}")` }}
               />
               <span className="grid">
-                <span
-                  className="text-heading-3 data-[current=true]:text-primary"
-                  data-current={section.items.some(
-                    (item) => 'song' in item && item.song === props.currentSong,
-                  )}
-                >
-                  {t(section.title)}
-                </span>
+                <span className="text-heading-3">{t(section.title)}</span>
                 <span className="text-caption font-normal text-muted-foreground" data-numeric>
                   {t('section_time', { start: section.start, minutes: section.duration })}
                 </span>
@@ -119,7 +93,7 @@ export function OrderOfService(props: {
                   <TimelineItem key={item.time} highlighted={'song' in item}>
                     <time>{item.time}</time>
                     {'song' in item ? (
-                      <SongTitle index={item.song} onSelect={props.onSelectSong} />
+                      <SongTitle index={item.song} />
                     ) : (
                       <span className="font-medium">{t(item.label)}</span>
                     )}

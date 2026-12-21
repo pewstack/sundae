@@ -1,35 +1,11 @@
 import gathering from '@sundae/first-light/gathering.svg';
-import morning from '@sundae/first-light/morning.svg';
-import peace from '@sundae/first-light/peace.svg';
-import river from '@sundae/first-light/river.svg';
 import sending from '@sundae/first-light/sending.svg';
 import word from '@sundae/first-light/word.svg';
 
 export const songs = [
-  {
-    title: 'morning',
-    key: 'G',
-    second: 'D',
-    art: morning,
-    verse: 'morning_verse',
-    chorus: 'morning_chorus',
-  },
-  {
-    title: 'river',
-    key: 'D',
-    second: 'A',
-    art: river,
-    verse: 'river_verse',
-    chorus: 'river_chorus',
-  },
-  {
-    title: 'peace',
-    key: 'C',
-    second: 'G',
-    art: peace,
-    verse: 'peace_verse',
-    chorus: 'peace_chorus',
-  },
+  { title: 'morning', key: 'G' },
+  { title: 'river', key: 'D' },
+  { title: 'peace', key: 'C' },
 ] as const;
 
 export const plan = [

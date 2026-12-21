@@ -1,4 +1,4 @@
 {
   "extends": "../../../tsconfig.storybook.json",
-  "include": ["src", "stories"]
+  "include": ["src"]
 }

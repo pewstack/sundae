@@ -126,8 +126,6 @@ run = [
   "i18n-check -l src/apps/counter/src/locales -s en -u src/apps/counter/src -f next-intl -i Counter.description Counter.permissions.value Counter.permissions.value_description",
   "i18n-check -l src/apps/organizations/src/locales -s en -u src/apps/organizations/src -f next-intl -i Organization.name Organization.description Organization.permissions.settings Organization.permissions.settings_description Organization.permissions.members Organization.permissions.members_description Organization.permissions.invitations Organization.permissions.invitations_description Organization.permissions.roles Organization.permissions.roles_description",
   "i18n-check -l src/apps/songs/src/locales -s en -u src/apps/songs/src -f next-intl -i Songs.name Songs.description Songs.permissions.library Songs.permissions.library_description",
-  # The preview combines the dashboard catalogue with its own examples.
-  "i18n-check -l src/apps/songs/src/locales src/apps/songs/stories/locales -s en -u src/apps/songs/src src/apps/songs/stories -f next-intl -i Songs.name Songs.description Songs.permissions.library Songs.permissions.library_description",
   "i18n-check -l src/apps/users/src/locales -s en -u src/apps/users/src -f next-intl -i Users.name Users.description SignIn.meta_title SignIn.meta_description SignUp.meta_title SignUp.meta_description",
 ]
 

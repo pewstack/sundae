@@ -27,11 +27,9 @@ import { useState } from 'react';
 import { ServiceForm } from './Controls';
 import { Directory } from './Directory';
 import { OrderOfService, ServingTeam, SongList, team } from './Patterns';
-import type { organization } from './WorkspaceApps';
 import { appMenus, icons, workspaceNavigation } from './WorkspaceApps';
 
 type Navigation = ReturnType<typeof workspaceNavigation>;
-type WorkspaceApp = Navigation['apps'][number] | typeof organization;
 
 function NavigationItem(props: {
   item: Navigation['groups'][number]['items'][number];
@@ -83,14 +81,14 @@ function NavigationItem(props: {
   );
 }
 
-export function WorkspaceSwitcher<Id extends string>(props: {
-  apps: readonly (Pick<WorkspaceApp, 'nameTransKey' | 'appearance'> & { id: Id })[];
+function WorkspaceSwitcher(props: {
+  apps: Navigation['apps'];
   activeApp: string;
-  onAppChange?: (id: Id) => void;
+  onAppChange: (id: Navigation['apps'][number]['id']) => void;
 }) {
   const t = useTranslations();
   return (
-    <SidebarHeader inert={!props.onAppChange} className="px-1">
+    <SidebarHeader className="px-1">
       <AppSwitcher
         label={t('Stories.switch_apps')}
         brand={
@@ -102,9 +100,7 @@ export function WorkspaceSwitcher<Id extends string>(props: {
         }
         compactBrand={<SundaeCup src="./brand/sundae.svg" />}
         activeApp={props.apps.find((app) => app.id === props.activeApp)?.id}
-        onAppChange={(id) => {
-          props.onAppChange?.(id);
-        }}
+        onAppChange={props.onAppChange}
         apps={props.apps.map((app) => {
           const Icon = icons[app.appearance.icon];
           return {
@@ -119,11 +115,11 @@ export function WorkspaceSwitcher<Id extends string>(props: {
   );
 }
 
-export function WorkspaceToolbar(props: { children: React.ReactNode; disabled?: boolean }) {
+function WorkspaceToolbar(props: { children: React.ReactNode }) {
   const t = useTranslations('Stories');
   return (
     <header className="flex min-h-12 items-center gap-2 border-b border-border md:px-4">
-      <SidebarTrigger aria-label={t('sidebar_toggle')} disabled={props.disabled} />
+      <SidebarTrigger aria-label={t('sidebar_toggle')} />
       <Separator
         orientation="vertical"
         className="mx-1 h-4 data-[orientation=vertical]:self-center"
@@ -133,7 +129,7 @@ export function WorkspaceToolbar(props: { children: React.ReactNode; disabled?: 
   );
 }
 
-export function WorkspaceProfile() {
+function WorkspaceProfile() {
   const { isMobile, open } = useSidebar();
   const t = useTranslations('Stories');
   const [leader] = team;
