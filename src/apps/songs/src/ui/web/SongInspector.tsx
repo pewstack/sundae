@@ -23,7 +23,7 @@ import type {
   SongsNavigation,
   SongsSnapshot,
 } from '../../contracts';
-import { addToCollection, songAppearances } from '../../Library';
+import { songAppearances } from '../../Library';
 import { maxCollectionEntries } from '../../Limits';
 import { ExportChart } from './PrintChart';
 import { SaveError } from './SaveError';
@@ -150,14 +150,19 @@ function AddToCollection(props: {
             key={collection.id}
             variant="ghost"
             className="justify-start text-start"
-            disabled={Boolean(pending) || collection.entries.length >= maxCollectionEntries}
+            disabled={
+              Boolean(pending) ||
+              (collection.entryCount ?? collection.entries.length) >= maxCollectionEntries
+            }
             loading={pending === collection.id}
             onClick={async () => {
               setPending(collection.id);
               if (
                 await props.onSave({
-                  type: 'collection',
-                  collection: addToCollection(collection, props.song),
+                  type: 'appendEntry',
+                  collectionId: collection.id,
+                  version: collection.version,
+                  revisionId: props.song.revisionId,
                 })
               ) {
                 setOpen(false);

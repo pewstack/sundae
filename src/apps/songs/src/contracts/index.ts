@@ -75,7 +75,12 @@ export type CollectionEdit = {
   entries: CollectionEntry[];
 };
 
-export type Collection = CollectionEdit & { isOwner: boolean; canClaim: boolean };
+export type Collection = CollectionEdit & {
+  isOwner: boolean;
+  canClaim: boolean;
+  /** Total size in library snapshots, where entries include only the active song's appearances. */
+  entryCount?: number;
+};
 
 export type Preferences = {
   chords: boolean;
@@ -156,6 +161,7 @@ export type SongsChange =
   | { type: 'publish'; song: SongEdit }
   | { type: 'archive'; songId: string; version: number; archived: boolean }
   | { type: 'collection'; collection: CollectionEdit }
+  | { type: 'appendEntry'; collectionId: string; version: number; revisionId: string }
   | { type: 'claimCollection'; collectionId: string; version: number }
   | { type: 'preferences'; edit: PreferenceEdit };
 

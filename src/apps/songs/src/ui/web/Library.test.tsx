@@ -11,6 +11,7 @@ import type {
 } from '../../contracts';
 import { finishedEdit, newEdit } from '../../Editing';
 import { initialFilters, libraryMatches, libraryPage, pageSize, pickerPage } from '../../Library';
+import { maxCollectionEntries } from '../../Limits';
 import messages from '../../locales/en.json';
 import { defaultPreferences } from '../../Preferences';
 import { createCollection } from '../../Rehearsal';
@@ -81,13 +82,13 @@ describe(AddSong, () => {
   });
 });
 
-async function openLibrary() {
+async function openLibrary(collections: Collection[] = []) {
   const items = libraryMatches([song]);
   const snapshot: SongsSnapshot = {
     charts: [song],
     arrangements: items.map((item) => item.song),
     pinnedIds: [],
-    collections: [],
+    collections,
     preferences: { ...defaultPreferences, capos: { [song.id]: 2 } },
     page: libraryPage({
       items,
@@ -129,6 +130,31 @@ async function openLibrary() {
 describe(SongsWorkspace, () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('uses the full collection size and appends only the selected revision', async () => {
+    const friday = { ...createCollection({ title: 'Friday' }), version: 3, entryCount: 10 };
+    const sunday = {
+      ...createCollection({ title: 'Sunday' }),
+      version: 1,
+      entryCount: maxCollectionEntries,
+    };
+    const { actions } = await openLibrary([friday, sunday]);
+    actions.change.mockResolvedValue({ status: 'conflict' });
+    await button('Add to collection').click();
+    const picker = page.getByRole('dialog', { name: 'Add to collection' });
+    await expect.element(picker.getByRole('button', { name: /Sunday/u })).toBeDisabled();
+    await picker.getByRole('button', { name: /Friday/u }).click();
+    expect(actions.change).toHaveBeenCalledWith(
+      {
+        type: 'appendEntry',
+        collectionId: friday.id,
+        version: friday.version,
+        revisionId: song.revisionId,
+      },
+      expect.objectContaining({ song: song.id }),
+    );
+    await expect.element(picker.getByText(messages.Songs.conflict)).toBeVisible();
   });
 
   it('reverts a failed favorite change without losing the musician’s saved capo', async () => {

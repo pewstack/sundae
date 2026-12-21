@@ -1,6 +1,13 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, DrizzleQueryError, eq, inArray, or, sql } from 'drizzle-orm';
-import type { CollectionEdit, PreferenceEdit, Preferences, SongsChange } from '../../contracts';
+import { and, DrizzleQueryError, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import type {
+  CollectionEdit,
+  PreferenceEdit,
+  Preferences,
+  Song,
+  SongsChange,
+} from '../../contracts';
+import { maxCollectionEntries } from '../../Limits';
 import { applyPreference, defaultPreferences } from '../../Preferences';
 import { songsChangeSchema } from '../../validations';
 import {
@@ -69,6 +76,49 @@ async function saveCollection(scope: Scope, collection: CollectionEdit) {
   return 'ok';
 }
 
+async function appendEntry(scope: Scope, change: Extract<SongsChange, { type: 'appendEntry' }>) {
+  const { db, churchId, userId } = scope;
+  const { collectionId, version, revisionId } = change;
+  const [chart] = await db
+    .select({ key: sql<Song['key']>`${revision.fields}->>'key'` })
+    .from(revision)
+    .where(and(eq(revision.churchId, churchId), eq(revision.id, revisionId)));
+  if (!chart) {
+    return 'invalid';
+  }
+
+  // Every edit advances the collection version and positions start at zero.
+  const size = db.$count(
+    entry,
+    and(eq(entry.churchId, churchId), eq(entry.collectionId, collectionId)),
+  );
+  const [updated] = await db
+    .update(collectionTable)
+    .set({ version: version + 1 })
+    .where(
+      and(
+        eq(collectionTable.churchId, churchId),
+        eq(collectionTable.id, collectionId),
+        eq(collectionTable.version, version),
+        or(eq(collectionTable.ownerId, userId), eq(collectionTable.isPublic, true)),
+        lt(size, maxCollectionEntries),
+      ),
+    )
+    .returning({ position: size });
+  if (!updated) {
+    return 'conflict';
+  }
+  await db.insert(entry).values({
+    churchId,
+    collectionId,
+    id: crypto.randomUUID(),
+    revisionId,
+    key: chart.key,
+    position: updated.position,
+  });
+  return 'ok';
+}
+
 async function savePreference(scope: Scope, edit: PreferenceEdit) {
   const { db, churchId, userId } = scope;
   // Concurrent first saves must also lock the same row before reading the latest settings.
@@ -94,6 +144,9 @@ async function applyChange(scope: Scope, change: SongsChange) {
     }
     case 'collection': {
       return await saveCollection(scope, change.collection);
+    }
+    case 'appendEntry': {
+      return await appendEntry(scope, change);
     }
     case 'claimCollection': {
       return await claimCollection(scope, change);

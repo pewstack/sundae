@@ -236,9 +236,22 @@ export async function lookupSong(
   }
 }
 
-async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds: Set<string> }) {
-  const { userId } = reader;
+async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds?: string[] }) {
+  const { userId, churchId, arrangementIds } = reader;
   const isOwner = sql<boolean>`coalesce(${collectionTable.ownerId} = ${userId}, false)`;
+  const inCollection = and(
+    eq(entry.churchId, collectionTable.churchId),
+    eq(entry.collectionId, collectionTable.id),
+  );
+  // Filter the join so the picker keeps even collections with no matching appearances.
+  const revisions = arrangementIds
+    ? db
+        .select({ id: revision.id })
+        .from(revision)
+        .where(
+          and(eq(revision.churchId, churchId), inArray(revision.arrangementId, arrangementIds)),
+        )
+    : undefined;
   const rows = await db
     .select({
       id: collectionTable.id,
@@ -247,28 +260,21 @@ async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds
       isOwner,
       canClaim: reader.canEdit ? canClaimCollection({ db, ...reader }) : sql<boolean>`false`,
       version: collectionTable.version,
-      arrangementId: revision.arrangementId,
+      ...(revisions && { entryCount: db.$count(entry, inCollection) }),
       entry: { id: entry.id, key: entry.key, revisionId: entry.revisionId },
     })
     .from(collectionTable)
-    .leftJoin(
-      entry,
-      and(eq(entry.churchId, collectionTable.churchId), eq(entry.collectionId, collectionTable.id)),
-    )
-    .leftJoin(
-      revision,
-      and(eq(entry.churchId, revision.churchId), eq(entry.revisionId, revision.id)),
-    )
+    .leftJoin(entry, and(inCollection, revisions && inArray(entry.revisionId, revisions)))
     .where(visibleCollections(reader))
     .orderBy(desc(collectionTable.updatedAt), collectionTable.id, entry.position);
 
   const collections = new Map<string, Collection>();
   const pinnedIds = new Set<string>();
-  for (const { entry: appearance, arrangementId, ...row } of rows) {
+  for (const { entry: appearance, ...row } of rows) {
     const collection = collections.get(row.id) ?? { ...row, entries: [] };
     if (appearance) {
       collection.entries.push(appearance);
-      if (arrangementId && reader.arrangementIds.has(arrangementId)) {
+      if (revisions) {
         pinnedIds.add(appearance.revisionId);
       }
     }
@@ -314,7 +320,7 @@ export async function readSongs(
     async (tx) => {
       const preferences = await readPreferences({ db: tx, ...reader });
       if (query.section === 'collections') {
-        const { collections } = await readCollections(tx, { ...reader, arrangementIds: new Set() });
+        const { collections } = await readCollections(tx, reader);
         const collection = selectedCollection(collections, query.collection);
         const ids = new Set(collection?.entries.map((item) => item.revisionId));
         const charts = await readCharts(tx, { churchId: reader.churchId, ids: [...ids] });
@@ -337,7 +343,7 @@ export async function readSongs(
         .map(({ chart: _chart, ...row }) => row);
       const visible = await readCollections(tx, {
         ...reader,
-        arrangementIds: new Set(arrangements.map((row) => row.id)),
+        arrangementIds: arrangements.map((row) => row.id),
       });
       const charts = await readCharts(tx, {
         churchId: reader.churchId,

@@ -74,6 +74,18 @@ describe('Songs changes', () => {
     expect(songsChangeSchema.safeParse({ ...claim, collectionId: 'bad' }).success).toBeFalsy();
   });
 
+  it('requires an existing version and a revision for a collection append', () => {
+    const append = {
+      type: 'appendEntry',
+      collectionId: id,
+      version: 1,
+      revisionId: crypto.randomUUID(),
+    };
+    expect(songsChangeSchema.parse({ ...append, entries: [], key: 'G' })).toStrictEqual(append);
+    expect(songsChangeSchema.safeParse({ ...append, version: 0 }).success).toBeFalsy();
+    expect(songsChangeSchema.safeParse({ ...append, revisionId: 'bad' }).success).toBeFalsy();
+  });
+
   it('rejects duplicate appearance identifiers while accepting repeated revisions', () => {
     const entry = { id, revisionId: crypto.randomUUID(), key: 'G' };
     const collection = {

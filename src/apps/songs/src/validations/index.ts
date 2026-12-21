@@ -74,6 +74,12 @@ export const songsChangeSchema = z.discriminatedUnion('type', [
     archived: z.boolean(),
   }),
   z.object({ type: z.literal('collection'), collection }),
+  z.object({
+    type: z.literal('appendEntry'),
+    collectionId: id,
+    version: version.positive(),
+    revisionId: id,
+  }),
   z.object({ type: z.literal('claimCollection'), collectionId: id, version: version.positive() }),
   z.object({ type: z.literal('preferences'), edit: preferenceEdit }),
 ]) satisfies z.ZodType<SongsChange>;

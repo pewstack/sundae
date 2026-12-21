@@ -160,6 +160,124 @@ test.describe('Songs store', () => {
     });
   });
 
+  test('keeps unrelated rehearsal entries out of library pages and searches', async () => {
+    const other = { ...song, id: crypto.randomUUID(), songId: crypto.randomUUID(), title: 'Night' };
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    expect(await store.save({ type: 'publish', song: other })).toBe('ok');
+    const before = await store.read();
+    await store.seed(`
+      INSERT INTO song_collection (church_id, id, owner_id, title)
+        SELECT 'north', gen_random_uuid(), 'editor', 'Friday ' || n FROM generate_series(1, 104) n;
+      INSERT INTO song_collection_entry (church_id, id, collection_id, revision_id, key, position)
+        SELECT 'north', gen_random_uuid(), c.id, r.id, 'D', n
+        FROM song_collection c CROSS JOIN song_revision r CROSS JOIN generate_series(0, 9) n
+        WHERE r.fields->>'title' = 'Night';
+    `);
+    const browse = await store.read();
+    expect({ ...browse, collections: [] }).toEqual(before);
+    expect(browse.collections).toHaveLength(104);
+    expect(browse.collections.every((item) => item.entryCount === 10 && !item.entries.length)).toBe(
+      true,
+    );
+    expect(browse.pinnedIds).toEqual([]);
+    expect(JSON.stringify(browse).length).toBeLessThan(25_000);
+    const searches = await Promise.all([
+      store.read(north, { ...library, search: 'Light' }),
+      store.read(north, { ...library, search: 'No results' }),
+    ]);
+    for (const results of searches) {
+      expect(results.collections).toEqual(browse.collections);
+      expect(results.pinnedIds).toEqual([]);
+    }
+  });
+
+  test('appends to a shared collection without replacing entries omitted from the library', async () => {
+    const other = { ...song, id: crypto.randomUUID(), songId: crypto.randomUUID(), title: 'Night' };
+    const band = { ...song, id: crypto.randomUUID(), arrangement: 'Band', version: 1 };
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    expect(await store.save({ type: 'publish', song: other })).toBe('ok');
+    expect(await store.save({ type: 'publish', song: band })).toBe('ok');
+    const {
+      arrangements: [original, sibling],
+      page,
+    } = await store.read();
+    const unrelated = page?.items.find((item) => item.id === other.id);
+    if (!original || !sibling || !unrelated) {
+      throw new Error('Missing arrangements');
+    }
+    const repeated = rehearsal(original.revisionId);
+    const [opening, repeat] = repeated.entries;
+    if (!opening || !repeat) {
+      throw new Error('Missing repeated entries');
+    }
+    const alternate = { ...opening, id: crypto.randomUUID(), revisionId: sibling.revisionId };
+    const hidden = rehearsal(unrelated.song.revisionId).entries;
+    const entries = [opening, ...hidden, alternate, repeat];
+    const collection = { ...repeated, entries, isPublic: true };
+    expect(await store.save({ type: 'collection', collection })).toBe('ok');
+    expect(
+      await store.save({ type: 'publish', song: { ...song, version: 2, chart: '[D]New' } }),
+    ).toBe('ok');
+
+    const results = await store.read(musician, { ...library, search: 'New' });
+    expect(results.collections).toMatchObject([
+      { entryCount: 5, entries: [opening, alternate, repeat] },
+    ]);
+    expect(results.pinnedIds).toEqual([original.revisionId, sibling.revisionId]);
+    const [current] = results.charts;
+    if (!current) {
+      throw new Error('Missing current chart');
+    }
+    const append = {
+      type: 'appendEntry',
+      collectionId: collection.id,
+      version: 1,
+      revisionId: current.revisionId,
+    } as const;
+    expect(await store.save(append, reader)).toBe('unavailable');
+    expect(await store.save(append, south)).toBe('invalid');
+    expect(await store.save({ ...append, revisionId: crypto.randomUUID() })).toBe('invalid');
+    expect(await store.save(append, musician)).toBe('ok');
+    expect(await store.save(append)).toBe('conflict');
+    const full = await store.read(north, { section: 'collections', collection: collection.id });
+    const added = { revisionId: current.revisionId, key: current.key };
+    expect(full.collections).toMatchObject([
+      { ...collection, version: 2, entries: [...entries, added] },
+    ]);
+    expect(full.charts).toHaveLength(4);
+    const updated = await store.read();
+    expect(updated.collections).toMatchObject([
+      { version: 2, entryCount: 6, entries: [opening, alternate, repeat, added] },
+    ]);
+  });
+
+  test('rejects appends to private or full collections without changing their version', async () => {
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      charts: [chart],
+    } = await store.read();
+    if (!chart) {
+      throw new Error('Missing publication');
+    }
+    const collection = rehearsal(chart.revisionId);
+    expect(await store.save({ type: 'collection', collection })).toBe('ok');
+    const append = {
+      type: 'appendEntry',
+      collectionId: collection.id,
+      version: 1,
+      revisionId: chart.revisionId,
+    } as const;
+    expect(await store.save(append, musician)).toBe('conflict');
+    await store.seed(`
+      INSERT INTO song_collection_entry (church_id, id, collection_id, revision_id, key, position)
+        SELECT 'north', gen_random_uuid(), c.id, r.id, 'D', n
+        FROM song_collection c CROSS JOIN song_revision r CROSS JOIN generate_series(2, 499) n;
+    `);
+    expect(await store.save(append)).toBe('conflict');
+    const updated = await store.read();
+    expect(updated.collections).toMatchObject([{ version: 1, entryCount: 500 }]);
+  });
+
   test('isolates charts and sharing when two churches reuse the same record IDs', async () => {
     const other = {
       ...song,
@@ -340,6 +458,7 @@ test.describe('Songs store', () => {
     const returned = await store.read({ ...musician, canEdit: false });
     expect(returned.collections).toContainEqual({
       ...personal,
+      entryCount: 0,
       version: 1,
       isOwner: true,
       canClaim: false,

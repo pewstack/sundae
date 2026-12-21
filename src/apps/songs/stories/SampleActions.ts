@@ -4,9 +4,17 @@ import type {
   SongLookup,
   SongLookupResult,
   SongsActions,
+  SongsChange,
   SongsQuery,
 } from '../src/contracts';
-import { libraryMatches, libraryPage, pickerPage, selectedCollection } from '../src/Library';
+import {
+  addToCollection,
+  libraryMatches,
+  libraryPage,
+  pickerPage,
+  selectedCollection,
+} from '../src/Library';
+import { maxCollectionEntries } from '../src/Limits';
 import { applyPreference, defaultPreferences } from '../src/Preferences';
 
 function replace<T extends { id: string }>(items: T[], next: T) {
@@ -48,13 +56,28 @@ export function sampleActions(options: {
     });
     const charts = rows.filter((item) => item.id === page.active?.id);
     const arrangements = rows.filter((item) => item.songId === page.active?.song.songId);
-    const pinnedIds = versions
-      .filter((item) => item.songId === page.active?.song.songId)
-      .map((item) => item.revisionId);
+    const revisions = new Set(
+      versions
+        .filter((item) => item.songId === page.active?.song.songId)
+        .map((item) => item.revisionId),
+    );
+    const summaries = visible.map((collection) => ({
+      ...collection,
+      entryCount: collection.entries.length,
+      entries: collection.entries.filter((item) => revisions.has(item.revisionId)),
+    }));
+    const pins = summaries.flatMap((item) => item.entries.map((pin) => pin.revisionId));
     return {
       status: 'ok' as const,
       canEdit,
-      snapshot: { collections: visible, preferences, charts, page, arrangements, pinnedIds },
+      snapshot: {
+        collections: summaries,
+        preferences,
+        charts,
+        page,
+        arrangements,
+        pinnedIds: [...new Set(pins)],
+      },
     };
   }
   function lookup(query: SongLookup): SongLookupResult | null {
@@ -87,6 +110,27 @@ export function sampleActions(options: {
       }
     }
   }
+  function appendEntry(change: Extract<SongsChange, { type: 'appendEntry' }>) {
+    if (!canEdit) {
+      return 'unavailable';
+    }
+    const current = snapshot.collections.find((item) => item.id === change.collectionId);
+    if (
+      !current ||
+      !(current.isOwner || current.isPublic) ||
+      current.version !== change.version ||
+      current.entries.length >= maxCollectionEntries
+    ) {
+      return 'conflict';
+    }
+    const chart = lookup({ type: 'revision', revisionId: change.revisionId });
+    if (chart?.type !== 'revision' || !chart.song) {
+      return 'invalid';
+    }
+    const collection = addToCollection({ ...current, version: change.version + 1 }, chart.song);
+    snapshot = { ...snapshot, collections: replace(snapshot.collections, collection) };
+    return 'ok';
+  }
   return {
     read: async (query) => await Promise.resolve(read(query)),
     lookup: async (query) => await Promise.resolve(lookup(query)),
@@ -103,10 +147,18 @@ export function sampleActions(options: {
           const previous = snapshot.collections.find((item) => item.id === change.collection.id);
           const collection = {
             ...change.collection,
+            version: change.collection.version + 1,
             isOwner: previous?.isOwner ?? true,
             canClaim: previous?.canClaim ?? false,
           };
           snapshot = { ...snapshot, collections: replace(snapshot.collections, collection) };
+          break;
+        }
+        case 'appendEntry': {
+          const status = appendEntry(change);
+          if (status !== 'ok') {
+            return { status };
+          }
           break;
         }
         case 'claimCollection': {
