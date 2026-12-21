@@ -31,6 +31,7 @@ export function PlanList(props: {
     >
       <Field label={t('service_type')}>
         <NativeSelect
+          id="planner-type"
           name="type"
           value={view.serviceTypeId ?? ''}
           onChange={(event) => {
@@ -131,6 +132,7 @@ export function PlanList(props: {
       {(view.page > 0 || snapshot.hasNext) && (
         <div className="flex items-center justify-between">
           <Button
+            id="planner-previous"
             size="icon"
             variant="ghost"
             aria-label={t('previous')}
@@ -143,6 +145,7 @@ export function PlanList(props: {
           </Button>
           <output>{t('page', { page: view.page + 1 })}</output>
           <Button
+            id="planner-next"
             size="icon"
             variant="ghost"
             aria-label={t('next')}

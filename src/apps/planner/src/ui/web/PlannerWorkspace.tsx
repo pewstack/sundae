@@ -389,8 +389,14 @@ function Workspace(props: WorkspaceProps) {
   );
 }
 
-// Keep focus across the keyed plan change. On small screens the list and
-// detail replace each other, so the control that opened a plan disappears.
+function focusPagination(from: number, to: number) {
+  const next = document.querySelector<HTMLButtonElement>('#planner-next:enabled');
+  const previous = document.querySelector<HTMLButtonElement>('#planner-previous:enabled');
+  const button = to > from ? (next ?? previous) : (previous ?? next);
+  (button ?? document.querySelector<HTMLSelectElement>('#planner-type'))?.focus();
+}
+
+// Filtering and paging can remount the workspace by changing the implicit first plan.
 export function PlannerWorkspace(props: WorkspaceProps & { workspaceKey: string }) {
   const previous = useRef(props.view);
   useLayoutEffect(() => {
@@ -402,7 +408,12 @@ export function PlannerWorkspace(props: WorkspaceProps & { workspaceKey: string 
     }
     if (from.tab !== to.tab && !to.plan) {
       document.querySelector<HTMLButtonElement>(`[name="planner-${to.tab}"]`)?.focus();
+    } else if (from.serviceTypeId !== to.serviceTypeId && !to.plan) {
+      document.querySelector<HTMLSelectElement>('#planner-type')?.focus();
+    } else if (from.page !== to.page && !to.plan) {
+      focusPagination(from.page, to.page);
     } else if (from.plan !== to.plan) {
+      // On small screens the list and detail replace each other.
       const back = document.querySelector<HTMLButtonElement>('#planner-back');
       const row = document.querySelector<HTMLButtonElement>(`#plan-${to.plan ?? from.plan}`);
       (to.plan && back?.offsetWidth ? back : row)?.focus();
