@@ -2,8 +2,13 @@ import { AppNavigation } from '@sundae/design-system/components/app-switcher';
 import { Avatar, AvatarImage } from '@sundae/design-system/components/avatar';
 import { DropdownMenuItem } from '@sundae/design-system/components/dropdown-menu';
 import { SidebarMenu } from '@sundae/design-system/components/sidebar';
+import { Surface } from '@sundae/design-system/components/surface';
 import { SundaeWordmark } from '@sundae/design-system/components/wordmark';
-import { WorkspaceShell, WorkspaceSidebar } from '@sundae/design-system/components/workspace';
+import {
+  WorkspaceShell,
+  WorkspaceSidebar,
+  WorkspaceSidebarIllustration,
+} from '@sundae/design-system/components/workspace';
 import {
   WorkspaceAccount,
   WorkspaceNotifications,
@@ -12,6 +17,7 @@ import {
 } from '@sundae/design-system/components/workspace-header';
 import { WorkspaceMenuItem, WorkspacePins } from '@sundae/design-system/components/workspace-menu';
 import hillside from '@sundae/first-light/hillside.svg';
+import songs from '@sundae/first-light/songs.svg';
 import {
   CalendarCheck2Icon,
   CalendarDaysIcon,
@@ -26,8 +32,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { FictionalNotice } from './FictionalNotice';
 import { team } from './Patterns';
-import { useNavigationColors } from './Workspace';
-import { appPalette, plannedApps, serviceApp } from './WorkspaceApps';
+import { plannedApps, serviceApp } from './WorkspaceApps';
 
 const destinations = {
   service_plans: CalendarRangeIcon,
@@ -152,7 +157,6 @@ function PlannerSidebar(props: NavigationProps & { app: (typeof plannedApps)[num
   const translate = useTranslations();
   const t = useTranslations('Stories');
   const [pins, setPins] = useState<readonly PlannerPage[]>(pinnable);
-  const colors = useNavigationColors(props.app.appearance);
   const Icon = destinations[landingPages[props.app.id]];
   return (
     <WorkspaceSidebar
@@ -161,8 +165,9 @@ function PlannerSidebar(props: NavigationProps & { app: (typeof plannedApps)[num
       toggleLabel={t('sidebar_toggle')}
       title={translate(props.app.nameTransKey)}
       icon={<Icon />}
-      style={colors}
-      illustration={hillside}
+      illustration={
+        props.app.id === 'songs' ? <WorkspaceSidebarIllustration src={songs} /> : hillside
+      }
     >
       <SidebarMenu>
         {pages[props.app.id].map((id) => (
@@ -193,33 +198,35 @@ export function PlannerShell(
   const t = useTranslations();
   const active = plannedApps.find((app) => landingPages[app.id] === props.page) ?? serviceApp;
   return (
-    <WorkspaceShell
-      toggleLabel={t('Stories.sidebar_toggle')}
-      brand={<Brand onNavigate={props.onNavigate} />}
-      footer={props.footer}
-      navigation={
-        <AppNavigation
-          label={t('Stories.all_apps')}
-          activeApp={active.id}
-          apps={plannedApps.map((app) => {
-            const Icon = destinations[landingPages[app.id]];
-            return {
-              id: app.id,
-              name: t(app.nameTransKey),
-              icon: <Icon />,
-              primaryColor: appPalette(app.appearance.accent).color,
-            };
-          })}
-          shortcuts={['services', 'songs', 'people']}
-          onAppChange={(id) => {
-            props.onNavigate(landingPages[id]);
-          }}
-        />
-      }
-      utilities={<Utilities onNavigate={props.onNavigate} />}
-      sidebar={<PlannerSidebar app={active} page={props.page} onNavigate={props.onNavigate} />}
-    >
-      {props.children}
-    </WorkspaceShell>
+    <Surface data-palette={active.appearance.accent}>
+      <WorkspaceShell
+        toggleLabel={t('Stories.sidebar_toggle')}
+        brand={<Brand onNavigate={props.onNavigate} />}
+        footer={props.footer}
+        navigation={
+          <AppNavigation
+            label={t('Stories.all_apps')}
+            activeApp={active.id}
+            apps={plannedApps.map((app) => {
+              const Icon = destinations[landingPages[app.id]];
+              return {
+                id: app.id,
+                name: t(app.nameTransKey),
+                icon: <Icon />,
+                palette: app.appearance.accent,
+              };
+            })}
+            shortcuts={['services', 'songs', 'people']}
+            onAppChange={(id) => {
+              props.onNavigate(landingPages[id]);
+            }}
+          />
+        }
+        utilities={<Utilities onNavigate={props.onNavigate} />}
+        sidebar={<PlannerSidebar app={active} page={props.page} onNavigate={props.onNavigate} />}
+      >
+        {props.children}
+      </WorkspaceShell>
+    </Surface>
   );
 }

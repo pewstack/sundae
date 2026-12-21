@@ -51,7 +51,8 @@ export async function getDashboardMenu(context: DashboardContext) {
     id: app.id,
     path: workspacePath(root, app.path),
     name: t(app.nameTransKey),
-    ...app.appearance,
+    icon: app.appearance?.icon,
+    accent: app.appearance?.accent ?? 'pine',
     sections: app.sections.map((section) => ({
       // Pins use the stable manifest path, even when a workspace slug changes.
       pinId: section.path,

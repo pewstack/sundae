@@ -8,7 +8,7 @@ import { useTranslations } from 'next-intl';
 import { expect } from 'storybook/test';
 import { NotesField, VenueField } from './Controls';
 import { EditService } from './Overlays';
-import { AppPalette, Palette } from './Palette';
+import { AppPalette, contrastRatio, Palette } from './Palette';
 import { workspacePalettes } from './WorkspaceApps';
 
 const sizes = [
@@ -210,6 +210,15 @@ export const AppPalettes = meta.story({
     await expect(colors).toHaveLength(workspacePalettes.length);
     await expect(colors).not.toContain('rgba(0, 0, 0, 0)');
     await expect(new Set(colors).size).toBe(workspacePalettes.length);
+
+    async function expectContrast(selector: string, minimum: number) {
+      const ratios = [...canvasElement.querySelectorAll(selector)].map(contrastRatio);
+      await expect(ratios).toHaveLength(workspacePalettes.length);
+      await expect(Math.min(...ratios)).toBeGreaterThanOrEqual(minimum);
+    }
+
+    await expectContrast('[data-app-day]', 4.5);
+    await expectContrast('[data-app-stage]', 7);
   },
 });
 

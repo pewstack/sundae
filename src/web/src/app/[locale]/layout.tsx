@@ -3,6 +3,7 @@ import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { notFound } from 'next/navigation';
 import { ShellAuth } from '@/components/ShellAuth';
 import { ShellNavigation } from '@/components/ShellNavigation';
+import { publicAppRoutes } from '@/libs/Apps';
 import { fontVariables } from '@/libs/Fonts';
 import { routing } from '@/libs/I18nRouting';
 import '@/styles/global.css';
@@ -61,7 +62,7 @@ export default async function RootLayout(props: {
     <html lang={locale} className={fontVariables}>
       <body>
         <NextIntlClientProvider>
-          <ShellNavigation>
+          <ShellNavigation publicRoutes={publicAppRoutes}>
             <ShellAuth>{props.children}</ShellAuth>
           </ShellNavigation>
         </NextIntlClientProvider>
