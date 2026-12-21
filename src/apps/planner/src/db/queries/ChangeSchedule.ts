@@ -1,14 +1,15 @@
 import type { Database } from '@sundae/libs/db';
-import { and, eq, getTableColumns, sql } from 'drizzle-orm';
-import type { Dispatch, PlannerResult, ScheduleChange } from '../../contracts';
+import { and, eq, getTableColumns } from 'drizzle-orm';
+import type { Dispatch, Plan, PlannerResult, ScheduleChange } from '../../contracts';
 import { scheduleChangeSchema } from '../../validations';
+import { remainingDuty } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
   plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
 } from '../index';
-import { dispatchOptions, latestDelivery } from './ReadSchedule';
+import { dispatchOptions, latestDelivery, scheduleStarts } from './ReadSchedule';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import { roster, assignee, locksSchedule, positionsFor } from './Volunteers';
 
@@ -24,6 +25,13 @@ type Scope = ChurchScope & { userId: string; locale: string };
 type Target = Exclude<ScheduleChange, { type: 'availability' }>;
 type Booking = typeof delivery.$inferSelect;
 type Result = PlannerResult | Booking;
+type Schedule = Pick<Plan, 'cancelled' | 'times' | 'starts'>;
+
+function activeSchedule(draft: Schedule, serviceId: string | null) {
+  return (
+    !draft.cancelled && remainingDuty({ ...draft, serviceId, now: Date.now() }).times.length > 0
+  );
+}
 
 function positionTarget(scope: ChurchScope, row: PositionRow) {
   return and(eq(position.churchId, scope.churchId), eq(position.id, row.id));
@@ -70,7 +78,7 @@ async function prepareMessage(
 
 async function addPosition(options: {
   scope: Scope;
-  draft: typeof plan.$inferSelect;
+  draft: typeof plan.$inferSelect & Schedule;
   positions: PositionRow[];
   change: Extract<Target, { type: 'position' }>;
 }): Promise<PlannerResult> {
@@ -83,6 +91,9 @@ async function addPosition(options: {
       !draft.times.some((slot) => slot.kind === 'service' && slot.id === change.serviceId))
   ) {
     return 'invalid';
+  }
+  if (!activeSchedule(draft, change.serviceId)) {
+    return 'conflict';
   }
   await db.insert(position).values({
     churchId,
@@ -122,14 +133,14 @@ async function assign(options: {
   return 'ok';
 }
 
-function withdrawsRequest(change: Target, target?: PositionRow) {
-  return change.type === 'assign' && change.userId === null && target && locksSchedule(target);
+function withdrawsRequest(change: Target, target: PositionRow) {
+  return change.type === 'assign' && change.userId === null && locksSchedule(target);
 }
 
 async function apply(
   scope: Scope,
   change: Target,
-  draft: typeof plan.$inferSelect & { active: boolean },
+  draft: typeof plan.$inferSelect & Schedule,
 ): Promise<Result> {
   const { db, userId } = scope;
   const positions = await positionsFor(scope, draft.id);
@@ -139,7 +150,7 @@ async function apply(
     }
     return change.type !== 'position' && row.id === change.positionId;
   });
-  if (!draft.active && !withdrawsRequest(change, target)) {
+  if (target && !activeSchedule(draft, target.serviceId) && !withdrawsRequest(change, target)) {
     return 'conflict';
   }
   const recipient = change.type === 'assign' ? change.userId : target?.userId;
@@ -180,9 +191,6 @@ async function apply(
   return assignee(target, accounts) ? await prepareMessage(scope, change, target) : 'conflict';
 }
 
-const activeSchedule = sql<boolean>`NOT ${plan.cancelled} AND
-  ${plan.date} >= (CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date`;
-
 function schedulePlan(scope: ChurchScope, id: string) {
   return and(eq(plan.churchId, scope.churchId), eq(plan.id, id), eq(plan.archived, false));
 }
@@ -213,7 +221,7 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
     return 'ok';
   }
   const [draft] = await db
-    .select({ ...getTableColumns(plan), active: activeSchedule })
+    .select({ ...getTableColumns(plan), starts: scheduleStarts })
     .from(plan)
     .where(schedulePlan(scope, change.id))
     .for('update');
@@ -237,9 +245,9 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
     const { churchId, userId } = options;
     const scope = { db, churchId };
     const [active] = await db
-      .select({ id: plan.id })
+      .select({ times: plan.times, starts: scheduleStarts, cancelled: plan.cancelled })
       .from(plan)
-      .where(and(schedulePlan(scope, planId), activeSchedule))
+      .where(schedulePlan(scope, planId))
       .for('update');
     const latest = await latestDelivery(scope, message.requestId);
     if (!active || latest?.id !== message.id || latest.outcome !== 'sending') {
@@ -247,7 +255,12 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
     }
     const positions = await positionsFor(scope, planId);
     const row = positions.find((item) => item.id === message.positionId);
-    if (!row?.userId || row.requestId !== message.requestId || row.status !== 'pending') {
+    if (
+      !row?.userId ||
+      row.requestId !== message.requestId ||
+      row.status !== 'pending' ||
+      !activeSchedule(active, row.serviceId)
+    ) {
       return 'conflict';
     }
     const accounts = await roster({ ...scope, dispatch: true }, [userId, row.userId]);

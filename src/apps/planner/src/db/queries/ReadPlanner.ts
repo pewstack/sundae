@@ -4,7 +4,6 @@ import { and, asc, desc, eq, getTableColumns, gte, lt, sql } from 'drizzle-orm';
 import type { Plan, PlannerSnapshot, PlannerView } from '../../contracts';
 import { withoutChartDetails } from '../../Order';
 import { planChanges, requiresSongsToPublish } from '../../Publication';
-import { localDate } from '../../Schedule';
 import { plannerViewSchema } from '../../validations';
 import {
   plannerPlanTable as plan,
@@ -14,7 +13,7 @@ import {
 } from '../index';
 import { reportsFor } from './Completion';
 import type { Scope } from './Music';
-import { readTeam, readWithdrawals } from './ReadSchedule';
+import { readTeam, scheduleStarts } from './ReadSchedule';
 import { starts } from './Starts';
 import { resolveLeaders, roster } from './Volunteers';
 
@@ -85,7 +84,7 @@ async function detail(
     };
   }
   const [active] = await db
-    .select({ ...planFields, starts: starts(plan) })
+    .select({ ...planFields, starts: scheduleStarts })
     .from(plan)
     .where(and(eq(plan.churchId, churchId), eq(plan.id, id)));
   const type = types.find((row) => row.id === active?.serviceTypeId);
@@ -180,15 +179,12 @@ async function teamForDraft(scope: {
   if (!active || published || active.archived) {
     return undefined;
   }
-  const target = {
+  return await readTeam({
     db: scope.db,
     churchId: scope.churchId,
     userId: scope.userId,
-    planId: active.id,
-  };
-  return active.cancelled || active.date < localDate(active.timezone)
-    ? await readWithdrawals(target)
-    : await readTeam(target);
+    active,
+  });
 }
 
 async function prepareMusic(
