@@ -104,9 +104,15 @@ export function syllables(word: string) {
 const formattingTag = /^<\/?(?:b|i|u|s|small|big|sup|sub|span|tt)(?:\s[^<>]*)?\/?>$/iu;
 
 export function plainText(line: string) {
-  // Read whole tags so removing formatting cannot join fragments of another tag.
-  // Unknown markup stays literal and must be rendered as text.
-  return line.replaceAll(/<[a-z/<][^>]*>?/giu, (tag) => (formattingTag.test(tag) ? '' : tag));
+  if (!line.includes('<')) {
+    return line;
+  }
+  // Keep each tag intact, including malformed ones. Only ChordPro formatting
+  // is omitted. The remaining tokens are literal text for search and rendering.
+  return line
+    .split(/(<[a-z/<][^>]*>?)/iu)
+    .filter((token) => !formattingTag.test(token))
+    .join('');
 }
 
 function fold(value: string) {

@@ -26,6 +26,15 @@ const meta = preview.meta({
   ],
 });
 
+export const InlineFormatting = meta.story({
+  tags: ['!dev'],
+  render: () => <Chart chart="<b>Morning</b> <script>echo</script>" chords={false} />,
+  async play({ canvas, canvasElement }) {
+    await expect(canvas.getByText('Morning <script>echo</script>')).toBeVisible();
+    await expect(canvasElement.querySelector('script')).toBeNull();
+  },
+});
+
 export const ZoomedChart = meta.story({
   globals: { locale: 'fr', viewport: { value: 'mobile' } },
   render: () => (
