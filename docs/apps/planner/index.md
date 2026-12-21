@@ -135,7 +135,7 @@ In **Edit order**, open one appearance of a library song. Under **Section order*
 
 Coordinators can pick a church account under **Song leader**. This credits the leader without sending a volunteer request. An accepted **Leader position** also identifies a leader. For an exact match to the same member and arrangement, Planner shows the last confirmed key and date when that key differs and the mode still matches. Choose **Use** to change this appearance or **Keep** to dismiss the suggestion. Save the order and publish when ready.
 
-A new revision of the same arrangement retains its history. A different arrangement, free-text name, unaccepted position or skipped song provides no match. Copied plans and templates do not assign people. Recheck names carried over as text. Personal capo settings and changes in Songs never confirm a performance.
+A new revision of the same arrangement retains its history. A different arrangement, free-text name, unaccepted position or skipped song provides no match. Copies and templates clear account links and their names. Recheck manually typed names, which carry over as text. Personal capo settings and changes in Songs never confirm a performance.
 
 ## Mark a service completed {#completion}
 
