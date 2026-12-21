@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { PlanTime } from './contracts';
 import { copySchedule, newItem } from './Order';
 import { scheduleChangeSchema } from './validations';
-import { overlaps, remainingDuty, unavailableDuring, validLeaders } from './Volunteers';
+import {
+  indexOverlaps,
+  overlaps,
+  remainingDuty,
+  unavailableDuring,
+  validLeaders,
+} from './Volunteers';
 
 const service: PlanTime = {
   id: crypto.randomUUID(),
@@ -86,6 +92,43 @@ describe(overlaps, () => {
     const first = remainingDuty({ ...both, serviceId: service.id });
     const last = remainingDuty({ ...both, serviceId: second.id });
     expect(overlaps({ planId, ...first }, { planId, ...last })).toBeTruthy();
+  });
+});
+
+describe(indexOverlaps, () => {
+  const day = 86_400_000;
+
+  it('avoids rescanning unrelated duties across a populated year', () => {
+    let reads = 0;
+    const duties = Array.from({ length: 365 }, (_, index) => {
+      const start = index * day;
+      const intervals = [{ start, end: start + 3_600_000, sharedSlotId: null }];
+      return {
+        planId: String(index),
+        get intervals() {
+          reads += 1;
+          return intervals;
+        },
+      };
+    });
+    const hasOverlap = indexOverlaps(duties);
+    expect(duties.some(hasOverlap)).toBeFalsy();
+    expect(reads).toBeLessThanOrEqual(2 * duties.length);
+  });
+
+  it('finds conflicts across UTC midnight and excludes an exact finish', () => {
+    const overnight = {
+      planId: 'first',
+      intervals: [{ start: day - 60_000, end: day + 60_000, sharedSlotId: null }],
+    };
+    const hasOverlap = indexOverlaps([overnight]);
+    const overlapsAt = (start: number) =>
+      hasOverlap({
+        planId: 'second',
+        intervals: [{ start, end: start + 60_000, sharedSlotId: null }],
+      });
+    expect(overlapsAt(day)).toBeTruthy();
+    expect(overlapsAt(day + 60_000)).toBeFalsy();
   });
 });
 
