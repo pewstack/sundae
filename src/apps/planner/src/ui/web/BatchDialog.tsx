@@ -267,6 +267,7 @@ function ReviewDates(props: {
   review: BatchReview;
   overview: Overview;
   rule: Batch;
+  disabled: boolean;
   update: (rule: Recurrence) => void;
 }) {
   const t = useTranslations('Planner');
@@ -334,6 +335,7 @@ function ReviewDates(props: {
                     <Field key={field} label={t(field)}>
                       <Input
                         value={lesson[field]}
+                        disabled={props.disabled}
                         maxLength={field === 'theme' ? 200 : 500}
                         onChange={(event) => {
                           props.update({
@@ -450,7 +452,13 @@ export function BatchDialog(props: Options) {
               )}
             </fieldset>
             {review && (
-              <ReviewDates review={review} rule={rule} update={setRule} overview={props.overview} />
+              <ReviewDates
+                review={review}
+                rule={rule}
+                disabled={busy}
+                update={setRule}
+                overview={props.overview}
+              />
             )}
             {error && <Alert variant="destructive">{t(error)}</Alert>}
             <DialogFooter>
