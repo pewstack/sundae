@@ -12,6 +12,7 @@ const meta = preview.meta({
   },
   render: (props) => <Workspace key={String(props.defaultOpen)} {...props} />,
   parameters: {
+    controls: { include: ['defaultOpen', 'collapsible'] },
     docs: {
       description: {
         component: `Use Sidebar for compact, standalone navigation. The dashboard uses \`WorkspaceShell\` with \`AppNavigation\` in the header.

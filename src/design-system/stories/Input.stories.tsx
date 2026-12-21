@@ -20,6 +20,7 @@ function ServiceName(props: React.ComponentProps<typeof Input>) {
 
 const meta = preview.meta({
   parameters: {
+    controls: { include: ['disabled', 'readOnly', 'required'] },
     docs: {
       description: {
         component: `Use a native type for email, dates, times and numbers. Include a visible label even when you provide a placeholder. A hint explains where the value goes. An error explains how to fix it.
