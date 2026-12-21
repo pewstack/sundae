@@ -4,11 +4,7 @@ import {
   churchRoleTable,
   churchAppTable,
 } from '@sundae/app-churches/db';
-import {
-  permissionsForChurchRole,
-  resolveChurchRole,
-  inheritsChurchAdmin,
-} from '@sundae/app-churches/roles';
+import { permissionsForChurchRole, resolveChurchRole } from '@sundae/app-churches/roles';
 import { organizationMemberTable } from '@sundae/app-organizations/db';
 import { parsePermissionSet } from '@sundae/app-organizations/validations';
 import { userTable } from '@sundae/app-users/db';
@@ -105,10 +101,7 @@ export async function roster(scope: ChurchScope & { dispatch?: boolean }, ids?: 
         userId: row.userId,
         name: row.name.includes('@') ? '' : row.name.trim().slice(0, 160),
         email: row.email,
-        membership: JSON.stringify([
-          row.orgMember,
-          inheritsChurchAdmin(row.organizationRole) ? null : row.churchMember,
-        ]),
+        membership: JSON.stringify([row.orgMember, row.churchMember]),
         coordinator: allows(permissions, {
           'planner.plans': ['write'],
           'planner.scheduling': ['write'],
