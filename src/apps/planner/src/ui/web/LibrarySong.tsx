@@ -16,11 +16,19 @@ import { ListMusicIcon, UnlinkIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { MusicActions, OrderItem } from '../../contracts';
-import { newItem } from '../../Order';
+import { newItem, withoutChartDetails } from '../../Order';
+import { SongHistoryPanel } from './HistoryWorkspace';
+import { SequenceEditor } from './MusicFields';
 
 function withRevision(item: OrderItem, song: SongSummary): OrderItem {
   const key = revisionKey(parseKey(item.key) ?? song.key, song.key);
-  return { ...item, kind: 'song', title: song.title, key, revisionId: song.revisionId };
+  return {
+    ...(item.revisionId === song.revisionId ? item : withoutChartDetails(item)),
+    kind: 'song',
+    title: song.title,
+    key,
+    revisionId: song.revisionId,
+  };
 }
 
 function VersionPreview(props: {
@@ -57,6 +65,9 @@ function VersionPreview(props: {
           </Button>
         )}
       </div>
+      {!pending && (
+        <SequenceEditor item={props.item} chart={selected.chart} onChange={props.onChange} />
+      )}
       <section
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard users scroll the preview.
         tabIndex={0}
@@ -64,6 +75,7 @@ function VersionPreview(props: {
         className="max-h-[28dvh] overflow-y-auto p-1"
       >
         <PerformanceChart
+          sequence={preview.sequence}
           song={selected}
           performanceKey={parseKey(preview.key) ?? selected.key}
           chords
@@ -74,6 +86,7 @@ function VersionPreview(props: {
 }
 
 function Preview(props: {
+  history?: MusicActions['history'];
   item: OrderItem;
   revisionId: string;
   onChange: (item: OrderItem) => void;
@@ -93,6 +106,9 @@ function Preview(props: {
     <div className="grid min-w-0 basis-full gap-2 border-y border-border py-3">
       {!current.archived && (
         <VersionSelect songId={current.songId} revisionId={revisionId} onChange={setRevisionId} />
+      )}
+      {props.history && (
+        <SongHistoryPanel key={current.songId} songId={current.songId} load={props.history} />
       )}
       <VersionPreview
         item={props.item}
@@ -140,6 +156,7 @@ export function LibrarySong(props: {
       </Dialog>
       {props.item?.revisionId && (
         <Preview
+          history={props.music.history}
           key={props.item.revisionId}
           item={props.item}
           revisionId={props.item.revisionId}
@@ -175,7 +192,10 @@ export function SongFields(props: {
           <Button
             variant="ghost"
             onClick={() => {
-              props.onChange({ ...item, revisionId: undefined });
+              props.onChange({
+                ...withoutChartDetails(item),
+                revisionId: undefined,
+              });
             }}
           >
             <UnlinkIcon aria-hidden="true" />

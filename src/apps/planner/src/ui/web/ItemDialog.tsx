@@ -16,16 +16,19 @@ import { NativeSelect, NativeSelectOption } from '@sundae/design-system/componen
 import { Textarea } from '@sundae/design-system/components/textarea';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { LeaderChoice, MusicActions, OrderItem, PlanTime } from '../../contracts';
+import type { LeaderChoice, MusicActions, OrderItem, PlanTime, Volunteer } from '../../contracts';
 import {
   durationLabel,
   includesService,
   kinds,
   newItem,
   parseDuration,
+  safeResource,
+  withoutChartDetails,
   sections,
 } from '../../Order';
 import { SongFields } from './LibrarySong';
+import { KeyRecall, MemberSelect, ResourceFields } from './MusicFields';
 
 function ServiceChoices(props: {
   services: PlanTime[];
@@ -76,8 +79,128 @@ function ServiceChoices(props: {
   );
 }
 
+function LeaderAndNotes(props: {
+  leaders: LeaderChoice[];
+  members?: Volunteer[];
+  music?: MusicActions;
+  services: PlanTime[];
+  item: OrderItem;
+  onChange: (item: OrderItem) => void;
+}) {
+  const t = useTranslations('Planner');
+  const { leaders, item } = props;
+  return (
+    <>
+      {Boolean(leaders.length) && (
+        <Field label={t('linked_leader')} className="@sm:col-span-2">
+          <NativeSelect
+            value={item.positionId ?? ''}
+            onChange={(event) => {
+              const choice = leaders.find((row) => row.id === event.target.value);
+              props.onChange({
+                ...item,
+                memberId: undefined,
+                positionId: choice?.id,
+                leader: choice?.leader ?? '',
+                serviceIds: choice?.serviceId ? [choice.serviceId] : item.serviceIds,
+              });
+            }}
+          >
+            <NativeSelectOption value="">{t('manual_leader')}</NativeSelectOption>
+            {leaders.map((choice) => (
+              <NativeSelectOption key={choice.id} value={choice.id}>
+                {[
+                  choice.name,
+                  props.services.find((slot) => slot.id === choice.serviceId)?.time,
+                  choice.name === choice.leader ? undefined : choice.leader,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
+      {item.kind === 'song' && !item.positionId && (
+        <MemberSelect
+          members={props.members}
+          memberId={item.memberId}
+          leader={item.leader}
+          onChange={(person) => {
+            props.onChange({
+              ...item,
+              memberId: person?.userId,
+              leader: person?.name ?? '',
+            });
+          }}
+        />
+      )}
+      <Field label={t('leader')}>
+        <Input
+          maxLength={160}
+          disabled={Boolean(item.positionId ?? item.memberId)}
+          value={item.leader}
+          onChange={(event) => {
+            props.onChange({ ...item, leader: event.target.value });
+          }}
+        />
+      </Field>
+      <div className="empty:hidden @sm:col-span-2">
+        <KeyRecall item={item} music={props.music} onChange={props.onChange} />
+      </div>
+      <Field label={t('cue')}>
+        <Input
+          maxLength={500}
+          value={item.cue}
+          onChange={(event) => {
+            props.onChange({ ...item, cue: event.target.value });
+          }}
+        />
+      </Field>
+      {item.kind === 'song' && (
+        <Field label={t('transition')}>
+          <Input
+            maxLength={500}
+            value={item.transition ?? ''}
+            onChange={(event) => {
+              props.onChange({
+                ...item,
+                transition: event.target.value || undefined,
+              });
+            }}
+          />
+        </Field>
+      )}
+      {(['notes', 'music', 'technical'] as const).map((field) => (
+        <Field
+          key={field}
+          label={t(field)}
+          className={field === 'notes' ? '@sm:col-span-2' : undefined}
+        >
+          <Textarea
+            rows={2}
+            maxLength={2000}
+            value={item[field]}
+            onChange={(event) => {
+              props.onChange({ ...item, [field]: event.target.value });
+            }}
+          />
+        </Field>
+      ))}
+    </>
+  );
+}
+
+function invalidItem(item: OrderItem) {
+  return (
+    item.serviceIds?.length === 0 ||
+    [item.recording, item.resource].some((link) => link && !safeResource(link))
+  );
+}
+
 export function ItemDialog(props: {
   initial?: OrderItem;
+  members?: Volunteer[];
   leaders?: LeaderChoice[];
   music?: MusicActions;
   services: PlanTime[];
@@ -91,10 +214,11 @@ export function ItemDialog(props: {
   const duration = item.kind === 'heading' ? 0 : parseDuration(length);
   const title = t(props.initial ? 'edit_item' : 'add_item');
   const titleLabel = item.kind === 'reading' ? 'reference' : 'item_title';
+  const disabled = duration === null || invalidItem(item);
   const optional = item.kind === 'placeholder';
   function apply(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (duration !== null && item.serviceIds?.length !== 0) {
+    if (!disabled) {
       props.onApply({
         ...item,
         title: item.title.trim(),
@@ -125,7 +249,13 @@ export function ItemDialog(props: {
                 onChange={(event) => {
                   const kind = kinds.find((value) => value === event.target.value);
                   if (kind) {
-                    setItem({ ...item, kind, revisionId: undefined });
+                    setItem({
+                      ...withoutChartDetails(item),
+                      kind,
+                      revisionId: undefined,
+                      transition: undefined,
+                      memberId: undefined,
+                    });
                   }
                 }}
               >
@@ -218,76 +348,21 @@ export function ItemDialog(props: {
             }}
           />
           <div className="grid gap-3 @sm:grid-cols-2">
-            {Boolean(leaders.length) && (
-              <Field label={t('linked_leader')} className="@sm:col-span-2">
-                <NativeSelect
-                  value={item.positionId ?? ''}
-                  onChange={(event) => {
-                    const choice = leaders.find((row) => row.id === event.target.value);
-                    setItem({
-                      ...item,
-                      positionId: choice?.id,
-                      leader: choice?.leader ?? '',
-                      serviceIds: choice?.serviceId ? [choice.serviceId] : item.serviceIds,
-                    });
-                  }}
-                >
-                  <NativeSelectOption value="">{t('manual_leader')}</NativeSelectOption>
-                  {leaders.map((choice) => (
-                    <NativeSelectOption key={choice.id} value={choice.id}>
-                      {[
-                        choice.name,
-                        props.services.find((slot) => slot.id === choice.serviceId)?.time,
-                        choice.name === choice.leader ? undefined : choice.leader,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-            )}
-            <Field label={t('leader')}>
-              <Input
-                maxLength={160}
-                disabled={Boolean(item.positionId)}
-                value={item.leader}
-                onChange={(event) => {
-                  setItem({ ...item, leader: event.target.value });
-                }}
-              />
-            </Field>
-            <Field label={t('cue')}>
-              <Input
-                maxLength={500}
-                value={item.cue}
-                onChange={(event) => {
-                  setItem({ ...item, cue: event.target.value });
-                }}
-              />
-            </Field>
-            {(['notes', 'music', 'technical'] as const).map((field) => (
-              <Field
-                key={field}
-                label={t(field)}
-                className={field === 'notes' ? '@sm:col-span-2' : undefined}
-              >
-                <Textarea
-                  rows={2}
-                  maxLength={2000}
-                  value={item[field]}
-                  onChange={(event) => {
-                    setItem({ ...item, [field]: event.target.value });
-                  }}
-                />
-              </Field>
-            ))}
+            <LeaderAndNotes
+              item={item}
+              leaders={leaders}
+              members={props.members}
+              services={props.services}
+              music={props.music}
+              onChange={setItem}
+            />
           </div>
+          {item.revisionId && props.music && <ResourceFields item={item} onChange={setItem} />}
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="outline">{t('close')}</Button>
             </DialogClose>
-            <Button type="submit" disabled={duration === null || item.serviceIds?.length === 0}>
+            <Button type="submit" disabled={disabled}>
               {t(props.initial ? 'apply_item' : 'add_item')}
             </Button>
           </DialogFooter>

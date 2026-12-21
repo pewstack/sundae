@@ -71,3 +71,24 @@ describe(planChanges, () => {
     ]);
   });
 });
+
+describe('Music publication', () => {
+  it('flags a different accepted member with the same display name', () => {
+    const next = { ...previous, leaders: { [song.id]: 'other' } };
+    expect(planChanges(next, { ...previous, leaders: { [song.id]: 'first' } })).toStrictEqual([
+      { kind: 'updated', title: song.title, position: 2 },
+    ]);
+  });
+
+  it.each([
+    { sequence: [1, 0, 1] },
+    { resource: 'https://example.org/parts' },
+    { recording: 'https://example.org/reference' },
+    { transition: 'Sustain' },
+  ])('reports a changed appearance without including private content in case %#', (music) => {
+    const order = { ...previous.order, items: [welcome, { ...song, ...music }, repeat] };
+    expect(planChanges({ ...previous, order }, previous)).toStrictEqual([
+      { kind: 'updated', title: song.title, position: 2 },
+    ]);
+  });
+});

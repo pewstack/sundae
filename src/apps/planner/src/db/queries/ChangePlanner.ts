@@ -14,6 +14,7 @@ import { chronological } from '../../Schedule';
 import { plannerChangeSchema } from '../../validations';
 import { validLeaders, slotMinutes } from '../../Volunteers';
 import {
+  plannerCompletionTable as completion,
   plannerPositionTable as position,
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
@@ -22,7 +23,7 @@ import {
 } from '../index';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
-import { definition, positionsFor, resolveLeaders } from './Volunteers';
+import { definition, positionsFor, resolveLeaders, roster } from './Volunteers';
 
 async function saveType(scope: Scope, edit: ServiceType): Promise<PlannerResult> {
   const { db, churchId } = scope;
@@ -127,6 +128,32 @@ async function savePlan(
   return updated ? 'ok' : 'conflict';
 }
 
+async function validMembers(
+  scope: Scope,
+  orders: { order: ServiceOrder; previousOrder: ServiceOrder },
+) {
+  const { order, previousOrder } = orders;
+  const direct = order.items.filter((item) => item.memberId);
+  if (direct.length) {
+    const accounts = await roster(
+      scope,
+      direct.flatMap((item) => (item.memberId ? [item.memberId] : [])),
+    );
+    for (const item of direct) {
+      const previous = previousOrder.items.find((row) => row.id === item.id);
+      if (
+        item.memberId &&
+        item.memberId !== previous?.memberId &&
+        (!scope.coordinatorId || !accounts.get(item.memberId)?.name)
+      ) {
+        return false;
+      }
+      item.leader = accounts.get(item.memberId ?? '')?.name ?? '';
+    }
+  }
+  return true;
+}
+
 async function saveOrder(
   scope: Scope,
   change: Extract<PlannerChange, { type: 'order' | 'importCollection' | 'appendSong' }>,
@@ -134,7 +161,7 @@ async function saveOrder(
   const { db, churchId } = scope;
   const target = and(planTarget(churchId, change), eq(plan.archived, false));
   const [current] = await db
-    .select({ times: plan.times, order: plan.order })
+    .select({ times: plan.times, order: plan.order, cancelled: plan.cancelled })
     .from(plan)
     .where(target);
   if (!current) {
@@ -149,7 +176,10 @@ async function saveOrder(
   }
   if (
     change.type === 'order' &&
-    !(await validPins(scope, { current: current.order, next: order }))
+    !(await validPins(current.cancelled ? { ...scope, songs: undefined } : scope, {
+      current: current.order,
+      next: order,
+    }))
   ) {
     return 'invalid_chart';
   }
@@ -157,6 +187,9 @@ async function saveOrder(
     current.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id),
   );
   if (order.items.some((item) => item.serviceIds?.some((id) => !services.has(id)))) {
+    return 'invalid_order';
+  }
+  if (!(await validMembers(scope, { order, previousOrder: current.order }))) {
     return 'invalid_order';
   }
   if (order.items.some((item) => item.positionId)) {
@@ -257,10 +290,32 @@ async function publishPlan(
   const [previous] = await db
     .select()
     .from(publication)
-    .where(and(eq(publication.churchId, churchId), eq(publication.id, change.id)));
+    .where(and(eq(publication.churchId, churchId), eq(publication.id, change.id)))
+    .for('update');
+  if (previous) {
+    const completed = await db
+      .select({ id: completion.serviceId })
+      .from(completion)
+      .where(and(eq(completion.churchId, churchId), eq(completion.planId, change.id)));
+    if (
+      completed.some(
+        ({ id }) =>
+          previous.date !== draft.date ||
+          previous.timezone !== draft.timezone ||
+          !draft.times.some(
+            (slot) =>
+              slot.id === id &&
+              slot.kind === 'service' &&
+              slot.time === previous.times.find((time) => time.id === id)?.time,
+          ),
+      )
+    ) {
+      return 'completed_time';
+    }
+  }
   const { order, leaders } = await resolveLeaders(scope, draft);
   // Account names and church access can change outside the draft version.
-  const linked = order.items.filter((item) => item.positionId);
+  const linked = order.items.filter((item) => item.positionId ?? item.memberId);
   if (linked.some((item, index) => item.leader !== change.reviewedLeaders?.[index])) {
     return 'conflict';
   }
@@ -381,6 +436,7 @@ export async function changePlanner(options: {
   db: Database;
   churchId: string;
   canEdit: boolean;
+  coordinatorId?: string;
   songs?: Scope['songs'];
   publisher?: ChangeScope['publisher'];
   change: unknown;
@@ -396,7 +452,13 @@ export async function changePlanner(options: {
     return await options.db.transaction(
       async (db) =>
         await applyChange(
-          { db, churchId: options.churchId, songs: options.songs, publisher: options.publisher },
+          {
+            db,
+            churchId: options.churchId,
+            songs: options.songs,
+            coordinatorId: options.coordinatorId,
+            publisher: options.publisher,
+          },
           parsed.data,
         ),
     );

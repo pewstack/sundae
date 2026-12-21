@@ -12,6 +12,14 @@ const plannerSection = {
   permission: plannerApp.permissions[0].key,
 } as const;
 
+export const plannerHistorySection = {
+  ...plannerSection,
+  id: 'music-history',
+  labelTransKey: 'Planner.music_history',
+  path: `${plannerPath}/music-history`,
+  icon: 'list-music',
+} as const;
+
 export const plannerOpeningsSection = {
   ...plannerSection,
   id: 'openings',
@@ -110,6 +118,7 @@ export const appMenus = {
         path: `${plannerPath}/my-schedule`,
         icon: 'calendar',
       },
+      plannerHistorySection,
       plannerOpeningsSection,
       plannerTemplatesSection,
       {

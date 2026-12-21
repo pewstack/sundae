@@ -1,0 +1,58 @@
+import type { Appearance, MusicHistory, SongHistory } from './contracts';
+import { dateAtOffset } from './Schedule';
+
+type SongEvents = Pick<SongHistory, 'songId' | 'title' | 'appearances'>;
+export type Evidence = Appearance & { songId: string; title: string };
+
+// Input is chronological by instant, with service order breaking ties.
+export function summarizeSong(
+  source: SongEvents,
+  period: Pick<MusicHistory, 'from' | 'through'>,
+): SongHistory {
+  const song: SongHistory = {
+    songId: source.songId,
+    title: source.title,
+    appearances: source.appearances,
+    scheduled: 0,
+    performed: 0,
+    upcoming: 0,
+  };
+  for (const event of source.appearances) {
+    const recent = event.date >= period.from && event.date <= period.through;
+    if (event.evidence === 'upcoming') {
+      song.upcoming += 1;
+    } else if (event.evidence === 'performed') {
+      if (!song.lastPerformed) {
+        song.rotation = recent ? 'introduced' : 'inactive';
+      } else if (song.rotation === 'inactive' && recent) {
+        song.rotation = undefined;
+      }
+      song.lastPerformed = event.date;
+      song.performed += Number(recent);
+    } else {
+      song.lastScheduled = event.date;
+      song.scheduled += Number(recent);
+    }
+  }
+  return song;
+}
+
+export function summarizeHistory(rows: Evidence[], through: string): MusicHistory {
+  const period = { from: dateAtOffset(through, -89), through };
+  const songs = new Map<string, SongEvents>();
+  for (const { songId, title, ...event } of rows) {
+    const song: SongEvents = songs.get(songId) ?? {
+      songId,
+      title,
+      appearances: [],
+    };
+    song.appearances.push(event);
+    songs.set(songId, song);
+  }
+  return {
+    ...period,
+    songs: [...songs.values()]
+      .map((song) => summarizeSong(song, period))
+      .toSorted((a, b) => a.title.localeCompare(b.title)),
+  };
+}

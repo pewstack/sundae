@@ -120,6 +120,48 @@ With Songs access, choose **Edit order → Add from library**. Search by title o
 - In **Stage mode**, use Left and Right for items, including spoken cues. Up and Down move between chart sections. Page Up and Page Down scroll. Escape returns to Music.
 - Archiving a library song keeps its chosen revision playable in the existing plan for musicians with access. Losing Songs access hides charts while retaining titles, keys and the order. A copy or template can turn unavailable charts into manual songs. Check them before rehearsal.
 
+## Prepare a song for this service {#sequence}
+
+In **Edit order**, open one appearance of a library song. Under **Section order**, select the chart sections in performance order. For example, choose verse, chorus, verse and chorus twice. The first selection starts a custom sequence. **Undo last section** removes one entry and **Restore chart order** returns to the source. Check the preview and save both the item and the order.
+
+- **Transition to next song** is a cue on the outgoing song. It follows that appearance through moves and repeats. Review it when changing the order or limiting the next item to one service. Use the existing **Transition cue** for an entrance. Both cues work for manual songs.
+- **Reference recording** and **Rehearsal resource** each take one HTTPS link for this appearance. Open them from the order or Music. Check the displayed host and the provider’s sharing permissions. Sundae never fetches or embeds the content. A link may itself grant access. Avoid secret URLs and check the printed copy before distributing it.
+- Rehearsal and Stage follow the saved sequence, including repeats. The printed order shows section numbers from the original chart. A custom sequence can have up to 64 entries and 200,000 characters of rendered section text. Changing the pinned revision in the editor resets the sequence and links. Review them before republishing.
+- The library and other appearances keep their own arrangements. Copies and templates preserve sequence and links when the chart remains available. A manual fallback omits both. Readers need Songs access to see the sequence, links and chart. The title, key and transition remain in the order.
+
+### Recall a leader’s key
+
+Coordinators can pick a church account under **Song leader**. This credits the leader without sending a volunteer request. An accepted **Leader position** also identifies a leader. For an exact match to the same member and arrangement, Planner shows the last confirmed key and date when that key differs and the mode still matches. Choose **Use** to change this appearance or **Keep** to dismiss the suggestion. Save the order and publish when ready.
+
+A new revision of the same arrangement retains its history. A different arrangement, free-text name, unaccepted position or skipped song provides no match. Copied plans and templates do not assign people. Recheck names carried over as text. Personal capo settings and changes in Songs never confirm a performance.
+
+## Mark a service completed {#completion}
+
+Completion is optional. An editor with **Plan publishing → Write** opens **View published plan** once a service time has started. Refresh if the plan was already open. For times containing library songs, the publisher also needs Songs access. A manual order can be confirmed without Songs.
+
+1. Choose **Mark service completed** beside the correct time. Check the published songs for that time, including repeats. Mark each omitted appearance **Skipped**.
+2. Correct keys and leaders. Coordinators can select current accounts. Use **Add from library** for any extra songs or **Add unlisted song** for a manual entry. A typed title or name never links to a library song or member by spelling alone.
+3. Choose **Confirm performances**. All unskipped rows on this report are confirmed. Repeat separately for any other service times. Until confirmation, passing a start time only moves an appearance from upcoming to scheduled.
+4. To fix a report, choose **Correct completed service**. Save the corrected list, or use **Undo completion** and confirm removal to withdraw the whole report for that time. A stale correction is rejected. Refresh and review the latest report before editing again.
+
+The report replaces the previous confirmation for that time. The published order, drafts and source charts stay unchanged. A later publication leaves the report as recorded. Undo completion before publishing a change to the completed date, time or time zone. Restore an archived plan or reinstate a cancellation to correct the report. Copies and templates never include confirmations.
+
+## Read music history {#music-history}
+
+Enable both apps and grant **Service plans → Read and write** and **Song library → Read**. Open **Planner → Music history**, the **Music history** button on a library chart in Songs, or the same button while editing a pinned song. Review published appearances across revisions and arrangements in this church. When there is more than one arrangement, use **Arrangement** to narrow the counts and dates to one arrangement across its revisions. Expand **Past appearances, keys and leaders** for the date, service time, arrangement, key, leader and evidence. Use the service link in Planner to open the approved order.
+
+| Measure | Evidence |
+| --- | --- |
+| Last scheduled and scheduled count | Each appearance in the latest approved order after its start, including skipped songs. Each repeat and service time counts separately. |
+| Last performed and performed count | Only confirmed, unskipped appearances, including songs added on the day. Planned and actual keys can differ. |
+| Upcoming | Published appearances whose service starts are still ahead. |
+| Newly introduced | First recorded performance falls in the displayed 90 days. |
+| Out of rotation | At least one earlier confirmation and none in the displayed 90 days. |
+
+Counts use the service date and the displayed inclusive range ending today in the church time zone. Last dates cover the available history. Missing confirmations can make rotation incomplete. Drafts, cancelled plans, unlisted songs and archived library songs are excluded. Archiving a completed plan keeps the evidence for confirmed times without linking to the archived plan. This view does not measure licensing, streaming or recording usage.
+
+**Operator setup.** Apply migration `0007_planner_music` after the earlier migrations. Existing publications supply scheduled evidence immediately. No existing service is marked completed automatically. There is no background job, media storage or external music API to configure.
+
 ## Approve, share and print
 
 **All plan and item notes become visible to readers when published**, including technical and music notes. Keep confidential information elsewhere.

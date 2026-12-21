@@ -6,3 +6,4 @@ export { plannerPositionTable } from './schema/PlannerPosition';
 export { plannerUnavailableTable } from './schema/PlannerUnavailable';
 export { plannerDeliveryTable } from './schema/PlannerDelivery';
 export { plannerCalendarTable } from './schema/PlannerCalendar';
+export { plannerCompletionTable } from './schema/PlannerCompletion';

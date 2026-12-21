@@ -2,6 +2,7 @@ import { churchTable } from '@sundae/app-churches/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, asc, desc, eq, getTableColumns, gte, lt, sql } from 'drizzle-orm';
 import type { PlannerSnapshot, PlannerView } from '../../contracts';
+import { withoutChartDetails } from '../../Order';
 import { planChanges } from '../../Publication';
 import { localDate } from '../../Schedule';
 import { plannerViewSchema } from '../../validations';
@@ -11,8 +12,11 @@ import {
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
+import { reportsFor } from './Completion';
+import type { Scope } from './Music';
 import { readTeam } from './ReadSchedule';
-import { resolveLeaders } from './Volunteers';
+import { starts } from './Starts';
+import { resolveLeaders, roster } from './Volunteers';
 
 const pageSize = 20;
 const { churchId: _church, ...typeFields } = getTableColumns(serviceType);
@@ -20,21 +24,14 @@ const { churchId: _owner, ...planFields } = getTableColumns(plan);
 
 type Source = typeof plan | typeof publication;
 
-function starts(source: Source) {
-  // Resolve local starts once in PostgreSQL so elapsed durations cross clock changes.
-  return sql<Record<string, number>>`(
-    SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
-      ((${source.date} + (slot->>'time')::time) AT TIME ZONE ${source.timezone})))
-    FROM jsonb_array_elements(${source.times}) AS slot WHERE slot->>'kind' = 'service'
-  )`;
-}
-
 async function detail(
   db: DbExecutor,
   options: {
     churchId: string;
     id: string;
     published: boolean;
+    report?: boolean;
+    songs?: Scope['songs'];
     types: PlannerSnapshot['types'];
   },
 ) {
@@ -69,7 +66,13 @@ async function detail(
       serviceName: _name,
       ...fields
     } = approved.record;
-    const items = fields.order.items.map(({ positionId: _position, ...item }) => item);
+    const items = fields.order.items.map(
+      ({ positionId: _position, memberId: _member, ...item }) => item,
+    );
+    const completions =
+      options.report && !fields.cancelled
+        ? await reportsFor({ db, churchId, songs: options.songs }, approved.record, approved.starts)
+        : undefined;
     return {
       active: {
         ...fields,
@@ -77,6 +80,7 @@ async function detail(
         starts: approved.starts,
       },
       publication: metadata,
+      completions,
     };
   }
   const [active] = await db
@@ -87,12 +91,15 @@ async function detail(
   if (!active || !type) {
     return null;
   }
-  const { order, choices } = await resolveLeaders({ db, churchId }, active);
+  const { order, choices, leaders } = await resolveLeaders({ db, churchId }, active);
   return {
     active: { ...active, order },
     leaders: choices,
     publication: metadata,
-    pendingChanges: planChanges({ ...active, order, serviceName: type.name }, approved?.record),
+    pendingChanges: planChanges(
+      { ...active, order, leaders, serviceName: type.name },
+      approved?.record,
+    ),
   };
 }
 
@@ -181,10 +188,45 @@ async function teamForDraft(scope: {
     : undefined;
 }
 
+async function prepareMusic(
+  scope: Scope & { canEdit: boolean },
+  selection: {
+    selected: Awaited<ReturnType<typeof detail>> | undefined;
+    team?: PlannerSnapshot['team'];
+  },
+): Promise<PlannerSnapshot['musicians']> {
+  const { selected, team } = selection;
+  const active = selected?.active;
+  if (!active) {
+    return undefined;
+  }
+  if (!scope.songs || active.cancelled || active.archived) {
+    active.order = { ...active.order, items: active.order.items.map(withoutChartDetails) };
+  }
+  if (
+    !scope.coordinatorId ||
+    !scope.canEdit ||
+    active.cancelled ||
+    active.archived ||
+    !(selected.pendingChanges ? scope.songs : selected.completions?.length)
+  ) {
+    return undefined;
+  }
+  if (team) {
+    return team.volunteers.filter((row) => row.name);
+  }
+  const accounts = await roster(scope);
+  return [...accounts.values()]
+    .filter((row) => row.name)
+    .map(({ userId, name }) => ({ userId, name }));
+}
+
 export async function readSnapshot(options: {
   db: DbExecutor;
   churchId: string;
   canEdit: boolean;
+  songs?: Scope['songs'];
+  publisher?: { id: string };
   coordinatorId?: string;
   view?: PlannerView | 'templates';
 }): Promise<PlannerSnapshot | null> {
@@ -240,23 +282,35 @@ export async function readSnapshot(options: {
   const source = published ? publication : plan;
   const rows = await listPlans({ db, churchId, view, source });
   const id = view.plan ?? rows.at(0)?.id;
-  const selected = id ? await detail(db, { churchId, id, published, types }) : undefined;
+  const selected = id
+    ? await detail(db, {
+        churchId,
+        id,
+        published,
+        types,
+        songs: options.songs,
+        report: Boolean(canEdit && options.publisher),
+      })
+    : undefined;
   if (selected === null) {
     return null;
   }
+  const team =
+    selected && options.coordinatorId
+      ? await teamForDraft({
+          db,
+          churchId,
+          userId: options.coordinatorId,
+          active: selected.active,
+          published,
+        })
+      : undefined;
+  const musicians = await prepareMusic(options, { selected, team });
   return {
     ...base,
     ...selected,
-    team:
-      selected && options.coordinatorId
-        ? await teamForDraft({
-            db,
-            churchId,
-            userId: options.coordinatorId,
-            active: selected.active,
-            published,
-          })
-        : undefined,
+    musicians,
+    team,
     plans: rows.slice(0, pageSize).map(({ times, ...row }) => ({
       ...row,
       services: times.filter((item) => item.kind === 'service').map((item) => item.time),
@@ -274,6 +328,8 @@ export async function readPlanner(options: {
   db: Database;
   churchId: string;
   canEdit: boolean;
+  songs?: Scope['songs'];
+  publisher?: { id: string };
   coordinatorId?: string;
   view?: PlannerView | 'templates';
 }): Promise<PlannerSnapshot | null> {

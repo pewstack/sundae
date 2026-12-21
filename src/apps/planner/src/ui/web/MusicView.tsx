@@ -14,10 +14,11 @@ import { MusicIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { MusicActions, OrderItem, PlanMusic, PlanTime } from '../../contracts';
+import { Resources } from './MusicFields';
 
 type TimedItem = { item: OrderItem; time: string };
 
-function ServiceCue(props: TimedItem & { service: PlanTime; changed?: boolean }) {
+function ServiceCue(props: TimedItem & { service: PlanTime; changed?: boolean; charts?: boolean }) {
   const t = useTranslations('Planner');
   const { item } = props;
   return (
@@ -29,6 +30,12 @@ function ServiceCue(props: TimedItem & { service: PlanTime; changed?: boolean })
         {item.leader && ` · ${item.leader}`}
       </p>
       {item.cue && <p className="font-semibold">{item.cue}</p>}
+      {item.transition && (
+        <p className="text-primary">
+          {t('transition')} · {item.transition}
+        </p>
+      )}
+      {props.charts && <Resources item={item} />}
       {item.music && <p>{item.music}</p>}
       {item.notes && <p>{item.notes}</p>}
     </div>
@@ -107,10 +114,12 @@ export function MusicView(props: {
     const { id, revisionId } = item;
     const song = revisionId && charts.get(revisionId);
     const key = parseKey(item.key);
-    const context = <ServiceCue {...row} service={props.service} changed={props.changed} />;
+    const context = (
+      <ServiceCue charts={Boolean(song)} {...row} service={props.service} changed={props.changed} />
+    );
     const title = [item.title || t('placeholder'), item.key].filter(Boolean).join(' · ');
     const entry = { id, context, cue: item.cue };
-    return song && key ? { ...entry, song, key } : { ...entry, title };
+    return song && key ? { ...entry, song, key, sequence: item.sequence } : { ...entry, title };
   });
   const active = items.find((item) => item.id === selected) ?? items[0];
   if (!active) {
@@ -162,6 +171,11 @@ export function MusicView(props: {
                         })}
                       </span>
                     )}
+                    {item.transition && (
+                      <span className="text-caption text-primary">
+                        {t('transition')} · {item.transition}
+                      </span>
+                    )}
                     {item.cue && (
                       <span className="text-body-sm whitespace-pre-wrap text-primary">
                         {item.cue}
@@ -207,6 +221,7 @@ export function MusicView(props: {
             <PersonalControls id={active.id} preferences={preferences} onPreferences={save} />
             <PerformancePart performanceKey={active.key} capo={preferences.capos[active.id] ?? 0} />
             <PerformanceChart
+              sequence={active.sequence}
               song={active.song}
               performanceKey={active.key}
               capo={preferences.capos[active.id]}

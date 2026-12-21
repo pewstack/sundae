@@ -13,6 +13,7 @@ See the [Planner handbook](./index.md) for setup, use, limitations and recovery.
 | Planner 1.0 | Pending the four-service pilot and review of findings |
 | Planner 1.1 | Volunteer scheduling implemented. Field verification pending. |
 | Planner 1.2 | Multi-week planning and personal subscriptions implemented. Pilot pending. |
+| Planner 1.3 | Music history, completion reports, key recall and rehearsal tools implemented. Field verification pending. |
 
 ## M1. Services and plans
 
@@ -83,7 +84,7 @@ Implemented for church accounts in the dashboard. [Schedule volunteers](./index.
 
 **Release check.** With Songs disabled, give a reader an unavailable date, assign them to one service with an overlapping rehearsal and send a request before publishing. Check the reader’s phone for the correct times and no private draft text. Remind the reader, decline, replace, accept and link the accepted position to an item. Verify that a later replacement leaves the approved leader unchanged. Copy the plan and use a template. Confirm that both start with open positions and no messages. Repeat after withdrawing access and in another church. Test provider acceptance and failed delivery with a test transport.
 
-The automated tests use local accounts and disposable databases. Live delivery and volunteer experience still need field verification. Repertoire history remains future work.
+The automated tests use local accounts and disposable databases. Live delivery and volunteer experience still need field verification.
 
 ## Planner 1.2. Multi-week planning {#multi-week-pilot}
 
@@ -98,3 +99,12 @@ Use disposable accounts and a private test installation. Never record the subscr
 3. Rotate two volunteers twice. Include an unavailable rehearsal, an overlap and an accepted position. Check that the warning keeps the private date hidden and the acceptance survives. Compare workload with prior weeks. Confirm that volunteers receive nothing until the coordinator sends each request.
 4. Accept a request and subscribe. Check local display times, service scope and rehearsal grouping. Replace the link, then revoke the replacement. Confirm that old subscriptions cannot refresh. Repeat after withdrawing a role, disabling Planner and removing membership. Check another church for isolation.
 5. Record the build, locale, viewport, count of changes, discrepancies and recovery steps. Stop the pilot for any unexpected disclosure, lost confirmation or schedule drift. A passing local test cannot establish how quickly a third-party calendar refreshes or removes cached events.
+
+## Planner 1.3. Smarter music planning {#music-pilot}
+
+[Prepare a song](./index.md#sequence), [confirm a service](./index.md#completion) and [review music history](./index.md#music-history) describe the implemented workflow and its limits. Apply the music migration on a disposable installation before the pilot.
+
+1. Prepare two service times with one repeated library song. Select an accepted leader, customize the second appearance, add a reference link and check the transition in Music, Stage and print. Make a template and verify the source chart.
+2. Publish and record one skipped song and one addition. Correct the key on a second device. Confirm that Planner and Songs agree and that the approved order stays intact. Archive the completed plan and check the history again.
+3. Publish a new revision. Compare the same leader with another member and another arrangement. Apply the suggested key once and dismiss it once. Verify the library and prior report.
+4. Check a reader, another church, disabled Songs and disabled Planner. Confirm that links, charts and reports remain scoped. Repeat the manual workflow without Songs. Record discrepancies without including names or resource URLs.

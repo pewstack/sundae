@@ -17,6 +17,7 @@ import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
   LeaderChoice,
+  Volunteer,
   MusicActions,
   OrderItem,
   Plan,
@@ -24,7 +25,7 @@ import type {
   PlannerResult,
   ServiceOrder,
 } from '../../contracts';
-import { maxItems, moveItem, orderedItems } from '../../Order';
+import { maxItems, moveItem, orderedItems, withoutChartDetails } from '../../Order';
 import { ItemDialog } from './ItemDialog';
 import { LibrarySong } from './LibrarySong';
 import { OrderView } from './OrderView';
@@ -40,6 +41,7 @@ function EditorContent(props: {
   plan: Plan;
   service: ServiceSelection;
   music?: MusicActions;
+  members?: Volunteer[];
   leaders?: LeaderChoice[];
   pending: boolean;
   onSave: (order: ServiceOrder) => Promise<PlannerResult>;
@@ -79,9 +81,10 @@ function EditorContent(props: {
   }
   function repeat(item: OrderItem) {
     const copy = {
-      ...item,
+      ...(props.music ? item : withoutChartDetails(item)),
       id: crypto.randomUUID(),
       revisionId: props.music ? item.revisionId : undefined,
+      memberId: props.members ? item.memberId : undefined,
     };
     update({ ...order, items: items.toSpliced(items.indexOf(item) + 1, 0, copy) });
     focusItem(copy);
@@ -154,7 +157,13 @@ function EditorContent(props: {
           <OrderView
             service={props.service}
             plan={{ ...props.plan, order }}
-            editing={{ onEdit: setEditing, onMove: move, onRepeat: repeat, onRemove: remove }}
+            music={props.music}
+            editing={{
+              onEdit: setEditing,
+              onMove: move,
+              onRepeat: repeat,
+              onRemove: remove,
+            }}
           />
           <output className="sr-only">{announcement}</output>
         </fieldset>
@@ -174,6 +183,7 @@ function EditorContent(props: {
       </form>
       {editing && (
         <ItemDialog
+          members={props.members}
           leaders={props.leaders}
           music={props.music}
           initial={editing === 'add' ? undefined : editing}
@@ -193,6 +203,7 @@ export function OrderEditor(props: {
   plan: Plan;
   service: ServiceSelection;
   music?: MusicActions;
+  members?: Volunteer[];
   leaders?: LeaderChoice[];
   onSave: PlannerActions['change'];
 }) {
@@ -217,6 +228,7 @@ export function OrderEditor(props: {
       </DialogTrigger>
       {base && (
         <EditorContent
+          members={props.members}
           leaders={props.leaders}
           service={props.service}
           plan={base}
