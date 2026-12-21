@@ -11,10 +11,19 @@ import {
 const chart =
   '{start_of_verse: Verse 1}\n[G]Morning [D/F#]light\n{end_of_verse}\n{start_of_chorus: Final chorus}\n[Em7]Sing with [C]me\n{end_of_chorus}';
 
+async function addPilotChurch(page: Page, name: string) {
+  await addChurch(page, name);
+  await page.getByRole('link', { name, exact: true }).click();
+  await page.getByRole('button', { name: 'Enable Songs' }).click();
+  await expect(page.getByRole('button', { name: 'Disable Songs' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to churches' }).click();
+  await expect(page.getByRole('button', { name: 'Add a church' })).toBeVisible();
+}
+
 async function openLibrary(page: Page) {
   await signUpAndCreateOrganization(page);
   await openChurches(page);
-  await addChurch(page, 'North');
+  await addPilotChurch(page, 'North');
   const root = page.url().replace(/\/churches$/u, '');
   const songs = page.getByRole('button', { name: 'Songs', exact: true });
   await songs.click();
@@ -657,8 +666,8 @@ test.describe('Songs', () => {
   test('isolates library songs and app access by church', async ({ page }) => {
     await signUpAndCreateOrganization(page);
     await openChurches(page);
-    await addChurch(page, 'North');
-    await addChurch(page, 'South');
+    await addPilotChurch(page, 'North');
+    await addPilotChurch(page, 'South');
     const songs = page.getByRole('button', { name: 'Songs', exact: true });
     await songs.click();
     await publish(page, 'South song');

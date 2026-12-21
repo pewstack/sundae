@@ -102,7 +102,7 @@ test.describe('Church', () => {
     );
   });
 
-  test('adds a church, which starts with the deployment apps running', async ({ page }) => {
+  test('starts a new church with Songs available for opt-in', async ({ page }) => {
     await signUpAndCreateOrganization(page);
     await openChurches(page);
 
@@ -122,7 +122,12 @@ test.describe('Church', () => {
     await expect(page.getByText('Running', { exact: true })).toHaveCount(0);
     await openDetails(page, name);
 
-    await expect(page.getByText('Running', { exact: true })).toHaveCount(2);
+    await expect(page.getByText('Running', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disable Counter' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enable Songs' })).toBeVisible();
+    const [root] = page.url().split('/churches/');
+    const library = await page.request.get(`${root}/songs`);
+    expect(library.status()).toBe(404);
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(320);
   });
@@ -135,10 +140,10 @@ test.describe('Church', () => {
     await openDetails(page, name);
 
     await page.getByRole('button', { name: 'Disable Counter' }).click();
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Enable Counter' }).click();
-    await expect(page.getByText('Running', { exact: true })).toHaveCount(2);
+    await expect(page.getByText('Running', { exact: true })).toBeVisible();
   });
 
   test('keeps one church app choice out of another church', async ({ page }) => {
@@ -150,18 +155,18 @@ test.describe('Church', () => {
     await addChurch(page, first);
     await openDetails(page, first);
     await page.getByRole('button', { name: 'Disable Counter' }).click();
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
 
     await page.getByRole('link', { name: 'Back to churches' }).click();
     const second = `South ${faker.string.alphanumeric(6)}`;
     await addChurch(page, second);
     await openDetails(page, second);
-    await expect(page.getByText('Running', { exact: true })).toHaveCount(2);
+    await expect(page.getByText('Running', { exact: true })).toBeVisible();
 
     await page.getByRole('link', { name: 'Back to churches' }).click();
     await openDetails(page, first);
     await expect(page.getByRole('button', { name: `Church — ${second}` })).toBeVisible();
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to churches' }).click();
     await page
       .getByRole('listitem')
@@ -170,7 +175,7 @@ test.describe('Church', () => {
       .click();
     await expect(page.getByRole('button', { name: `Church — ${first}` })).toBeVisible();
     await openDetails(page, first);
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
   });
 
   test('confirms unsaved edits before switching churches in the mobile header', async ({
@@ -181,7 +186,7 @@ test.describe('Church', () => {
     await addChurch(page, 'North');
     await openDetails(page, 'North');
     await page.getByRole('button', { name: 'Disable Counter' }).click();
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to churches' }).click();
     await addChurch(page, 'South');
     await openDetails(page, 'South');
@@ -213,7 +218,7 @@ test.describe('Church', () => {
     await expect(page.getByRole('button', { name: 'Church — North' })).toBeVisible();
     await page.getByRole('button', { name: /^Churches /u }).click();
     await expect(permission).not.toBeChecked();
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     const drawer = page.getByRole('dialog', { name: 'Workspace navigation' });
     await expect(drawer.getByRole('button', { name: 'Church — North' })).toBeVisible();
@@ -230,7 +235,7 @@ test.describe('Church', () => {
     await addChurch(page, 'Central');
     await openDetails(page, 'Central');
     await page.getByRole('button', { name: 'Disable Counter' }).click();
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
 
     await page.getByRole('link', { name: 'Preferences' }).click();
     await page.getByRole('button', { name: 'Create an organization' }).click();
@@ -250,7 +255,7 @@ test.describe('Church', () => {
     await firstGroup.getByRole('menuitemradio', { name: 'Central' }).click();
     await expect(north).toBeVisible();
     await openDetails(page, 'Central');
-    await expect(page.getByText('Not running', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
 
     await page.reload();
     await expect(trigger).toHaveAccessibleName(`Church — Central · ${first}`);
@@ -465,7 +470,7 @@ test.describe('Church', () => {
       await expect(membership).toBeChecked();
       await guest.goto(path);
       await expect(guest.getByRole('heading', { level: 1 })).toHaveText('Riverside');
-      await expect(guest.getByText('Running', { exact: true })).toHaveCount(2);
+      await expect(guest.getByText('Running', { exact: true })).toBeVisible();
       await expect(guest.getByRole('button', { name: 'Songs', exact: true })).toHaveCount(0);
       await expect(guest.getByRole('button', { name: /^(Enable|Disable)/u })).toHaveCount(0);
       await guest.goto('/');

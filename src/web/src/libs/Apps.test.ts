@@ -1,0 +1,30 @@
+import { songsApp } from '@sundae/app-songs/definition';
+import { resolveEnabledApps } from '@sundae/libs/registry';
+import { describe, expect, it, vi } from 'vitest';
+import { appCatalog, churchAppPaths, navigationFor } from './Apps';
+
+// A previous deployment enabled Songs in this church before the operator removed it.
+vi.mock(import('@sundae/config'), async (load) => {
+  const { sundaeConfig } = await load();
+  return {
+    sundaeConfig: { ...sundaeConfig, settings: { ...sundaeConfig.settings, apps: ['counter'] } },
+  };
+});
+
+describe('Deployment without Songs', () => {
+  it('ignores a saved church grant and hides both destinations', () => {
+    const apps = resolveEnabledApps({ catalog: appCatalog, enabledIds: ['counter', songsApp.id] });
+    expect(apps.map((app) => app.id)).toContain('counter');
+    expect(apps).not.toContain(songsApp);
+    expect(appCatalog.offers(songsApp.id)).toBeFalsy();
+    expect(appCatalog.fullPermissions).not.toHaveProperty([songsApp.permissions[0].key]);
+    expect(navigationFor({ appId: songsApp.id, canAccessApp: appCatalog.offers })).toBeNull();
+  });
+
+  it('keeps unavailable member links separate from public and organization pages', () => {
+    expect(churchAppPaths).toContain('/songs');
+    expect(churchAppPaths).toContain('/songs/collections');
+    expect(churchAppPaths).not.toContain('/counter');
+    expect(churchAppPaths).not.toContain('/churches');
+  });
+});

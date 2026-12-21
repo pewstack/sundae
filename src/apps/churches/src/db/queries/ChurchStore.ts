@@ -38,7 +38,7 @@ const slugify = (value: string) => {
  * @param options.organizationId Organization the church belongs to.
  * @param options.name Church name.
  * @param options.creatorId User who creates the church and administers it first.
- * @param options.apps Apps to switch on, usually every app the deployment offers. Required apps always run, so they are not recorded.
+ * @param options.apps Offered apps. Only optional apps enabled by default need a row.
  * @returns The church that was created.
  */
 export const createChurch = async (options: {
@@ -50,9 +50,8 @@ export const createChurch = async (options: {
 }) => {
   const { db, organizationId, name, creatorId } = options;
   const id = crypto.randomUUID();
-  const appIds = [
-    ...new Set((options.apps ?? []).filter((app) => app.required !== true).map((app) => app.id)),
-  ];
+  const defaults = options.apps?.filter((app) => !app.required && app.enabledByDefault !== false);
+  const appIds = [...new Set(defaults?.map((app) => app.id))];
 
   const slug = await db.transaction(async (tx) => {
     const base = slugify(name);

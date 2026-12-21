@@ -8,7 +8,7 @@ The library, chart editor, printing and rehearsal tools are ready for a [four-re
 
 ## Open the right church
 
-Select the church in the dashboard and open **Songs**. An administrator can enable the app under **Organization → Churches** and change the **Song library** permission for a church role. A deployment must [offer Songs](../../self-hosting.md) first.
+During the pilot, Songs starts off for new churches. Once a deployment [offers Songs](../../self-hosting.md), an administrator can enable it under **Organization → Churches** and change the **Song library** permission for a church role. Select the church in the dashboard and open **Songs**.
 
 | Permission | What you can do |
 | --- | --- |

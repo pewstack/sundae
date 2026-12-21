@@ -23,6 +23,7 @@ export const peopleApp = {
 | `nameTransKey`, `descriptionTransKey` | Always | Fully qualified keys in the app's translations |
 | `appearance` | Optional | [Icon name and accent token](./design-guidelines.md#app-identity) |
 | `required` | Platform apps only | Always offered, always running, never switchable per church |
+| `enabledByDefault` | Optional apps only | Set to `false` for an app a church must explicitly enable |
 | `depends_on` | Needs another app to run | App IDs that must also be enabled |
 | `permissions` | Anything a role may be refused | Resources this app owns, declared in `src/permissions/` |
 
@@ -199,7 +200,7 @@ Two gates decide whether an app runs, and both have to pass:
 
 The registry keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot; `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getChurchApps(churchId)` in `src/web/src/libs/ChurchApps.ts` combines them for the requested church, cached per request.
 
-A new church starts with the deployment's apps switched on. Membership and role come from `church_member` and are re-read on every request, so losing access to a church takes effect in an open tab.
+A new church starts with the deployment's apps switched on unless an optional app sets `enabledByDefault: false`. An administrator can enable that app under **Churches**. The default only affects church creation. Membership and role come from `church_member` and are re-read on every request, so losing access to a church takes effect in an open tab.
 
 An app whose definition sets `required` skips both gates: it is offered without being listed, runs for every church, writes no `church_app` row, and `setChurchApp` refuses to switch it. Mark only the platform apps this way.
 

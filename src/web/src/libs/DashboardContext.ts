@@ -3,7 +3,8 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { getChurches, getChurchInOrganization } from './ActiveChurch';
-import { appMenus, churchesSection } from './AppMenus';
+import { churchesSection } from './AppMenus';
+import { churchAppPaths } from './Apps';
 import { auth, getSession } from './Auth';
 import { churchSegment, dashboardReturnTo, workspacePath, workspaceRoot } from './DashboardPaths';
 import { redirect } from './I18nNavigation';
@@ -60,12 +61,9 @@ const resolveWorkspace = cache(
     const target = churches.find((item) => churchSegment(item.slug) === churchSlug);
     const church = target && (await getChurchInOrganization(organizationId, target.id));
     if (!church || churchSegment(church.slug) !== churchSlug) {
-      // Let the member link explain missing access without disclosing a church or chart.
       const requestHeaders = await headers();
       const path = requestHeaders.get('x-dashboard-path')?.split('?')[0];
-      if (
-        appMenus.songs.sections.some((section) => path === `${root}/${churchSlug}${section.path}`)
-      ) {
+      if (churchAppPaths.some((mount) => path === `${root}/${churchSlug}${mount}`)) {
         return { root, organizationId, church: null };
       }
       return redirect({ href: workspacePath(root, churchesSection.path), locale });

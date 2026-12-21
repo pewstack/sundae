@@ -39,6 +39,14 @@ const publicAppById = new Map<string, (typeof publicApps)[number]>(
   publicApps.map((app) => [app.id, app]),
 );
 
+// Keep member links on the destination's access screen even if the church is unavailable.
+export const churchAppPaths = Object.entries(appMenus).flatMap(([id, menu]) => {
+  if (publicAppById.has(id) || platformApps.some((app) => app.id === id)) {
+    return [];
+  }
+  return 'sections' in menu ? menu.sections.map((section) => section.path) : [menu.path];
+});
+
 /**
  * Decides access on public pages, which carry no church context.
  * @param id App identifier to check.
