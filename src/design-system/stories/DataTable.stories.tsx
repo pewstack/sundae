@@ -8,9 +8,9 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { expect, within } from 'storybook/test';
 import { storyMessages } from './messages';
-import { team, tones } from './Patterns';
+import { team, tones } from './Team';
 
-const members = team.filter((person) => person.name !== null);
+const members = [...team];
 
 function usePagination() {
   const t = useTranslations('Stories');

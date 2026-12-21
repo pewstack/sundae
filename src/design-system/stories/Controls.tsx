@@ -1,17 +1,12 @@
-import { Button } from '@sundae/design-system/components/button';
-import { Card, CardTitle } from '@sundae/design-system/components/card';
 import { Checkbox } from '@sundae/design-system/components/checkbox';
 import { Field } from '@sundae/design-system/components/field';
-import { Input } from '@sundae/design-system/components/input';
 import { Label } from '@sundae/design-system/components/label';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { RadioGroup, RadioGroupItem } from '@sundae/design-system/components/radio-group';
 import { SearchField } from '@sundae/design-system/components/search-field';
 import { Slider } from '@sundae/design-system/components/slider';
-import { Status } from '@sundae/design-system/components/status';
 import { Switch } from '@sundae/design-system/components/switch';
 import { Textarea } from '@sundae/design-system/components/textarea';
-import { SaveIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 
@@ -39,71 +34,6 @@ export function NotesField(props: React.ComponentProps<typeof Textarea>) {
     <Field label={t('notes')}>
       <Textarea name="notes" placeholder={t('notes_hint')} {...props} />
     </Field>
-  );
-}
-
-export function ServiceForm() {
-  const t = useTranslations('Stories');
-  const [state, setState] = useState<'idle' | 'invalid' | 'saved'>('idle');
-
-  return (
-    <Card>
-      <CardTitle>{t('fields')}</CardTitle>
-      <form
-        className="grid gap-3"
-        onChange={() => {
-          if (state === 'saved') {
-            setState('idle');
-          }
-        }}
-        onReset={() => {
-          setState('idle');
-        }}
-        onSubmit={(event) => {
-          event.preventDefault();
-          setState('saved');
-        }}
-      >
-        <Field
-          label={t('title')}
-          description={t('title_hint')}
-          error={state === 'invalid' ? t('title_error') : undefined}
-        >
-          <Input
-            name="title"
-            defaultValue={t('service')}
-            required
-            pattern=".*\S.*"
-            onChange={(event) => {
-              if (event.currentTarget.validity.valid) {
-                setState('idle');
-              }
-            }}
-            onInvalid={(event) => {
-              event.preventDefault();
-              setState('invalid');
-              event.currentTarget.focus();
-            }}
-          />
-        </Field>
-        <VenueField />
-        <NotesField />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit">
-            <SaveIcon aria-hidden="true" />
-            {t('save')}
-          </Button>
-          <Button type="reset" variant="outline">
-            {t('reset')}
-          </Button>
-          {state === 'saved' && (
-            <output>
-              <Status variant="success">{t('saved')}</Status>
-            </output>
-          )}
-        </div>
-      </form>
-    </Card>
   );
 }
 
