@@ -101,6 +101,47 @@ describe(PlannerWorkspace, () => {
     });
   });
 
+  it('shows refreshed warnings before another send at the same draft version', async () => {
+    const verify = vi
+      .fn<PlannerActions['verify']>()
+      .mockResolvedValue({ ...verified, changed: true });
+    const schedule = vi
+      .fn<ScheduleAction>()
+      .mockResolvedValueOnce('conflict')
+      .mockResolvedValue('ok');
+    const volunteer = { userId: 'musician', name: 'Max' };
+    const team = (unavailable: boolean): Team => ({
+      volunteers: [volunteer],
+      positions: [
+        {
+          id: 'piano',
+          name: 'Piano',
+          serviceId: null,
+          volunteer,
+          status: 'assigned',
+          overlap: false,
+          unavailable,
+        },
+      ],
+    });
+    const view = await render(workspace(verify, { team: team(false), schedule }));
+    const send = page.getByRole('button', { name: 'Send request' });
+    await send.click();
+    const warning = page.getByText(messages.Planner.schedule_changed);
+    await expect.element(warning).toBeVisible();
+    window.dispatchEvent(new Event('focus'));
+    const changed = page.getByText(messages.Planner.version_changed);
+    await expect.element(changed).toBeVisible();
+
+    await view.rerender(workspace(verify, { team: team(true), schedule }));
+    await expect.element(changed).not.toBeInTheDocument();
+    await expect.element(warning).not.toBeInTheDocument();
+    await expect.element(page.getByText(messages.Planner.date_conflict)).toBeVisible();
+    expect(schedule).toHaveBeenCalledOnce();
+    await send.click();
+    expect(schedule).toHaveBeenCalledTimes(2);
+  });
+
   it('limits a cancelled team to clearing the current assignment', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');

@@ -215,6 +215,7 @@
     "status_declined": "Declined",
     "status_revoked": "Access lost",
     "overlap": "Overlapping assignment",
+    "schedule_changed": "Refresh to review the latest assignments and availability.",
     "date_conflict": "Availability conflict",
     "send_request": "Send request",
     "request": "Request",

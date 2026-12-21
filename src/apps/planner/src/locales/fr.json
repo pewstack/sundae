@@ -215,6 +215,7 @@
     "status_declined": "Refusé",
     "status_revoked": "Accès retiré",
     "overlap": "Horaires en conflit",
+    "schedule_changed": "Actualisez pour vérifier les dernières affectations et disponibilités.",
     "date_conflict": "Conflit de disponibilité",
     "send_request": "Envoyer la demande",
     "request": "Demande",

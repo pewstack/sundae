@@ -81,12 +81,13 @@ function afterChange(
   };
 }
 
-function useAccess(actions: PlannerActions, version?: number) {
+function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
   const [musicRevoked, setMusicRevoked] = useState(false);
   const [status, setStatus] = useState<'verified' | 'disconnected' | 'unavailable'>('verified');
   const requests = useRef(0);
-  const [outdated, setOutdated] = useState<number>();
-  const changed = version !== undefined && outdated === version;
+  // A refresh can replace team warnings without changing the draft version.
+  const [outdated, setOutdated] = useState<PlannerSnapshot>();
+  const changed = outdated === snapshot;
 
   function revoke() {
     requests.current += 1;
@@ -107,7 +108,7 @@ function useAccess(actions: PlannerActions, version?: number) {
         return false;
       }
       setMusicRevoked(!access.music);
-      setOutdated(access.changed ? version : undefined);
+      setOutdated(access.changed ? snapshot : undefined);
       setStatus('verified');
       return !access.changed;
     } catch {
@@ -335,7 +336,7 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
 
 function Workspace(props: WorkspaceProps) {
   const t = useTranslations('Planner');
-  const access = useAccess(props.actions, props.snapshot.active?.version);
+  const access = useAccess(props.actions, props.snapshot);
   if (access.status === 'unavailable') {
     return <PlannerUnavailable />;
   }

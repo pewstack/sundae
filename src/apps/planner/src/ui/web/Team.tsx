@@ -199,7 +199,9 @@ function PositionRow(props: TeamProps & { entry: TeamPosition }) {
         </div>
       </fieldset>
       <DeliveryStatus entry={entry} plan={plan} />
-      {error && <Alert variant="destructive">{t(error)}</Alert>}
+      {error && (
+        <Alert variant="destructive">{t(error === 'conflict' ? 'schedule_changed' : error)}</Alert>
+      )}
     </li>
   );
 }
@@ -225,7 +227,12 @@ export function ServiceTeam(props: TeamProps) {
       <ul className="min-w-0 divide-y divide-border">
         {team.positions.map((entry) => (
           <PositionRow
-            key={`${entry.id}-${entry.volunteer?.userId ?? ''}`}
+            key={JSON.stringify([
+              entry.id,
+              entry.volunteer?.userId,
+              entry.overlap,
+              entry.unavailable,
+            ])}
             {...props}
             entry={entry}
           />

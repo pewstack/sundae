@@ -7,6 +7,7 @@ import type {
   OrderItem,
   Dispatch,
   ScheduleChange,
+  PositionWarnings,
   PlanEdit,
   PlannerChange,
   PlannerView,
@@ -1009,14 +1010,25 @@ test.describe('Volunteer scheduling', () => {
     deliveries.push(message);
     return await Promise.resolve(deliveries.length === 1 ? 'failed' : 'sent');
   };
-  const schedule = async (change: ScheduleChange, userId = 'editor') =>
+  const submitSchedule = async (
+    change: ScheduleChange,
+    options: { userId: string; reviewedWarnings?: PositionWarnings[] },
+  ) =>
     await changeSchedule({
       db: store.db,
       churchId: 'north',
-      userId,
+      ...options,
       change,
       locale: 'fr',
       dispatch,
+    });
+  const schedule = async (change: ScheduleChange, userId = 'editor') =>
+    await submitSchedule(change, {
+      userId,
+      reviewedWarnings:
+        'positionId' in change
+          ? [{ id: change.positionId, overlap: false, unavailable: false }]
+          : undefined,
     });
   const personal = async (userId = 'musician') =>
     await readPersonalSchedule({ db: store.db, churchId: 'north', userId });
@@ -1027,6 +1039,23 @@ test.describe('Volunteer scheduling', () => {
       coordinatorId: 'editor',
       view: { ...upcoming, plan: id },
     });
+  const reviewWarnings = async (id: string) => {
+    const draft = await detail(id);
+    const reviewedWarnings = draft?.team?.positions;
+    const target = { id, version: draft?.active?.version ?? 0, source: 'draft' } as const;
+    return {
+      status: async () =>
+        await planStatus({
+          ...north,
+          db: store.db,
+          coordinatorId: 'editor',
+          target,
+          reviewedWarnings,
+        }),
+      send: async (change: ScheduleChange) =>
+        await submitSchedule(change, { userId: 'editor', reviewedWarnings }),
+    };
+  };
   const openings = async (userId = 'editor') =>
     await readOpenings({ db: store.db, churchId: 'north', userId });
   const serviceId = plan.times[0]?.id ?? '';
@@ -1278,6 +1307,66 @@ test.describe('Volunteer scheduling', () => {
     expect(await save(input)).toBe('conflict');
   });
 
+  test('refreshes changed warnings before requests, retries and reminders', async () => {
+    const target = await create('2031-03-02');
+    const initial = await reviewWarnings(target.id);
+    const day = { type: 'availability', date: '2031-02-26' } as const;
+    const setUnavailable = async (unavailable: boolean) =>
+      await schedule({ ...day, unavailable }, 'musician');
+    expect(await initial.status()).toMatchObject({ changed: false });
+    expect(await setUnavailable(true)).toBe('ok');
+    expect(await initial.status()).toMatchObject({ changed: true });
+    const request = { ...target, type: 'request', version: 3 } as const;
+    expect(await initial.send(request)).toBe('conflict');
+    expect(await personal()).toMatchObject({ duties: [] });
+    expect(deliveries).toHaveLength(0);
+
+    const refreshed = await reviewWarnings(target.id);
+    expect(await refreshed.status()).toMatchObject({ changed: false });
+    expect(await refreshed.send(request)).toBe('ok');
+    const failed = await reviewWarnings(target.id);
+    expect(await setUnavailable(false)).toBe('ok');
+    const retry = { ...target, type: 'retry', version: 4 } as const;
+    expect(await failed.send(retry)).toBe('conflict');
+    expect(deliveries).toHaveLength(1);
+    const available = await reviewWarnings(target.id);
+    const retries = await Promise.all([available.send(retry), available.send(retry)]);
+    expect(retries.toSorted()).toStrictEqual(['conflict', 'ok']);
+    expect(deliveries[1]).toStrictEqual(deliveries[0]);
+
+    const pending = await reviewWarnings(target.id);
+    expect(await setUnavailable(true)).toBe('ok');
+    const reminder = { ...target, type: 'remind', version: 5 } as const;
+    expect(await pending.send(reminder)).toBe('conflict');
+    expect(deliveries).toHaveLength(2);
+    const warned = await reviewWarnings(target.id);
+    expect(await warned.send(reminder)).toBe('ok');
+    expect(deliveries[2]?.reminder).toBeTruthy();
+  });
+
+  test('pauses dispatch when availability changes between booking and delivery', async () => {
+    const target = await create('2031-03-02');
+    const draft = await reviewWarnings(target.id);
+    // The single connection queues the availability write ahead of the delivery transaction.
+    const changes = await Promise.all([
+      draft.send({ ...target, type: 'request', version: 3 }),
+      schedule({ type: 'availability', date: '2031-03-02', unavailable: true }, 'musician'),
+    ]);
+    expect(changes).toStrictEqual(['conflict', 'ok']);
+    expect(deliveries).toHaveLength(0);
+    const pending = await detail(target.id);
+    expect(pending?.team?.positions[0]).toMatchObject({
+      status: 'pending',
+      delivery: 'failed',
+      unavailable: true,
+      canRetry: true,
+    });
+    const booked = await store.db.$client.query('SELECT id FROM planner_delivery');
+    const refreshed = await reviewWarnings(target.id);
+    expect(await refreshed.send({ ...target, type: 'retry', version: 4 })).toBe('ok');
+    expect(booked.rows).toStrictEqual([{ id: deliveries[0]?.idempotencyKey }]);
+  });
+
   test('keeps unsent assignments private and retries only a failed delivery with the original key', async () => {
     const target = await create('2031-03-02');
     expect(await personal()).toEqual({ calendar: false, duties: [], dates: [] });
@@ -1378,15 +1467,20 @@ test.describe('Volunteer scheduling', () => {
 
   test('flags overlapping rehearsals across plans and clears conflicts after cancellation', async () => {
     const first = await create('2031-03-02');
+    const draft = await reviewWarnings(first.id);
     const times = plan.times.map((slot) =>
       slot.kind === 'rehearsal' ? { ...slot, dayOffset: -11, time: '20:15' } : slot,
     );
     const second = await create('2031-03-09', times);
+    expect(await draft.status()).toMatchObject({ changed: true });
+    expect(await draft.send({ ...first, type: 'request', version: 3 })).toBe('conflict');
     expect(
       await schedule({ type: 'availability', date: '2031-02-26', unavailable: true }, 'musician'),
     ).toBe('ok');
-    expect(await schedule({ ...first, type: 'request', version: 3 })).toBe('ok');
-    expect(await schedule({ ...second, type: 'request', version: 3 })).toBe('ok');
+    const firstReview = await reviewWarnings(first.id);
+    const secondReview = await reviewWarnings(second.id);
+    expect(await firstReview.send({ ...first, type: 'request', version: 3 })).toBe('ok');
+    expect(await secondReview.send({ ...second, type: 'request', version: 3 })).toBe('ok');
     const duties = await personal();
     expect(duties?.duties.map((row) => [row.overlap, row.unavailable])).toEqual([
       [true, true],
@@ -1677,7 +1771,8 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ id, positionId, type: 'assign', userId: 'musician', version: 6 })).toBe(
       'ok',
     );
-    expect(await schedule({ id, positionId, type: 'request', version: 7 })).toBe('ok');
+    const reviewed = await reviewWarnings(id);
+    expect(await reviewed.send({ id, positionId, type: 'request', version: 7 })).toBe('ok');
     await accept(id);
     const updated = await readCalendar(db, token);
     expect(updated?.events[0]?.positions.toSorted()).toEqual(['Choir', 'Piano']);
@@ -1748,7 +1843,8 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ id, positionId, type: 'assign', userId: 'musician', version: 6 })).toBe(
       'ok',
     );
-    expect(await schedule({ id, positionId, type: 'request', version: 7 })).toBe('ok');
+    const reviewed = await reviewWarnings(id);
+    expect(await reviewed.send({ id, positionId, type: 'request', version: 7 })).toBe('ok');
     await accept(id);
     const token = (await calendar('generate')) ?? '';
     const feed = await readCalendar(db, token);
