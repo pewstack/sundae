@@ -45,6 +45,10 @@ type AppMenuProps<Id extends string> = {
   className?: string;
 };
 
+function appPalette(app?: { palette?: string }) {
+  return app?.palette ?? 'pine';
+}
+
 function AppMenuContent<Id extends string>(props: AppMenuProps<Id> & { side: 'bottom' | 'right' }) {
   const columns = props.apps.length > 4 ? 3 : 2;
   return (
@@ -65,7 +69,7 @@ function AppMenuContent<Id extends string>(props: AppMenuProps<Id> & { side: 'bo
         {props.apps.map((app) => (
           <DropdownMenuItem
             key={app.id}
-            data-app-palette={app.palette}
+            data-app-palette={appPalette(app)}
             aria-current={app.id === props.activeApp || undefined}
             className="relative flex-col justify-center gap-1 rounded-md px-1 py-2 text-center text-caption-bold only:col-span-full aria-current:bg-accent aria-current:text-accent-foreground data-highlighted:bg-muted dark:aria-current:bg-primary/10"
             onSelect={() => {
@@ -74,7 +78,7 @@ function AppMenuContent<Id extends string>(props: AppMenuProps<Id> & { side: 'bo
           >
             <span
               aria-hidden="true"
-              data-palette={app.palette}
+              data-palette={appPalette(app)}
               className="text-primary [&_svg]:size-8 [&_svg]:rounded-md [&_svg]:bg-current/10 [&_svg]:p-1.5 dark:[&_svg]:bg-current/15"
             >
               {app.icon}
@@ -117,7 +121,7 @@ export function AppSwitcher<Id extends string>(
                   event.preventDefault();
                 }
               }}
-              data-palette={active?.palette}
+              data-palette={appPalette(active)}
               className={cn(
                 'rounded-md text-primary aria-expanded:bg-accent',
                 !compact && 'ps-2.5 pe-2',
@@ -177,7 +181,7 @@ export function AppNavigation<Id extends string>(
           <button
             key={id}
             type="button"
-            data-app-palette={app.palette}
+            data-app-palette={appPalette(app)}
             aria-current={props.activeApp === id ? 'page' : undefined}
             className="relative hidden cursor-pointer items-center gap-1.5 self-stretch rounded-t-lg px-3 text-label text-subtle-foreground hover:text-primary focus-visible:-outline-offset-4 aria-[current=page]:font-semibold aria-[current=page]:text-primary lg:flex pointer-coarse:min-h-11"
             onClick={() => {
@@ -186,7 +190,7 @@ export function AppNavigation<Id extends string>(
           >
             <span
               aria-hidden="true"
-              data-palette={app.palette}
+              data-palette={appPalette(app)}
               className="text-primary [&_svg]:size-[1.1em] [&_svg]:stroke-[1.8]"
             >
               {app.icon}
