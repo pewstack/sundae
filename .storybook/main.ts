@@ -7,7 +7,6 @@ export default defineMain({
   stories: [
     '../src/design-system/stories/**/*.mdx',
     '../src/design-system/stories/**/*.stories.tsx',
-    '../src/apps/*/stories/**/*.@(mdx|stories.tsx)',
   ],
   addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-vitest'],
   features: { sidebarOnboardingChecklist: false },

@@ -1,7 +1,5 @@
 {
   "Stories": {
-    "fictional": "Fictional",
-    "fictional_hint": "Design example only. Changes stay in this preview.",
     "sidebar_navigation": "Main navigation",
     "sidebar_toggle": "Toggle sidebar",
     "sidebar_close": "Close navigation",
