@@ -103,6 +103,7 @@ async function constraints(scope: Scope, input: Rotation, accounts: Accounts) {
       ? [
           {
             userId: user.userId,
+            planId: row.slot.planId,
             intervals: remainingDuty({ ...row, serviceId: row.slot.serviceId, now }).intervals,
           },
         ]
@@ -119,7 +120,7 @@ type Proposal = {
   userId: string;
   membership: string;
   date: string;
-  id: string;
+  planId: string;
   positionId: string;
   timezone: string;
   intervals: ReturnType<typeof remainingDuty>['intervals'];
@@ -137,7 +138,7 @@ async function reviewRotation(scope: Scope, input: Rotation, accounts: Accounts)
       continue;
     }
     changes.push({
-      id,
+      planId: id,
       date,
       timezone,
       userId: user.userId,
@@ -151,9 +152,7 @@ async function reviewRotation(scope: Scope, input: Rotation, accounts: Accounts)
   for (const change of changes) {
     const { userId, date, timezone, intervals } = change;
     const warnings = {
-      overlap: (all.get(userId) ?? []).some(
-        (other) => other !== change && overlaps(other.intervals, intervals),
-      ),
+      overlap: (all.get(userId) ?? []).some((other) => other !== change && overlaps(other, change)),
       unavailable: unavailableDuring({
         timezone,
         intervals,
@@ -216,7 +215,7 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
         eq(plan.churchId, churchId),
         inArray(
           plan.id,
-          changes.map((row) => row.id),
+          changes.map((row) => row.planId),
         ),
       ),
     );

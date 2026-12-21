@@ -1923,6 +1923,40 @@ test.describe('Volunteer scheduling', () => {
     return result;
   };
 
+  test('shares rehearsal and arrival times across consecutive services without overlap warnings', async () => {
+    const times = plan.times.map((slot) =>
+      slot.time === '09:00' ? { ...slot, minutes: 120 } : slot,
+    );
+    const late = await create(period.from, times);
+    const early = {
+      id: late.id,
+      type: 'position',
+      version: 3,
+      name: 'Piano',
+      serviceId: times.find((slot) => slot.time === '09:00')?.id ?? '',
+    } as const;
+    expect(await schedule(early)).toBe('ok');
+    const rotation = {
+      type: 'rotate',
+      ...period,
+      name: early.name,
+      time: '09:00',
+      every: 1,
+      users: ['musician'],
+    };
+    const review = await preview(rotation);
+    expect(review.dates).toMatchObject([{ warnings: { overlap: false } }]);
+    expect(await batch(rotation, review.fingerprint)).toBe('ok');
+    const draft = await detail(late.id);
+    const positions = draft?.team?.positions;
+    expect(positions).toMatchObject([{ overlap: false }, { overlap: false }]);
+    const positionId = positions?.find((row) => row.serviceId === early.serviceId)?.id ?? '';
+    expect(await schedule({ ...late, type: 'request', version: 5 })).toBe('ok');
+    expect(await schedule({ id: late.id, positionId, type: 'request', version: 6 })).toBe('ok');
+    const inbox = await personal();
+    expect(inbox?.duties).toMatchObject([{ overlap: false }, { overlap: false }]);
+  });
+
   test('schedules a future rehearsal after the service date', async () => {
     const date = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
     const times = plan.times.map((slot) =>
