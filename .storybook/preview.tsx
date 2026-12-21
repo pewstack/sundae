@@ -15,23 +15,14 @@ import addonVitest from '@storybook/addon-vitest';
 import { definePreview } from '@storybook/react-vite';
 import { Surface } from '@sundae/design-system/components/surface';
 import { NextIntlClientProvider } from 'next-intl';
-import { FictionalNotice } from '../src/design-system/stories/FictionalNotice';
 import { storyMessages } from '../src/design-system/stories/messages';
 import { firstLight } from './theme';
 import './preview.css';
 
 function HandbookPage() {
-  const { preparedMeta } = useOf('meta', ['meta']);
   const { story } = useOf('story', ['story']);
   return (
     <>
-      {preparedMeta.tags.includes('fictional') && (
-        <NextIntlClientProvider locale="en" messages={storyMessages()} timeZone="UTC">
-          <div className="sb-unstyled">
-            <FictionalNotice />
-          </div>
-        </NextIntlClientProvider>
-      )}
       <Title />
       <Subtitle />
       <Description of="meta" />
@@ -80,7 +71,6 @@ export default definePreview({
   decorators: [
     (Story, context) => {
       const stage = context.globals.theme === 'stage';
-      const workspace = context.tags.includes('workspace');
       const screenshot = context.tags.includes('screenshot');
       const padding = context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8';
 
@@ -92,18 +82,11 @@ export default definePreview({
             data-screenshot={screenshot || undefined}
             data-palette={context.parameters.palette}
             data-theme={stage ? 'stage' : undefined}
-            className={workspace ? undefined : padding}
+            className={padding}
           >
-            {workspace ? (
+            <div className="mx-auto max-w-[1000px]">
               <Story />
-            ) : (
-              <div className="mx-auto max-w-[1000px]">
-                {context.viewMode === 'story' && context.tags.includes('fictional') && (
-                  <FictionalNotice />
-                )}
-                <Story />
-              </div>
-            )}
+            </div>
           </Surface>
         </NextIntlClientProvider>
       );
