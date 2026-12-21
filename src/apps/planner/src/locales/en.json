@@ -140,6 +140,7 @@
     "previous_item": "Previous item",
     "next_item": "Next item",
     "item_position": "Item {current} of {total}",
+    "item_occurrence": "Occurrence {current} of {total}",
     "library_hint": "Choose a published arrangement. Edit the item to preview its chart, change the version or set the key.",
     "adopt_version": "Use this version",
     "make_manual": "Keep as manual song",

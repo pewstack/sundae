@@ -307,6 +307,37 @@ describe(PlannerWorkspace, () => {
     await expect.element(publish).toBeEnabled();
   });
 
+  it('distinguishes repeated order controls by service, key and occurrence', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const song = { kind: 'song' as const, title: 'Light' };
+    const reprise = { ...song, key: 'D', serviceIds: [late.id] };
+    const items = [
+      { ...newItem(), kind: 'placeholder' as const, section: 'before' as const },
+      { ...newItem(), ...song, key: 'G', leader: 'Sam' },
+      { ...newItem(), ...reprise },
+      { ...newItem(), ...reprise },
+      { ...newItem(), kind: 'placeholder' as const },
+    ];
+    const plan = { ...active, times: [...active.times, late], order: { ...active.order, items } };
+    await render(workspace(verify, { plan }));
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    const editor = page.getByRole('dialog', { name: 'Edit order' });
+    const button = (name: string) => editor.getByRole('button', { name, exact: true });
+    const first = 'All service times · Key G · Sam · Occurrence 1 of 3';
+    const second = 'Only 11:30 · Key D · Occurrence 2 of 3';
+    const third = 'Only 11:30 · Key D · Occurrence 3 of 3';
+    await expect.element(button(`Edit item Light · ${first}`)).toBeVisible();
+    await expect.element(button(`Move Light down · ${second}`)).toBeEnabled();
+    await expect.element(button(`Options for Light · ${third}`)).toBeVisible();
+    await expect
+      .element(button('Edit item Unfilled song slot · All service times · Occurrence 2 of 2'))
+      .toBeVisible();
+    await button(`Move Light up · ${second}`).click();
+    await expect
+      .element(button('Edit item Light · Only 11:30 · Key D · Occurrence 1 of 3'))
+      .toHaveFocus();
+  });
+
   it('restores hidden edits in nested dialogs after access is verified', async () => {
     const retry = Promise.withResolvers<typeof verified>();
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);

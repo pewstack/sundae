@@ -140,6 +140,7 @@
     "previous_item": "Élément précédent",
     "next_item": "Élément suivant",
     "item_position": "Élément {current} sur {total}",
+    "item_occurrence": "Occurrence {current} sur {total}",
     "library_hint": "Choisissez un arrangement publié. Modifiez l’élément pour voir la grille, changer de version ou choisir la tonalité.",
     "adopt_version": "Utiliser cette version",
     "make_manual": "Garder sans grille",

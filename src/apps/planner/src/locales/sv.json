@@ -140,6 +140,7 @@
     "previous_item": "Föregående moment",
     "next_item": "Nästa moment",
     "item_position": "Moment {current} av {total}",
+    "item_occurrence": "Förekomst {current} av {total}",
     "library_hint": "Välj ett publicerat arrangemang. Redigera momentet för att se ackorden, byta version eller välja tonart.",
     "adopt_version": "Använd den här versionen",
     "make_manual": "Behåll som manuell sång",
