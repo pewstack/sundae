@@ -36,6 +36,7 @@ function workspace(
   verify: PlannerActions['verify'],
   options: {
     workspaceKey?: string;
+    canEdit?: boolean;
     requiresSongsToPublish?: boolean;
     plan?: Plan;
     view?: PlannerView;
@@ -45,13 +46,14 @@ function workspace(
   } = {},
 ) {
   const workspaceKey = options.workspaceKey ?? 'north';
+  const canEdit = options.canEdit ?? true;
   return (
     <IntlProvider locale="en" messages={messages} timeZone="UTC">
       <PlannerWorkspace
         workspaceKey={workspaceKey}
         churchName={workspaceKey}
-        canEdit
-        canPublish
+        canEdit={canEdit}
+        canPublish={canEdit}
         view={options.view ?? { tab: 'upcoming', page: 0, plan: active.id }}
         snapshot={{
           active: options.plan ?? active,
@@ -111,6 +113,25 @@ describe(OverviewWorkspace, () => {
 });
 
 describe(PlannerWorkspace, () => {
+  it.each([
+    { role: 'editors', list: 'draft', canEdit: true, published: false },
+    { role: 'readers', list: 'published', canEdit: false, published: true },
+  ])('returns $role to the $list list on mobile', async ({ canEdit, published }) => {
+    await page.viewport(320, 720);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const list = { tab: 'past', page: 2, serviceTypeId: service.id } as const;
+    const view = { ...list, plan: active.id, serviceId: active.times[0]?.id, published: true };
+    await render(workspace(verify, { canEdit, view, onNavigate }));
+    await page.getByRole('button', { name: 'Back to plans' }).click();
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith({
+      ...list,
+      plan: undefined,
+      serviceId: undefined,
+      published,
+    });
+  });
+
   it('opens the linked service in Order and Music and keeps it on the draft', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const onNavigate = vi.fn<(view: PlannerView) => void>();
