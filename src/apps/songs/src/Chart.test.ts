@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   chartSections,
-  findSongs,
-  highlightRange,
   isChord,
   keys,
-  lyrics,
   plainText,
   shapesFor,
   syllables,
@@ -106,34 +103,6 @@ describe(plainText, () => {
   });
 });
 
-describe(findSongs, () => {
-  const song = {
-    title: 'The river',
-    writer: 'Noah Ellis',
-    chart: '# Verse\n[D]Cool be[A]neath [G]the willows',
-  };
-
-  it('finds a phrase spanning chords inside and between words', () => {
-    expect(findSongs([song], 'beneath the')).toStrictEqual([
-      { song, snippet: 'Cool beneath the willows' },
-    ]);
-    expect(lyrics(song.chart)).toContain('Cool beneath the willows');
-  });
-
-  it('returns an excerpt when a remembered phrase crosses a line break', () => {
-    const split = { ...song, chart: '[D]Lu[A]mière,\n{c: pause}\ndans mon cœur' };
-    expect(findSongs([split], 'lumiere dans mon coeur')).toStrictEqual([
-      { song: split, snippet: 'Lumière, dans mon cœur' },
-    ]);
-  });
-
-  it('matches titles and writers and skips section names', () => {
-    expect(findSongs([song], 'river')).toHaveLength(1);
-    expect(findSongs([song], 'ellis')).toHaveLength(1);
-    expect(findSongs([song], 'verse')).toHaveLength(0);
-  });
-});
-
 describe(syllables, () => {
   it('attaches chords to syllables and keeps standalone chords', () => {
     expect(syllables('be[A]neath[G]')).toStrictEqual([
@@ -160,27 +129,5 @@ describe(isChord, () => {
     expect(isChord('A♭m7(b5)')).toBeTruthy();
     expect(isChord('C][D')).toBeFalsy();
     expect(isChord('Bridge')).toBeFalsy();
-  });
-});
-
-describe(highlightRange, () => {
-  it('finds original offsets across punctuation, diacritics and ligatures', () => {
-    const text = 'Le cœur,  inondé de lumière';
-    const match = highlightRange(text, 'coeur inonde');
-    expect(match && text.slice(...match)).toBe('cœur,  inondé');
-    expect(highlightRange(text, 'coeurs')).toBeUndefined();
-    expect(highlightRange(text, '---')).toBeUndefined();
-  });
-
-  it('matches a lyric without modifying source or matching comments and directives', () => {
-    const chart = '{title: Ombre}\n{c: Chuchoter}\n[D]Lu[A]mière, <b>ô</b> [G]l’amour';
-    const song = { title: 'Crépuscule', writer: 'Joël', chart };
-    expect(findSongs([song], 'lumiere o lamour')).toStrictEqual([
-      { song, snippet: 'Lumière, ô l’amour' },
-    ]);
-    expect(findSongs([song], 'JOEL')).toHaveLength(1);
-    expect(findSongs([song], 'ombre')).toHaveLength(0);
-    expect(findSongs([song], 'chuchoter')).toHaveLength(0);
-    expect(song.chart).toBe(chart);
   });
 });

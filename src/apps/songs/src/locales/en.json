@@ -173,7 +173,7 @@
     "load_failed": "Could not load the library.",
     "failed": "Could not confirm the change. Check your connection and refresh before saving again.",
     "invalid": "Could not save. Check the fields and use a unique arrangement name for this song.",
-    "conflict": "A newer version is available. Keep a copy of your edits and refresh to review it.",
+    "conflict": "A newer version of this song is available. Keep a copy of your edits and refresh to review it.",
     "unavailable": "Songs is unavailable for this account in this church. Check your access with an administrator.",
     "missing_record": "This chart or collection is unavailable in this church.",
     "empty_hint": "Use the + button beside the filters to paste lyrics or import a ChordPro file.",

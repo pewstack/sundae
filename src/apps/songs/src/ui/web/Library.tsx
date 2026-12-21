@@ -29,6 +29,8 @@ import { SaveError, SaveErrorContext } from './SaveError';
 import { CopyLink } from './SongActions';
 import { SongDetail } from './SongDetail';
 import { SongEditor } from './SongEditor';
+import type { SongsActivity } from './SongsActivity';
+import { SongsActivityContext, useSongsActivity } from './SongsActivity';
 import { SongLookupContext } from './useSongLookup';
 import { useSongsSnapshot } from './useSongsSnapshot';
 
@@ -303,13 +305,16 @@ function LoadingSongs(props: { error?: SongsFailure; onRefresh: () => void }) {
 
 function SongsContext(props: {
   lookup: SongsActions['lookup'];
+  activity: SongsActivity;
   error?: SongsFailure;
   children: React.ReactNode;
 }) {
   return (
-    <SongLookupContext value={props.lookup}>
-      <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
-    </SongLookupContext>
+    <SongsActivityContext value={props.activity}>
+      <SongLookupContext value={props.lookup}>
+        <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
+      </SongLookupContext>
+    </SongsActivityContext>
   );
 }
 
@@ -342,6 +347,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
   const { filters = initialFilters, previewId } = props.view;
   const [detailsOpen, setDetailsOpen] = useState(true);
   const { song: linkedId, search, archived, collection: collectionId } = props.view;
+  const activity = useSongsActivity();
   const {
     data,
     error,
@@ -358,6 +364,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
     props.section === 'collections'
       ? { section: 'collections', collection: collectionId }
       : { section: 'library', song: linkedId, search, archived, filters, previewId },
+    activity,
   );
   const focusAfterNavigation = useChartFocus(loading, linkedId);
   if (!data || !preferences) {
@@ -463,7 +470,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
   });
   if (target) {
     return (
-      <SongsContext lookup={lookup} error={error}>
+      <SongsContext lookup={lookup} activity={activity} error={error}>
         <SongEditor
           key={target.song?.id}
           song={target.song}
@@ -480,7 +487,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
   }
 
   return (
-    <SongsContext lookup={lookup} error={error}>
+    <SongsContext lookup={lookup} activity={activity} error={error}>
       <WorkspaceFrame
         workspace={props}
         selected={Boolean(selected)}

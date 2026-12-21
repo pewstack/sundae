@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { expect, test } from '@playwright/test';
 import {
   findChurchAccess,
@@ -52,7 +53,8 @@ const song: SongEdit = {
 // The dashboard server has its own single-connection test database. Use an isolated
 // PostgreSQL socket so these tests can reset and restore the whole deployment safely.
 async function openStore(backup?: Blob) {
-  const data = await PGlite.create({ loadDataDir: backup });
+  // The songs migration creates pg_trgm, which PGlite only offers when it is loaded here.
+  const data = await PGlite.create({ loadDataDir: backup, extensions: { pg_trgm } });
   if (!backup) {
     await initializeSongs(async (sql) => await data.exec(sql));
   }
@@ -108,12 +110,16 @@ test.describe('Songs store', () => {
         FROM generate_series(1, 1000) n;
       INSERT INTO song_arrangement (church_id, id, song_id, name, revision)
         SELECT 'north', id, id, 'Acoustic', 5 FROM song;
-      INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, published_by)
+      INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, search, published_by)
         SELECT 'north', gen_random_uuid(), id, 5, jsonb_build_object(
           'title', title, 'writer', writer, 'artist', '', 'language', '', 'credits', '', 'source', '',
           'arrangement', 'Acoustic', 'key', 'G', 'tempo', 90, 'meter', '4/4',
           'chart', repeat('x', 2048) || CASE WHEN id = '1000' THEN E'\\n[G]Lu[D]mière\\ndans mon cœur' ELSE '' END
-        ), 'Jo' FROM song;
+        ),
+        -- The folded text searchText writes for this chart: credits first, then the lyrics.
+        lower(title) || E'\\njo\\n\\n' || repeat('x', 2048)
+          || CASE WHEN id = '1000' THEN ' lumiere dans mon coeur' ELSE '' END,
+        'Jo' FROM song;
     `);
     const before = await store.read();
     expect(before.page?.count).toBe(1000);
@@ -122,9 +128,10 @@ test.describe('Songs store', () => {
     expect(JSON.stringify(before.page)).not.toContain('chart');
     expect(JSON.stringify(before).length).toBeLessThan(25_000);
     await store.seed(`
-      INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, published_by)
+      INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, search, published_by)
         SELECT 'north', gen_random_uuid(), arrangement_id, n,
-          jsonb_set(fields, '{chart}', to_jsonb('Old text ' || repeat('y', 2048))), 'Jo'
+          jsonb_set(fields, '{chart}', to_jsonb('Old text ' || repeat('y', 2048))),
+          lower(fields->>'title') || E'\\njo\\n\\n' || 'old text ' || repeat('y', 2048), 'Jo'
         FROM song_revision CROSS JOIN generate_series(1, 4) n;
     `);
     expect(await store.read()).toEqual(before);

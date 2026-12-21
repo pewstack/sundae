@@ -25,6 +25,8 @@ type Scope = { db: DbExecutor; churchId: string; userId: string };
 async function saveCollection(scope: Scope, collection: CollectionEdit) {
   const { db, churchId, userId } = scope;
   const { id, title, isPublic, version, entries } = collection;
+  // An entry may name a revision of an archived song: archiving hides a song from the
+  // library, and a rehearsal keeps the chart the musicians already prepared from.
   if (entries.length) {
     const rows = await db
       .select({ id: revision.id, key: sql<string>`${revision.fields}->>'key'` })

@@ -25,10 +25,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { highlightRange, keys } from '../../Chart';
-import type { LibraryFilters, SongSummary, SongsView } from '../../contracts';
+import { keys } from '../../Chart';
+import type { LibraryFilters, LibraryPage, SongSummary, SongsView } from '../../contracts';
 import { initialFilters } from '../../Library';
-import type { libraryPage } from '../../Library';
+import { highlightRange } from '../../Search';
 import { Cover } from './Chart';
 
 function Highlight(props: { text: string; query: string }) {
@@ -47,7 +47,7 @@ function Highlight(props: { text: string; query: string }) {
 }
 
 type IndexProps = {
-  page: ReturnType<typeof libraryPage>;
+  page: LibraryPage;
   loading: boolean;
   newSong: React.ReactNode;
   view: SongsView;

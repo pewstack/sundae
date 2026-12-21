@@ -14,6 +14,7 @@ import { Chart, useSectionLabels } from './Chart';
 import { ChartEditor, ChartWarnings, ImportChart } from './ChartEditor';
 import { CreationDetails } from './CreationDetails';
 import { SectionEditor } from './SectionEditor';
+import { useEditingHold } from './SongsActivity';
 import { StructureList } from './SongStructure';
 import type { StructureProps } from './SongStructure';
 
@@ -195,6 +196,7 @@ function SongPreview(props: { edit: Edit; hasText: boolean }) {
 
 export function SongCreation(props: CreationProps) {
   const t = useTranslations('Songs');
+  useEditingHold();
   const [preview, setPreview] = useState(false);
   const [source, setSource] = useState(props.dialog);
   const { edit } = props;
@@ -253,7 +255,6 @@ export function SongCreation(props: CreationProps) {
     <form
       data-private=""
       data-unsaved={edit !== props.initial || undefined}
-      data-song-editor=""
       aria-label={props.heading}
       className={cn(
         '@container/workspace flex min-w-0 flex-col wrap-anywhere',

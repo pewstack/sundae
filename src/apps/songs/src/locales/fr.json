@@ -173,7 +173,7 @@
     "load_failed": "Impossible de charger la bibliothèque.",
     "failed": "Modification non confirmée. Vérifiez la connexion et actualisez avant de sauvegarder à nouveau.",
     "invalid": "Enregistrement impossible. Vérifiez les champs et choisissez un nom d’arrangement unique pour ce chant.",
-    "conflict": "Une version plus récente existe. Gardez une copie de vos modifications et actualisez pour la consulter.",
+    "conflict": "Une version plus récente de ce chant existe. Gardez une copie de vos modifications et actualisez pour la consulter.",
     "unavailable": "Les chants de cette église sont indisponibles pour ce compte. Vérifiez vos accès avec un administrateur.",
     "missing_record": "Cette grille ou cette collection est indisponible dans cette église.",
     "empty_hint": "Utilisez le bouton + à côté des filtres pour coller des paroles ou importer un fichier ChordPro.",

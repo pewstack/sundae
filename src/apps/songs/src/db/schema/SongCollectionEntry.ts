@@ -1,4 +1,4 @@
-import { foreignKey, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
+import { foreignKey, index, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
 import type { Key } from '../../Chart';
 import { songCollectionTable } from './SongCollection';
 import { songRevisionTable } from './SongRevision';
@@ -30,5 +30,7 @@ export const songCollectionEntryTable = pgTable(
       table.collectionId,
       table.position,
     ),
+    // Collections join their entries by revision, and a publication rechecks its appearances.
+    index('song_collection_entry_revision_idx').on(table.churchId, table.revisionId),
   ],
 );

@@ -1,4 +1,6 @@
 {
+  "id": "94bad53b-e1b5-4839-b855-28c43430b2fc",
+  "prevId": "64e778cc-8c3e-4c96-8a62-9e20f61daa62",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -925,7 +927,35 @@
           "default": 1
         }
       },
-      "indexes": {},
+      "indexes": {
+        "song_library_idx": {
+          "name": "song_library_idx",
+          "columns": [
+            {
+              "expression": "church_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "archived",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "title",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "song_church_id_church_id_fk": {
           "name": "song_church_id_church_id_fk",
@@ -1184,7 +1214,29 @@
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "song_collection_entry_revision_idx": {
+          "name": "song_collection_entry_revision_idx",
+          "columns": [
+            {
+              "expression": "church_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "revision_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "song_collection_entry_collection_fk": {
           "name": "song_collection_entry_collection_fk",
@@ -1341,6 +1393,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "search": {
+          "name": "search",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "author_id": {
           "name": "author_id",
           "type": "text",
@@ -1361,7 +1419,23 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "song_revision_search_idx": {
+          "name": "song_revision_search_idx",
+          "columns": [
+            {
+              "expression": "\"search\" gin_trgm_ops",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "song_revision_author_id_user_id_fk": {
           "name": "song_revision_author_id_user_id_fk",
@@ -1799,10 +1873,8 @@
   "policies": {},
   "views": {},
   "_meta": {
+    "columns": {},
     "schemas": {},
-    "tables": {},
-    "columns": {}
-  },
-  "id": "88a3492d-5d73-42f3-8937-82741af1420a",
-  "prevId": "64e778cc-8c3e-4c96-8a62-9e20f61daa62"
+    "tables": {}
+  }
 }

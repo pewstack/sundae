@@ -2,6 +2,7 @@ import { userTable } from '@sundae/app-users/db';
 import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { SongEdit, SongFields } from '../../contracts';
+import { searchText } from '../../Search';
 import {
   songArrangementTable as arrangement,
   songRevisionTable as revision,
@@ -139,6 +140,7 @@ export async function publish(options: {
       id: crypto.randomUUID(),
       churchId,
       arrangementId: item.id,
+      search: searchText(item.fields),
       authorId: userId,
       publishedBy: author.name,
     })),

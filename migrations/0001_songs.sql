@@ -1,3 +1,6 @@
+-- Trigram matching backs the lyric search. Postgres ships it as a contrib extension;
+-- PGlite loads it from `--extensions pg_trgm`.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;--> statement-breakpoint
 CREATE TABLE "song" (
 	"church_id" text NOT NULL,
 	"id" text NOT NULL,
@@ -56,6 +59,7 @@ CREATE TABLE "song_revision" (
 	"arrangement_id" text NOT NULL,
 	"revision" integer NOT NULL,
 	"fields" jsonb NOT NULL,
+	"search" text NOT NULL,
 	"author_id" text,
 	"published_by" text NOT NULL,
 	"published_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -73,4 +77,7 @@ ALTER TABLE "song_preferences" ADD CONSTRAINT "song_preferences_church_id_church
 ALTER TABLE "song_preferences" ADD CONSTRAINT "song_preferences_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "song_revision" ADD CONSTRAINT "song_revision_author_id_user_id_fk" FOREIGN KEY ("author_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "song_revision" ADD CONSTRAINT "song_revision_arrangement_fk" FOREIGN KEY ("church_id","arrangement_id") REFERENCES "public"."song_arrangement"("church_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "song_arrangement_name_idx" ON "song_arrangement" USING btree ("church_id","song_id",lower("name"));
+CREATE INDEX "song_library_idx" ON "song" USING btree ("church_id","archived","title");--> statement-breakpoint
+CREATE UNIQUE INDEX "song_arrangement_name_idx" ON "song_arrangement" USING btree ("church_id","song_id",lower("name"));--> statement-breakpoint
+CREATE INDEX "song_collection_entry_revision_idx" ON "song_collection_entry" USING btree ("church_id","revision_id");--> statement-breakpoint
+CREATE INDEX "song_revision_search_idx" ON "song_revision" USING gin ("search" gin_trgm_ops);

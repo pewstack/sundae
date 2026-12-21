@@ -1,6 +1,8 @@
 import { userTable } from '@sundae/app-users/db';
+import { sql } from 'drizzle-orm';
 import {
   foreignKey,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -22,6 +24,8 @@ export const songRevisionTable = pgTable(
     arrangementId: text('arrangement_id').notNull(),
     revision: integer('revision').notNull(),
     fields: jsonb('fields').$type<SongFields>().notNull(),
+    // Credits and lyrics folded by `searchText`, so Postgres matches what the musician typed.
+    search: text('search').notNull(),
     authorId: text('author_id').references(() => userTable.id, { onDelete: 'set null' }),
     publishedBy: text('published_by').notNull(),
     publishedAt: timestamp('published_at', { withTimezone: true }).defaultNow().notNull(),
@@ -34,5 +38,7 @@ export const songRevisionTable = pgTable(
       foreignColumns: [songArrangementTable.churchId, songArrangementTable.id],
     }).onDelete('cascade'),
     unique('song_revision_number_key').on(table.churchId, table.arrangementId, table.revision),
+    // Trigrams keep a partial-word search off a sequential scan of every lyric.
+    index('song_revision_search_idx').using('gin', sql`${table.search} gin_trgm_ops`),
   ],
 );

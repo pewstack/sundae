@@ -13,7 +13,7 @@ import {
   readSongs,
 } from '@sundae/app-songs/queries';
 import { allows } from '@sundae/libs/registry';
-import { notFound } from 'next/navigation';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { songsCollectionsSection } from '@/libs/AppMenus';
 import { appRuntime } from '@/libs/AppRuntime';
 import { appCatalog } from '@/libs/Apps';
@@ -25,6 +25,28 @@ import { churchSegment, workspacePath } from '@/libs/DashboardPaths';
 import { getOrganizations } from '@/libs/WorkspaceSelection';
 
 type Target = DashboardParams & { organizationId: string; churchId: string; userId: string };
+
+function named(value: unknown) {
+  return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * Describes a failure without the chart text Drizzle keeps in its query parameters.
+ * @param error The thrown value, usually a Drizzle or Postgres error.
+ * @returns The error and cause types, the Postgres code and the failing constraint.
+ */
+function failureDetails(error: unknown) {
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  return {
+    error: error instanceof Error ? error.name : typeof error,
+    cause: cause instanceof Error ? cause.name : undefined,
+    // Postgres reports the error class and the constraint by name, never a value.
+    code: named(cause && typeof cause === 'object' ? Reflect.get(cause, 'code') : undefined),
+    constraint: named(
+      cause && typeof cause === 'object' ? Reflect.get(cause, 'constraint') : undefined,
+    ),
+  };
+}
 
 // Recheck the URL and the original account even if the session changed in another tab.
 async function resolveAccess(target: Target) {
@@ -66,6 +88,7 @@ async function requestSongs(
   change: SongsChange,
 ): ReturnType<SongsActions['change']>;
 async function requestSongs(target: Target, query: SongsQuery | null, change?: SongsChange) {
+  const request = change ? `change ${change.type}` : (query?.section ?? 'read');
   try {
     const access = await resolveAccess(target);
     if (!access) {
@@ -91,9 +114,16 @@ async function requestSongs(target: Target, query: SongsQuery | null, change?: S
       snapshot: await readSongs({ ...access, query }),
       canEdit: access.canEdit,
     } as const;
-  } catch {
-    // Drizzle errors can include the entire chart in their query parameters.
-    appRuntime.logger.error('Songs request failed');
+  } catch (error) {
+    // Let a redirect or a not-found response through instead of reporting it as a failure.
+    unstable_rethrow(error);
+    // Drizzle errors can include the entire chart in their query parameters, so report
+    // only the names Postgres assigns: never a message, a stack or a query value.
+    appRuntime.logger.error('Songs request failed', {
+      request,
+      churchId: target.churchId,
+      ...failureDetails(error),
+    });
     return { status: 'failed' } as const;
   }
 }

@@ -1,13 +1,16 @@
-import { findSongs } from './Chart';
 import type {
   Collection,
   LibraryFilters,
+  LibraryMatch,
+  LibraryPage,
+  PickerPage,
   Song,
   SongSummary,
   SongsSection,
   SongsSnapshot,
   SongsView,
 } from './contracts';
+import { findSongs } from './Search';
 
 export const pageSize = 18;
 
@@ -53,7 +56,7 @@ export function collectionSelection(options: {
 
 type SearchRow = SongSummary & { chart: string };
 
-export function libraryMatches(rows: SearchRow[], search = '') {
+export function libraryMatches(rows: SearchRow[], search = ''): LibraryMatch[] {
   return findSongs(rows, search.trim()).map(({ song: { chart: _chart, ...song }, snippet }) => ({
     song,
     snippet,
@@ -62,7 +65,7 @@ export function libraryMatches(rows: SearchRow[], search = '') {
   }));
 }
 
-export function pickerPage(rows: SearchRow[], query: { search: string; page: number }) {
+export function pickerPage(rows: SearchRow[], query: { search: string; page: number }): PickerPage {
   const matches = libraryMatches(rows, query.search);
   const start = query.page * pageSize;
   return {
@@ -99,12 +102,12 @@ export const initialFilters: LibraryFilters = { tab: 'all_songs', descending: fa
  * @returns One row per song, its matching arrangements, selection and pagination bounds.
  */
 export function libraryPage(options: {
-  items: ReturnType<typeof libraryMatches>;
+  items: LibraryMatch[];
   song?: string;
   filters: LibraryFilters;
   favorites: Set<string>;
   previewId?: string;
-}) {
+}): LibraryPage {
   const { items: results, favorites } = options;
   const selected = results.find((item) => item.id === options.song);
   const unavailable = options.song !== undefined && !selected;

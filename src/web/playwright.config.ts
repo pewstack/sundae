@@ -63,7 +63,7 @@ export default defineConfig({
   // Run your local dev server before starting the tests:
   // https://playwright.dev/docs/test-advanced#launching-a-development-web-server-during-the-tests
   webServer: {
-    command: `pglite-server -m 1 --run 'bash ../../scripts/e2e-server.sh ${process.env.CI ? 'start' : 'dev'}'`,
+    command: `pglite-server -m 1 -e pg_trgm --run 'bash ../../scripts/e2e-server.sh ${process.env.CI ? 'start' : 'dev'}'`,
     url: baseURL,
     timeout: 60 * 1000,
     reuseExistingServer: !process.env.CI,

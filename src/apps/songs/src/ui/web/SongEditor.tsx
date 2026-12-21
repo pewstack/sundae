@@ -18,6 +18,7 @@ import type { Edit } from '../../Editing';
 import { songEditSchema } from '../../validations';
 import { SaveError } from './SaveError';
 import { SongCreation } from './SongCreation';
+import { useEditingHold } from './SongsActivity';
 import { useSongLookup } from './useSongLookup';
 
 type EditorProps = {
@@ -137,10 +138,10 @@ function RecoverSong(props: {
 }) {
   const t = useTranslations('Songs');
   const { recovery } = props;
+  useEditingHold();
   return (
     <div
       data-private=""
-      data-song-editor=""
       className={props.fullPage ? 'mx-auto grid max-w-xl gap-4 py-8' : 'grid gap-3'}
     >
       <Alert>{t('recovery_hint')}</Alert>

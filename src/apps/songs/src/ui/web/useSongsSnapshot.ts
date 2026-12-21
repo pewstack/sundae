@@ -13,8 +13,8 @@ import type {
 } from '../../contracts';
 import { initialFilters } from '../../Library';
 import { applyPreference } from '../../Preferences';
-
-const openEditorOrDialog = '[role="dialog"], [data-song-editor]';
+import { busy } from './SongsActivity';
+import type { SongsActivity } from './SongsActivity';
 
 // Only library navigation changes the active chart on the server. Rehearsal entries
 // share a bounded set of immutable pins, including repeated appearances.
@@ -57,9 +57,14 @@ function afterChange(query: SongsQuery, change: SongsChange): SongsChangeQuery {
  * Keeps one account and church in memory until the host switches workspaces.
  * @param actions Authenticated operations for the current church.
  * @param query Requested library page or rehearsal.
+ * @param activity Reports when an editor or overlay is open, if the host tracks one.
  * @returns The latest snapshot and controls for saving or refreshing it.
  */
-export function useSongsSnapshot(actions: SongsActions, query: SongsQuery) {
+export function useSongsSnapshot(
+  actions: SongsActions,
+  query: SongsQuery,
+  activity?: SongsActivity,
+) {
   const [data, setData] = useState<Extract<SongsResult, { status: 'ok' }> & { key: string }>();
   const [error, setError] = useState<SongsFailure>();
   const [pending, setPending] = useState<PreferenceEdit[]>([]);
@@ -136,7 +141,7 @@ export function useSongsSnapshot(actions: SongsActions, query: SongsQuery) {
       }
       if (result.status === 'ok') {
         // An editor or dialog may have opened while a background request was in flight.
-        if (background && data && document.querySelector(openEditorOrDialog)) {
+        if (background && data && busy(activity)) {
           return;
         }
         setData({ ...result, key: queryKey(query, result.snapshot) });
@@ -153,7 +158,7 @@ export function useSongsSnapshot(actions: SongsActions, query: SongsQuery) {
 
   const onReturn = useEffectEvent(() => {
     // Background refresh must not replace an editor's base version or an open stage chart.
-    if (data && (document.querySelector(openEditorOrDialog) || error || pending.length)) {
+    if (data && (busy(activity) || error || pending.length)) {
       void verify();
     } else {
       void refresh(true);

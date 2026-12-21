@@ -173,7 +173,7 @@
     "load_failed": "Det gick inte att hämta biblioteket.",
     "failed": "Ändringen kunde inte bekräftas. Kontrollera anslutningen och uppdatera innan du sparar igen.",
     "invalid": "Det gick inte att spara. Kontrollera fälten och välj ett unikt namn på arrangemanget för den här sången.",
-    "conflict": "En nyare version finns. Kopiera dina ändringar och uppdatera för att granska den.",
+    "conflict": "En nyare version av den här sången finns. Kopiera dina ändringar och uppdatera för att granska den.",
     "unavailable": "Sånger är inte tillgängligt för det här kontot i församlingen. Kontrollera din behörighet med en administratör.",
     "missing_record": "Sången eller samlingen är inte tillgänglig i den här församlingen.",
     "empty_hint": "Tryck på plusknappen bredvid filtret för att klistra in sångtext eller importera en ChordPro-fil.",

@@ -1,5 +1,4 @@
 import type { Key } from '../Chart';
-import type { libraryPage, pickerPage } from '../Library';
 
 export { parseKey } from '../Chart';
 
@@ -109,6 +108,37 @@ export type SongSummary = Pick<
   | 'tempo'
 >;
 
+/** One arrangement that matched a search, with the lyric or credit that matched it. */
+export type LibraryMatch = {
+  id: string;
+  key: Key;
+  song: SongSummary;
+  snippet: string;
+};
+
+/** One page of the library index, grouped by song. */
+export type LibraryPage = {
+  filters: LibraryFilters;
+  items: LibraryMatch[];
+  /** Every arrangement of each song on the page, keyed by song. */
+  arrangements: Record<string, SongSummary[]>;
+  selected?: LibraryMatch;
+  active?: LibraryMatch;
+  /** The linked song is missing, so no chart may open in its place. */
+  unavailable: boolean;
+  count: number;
+  start: number;
+  page: number;
+  lastPage: number;
+};
+
+/** One page of picker results for adding songs to a rehearsal. */
+export type PickerPage = {
+  items: LibraryMatch[];
+  hasNext: boolean;
+  empty: boolean;
+};
+
 export type SongsQuery =
   | { section: 'collections'; collection?: string }
   | {
@@ -130,7 +160,7 @@ export type SongLookup =
   | { type: 'titles' };
 
 export type SongLookupResult =
-  | { type: 'picker'; results: ReturnType<typeof pickerPage> }
+  | { type: 'picker'; results: PickerPage }
   | {
       type: 'versions';
       versions: Pick<
@@ -144,7 +174,7 @@ export type SongLookupResult =
 export type SongsSnapshot = {
   /** The active library chart or the distinct pins of the open rehearsal. */
   charts: Song[];
-  page?: ReturnType<typeof libraryPage>;
+  page?: LibraryPage;
   arrangements: SongSummary[];
   pinnedIds: string[];
   collections: Collection[];

@@ -11,6 +11,14 @@ import { SongEditor } from './SongEditor';
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const line = (number: number) => page.getByRole('textbox', { name: `Lyrics, line ${number}` });
 
+// macOS binds select all and undo to Meta; Control moves the caret there instead.
+const modifier = navigator.userAgent.includes('Mac') ? 'Meta' : 'Control';
+const selectAll = `{${modifier}>}a{/${modifier}}`;
+const undo = `{${modifier}>}z{/${modifier}}`;
+const redo = `{${modifier}>}{Shift>}z{/Shift}{/${modifier}}`;
+// End is ignored once a popover hands focus back, so collapse a full selection instead.
+const caretToEnd = `${selectAll}{ArrowRight}`;
+
 // Exercise the browser's paste handler without reading or overwriting the system clipboard.
 function paste(field: Element, text: string) {
   const clipboardData = new DataTransfer();
@@ -63,17 +71,17 @@ describe(SongEditor, () => {
     const source = page.getByRole('textbox', { name: 'Lyrics and chords' });
     const key = page.getByRole('combobox', { name: 'Original key' });
     await source.fill('[G]Morning');
-    await userEvent.keyboard('{Control>}a{/Control}');
+    await userEvent.keyboard(selectAll);
     paste(source.element(), 'x'.repeat(maxChartLength + 1));
     await expect.element(page.getByText(/Choose a chart with at most/u)).toBeVisible();
     await expect.element(source).toHaveValue('[G]Morning');
-    await userEvent.keyboard('{Control>}a{/Control}');
+    await userEvent.keyboard(selectAll);
     paste(source.element(), '{key: D}\n[D]Evening');
     await expect.element(key).toHaveValue('D');
-    await userEvent.keyboard('{Control>}z{/Control}');
+    await userEvent.keyboard(undo);
     await expect.element(source).toHaveValue('[G]Morning');
     await expect.element(key).toHaveValue('G');
-    await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+    await userEvent.keyboard(redo);
     await expect.element(source).toHaveValue('{key: D}\n[D]Evening');
     await expect.element(key).toHaveValue('D');
   });
@@ -160,9 +168,9 @@ describe(SongEditor, () => {
     await userEvent.keyboard('{Backspace}');
     await expect.element(line(1)).toHaveFocus();
     await expect.element(line(1)).toHaveValue('Été bleu');
-    await userEvent.keyboard('{Control>}z{/Control}');
+    await userEvent.keyboard(undo);
     await expect.element(line(2)).toHaveValue('bleu');
-    await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+    await userEvent.keyboard(redo);
     await expect.element(line(1)).toHaveValue('Été bleu');
 
     // Backspace must not join two lines separated by a performance cue.
@@ -190,7 +198,7 @@ describe(SongEditor, () => {
     await chord.fill('D/F#');
     await userEvent.keyboard('{Enter}');
     await expect.element(line(1)).toHaveFocus();
-    await userEvent.keyboard('{End}');
+    await userEvent.keyboard(caretToEnd);
     await button('Em').click();
     await button('Edit Em on line 1').click();
     await button('Remove chord').click();

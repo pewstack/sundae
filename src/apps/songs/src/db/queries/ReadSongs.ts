@@ -17,6 +17,7 @@ import {
   selectedCollection,
 } from '../../Library';
 import { defaultPreferences } from '../../Preferences';
+import { searchNeedle } from '../../Search';
 import { songLookupSchema, songsQuerySchema } from '../../validations';
 import {
   songArrangementTable as arrangement,
@@ -52,23 +53,69 @@ const versionSummary = {
   key: sql<Song['key']>`${revision.fields}->>'key'`,
 };
 
-// Rank parents before fetching their arrangements. This keeps the ordinary alphabetical
-// browse (including deep links) bounded even between Postgres and the application server.
-async function browseWindow(
-  db: DbExecutor,
-  options: Reader & Extract<SongsQuery, { section: 'library' }>,
-) {
-  const { churchId, archived = false, filters, previewId, search } = options;
-  if (
-    search?.trim() ||
-    filters.key ||
-    filters.tab !== 'all_songs' ||
-    (archived && !options.canEdit)
-  ) {
+type LibraryQuery = Reader & Extract<SongsQuery, { section: 'library' }>;
+
+// Matches the stored search text of the current revision, folded exactly as findSongs folds
+// a query, so Postgres keeps the rows the application would have kept. The needle is a
+// literal: escape what LIKE would otherwise read as a wildcard.
+function matchesSearch(search?: string) {
+  const needle = searchNeedle(search ?? '');
+  const pattern = `%${needle.replaceAll(/[\\%_]/gu, String.raw`\$&`)}%`;
+  return needle ? sql`${revision.search} like ${pattern}` : undefined;
+}
+
+// Everything the library shows comes from the current revision of each arrangement, so one
+// predicate bounds both the ranking of songs and the rows fetched for the open page.
+function libraryFilter(options: LibraryQuery & { favorites: string[] }) {
+  const { churchId, archived = false, filters, favorites } = options;
+  return and(
+    eq(arrangement.churchId, churchId),
+    eq(song.archived, archived),
+    matchesSearch(options.search),
+    filters.key ? eq(sql`${revision.fields}->>'key'`, filters.key) : undefined,
+    filters.tab === 'favorites' ? inArray(song.id, favorites) : undefined,
+  );
+}
+
+const currentRevision = and(arrangementJoin, eq(revision.revision, arrangement.revision));
+
+// Browser history can restore a link after the member has changed the filters. Resolve the
+// linked arrangement first: Postgres cannot drop a filter the song no longer satisfies.
+async function linkedFilters(db: DbExecutor, options: LibraryQuery & { favorites: string[] }) {
+  const { filters, favorites } = options;
+  if (!options.song || (!filters.key && filters.tab !== 'favorites')) {
+    return filters;
+  }
+  const [linked] = await db
+    .select({ songId: song.id, key: sql<Song['key']>`${revision.fields}->>'key'` })
+    .from(arrangement)
+    .innerJoin(song, songJoin)
+    .innerJoin(revision, currentRevision)
+    .where(and(eq(arrangement.churchId, options.churchId), eq(arrangement.id, options.song)));
+  if (!linked) {
+    return filters;
+  }
+  return {
+    ...filters,
+    key: filters.key === linked.key ? filters.key : undefined,
+    tab:
+      filters.tab === 'favorites' && !favorites.includes(linked.songId) ? 'all_songs' : filters.tab,
+  };
+}
+
+// Rank parents before fetching their arrangements. This keeps every library read, including
+// a search and a deep link, bounded between Postgres and the application server.
+async function browseWindow(db: DbExecutor, options: LibraryQuery & { favorites: string[] }) {
+  const { archived = false, filters, previewId } = options;
+  if (archived && !options.canEdit) {
     return null;
   }
   const direction = filters.descending ? sql`desc` : sql`asc`;
-  const order = sql`${song.title} ${direction}, min(${arrangement.name}) ${direction}, ${song.id} ${direction}`;
+  const recent = filters.descending ? sql`asc` : sql`desc`;
+  const order =
+    filters.tab === 'recent'
+      ? sql`max(${revision.publishedAt}) ${recent}, ${song.title} ${direction}, ${song.id} ${direction}`
+      : sql`${song.title} ${direction}, min(${arrangement.name}) ${direction}, ${song.id} ${direction}`;
   const ranked = db.$with('ranked').as(
     db
       .select({
@@ -83,7 +130,8 @@ async function browseWindow(
       })
       .from(song)
       .innerJoin(arrangement, songJoin)
-      .where(and(eq(song.churchId, churchId), eq(song.archived, archived)))
+      .innerJoin(revision, currentRevision)
+      .where(libraryFilter(options))
       .groupBy(song.title, song.id),
   );
   const rows = await db.with(ranked).select().from(ranked).where(sql`
@@ -106,17 +154,22 @@ async function browseWindow(
   };
 }
 
-// Search uses the same ChordPro parsing and folding as the preview. Only searches need
-// the current source text, and it never travels to the browser with the result rows.
+// Postgres decides which arrangements match. Only the open page needs its source text, for
+// the lyric excerpt, and that text never travels to the browser with the result rows.
 async function currentRows(
   db: DbExecutor,
-  options: Reader & { archived?: boolean; search?: string; ids?: string[] },
+  options: Reader & {
+    archived?: boolean;
+    search?: string;
+    ids?: string[];
+    limit?: { offset: number; rows: number };
+  },
 ) {
-  const { churchId, archived = false, canEdit, search, ids } = options;
-  if (archived && !canEdit) {
+  const { churchId, archived = false, canEdit, search, ids, limit } = options;
+  if ((archived && !canEdit) || ids?.length === 0) {
     return [];
   }
-  const rows = await db
+  const query = db
     .select({
       ...versionSummary,
       songId: song.id,
@@ -129,16 +182,18 @@ async function currentRows(
     })
     .from(arrangement)
     .innerJoin(song, songJoin)
-    .innerJoin(revision, and(arrangementJoin, eq(revision.revision, arrangement.revision)))
+    .innerJoin(revision, currentRevision)
     .where(
       and(
         eq(arrangement.churchId, churchId),
         eq(song.archived, archived),
+        matchesSearch(search),
         ids ? inArray(song.id, ids) : undefined,
       ),
     )
-    .orderBy(song.title, arrangement.name, song.id, arrangement.id);
-
+    .orderBy(song.title, arrangement.name, song.id, arrangement.id)
+    .$dynamic();
+  const rows = await (limit ? query.limit(limit.rows).offset(limit.offset) : query);
   return rows.map((row) => ({ ...row, publishedAt: row.publishedAt.toISOString() }));
 }
 
@@ -188,8 +243,18 @@ export async function lookupSong(
   const { type } = query;
   switch (type) {
     case 'picker': {
-      const rows = await currentRows(db, { ...options, search: query.search });
-      return { type, results: pickerPage(rows, query) };
+      // One page of matches, plus the row that proves another page follows.
+      const rows = await currentRows(db, {
+        ...options,
+        search: query.search,
+        limit: { offset: query.page * pageSize, rows: pageSize + 1 },
+      });
+      const results = pickerPage(rows, { search: query.search, page: 0 });
+      // An empty page past the last one still belongs to a library that holds songs.
+      const empty =
+        rows.length === 0 &&
+        !(await db.$count(song, and(eq(song.churchId, churchId), eq(song.archived, false))));
+      return { type, results: { ...results, empty } };
     }
     case 'titles': {
       const titles = await db
@@ -327,20 +392,27 @@ export async function readSongs(
         return { preferences, collections, charts, arrangements: [], pinnedIds: [] };
       }
 
-      const window = await browseWindow(tx, { ...reader, ...query });
-      const rows = await currentRows(tx, { ...reader, ...query, ids: window?.ids });
+      const favorites = preferences.favorites ?? [];
+      const filters = await linkedFilters(tx, { ...reader, ...query, favorites });
+      const scoped = { ...reader, ...query, filters, favorites };
+      const window = await browseWindow(tx, scoped);
+      const rows = await currentRows(tx, { ...scoped, ids: window?.ids });
       const page = {
         ...libraryPage({
           ...query,
+          filters,
           items: libraryMatches(rows, query.search),
-          favorites: new Set(preferences.favorites),
+          favorites: new Set(favorites),
         }),
         ...window?.bounds,
       };
+      // Every arrangement of the open song, including the ones outside the search, so its
+      // rehearsal appearances stay complete.
       const active = page.active?.song;
-      const arrangements = rows
-        .filter((row) => row.songId === active?.songId)
-        .map(({ chart: _chart, ...row }) => row);
+      const siblings = active
+        ? await currentRows(tx, { ...reader, archived: query.archived, ids: [active.songId] })
+        : [];
+      const arrangements = siblings.map(({ chart: _chart, ...row }) => row);
       const visible = await readCollections(tx, {
         ...reader,
         arrangementIds: arrangements.map((row) => row.id),

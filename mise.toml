@@ -44,10 +44,10 @@ run = "storybook build"
 run = "pnpm exec spotlight"
 
 [tasks."db-server:file"]
-run = "pglite-server -m 100 --db=local.db --run 'mise run db:migrate'"
+run = "pglite-server -m 100 -e pg_trgm --db=local.db --run 'mise run db:migrate'"
 
 [tasks."db-server:memory"]
-run = "pglite-server -m 100 --run 'mise run db:migrate'"
+run = "pglite-server -m 100 -e pg_trgm --run 'mise run db:migrate'"
 
 [tasks.build]
 depends = ["db:migrate"]
