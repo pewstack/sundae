@@ -339,7 +339,12 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
               selected={Boolean(view.plan)}
               onSave={save}
               onBack={() => {
-                props.onNavigate({ ...view, plan: undefined, serviceId: undefined });
+                props.onNavigate({
+                  ...view,
+                  plan: undefined,
+                  serviceId: undefined,
+                  published: props.canEdit ? false : view.published,
+                });
               }}
             />
           )}
