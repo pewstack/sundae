@@ -1,9 +1,20 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, DrizzleQueryError, eq, sql } from 'drizzle-orm';
-import type { PlanEdit, PlannerChange, PlannerResult, ServiceType } from '../../contracts';
+import type {
+  PlanEdit,
+  PlannerChange,
+  PlannerResult,
+  ServiceOrder,
+  ServiceType,
+} from '../../contracts';
+import { copySchedule, reconcileOrder } from '../../Order';
 import { chronological } from '../../Schedule';
 import { plannerChangeSchema } from '../../validations';
-import { plannerPlanTable as plan, plannerServiceTypeTable as serviceType } from '../index';
+import {
+  plannerPlanTable as plan,
+  plannerServiceTypeTable as serviceType,
+  plannerTemplateTable as template,
+} from '../index';
 
 type Scope = { db: DbExecutor; churchId: string };
 
@@ -42,7 +53,14 @@ async function validClocks(db: DbExecutor, edit: PlanEdit) {
   return result.rows.length === 0;
 }
 
-async function savePlan(scope: Scope, edit: PlanEdit): Promise<PlannerResult> {
+function planTarget(churchId: string, target: { id: string; version: number }) {
+  return and(eq(plan.churchId, churchId), eq(plan.id, target.id), eq(plan.version, target.version));
+}
+
+async function savePlan(
+  scope: Scope,
+  edit: PlanEdit & { order?: ServiceOrder },
+): Promise<PlannerResult> {
   const { db, churchId } = scope;
   const { id, version, ...fields } = edit;
   if (!(await validClocks(db, edit))) {
@@ -53,19 +71,77 @@ async function savePlan(scope: Scope, edit: PlanEdit): Promise<PlannerResult> {
     await db.insert(plan).values({ ...fields, churchId, id });
     return 'ok';
   }
+  const target = and(planTarget(churchId, edit), eq(plan.archived, false));
+  const [current] = await db.select({ order: plan.order }).from(plan).where(target);
+  if (!current) {
+    return 'conflict';
+  }
+  const order = reconcileOrder(current.order, fields.times);
+  if (!order) {
+    return 'service_in_use';
+  }
   const [updated] = await db
     .update(plan)
-    .set({ ...fields, version: version + 1 })
-    .where(
-      and(
-        eq(plan.churchId, churchId),
-        eq(plan.id, id),
-        eq(plan.version, version),
-        eq(plan.archived, false),
-      ),
-    )
+    .set({ ...fields, order, version: version + 1 })
+    .where(target)
     .returning({ id: plan.id });
   return updated ? 'ok' : 'conflict';
+}
+
+async function saveOrder(
+  scope: Scope,
+  change: Extract<PlannerChange, { type: 'order' }>,
+): Promise<PlannerResult> {
+  const { db, churchId } = scope;
+  const target = and(planTarget(churchId, change), eq(plan.archived, false));
+  const [current] = await db.select({ times: plan.times }).from(plan).where(target);
+  if (!current) {
+    return 'conflict';
+  }
+  const services = new Set(
+    current.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id),
+  );
+  if (change.order.items.some((item) => item.serviceIds?.some((id) => !services.has(id)))) {
+    return 'invalid_order';
+  }
+  const [updated] = await db
+    .update(plan)
+    .set({ order: change.order, version: change.version + 1 })
+    .where(target)
+    .returning({ id: plan.id });
+  return updated ? 'ok' : 'conflict';
+}
+
+async function reusePlan(
+  scope: Scope,
+  change: Extract<PlannerChange, { type: 'copy' | 'saveTemplate' }>,
+): Promise<PlannerResult> {
+  const { db, churchId } = scope;
+  const [source] = await db.select().from(plan).where(planTarget(churchId, change)).for('share');
+  if (!source) {
+    return 'conflict';
+  }
+  const { serviceTypeId, timezone, venue, title, theme, scripture, notes } = source;
+  const defaults = { serviceTypeId, timezone, venue, ...copySchedule(source) };
+  if (change.type === 'saveTemplate') {
+    await db
+      .insert(template)
+      .values({ ...defaults, churchId, id: crypto.randomUUID(), name: change.name });
+    return 'ok';
+  }
+  if (source.date === change.date) {
+    return 'invalid';
+  }
+  return await savePlan(scope, {
+    ...defaults,
+    id: change.newId,
+    version: 0,
+    date: change.date,
+    title,
+    theme,
+    scripture,
+    notes,
+  });
 }
 
 async function applyChange(scope: Scope, change: PlannerChange): Promise<PlannerResult> {
@@ -76,20 +152,21 @@ async function applyChange(scope: Scope, change: PlannerChange): Promise<Planner
   if (change.type === 'plan') {
     return await savePlan(scope, change.plan);
   }
-  const target = and(
-    eq(plan.churchId, churchId),
-    eq(plan.id, change.id),
-    eq(plan.version, change.version),
-  );
-  if (change.type === 'copy') {
-    const [source] = await db.select().from(plan).where(target).for('share');
+  if (change.type === 'order') {
+    return await saveOrder(scope, change);
+  }
+  if (change.type === 'copy' || change.type === 'saveTemplate') {
+    return await reusePlan(scope, change);
+  }
+  if (change.type === 'useTemplate') {
+    const [source] = await db
+      .select()
+      .from(template)
+      .where(and(eq(template.churchId, churchId), eq(template.id, change.id)));
     if (!source) {
-      return 'conflict';
+      return 'unavailable';
     }
-    if (source.date === change.date) {
-      return 'invalid';
-    }
-    const { serviceTypeId, timezone, venue, title, theme, scripture, notes, times } = source;
+    const { serviceTypeId, timezone, venue } = source;
     return await savePlan(scope, {
       id: change.newId,
       version: 0,
@@ -97,13 +174,14 @@ async function applyChange(scope: Scope, change: PlannerChange): Promise<Planner
       serviceTypeId,
       timezone,
       venue,
-      title,
-      theme,
-      scripture,
-      notes,
-      times,
+      title: '',
+      theme: '',
+      scripture: '',
+      notes: '',
+      ...copySchedule(source),
     });
   }
+  const target = planTarget(churchId, change);
   const flags =
     change.type === 'cancel' ? { cancelled: change.cancelled } : { archived: change.archived };
   const [updated] = await db
@@ -143,6 +221,9 @@ export async function changePlanner(options: {
         return 'invalid';
       }
       if (cause.code === '23505') {
+        if ('constraint' in cause && cause.constraint === 'planner_template_name_idx') {
+          return 'duplicate_template';
+        }
         return 'constraint' in cause && cause.constraint === 'planner_service_type_name_idx'
           ? 'duplicate_type'
           : 'conflict';

@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import type { PlannerChange, PlannerView } from '../contracts';
+import { kinds, maxItems, sections } from '../Order';
 import { maxDayOffset, maxTimes, timezones, validTimes } from '../Schedule';
 
 const text = (length: number) =>
@@ -45,9 +46,47 @@ const plan = z.strictObject({
   times: z.array(slot).min(1).max(maxTimes).refine(validTimes),
 });
 
+const item = z
+  .strictObject({
+    id,
+    kind: z.enum(kinds),
+    section: z.enum(sections),
+    title: text(200),
+    key: text(20),
+    leader: text(160),
+    duration: z.int().min(0).max(59_999),
+    cue: text(500),
+    notes: text(2000),
+    music: text(2000),
+    technical: text(2000),
+    serviceIds: z
+      .array(id)
+      .min(1)
+      .max(maxTimes)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .nullable(),
+  })
+  .refine(
+    (entry) =>
+      (entry.kind === 'placeholder' || entry.title.length > 0) &&
+      (entry.kind === 'song' || !entry.key) &&
+      (entry.kind !== 'heading' || entry.duration === 0),
+  );
+
+const order = z.strictObject({
+  targetMinutes: z.int().min(1).max(1440).nullable(),
+  items: z
+    .array(item)
+    .max(maxItems)
+    .refine((items) => new Set(items.map((entry) => entry.id)).size === items.length),
+});
+
 export const plannerChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('serviceType'), serviceType }),
   z.strictObject({ type: z.literal('plan'), plan }),
+  z.strictObject({ type: z.literal('order'), ...target, order }),
+  z.strictObject({ type: z.literal('saveTemplate'), ...target, name: text(100).min(1) }),
+  z.strictObject({ type: z.literal('useTemplate'), id, date, newId: id }),
   z.strictObject({ type: z.literal('copy'), ...target, date, newId: id }),
   z.strictObject({ type: z.literal('cancel'), ...target, cancelled: z.boolean() }),
   z.strictObject({ type: z.literal('archive'), ...target, archived: z.boolean() }),

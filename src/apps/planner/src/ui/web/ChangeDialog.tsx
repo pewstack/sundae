@@ -18,6 +18,69 @@ import type { PlannerActions, PlannerChange, PlannerResult, ServiceType } from '
 import { validTimes } from '../../Schedule';
 import { PlanFields, TypeFields } from './PlanFields';
 
+function ChangeFields(props: {
+  change: PlannerChange;
+  types?: ServiceType[];
+  sameDate: boolean;
+  error?: Exclude<PlannerResult, 'ok'>;
+  update: (next: PlannerChange) => void;
+}) {
+  const t = useTranslations('Planner');
+  const { change, sameDate, error, update } = props;
+  return (
+    <>
+      {change.type === 'plan' && (
+        <PlanFields
+          types={props.types ?? []}
+          value={change.plan}
+          onChange={(plan) => {
+            update({ type: 'plan', plan });
+          }}
+        />
+      )}
+      {change.type === 'serviceType' && (
+        <TypeFields
+          value={change.serviceType}
+          duplicate={error === 'duplicate_type'}
+          onChange={(serviceType) => {
+            update({ type: 'serviceType', serviceType });
+          }}
+        />
+      )}
+      {change.type === 'saveTemplate' && (
+        <Field
+          label={t('template_name')}
+          error={error === 'duplicate_template' ? t(error) : undefined}
+        >
+          <Input
+            name="name"
+            required
+            pattern=".*\S.*"
+            maxLength={100}
+            value={change.name}
+            onChange={(event) => {
+              update({ ...change, name: event.target.value });
+            }}
+          />
+        </Field>
+      )}
+      {(change.type === 'copy' || change.type === 'useTemplate') && (
+        <Field label={t('new_date')} error={sameDate ? t('same_date') : undefined}>
+          <Input
+            name="date"
+            type="date"
+            required
+            value={change.date}
+            onChange={(event) => {
+              update({ ...change, date: event.target.value });
+            }}
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+
 export function ChangeDialog(props: {
   title: string;
   hint: string;
@@ -74,6 +137,7 @@ export function ChangeDialog(props: {
     >
       <DialogTrigger asChild>{props.children}</DialogTrigger>
       <DialogContent
+        data-private=""
         className={change?.type === 'plan' ? 'sm:max-w-2xl' : undefined}
         onInteractOutside={(event) => {
           if (dirty) {
@@ -92,39 +156,19 @@ export function ChangeDialog(props: {
           onSubmit={submit}
         >
           <fieldset disabled={pending} className="grid min-w-0 gap-3 empty:hidden">
-            {change?.type === 'plan' && (
-              <PlanFields
-                types={props.types ?? []}
-                value={change.plan}
-                onChange={(plan) => {
-                  update({ type: 'plan', plan });
-                }}
+            {change && (
+              <ChangeFields
+                change={change}
+                types={props.types}
+                sameDate={sameDate}
+                error={error}
+                update={update}
               />
-            )}
-            {change?.type === 'serviceType' && (
-              <TypeFields
-                value={change.serviceType}
-                duplicate={error === 'duplicate_type'}
-                onChange={(serviceType) => {
-                  update({ type: 'serviceType', serviceType });
-                }}
-              />
-            )}
-            {change?.type === 'copy' && (
-              <Field label={t('new_date')} error={sameDate ? t('same_date') : undefined}>
-                <Input
-                  name="date"
-                  type="date"
-                  required
-                  value={change.date}
-                  onChange={(event) => {
-                    update({ ...change, date: event.target.value });
-                  }}
-                />
-              </Field>
             )}
           </fieldset>
-          {error && error !== 'duplicate_type' && <Alert variant="destructive">{t(error)}</Alert>}
+          {error && error !== 'duplicate_type' && error !== 'duplicate_template' && (
+            <Alert variant="destructive">{t(error)}</Alert>
+          )}
           <DialogFooter>
             <DialogClose asChild>
               <Button disabled={pending} variant="outline">

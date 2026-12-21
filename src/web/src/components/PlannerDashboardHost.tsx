@@ -18,7 +18,10 @@ export function PlannerDashboardHost(props: {
     <PlannerWorkspace
       {...props}
       onNavigate={(view) => {
-        router.push(plannerPath(pathname, view), { scroll: false });
+        router.push(plannerPath(pathname.replace(/\/templates$/u, ''), view), { scroll: false });
+      }}
+      onTemplates={() => {
+        router.push(`${pathname}/templates`);
       }}
       onRefresh={() => {
         router.refresh();
