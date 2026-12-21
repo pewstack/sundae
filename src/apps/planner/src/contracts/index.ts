@@ -296,7 +296,11 @@ export type Duty = Warnings & {
   published: boolean;
 };
 
-export type PersonalSchedule = { calendar: boolean; dates: string[]; duties: Duty[] };
+export type PersonalSchedule = {
+  calendarGeneration: string | null;
+  dates: string[];
+  duties: Duty[];
+};
 export type Opening = {
   planId: string;
   date: string;
@@ -305,7 +309,10 @@ export type Opening = {
   position: TeamPosition;
 };
 
-export type CalendarAction = (operation: 'generate' | 'revoke') => Promise<string | null>;
+export type CalendarLink = { url: string; generation: string };
+export type CalendarAction = (
+  operation: 'generate' | 'revoke',
+) => Promise<CalendarLink | 'revoked' | null>;
 
 export type Period = { from: string; to: string; serviceTypeId?: string };
 export type OverviewView = Partial<Period> & { compare?: boolean };

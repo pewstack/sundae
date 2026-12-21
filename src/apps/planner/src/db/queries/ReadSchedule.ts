@@ -20,6 +20,7 @@ import {
   plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
 } from '../index';
+import { calendarGeneration } from './Digest';
 import type { ChurchScope } from './Volunteers';
 import { roster, assignee, definition, locksSchedule, positionsFor } from './Volunteers';
 
@@ -364,11 +365,14 @@ export async function readPersonalSchedule(options: ReadScope): Promise<Personal
       }
     }
     const [feed] = await db
-      .select({ membership: calendar.membership })
+      .select({ membership: calendar.membership, digest: calendar.digest })
       .from(calendar)
       .where(and(eq(calendar.churchId, options.churchId), eq(calendar.userId, options.userId)));
     return {
-      calendar: Boolean(feed && feed.membership === data.accounts.get(options.userId)?.membership),
+      calendarGeneration:
+        feed && feed.membership === data.accounts.get(options.userId)?.membership
+          ? await calendarGeneration({ digest: feed.digest })
+          : null,
       duties,
       dates: data.dates.map((day) => day.date),
     };

@@ -322,7 +322,10 @@ export function ScheduleWorkspace(props: {
             <Availability dates={personal.dates} onChange={onChange} />
             {props.onVerifyEmail && <EmailVerification onVerifyEmail={props.onVerifyEmail} />}
             {props.onCalendar && (
-              <CalendarSubscription active={personal.calendar} onCalendar={props.onCalendar} />
+              <CalendarSubscription
+                generation={personal.calendarGeneration}
+                onCalendar={props.onCalendar}
+              />
             )}
           </div>
         </WorkspaceColumns>
