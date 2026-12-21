@@ -101,8 +101,12 @@ export function syllables(word: string) {
   return fragments.filter((part) => part.symbol || part.text);
 }
 
+const formattingTag = /^<\/?(?:b|i|u|s|small|big|sup|sub|span|tt)(?:\s[^<>]*)?\/?>$/iu;
+
 export function plainText(line: string) {
-  return line.replaceAll(/<\/?(?:b|i|u|s|small|big|sup|sub|span|tt)\b[^<>]*>/giu, '');
+  // Read whole tags so removing formatting cannot join fragments of another tag.
+  // Unknown markup stays literal and must be rendered as text.
+  return line.replaceAll(/<[a-z/<][^>]*>?/giu, (tag) => (formattingTag.test(tag) ? '' : tag));
 }
 
 function fold(value: string) {

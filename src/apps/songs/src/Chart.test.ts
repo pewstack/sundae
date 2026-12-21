@@ -6,6 +6,7 @@ import {
   isChord,
   keys,
   lyrics,
+  plainText,
   shapesFor,
   syllables,
   transposeChart,
@@ -65,6 +66,18 @@ describe(shapesFor, () => {
     expect(shapesFor('E♭', 0)).toBe('E♭');
     expect(shapesFor('F♯m', 2)).toBe('Em');
     expect(shapesFor('G♭', 0)).toBe('G♭');
+  });
+});
+
+describe(plainText, () => {
+  it('removes inline formatting without changing chords or literal text', () => {
+    expect(plainText('2 < 3 & <span color="red">[D]Lu<B>mière</B></span> <b-side>')).toBe(
+      '2 < 3 & [D]Lumière <b-side>',
+    );
+  });
+
+  it('preserves tag fragments around nested formatting', () => {
+    expect(plainText('<scr<b>ipt> and <<i>script>')).toBe('<scr<b>ipt> and <<i>script>');
   });
 });
 
