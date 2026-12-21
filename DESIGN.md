@@ -4,14 +4,14 @@
 
 [Planner reference](docs/brand/first-light.png) · [Illustrations](docs/brand/first-light) · [Theme tokens](src/design-system/src/theme.css) · [Shared shadcn/ui components](src/design-system/src/components)
 
-[Storybook](https://pewstack.github.io/sundae/design-system/) owns visual guidance, component examples and conceptual templates. Use the [component guide](docs/contributing/components.md) to run it locally. Keep shared controls in `@sundae/design-system` and product workflows in their app.
+[Storybook](https://pewstack.github.io/sundae/design-system/) shows the foundations, shared components and usage guidelines. Follow the [component guide](docs/contributing/components.md) to run it locally. Keep shared controls in `@sundae/design-system` and product workflows in their app.
 
 ## Layout
 
 - Use [WorkspaceShell](src/design-system/src/components/workspace.tsx) for full-width workspaces. Put the wordmark and church selector at the start, [AppNavigation](src/design-system/src/components/app-switcher.tsx) in the center and utilities at the end. Keep the active church and app visible on small screens. List only accessible churches in the switcher, grouped by organization. Selecting a church activates its organization. The selected app joins the white content surface. Keep the public [site header](src/web/src/templates/BaseTemplate.tsx) compact.
 - Use the header for apps and the illustrated sidebar for the selected app’s title, sections and pins. Group General, Churches and Users under Organization. Keep personal settings in the account menu. Collapse it to an icon rail on desktop and a drawer on mobile. Keep the sidebar and page independently scrollable.
 - Use open, flat sections. Align headings, rows and actions. Separate sections with space and rows with hairlines.
-- In the [planner](src/design-system/stories/Planner.tsx), keep the service name, publication state, date, time, venue and Stage mode on one row when space permits. Move metadata below the title on narrow screens. Use two columns from 42rem of available content width, with a little more room for the timeline. Keep all sections expanded initially and the player below both columns.
+- In a workspace header, move metadata below the title on narrow screens. [WorkspaceColumns](https://pewstack.github.io/sundae/design-system/?path=/story/foundations-first-light--layout) switches to two columns at 42rem of available content width.
 
 ## Controls
 
