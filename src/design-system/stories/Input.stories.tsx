@@ -18,24 +18,41 @@ function ServiceName(props: React.ComponentProps<typeof Input>) {
   );
 }
 
-const meta = preview.meta({
-  parameters: {
-    controls: { include: ['disabled', 'readOnly', 'required'] },
-    docs: {
-      description: {
-        component: `Use a native type for email, dates, times and numbers. Include a visible label even when you provide a placeholder. A hint explains where the value goes. An error explains how to fix it.
+function InputComparison() {
+  const t = useTranslations('Stories');
+  return (
+    <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+      <Field label={t('input_disabled')}>
+        <Input disabled defaultValue={t('service')} />
+      </Field>
+      <Field label={t('input_read_only')}>
+        <Input readOnly defaultValue={t('service')} />
+      </Field>
+    </div>
+  );
+}
 
-Use read-only for a value people can select and submit. Disable an input only when unavailable.`,
-      },
-    },
-  },
+const meta = preview.meta({
   title: 'Components/Forms/Input',
   component: Input,
   args: { disabled: false, readOnly: false, required: true },
   render: ServiceName,
+  parameters: {
+    controls: { include: ['disabled', 'readOnly', 'required'] },
+    docs: {
+      description: {
+        component:
+          'Give each input a visible label. Use Field to connect the hint and any validation error to the input.',
+      },
+    },
+  },
 });
 
-export const WithHint = meta.story({});
+export const Playground = meta.story({});
 export const Invalid = meta.story({ args: { 'aria-invalid': true } });
-export const Disabled = meta.story({ args: { disabled: true } });
-export const ReadOnly = meta.story({ args: { readOnly: true } });
+
+/** A read-only value can still be focused, copied and submitted. A disabled input is skipped. */
+export const DisabledAndReadOnly = meta.story({
+  parameters: { controls: { disable: true } },
+  render: InputComparison,
+});

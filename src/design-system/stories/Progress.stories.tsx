@@ -6,29 +6,57 @@ function TeamProgress(props: Pick<React.ComponentProps<typeof Progress>, 'value'
   const t = useTranslations('Stories');
   return (
     <div className="flex max-w-md items-center gap-3 text-label">
+      {t('accepted')}
       <Progress {...props} aria-label={t('accepted')} />
       <span data-numeric>{t('percent', { value: props.value })}</span>
     </div>
   );
 }
 
+function AttendanceCounts() {
+  const t = useTranslations('Stories');
+  const rooms = [
+    { name: t('hall'), count: 18, total: 24 },
+    { name: t('chapel'), count: 12, total: 12 },
+  ];
+  return (
+    <div className="flex flex-wrap gap-6">
+      {rooms.map(({ name, count, total }) => (
+        <div key={name} className="grid gap-1">
+          <span className="text-label">{name}</span>
+          <div className="flex items-center gap-2 text-body-sm">
+            <Progress variant="ring" value={count} max={total} aria-label={name} />
+            <span data-numeric>{t('progress_count', { count, total })}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const meta = preview.meta({
-  parameters: {
-    docs: {
-      description: {
-        component: `Use a bar when a task has a known total. Use a ring beside a visible count in compact headings. Give both a translated label and pass the actual maximum for counts. Keep the number visible so people can read an exact value. Use a loading message for unknown durations.`,
-      },
-    },
-  },
   title: 'Components/Feedback/Progress',
   component: TeamProgress,
   args: { value: 60, variant: 'bar' },
   argTypes: {
     value: { control: { type: 'range', min: 0, max: 100 } },
-    variant: { control: 'radio', options: ['bar', 'ring'] },
+    variant: { control: 'inline-radio', options: ['bar', 'ring'] },
+  },
+  parameters: {
+    controls: { include: ['value', 'variant'] },
+    docs: {
+      description: {
+        component:
+          'Use progress for a known total. Give the indicator an accessible name and show the exact value beside it.',
+      },
+    },
   },
 });
 
-export const Bar = meta.story({});
-export const Ring = meta.story({ args: { variant: 'ring' } });
-export const Complete = meta.story({ args: { value: 100 } });
+export const Playground = meta.story({});
+
+/** Pass the actual count and total as `value` and `max`. */
+export const CompactCounts = meta.story({
+  parameters: { controls: { disable: true } },
+  render: AttendanceCounts,
+});
