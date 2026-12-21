@@ -9,6 +9,7 @@ import {
 import { Status } from '@sundae/design-system/components/status';
 import preview from '@sundae/storybook/preview';
 import { useTranslations } from 'next-intl';
+import { usage } from './usage';
 
 function ServiceSummary() {
   const t = useTranslations('Stories');
@@ -54,5 +55,18 @@ const meta = preview.meta({
   },
 });
 
-export const CardAndBadges = meta.story({ render: ServiceSummary });
+export const CardAndBadges = meta.story({
+  parameters: usage(`import { Badge } from '@sundae/design-system/components/badge';
+import { Card, CardAction, CardHeader, CardTitle } from '@sundae/design-system/components/card';
+
+<Card>
+  <CardHeader>
+    <CardTitle>{t('service')}</CardTitle>
+    <CardAction>
+      <Badge variant="published">{t('published')}</Badge>
+    </CardAction>
+  </CardHeader>
+</Card>;`),
+  render: ServiceSummary,
+});
 export const ResponseStatus = meta.story({ render: Responses });

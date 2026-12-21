@@ -2,6 +2,7 @@ import { AppSwitcher } from '@sundae/design-system/components/app-switcher';
 import preview from '@sundae/storybook/preview';
 import { expect, waitFor, within } from 'storybook/test';
 import { storyMessages } from './messages';
+import { usage } from './usage';
 import { Workspace } from './Workspace';
 
 const meta = preview.meta({
@@ -22,6 +23,29 @@ Use the arrow keys to move through the grid, Enter to switch apps and Escape to 
 });
 
 export const AppGrid = meta.story({
+  parameters: usage(`import { AppSwitcher } from '@sundae/design-system/components/app-switcher';
+import { SidebarHeader, SidebarProvider } from '@sundae/design-system/components/sidebar';
+import { MusicIcon, SettingsIcon } from 'lucide-react';
+import { useState } from 'react';
+
+function AppMenu() {
+  const [activeApp, setActiveApp] = useState('songs');
+  return (
+    <SidebarProvider>
+      <SidebarHeader>
+        <AppSwitcher
+          label={t('switch_apps')}
+          activeApp={activeApp}
+          onAppChange={setActiveApp}
+          apps={[
+            { id: 'songs', name: t('songs'), icon: <MusicIcon />, palette: 'rose' },
+            { id: 'organization', name: t('settings'), icon: <SettingsIcon />, palette: 'blue' },
+          ]}
+        />
+      </SidebarHeader>
+    </SidebarProvider>
+  );
+}`),
   tags: ['visual'],
   render: () => <Workspace defaultOpen collapsible="icon" />,
   async play({ canvas, canvasElement, userEvent }) {
