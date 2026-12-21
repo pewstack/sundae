@@ -16,7 +16,7 @@ import { NativeSelect, NativeSelectOption } from '@sundae/design-system/componen
 import { Textarea } from '@sundae/design-system/components/textarea';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { MusicActions, OrderItem, PlanTime } from '../../contracts';
+import type { LeaderChoice, MusicActions, OrderItem, PlanTime } from '../../contracts';
 import {
   durationLabel,
   includesService,
@@ -78,6 +78,7 @@ function ServiceChoices(props: {
 
 export function ItemDialog(props: {
   initial?: OrderItem;
+  leaders?: LeaderChoice[];
   music?: MusicActions;
   services: PlanTime[];
   onCancel: () => void;
@@ -86,6 +87,7 @@ export function ItemDialog(props: {
   const t = useTranslations('Planner');
   const [item, setItem] = useState(() => props.initial ?? newItem());
   const [length, setLength] = useState(durationLabel(item.duration));
+  const leaders = props.leaders ?? [];
   const duration = item.kind === 'heading' ? 0 : parseDuration(length);
   const title = t(props.initial ? 'edit_item' : 'add_item');
   const titleLabel = item.kind === 'reading' ? 'reference' : 'item_title';
@@ -204,13 +206,51 @@ export function ItemDialog(props: {
             services={props.services}
             item={item}
             onChange={(serviceIds) => {
-              setItem({ ...item, serviceIds });
+              const linked = leaders.find((row) => row.id === item.positionId);
+              const unlink =
+                linked?.serviceId &&
+                (serviceIds?.length !== 1 || serviceIds[0] !== linked.serviceId);
+              setItem({
+                ...item,
+                serviceIds,
+                ...(unlink ? { positionId: undefined, leader: '' } : {}),
+              });
             }}
           />
           <div className="grid gap-3 @sm:grid-cols-2">
+            {Boolean(leaders.length) && (
+              <Field label={t('linked_leader')} className="@sm:col-span-2">
+                <NativeSelect
+                  value={item.positionId ?? ''}
+                  onChange={(event) => {
+                    const choice = leaders.find((row) => row.id === event.target.value);
+                    setItem({
+                      ...item,
+                      positionId: choice?.id,
+                      leader: choice?.leader ?? '',
+                      serviceIds: choice?.serviceId ? [choice.serviceId] : item.serviceIds,
+                    });
+                  }}
+                >
+                  <NativeSelectOption value="">{t('manual_leader')}</NativeSelectOption>
+                  {leaders.map((choice) => (
+                    <NativeSelectOption key={choice.id} value={choice.id}>
+                      {[
+                        choice.name,
+                        props.services.find((slot) => slot.id === choice.serviceId)?.time,
+                        choice.name === choice.leader ? undefined : choice.leader,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
             <Field label={t('leader')}>
               <Input
                 maxLength={160}
+                disabled={Boolean(item.positionId)}
                 value={item.leader}
                 onChange={(event) => {
                   setItem({ ...item, leader: event.target.value });

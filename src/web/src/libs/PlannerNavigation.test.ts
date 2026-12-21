@@ -44,6 +44,7 @@ const menu = (options: {
   enabledIds: string[];
   read: boolean;
   write?: boolean;
+  schedule?: boolean;
 }) => {
   const catalog = createAppCatalog({ installed: [plannerApp], offered: options.offered });
   const apps = resolveEnabledApps({ catalog, enabledIds: options.enabledIds });
@@ -52,7 +53,10 @@ const menu = (options: {
     navigationFor,
     canAccessPublicApp: () => false,
     permissions: options.read
-      ? { 'planner.plans': options.write ? ['read', 'write'] : ['read'] }
+      ? {
+          'planner.plans': options.write ? ['read', 'write'] : ['read'],
+          ...(options.schedule ? { 'planner.scheduling': ['write'] } : {}),
+        }
       : {},
   });
 };
@@ -62,15 +66,27 @@ describe('Planner navigation', () => {
     const active = { offered: ['planner'], enabledIds: ['planner'], read: true };
     expect(menu(active)[0]?.sections.map((entry) => entry.path)).toStrictEqual([
       '/planner',
+      '/planner/my-schedule',
       '/planner/service-types',
     ]);
     expect(menu({ ...active, write: true })[0]?.sections.map((entry) => entry.path)).toStrictEqual([
       '/planner',
+      '/planner/my-schedule',
       '/planner/templates',
       '/planner/service-types',
     ]);
     expect(menu({ ...active, offered: [] })).toStrictEqual([]);
     expect(menu({ ...active, enabledIds: [] })).toStrictEqual([]);
     expect(menu({ ...active, read: false })).toStrictEqual([]);
+  });
+
+  it('limits unfilled positions to coordinators with draft access', () => {
+    const active = { offered: ['planner'], enabledIds: ['planner'], read: true };
+    expect(
+      menu({ ...active, write: true, schedule: true })[0]?.sections.map((entry) => entry.path),
+    ).toContain('/planner/openings');
+    expect(
+      menu({ ...active, schedule: true })[0]?.sections.map((entry) => entry.path),
+    ).not.toContain('/planner/openings');
   });
 });

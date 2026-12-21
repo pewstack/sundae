@@ -1,6 +1,7 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, DrizzleQueryError, eq, sql } from 'drizzle-orm';
 import type {
+  Position,
   PlanEdit,
   PlannerChange,
   PlannerResult,
@@ -11,7 +12,9 @@ import { copySchedule, reconcileOrder } from '../../Order';
 import { planChanges } from '../../Publication';
 import { chronological } from '../../Schedule';
 import { plannerChangeSchema } from '../../validations';
+import { validLeaders, slotMinutes } from '../../Volunteers';
 import {
+  plannerPositionTable as position,
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
   plannerServiceTypeTable as serviceType,
@@ -19,6 +22,7 @@ import {
 } from '../index';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
+import { definition, positionsFor, resolveLeaders } from './Volunteers';
 
 async function saveType(scope: Scope, edit: ServiceType): Promise<PlannerResult> {
   const { db, churchId } = scope;
@@ -61,22 +65,55 @@ function planTarget(churchId: string, target: { id: string; version: number }) {
 
 async function savePlan(
   scope: Scope,
-  edit: PlanEdit & { order?: ServiceOrder },
+  edit: PlanEdit & { order?: ServiceOrder; positions?: Position[] },
 ): Promise<PlannerResult> {
   const { db, churchId } = scope;
-  const { id, version, ...fields } = edit;
+  const { id, version, positions, ...fields } = edit;
   if (!(await validClocks(db, edit))) {
     return 'invalid_time';
   }
   fields.times = chronological(fields.times);
   if (version === 0) {
     await db.insert(plan).values({ ...fields, churchId, id });
+    if (positions?.length) {
+      await db.insert(position).values(positions.map((row) => ({ ...row, churchId, planId: id })));
+    }
     return 'ok';
   }
   const target = and(planTarget(churchId, edit), eq(plan.archived, false));
-  const [current] = await db.select({ order: plan.order }).from(plan).where(target);
+  const [current] = await db.select().from(plan).where(target).for('update');
   if (!current) {
     return 'conflict';
+  }
+  const required = await positionsFor(scope, id);
+  if (
+    required.some(
+      (row) =>
+        row.serviceId &&
+        !fields.times.some((time) => time.kind === 'service' && time.id === row.serviceId),
+    )
+  ) {
+    return 'position_in_use';
+  }
+  if (
+    required.some((row) => row.status === 'pending' || row.status === 'accepted') &&
+    (current.date !== edit.date ||
+      current.timezone !== edit.timezone ||
+      current.venue !== edit.venue ||
+      current.times.length !== fields.times.length ||
+      current.times.some((slot, index) => {
+        const next = fields.times[index];
+        return (
+          !next ||
+          slot.id !== next.id ||
+          slot.dayOffset !== next.dayOffset ||
+          slot.time !== next.time ||
+          slot.kind !== next.kind ||
+          slotMinutes(slot) !== slotMinutes(next)
+        );
+      }))
+  ) {
+    return 'schedule_locked';
   }
   const order = reconcileOrder(current.order, fields.times);
   if (!order) {
@@ -122,6 +159,16 @@ async function saveOrder(
   if (order.items.some((item) => item.serviceIds?.some((id) => !services.has(id)))) {
     return 'invalid_order';
   }
+  if (order.items.some((item) => item.positionId)) {
+    if (!validLeaders(order, await positionsFor(scope, change.id))) {
+      return 'invalid_order';
+    }
+    for (const item of order.items) {
+      if (item.positionId) {
+        item.leader = '';
+      }
+    }
+  }
   const [updated] = await db
     .update(plan)
     .set({ order, version: change.version + 1 })
@@ -141,11 +188,16 @@ async function reusePlan(
   }
   const { serviceTypeId, timezone, venue, title, theme, scripture, notes } = source;
   const order = await reusableOrder(scope, source.order);
+  const positions = await positionsFor(scope, source.id);
   const defaults = {
     serviceTypeId,
     timezone,
     venue,
-    ...copySchedule({ times: source.times, order }),
+    ...copySchedule({
+      times: source.times,
+      order,
+      positions: positions.map(definition),
+    }),
   };
   if (change.type === 'saveTemplate') {
     await db
@@ -202,7 +254,19 @@ async function publishPlan(
     .select()
     .from(publication)
     .where(and(eq(publication.churchId, churchId), eq(publication.id, change.id)));
-  const next = { ...draft, serviceName: type.name, version: change.version + 1 };
+  const { order, leaders } = await resolveLeaders(scope, draft);
+  // Account names and church access can change outside the draft version.
+  const linked = order.items.filter((item) => item.positionId);
+  if (linked.some((item, index) => item.leader !== change.reviewedLeaders?.[index])) {
+    return 'conflict';
+  }
+  const next = {
+    ...draft,
+    order,
+    leaders,
+    serviceName: type.name,
+    version: change.version + 1,
+  };
   const changes = planChanges(next, previous);
   if (!changes.length) {
     return 'conflict';
@@ -292,7 +356,11 @@ async function applyChange(scope: ChangeScope, change: PlannerChange): Promise<P
       theme: '',
       scripture: '',
       notes: '',
-      ...copySchedule({ times: source.times, order: await reusableOrder(scope, source.order) }),
+      ...copySchedule({
+        times: source.times,
+        positions: source.positions,
+        order: await reusableOrder(scope, source.order),
+      }),
     });
   }
   return change.type === 'publish'

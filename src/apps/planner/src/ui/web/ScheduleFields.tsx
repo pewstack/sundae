@@ -5,6 +5,7 @@ import { PlusIcon, XIcon } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { PlanTime } from '../../contracts';
 import { dateAtOffset, dayOffset, maxDayOffset, maxTimes } from '../../Schedule';
+import { slotMinutes } from '../../Volunteers';
 
 function TimeRow(props: {
   date: string;
@@ -47,6 +48,18 @@ function TimeRow(props: {
             value={slot.time}
             onChange={(event) => {
               props.onChange({ ...slot, time: event.target.value });
+            }}
+          />
+        </Field>
+        <Field label={t('slot_minutes')} className="@lg:w-24">
+          <Input
+            type="number"
+            min={1}
+            max={1440}
+            required
+            value={slotMinutes(slot) || ''}
+            onChange={(event) => {
+              props.onChange({ ...slot, minutes: Number(event.target.value) });
             }}
           />
         </Field>

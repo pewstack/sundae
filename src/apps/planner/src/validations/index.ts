@@ -1,6 +1,6 @@
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
-import type { PlannerChange, PlannerView } from '../contracts';
+import type { PlannerChange, PlannerView, ScheduleChange } from '../contracts';
 import { kinds, maxItems, sections } from '../Order';
 import { maxDayOffset, maxTimes, timezones, validTimes } from '../Schedule';
 
@@ -29,6 +29,7 @@ const slot = z.strictObject({
   id,
   kind: z.enum(['service', 'arrival', 'rehearsal']),
   time,
+  minutes: z.int().min(1).max(1440).optional(),
   dayOffset: z.int().min(-maxDayOffset).max(maxDayOffset),
   label: text(100),
 });
@@ -55,6 +56,7 @@ const item = z
     title: text(300),
     revisionId: id.optional(),
     key: text(20),
+    positionId: id.optional(),
     leader: text(160),
     duration: z.int().min(0).max(59_999),
     cue: text(500),
@@ -85,7 +87,12 @@ const order = z.strictObject({
 });
 
 export const plannerChangeSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('publish'), ...target, serviceTypeVersion: version.positive() }),
+  z.strictObject({
+    type: z.literal('publish'),
+    ...target,
+    serviceTypeVersion: version.positive(),
+    reviewedLeaders: z.array(text(160)).max(maxItems).optional(),
+  }),
   z.strictObject({ type: z.literal('serviceType'), serviceType }),
   z.strictObject({ type: z.literal('plan'), plan }),
   z.strictObject({
@@ -115,3 +122,34 @@ export const plannerViewSchema = z.strictObject({
   published: z.boolean().optional(),
   page: z.int().min(0).max(1_000_000),
 }) satisfies z.ZodType<PlannerView>;
+
+export const scheduleChangeSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('availability'),
+    date,
+    unavailable: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal('respond'),
+    id,
+    requestId: id,
+    response: z.enum(['accepted', 'declined']),
+  }),
+  z.strictObject({
+    type: z.literal('position'),
+    ...target,
+    name: text(100).min(1),
+    serviceId: id.nullable(),
+  }),
+  z.strictObject({
+    type: z.literal('assign'),
+    ...target,
+    positionId: id,
+    userId: text(255).min(1).nullable(),
+  }),
+  z.strictObject({
+    type: z.enum(['remove', 'request', 'remind', 'retry']),
+    ...target,
+    positionId: id,
+  }),
+]) satisfies z.ZodType<ScheduleChange>;

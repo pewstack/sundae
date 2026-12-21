@@ -1,4 +1,8 @@
 {
+  "InvitationEmail": {
+    "subject": "Gå med i en organisation på {name}",
+    "body": "Du har bjudits in till {organization} på {name}. Öppna länken och logga in eller skapa ett konto med den här e-postadressen.\n\n{link}\n\nOm du inte känner igen inbjudan kan du bortse från den."
+  },
   "RootLayout": {
     "about_link": "Om oss",
     "portfolio_link": "Portfolio",

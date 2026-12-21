@@ -7,7 +7,18 @@ import type { AppMenuManifest } from '@sundae/libs/registry';
 export const accountPath = '/account';
 
 const plannerPath = '/planner';
-const plannerSection = { appId: plannerApp.id, permission: plannerApp.permissions[0].key } as const;
+const plannerSection = {
+  appId: plannerApp.id,
+  permission: plannerApp.permissions[0].key,
+} as const;
+
+export const plannerOpeningsSection = {
+  ...plannerSection,
+  id: 'openings',
+  labelTransKey: 'Planner.openings',
+  path: `${plannerPath}/openings`,
+  icon: 'users',
+} as const;
 
 export const plannerTemplatesSection = {
   ...plannerSection,
@@ -85,6 +96,14 @@ export const appMenus = {
         path: plannerPath,
         icon: 'calendar',
       },
+      {
+        ...plannerSection,
+        id: 'my-schedule',
+        labelTransKey: 'Planner.my_schedule',
+        path: `${plannerPath}/my-schedule`,
+        icon: 'calendar',
+      },
+      plannerOpeningsSection,
       plannerTemplatesSection,
       {
         ...plannerSection,

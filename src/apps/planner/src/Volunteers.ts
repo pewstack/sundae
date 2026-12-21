@@ -1,0 +1,57 @@
+import type { PlanTime, Position, ServiceOrder } from './contracts';
+import { localDate } from './Schedule';
+
+export function slotMinutes(slot: Pick<PlanTime, 'kind' | 'minutes'>) {
+  return slot.minutes ?? (slot.kind === 'arrival' ? 15 : 60);
+}
+
+export function dutyTimes(times: PlanTime[], serviceId: string | null) {
+  return times.filter((slot) => !serviceId || slot.kind !== 'service' || slot.id === serviceId);
+}
+
+type Interval = { start: number; end: number };
+
+export function dutyIntervals(options: {
+  times: PlanTime[];
+  starts: Record<string, number>;
+  serviceId: string | null;
+}) {
+  return dutyTimes(options.times, options.serviceId).map((slot) => {
+    const start = options.starts[slot.id] ?? 0;
+    return { start, end: start + slotMinutes(slot) * 60_000 };
+  });
+}
+
+export function overlaps(left: Interval[], right: Interval[]) {
+  return left.some((a) => right.some((b) => a.start < b.end && b.start < a.end));
+}
+
+// An event ending at midnight leaves the next local day free.
+export function unavailableDuring(options: {
+  intervals: Interval[];
+  dates: string[];
+  timezone: string;
+}) {
+  return (
+    options.dates.length > 0 &&
+    options.intervals.some(({ start, end }) => {
+      const first = localDate(options.timezone, new Date(start));
+      const last = localDate(options.timezone, new Date(end - 1));
+      return options.dates.some((date) => date >= first && date <= last);
+    })
+  );
+}
+
+export function validLeaders(order: ServiceOrder, positions: Position[]) {
+  return order.items.every((item) => {
+    if (!item.positionId) {
+      return true;
+    }
+    const position = positions.find((row) => row.id === item.positionId);
+    return (
+      position &&
+      (!position.serviceId ||
+        (item.serviceIds?.length === 1 && item.serviceIds[0] === position.serviceId))
+    );
+  });
+}

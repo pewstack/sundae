@@ -1,4 +1,4 @@
-import type { OrderItem, PlanTime, ServiceOrder } from './contracts';
+import type { OrderItem, PlanTime, Position, ServiceOrder } from './contracts';
 
 export const sections = ['before', 'during', 'after'] as const;
 export const kinds = ['heading', 'general', 'reading', 'song', 'placeholder'] as const;
@@ -19,26 +19,41 @@ export function reconcileOrder(order: ServiceOrder, times: PlanTime[]) {
   return items.some((item) => item.serviceIds?.length === 0) ? null : { ...order, items };
 }
 
-export function copySchedule(source: { times: PlanTime[]; order: ServiceOrder }) {
+export function copySchedule(source: {
+  times: PlanTime[];
+  order: ServiceOrder;
+  positions?: Position[];
+}) {
   const ids = new Map<string, string>();
   const times = source.times.map((time) => {
     const id = crypto.randomUUID();
     ids.set(time.id, id);
     return { ...time, id };
   });
+  function serviceId(id: string) {
+    const replacement = ids.get(id);
+    if (!replacement) {
+      throw new Error('Missing service in source schedule');
+    }
+    return replacement;
+  }
+  const replacements = new Map<string, string>();
+  const positions = (source.positions ?? []).map((row) => {
+    const id = crypto.randomUUID();
+    replacements.set(row.id, id);
+    return {
+      id,
+      name: row.name,
+      serviceId: row.serviceId ? serviceId(row.serviceId) : null,
+    };
+  });
   const items = source.order.items.map((item) => ({
     ...item,
+    ...(item.positionId ? { positionId: replacements.get(item.positionId), leader: '' } : {}),
     id: crypto.randomUUID(),
-    serviceIds:
-      item.serviceIds?.map((id) => {
-        const replacement = ids.get(id);
-        if (!replacement) {
-          throw new Error('Missing service in source schedule');
-        }
-        return replacement;
-      }) ?? null,
+    serviceIds: item.serviceIds?.map(serviceId) ?? null,
   }));
-  return { times, order: { ...source.order, items } };
+  return { times, positions, order: { ...source.order, items } };
 }
 
 export function timeOrder(order: ServiceOrder, serviceId: string) {

@@ -1,4 +1,8 @@
 {
+  "InvitationEmail": {
+    "subject": "Rejoignez une organisation sur {name}",
+    "body": "Vous avez reçu une invitation à rejoindre {organization} sur {name}. Ouvrez le lien et connectez-vous ou créez un compte avec cette adresse e-mail.\n\n{link}\n\nSi vous ne reconnaissez pas cette invitation, vous pouvez l’ignorer."
+  },
   "RootLayout": {
     "about_link": "A propos",
     "portfolio_link": "Portfolio",

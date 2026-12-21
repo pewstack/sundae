@@ -104,6 +104,9 @@ export function Review(props: {
               id,
               version,
               serviceTypeVersion: props.serviceTypeVersion,
+              reviewedLeaders: props.plan.order.items
+                .filter((item) => item.positionId)
+                .map((item) => item.leader),
             })}
             onSave={props.onSave}
           >

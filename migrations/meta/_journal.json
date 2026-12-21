@@ -43,6 +43,13 @@
       "when": 1797938834613,
       "tag": "0005_planner_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797938834614,
+      "tag": "0006_planner_volunteers",
+      "breakpoints": true
     }
   ]
 }

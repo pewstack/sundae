@@ -22,7 +22,7 @@ export type ActiveOrganizationSummary = {
   name: string;
   members: OrganizationMemberSummary[];
   churches?: { id: string; name: string }[];
-  invitations: { id: string; email: string; role: string }[];
+  invitations: { id: string; email: string; role: string; link?: string }[];
 };
 
 /**
@@ -67,7 +67,10 @@ export type OrganizationActions = {
     logo: string | null;
   }) => Promise<OrganizationResult>;
   cancelInvitation: (id: string) => Promise<void>;
-  invite: (input: { email: string; role: string }) => Promise<OrganizationResult>;
+  invite: (input: {
+    email: string;
+    role: string;
+  }) => Promise<OrganizationResult & { delivery?: 'sent' | 'unconfigured' | 'failed' }>;
   setActive: (organizationId: string) => Promise<OrganizationResult>;
   changeRole: (input: { memberId: string; role: string }) => Promise<void>;
   assignChurch: (input: { memberId: string; churchId: string; assigned: boolean }) => Promise<void>;

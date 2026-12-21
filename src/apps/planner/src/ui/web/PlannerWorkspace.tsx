@@ -189,6 +189,7 @@ function Workspace(props: WorkspaceProps) {
   const { view, snapshot } = props;
   const canEdit = props.canEdit && !view?.published;
   const { types, active, templates } = snapshot;
+  const handleSchedule = props.actions.schedule;
   const [pending, startTransition] = useTransition();
   const { music, unavailable, setUnavailable, setMusicRevoked, changed, verify } = useAccess(
     props.actions,
@@ -285,6 +286,7 @@ function Workspace(props: WorkspaceProps) {
               plan={active}
               music={music}
               snapshot={snapshot}
+              onSchedule={handleSchedule}
               canEdit={props.canEdit}
               canPublish={props.canPublish}
               changed={changed}

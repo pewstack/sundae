@@ -1,4 +1,5 @@
 import type {
+  ScheduleAction,
   MusicActions,
   PlanSource,
   PlannerActions,
@@ -8,6 +9,9 @@ import type {
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
   changePlanner,
+  changeSchedule,
+  readOpenings,
+  readPersonalSchedule,
   planStatus,
   readPlanner,
   readPlannerMusic,
@@ -16,6 +20,8 @@ import {
 import { songsApp } from '@sundae/app-songs/definition';
 import { changeSongs, lookupSong, readCollectionChoices } from '@sundae/app-songs/queries';
 import { allows } from '@sundae/libs/registry';
+import { hasLocale } from 'next-intl';
+import { getTranslations } from 'next-intl/server';
 import { revalidatePath } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { appRuntime } from '@/libs/AppRuntime';
@@ -24,8 +30,15 @@ import { getSession } from '@/libs/Auth';
 import { getChurchSettings } from '@/libs/ChurchApps';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
+import { sendEmail } from '@/libs/Email';
+import { routing } from '@/libs/I18nRouting';
+import { getBaseUrl, getI18nPath } from '@/utils/Helpers';
 
-type Target = DashboardParams & { userId: string; organizationId: string; churchId: string };
+type Target = DashboardParams & {
+  userId: string;
+  organizationId: string;
+  churchId: string;
+};
 
 // Bind IDs on the server and re-resolve the original slugs, account and grants per request.
 async function resolveAccess(target: Target) {
@@ -54,6 +67,12 @@ async function resolveAccess(target: Target) {
       : undefined;
   return {
     songs,
+    coordinatorId: allows(settings.permissions, {
+      [resource]: ['write'],
+      [plannerApp.permissions[2].key]: ['write'],
+    })
+      ? target.userId
+      : undefined,
     db: appRuntime.db,
     churchId: church.id,
     publisher: allows(settings.permissions, { [plannerApp.permissions[1].key]: ['write'] })
@@ -159,7 +178,7 @@ export async function getSongPlanActions(target: Target): Promise<SongPlanAction
   };
 }
 
-export async function getPlannerAccess(params: DashboardParams, view?: PlannerView | 'templates') {
+async function workspace(params: DashboardParams) {
   const { church } = await getWorkspace(params);
   const session = await getDashboardSession(params.locale);
   if (!church) {
@@ -175,6 +194,78 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
   if (!access) {
     notFound();
   }
+  return { churchName: church.name, target, access };
+}
+
+function scheduleAction(target: Target, planId?: string): ScheduleAction {
+  return async (change) => {
+    'use server';
+    const current = await resolveAccess(target);
+    const personal = change?.type === 'availability' || change?.type === 'respond';
+    if (
+      !current ||
+      (planId ? personal || !current.coordinatorId || change?.id !== planId : !personal)
+    ) {
+      return 'unavailable';
+    }
+    try {
+      const result = await changeSchedule({
+        ...current,
+        userId: target.userId,
+        locale: target.locale,
+        change,
+        dispatch: async ({ to, locale, reminder, idempotencyKey }) => {
+          if (
+            !hasLocale(routing.locales, locale) ||
+            !target.organizationSlug ||
+            !target.churchSlug
+          ) {
+            return 'failed';
+          }
+          const t = await getTranslations({ locale, namespace: 'Planner' });
+          const path = getI18nPath(
+            `/${encodeURIComponent(target.organizationSlug)}/${encodeURIComponent(target.churchSlug)}/planner/my-schedule`,
+            locale,
+          );
+          const link = new URL(path, getBaseUrl()).href;
+          return await sendEmail({
+            to,
+            idempotencyKey,
+            subject: t(reminder ? 'reminder_subject' : 'request_subject'),
+            text: t(reminder ? 'reminder_body' : 'request_body', { link }),
+          });
+        },
+      });
+      if (result === 'ok') {
+        revalidatePlanner();
+      }
+      return result;
+    } catch {
+      appRuntime.logger.error('Planner schedule change failed');
+      return 'failed';
+    }
+  };
+}
+
+export async function getScheduleAccess(params: DashboardParams, view: 'personal' | 'openings') {
+  const { churchName, target, access } = await workspace(params);
+  const scope = { ...access, userId: target.userId };
+  if (view === 'openings') {
+    const openings = access.coordinatorId && (await readOpenings(scope));
+    if (!openings) {
+      notFound();
+    }
+    return { churchName, openings };
+  }
+  const personal = await readPersonalSchedule(scope);
+  if (!personal) {
+    notFound();
+  }
+  return { churchName, personal, onChange: scheduleAction(target) };
+}
+
+export async function getPlannerAccess(params: DashboardParams, view?: PlannerView | 'templates') {
+  const { churchName, target, access } = await workspace(params);
   const snapshot = await readPlanner({ ...access, view });
   if (!snapshot) {
     notFound();
@@ -187,7 +278,9 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     version: active.version,
     source: published ? 'published' : 'draft',
   };
+  const coordinator = Boolean(snapshot.team);
   const actions: PlannerActions = {
+    schedule: coordinator && active ? scheduleAction(target, active.id) : undefined,
     music:
       access.songs && source && !active?.cancelled && !active?.archived
         ? musicActions(target, source)
@@ -213,7 +306,7 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     verify: async () => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current || (!published && !current.canEdit)) {
+      if (!current || (!published && !current.canEdit) || (coordinator && !current.coordinatorId)) {
         return null;
       }
       return source
@@ -229,7 +322,7 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     canEdit,
     canPublish: Boolean(access.publisher) && canEdit,
     snapshot,
-    churchName: church.name,
+    churchName,
     workspaceKey: `${target.userId}.${target.churchId}.${active?.id ?? ''}.${published ? 'published' : 'draft'}`,
   };
 }

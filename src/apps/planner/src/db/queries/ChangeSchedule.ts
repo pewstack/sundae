@@ -1,0 +1,281 @@
+import type { Database } from '@sundae/libs/db';
+import { and, eq, sql } from 'drizzle-orm';
+import type { Dispatch, PlannerResult, ScheduleChange } from '../../contracts';
+import { scheduleChangeSchema } from '../../validations';
+import {
+  plannerPlanTable as plan,
+  plannerPositionTable as position,
+  plannerUnavailableTable as unavailable,
+  plannerDeliveryTable as delivery,
+} from '../index';
+import { dispatchOptions, latestDelivery } from './ReadSchedule';
+import type { ChurchScope, PositionRow } from './Volunteers';
+import { roster, assignee, positionsFor } from './Volunteers';
+
+type Options = {
+  db: Database;
+  churchId: string;
+  userId: string;
+  locale: string;
+  dispatch: Dispatch;
+  change: unknown;
+};
+type Scope = ChurchScope & { userId: string; locale: string };
+type Target = Exclude<ScheduleChange, { type: 'availability' }>;
+type Booking = typeof delivery.$inferSelect;
+type Result = PlannerResult | Booking;
+
+function positionTarget(scope: ChurchScope, row: PositionRow) {
+  return and(eq(position.churchId, scope.churchId), eq(position.id, row.id));
+}
+
+async function prepareMessage(
+  scope: Scope,
+  change: Extract<Target, { type: 'remove' | 'request' | 'remind' | 'retry' }>,
+  row: PositionRow,
+): Promise<Result> {
+  const { db, churchId, locale } = scope;
+  const requestId = row.requestId ?? crypto.randomUUID();
+  const latest = row.requestId ? await latestDelivery(scope, requestId) : undefined;
+  const { canRetry, canRemind } = dispatchOptions(latest);
+  if (change.type === 'retry') {
+    if (row.status !== 'pending' || !latest || !canRetry) {
+      return 'conflict';
+    }
+    await db.update(delivery).set({ outcome: 'sending' }).where(eq(delivery.id, latest.id));
+    return latest;
+  }
+  if (change.type === 'request' && row.status === 'assigned') {
+    await db
+      .update(position)
+      .set({ requestId, status: 'pending' })
+      .where(positionTarget(scope, row));
+  } else if (change.type !== 'remind' || row.status !== 'pending' || !canRemind) {
+    return 'conflict';
+  }
+  const [created] = await db
+    .insert(delivery)
+    .values({
+      id: crypto.randomUUID(),
+      churchId,
+      positionId: row.id,
+      requestId,
+      outcome: 'sending',
+      reminder: change.type === 'remind',
+      locale,
+    })
+    .returning();
+  return created ?? 'failed';
+}
+
+async function addPosition(options: {
+  scope: Scope;
+  draft: typeof plan.$inferSelect;
+  positions: PositionRow[];
+  change: Extract<Target, { type: 'position' }>;
+}): Promise<PlannerResult> {
+  const { scope, draft, positions, change } = options;
+  const { db, churchId } = scope;
+
+  if (
+    positions.length >= 100 ||
+    (change.serviceId &&
+      !draft.times.some((slot) => slot.kind === 'service' && slot.id === change.serviceId))
+  ) {
+    return 'invalid';
+  }
+  await db.insert(position).values({
+    churchId,
+    id: crypto.randomUUID(),
+    planId: draft.id,
+    name: change.name,
+    serviceId: change.serviceId,
+  });
+  return 'ok';
+}
+
+async function assign(options: {
+  scope: Scope;
+  change: Extract<Target, { type: 'assign' }>;
+  target: PositionRow;
+  accounts: Awaited<ReturnType<typeof roster>>;
+}): Promise<PlannerResult> {
+  const { scope, change, target, accounts } = options;
+  const { db } = scope;
+  const member = change.userId ? accounts.get(change.userId) : undefined;
+  if (change.userId && !member) {
+    return 'invalid';
+  }
+  if (member && assignee(target, accounts) === member && target.status !== 'declined') {
+    return 'conflict';
+  }
+  await db
+    .update(position)
+    .set({
+      userId: change.userId,
+      membership: member?.membership ?? null,
+      status: member ? 'assigned' : null,
+      respondedAt: null,
+      requestId: null,
+    })
+    .where(positionTarget(scope, target));
+  return 'ok';
+}
+
+async function apply(
+  scope: Scope,
+  change: Target,
+  draft: typeof plan.$inferSelect,
+): Promise<Result> {
+  const { db, userId } = scope;
+  const positions = await positionsFor(scope, draft.id);
+  const target = positions.find((row) => {
+    if (change.type === 'respond') {
+      return row.requestId === change.requestId;
+    }
+    return change.type !== 'position' && row.id === change.positionId;
+  });
+  const recipient = change.type === 'assign' ? change.userId : target?.userId;
+  const accounts = await roster(scope, recipient ? [userId, recipient] : [userId]);
+  const actor = accounts.get(userId);
+  if (!actor) {
+    return 'unavailable';
+  }
+  if (change.type === 'respond') {
+    if (!target || target.status !== 'pending' || assignee(target, accounts) !== actor) {
+      return 'conflict';
+    }
+    await db
+      .update(position)
+      .set({ status: change.response, respondedAt: new Date() })
+      .where(positionTarget(scope, target));
+    return 'ok';
+  }
+  if (!actor.coordinator) {
+    return 'unavailable';
+  }
+  if (change.type === 'position') {
+    return await addPosition({ scope, draft, positions, change });
+  }
+  if (!target) {
+    return 'conflict';
+  }
+  if (change.type === 'remove') {
+    if (draft.order.items.some((item) => item.positionId === target.id)) {
+      return 'position_in_use';
+    }
+    await db.delete(position).where(positionTarget(scope, target));
+    return 'ok';
+  }
+  if (change.type === 'assign') {
+    return await assign({ scope, change, target, accounts });
+  }
+  return assignee(target, accounts) ? await prepareMessage(scope, change, target) : 'conflict';
+}
+
+function activePlan(scope: ChurchScope, id: string) {
+  return and(
+    eq(plan.churchId, scope.churchId),
+    eq(plan.id, id),
+    eq(plan.archived, false),
+    eq(plan.cancelled, false),
+    sql`${plan.date} >= (CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date`,
+  );
+}
+
+async function commitChange(scope: Scope, change: ScheduleChange): Promise<Result> {
+  const { db, churchId, userId } = scope;
+  if (change.type === 'availability') {
+    const accounts = await roster(scope, [userId]);
+    if (!accounts.has(userId)) {
+      return 'unavailable';
+    }
+    if (change.unavailable) {
+      await db
+        .insert(unavailable)
+        .values({ churchId, userId, date: change.date })
+        .onConflictDoNothing();
+      return 'ok';
+    }
+    await db
+      .delete(unavailable)
+      .where(
+        and(
+          eq(unavailable.churchId, churchId),
+          eq(unavailable.userId, userId),
+          eq(unavailable.date, change.date),
+        ),
+      );
+    return 'ok';
+  }
+  const where = activePlan(scope, change.id);
+  const [draft] = await db.select().from(plan).where(where).for('update');
+  if (!draft || (change.type !== 'respond' && change.version !== draft.version)) {
+    return 'conflict';
+  }
+  const result = await apply(scope, change, draft);
+  if (result === 'ok' || typeof result === 'object') {
+    await db
+      .update(plan)
+      .set({ version: draft.version + 1 })
+      .where(and(eq(plan.id, draft.id), eq(plan.churchId, churchId)));
+  }
+  return result;
+}
+
+// The inbox and opaque key are durable before any external call. Serialize
+// dispatch with replacement, responses and cancellation, including crash recovery.
+async function deliver(options: Options, planId: string, message: Booking): Promise<PlannerResult> {
+  return await options.db.transaction(async (db) => {
+    const { churchId, userId } = options;
+    const scope = { db, churchId };
+    const [active] = await db
+      .select({ id: plan.id })
+      .from(plan)
+      .where(activePlan(scope, planId))
+      .for('update');
+    const latest = await latestDelivery(scope, message.requestId);
+    if (!active || latest?.id !== message.id || latest.outcome !== 'sending') {
+      return 'conflict';
+    }
+    const positions = await positionsFor(scope, planId);
+    const row = positions.find((item) => item.id === message.positionId);
+    if (!row?.userId || row.requestId !== message.requestId || row.status !== 'pending') {
+      return 'conflict';
+    }
+    const accounts = await roster({ ...scope, dispatch: true }, [userId, row.userId]);
+    const recipient = assignee(row, accounts);
+    const allowed = accounts.get(userId)?.coordinator && recipient;
+    const outcome = allowed
+      ? await options
+          .dispatch({
+            to: allowed.email,
+            idempotencyKey: message.id,
+            reminder: message.reminder,
+            locale: message.locale,
+          })
+          .catch(() => 'failed' as const)
+      : 'failed';
+    await db.update(delivery).set({ outcome }).where(eq(delivery.id, message.id));
+    return allowed ? 'ok' : 'unavailable';
+  });
+}
+
+export async function changeSchedule(options: Options): Promise<PlannerResult> {
+  const parsed = scheduleChangeSchema.safeParse(options.change);
+  if (!parsed.success) {
+    return 'invalid';
+  }
+  const change = parsed.data;
+  const result = await options.db.transaction(
+    async (db) =>
+      await commitChange(
+        { db, userId: options.userId, churchId: options.churchId, locale: options.locale },
+        change,
+      ),
+  );
+  if (typeof result === 'string') {
+    return result;
+  }
+  return change.type === 'availability' ? 'failed' : await deliver(options, change.id, result);
+}

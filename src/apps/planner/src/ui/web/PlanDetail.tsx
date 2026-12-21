@@ -31,6 +31,7 @@ import { ImportCollection } from './MusicDialog';
 import { OrderEditor } from './OrderEditor';
 import { OrderView } from './OrderView';
 import { MemberTools, PublicationInfo, Review } from './PublicationTools';
+import { ServiceTeam } from './Team';
 
 function PlanMenu(props: {
   plan: Plan;
@@ -268,6 +269,7 @@ function PlanHeading(props: {
 function PlanOrder(props: {
   plan: Plan;
   editing: boolean;
+  leaders?: PlannerSnapshot['leaders'];
   music?: MusicActions;
   onSave: PlannerActions['change'];
   changed: boolean;
@@ -285,7 +287,13 @@ function PlanOrder(props: {
             {props.music && (
               <ImportCollection plan={plan} music={props.music} onSave={props.onSave} />
             )}
-            <OrderEditor service={service} plan={plan} music={props.music} onSave={props.onSave} />
+            <OrderEditor
+              leaders={props.leaders}
+              service={service}
+              plan={plan}
+              music={props.music}
+              onSave={props.onSave}
+            />
           </div>
         )}
       </div>
@@ -304,6 +312,7 @@ export function PlanDetail(props: {
   music?: MusicActions;
   canEdit: boolean;
   canPublish: boolean;
+  onSchedule?: PlannerActions['schedule'];
   changed: boolean;
   getLink: () => string;
   onVerify: () => Promise<boolean>;
@@ -384,10 +393,14 @@ export function PlanDetail(props: {
       <PlanOrder
         plan={plan}
         editing={editing}
+        leaders={props.snapshot.leaders}
         music={props.music}
         onSave={props.onSave}
         changed={props.changed}
       />
+      {editing && props.snapshot.team && props.onSchedule && (
+        <ServiceTeam plan={plan} team={props.snapshot.team} onChange={props.onSchedule} />
+      )}
       <Schedule plan={plan} />
       <dl className="grid gap-3 print:gap-1">
         {(['theme', 'scripture', 'notes'] as const).map(

@@ -17,8 +17,8 @@ import * as z from 'zod';
 import { isReservedOrganizationSlug } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { Env } from '@/libs/Env';
+import { sendInvitationEmail } from '@/libs/InvitationEmail';
 import { findAuthInvitation, invitationAdmitsSignUp } from '@/libs/Invitations';
-import { logger } from '@/libs/Logger';
 import { organizationAccessControl, organizationAccessRoles } from '@/libs/OrganizationAccess';
 import { getBaseUrl } from '@/utils/Helpers';
 
@@ -110,19 +110,7 @@ export const auth = betterAuth({
         enabled: true,
         maximumRolesPerOrganization: 50,
       },
-      async sendInvitationEmail(data) {
-        const inviteLink = `${getBaseUrl()}/accept-invitation/${data.id}`;
-        logger.info(
-          'Organization invitation created: {inviteeEmail} invited to {organizationName} by {inviterEmail}',
-          {
-            inviteeEmail: data.email,
-            organizationName: data.organization.name,
-            inviterEmail: data.inviter.user.email,
-            inviteLink,
-          },
-        );
-        await Promise.resolve();
-      },
+      sendInvitationEmail,
     }),
   ],
 });

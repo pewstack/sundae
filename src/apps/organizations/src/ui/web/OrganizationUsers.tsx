@@ -33,7 +33,7 @@ function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationAct
   const handleInvite = inviteForm.handleSubmit(async (formData) => {
     setInviteError(null);
     setInviteSuccess(null);
-    const { error } = await props.invite(formData);
+    const { error, delivery } = await props.invite(formData);
 
     if (error?.code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION') {
       inviteForm.setError(
@@ -58,7 +58,11 @@ function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationAct
 
     // Preserve the registered fields for subsequent invitations.
     inviteForm.reset(undefined, { keepFieldsRef: true });
-    setInviteSuccess(t('invite_sent'));
+    if (delivery === 'failed') {
+      setInviteError(t('invite_email_failed'));
+      return;
+    }
+    setInviteSuccess(delivery === 'unconfigured' ? t('invite_manual') : t('invite_sent'));
   });
 
   const emailError = inviteForm.formState.errors.email;
@@ -189,6 +193,19 @@ export function OrganizationUsers(props: {
                   <li key={invite.id} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className="grow">{invite.email}</span>
                     <MemberRole role={invite.role} />
+                    {invite.link && (
+                      <details className="basis-full" data-private="">
+                        <summary className="cursor-pointer text-sm">{t('invite_link')}</summary>
+                        <Input
+                          aria-label={t('invite_link')}
+                          readOnly
+                          value={invite.link}
+                          onFocus={(event) => {
+                            event.currentTarget.select();
+                          }}
+                        />
+                      </details>
+                    )}
                     {props.actions.cancelInvitation && (
                       <Button
                         variant="destructive-ghost"

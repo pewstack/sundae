@@ -1,4 +1,4 @@
-# Planner 1.0 release plan
+# Planner release plan
 
 A leader can prepare next Sunday's service, share it with church members, and change a key after rehearsal without losing the rehearsed version. Musicians, speakers and production volunteers follow the same published order on a phone or paper.
 
@@ -75,6 +75,10 @@ Keep this log in a restricted location. Use one preparation record per church an
 
 Review all eight weekly plans and their individual service times with both churches. Compare preparation times with each church’s baseline. Summarize incidents and separate-document use by church. Require an unaided prepare, rehearse, publish, update and print cycle in both churches, correct charts and settings across churches, and no unresolved critical defects. Repeat affected checks after fixes. Record the decision, remaining limitations and supporting observations separately from CI results before marking 1.0 released.
 
-## After 1.0
+## Planner 1.1. Volunteer scheduling
 
-Add volunteer requests, availability, conflicts and replacements, then multi-week planning and repertoire history. Keep scheduling independent of publishing. Evaluate live coordination, media storage and public bulletins with pilot churches.
+Implemented for church accounts in the dashboard. [Schedule volunteers](./index.md#scheduling) explains permissions, requests, conflicts and recovery. Apply the volunteer migration with the rest of the migration history before running this version. Existing plans and templates start with no positions.
+
+**Release check.** With Songs disabled, give a reader an unavailable date, assign them to one service with an overlapping rehearsal and send a request before publishing. Check the reader’s phone for the correct times and no private draft text. Remind the reader, decline, replace, accept and link the accepted position to an item. Verify that a later replacement leaves the approved leader unchanged. Copy the plan and use a template. Confirm that both start with open positions and no messages. Repeat after withdrawing access and in another church. Test provider acceptance and failed delivery with a test transport.
+
+The automated tests use local accounts and disposable databases. Live delivery and volunteer experience still need field verification. Multi-week planning and repertoire history remain future work.
