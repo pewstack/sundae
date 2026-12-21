@@ -34,7 +34,8 @@ type InspectorProps = Pick<SongsSnapshot, 'arrangements' | 'pinnedIds' | 'collec
   detailsId: string;
   detailsOpen: boolean;
   current: Song;
-  song: Song;
+  revisionId: string;
+  song: Song | null | undefined;
   additionalFiles?: React.ReactNode;
   editor?: React.ComponentProps<typeof SongEditor>;
   onEdit: (editor: 'song' | 'details') => void;
@@ -176,7 +177,9 @@ function AddToCollection(props: {
   );
 }
 
-function VersionHistory(props: Pick<InspectorProps, 'current' | 'song' | 'onRevision'>) {
+function VersionHistory(
+  props: Pick<InspectorProps, 'current' | 'revisionId' | 'song' | 'onRevision'>,
+) {
   const t = useTranslations('Songs');
   const format = useFormatter();
   const [open, setOpen] = useState(false);
@@ -190,7 +193,7 @@ function VersionHistory(props: Pick<InspectorProps, 'current' | 'song' | 'onRevi
       ? result.versions.filter((item) => item.revision < props.current.revision)
       : [];
   const { song } = props;
-  const published = (
+  const published = song && (
     <p className="text-caption text-subtle-foreground">
       {format.dateTime(new Date(song.publishedAt), { dateStyle: 'medium' })}
       {song.publishedBy && <> · {song.publishedBy}</>}
@@ -213,7 +216,7 @@ function VersionHistory(props: Pick<InspectorProps, 'current' | 'song' | 'onRevi
           {earlier.length ? (
             <NativeSelect
               aria-label={t('version')}
-              value={song.revisionId}
+              value={props.revisionId}
               className="border-border bg-sheet"
               onChange={(event) => {
                 props.onRevision(event.target.value);
@@ -289,32 +292,36 @@ export function SongInspector(props: InspectorProps) {
             );
           })}
         </section>
-        <SongInformation song={song}>
-          {props.editor && <EditSongButton details onEdit={props.onEdit} />}
-        </SongInformation>
-        <section className="py-4">
-          <h3 className="mb-3 flex items-center justify-between text-heading-3 text-heading">
-            {t('files')}
-            <PaperclipIcon aria-hidden="true" className="size-4 text-primary" />
-          </h3>
-          {props.additionalFiles}
-          <ExportChart song={song} onVerify={props.onVerify}>
-            <FileMusicIcon
-              aria-hidden="true"
-              className="size-8 rounded-sm bg-primary/5 p-2 text-primary"
-            />
-            <span className="grid flex-1 text-label text-foreground">
-              {t('source_file')}
-              <span className="text-caption font-normal text-subtle-foreground">
-                {t('chart_file', { key: song.key })}
-              </span>
-            </span>
-          </ExportChart>
-        </section>
+        {song && (
+          <>
+            <SongInformation song={song}>
+              {props.editor && <EditSongButton details onEdit={props.onEdit} />}
+            </SongInformation>
+            <section className="py-4">
+              <h3 className="mb-3 flex items-center justify-between text-heading-3 text-heading">
+                {t('files')}
+                <PaperclipIcon aria-hidden="true" className="size-4 text-primary" />
+              </h3>
+              {props.additionalFiles}
+              <ExportChart song={song} onVerify={props.onVerify}>
+                <FileMusicIcon
+                  aria-hidden="true"
+                  className="size-8 rounded-sm bg-primary/5 p-2 text-primary"
+                />
+                <span className="grid flex-1 text-label text-foreground">
+                  {t('source_file')}
+                  <span className="text-caption font-normal text-subtle-foreground">
+                    {t('chart_file', { key: song.key })}
+                  </span>
+                </span>
+              </ExportChart>
+            </section>
+          </>
+        )}
         <section className="py-4" hidden={!appearances.length && !canAddToCollection}>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-heading-3 text-heading">{t('in_collections')}</h3>
-            {canAddToCollection && (
+            {song && canAddToCollection && (
               <AddToCollection song={song} collections={props.collections} onSave={props.onSave} />
             )}
           </div>

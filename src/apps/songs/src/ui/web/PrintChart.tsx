@@ -94,7 +94,8 @@ export function PrintChart(props: PrintPart) {
   const [paper, setPaper] = useState<'A4' | 'letter'>('A4');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const printing = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const verifiedRevision = useRef<string | null>(null);
   const shapes = shapesFor(props.performanceKey, props.capo);
   const needsReview = open && estimatedHeight(props) > (paper === 'A4' ? 850 : 780);
 
@@ -102,15 +103,24 @@ export function PrintChart(props: PrintPart) {
     <Dialog open={open} onOpenChange={busy ? undefined : setOpen}>
       <style>{`@page { size: ${paper}; margin: 14mm; }`}</style>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" title={t('print')} aria-label={t('print')}>
+        <Button
+          ref={trigger}
+          data-revision-id={props.song.revisionId}
+          variant="ghost"
+          size="icon"
+          title={t('print')}
+          aria-label={t('print')}
+        >
           <PrinterIcon aria-hidden="true" />
         </Button>
       </DialogTrigger>
       <DialogContent
         data-private=""
         onCloseAutoFocus={() => {
-          if (printing.current) {
-            printing.current = false;
+          const revisionId = verifiedRevision.current;
+          verifiedRevision.current = null;
+          // The chart can change or unmount before the dialog finishes closing.
+          if (revisionId && revisionId === trigger.current?.dataset.revisionId) {
             window.print();
           }
         }}
@@ -155,7 +165,7 @@ export function PrintChart(props: PrintPart) {
               const allowed = await props.onVerify();
               setBusy(false);
               if (allowed) {
-                printing.current = true;
+                verifiedRevision.current = props.song.revisionId;
                 setOpen(false);
               }
             }}

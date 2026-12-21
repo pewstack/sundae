@@ -296,12 +296,26 @@ function DisplaySettings(
   );
 }
 
-function canChangeChart(
-  options: Pick<DetailProps, 'canEdit' | 'collection'> & { song: Song; previous: boolean },
+function chartSettings(
+  props: DetailProps,
+  options: { song: Song | null | undefined; preview?: Key },
 ) {
-  return (
-    options.canEdit && !options.previous && (!options.song.archived || Boolean(options.collection))
-  );
+  const { song, preview } = options;
+  const previous = song?.revisionId !== props.active.song.revisionId;
+  const baseKey = previous && song ? song.key : props.active.key;
+  const key = preview ?? baseKey;
+  const editable =
+    !!song && props.canEdit && !previous && (!song.archived || Boolean(props.collection));
+  const editor =
+    editable && !props.collection
+      ? {
+          song,
+          storageKey: props.storageKey,
+          churchName: props.churchName,
+          onSave: props.onSaveSong,
+        }
+      : undefined;
+  return { previous, baseKey, key, editable, editor };
 }
 
 function SongBack(props: Pick<DetailProps, 'collection' | 'onSelect'> & { id: string }) {
@@ -322,25 +336,18 @@ function SongBack(props: Pick<DetailProps, 'collection' | 'onSelect'> & { id: st
 }
 
 export function SongDetail(props: DetailProps) {
+  const t = useTranslations('Songs');
   const { song: current, id } = props.active;
   const detailsId = useId();
   const [revisionId, setRevisionId] = useState(current.revisionId);
   const [preview, setPreview] = useState<Key>();
   const [saving, setSaving] = useState(false);
-  const song = useRevision(current, revisionId) ?? current;
-  const previous = song.revisionId !== current.revisionId;
-  const baseKey = previous ? song.key : props.active.key;
-  const key = preview ?? baseKey;
-  const extras = props.renderExtras?.(song, key);
+  const song = useRevision(current, revisionId);
+  const { previous, baseKey, key, editable, editor } = chartSettings(props, { song, preview });
+  const extras = song && props.renderExtras?.(song, key);
   const { chords, large, capos } = props.preferences;
   const capo = capos[id] ?? 0;
   const shapes = shapesFor(key, capo);
-  const editable = canChangeChart({
-    song,
-    previous,
-    canEdit: props.canEdit,
-    collection: props.collection,
-  });
 
   async function saveKey() {
     setSaving(true);
@@ -351,6 +358,9 @@ export function SongDetail(props: DetailProps) {
   }
 
   async function verifyChart() {
+    if (!song) {
+      return false;
+    }
     return await props.onVerifyChart({
       revisionId: song.revisionId,
       pin: props.collection && { collectionId: props.collection.id, entryId: id },
@@ -358,16 +368,7 @@ export function SongDetail(props: DetailProps) {
   }
 
   const inLibrary = !props.collection;
-  const editor =
-    editable && !props.collection
-      ? {
-          song,
-          storageKey: props.storageKey,
-          churchName: props.churchName,
-          onSave: props.onSaveSong,
-        }
-      : undefined;
-  const tools = (
+  const tools = song && (
     <SongTools
       {...props}
       song={song}
@@ -380,20 +381,22 @@ export function SongDetail(props: DetailProps) {
   const heading = (
     <>
       <SongBack id={id} collection={props.collection} onSelect={props.onSelect} />
-      <SongHeading song={song} inLibrary={inLibrary} previous={previous}>
-        <div className="flex flex-wrap items-center gap-1 print:hidden">
-          {inLibrary && tools}
-          <Stage
-            items={previous ? [{ id, song, key }] : props.items}
-            selected={id}
-            performanceKey={key}
-            preferences={props.preferences}
-            onPreferences={props.onPreferences}
-            inCollection={Boolean(props.collection)}
-            onSelect={props.onSelect}
-          />
-        </div>
-      </SongHeading>
+      {song && (
+        <SongHeading song={song} inLibrary={inLibrary} previous={previous}>
+          <div className="flex flex-wrap items-center gap-1 print:hidden">
+            {inLibrary && tools}
+            <Stage
+              items={previous ? [{ id, song, key }] : props.items}
+              selected={id}
+              performanceKey={key}
+              preferences={props.preferences}
+              onPreferences={props.onPreferences}
+              inCollection={Boolean(props.collection)}
+              onSelect={props.onSelect}
+            />
+          </div>
+        </SongHeading>
+      )}
     </>
   );
   return (
@@ -412,49 +415,55 @@ export function SongDetail(props: DetailProps) {
             '@5xl/workspace:grid-cols-[minmax(0,1fr)_clamp(16rem,28.6%,19rem)]',
         )}
       >
-        <article
-          className={cn(
-            '@container min-w-0 print:block print:text-black',
-            inLibrary
-              ? 'flex min-h-0 flex-col gap-4 pt-4 pb-2.5 @3xl/workspace:ps-5 @5xl/workspace:overflow-y-auto @5xl/workspace:pe-5 @6xl/workspace:px-6 print:overflow-visible print:p-0'
-              : 'grid content-start gap-3 @3xl/workspace:gap-4',
-          )}
-        >
-          {!inLibrary && (
-            <>
-              {heading}
-              <Credits song={song} />
-              {tools}
-            </>
-          )}
-          <DisplaySettings
-            id={id}
-            inLibrary={inLibrary}
-            performanceKey={key}
-            onPreview={setPreview}
-            preferences={props.preferences}
-            onPreferences={props.onPreferences}
-          >
-            {key !== baseKey && (
-              <KeyPreview
-                collection={props.collection}
-                editable={editable}
-                saving={saving}
-                onSave={saveKey}
-                onReset={() => {
-                  setPreview(undefined);
-                }}
-              />
+        {song ? (
+          <article
+            className={cn(
+              '@container min-w-0 print:block print:text-black',
+              inLibrary
+                ? 'flex min-h-0 flex-col gap-4 pt-4 pb-2.5 @3xl/workspace:ps-5 @5xl/workspace:overflow-y-auto @5xl/workspace:pe-5 @6xl/workspace:px-6 print:overflow-visible print:p-0'
+                : 'grid content-start gap-3 @3xl/workspace:gap-4',
             )}
-          </DisplaySettings>
-          <Chart
-            chart={transposeChart(song.chart, { from: song.key, to: shapes })}
-            chords={chords}
-            large={large}
-            library={inLibrary}
-          />
-          {extras?.chartFooter}
-        </article>
+          >
+            {!inLibrary && (
+              <>
+                {heading}
+                <Credits song={song} />
+                {tools}
+              </>
+            )}
+            <DisplaySettings
+              id={id}
+              inLibrary={inLibrary}
+              performanceKey={key}
+              onPreview={setPreview}
+              preferences={props.preferences}
+              onPreferences={props.onPreferences}
+            >
+              {key !== baseKey && (
+                <KeyPreview
+                  collection={props.collection}
+                  editable={editable}
+                  saving={saving}
+                  onSave={saveKey}
+                  onReset={() => {
+                    setPreview(undefined);
+                  }}
+                />
+              )}
+            </DisplaySettings>
+            <Chart
+              chart={transposeChart(song.chart, { from: song.key, to: shapes })}
+              chords={chords}
+              large={large}
+              library={inLibrary}
+            />
+            {extras?.chartFooter}
+          </article>
+        ) : (
+          <output className="p-4 text-body-sm">
+            {t(song === null ? 'missing_record' : 'loading')}
+          </output>
+        )}
         {inLibrary && (
           <SongInspector
             {...props}
@@ -462,6 +471,7 @@ export function SongDetail(props: DetailProps) {
             onVerify={verifyChart}
             detailsId={detailsId}
             song={song}
+            revisionId={revisionId}
             current={current}
             onRevision={(next) => {
               setRevisionId(next);

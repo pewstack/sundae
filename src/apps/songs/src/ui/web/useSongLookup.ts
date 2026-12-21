@@ -40,7 +40,12 @@ export function useRevision(current: Song, revisionId: string) {
   if (revisionId === current.revisionId) {
     return current;
   }
-  return result?.type === 'revision' && result.song?.songId === current.songId
+  if (!result) {
+    return result;
+  }
+  return result.type === 'revision' &&
+    result.song?.songId === current.songId &&
+    result.song.revisionId === revisionId
     ? result.song
-    : undefined;
+    : null;
 }
