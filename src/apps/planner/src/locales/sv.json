@@ -225,6 +225,7 @@
     "retry": "Försök skicka e-post igen",
     "delivery_sent": "I appen och godkänt av e-posttjänsten",
     "delivery_sending": "I appen · Skickar e-post…",
+    "delivery_superseded": "I appen · E-postutskicket avbröts",
     "delivery_failed": "I appen · E-post misslyckades",
     "delivery_unconfigured": "Endast i appen · E-post är inte konfigurerad",
     "request_subject": "Förfrågan om volontäruppdrag",

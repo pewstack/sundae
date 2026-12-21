@@ -1,5 +1,5 @@
 import { boolean, foreignKey, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
-import type { DeliveryOutcome } from '../../contracts';
+import type { DeliveryState } from '../../contracts';
 import { plannerPositionTable } from './PlannerPosition';
 
 export const plannerDeliveryTable = pgTable(
@@ -11,7 +11,7 @@ export const plannerDeliveryTable = pgTable(
     requestId: text('request_id').notNull(),
     reminder: boolean('reminder').notNull(),
     locale: text('locale').notNull(),
-    outcome: text('outcome').$type<DeliveryOutcome | 'sending'>().notNull(),
+    outcome: text('outcome').$type<DeliveryState>().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     retriedAt: timestamp('retried_at', { withTimezone: true }),
   },

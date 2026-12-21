@@ -225,6 +225,7 @@
     "retry": "Renvoyer le courriel",
     "delivery_sent": "Dans l’application et accepté par le service de messagerie",
     "delivery_sending": "Dans l’application · Envoi en cours…",
+    "delivery_superseded": "Dans l’application · Envoi annulé",
     "delivery_failed": "Dans l’application · Échec de l’envoi",
     "delivery_unconfigured": "Dans l’application uniquement · Messagerie non configurée",
     "request_subject": "Demande de bénévolat",

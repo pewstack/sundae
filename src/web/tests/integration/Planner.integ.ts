@@ -1469,6 +1469,55 @@ test.describe('Volunteer scheduling', () => {
     expect(booked.rows).toStrictEqual([{ id: deliveries[0]?.idempotencyKey }]);
   });
 
+  test('supersedes a retry when the volunteer accepts before dispatch', async () => {
+    const target = await create('2031-03-02');
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    const inbox = await personal();
+    const requestId = inbox?.duties[0]?.requestId ?? '';
+    const reply = { type: 'respond', id: target.id, requestId, response: 'accepted' } as const;
+
+    // The single connection queues the reply between the retry claim and dispatch.
+    const changes = await Promise.all([
+      schedule({ ...target, type: 'retry', version: 4 }),
+      schedule(reply, 'musician'),
+    ]);
+    expect(changes).toStrictEqual(['conflict', 'ok']);
+    expect(deliveries).toHaveLength(1);
+    const accepted = await detail(target.id);
+    expect(accepted?.team?.positions[0]).toMatchObject({
+      status: 'accepted',
+      delivery: 'superseded',
+      canRetry: false,
+      canRemind: false,
+    });
+    const history = await store.db.$client.query('SELECT id, outcome FROM planner_delivery');
+    expect(history.rows).toStrictEqual([
+      { id: deliveries[0]?.idempotencyKey, outcome: 'superseded' },
+    ]);
+  });
+
+  test('reuses the booked key after cancellation interrupts dispatch and the plan reopens', async () => {
+    const target = await create('2031-03-02');
+    const cancel = { type: 'cancel', id: target.id, version: 4, cancelled: true } as const;
+    const changes = await Promise.all([
+      schedule({ ...target, type: 'request', version: 3 }),
+      store.save(cancel),
+    ]);
+    expect(changes).toStrictEqual(['conflict', 'ok']);
+    expect(deliveries).toHaveLength(0);
+    const booked = await store.db.$client.query('SELECT id FROM planner_delivery');
+    expect(await store.save({ ...cancel, version: 5, cancelled: false })).toBe('ok');
+    const restored = await detail(target.id);
+    expect(restored?.team?.positions[0]).toMatchObject({
+      status: 'pending',
+      delivery: 'superseded',
+      canRetry: true,
+      canRemind: false,
+    });
+    expect(await schedule({ ...target, type: 'retry', version: 6 })).toBe('ok');
+    expect(booked.rows).toStrictEqual([{ id: deliveries[0]?.idempotencyKey }]);
+  });
+
   test('keeps unsent assignments private and retries only a failed delivery with the original key', async () => {
     const target = await create('2031-03-02');
     expect(await personal()).toEqual({ calendar: false, duties: [], dates: [] });
