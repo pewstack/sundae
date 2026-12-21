@@ -9,21 +9,23 @@ import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-reac
 import { useFormatter, useTranslations } from 'use-intl';
 import type { PlannerSnapshot, PlannerView } from '../../contracts';
 
-const tabs = ['upcoming', 'past', 'archived'] as const;
-
 export function PlanList(props: {
   snapshot: PlannerSnapshot;
+  canEdit: boolean;
   view: PlannerView;
   onNavigate: (view: PlannerView) => void;
 }) {
   const t = useTranslations('Planner');
   const format = useFormatter();
   const { view, snapshot } = props;
+  const tabs: PlannerView['tab'][] = props.canEdit
+    ? ['upcoming', 'past', 'archived']
+    : ['upcoming', 'past'];
   const types = new Map(snapshot.types.map((type) => [type.id, type.name]));
   return (
     <div
       className={cn(
-        'grid min-w-0 gap-2 pt-2 @2xl:border-e @2xl:border-border @2xl:pe-4',
+        'grid min-w-0 gap-2 pt-2 print:hidden! @2xl:border-e @2xl:border-border @2xl:pe-4',
         view.plan && 'hidden @2xl:grid',
       )}
     >
@@ -34,6 +36,7 @@ export function PlanList(props: {
           onChange={(event) => {
             props.onNavigate({
               tab: view.tab,
+              published: view.published,
               serviceTypeId: event.target.value || undefined,
               page: 0,
             });
@@ -53,7 +56,12 @@ export function PlanList(props: {
         onValueChange={(value) => {
           const tab = tabs.find((item) => item === value);
           if (tab) {
-            props.onNavigate({ tab, serviceTypeId: view.serviceTypeId, page: 0 });
+            props.onNavigate({
+              tab,
+              published: view.published,
+              serviceTypeId: view.serviceTypeId,
+              page: 0,
+            });
           }
         }}
       >
@@ -69,7 +77,7 @@ export function PlanList(props: {
             <ul className="divide-y divide-border border-y border-border">
               {snapshot.plans.map((item) => {
                 const date = new Date(item.date);
-                const name = types.get(item.serviceTypeId);
+                const name = item.serviceName ?? types.get(item.serviceTypeId);
                 return (
                   <li key={item.id}>
                     <Button

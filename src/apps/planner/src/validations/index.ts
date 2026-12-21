@@ -85,6 +85,7 @@ const order = z.strictObject({
 });
 
 export const plannerChangeSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('publish'), ...target, serviceTypeVersion: version.positive() }),
   z.strictObject({ type: z.literal('serviceType'), serviceType }),
   z.strictObject({ type: z.literal('plan'), plan }),
   z.strictObject({
@@ -111,5 +112,6 @@ export const plannerViewSchema = z.strictObject({
   tab: z.enum(['upcoming', 'past', 'archived']),
   serviceTypeId: id.optional(),
   plan: id.optional(),
+  published: z.boolean().optional(),
   page: z.int().min(0).max(1_000_000),
 }) satisfies z.ZodType<PlannerView>;

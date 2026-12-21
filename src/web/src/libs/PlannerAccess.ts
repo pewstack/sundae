@@ -1,6 +1,6 @@
 import type {
   MusicActions,
-  Plan,
+  PlanSource,
   PlannerActions,
   PlannerView,
   SongPlanActions,
@@ -8,6 +8,7 @@ import type {
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
   changePlanner,
+  planStatus,
   readPlanner,
   readPlannerMusic,
   readSongDestinations,
@@ -55,6 +56,9 @@ async function resolveAccess(target: Target) {
     songs,
     db: appRuntime.db,
     churchId: church.id,
+    publisher: allows(settings.permissions, { [plannerApp.permissions[1].key]: ['write'] })
+      ? { id: session.user.id, name: session.user.name }
+      : undefined,
     canEdit: allows(settings.permissions, { [resource]: ['write'] }),
   };
 }
@@ -66,12 +70,12 @@ async function resolveLibrary(target: Target) {
     : null;
 }
 
-function musicActions(target: Target, plan: Pick<Plan, 'id' | 'version'>): MusicActions {
+function musicActions(target: Target, plan: PlanSource): MusicActions {
   return {
     lookup: async (query) => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current?.canEdit || !current.songs) {
+      if (plan.source !== 'draft' || !current?.canEdit || !current.songs) {
         return null;
       }
       const result = await lookupSong({
@@ -94,7 +98,7 @@ function musicActions(target: Target, plan: Pick<Plan, 'id' | 'version'>): Music
     },
     collections: async () => {
       'use server';
-      const library = await resolveLibrary(target);
+      const library = plan.source === 'draft' ? await resolveLibrary(target) : null;
       return library ? await readCollectionChoices(library) : null;
     },
     rehearse: async () => {
@@ -104,11 +108,23 @@ function musicActions(target: Target, plan: Pick<Plan, 'id' | 'version'>): Music
     },
     preferences: async (edit) => {
       'use server';
-      const library = await resolveLibrary(target);
-      if (!library) {
+      const current = await resolveAccess(target);
+      if (!current?.songs) {
         return null;
       }
-      const result = await changeSongs({ ...library, change: { type: 'preferences', edit } });
+      const status = await planStatus({ ...current, target: plan });
+      if (!status?.music) {
+        return null;
+      }
+      if (status.changed) {
+        return 'changed';
+      }
+      const result = await changeSongs({
+        db: current.db,
+        churchId: current.churchId,
+        ...current.songs,
+        change: { type: 'preferences', edit },
+      });
       return typeof result === 'object' ? result.preferences : null;
     },
   };
@@ -164,16 +180,22 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     notFound();
   }
   const { canEdit } = access;
+  const published = !canEdit || (view !== 'templates' && view?.published);
   const { active } = snapshot;
+  const source: PlanSource | undefined = active && {
+    id: active.id,
+    version: active.version,
+    source: published ? 'published' : 'draft',
+  };
   const actions: PlannerActions = {
     music:
-      access.songs && canEdit && active
-        ? musicActions(target, { id: active.id, version: active.version })
+      access.songs && source && !active?.cancelled && !active?.archived
+        ? musicActions(target, source)
         : undefined,
     change: async (change) => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current?.canEdit) {
+      if (published || !current?.canEdit) {
         return 'unavailable';
       }
       try {
@@ -191,14 +213,23 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     verify: async () => {
       'use server';
       const current = await resolveAccess(target);
-      return current && (!canEdit || current.canEdit) ? { music: Boolean(current.songs) } : null;
+      if (!current || (!published && !current.canEdit)) {
+        return null;
+      }
+      return source
+        ? await planStatus({ ...current, target: source })
+        : {
+            music: Boolean(current.songs),
+            changed: false,
+          };
     },
   };
   return {
     actions,
     canEdit,
+    canPublish: Boolean(access.publisher) && canEdit,
     snapshot,
     churchName: church.name,
-    workspaceKey: `${target.userId}.${target.churchId}`,
+    workspaceKey: `${target.userId}.${target.churchId}.${active?.id ?? ''}.${published ? 'published' : 'draft'}`,
   };
 }

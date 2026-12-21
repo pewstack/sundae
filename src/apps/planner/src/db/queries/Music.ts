@@ -1,9 +1,9 @@
 import { readCollectionOrder, readLibraryPins, readPinnedMusic } from '@sundae/app-songs/queries';
 import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq } from 'drizzle-orm';
-import type { Plan, PlannerChange, ServiceOrder } from '../../contracts';
+import type { PlanSource, PlannerChange, ServiceOrder } from '../../contracts';
 import { maxItems, newItem, orderedItems, revisionIds } from '../../Order';
-import { plannerPlanTable as plan } from '../index';
+import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
 
 export type Scope = {
   db: DbExecutor;
@@ -11,27 +11,55 @@ export type Scope = {
   songs?: { userId: string; canEdit: boolean };
 };
 
-/**
- * Reads draft music only from the saved plan version the editor has open.
- * @param options Verified church permissions and the server-bound plan version.
- * @returns Pinned charts and personal settings, or null when the draft is unavailable.
- */
-export async function readPlannerMusic(
-  options: Scope & {
-    canEdit: boolean;
-    target: Pick<Plan, 'id' | 'version'>;
-    previewId?: string;
-  },
-) {
-  const { db, churchId, songs, target } = options;
-  if (!options.canEdit || !songs) {
+type Access = Scope & { canEdit: boolean; target: PlanSource };
+
+export async function planStatus(options: Access) {
+  const { db, churchId, canEdit, target } = options;
+  const published = target.source === 'published';
+  if (!published && !canEdit) {
     return null;
   }
+  const source = published ? publication : plan;
   const [record] = await db
-    .select({ order: plan.order })
-    .from(plan)
+    .select({
+      version: source.version,
+      archived: source.archived,
+      cancelled: source.cancelled,
+    })
+    .from(source)
+    .where(and(eq(source.churchId, churchId), eq(source.id, target.id)));
+  if (!record || (published && record.archived)) {
+    return null;
+  }
+  return {
+    changed: record.version !== target.version,
+    music: Boolean(options.songs) && !record.archived && !record.cancelled,
+  };
+}
+
+/**
+ * Limits archived charts to the exact pins in the server-bound source and version.
+ * @param options Verified church permissions and the plan shown on screen.
+ * @returns Pinned charts and personal settings, or null when the version is unavailable.
+ */
+export async function readPlannerMusic(options: Access & { previewId?: string }) {
+  const { db, churchId, songs, target } = options;
+  const published = target.source === 'published';
+  if ((!published && !options.canEdit) || !songs) {
+    return null;
+  }
+  const source = published ? publication : plan;
+  const [record] = await db
+    .select({ order: source.order })
+    .from(source)
     .where(
-      and(eq(plan.churchId, churchId), eq(plan.id, target.id), eq(plan.version, target.version)),
+      and(
+        eq(source.churchId, churchId),
+        eq(source.id, target.id),
+        eq(source.version, target.version),
+        eq(source.archived, false),
+        eq(source.cancelled, false),
+      ),
     );
   if (!record) {
     return null;

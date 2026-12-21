@@ -8,10 +8,12 @@ import type {
   ServiceType,
 } from '../../contracts';
 import { copySchedule, reconcileOrder } from '../../Order';
+import { planChanges } from '../../Publication';
 import { chronological } from '../../Schedule';
 import { plannerChangeSchema } from '../../validations';
 import {
   plannerPlanTable as plan,
+  plannerPublicationTable as publication,
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
@@ -166,7 +168,93 @@ async function reusePlan(
   });
 }
 
-async function applyChange(scope: Scope, change: PlannerChange): Promise<PlannerResult> {
+type ChangeScope = Scope & { publisher?: { id: string; name: string } };
+
+async function publishPlan(
+  scope: ChangeScope,
+  change: Extract<PlannerChange, { type: 'publish' }>,
+): Promise<PlannerResult> {
+  const { db, churchId, publisher } = scope;
+  if (!publisher) {
+    return 'unavailable';
+  }
+  // Serialize publication, edits and withdrawals on the same draft row.
+  const target = planTarget(churchId, change);
+  const [draft] = await db.select().from(plan).where(target).for('update');
+  if (!draft || draft.archived || draft.cancelled) {
+    return 'conflict';
+  }
+  const [type] = await db
+    .select({ name: serviceType.name })
+    .from(serviceType)
+    .where(
+      and(
+        eq(serviceType.churchId, churchId),
+        eq(serviceType.id, draft.serviceTypeId),
+        eq(serviceType.version, change.serviceTypeVersion),
+      ),
+    )
+    .for('share');
+  if (!type) {
+    return 'conflict';
+  }
+  const [previous] = await db
+    .select()
+    .from(publication)
+    .where(and(eq(publication.churchId, churchId), eq(publication.id, change.id)));
+  const next = { ...draft, serviceName: type.name, version: change.version + 1 };
+  const changes = planChanges(next, previous);
+  if (!changes.length) {
+    return 'conflict';
+  }
+  const approved = {
+    ...next,
+    changes,
+    author: publisher.name,
+    authorId: publisher.id,
+    publishedAt: new Date(),
+  };
+  await db
+    .insert(publication)
+    .values(approved)
+    .onConflictDoUpdate({
+      target: [publication.churchId, publication.id],
+      set: approved,
+    });
+  await db.update(plan).set({ version: next.version }).where(target);
+  return 'ok';
+}
+
+async function changeStatus(
+  scope: ChangeScope,
+  change: Extract<PlannerChange, { type: 'cancel' | 'archive' }>,
+): Promise<PlannerResult> {
+  const { db, churchId } = scope;
+  const target = and(
+    planTarget(churchId, change),
+    change.type === 'cancel' ? eq(plan.archived, false) : undefined,
+  );
+  const [draft] = await db.select({ id: plan.id }).from(plan).where(target).for('update');
+  if (!draft) {
+    return 'conflict';
+  }
+  const approved = and(eq(publication.churchId, churchId), eq(publication.id, change.id));
+  const [published] = await db.select({ id: publication.id }).from(publication).where(approved);
+  if (published && !scope.publisher) {
+    return 'unavailable';
+  }
+  // Apply only the explicit status change to members, never pending edits.
+  const flags =
+    change.type === 'cancel' ? { cancelled: change.cancelled } : { archived: change.archived };
+  const status = { ...flags, version: change.version + 1 };
+  await db.update(plan).set(status).where(target);
+  if (published) {
+    await db.update(publication).set(status).where(approved);
+  }
+  return 'ok';
+}
+
+async function applyChange(scope: ChangeScope, change: PlannerChange): Promise<PlannerResult> {
   const { db, churchId } = scope;
   if (change.type === 'serviceType') {
     return await saveType(scope, change.serviceType);
@@ -207,15 +295,9 @@ async function applyChange(scope: Scope, change: PlannerChange): Promise<Planner
       ...copySchedule({ times: source.times, order: await reusableOrder(scope, source.order) }),
     });
   }
-  const target = planTarget(churchId, change);
-  const flags =
-    change.type === 'cancel' ? { cancelled: change.cancelled } : { archived: change.archived };
-  const [updated] = await db
-    .update(plan)
-    .set({ ...flags, version: change.version + 1 })
-    .where(and(target, change.type === 'cancel' ? eq(plan.archived, false) : undefined))
-    .returning({ id: plan.id });
-  return updated ? 'ok' : 'conflict';
+  return change.type === 'publish'
+    ? await publishPlan(scope, change)
+    : await changeStatus(scope, change);
 }
 
 /**
@@ -228,6 +310,7 @@ export async function changePlanner(options: {
   churchId: string;
   canEdit: boolean;
   songs?: Scope['songs'];
+  publisher?: ChangeScope['publisher'];
   change: unknown;
 }): Promise<PlannerResult> {
   if (!options.canEdit) {
@@ -240,7 +323,10 @@ export async function changePlanner(options: {
   try {
     return await options.db.transaction(
       async (db) =>
-        await applyChange({ db, churchId: options.churchId, songs: options.songs }, parsed.data),
+        await applyChange(
+          { db, churchId: options.churchId, songs: options.songs, publisher: options.publisher },
+          parsed.data,
+        ),
     );
   } catch (error) {
     const cause = error instanceof DrizzleQueryError ? error.cause : undefined;
