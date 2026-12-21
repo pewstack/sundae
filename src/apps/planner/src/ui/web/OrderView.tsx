@@ -28,6 +28,7 @@ import { durationLabel, maxItems, orderedItems, sections, timeOrder } from '../.
 import { localDate } from '../../Schedule';
 import { Resources } from './MusicFields';
 import { MusicView } from './MusicView';
+import { useNestedPortalKey } from './useNestedPortalKey';
 
 type Editing = {
   onEdit: (item: OrderItem) => void;
@@ -46,6 +47,7 @@ function ItemTools(props: {
 }) {
   const t = useTranslations('Planner');
   const { item, editing } = props;
+  const portalKey = useNestedPortalKey();
   return (
     <div className="flex items-center">
       {(['up', 'down'] as const).map((direction) => {
@@ -70,7 +72,7 @@ function ItemTools(props: {
           </Button>
         );
       })}
-      <DropdownMenu>
+      <DropdownMenu key={portalKey}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" aria-label={t('item_options', { name: props.name })}>
             <EllipsisIcon aria-hidden="true" />

@@ -78,6 +78,7 @@
     "conflict": "Someone saved a newer version. Keep a copy of your changes, then close and refresh.",
     "failed": "Could not save changes.",
     "unavailable": "Planner or this plan is unavailable.",
+    "disconnected": "Could not verify access. Planner will reconnect automatically.",
     "templates": "Templates",
     "no_templates": "No templates yet",
     "first_template": "Open a plan and choose “Save as template” to reuse its schedule and order.",

@@ -19,6 +19,7 @@ import type { MusicActions, OrderItem } from '../../contracts';
 import { newItem, withoutChartDetails } from '../../Order';
 import { SongHistoryPanel } from './HistoryWorkspace';
 import { SequenceEditor } from './MusicFields';
+import { useNestedPortalKey } from './useNestedPortalKey';
 
 function withRevision(item: OrderItem, song: SongSummary): OrderItem {
   const key = revisionKey(parseKey(item.key) ?? song.key, song.key);
@@ -127,6 +128,7 @@ export function LibrarySong(props: {
 }) {
   const t = useTranslations('Planner');
   const [open, setOpen] = useState(false);
+  const portalKey = useNestedPortalKey();
   return (
     <SongLookupContext
       value={async (query) => {
@@ -137,7 +139,7 @@ export function LibrarySong(props: {
         }
       }}
     >
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog key={portalKey} open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <Button variant="outline">
             <ListMusicIcon aria-hidden="true" />
