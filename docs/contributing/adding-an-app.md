@@ -173,7 +173,9 @@ For example, the shell can map People's `users` icon to an SVG and its `orange` 
 
 For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
 
-The Songs library search is an exception because the same field accepts private lyrics. Keep its text in memory per history entry for the current user and church. Never put it in URLs, browser history state, logs or telemetry. Keep the key, archive filter, tab, sort order and page in the URL so links can reproduce them.
+#### History and focus
+
+The Songs library search accepts private lyrics. Send the text to the authenticated Songs action in the request body and keep it in memory per history entry for the current user and church. Never put it in URLs, browser history state, logs or telemetry. Keep the key, archive filter, tab, sort order and page in the URL so links can reproduce them.
 
 ### 5. Register it in `mise.toml`
 

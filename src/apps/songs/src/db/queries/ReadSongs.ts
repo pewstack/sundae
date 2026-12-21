@@ -97,6 +97,7 @@ async function browseWindow(
   return {
     ids: rows.map((row) => row.id),
     bounds: {
+      filters: { ...filters, page },
       page,
       count,
       start: page * pageSize,

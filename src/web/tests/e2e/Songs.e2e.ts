@@ -119,9 +119,21 @@ test.describe('Songs', () => {
     const recent = page.getByRole('tab', { name: 'Recent' });
     const order = page.getByRole('button', { name: 'Reverse order' });
     const dawn = page.getByRole('button', { name: /^Dawn/u });
-    const requests: string[] = [];
+    const library = new URL(page.url());
+    const publicData: string[] = [];
     page.on('request', (request) => {
-      requests.push(request.url(), request.postData() ?? '');
+      const url = new URL(request.url());
+      const headers = request.headers();
+      publicData.push(request.url(), ...Object.values(headers));
+      // Only a server action on this church's library may receive the lyric query.
+      if (
+        request.method() !== 'POST' ||
+        url.origin !== library.origin ||
+        url.pathname !== library.pathname ||
+        !headers['next-action']
+      ) {
+        publicData.push(request.postData() ?? '');
+      }
     });
     await search.fill('sing with me');
     await recent.click();
@@ -169,7 +181,7 @@ test.describe('Songs', () => {
     await page.goBack();
     await expect(search).toHaveValue('morning light');
     await expect(search).toBeFocused();
-    expect(requests.join('\n')).not.toMatch(/morning( |\+|%20)light|sing( |\+|%20)with/iu);
+    expect(publicData.join('\n')).not.toMatch(/morning( |\+|%20)light|sing( |\+|%20)with/iu);
     await page.reload();
     await expect(search).toHaveValue('');
     await expect(recent).toHaveAttribute('aria-selected', 'true');

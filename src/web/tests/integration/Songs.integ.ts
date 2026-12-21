@@ -153,13 +153,23 @@ test.describe('Songs store', () => {
     `);
     expect(await store.read()).toEqual(before);
     const linked = await store.read(reader, { ...library, song: '1000' });
-    expect(linked.page).toMatchObject({ page: 55, count: 1000, selected: { id: '1000' } });
+    expect(linked.page).toMatchObject({
+      page: 55,
+      filters: { page: 55 },
+      count: 1000,
+      selected: { id: '1000' },
+    });
     expect(linked.charts).toMatchObject([{ id: '1000' }]);
     const reversed = await store.read(reader, {
       ...library,
       filters: { ...library.filters, page: 99, descending: true },
     });
-    expect(reversed.page).toMatchObject({ page: 55, start: 990, count: 1000 });
+    expect(reversed.page).toMatchObject({
+      page: 55,
+      filters: { page: 55, descending: true },
+      start: 990,
+      count: 1000,
+    });
     expect(reversed.charts).toMatchObject([{ id: '10' }]);
     const search = 'lumiere dans mon coeur';
     const matching = await store.read(reader, { ...library, search });
