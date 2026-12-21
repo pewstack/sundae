@@ -13,6 +13,7 @@ import { useFormatter, useTranslations } from 'use-intl';
 import type { Key } from '../../Chart';
 import { shapesFor, transposeChart } from '../../Chart';
 import type {
+  ChartTarget,
   Collection,
   PreferenceEdit,
   Preferences,
@@ -56,13 +57,14 @@ type DetailProps = {
   onSave: (change: SongsChange) => Promise<boolean>;
   onSaveSong: (song: SongEdit) => Promise<boolean>;
   onEdit: (editor: 'song' | 'details') => void;
-  onVerify: () => Promise<boolean>;
+  onVerifyChart: (chart: ChartTarget) => Promise<boolean>;
   getLink?: SongsNavigation['getLink'];
 };
 
 function SongTools(
   props: DetailProps & {
     song: Song;
+    onVerify: () => Promise<boolean>;
     detailsId: string;
     performanceKey: Key;
     editor?: React.ComponentProps<typeof SongEditor>;
@@ -348,6 +350,13 @@ export function SongDetail(props: DetailProps) {
     setSaving(false);
   }
 
+  async function verifyChart() {
+    return await props.onVerifyChart({
+      revisionId: song.revisionId,
+      pin: props.collection && { collectionId: props.collection.id, entryId: id },
+    });
+  }
+
   const inLibrary = !props.collection;
   const editor =
     editable && !props.collection
@@ -360,7 +369,14 @@ export function SongDetail(props: DetailProps) {
         }
       : undefined;
   const tools = (
-    <SongTools {...props} song={song} detailsId={detailsId} performanceKey={key} editor={editor} />
+    <SongTools
+      {...props}
+      song={song}
+      detailsId={detailsId}
+      performanceKey={key}
+      editor={editor}
+      onVerify={verifyChart}
+    />
   );
   const heading = (
     <>
@@ -444,6 +460,7 @@ export function SongDetail(props: DetailProps) {
           <SongInspector
             {...props}
             additionalFiles={extras?.files}
+            onVerify={verifyChart}
             detailsId={detailsId}
             song={song}
             current={current}

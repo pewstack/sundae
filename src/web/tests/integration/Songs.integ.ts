@@ -13,7 +13,7 @@ import type {
   SongEdit,
   SongsChange,
 } from '@sundae/app-songs/contracts';
-import { changeSongs, readSongs } from '@sundae/app-songs/queries';
+import { canReadChart, changeSongs, readSongs } from '@sundae/app-songs/queries';
 import { createDbConnection } from '@sundae/libs/db';
 
 const north = { userId: 'editor', churchId: 'north', canEdit: true };
@@ -83,6 +83,7 @@ async function openStore(backup?: Blob) {
   return {
     db,
     read: async (scope = north) => await readSongs({ db, ...scope }),
+    verify: async (chart: unknown, scope = reader) => await canReadChart({ db, ...scope, chart }),
     save: async (change: SongsChange, scope = north) => await changeSongs({ db, ...scope, change }),
     dump: async () => await data.dumpDataDir(),
     close: async () => {
@@ -429,6 +430,83 @@ test.describe('Songs store', () => {
     expect(library).toMatchObject([
       { archived: true, revisionId: published.revisionId, chart: song.chart },
     ]);
+  });
+
+  test('rechecks library history against the current church and archive permissions', async () => {
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      library: [first],
+    } = await store.read();
+    if (!first) {
+      throw new Error('Missing publication');
+    }
+    const chart = { revisionId: first.revisionId };
+    expect(await store.save({ type: 'publish', song: { ...first, chart: 'New text' } })).toBe('ok');
+    expect(await store.verify(chart)).toBe(true);
+    expect(await store.verify(chart, south)).toBe(false);
+    expect(await store.verify({ revisionId: crypto.randomUUID() }, north)).toBe(false);
+    const incomplete = { ...chart, pin: { collectionId: crypto.randomUUID() } };
+    expect(await store.verify(incomplete)).toBe(false);
+    expect(
+      await store.save({ type: 'archive', songId: song.songId, archived: true, version: 2 }),
+    ).toBe('ok');
+    expect(await store.verify(chart)).toBe(false);
+    expect(await store.verify(chart, north)).toBe(true);
+  });
+
+  test('requires the exact pin in a public or owned collection for chart actions', async () => {
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      library: [first],
+    } = await store.read();
+    if (!first) {
+      throw new Error('Missing publication');
+    }
+    const { revisionId } = first;
+    const original = rehearsal(revisionId);
+    const [opening, repeat] = original.entries;
+    if (!opening || !repeat) {
+      throw new Error('Missing rehearsal entries');
+    }
+    const pin = { collectionId: original.id, entryId: opening.id };
+    const chart = { revisionId, pin };
+    expect(await store.save({ type: 'collection', collection: original })).toBe('ok');
+    expect(await store.verify(chart, { ...reader, canEdit: true })).toBe(false);
+    expect(await store.verify(chart, { ...north, canEdit: false })).toBe(true);
+    expect(await store.save({ type: 'publish', song: { ...first, chart: 'New text' } })).toBe('ok');
+    const {
+      library: [latest],
+    } = await store.read();
+    if (!latest) {
+      throw new Error('Missing revised chart');
+    }
+    const shared = { ...original, version: 1, isPublic: true };
+    expect(await store.save({ type: 'collection', collection: shared })).toBe('ok');
+    expect(await store.verify(chart)).toBe(true);
+    expect(await store.verify(chart, south)).toBe(false);
+    const otherPin = { ...pin, collectionId: crypto.randomUUID() };
+    expect(await store.verify({ revisionId, pin: otherPin })).toBe(false);
+
+    const updated = { ...opening, revisionId: latest.revisionId };
+    expect(
+      await store.save({
+        type: 'collection',
+        collection: { ...shared, version: 2, entries: [updated, repeat] },
+      }),
+    ).toBe('ok');
+    // The repeat still pins v1, but the original entry now points to v2.
+    expect(await store.verify(chart)).toBe(false);
+    const revised = { pin, revisionId: latest.revisionId };
+    expect(await store.verify(revised)).toBe(true);
+    expect(
+      await store.save({
+        type: 'collection',
+        collection: { ...shared, version: 3, entries: [repeat] },
+      }),
+    ).toBe('ok');
+    expect(await store.verify(revised, north)).toBe(false);
+    expect(await store.verify(chart)).toBe(false);
+    expect(await store.verify({ revisionId, pin: { ...pin, entryId: repeat.id } })).toBe(true);
   });
 
   test('restores pinned revisions and permissions into a fresh database', async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type {
+  ChartTarget,
   PreferenceEdit,
   SongsActions,
   SongsChange,
@@ -23,11 +24,20 @@ export function useSongsSnapshot(actions: SongsActions) {
 
   function fail(status: SongsFailure) {
     setError(status);
-    if (status === 'unavailable') {
+    if (status === 'unavailable' || status === 'missing_record') {
       setData(undefined);
       setPending([]);
     }
     return false;
+  }
+
+  async function verifyChart(chart: ChartTarget) {
+    try {
+      const status = await actions.verifyChart(chart);
+      return status === 'ok' || fail(status);
+    } catch {
+      return fail('failed');
+    }
   }
 
   async function verify(sharedId?: string) {
@@ -169,6 +179,7 @@ export function useSongsSnapshot(actions: SongsActions) {
     refresh,
     save,
     verify,
+    verifyChart,
     savePreferences,
     preferences,
   };

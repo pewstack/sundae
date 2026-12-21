@@ -49,6 +49,11 @@ export type CollectionEntry = {
   key: Key;
 };
 
+export type ChartTarget = {
+  revisionId: string;
+  pin?: { collectionId: string; entryId: string };
+};
+
 export type CollectionEdit = {
   id: string;
   title: string;
@@ -91,14 +96,16 @@ export type SongsChange =
   | { type: 'claimCollection'; collectionId: string; version: number }
   | { type: 'preferences'; edit: PreferenceEdit };
 
-export type SongsFailure = 'invalid' | 'conflict' | 'unavailable' | 'failed';
+type RequestFailure = 'invalid' | 'conflict' | 'unavailable' | 'failed';
+export type SongsFailure = RequestFailure | 'missing_record';
 export type SongsResult =
   | { status: 'ok'; snapshot: SongsSnapshot; canEdit: boolean }
-  | { status: SongsFailure };
+  | { status: RequestFailure };
 export type SongsActions = {
   read: () => Promise<SongsResult>;
   change: (
     change: SongsChange,
   ) => Promise<SongsResult | { status: 'preferences'; canEdit: boolean; preferences: Preferences }>;
   verify: () => Promise<{ publicCollectionIds: string[] } | null>;
+  verifyChart: (chart: ChartTarget) => Promise<'ok' | 'missing_record' | 'unavailable'>;
 };

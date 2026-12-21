@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { keys } from '../Chart';
-import type { SongsChange } from '../contracts';
+import type { ChartTarget, SongsChange } from '../contracts';
 import {
   maxChartLength,
   maxCollectionEntries,
@@ -23,6 +23,11 @@ const title = detail.min(1);
 const version = z.int32().nonnegative();
 const id = z.uuid();
 const key = z.enum(keys);
+
+export const chartTargetSchema = z.strictObject({
+  revisionId: id,
+  pin: z.strictObject({ collectionId: id, entryId: id }).optional(),
+}) satisfies z.ZodType<ChartTarget>;
 
 export const songEditSchema = z.object({
   id,

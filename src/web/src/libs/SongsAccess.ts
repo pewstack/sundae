@@ -1,6 +1,11 @@
 import type { SongsActions, SongsChange } from '@sundae/app-songs/contracts';
 import { songsApp } from '@sundae/app-songs/definition';
-import { changeSongs, readPublicCollectionIds, readSongs } from '@sundae/app-songs/queries';
+import {
+  canReadChart,
+  changeSongs,
+  readPublicCollectionIds,
+  readSongs,
+} from '@sundae/app-songs/queries';
 import { allows } from '@sundae/libs/registry';
 import { notFound } from 'next/navigation';
 import { appRuntime } from '@/libs/AppRuntime';
@@ -111,6 +116,14 @@ export async function getSongsAccess(params: DashboardParams) {
       'use server';
       const access = await resolveAccess(target);
       return access ? { publicCollectionIds: await readPublicCollectionIds(access) } : null;
+    },
+    verifyChart: async (chart) => {
+      'use server';
+      const access = await resolveAccess(target);
+      if (!access) {
+        return 'unavailable';
+      }
+      return (await canReadChart({ ...access, chart })) ? 'ok' : 'missing_record';
     },
   };
   return {

@@ -282,7 +282,11 @@ function LoadingSongs(props: { error?: SongsFailure; onRefresh: () => void }) {
     <div className="pt-4">
       {props.error ? (
         <Alert variant="destructive">
-          {t(props.error === 'unavailable' ? 'unavailable' : 'load_failed')}
+          {t(
+            props.error === 'unavailable' || props.error === 'missing_record'
+              ? props.error
+              : 'load_failed',
+          )}
           <Button className="w-fit" variant="outline" onClick={props.onRefresh}>
             {t('refresh')}
           </Button>
@@ -303,9 +307,8 @@ export function SongsWorkspace(props: WorkspaceProps) {
   const [previewId, setPreviewId] = useState<string>();
   const [detailsOpen, setDetailsOpen] = useState(true);
   const focusAfterNavigation = useChartFocus(props.view.song);
-  const { data, error, refresh, save, verify, savePreferences, preferences } = useSongsSnapshot(
-    props.actions,
-  );
+  const { data, error, refresh, save, verify, verifyChart, savePreferences, preferences } =
+    useSongsSnapshot(props.actions);
   if (!data || !preferences) {
     return (
       <WorkspaceFrame workspace={props}>
@@ -534,7 +537,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
                   props.onNavigate({ ...props.view, song: active.song.id, editor });
                 }}
                 onSave={save}
-                onVerify={verify}
+                onVerifyChart={verifyChart}
                 getLink={props.getLink}
               />
             </div>

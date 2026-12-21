@@ -21,6 +21,7 @@ export function sampleActions(options: {
   const read = async () => await Promise.resolve({ status: 'ok' as const, snapshot, canEdit });
   return {
     read,
+    verifyChart: async () => await Promise.resolve('ok' as const),
     verify: async () =>
       await Promise.resolve({
         publicCollectionIds: snapshot.collections
