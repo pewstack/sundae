@@ -1,4 +1,3 @@
-import { readdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { expect, test } from '@playwright/test';
@@ -17,6 +16,7 @@ import type {
 } from '@sundae/app-songs/contracts';
 import { canReadChart, changeSongs, lookupSong, readSongs } from '@sundae/app-songs/queries';
 import { createDbConnection } from '@sundae/libs/db';
+import { initializeSongs } from './SongsFixture';
 
 const library = {
   section: 'library',
@@ -43,42 +43,12 @@ const song: SongEdit = {
   arrangement: 'Acoustic',
 };
 
-async function initialize(data: PGlite) {
-  const folder = new URL('../../../../migrations/', import.meta.url);
-  const contents = await readdir(folder);
-  const files = contents.filter((file) => file.endsWith('.sql')).toSorted();
-  const sources = await Promise.all(
-    files.map(async (file) => await readFile(new URL(file, folder), 'utf-8')),
-  );
-  await data.exec(sources.join('\n'));
-  await data.exec(`
-    INSERT INTO "user" (id, name, email) VALUES
-      ('editor', 'Sam', 'sam@example.com'), ('reader', 'Jo', 'jo@example.com'),
-      ('musician', 'Alex', 'alex@example.com');
-    INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
-    INSERT INTO organization_member (id, organization_id, user_id, role) VALUES
-      ('one', 'org', 'editor', 'owner'), ('two', 'org', 'reader', 'member'),
-      ('three', 'org', 'musician', 'member');
-    INSERT INTO church (id, name, slug, organization_id) VALUES
-      ('north', 'North', 'north', 'org'), ('south', 'South', 'south', 'org');
-    INSERT INTO church_member (id, church_id, user_id, role) VALUES
-      ('north-reader', 'north', 'reader', 'member'),
-      ('north-musician', 'north', 'musician', 'editor'),
-      ('south-musician', 'south', 'musician', 'admin');
-    INSERT INTO church_role (id, church_id, name, permission) VALUES
-      ('north-member', 'north', 'member', '{"songs.library":["read"]}'),
-      ('north-editor', 'north', 'editor', '{"songs.library":["read","write"]}');
-    INSERT INTO church_app (id, church_id, app_id, enabled) VALUES
-      ('songs-north', 'north', 'songs', true), ('songs-south', 'south', 'songs', true);
-  `);
-}
-
 // The dashboard server has its own single-connection test database. Use an isolated
 // PostgreSQL socket so these tests can reset and restore the whole deployment safely.
 async function openStore(backup?: Blob) {
   const data = await PGlite.create({ loadDataDir: backup });
   if (!backup) {
-    await initialize(data);
+    await initializeSongs(async (sql) => await data.exec(sql));
   }
   const server = new PGLiteSocketServer({ db: data, port: 0 });
   await server.start();

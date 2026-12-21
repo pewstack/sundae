@@ -18,6 +18,8 @@ const config: KnipConfig = {
       ],
     },
     'src/web': {
+      // The concurrency test uses pg_config to locate an optional local PostgreSQL installation.
+      ignoreBinaries: ['pg_config'],
       // Include custom Playwright test file suffixes
       playwright: {
         entry: ['tests/**/*.@(integ|e2e).ts'],

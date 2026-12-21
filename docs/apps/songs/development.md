@@ -13,6 +13,8 @@ The first three [roadmap milestones](./roadmap.md#first-release) are implemented
 
 Run `mise run test` for unit, component and Storybook tests. Use `mise run test:e2e` for the integrated flows. Test files live with the implementation in `src/apps/songs` and under `src/web/tests` for the web client. Run `mise run build-local` separately from the browser suite because both start a temporary database.
 
+The preference concurrency test starts an isolated PostgreSQL server on a private Unix socket. It skips when local PostgreSQL server tools are unavailable or the test runs as root. The other Songs integration tests use PGlite.
+
 ### Ownership and access
 
 The [web client](../../architecture.md#what-a-client-lends-an-app) supplies actions, navigation and the authenticated workspace. `SongsAccess.ts` verifies the original account, organization, church, deployment offering, enabled app and permissions on requests. The app validates changes at the store boundary. Reads return the church’s public collections, the signed-in user’s private collections and their own preferences.
