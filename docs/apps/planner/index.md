@@ -36,6 +36,8 @@ Times use the plan’s time zone even on a device elsewhere. To remove a service
 
 Open **Planner → Overview**. Choose **From**, **Through** and a service type, then **Apply filters**. The first visit shows four weeks from today in the church time zone. You can include past services and select up to 366 calendar days. The arrows move one whole period. **Compare with previous period** adds the preceding period of equal length with a label on each earlier service. Select a date and time to open its plan. On small screens the columns stack in date order.
 
+![Planner Overview shows three Sundays with music ready and one volunteer still to confirm for each service.](./overview.png)
+
 Readers see the latest publication for each visible plan. Editors see current drafts, including changes awaiting review. Archived plans are absent. A cancellation is marked on its own column. **Sermon series** and **Season** narrow the visible columns within these dates. The date and service filters determine the scope for workload, rotations and copying.
 
 In **Edit plan**, enter a series, season, speaker and worship leader. These are text fields shared by all times on the plan. Use consistent names to group dates, including existing plans. Names entered here will appear on publication. Use volunteer positions to request and track a commitment separately.
