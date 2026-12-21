@@ -344,6 +344,80 @@ test.describe('Songs', () => {
     await expect(edit.getByLabel('Lyrics and chords')).toHaveValue(source);
   });
 
+  test('publishes the original key typed into a new arrangement and exports its chart', async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await publish(page, 'Dawn');
+    await page.getByRole('button', { name: 'Add arrangement' }).click();
+    const dialog = page.getByRole('dialog');
+    const key = dialog.getByLabel('Original key');
+    const source = dialog.getByLabel('Lyrics and chords');
+    const save = dialog.getByRole('button', { name: 'Save song' });
+    await expect(key).toHaveValue('G');
+    await dialog.getByLabel('Arrangement', { exact: true }).fill('Choir');
+    await source.fill('{title: Dawn}');
+    await save.click();
+    await expect(dialog.getByRole('alert')).toContainText(
+      'Enter a title, an arrangement and a chart',
+    );
+    await source.fill('{key: D}\n[D]Rise');
+    await expect(key).toHaveValue('D');
+    await save.click();
+    await expect(dialog).toBeHidden();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Export ChordPro/u }).click();
+    const file = await download;
+    const exported = await readFile(await file.path(), 'utf-8');
+    expect(exported).toContain('{title: Dawn}');
+    expect(exported).toContain('{composer: Jo Reed}');
+    expect(exported).toContain('{subtitle: Choir}');
+    expect(exported).toContain('{key: D}\n[D]Rise');
+    expect(exported).not.toContain('{key: G}');
+  });
+
+  test('undoes an arrangement import and restores its draft with the shared song details', async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await publish(page, 'Dawn');
+    await page.setViewportSize({ width: 320, height: 720 });
+    const add = page.getByRole('button', { name: 'Add arrangement' });
+    await add.click();
+    const dialog = page.getByRole('dialog');
+    const arrangement = dialog.getByLabel('Arrangement', { exact: true });
+    const key = dialog.getByLabel('Original key');
+    const source = dialog.getByLabel('Lyrics and chords');
+    await arrangement.fill('Choir');
+    const imported = '{title: Other}\n{composer: Sam}\n{key: F}\n{tempo: 96}\n[F]Sing';
+    await dialog.getByLabel('Import ChordPro').setInputFiles({
+      name: 'choir.cho',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(imported),
+    });
+    await dialog.getByRole('button', { name: 'Replace chart' }).click();
+    await expect(key).toHaveValue('F');
+    await dialog.getByRole('button', { name: 'Undo' }).click();
+    await expect(key).toHaveValue('G');
+    await expect(source).toHaveValue(chart);
+    await dialog.getByRole('button', { name: 'Redo' }).click();
+    await expect(source).toHaveValue(imported);
+    await key.selectOption('D');
+    await page.keyboard.press('Escape');
+    await add.click();
+    await dialog.getByRole('button', { name: 'Restore edits' }).click();
+    await expect(source).toHaveValue(imported.replace('key: F', 'key: D'));
+    await expect(key).toHaveValue('D');
+    await expect(arrangement).toHaveValue('Choir');
+    await expect(dialog.getByLabel('Title', { exact: true })).toHaveValue('Dawn');
+    await expect(dialog.getByLabel('Writer', { exact: true })).toHaveValue('Jo Reed');
+    await checkWidth(page);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await add.click();
+    await expect(arrangement).toHaveValue('');
+    await expect(key).toHaveValue('G');
+  });
+
   test('preserves guitar tabs in source view and returns to visual editing for lyrics', async ({
     page,
   }) => {

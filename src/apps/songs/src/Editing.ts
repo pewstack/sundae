@@ -5,6 +5,7 @@ import { maxChartLength, maxDetailLength } from './Limits';
 import { songEditSchema } from './validations';
 
 const recoverySchema = songEditSchema.extend({
+  title: z.string().max(maxDetailLength),
   arrangement: z.string().max(maxDetailLength),
   chart: z.string().max(maxChartLength),
   tempo: z.string(),

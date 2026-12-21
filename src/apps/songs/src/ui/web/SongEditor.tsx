@@ -2,7 +2,6 @@ import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -10,26 +9,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@sundae/design-system/components/dialog';
-import { Field } from '@sundae/design-system/components/field';
-import { Input } from '@sundae/design-system/components/input';
-import { Label } from '@sundae/design-system/components/label';
-import { Textarea } from '@sundae/design-system/components/textarea';
 import { CheckIcon, CopyIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
-import { chartSections } from '../../Chart';
 import type { Song, SongEdit } from '../../contracts';
-import { finishedEdit, importChart, newEdit, recoverEdit } from '../../Editing';
+import { finishedEdit, newEdit, recoverEdit } from '../../Editing';
 import type { Edit } from '../../Editing';
-import {
-  maxCreditsLength,
-  maxDetailLength,
-  maxMeterLength,
-  maxTempo,
-  minTempo,
-} from '../../Limits';
-import { KeySelect } from './Chart';
-import { ChartEditor, ImportChart } from './ChartEditor';
+import { songEditSchema } from '../../validations';
 import { SaveError } from './SaveError';
 import { SongCreation } from './SongCreation';
 
@@ -51,128 +37,6 @@ function readRecovery(key: string, initial: Edit): Edit | undefined {
   } catch {
     return undefined;
   }
-}
-
-function Details(props: { edit: Edit; onChange: (patch: Partial<Edit>) => void }) {
-  const t = useTranslations('Songs');
-  const { edit } = props;
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Field label={t('title')}>
-        <Input
-          maxLength={maxDetailLength}
-          value={edit.title}
-          required
-          onChange={(event) => {
-            props.onChange({ title: event.target.value });
-          }}
-        />
-      </Field>
-      <Field label={t('writer')}>
-        <Input
-          maxLength={maxDetailLength}
-          value={edit.writer}
-          onChange={(event) => {
-            props.onChange({ writer: event.target.value });
-          }}
-        />
-      </Field>
-      <details className="min-w-0 sm:col-span-2">
-        <summary className="cursor-pointer py-2 text-label text-primary">
-          {t('song_details')}
-          <span className="ms-2 text-caption text-subtle-foreground">
-            {[edit.artist, edit.language, edit.source, edit.credits]
-              .filter(Boolean)
-              .join(' · ')
-              .slice(0, 90)}
-          </span>
-        </summary>
-        <div className="grid items-start gap-3 pt-2 sm:grid-cols-2">
-          <Field label={t('artist')}>
-            <Input
-              maxLength={maxDetailLength}
-              value={edit.artist}
-              onChange={(event) => {
-                props.onChange({ artist: event.target.value });
-              }}
-            />
-          </Field>
-          <Field label={t('language')}>
-            <Input
-              maxLength={maxDetailLength}
-              value={edit.language}
-              onChange={(event) => {
-                props.onChange({ language: event.target.value });
-              }}
-            />
-          </Field>
-          <Field label={t('source')}>
-            <Input
-              maxLength={maxDetailLength}
-              value={edit.source}
-              onChange={(event) => {
-                props.onChange({ source: event.target.value });
-              }}
-            />
-          </Field>
-          <Field label={t('credits')}>
-            <Textarea
-              rows={2}
-              maxLength={maxCreditsLength}
-              value={edit.credits}
-              onChange={(event) => {
-                props.onChange({ credits: event.target.value });
-              }}
-            />
-          </Field>
-        </div>
-      </details>
-      <Field label={t('arrangement')}>
-        <Input
-          required
-          maxLength={maxDetailLength}
-          value={edit.arrangement}
-          onChange={(event) => {
-            props.onChange({ arrangement: event.target.value });
-          }}
-        />
-      </Field>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Label className="grid content-start">
-          {t('original_key')}
-          <KeySelect
-            label={t('original_key')}
-            value={edit.key}
-            allModes
-            onChange={(key) => {
-              props.onChange({ key });
-            }}
-          />
-        </Label>
-        <Field label={t('tempo')}>
-          <Input
-            type="number"
-            min={minTempo}
-            max={maxTempo}
-            value={edit.tempo}
-            required
-            onChange={(event) => {
-              props.onChange({ tempo: event.target.value });
-            }}
-          />
-        </Field>
-        <Field label={t('meter')}>
-          <Input
-            maxLength={maxMeterLength}
-            value={edit.meter}
-            onChange={(event) => {
-              props.onChange({ meter: event.target.value });
-            }}
-          />
-        </Field>
-      </div>
-    </div>
-  );
 }
 
 function CopyText(props: { chart: string }) {
@@ -216,7 +80,7 @@ function useSongEdit(props: EditorProps) {
   const locale = useLocale();
   const [state, setState] = useState(() => {
     const initial = newEdit({ ...props, defaultName: t('acoustic') });
-    if (props.onBack && !props.song) {
+    if (!props.song) {
       initial.language =
         new Intl.DisplayNames(locale, { type: 'language' }).of(locale.split('-')[0] ?? locale) ??
         '';
@@ -309,18 +173,17 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
   const [failed, setFailed] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const stale = edit.version !== initial.version;
+  const isRevision = props.song && !props.addArrangement;
+  const createLabel = t(props.addArrangement ? 'add_arrangement' : 'new_song');
 
   function update(patch: Partial<Edit>) {
     setInvalid(false);
     change(patch);
   }
 
-  function saveLabel() {
-    return t(props.song && !props.addArrangement ? 'publish_revision' : 'save_song');
-  }
-
-  function applyImport(chart: string) {
-    update(importChart(edit, chart));
+  function cancel() {
+    discard();
+    props.close();
   }
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
@@ -328,16 +191,12 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
     if (stale || props.saving) {
       return;
     }
-    if (
-      !edit.title.trim() ||
-      !edit.chart.trim() ||
-      !edit.arrangement.trim() ||
-      (props.onBack && !chartSections(edit.chart).some((section) => section.lines.length))
-    ) {
+    const song = songEditSchema.safeParse(finishedEdit(edit));
+    if (!song.success) {
       setInvalid(true);
       return;
     }
-    const saved = await props.onSave(finishedEdit(edit));
+    const saved = await props.onSave(song.data);
     if (saved) {
       discard();
       props.close();
@@ -358,7 +217,6 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
     );
   }
 
-  const copy = (failed || stale) && <CopyText chart={edit.chart} />;
   const conflict = stale && (
     <Alert variant="warning">
       {t('review_current')}
@@ -390,71 +248,30 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
     </Alert>
   );
 
-  if (props.onBack) {
-    return (
-      <SongCreation
-        heading={t(props.song ? 'edit' : 'new_song')}
-        saveLabel={saveLabel()}
-        stale={stale}
-        editDetails={props.editDetails}
-        edit={edit}
-        initial={initial}
-        saving={props.saving}
-        onChange={update}
-        onBack={props.onBack}
-        onSubmit={submit}
-      >
-        {conflict}
-        {invalid && <Alert variant="destructive">{t('missing_fields')}</Alert>}
-        {hasDuplicate(props, edit) && <Alert variant="warning">{t('possible_duplicate')}</Alert>}
-        {lostRecovery && <Alert variant="warning">{t('recovery_failed')}</Alert>}
-        {failed && <SaveError />}
-        {copy}
-      </SongCreation>
-    );
-  }
-
   return (
-    <form
-      className="grid min-w-0 gap-4"
-      data-unsaved={edit !== initial || undefined}
+    <SongCreation
+      heading={isRevision ? t('edit') : createLabel}
+      saveLabel={t(isRevision ? 'publish_revision' : 'save_song')}
+      stale={stale}
+      editDetails={props.editDetails}
+      edit={edit}
+      initial={initial}
+      saving={props.saving}
+      dialog={!props.onBack}
+      onChange={update}
+      onExit={props.onBack ?? cancel}
       onSubmit={submit}
     >
       {conflict}
-      <fieldset className="grid min-w-0 gap-4" disabled={props.saving}>
-        <ImportChart hasText={Boolean(edit.chart)} onImport={applyImport} />
-        <Details edit={edit} onChange={update} />
-        {hasDuplicate(props, edit) && <Alert variant="warning">{t('possible_duplicate')}</Alert>}
-        <ChartEditor
-          value={edit.chart}
-          onChange={(chart) => {
-            update({ chart });
-          }}
-          onImport={applyImport}
-        />
-      </fieldset>
-      <div className="sticky -bottom-4 grid max-h-[45dvh] gap-2 overflow-y-auto border-t border-border bg-popover pt-3 pb-1 sm:-bottom-6">
-        {invalid && <Alert variant="destructive">{t('missing_fields')}</Alert>}
-        {failed && <SaveError />}
-        {lostRecovery && <Alert variant="warning">{t('recovery_failed')}</Alert>}
-        <DialogFooter className="items-center">
-          {!lostRecovery && edit !== initial && (
-            <span className="me-auto text-caption text-subtle-foreground">
-              {t('recovery_status')}
-            </span>
-          )}
-          {copy}
-          <DialogClose asChild>
-            <Button variant="outline" disabled={props.saving} onClick={discard}>
-              {t('cancel')}
-            </Button>
-          </DialogClose>
-          <Button type="submit" loading={props.saving} disabled={stale}>
-            {saveLabel()}
-          </Button>
-        </DialogFooter>
-      </div>
-    </form>
+      {invalid && <Alert variant="destructive">{t('missing_fields')}</Alert>}
+      {hasDuplicate(props, edit) && <Alert variant="warning">{t('possible_duplicate')}</Alert>}
+      {lostRecovery && <Alert variant="warning">{t('recovery_failed')}</Alert>}
+      {!lostRecovery && edit !== initial && (
+        <p className="text-caption text-subtle-foreground">{t('recovery_status')}</p>
+      )}
+      {failed && <SaveError />}
+      {(failed || stale) && <CopyText chart={edit.chart} />}
+    </SongCreation>
   );
 }
 
@@ -514,7 +331,7 @@ export function SongEditor(props: EditorProps) {
           <PlusIcon aria-hidden="true" />
         </Button>
       </DialogTrigger>
-      <DialogContent data-private="" className="p-4 sm:max-w-4xl sm:p-6">
+      <DialogContent data-private="" className="flex flex-col sm:max-w-6xl sm:p-6">
         <DialogHeader>
           <DialogTitle>
             {label} · {props.churchName}

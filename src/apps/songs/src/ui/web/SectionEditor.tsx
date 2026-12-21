@@ -1,12 +1,13 @@
 import { Button } from '@sundae/design-system/components/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@sundae/design-system/components/popover';
-import { LightbulbIcon, PlusIcon, Redo2Icon, Undo2Icon } from 'lucide-react';
+import { LightbulbIcon, PlusIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { lyrics } from '../../Chart';
 import type { Key } from '../../Chart';
 import { lyricRows } from '../../ChartStructure';
 import { palette, placeChord } from '../../Composition';
+import { HistoryButtons } from './ChartEditor';
 import { ChordPicker, LyricLine } from './LyricLine';
 import { AddSections, SectionActions } from './SongStructure';
 import type { StructureProps } from './SongStructure';
@@ -67,28 +68,7 @@ function ChordBar(props: ToolbarProps) {
           </PopoverContent>
         </Popover>
       )}
-      <div className="ms-auto flex gap-1 border-s border-border ps-2 [&_button:disabled]:bg-transparent">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('undo')}
-          title={t('undo')}
-          disabled={!props.onUndo}
-          onClick={props.onUndo}
-        >
-          <Undo2Icon aria-hidden="true" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('redo')}
-          title={t('redo')}
-          disabled={!props.onRedo}
-          onClick={props.onRedo}
-        >
-          <Redo2Icon aria-hidden="true" />
-        </Button>
-      </div>
+      <HistoryButtons onUndo={props.onUndo} onRedo={props.onRedo} />
     </div>
   );
 }

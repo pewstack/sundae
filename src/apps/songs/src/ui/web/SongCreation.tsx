@@ -17,31 +17,27 @@ import { SectionEditor } from './SectionEditor';
 import { StructureList } from './SongStructure';
 import type { StructureProps } from './SongStructure';
 
-type HeaderProps = {
+type CreationProps = {
   heading: string;
   saveLabel: string;
   saving: boolean;
   stale: boolean;
-  onBack: () => void;
-};
-
-type CreationProps = HeaderProps & {
+  dialog: boolean;
+  onExit: () => void;
+  onSubmit: (event: React.SubmitEvent<HTMLFormElement>) => void;
   edit: Edit;
   initial: Edit;
   editDetails?: boolean;
-  onSubmit: (event: React.SubmitEvent<HTMLFormElement>) => void;
   onChange: (patch: Partial<Edit>) => void;
   children: React.ReactNode;
 };
 
-function CreationHeader(
-  props: HeaderProps & {
-    preview: boolean;
-    hasText: boolean;
-    onImport: (value: string) => void;
-    onPreview: () => void;
-  },
-) {
+function CreationHeader(props: {
+  heading: string;
+  saving: boolean;
+  onBack: () => void;
+  children: React.ReactNode;
+}) {
   const t = useTranslations('Songs');
   return (
     <header className="flex min-h-15 shrink-0 flex-wrap items-center gap-2 border-b border-border py-1.5 text-heading">
@@ -60,24 +56,7 @@ function CreationHeader(
         disabled={props.saving}
         className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2 @max-sm/workspace:[&_button]:px-2"
       >
-        <ImportChart lyrics hasText={props.hasText} onImport={props.onImport} />
-        <span
-          className="mx-1 h-4 border-s border-border @max-2xl/workspace:hidden"
-          aria-hidden="true"
-        />
-        <Button
-          variant="outline"
-          aria-pressed={props.preview}
-          className="aria-pressed:bg-player"
-          title={t('chart_preview')}
-          onClick={props.onPreview}
-        >
-          <EyeIcon aria-hidden="true" />
-          <span className="@max-2xl/workspace:sr-only">{t('chart_preview')}</span>
-        </Button>
-        <Button type="submit" loading={props.saving} disabled={props.stale}>
-          {props.saveLabel}
-        </Button>
+        {props.children}
       </fieldset>
     </header>
   );
@@ -198,10 +177,26 @@ function useComposition(props: CreationProps) {
   };
 }
 
+function SongPreview(props: { edit: Edit; hasText: boolean }) {
+  const t = useTranslations('Songs');
+  const { edit } = props;
+  return (
+    <>
+      <h2 className="text-heading-1 text-heading">{edit.title || t('untitled')}</h2>
+      <p className="mt-0.5 mb-4 text-body-sm text-subtle-foreground">
+        {[edit.writer, edit.arrangement, edit.key, t('bpm', { tempo: edit.tempo }), edit.meter]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
+      {props.hasText ? <Chart chart={edit.chart} chords library /> : <p>{t('preview_empty')}</p>}
+    </>
+  );
+}
+
 export function SongCreation(props: CreationProps) {
   const t = useTranslations('Songs');
   const [preview, setPreview] = useState(false);
-  const [source, setSource] = useState(false);
+  const [source, setSource] = useState(props.dialog);
   const { edit } = props;
   const { outline, update, tooLong, undo, redo } = useComposition(props);
   const raw = source || !outline;
@@ -217,9 +212,42 @@ export function SongCreation(props: CreationProps) {
       next.chart = setTags(chart, [...new Set([...tags, ...chartMetadata(chart).tags])]);
     }
     update({ ...next, language: next.language || edit.language }, 0);
-    setSource(false);
     setPreview(false);
   }
+
+  const importer = <ImportChart lyrics={!props.dialog} hasText={hasText} onImport={load} />;
+  const notices = (
+    <div className="max-h-[45dvh] shrink-0 overflow-y-auto empty:hidden">
+      {props.children}
+      {tooLong && (
+        <Alert variant="destructive">{t('chart_too_long', { max: maxChartLength })}</Alert>
+      )}
+    </div>
+  );
+  const actions = (
+    <>
+      <Button
+        variant="outline"
+        aria-pressed={preview}
+        className="aria-pressed:bg-player"
+        title={t('chart_preview')}
+        onClick={() => {
+          setPreview(!preview);
+        }}
+      >
+        <EyeIcon aria-hidden="true" />
+        <span className="@max-2xl/workspace:sr-only">{t('chart_preview')}</span>
+      </Button>
+      {props.dialog && (
+        <Button variant="outline" onClick={props.onExit}>
+          {t('cancel')}
+        </Button>
+      )}
+      <Button type="submit" loading={props.saving} disabled={props.stale}>
+        {props.saveLabel}
+      </Button>
+    </>
+  );
 
   return (
     <form
@@ -227,26 +255,29 @@ export function SongCreation(props: CreationProps) {
       data-unsaved={edit !== props.initial || undefined}
       data-song-editor=""
       aria-label={props.heading}
-      className="@container/workspace flex flex-col wrap-anywhere md:h-full"
+      className={cn(
+        '@container/workspace flex min-w-0 flex-col wrap-anywhere',
+        props.dialog ? 'h-[min(42rem,70dvh)] min-h-0' : 'md:h-full',
+      )}
       onSubmit={props.onSubmit}
     >
       <div className="flex min-h-0 flex-1 flex-col @max-5xl/workspace:overflow-y-auto">
-        <CreationHeader
-          heading={props.heading}
-          saveLabel={props.saveLabel}
-          stale={props.stale}
-          hasText={hasText}
-          preview={preview}
-          saving={props.saving}
-          onBack={props.onBack}
-          onImport={load}
-          onPreview={() => {
-            setPreview(!preview);
-          }}
-        />
-        <div className="max-h-[45dvh] shrink-0 overflow-y-auto empty:hidden">{props.children}</div>
-        {tooLong && (
-          <Alert variant="destructive">{t('chart_too_long', { max: maxChartLength })}</Alert>
+        {props.dialog ? (
+          <fieldset disabled={props.saving} className="grid min-w-0 shrink-0 gap-2">
+            {importer}
+          </fieldset>
+        ) : (
+          <>
+            <CreationHeader heading={props.heading} saving={props.saving} onBack={props.onExit}>
+              {importer}
+              <span
+                className="mx-1 h-4 border-s border-border @max-2xl/workspace:hidden"
+                aria-hidden="true"
+              />
+              {actions}
+            </CreationHeader>
+            {notices}
+          </>
         )}
         <fieldset
           disabled={props.saving}
@@ -260,25 +291,7 @@ export function SongCreation(props: CreationProps) {
           {!raw && !preview && outline && <StructureList {...outline} />}
           <div className="@container/score min-w-0 pt-4 pb-5 @5xl/workspace:overflow-y-auto @5xl/workspace:px-5 @6xl/workspace:px-6">
             {preview ? (
-              <>
-                <h2 className="text-heading-1 text-heading">{edit.title || t('untitled')}</h2>
-                <p className="mt-0.5 mb-4 text-body-sm text-subtle-foreground">
-                  {[
-                    edit.writer,
-                    edit.arrangement,
-                    edit.key,
-                    t('bpm', { tempo: edit.tempo }),
-                    edit.meter,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-                {hasText ? (
-                  <Chart chart={edit.chart} chords library />
-                ) : (
-                  <p>{t('preview_empty')}</p>
-                )}
-              </>
+              <SongPreview edit={edit} hasText={hasText} />
             ) : (
               <>
                 <TitleField
@@ -297,6 +310,8 @@ export function SongCreation(props: CreationProps) {
                     {!outline && <Alert className="mb-3">{t('source_only')}</Alert>}
                     <ChartEditor
                       value={edit.chart}
+                      onUndo={undo}
+                      onRedo={redo}
                       onChange={(chart) => {
                         setSource(true);
                         update(editSource(edit, chart));
@@ -323,6 +338,17 @@ export function SongCreation(props: CreationProps) {
           <CreationDetails edit={edit} editDetails={props.editDetails} onChange={update} />
         </fieldset>
       </div>
+      {props.dialog && (
+        <>
+          {notices}
+          <fieldset
+            disabled={props.saving}
+            className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3"
+          >
+            {actions}
+          </fieldset>
+        </>
+      )}
     </form>
   );
 }

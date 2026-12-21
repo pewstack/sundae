@@ -4,7 +4,7 @@ import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { Label } from '@sundae/design-system/components/label';
 import { Textarea } from '@sundae/design-system/components/textarea';
-import { CloudDownloadIcon, FileUpIcon, PlusIcon } from 'lucide-react';
+import { CloudDownloadIcon, FileUpIcon, PlusIcon, Redo2Icon, Undo2Icon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { isChord } from '../../Chart';
@@ -120,9 +120,39 @@ export function ChartWarnings(props: { chart: string }) {
   );
 }
 
+export function HistoryButtons(props: { onUndo?: () => void; onRedo?: () => void }) {
+  const t = useTranslations('Songs');
+  return (
+    <div className="ms-auto flex gap-1 border-s border-border ps-2 [&_button:disabled]:bg-transparent">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t('undo')}
+        title={t('undo')}
+        disabled={!props.onUndo}
+        onClick={props.onUndo}
+      >
+        <Undo2Icon aria-hidden="true" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t('redo')}
+        title={t('redo')}
+        disabled={!props.onRedo}
+        onClick={props.onRedo}
+      >
+        <Redo2Icon aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
 export function ChartEditor(props: {
   value: string;
   onChange: (value: string) => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onImport: (value: string) => void;
 }) {
   const t = useTranslations('Songs');
@@ -151,6 +181,17 @@ export function ChartEditor(props: {
             rows={7}
             maxLength={maxChartLength}
             value={props.value}
+            onKeyDown={(event) => {
+              if (
+                !event.nativeEvent.isComposing &&
+                (event.ctrlKey || event.metaKey) &&
+                event.key.toLowerCase() === 'z'
+              ) {
+                event.preventDefault();
+                const restore = event.shiftKey ? props.onRedo : props.onUndo;
+                restore?.();
+              }
+            }}
             onPaste={(event) => {
               const input = event.currentTarget;
               const pasted = event.clipboardData.getData('text/plain');
@@ -200,6 +241,7 @@ export function ChartEditor(props: {
             <PlusIcon aria-hidden="true" />
             {t('insert_chord')}
           </Button>
+          <HistoryButtons onUndo={props.onUndo} onRedo={props.onRedo} />
         </div>
       </div>
       <div className="@container grid max-h-96 min-w-0 content-start gap-3 overflow-y-auto rounded-md bg-muted p-4">

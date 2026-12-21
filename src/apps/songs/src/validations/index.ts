@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { keys } from '../Chart';
+import { chartSections, keys } from '../Chart';
 import type { ChartTarget, SongsChange } from '../contracts';
 import {
   maxChartLength,
@@ -33,13 +33,15 @@ export const songEditSchema = z.object({
   id,
   songId: id,
   version,
-  title: detail,
+  title,
   writer: detail,
   artist: detail,
   language: detail,
   credits: text(maxCreditsLength).trim(),
   source: detail,
-  chart: text(maxChartLength).refine((value) => Boolean(value.trim())),
+  chart: text(maxChartLength).refine((chart) =>
+    chartSections(chart).some((section) => section.lines.length),
+  ),
   arrangement: detail.min(1),
   key,
   tempo: z.int().min(minTempo).max(maxTempo),
@@ -64,7 +66,7 @@ const preferenceEdit = z.discriminatedUnion('setting', [
 ]);
 
 export const songsChangeSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('publish'), song: songEditSchema.extend({ title }) }),
+  z.object({ type: z.literal('publish'), song: songEditSchema }),
   z.object({
     type: z.literal('archive'),
     songId: id,

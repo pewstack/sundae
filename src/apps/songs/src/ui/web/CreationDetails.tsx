@@ -26,6 +26,7 @@ function Suggestions(props: {
   label: string;
   value: string;
   choices: string[];
+  autoFocus?: boolean;
   limit?: number;
   required?: boolean;
   onChange: (value: string) => void;
@@ -35,6 +36,7 @@ function Suggestions(props: {
     <div className="relative min-w-0">
       <Input
         aria-label={props.label}
+        autoFocus={props.autoFocus}
         list={list}
         value={props.value}
         required={props.required}
@@ -178,6 +180,7 @@ export function CreationDetails(props: DetailsProps & { editDetails?: boolean })
         <h2 className="text-heading-3 text-heading">{t('arrangement')}</h2>
         <Suggestions
           label={t('arrangement')}
+          autoFocus={!edit.arrangement}
           value={edit.arrangement}
           choices={[t('acoustic'), t('full_band'), t('piano'), t('choir')]}
           required

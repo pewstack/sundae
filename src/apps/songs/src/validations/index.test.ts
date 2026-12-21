@@ -33,6 +33,8 @@ describe('Songs changes', () => {
   it.each([
     { title: ' ' },
     { chart: ' ' },
+    { chart: '{title: Dawn}\n{key: D}\n{tags: Morning}' },
+    { chart: '# Verse 1\n{soc}\n  \n{eoc}' },
     { chart: 'bad\0text' },
     { chart: 'x'.repeat(maxChartLength + 1) },
     { tempo: 301 },

@@ -70,6 +70,11 @@ describe(editSource, () => {
 });
 
 describe(recoverEdit, () => {
+  it('restores an unfinished draft with only chart headers', () => {
+    const draft = { ...base, title: '', arrangement: '', chart: '{key: D}' };
+    expect(recoverEdit(JSON.stringify(draft), base)).toStrictEqual(draft);
+  });
+
   it('retains the original version of interrupted work even when a newer edit exists', () => {
     const options = { defaultName: 'Acoustic' };
     const edit = { ...newEdit({ ...options, song }), chart: 'New text', tempo: '' };
