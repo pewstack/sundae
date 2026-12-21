@@ -1,6 +1,11 @@
 'use server';
 
-import { createChurch, findChurchAccess, setChurchApp } from '@sundae/app-churches/queries';
+import {
+  createChurch,
+  findChurchAccess,
+  setChurchApp,
+  setChurchTimezone,
+} from '@sundae/app-churches/queries';
 import { ChurchCreateValidation } from '@sundae/app-churches/validations';
 import { appMenus, churchesSection } from '@/libs/AppMenus';
 import { appCatalog } from '@/libs/Apps';
@@ -102,6 +107,17 @@ export async function setActiveChurchAction(input: {
   }
   const section = appMenus.organizations.sections.find((item) => item.id === input.section);
   return workspacePath(root, section?.path ?? appMenus.organizations.path);
+}
+
+export async function setChurchTimezoneAction(target: ChurchTarget, timezone: string) {
+  const church = await requireChurchWrite(target, 'churches.settings');
+  await setChurchTimezone({
+    db,
+    organizationId: church.organizationId,
+    churchId: church.id,
+    timezone,
+  });
+  revalidateDashboard();
 }
 
 export async function setChurchAppAction(

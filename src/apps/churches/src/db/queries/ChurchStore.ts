@@ -6,6 +6,7 @@ import type { Database } from '@sundae/libs/db';
 import type { AppDefinition } from '@sundae/libs/registry';
 import { and, eq, inArray, like, lte, sql } from 'drizzle-orm';
 import { inheritsChurchAdmin, resolveChurchRole } from '../../roles';
+import { defaultChurchTimezone, TimezoneValidation } from '../../validations/Timezone';
 import { churchTable } from '../schema/Church';
 import { churchAppTable } from '../schema/ChurchApp';
 import { churchMemberTable } from '../schema/ChurchMember';
@@ -67,7 +68,12 @@ export const createChurch = async (options: {
       candidate = `${base}-${attempt}`;
     }
 
-    await tx.insert(churchTable).values({ id, organizationId, name, slug: candidate });
+    const [organization] = await tx
+      .select({ metadata: organizationTable.metadata })
+      .from(organizationTable)
+      .where(eq(organizationTable.id, organizationId));
+    const timezone = defaultChurchTimezone(organization?.metadata ?? null);
+    await tx.insert(churchTable).values({ id, organizationId, name, slug: candidate, timezone });
     await tx.insert(churchMemberTable).values({
       id: crypto.randomUUID(),
       churchId: id,
@@ -184,6 +190,7 @@ export const findChurchAccess = async (options: {
       organizationId: churchTable.organizationId,
       name: churchTable.name,
       slug: churchTable.slug,
+      timezone: churchTable.timezone,
       organizationRole: organizationMemberTable.role,
       churchRole: churchMemberTable.role,
       grant: churchRoleTable.permission,
@@ -228,11 +235,33 @@ export const findChurchAccess = async (options: {
     organizationId: access.organizationId,
     name: access.name,
     slug: access.slug,
+    timezone: access.timezone,
     role,
     inherited: inheritsChurchAdmin(access.organizationRole),
     grant: parsePermissionSet(access.grant),
   };
 };
+
+/**
+ * Changes the church calendar and defaults without rescheduling existing services.
+ * @param options Target church, organization and time zone.
+ */
+export async function setChurchTimezone(options: {
+  db: Database;
+  organizationId: string;
+  churchId: string;
+  timezone: string;
+}) {
+  await options.db
+    .update(churchTable)
+    .set({ timezone: TimezoneValidation.parse(options.timezone) })
+    .where(
+      and(
+        eq(churchTable.id, options.churchId),
+        eq(churchTable.organizationId, options.organizationId),
+      ),
+    );
+}
 
 /**
  * Lists explicit church memberships for the organization’s user directory.

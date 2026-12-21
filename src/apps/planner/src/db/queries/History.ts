@@ -1,4 +1,3 @@
-import { churchTable } from '@sundae/app-churches/db';
 import {
   songArrangementTable as arrangement,
   songRevisionTable as revision,
@@ -9,12 +8,12 @@ import * as z from 'zod';
 import type { PlanSource } from '../../contracts';
 import type { Evidence } from '../../History';
 import { summarizeHistory } from '../../History';
-import { localDate } from '../../Schedule';
 import { recallSchema } from '../../validations';
 import {
   plannerCompletionTable as completion,
   plannerPublicationTable as publication,
 } from '../index';
+import { churchCalendar } from './ChurchCalendar';
 import { planStatus } from './Music';
 import type { Scope } from './Music';
 import { assignee, positionsFor, roster } from './Volunteers';
@@ -32,23 +31,20 @@ const slots = sql`
   LEFT JOIN ${completion} c ON c.church_id = p.church_id AND c.plan_id = p.id AND c.service_id = slot->>'id'
   WHERE slot->>'kind' = 'service' AND (NOT p.archived OR c.token IS NOT NULL) AND NOT p.cancelled`;
 
-export async function readMusicHistory(scope: MusicScope & { songId?: string }) {
+export async function readMusicHistory(scope: MusicScope & { songId?: string; now?: Date }) {
   const { db, churchId, songs, songId } = scope;
   if (!scope.canEdit || !songs || (songId !== undefined && !z.uuid().safeParse(songId).success)) {
     return null;
   }
-  const [church] = await db
-    .select({ timezone: churchTable.timezone })
-    .from(churchTable)
-    .where(eq(churchTable.id, churchId));
-  if (!church) {
+  const calendar = await churchCalendar(scope);
+  if (!calendar) {
     return null;
   }
   const result = await db.execute<Evidence>(sql`
     WITH services AS (${slots} AND p.church_id = ${churchId}),
     appearances AS (
       SELECT s.church_id, s.id, s.date, s.archived, s.service_name, s.clock, s.instant, item, ordinal, CASE
-        WHEN instant > CURRENT_TIMESTAMP THEN 'upcoming'
+        WHEN instant > ${calendar.instant}::timestamptz THEN 'upcoming'
         WHEN EXISTS (SELECT FROM jsonb_array_elements(actual) report
           WHERE report->>'id' = item->>'id' AND report->>'revisionId' = item->>'revisionId'
             AND report->>'skipped' = 'true') THEN 'skipped'
@@ -71,7 +67,7 @@ export async function readMusicHistory(scope: MusicScope & { songId?: string }) 
     WHERE NOT song.archived ${songId ? sql`AND song.id = ${songId}` : sql``}
     ORDER BY instant, s.id, ordinal, evidence DESC
   `);
-  return summarizeHistory(result.rows, localDate(church.timezone));
+  return summarizeHistory(result.rows, calendar.today);
 }
 
 async function selectedLeader(

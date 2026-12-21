@@ -15,10 +15,12 @@ import type {
   RoleSummary,
 } from '../../contracts';
 import { ChurchAppList } from './ChurchAppList';
+import { ChurchTimezone } from './ChurchTimezone';
 
 export function ChurchDetails(props: {
   listPath: string;
-  church: ChurchSummary;
+  church: ChurchSummary & { timezone: string };
+  setChurchTimezone?: ChurchActions['setChurchTimezone'];
   apps: ChurchApp[];
   setChurchApp?: ChurchActions['setChurchApp'];
   roles: RoleSummary[];
@@ -26,6 +28,7 @@ export function ChurchDetails(props: {
   roleActions?: RoleActions;
 }) {
   const t = useTranslations('Churches');
+  const handleSaveTimezone = props.setChurchTimezone;
   const { Link } = useAppNavigation();
   return (
     <SettingsPage>
@@ -44,6 +47,13 @@ export function ChurchDetails(props: {
           />
         }
       />
+      {handleSaveTimezone && (
+        <ChurchTimezone
+          key={props.church.timezone}
+          timezone={props.church.timezone}
+          onSave={handleSaveTimezone}
+        />
+      )}
       <ChurchAppList
         churchId={props.church.id}
         apps={props.apps}

@@ -1,8 +1,9 @@
+import { TimezoneValidation as timezone } from '@sundae/app-churches/validations';
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
 import type { PlannerChange, PlannerView, ScheduleChange } from '../contracts';
 import { kinds, maxItems, safeResource, sections } from '../Order';
-import { maxDayOffset, maxTimes, timezones, validTimes } from '../Schedule';
+import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
 
 const text = (length: number) =>
   z
@@ -15,7 +16,6 @@ const version = z.int32().nonnegative();
 const target = { id, version: version.positive() };
 const date = z.iso.date().refine((value) => !value.startsWith('0000'));
 const time = z.iso.time({ precision: -1 });
-const timezone = z.string().refine((value) => timezones.includes(value));
 const venue = text(200);
 const serviceType = z.strictObject({
   id,

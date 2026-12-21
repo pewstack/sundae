@@ -13,4 +13,5 @@ export {
   listChurchMemberships,
   listChurchesForUser,
   setChurchMembership,
+  setChurchTimezone,
 } from './ChurchStore';

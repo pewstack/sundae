@@ -1,16 +1,16 @@
-import { churchTable } from '@sundae/app-churches/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, between, eq, inArray } from 'drizzle-orm';
 import type { Overview, OverviewPlan, Period, RotationRole, Workload } from '../../contracts';
 import { movePeriod, periodLength, serviceSummary } from '../../MultiWeek';
 import { orderedItems } from '../../Order';
-import { dateAtOffset, localDate } from '../../Schedule';
+import { dateAtOffset } from '../../Schedule';
 import { overviewSchema } from '../../validations';
 import {
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
   plannerPositionTable as position,
 } from '../index';
+import { churchCalendar } from './ChurchCalendar';
 import type { Scope } from './Music';
 import { publishedTypes, readSnapshot } from './ReadPlanner';
 import type { ChurchScope } from './Volunteers';
@@ -119,6 +119,7 @@ export async function readOverview(options: {
   coordinatorId?: string;
   songs?: Scope['songs'];
   view: unknown;
+  now?: Date;
 }): Promise<Overview | null> {
   const parsed = overviewSchema.safeParse(options.view);
   if (!parsed.success) {
@@ -129,14 +130,11 @@ export async function readOverview(options: {
   return await options.db.transaction(
     async (db) => {
       const scope = { db, churchId };
-      const [church] = await db
-        .select({ timezone: churchTable.timezone })
-        .from(churchTable)
-        .where(eq(churchTable.id, churchId));
-      if (!church) {
+      const calendar = await churchCalendar({ ...scope, now: options.now });
+      if (!calendar) {
         return null;
       }
-      const from = parsed.data.from ?? localDate(church.timezone);
+      const from = parsed.data.from ?? calendar.today;
       const period = { from, to: parsed.data.to ?? dateAtOffset(from, 27), serviceTypeId };
       const range = compare ? { ...period, from: movePeriod(period, -1).from } : period;
       if (
