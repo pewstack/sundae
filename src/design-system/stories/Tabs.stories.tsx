@@ -94,6 +94,7 @@ async function expectCrawl(wave: HTMLElement, start: DOMRect) {
 }
 
 export const KeyboardNavigation = meta.story({
+  tags: ['!dev', '!autodocs'],
   async play({ canvas, userEvent }) {
     const first = canvas.getByRole('tab', { selected: true });
     await expectSelectionWave(first);

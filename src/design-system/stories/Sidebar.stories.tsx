@@ -31,6 +31,7 @@ export const Expanded = meta.story({
 });
 
 export const RestrictedSection = meta.story({
+  tags: ['!dev', '!autodocs'],
   args: { canEditServices: false },
   globals: { viewport: { value: 'desktop' } },
   parameters: {
@@ -52,6 +53,7 @@ export const RestrictedSection = meta.story({
 });
 
 export const CrossAppNavigation = meta.story({
+  tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'desktop' } },
   parameters: {
     docs: {
@@ -81,6 +83,7 @@ export const IconRail = meta.story({
   globals: { theme: 'stage', viewport: { value: 'tablet' } },
 });
 export const SubpageDropdown = meta.story({
+  tags: ['!dev', '!autodocs'],
   args: { defaultOpen: false },
   globals: { viewport: { value: 'tablet' } },
   async play({ canvas, canvasElement, userEvent }) {
@@ -107,6 +110,7 @@ export const Offcanvas = meta.story({
   },
 });
 export const KeyboardNavigation = meta.story({
+  tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'tablet' } },
   args: { collapsible: 'offcanvas' },
   async play({ canvas, userEvent }) {
@@ -133,6 +137,7 @@ export const KeyboardNavigation = meta.story({
 });
 
 export const MobileDrawer = meta.story({
+  tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement, userEvent }) {
     const labels = storyMessages().Stories;

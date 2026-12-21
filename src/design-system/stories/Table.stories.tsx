@@ -132,6 +132,7 @@ export const RowSelection = meta.story({
 });
 
 export const StageMobile = meta.story({
+  tags: ['!dev', '!autodocs'],
   render: TeamTable,
   globals: { theme: 'stage', viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement }) {

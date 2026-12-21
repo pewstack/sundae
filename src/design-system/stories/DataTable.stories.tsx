@@ -170,6 +170,7 @@ export const Directory = meta.story({
 
 export const NoMatches = meta.story({
   render: MemberDirectory,
+  tags: ['!dev', '!autodocs'],
   async play({ canvas, userEvent }) {
     const labels = storyMessages().Stories;
     await userEvent.selectOptions(
@@ -183,7 +184,7 @@ export const NoMatches = meta.story({
 
 export const StageMobile = meta.story({
   render: MemberDirectory,
-  tags: ['visual'],
+  tags: ['visual', '!dev', '!autodocs'],
   globals: { theme: 'stage', viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement, userEvent }) {
     const labels = storyMessages().Stories;
