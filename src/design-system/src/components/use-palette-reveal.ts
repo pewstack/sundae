@@ -10,6 +10,10 @@ type Reveal = {
   origin: string;
 };
 
+function prefersReducedMotion() {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 async function revealPalette(reveal: Reveal) {
   // Capture the incoming layout in both palettes, so only its colors change.
   const { surface, previous, origin } = reveal;
@@ -37,7 +41,7 @@ export function usePaletteReveal() {
   useLayoutEffect(() => {
     const reveal = pending.current;
     pending.current = null;
-    if (reveal && reveal.destination === palette) {
+    if (reveal && reveal.destination === palette && !prefersReducedMotion()) {
       void revealPalette(reveal);
     }
   }, [palette]);
@@ -52,7 +56,7 @@ export function usePaletteReveal() {
       surface['data-theme'] === 'stage' ||
       !document.startViewTransition ||
       !CSS.supports('selector(:active-view-transition-type(app-palette))') ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches
+      prefersReducedMotion()
     ) {
       return;
     }
