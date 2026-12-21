@@ -19,6 +19,12 @@ import { storyMessages } from '../src/design-system/stories/messages';
 import { firstLight } from './theme';
 import './preview.css';
 
+const handbookControls: Record<string, string[]> = {
+  'Components/Forms/Input': ['disabled', 'readOnly', 'required'],
+  'Components/Navigation/Tabs': ['orientation'],
+  'Components/Navigation/Sidebar': ['defaultOpen', 'collapsible'],
+};
+
 function HandbookPage() {
   const { story } = useOf('story', ['story']);
   return (
@@ -28,7 +34,11 @@ function HandbookPage() {
       <Description of="meta" />
       <Description of="story" />
       <Primary />
-      {!story.parameters.controls?.disable && <Controls />}
+      {!story.parameters.controls?.disable && (
+        <div className="max-w-full overflow-x-auto">
+          <Controls include={handbookControls[story.title]} />
+        </div>
+      )}
       <Stories includePrimary={false} />
     </>
   );
