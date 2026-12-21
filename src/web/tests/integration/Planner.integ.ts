@@ -1947,6 +1947,61 @@ test.describe('Volunteer scheduling', () => {
     expect(JSON.stringify(visible)).not.toMatch(/musician|Piano|pinned|coverage/u);
   });
 
+  test('clears renamed and removed account leaders but keeps typed names when reusing songs', async () => {
+    const { db } = store;
+    await db.$client.query(
+      "INSERT INTO church_member (id,church_id,user_id) VALUES ('guest','north','outsider')",
+    );
+    expect(await store.save({ type: 'plan', plan })).toBe('ok');
+    const song = { ...baptism(serviceId), kind: 'song' as const, title: 'Light' };
+    const items = [
+      { ...song, memberId: 'musician' },
+      { ...song, id: crypto.randomUUID(), memberId: 'outsider' },
+      { ...song, id: crypto.randomUUID(), leader: 'Max' },
+    ];
+    const scope = { ...north, coordinatorId: 'editor' };
+    const order = { items, targetMinutes: null };
+    expect(await store.save({ type: 'order', id: plan.id, version: 1, order }, scope)).toBe('ok');
+    await db.$client.query(`
+      UPDATE "user" SET name='Maxine' WHERE id='musician';
+      DELETE FROM church_member WHERE id='guest';
+    `);
+    const source = { id: plan.id, version: 2 };
+    const draft = await detail(plan.id);
+    expect(draft?.active?.order.items.map((item) => item.leader)).toEqual(['Maxine', '', 'Max']);
+
+    const copy = crypto.randomUUID();
+    expect(await store.save({ type: 'copy', ...source, date: '2031-03-09', newId: copy })).toBe(
+      'ok',
+    );
+    const name = 'Song leaders';
+    expect(await store.save({ type: 'saveTemplate', ...source, name })).toBe('ok');
+    const templates = await store.read('templates');
+    const template = templates?.templates?.find((row) => row.name === name);
+    const reused = crypto.randomUUID();
+    expect(
+      await store.save({
+        type: 'useTemplate',
+        id: template?.id ?? '',
+        date: '2031-03-16',
+        newId: reused,
+      }),
+    ).toBe('ok');
+    const destination = { id: crypto.randomUUID(), version: 1 };
+    expect(
+      await store.save({ type: 'plan', plan: { ...plan, id: destination.id, date: '2031-03-23' } }),
+    ).toBe('ok');
+    const input = { source, destination, items: items.map((item) => item.id) };
+    expect(await copyItems({ db, ...north, input })).toBe('ok');
+    await db.$client.query(`UPDATE "user" SET name='Max' WHERE id='musician'`);
+    const snapshots = await Promise.all([copy, reused, destination.id].map(detail));
+    for (const snapshot of snapshots) {
+      const copied = snapshot?.active?.order.items;
+      expect(copied?.map((item) => item.leader)).toEqual(['', '', 'Max']);
+      expect(copied?.map((item) => item.memberId)).toEqual([undefined, undefined, undefined]);
+    }
+  });
+
   test('rejects dispatch and responses after membership or app revocation', async () => {
     const target = await create('2031-03-02');
     expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');

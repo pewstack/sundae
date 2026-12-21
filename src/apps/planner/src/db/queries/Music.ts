@@ -162,7 +162,11 @@ export async function reusableOrder(scope: Scope, order: ServiceOrder): Promise<
   const allowed = new Set(visible.map((row) => row.revisionId));
   return {
     ...order,
-    items: order.items.map(({ memberId: _member, ...item }) => {
+    items: order.items.map(({ memberId, ...item }) => {
+      // An account's cached name must not become a manual credit when unlinked.
+      if (memberId) {
+        item.leader = '';
+      }
       if (!item.revisionId || allowed.has(item.revisionId)) {
         return item;
       }
