@@ -324,16 +324,20 @@ function DashboardSidebar(props: {
   );
 }
 
-export function DashboardWorkspace(props: {
+type DashboardWorkspaceProps = {
   user: DashboardUser;
   menu: DashboardMenu;
   invitations: Invitation[];
   children: React.ReactNode;
-}) {
+};
+
+function Workspace(
+  props: DashboardWorkspaceProps & { history: ReturnType<typeof useDashboardHistory> },
+) {
   const t = useTranslations('DashboardLayout');
   const pathname = usePathname();
   const router = useRouter();
-  const history = useDashboardHistory();
+  const { history } = props;
   const { apps, accountPath } = props.menu;
   const { app, shortcuts } = dashboardView(apps, pathname);
 
@@ -399,10 +403,17 @@ export function DashboardWorkspace(props: {
           />
         }
       >
-        <WorkspaceContent {...history.content}>
-          <DashboardVisits value={history.visits}>{props.children}</DashboardVisits>
-        </WorkspaceContent>
+        <WorkspaceContent {...history.content}>{props.children}</WorkspaceContent>
       </WorkspaceShell>
     </ChurchSwitch>
+  );
+}
+
+export function DashboardWorkspace(props: DashboardWorkspaceProps) {
+  const history = useDashboardHistory();
+  return (
+    <DashboardVisits value={history.visits}>
+      <Workspace {...props} history={history} />
+    </DashboardVisits>
   );
 }

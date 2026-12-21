@@ -167,17 +167,13 @@ When adding a public route, reserve its first path segment in `src/web/src/libs/
 
 The shell calls `getDashboardApps(church)` for the church in the URL. For an app that declares permissions, the user needs a read grant on at least one of its resources. Each restricted section also needs its own read grant. If the landing section is hidden, the first accessible section becomes the landing page. An app with no visible destinations stays out of the menu. Keep the route and API checks in place.
 
-Resolve new `appearance.icon` and `appearance.accent` names in the web client's `AppAppearance.tsx`.
+Resolve new `appearance.icon` and `appearance.accent` names in the web client's `AppAppearance.tsx`. Keep search and filters in the URL, and give links and fields stable destinations, names or IDs so Back can restore focus. Mark a form or editor with `data-unsaved="true"` while it holds a draft. The shell asks before switching churches and clears the previous church's page state on confirmation.
 
 For example, the shell can map People's `users` icon to an SVG and its `orange` accent to `primaryColor: 'var(--color-app-people)'`. Define the color in `src/design-system/src/theme.css`. Check the icon and active logo on both the light and Stage surfaces.
 
-#### History and focus
-
-Keep search and filters in the URL, and give links and fields stable destinations, names or IDs so Back can restore focus. Mark a form or editor with `data-unsaved="true"` while it holds a draft. The shell asks before switching churches and clears the previous church's page state on confirmation.
+For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
 
 The Songs library search is an exception because the same field accepts private lyrics. Keep its text in memory per history entry for the current user and church. Never put it in URLs, browser history state, logs or telemetry. Keep the key, archive filter, tab, sort order and page in the URL so links can reproduce them.
-
-For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
 
 ### 5. Register it in `mise.toml`
 
