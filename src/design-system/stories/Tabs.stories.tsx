@@ -26,7 +26,7 @@ const meta = preview.meta({
     controls: { include: ['orientation'] },
     docs: {
       description: {
-        component: `Use Tabs to switch panels on one page. For routes use NavLink from @sundae/design-system/navigation. The wave reaches toward the next label before its trailing edge follows. It repeats every 32px. Give the tab list an accessible name, keep labels short and let them wrap on a phone.
+        component: `Use Tabs for panels on one page and NavLink for routes. Name the tab list and keep labels short enough to wrap on a phone.
 
 Use Left and Right for horizontal tabs, Up and Down for vertical tabs. Arrow keys skip disabled panels. Tab moves into the selected panel.`,
       },
@@ -40,7 +40,9 @@ Use Left and Right for horizontal tabs, Up and Down for vertical tabs. Arrow key
 });
 
 export const Horizontal = meta.story({
-  parameters: usage(`import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
+  parameters: usage(`import {
+  Tabs, TabsContent, TabsList, TabsTrigger,
+} from '@sundae/design-system/components/tabs';
 
 <Tabs defaultValue="order">
   <TabsList aria-label={t('service')}>

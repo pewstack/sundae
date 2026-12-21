@@ -91,6 +91,7 @@ export default definePreview({
   decorators: [
     (Story, context) => {
       const stage = context.globals.theme === 'stage';
+      const palette = context.globals.palette;
       const screenshot = context.tags.includes('screenshot');
       const padding = context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8';
 
@@ -100,7 +101,7 @@ export default definePreview({
             lang="en"
             data-testid={screenshot || context.tags.includes('visual') ? 'visual' : undefined}
             data-screenshot={screenshot || undefined}
-            data-palette={context.globals.palette === 'default' ? undefined : context.globals.palette}
+            data-palette={palette === 'default' ? undefined : palette}
             data-theme={stage ? 'stage' : undefined}
             className={padding}
           >
