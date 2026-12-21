@@ -97,6 +97,33 @@ function Availability(props: { dates: string[]; onChange: ScheduleAction }) {
   );
 }
 
+function EmailVerification(props: { onVerifyEmail: () => Promise<boolean> }) {
+  const t = useTranslations('Planner');
+  const [status, setStatus] = useState<'sending' | 'sent' | 'failed'>();
+  return (
+    <section className="grid min-w-0 justify-items-start gap-2 border-t border-border pt-4">
+      <h2 className="text-heading-3 text-heading">{t('email_notifications')}</h2>
+      <p className="text-body-sm text-subtle-foreground">{t('verification_hint')}</p>
+      {status === 'sent' ? (
+        <output className="text-body-sm text-primary">{t('verification_sent')}</output>
+      ) : (
+        <Button
+          variant="outline"
+          loading={status === 'sending'}
+          onClick={async () => {
+            setStatus('sending');
+            const sent = await props.onVerifyEmail().catch(() => false);
+            setStatus(sent ? 'sent' : 'failed');
+          }}
+        >
+          {t('send_verification')}
+        </Button>
+      )}
+      {status === 'failed' && <Alert variant="destructive">{t('verification_failed')}</Alert>}
+    </section>
+  );
+}
+
 function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: OpenPlan }) {
   const t = useTranslations('Planner');
   const format = useFormatter();
@@ -249,6 +276,7 @@ export function ScheduleWorkspace(props: {
   personal?: PersonalSchedule;
   accountKey?: string;
   onCalendar?: CalendarAction;
+  onVerifyEmail?: () => Promise<boolean>;
   openings?: Opening[];
   onChange?: ScheduleAction;
   onRefresh: () => void;
@@ -290,14 +318,11 @@ export function ScheduleWorkspace(props: {
               </Empty>
             )}
           </section>
-          <div className="grid min-w-0 content-start gap-5">
+          <div key={props.accountKey} className="grid min-w-0 content-start gap-5">
             <Availability dates={personal.dates} onChange={onChange} />
+            {props.onVerifyEmail && <EmailVerification onVerifyEmail={props.onVerifyEmail} />}
             {props.onCalendar && (
-              <CalendarSubscription
-                key={props.accountKey}
-                active={personal.calendar}
-                onCalendar={props.onCalendar}
-              />
+              <CalendarSubscription active={personal.calendar} onCalendar={props.onCalendar} />
             )}
           </div>
         </WorkspaceColumns>

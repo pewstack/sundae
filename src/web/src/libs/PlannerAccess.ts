@@ -43,7 +43,7 @@ import { getSession } from '@/libs/Auth';
 import { getChurchSettings } from '@/libs/ChurchApps';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
-import { sendEmail } from '@/libs/Email';
+import { emailConfigured, sendEmail } from '@/libs/Email';
 import { routing } from '@/libs/I18nRouting';
 import { getBaseUrl, getI18nPath } from '@/utils/Helpers';
 
@@ -233,7 +233,7 @@ async function workspace(params: DashboardParams) {
   if (!access) {
     notFound();
   }
-  return { churchName: church.name, target, access };
+  return { churchName: church.name, target, access, user: session.user };
 }
 
 function scheduleAction(
@@ -291,7 +291,7 @@ function scheduleAction(
 }
 
 export async function getScheduleAccess(params: DashboardParams, view: 'personal' | 'openings') {
-  const { churchName, target, access } = await workspace(params);
+  const { churchName, target, access, user } = await workspace(params);
   const scope = { ...access, userId: target.userId };
   if (view === 'openings') {
     const openings = access.coordinatorId && (await readOpenings(scope));
@@ -325,6 +325,7 @@ export async function getScheduleAccess(params: DashboardParams, view: 'personal
   return {
     churchName,
     personal,
+    verificationEmail: emailConfigured && !user.emailVerified ? user.email : undefined,
     onChange: scheduleAction(target),
     onCalendar,
     accountKey: JSON.stringify([target.churchId, target.userId]),

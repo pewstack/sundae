@@ -338,8 +338,12 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
       await finishDelivery({ db, message, outcome: 'failed' });
       return allowed ? 'conflict' : 'unavailable';
     }
+    if (!allowed.verifiedEmail) {
+      await finishDelivery({ db, message, outcome: 'unverified' });
+      return 'ok';
+    }
     return {
-      to: allowed.email,
+      to: allowed.verifiedEmail,
       idempotencyKey: message.id,
       reminder: message.reminder,
       locale: message.locale,

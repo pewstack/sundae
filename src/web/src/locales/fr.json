@@ -1,4 +1,8 @@
 {
+  "VerificationEmail": {
+    "subject": "Vérifiez votre adresse e-mail",
+    "body": "Suivez ce lien pour vérifier l’adresse e-mail de votre compte. Si vous n’êtes pas à l’origine de cette demande, ignorez ce message.\n\n{link}"
+  },
   "InvitationEmail": {
     "subject": "Rejoignez une organisation sur {name}",
     "body": "Vous avez reçu une invitation à rejoindre {organization} sur {name}. Ouvrez le lien et connectez-vous ou créez un compte avec cette adresse e-mail.\n\n{link}\n\nSi vous ne reconnaissez pas cette invitation, vous pouvez l’ignorer."

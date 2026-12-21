@@ -43,8 +43,8 @@ const baseConfig: NextConfig = {
   logging: {
     // Server action arguments can contain unpublished lyrics.
     serverFunctions: false,
-    // Calendar clients authenticate with a private query string.
-    incomingRequests: { ignore: [/\/api\/planner\/calendar\.ics/u] },
+    // Both URLs contain private tokens in the query string.
+    incomingRequests: { ignore: [/\/api\/planner\/calendar\.ics/u, /\/api\/auth\/verify-email/u] },
     browserToTerminal: process.env.BROWSER_TO_TERMINAL_DISABLED !== 'true',
   },
   outputFileTracingIncludes: {

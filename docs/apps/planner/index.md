@@ -98,13 +98,18 @@ Conflicts are warnings. Planner compares assignments in the same church, includi
 
 ### Email and recovery
 
+You can always respond in **My schedule** without verifying an email address. When email is configured and your address is unverified, choose **Send verification email** in **My schedule** and open the link in your inbox. The link expires in one hour. If it expires, reload **My schedule** to request a new one. Signing up and signing in do not send verification emails.
+
+Planner checks the current account address before each request, retry and reminder. Verification enables future email notifications across your account. Earlier requests stay in the app. If you change your address, verify the new one to receive email again.
+
 **Operator setup.** Apply migration `0008_planner_delivery_retry` after the earlier migrations before deploying this version. It records when a retry starts so delayed email results cannot overwrite a newer attempt.
 
 [Configure email](../../self-hosting.md#email) for optional delivery. The message uses the coordinator’s interface language and links to **My schedule**. It contains no plan details or sign-in token. The member must sign in and still have access. Removing membership closes access to old requests, even after rejoining. Disabling Planner also closes the pages and actions.
 
 | Latest delivery | What to do |
 | --- | --- |
-| In app only | Email is unconfigured. Ask volunteers to check **My schedule**. |
+| In app only · Email address unverified | Ask the volunteer to check **My schedule**. If email is configured, they can verify their address there. |
+| In app only · Email not configured | Ask volunteers to check **My schedule**. |
 | Accepted by email provider | The provider accepted the message. Only a reply confirms participation. |
 | Email failed | The request is still in the app. **Retry email** reuses the same delivery key for up to 23 hours. For an interrupted send, refresh after two minutes. After 24 hours you can send a separate reminder if the request is still pending. Check the provider log first when delivery is uncertain. |
 
