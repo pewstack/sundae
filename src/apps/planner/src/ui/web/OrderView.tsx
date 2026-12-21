@@ -188,7 +188,7 @@ function ItemTitle(props: {
 function ItemNotes(props: { item: OrderItem }) {
   const t = useTranslations('Planner');
   return (
-    <dl className="grid gap-1 pb-1 text-body-sm whitespace-pre-wrap empty:hidden">
+    <dl className="grid gap-1 pb-1 text-body-sm whitespace-pre-wrap empty:hidden print:gap-0 print:pb-0">
       {(['cue', 'notes', 'music', 'technical'] as const).map(
         (field) =>
           props.item[field] && (
@@ -230,7 +230,13 @@ function useClock(plan: Plan) {
   };
 }
 
+export type ServiceSelection = {
+  selected?: string;
+  onSelect: (id: string) => void;
+};
+
 export function OrderView(props: {
+  service: ServiceSelection;
   plan: Plan;
   editing?: Editing;
   music?: MusicActions;
@@ -240,7 +246,7 @@ export function OrderView(props: {
   const { plan, editing } = props;
   const { order } = plan;
   const clock = useClock(plan);
-  const [selected, setSelected] = useState<string>();
+  const { selected, onSelect } = props.service;
   const services = plan.times.filter((slot) => slot.kind === 'service');
   const runs = services.map((slot) => ({ slot, ...timeOrder(order, slot.id) }));
   const current = runs.find((run) => run.slot.id === selected) ?? runs[0];
@@ -266,7 +272,7 @@ export function OrderView(props: {
               <li
                 key={item.id}
                 className={cn(
-                  'min-w-0 grid-cols-[auto_1fr] items-start gap-x-2 py-1.5 @md/order:grid-cols-[5rem_1fr_auto] print:grid print:break-inside-avoid print:grid-cols-[9rem_1fr]!',
+                  'min-w-0 grid-cols-[4.25rem_1fr] items-start gap-x-2 py-1.5 @md/order:grid-cols-[5rem_1fr_auto] print:grid print:break-inside-avoid print:grid-cols-[9rem_1fr]! print:py-1',
                   !editing && offset === undefined ? 'hidden' : 'grid',
                 )}
               >
@@ -321,16 +327,16 @@ export function OrderView(props: {
   });
   return (
     <div className="@container/order grid min-w-0 gap-3 text-body-sm print:block print:space-y-2">
-      <div className="flex flex-wrap gap-2" aria-live="polite">
+      <div className="flex flex-wrap gap-2 print:mb-2 print:break-after-avoid" aria-live="polite">
         {runs.map(({ slot, total, overrun }) => (
           <Button
             key={slot.id}
             variant="outline"
             disabled={runs.length === 1}
-            className="min-w-0 flex-auto flex-wrap justify-start gap-x-3 gap-y-1 px-2 py-2 text-start font-normal disabled:cursor-default disabled:bg-card disabled:text-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+            className="min-w-0 flex-auto flex-wrap justify-start gap-x-3 gap-y-1 px-2 py-2 text-start font-normal disabled:cursor-default disabled:bg-card disabled:text-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground print:min-h-0 print:break-inside-avoid print:border-black! print:bg-transparent! print:py-1"
             aria-pressed={slot.id === current.slot.id}
             onClick={() => {
-              setSelected(slot.id);
+              onSelect(slot.id);
             }}
           >
             <span className="font-semibold" data-numeric>

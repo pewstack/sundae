@@ -103,13 +103,13 @@ A bucket policy can therefore scope a credential to `org/<id>/*` and reach nothi
 
 Within a tenant, access is decided per kind of object rather than per tenant: see [who may read an object](/architecture#who-may-read-an-object).
 
-## Set up a Songs pilot
+## Set up a Songs or Planner pilot
 
-The steps below run the app from the checkout instead of the compose file above. The Songs configuration in steps 1 and 4 applies either way.
+The steps below run the app from the checkout instead of the compose file above. The app configuration in steps 1 and 4 applies either way.
 
 Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The local build and browser tests start disposable databases. Keep the pilot separate from them.
 
-1. Install Node.js 24 and pnpm as configured in the repository. Include `'songs'` in `settings.apps` in `sundae.config.ts` before building. Review `settings.allowSignup` for the deployment.
+1. Install Node.js 26 and pnpm as configured in the repository. Include `'planner'`, `'songs'` or both in `settings.apps` in `sundae.config.ts` before building. Review `settings.allowSignup` for the deployment.
 2. Supply `DATABASE_URL` for your PostgreSQL database, a private random `BETTER_AUTH_SECRET` of at least 32 characters and the public HTTPS origin in `NEXT_PUBLIC_APP_URL`. Point the deployment at an object store with the `S3_STORAGE_*` values, or set `STORAGE_DRIVER=file` and a `FILE_STORAGE_DIRECTORY` that survives a restart. Provide these during build and at runtime. Keep rate limiting enabled. Verify the migration process uses the intended database, since the repository’s local mise environment points to localhost.
 3. Back up an existing database first. From the repository root, install the locked dependencies, apply all migrations, then build and start the web client.
 
@@ -120,11 +120,11 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
    pnpm --dir src/web exec next start
    ```
 
-4. Serve the app over HTTPS at the configured origin. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable Songs for the pilot church and assign **Song library** read or read and write to the appropriate roles. Confirm a reader can open a published chart and cannot change the library.
+4. Serve the app over HTTPS at the configured origin. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
 
 ## Back up and restore {#restore}
 
-Back up the **whole Sundae database**. Songs relies on accounts, organization and church memberships, app settings, roles and grants in addition to its own tables. A single chart export cannot recover these relationships.
+Back up the **whole Sundae database**. Planner and Songs rely on accounts, organization and church memberships, app settings, roles and grants in addition to their own tables. A single chart export cannot recover these relationships.
 
 Uploaded files sit outside the database, in the object store. Under the compose file, two Docker volumes hold everything that cannot be rebuilt — `sundae-prod_postgres-data` and `sundae-prod_seaweed-data`, or `sundae-prod_storage-data` when `STORAGE_DRIVER=file` — but take the logical dump below alongside them, since a volume copy of a running cluster is not consistent.
 
@@ -136,7 +136,7 @@ pg_dump --format=custom --file=sundae.dump "$PGDATABASE"
 pg_restore --list sundae.dump
 ```
 
-Treat dumps as sensitive. They include account data, song charts and authentication records. Encrypt and restrict backups, store a copy separately and test restores regularly. Keep database roles, database grants, deployment configuration and secrets separately. Unsaved tab recovery data and files on musicians’ devices are outside the database.
+Treat dumps as sensitive. They include account data, draft notes, song charts and authentication records. Encrypt and restrict backups, store a copy separately and test restores regularly. Keep database roles, database grants, deployment configuration and secrets separately. Unsaved tab recovery data and files on musicians’ devices are outside the database.
 
 ### Rehearse a restore
 
@@ -150,11 +150,14 @@ pg_restore --exit-on-error --single-transaction --no-owner --no-acl \
 
 Apply the target server’s database grants, point an isolated copy of the matching app build at the restored database and restart it. Keep traffic and outbound integrations isolated. Verify the migration journal and compare with records captured before the dump.
 
-- Read the same arrangement as an editor and a reader. Check original line endings and accented lyrics, credits, author, dates and earlier revisions.
+Check the apps you run.
+
+- In Planner, compare the service types, templates, schedules, time zones and order with the originals. Check a service-specific item and chart pins. Open a plan with pending edits as an editor and its member link as a reader. Verify the approved key, publisher and time, and confirm the draft changes stay hidden. Check that archived member links remain unavailable.
+- In Songs, read the same arrangement as an editor and a reader. Check original line endings and accented lyrics, credits, author, dates and earlier revisions.
 - Open a saved collection with a repeat. Compare order, revision IDs and each sounding key. Check that the library can be newer than the collection.
 - Sign in as two different members and verify that each sees only their own capo and display settings.
 - Verify the enabled apps, memberships and role grants in two churches. Confirm the reader still cannot publish or open another church’s restricted chart.
 
-The development restore drill used PostgreSQL 16, two churches, two accounts, two published revisions, five collection entries pinned to the first revision, and personal settings. After a database restart, the original and restored Songs data matched. Repeat this drill with the actual deployment and backup system before relying on them.
+The development restore drill covered Songs only. It used PostgreSQL 16, two churches, two accounts, two published revisions, five collection entries pinned to the first revision, and personal settings. After a database restart, the original and restored Songs data matched. Repeat this drill with the actual deployment and backup system before relying on them.
 
 For a real recovery, pause writes, preserve the current database, restore into a fresh target and complete the checks above before moving traffic. Keep the previous database available for rollback. Review restored sessions and any membership or permission changes made since the backup before allowing access.

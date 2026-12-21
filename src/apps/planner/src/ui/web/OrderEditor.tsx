@@ -27,6 +27,7 @@ import { maxItems, moveItem, orderedItems } from '../../Order';
 import { ItemDialog } from './ItemDialog';
 import { LibrarySong } from './LibrarySong';
 import { OrderView } from './OrderView';
+import type { ServiceSelection } from './OrderView';
 
 function focusItem(item?: OrderItem) {
   requestAnimationFrame(() => {
@@ -36,6 +37,7 @@ function focusItem(item?: OrderItem) {
 
 function EditorContent(props: {
   plan: Plan;
+  service: ServiceSelection;
   music?: MusicActions;
   pending: boolean;
   onSave: (order: ServiceOrder) => Promise<PlannerResult>;
@@ -148,6 +150,7 @@ function EditorContent(props: {
             </div>
           </div>
           <OrderView
+            service={props.service}
             plan={{ ...props.plan, order }}
             editing={{ onEdit: setEditing, onMove: move, onRepeat: repeat, onRemove: remove }}
           />
@@ -185,6 +188,7 @@ function EditorContent(props: {
 
 export function OrderEditor(props: {
   plan: Plan;
+  service: ServiceSelection;
   music?: MusicActions;
   onSave: PlannerActions['change'];
 }) {
@@ -209,6 +213,7 @@ export function OrderEditor(props: {
       </DialogTrigger>
       {base && (
         <EditorContent
+          service={props.service}
           plan={base}
           music={props.music}
           pending={pending}

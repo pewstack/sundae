@@ -33,14 +33,14 @@ The definition says what the app is and what it can do, never where it lives. Pa
 
 ## Dependencies
 
-Use `depends_on` when an app cannot run without another. The catalog checks those IDs at build time, so a deployment cannot offer an app without what it needs, and again per church at runtime: [switching the dependency off](#enabling-an-app-for-a-church) stops this app too.
+The examples below use a hypothetical Scheduling app that extends [Planner](../apps/planner/index.md). Use `depends_on` when an app cannot run without another. The catalog checks those IDs at build time, so a deployment cannot offer an app without what it needs, and again per church at runtime: [switching the dependency off](#enabling-an-app-for-a-church) stops this app too.
 
 ```ts
 export const schedulingApp = {
   id: 'scheduling',
   nameTransKey: 'Scheduling.name',
   descriptionTransKey: 'Scheduling.description',
-  depends_on: ['services'],
+  depends_on: ['planner'],
   permissions: schedulingPermissions,
 } as const satisfies AppDefinition;
 ```
@@ -72,30 +72,30 @@ The client decides where each app is mounted. In the web client that is `src/web
 
 ```ts
 export const appMenus = {
-  services: {
-    path: '/services',
+  planner: {
+    path: '/planner',
     sections: [
-      { id: 'plans', appId: 'services', labelTransKey: 'Services.plans', path: '/services' },
+      { id: 'plans', appId: 'planner', labelTransKey: 'Planner.plans', path: '/planner' },
       {
         id: 'templates',
-        appId: 'services',
-        labelTransKey: 'Services.templates',
-        path: '/services/templates',
+        appId: 'planner',
+        labelTransKey: 'Planner.templates',
+        path: '/planner/templates',
       },
       {
         id: 'volunteers',
         appId: 'scheduling',
         labelTransKey: 'Scheduling.volunteers',
-        path: '/services/volunteers',
+        path: '/planner/volunteers',
         icon: 'users',
-        permission: 'scheduling.manage',
+        permission: 'scheduling.assignments',
       },
     ],
   },
 } as const satisfies Record<string, AppMenuManifest<string>>;
 ```
 
-A section's `appId` names the app that owns the destination, which is how one menu lists another app's page. Volunteers sits in the Services menu but belongs to Scheduling, so it appears only while Scheduling is enabled and reachable, and disappears without it while Services keeps its own sections.
+A section's `appId` names the app that owns the destination, which is how one menu lists another app's page. Volunteers sits in the Planner menu but belongs to Scheduling, so it appears only while Scheduling is enabled and reachable, and disappears without it while Planner keeps its own sections.
 
 A menu without `sections` falls back to a single link at `path`, labelled and iconed from the app's definition.
 
@@ -107,7 +107,7 @@ Resolve the menu in the app's route layout with `navigationFor({ appId, canAcces
 - `hasPermission(ownerId, permission)` checks restricted sections against their owner, not the host, and hides them without a grant. Recompute access when the active church changes.
 - Mount each destination in the shell and enforce every involved app's availability and permissions on its own page and API: menu visibility grants no access.
 
-The build fails when a menu names an app no package provides, a section references a permission its owner never declared, or two destinations in one menu share an ID or path. Trailing slashes are ignored, so `/services` and `/services/` are the same destination.
+The build fails when a menu names an app no package provides, a section references a permission its owner never declared, or two destinations in one menu share an ID or path. Trailing slashes are ignored, so `/planner` and `/planner/` are the same destination.
 
 Counter mounts a single destination, so the shell hides its menu until a second section is declared. Per-church permissions are [Phase 2](../roadmap.md#phase-2-organization-settings).
 
