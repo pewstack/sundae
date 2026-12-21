@@ -23,7 +23,7 @@ import {
 } from '../index';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
-import { definition, positionsFor, resolveLeaders, roster } from './Volunteers';
+import { definition, locksSchedule, positionsFor, resolveLeaders, roster } from './Volunteers';
 
 async function saveType(scope: Scope, edit: ServiceType): Promise<PlannerResult> {
   const { db, churchId } = scope;
@@ -112,10 +112,7 @@ async function savePlan(
         slotMinutes(slot) !== slotMinutes(next)
       );
     });
-  if (
-    scheduleChanged &&
-    required.some((row) => row.status === 'pending' || row.status === 'accepted')
-  ) {
+  if (scheduleChanged && required.some(locksSchedule)) {
     return 'schedule_locked';
   }
   const order = reconcileOrder(current.order, fields.times);

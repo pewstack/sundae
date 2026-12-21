@@ -13,7 +13,7 @@ import {
   plannerDeliveryTable as delivery,
 } from '../index';
 import type { ChurchScope } from './Volunteers';
-import { roster, assignee, definition } from './Volunteers';
+import { roster, assignee, definition, locksSchedule, positionsFor } from './Volunteers';
 
 type ReadScope = { db: Database; churchId: string; userId: string };
 type Delivery = typeof delivery.$inferSelect;
@@ -189,6 +189,35 @@ async function board(scope: ChurchScope & { userId: string; personal?: boolean; 
     return { row, entry, warnings };
   });
   return { result, dates, accounts };
+}
+
+export async function readWithdrawals(
+  scope: ChurchScope & { userId: string; planId: string },
+): Promise<Team | undefined> {
+  const positions = await positionsFor(scope, scope.planId);
+  const requests = positions.filter(locksSchedule);
+  if (!requests.length) {
+    return undefined;
+  }
+  const ids = requests.flatMap((row) => (row.userId ? [row.userId] : []));
+  const accounts = await roster(scope, [scope.userId, ...ids]);
+  if (!accounts.get(scope.userId)?.coordinator) {
+    return undefined;
+  }
+  return {
+    withdrawOnly: true,
+    volunteers: [],
+    positions: requests.map((row) => {
+      const user = assignee(row, accounts);
+      return {
+        ...definition(row),
+        status: user ? row.status : 'revoked',
+        volunteer: user ? { userId: user.userId, name: user.name } : undefined,
+        overlap: false,
+        unavailable: false,
+      };
+    }),
+  };
 }
 
 export async function readTeam(

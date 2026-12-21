@@ -1563,6 +1563,81 @@ test.describe('Volunteer scheduling', () => {
     ).toBe('ok');
   };
 
+  const expectWithdrawal = async (state: 'past' | 'cancelled') => {
+    const target = await create('2031-03-02');
+    const { id, positionId } = target;
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    if (state === 'past') {
+      await accept(id);
+      await store.db.$client.query("UPDATE planner_plan SET date='2021-03-07' WHERE id=$1", [id]);
+    } else {
+      expect(await store.save({ type: 'cancel', id, version: 4, cancelled: true })).toBe('ok');
+    }
+
+    const draft = await detail(id);
+    expect(draft?.team).toMatchObject({
+      withdrawOnly: true,
+      volunteers: [],
+      positions: [
+        {
+          id: positionId,
+          status: state === 'past' ? 'accepted' : 'pending',
+          volunteer: { name: 'Max' },
+        },
+      ],
+    });
+    const moved = { ...plan, id, date: '2031-03-09', version: 5 };
+    expect(await store.save({ type: 'plan', plan: moved })).toBe('schedule_locked');
+    const clear = { ...target, type: 'assign', version: 5, userId: null } as const;
+    expect(await schedule(clear, 'musician')).toBe('unavailable');
+    expect(await schedule({ ...clear, version: 4 })).toBe('conflict');
+    expect(await schedule({ ...clear, userId: 'editor' })).toBe('conflict');
+    expect(await schedule({ ...target, type: 'remove', version: 5 })).toBe('conflict');
+    expect(await schedule({ ...target, type: 'retry', version: 5 })).toBe('conflict');
+    expect(await schedule(clear)).toBe('ok');
+    expect(await personal()).toMatchObject({ duties: [] });
+    expect(await store.save({ type: 'plan', plan: { ...moved, version: 6 } })).toBe('ok');
+    const updated = await detail(id);
+    expect(updated?.active).toMatchObject({ date: moved.date, cancelled: state === 'cancelled' });
+    expect(updated?.leaders).toMatchObject([{ id: positionId, leader: 'Piano' }]);
+    const history = await store.db.$client.query(
+      'SELECT id FROM planner_delivery WHERE position_id=$1',
+      [positionId],
+    );
+    expect(history.rows).toEqual([{ id: deliveries[0]?.idempotencyKey }]);
+    expect(deliveries).toHaveLength(1);
+  };
+
+  test('withdraws an accepted request before rescheduling a past plan', async () => {
+    await expectWithdrawal('past');
+  });
+
+  test('withdraws a pending request before rescheduling a cancelled plan', async () => {
+    await expectWithdrawal('cancelled');
+  });
+
+  test('preserves declined requests on cancelled plans', async () => {
+    const { id, positionId, requestId } = await decline('2031-03-02');
+    expect(await store.save({ type: 'cancel', id, version: 5, cancelled: true })).toBe('ok');
+    const cancelled = await detail(id);
+    expect(cancelled?.team).toBeUndefined();
+    const clear = { id, positionId, type: 'assign', version: 6, userId: null } as const;
+    expect(await schedule(clear)).toBe('conflict');
+    expect(await personal()).toMatchObject({ duties: [{ requestId, status: 'declined' }] });
+  });
+
+  test('blocks withdrawals from archived plans', async () => {
+    const target = await create('2031-03-02');
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    expect(await store.save({ type: 'archive', id: target.id, version: 4, archived: true })).toBe(
+      'ok',
+    );
+    const archived = await detail(target.id);
+    expect(archived?.team).toBeUndefined();
+    const clear = { ...target, type: 'assign', version: 5, userId: null } as const;
+    expect(await schedule(clear)).toBe('conflict');
+  });
+
   test('limits unlinked assignee names to coordinators in draft snapshots', async () => {
     const target = await create('2031-03-02');
     expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');

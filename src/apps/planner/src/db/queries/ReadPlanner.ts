@@ -14,7 +14,7 @@ import {
 } from '../index';
 import { reportsFor } from './Completion';
 import type { Scope } from './Music';
-import { readTeam } from './ReadSchedule';
+import { readTeam, readWithdrawals } from './ReadSchedule';
 import { starts } from './Starts';
 import { resolveLeaders, roster } from './Volunteers';
 
@@ -175,20 +175,20 @@ async function teamForDraft(scope: {
   userId: string;
   active: PlannerSnapshot['active'];
   published: boolean;
-}) {
+}): Promise<PlannerSnapshot['team']> {
   const { active, published } = scope;
-  return active &&
-    !published &&
-    !active.archived &&
-    !active.cancelled &&
-    active.date >= localDate(active.timezone)
-    ? await readTeam({
-        db: scope.db,
-        churchId: scope.churchId,
-        userId: scope.userId,
-        planId: active.id,
-      })
-    : undefined;
+  if (!active || published || active.archived) {
+    return undefined;
+  }
+  const target = {
+    db: scope.db,
+    churchId: scope.churchId,
+    userId: scope.userId,
+    planId: active.id,
+  };
+  return active.cancelled || active.date < localDate(active.timezone)
+    ? await readWithdrawals(target)
+    : await readTeam(target);
 }
 
 async function prepareMusic(
@@ -218,7 +218,7 @@ async function prepareMusic(
   ) {
     return undefined;
   }
-  if (team) {
+  if (team && !team.withdrawOnly) {
     return team.volunteers.filter((row) => row.name);
   }
   const accounts = await roster(scope);

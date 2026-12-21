@@ -2,7 +2,7 @@ import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
-import type { PlannerActions, PlannerView } from '../../contracts';
+import type { Plan, PlannerActions, PlannerView, ScheduleAction, Team } from '../../contracts';
 import messages from '../../locales/en.json';
 import { newPlan } from './PlanFields';
 import { PlannerWorkspace } from './PlannerWorkspace';
@@ -28,7 +28,13 @@ const active = {
 
 function workspace(
   verify: PlannerActions['verify'],
-  options: { workspaceKey?: string; requiresSongsToPublish?: boolean } = {},
+  options: {
+    workspaceKey?: string;
+    requiresSongsToPublish?: boolean;
+    plan?: Plan;
+    team?: Team;
+    schedule?: ScheduleAction;
+  } = {},
 ) {
   const workspaceKey = options.workspaceKey ?? 'north';
   return (
@@ -40,7 +46,8 @@ function workspace(
         canPublish
         view={{ tab: 'upcoming', page: 0, plan: active.id }}
         snapshot={{
-          active,
+          active: options.plan ?? active,
+          team: options.team,
           pendingChanges: [{ kind: 'first' }],
           requiresSongsToPublish: options.requiresSongsToPublish,
           types: [service],
@@ -48,7 +55,7 @@ function workspace(
           plans: [],
           hasNext: false,
         }}
-        actions={{ verify, change: vi.fn<PlannerActions['change']>() }}
+        actions={{ verify, change: vi.fn<PlannerActions['change']>(), schedule: options.schedule }}
         getMemberLink={() => ''}
         onNavigate={vi.fn<(view: PlannerView) => void>()}
         onRefresh={vi.fn<() => void>()}
@@ -59,6 +66,52 @@ function workspace(
 }
 
 describe(PlannerWorkspace, () => {
+  it('limits a cancelled team to clearing the current assignment', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const volunteer = { userId: 'musician', name: 'Max' };
+    const team: Team = {
+      volunteers: [volunteer],
+      positions: [
+        {
+          id: 'piano',
+          name: 'Piano',
+          serviceId: null,
+          volunteer,
+          status: 'pending',
+          overlap: false,
+          unavailable: false,
+          canRetry: true,
+        },
+      ],
+    };
+    const view = await render(workspace(verify, { team, schedule }));
+    const retry = page.getByRole('button', { name: 'Retry email' });
+    const select = page.getByRole('combobox', { name: 'Volunteer for Piano' });
+    await expect.element(retry).toBeVisible();
+    await expect.element(select).toHaveValue(volunteer.userId);
+
+    await view.rerender(
+      workspace(verify, {
+        plan: { ...active, cancelled: true, version: 4 },
+        team: { ...team, volunteers: [], withdrawOnly: true },
+        schedule,
+      }),
+    );
+    await expect.element(select).not.toBeInTheDocument();
+    await expect.element(retry).not.toBeInTheDocument();
+    const add = page.getByRole('button', { name: 'Add position' });
+    await expect.element(add).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Clear assignment' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      type: 'assign',
+      id: active.id,
+      version: 4,
+      positionId: 'piano',
+      userId: null,
+    });
+  });
+
   it('guides publishers when the preview hides rehearsal changes', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue({
       music: false,

@@ -113,6 +113,13 @@ export async function roster(scope: ChurchScope & { dispatch?: boolean }, ids?: 
 }
 
 export type PositionRow = typeof position.$inferSelect;
+
+export function locksSchedule(
+  row: PositionRow,
+): row is PositionRow & { status: 'pending' | 'accepted' } {
+  return row.status === 'pending' || row.status === 'accepted';
+}
+
 export function assignee(row: PositionRow, accounts: Map<string, Account>) {
   const user = row.userId ? accounts.get(row.userId) : undefined;
   return user && user.membership === row.membership ? user : undefined;
