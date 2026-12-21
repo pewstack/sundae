@@ -5,7 +5,15 @@ import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { CalendarDaysIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import {
+  Activity,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 import { useTranslations } from 'use-intl';
 import type {
   PlannerActions,
@@ -75,28 +83,43 @@ function afterChange(
 
 function useAccess(actions: PlannerActions, version?: number) {
   const [musicRevoked, setMusicRevoked] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
-
+  const [status, setStatus] = useState<'verified' | 'disconnected' | 'unavailable'>('verified');
+  const requests = useRef(0);
   const [outdated, setOutdated] = useState<number>();
   const changed = version !== undefined && outdated === version;
 
+  function revoke() {
+    requests.current += 1;
+    setStatus('unavailable');
+  }
+
   async function verify() {
+    requests.current += 1;
+    const { current } = requests;
     try {
       const access = await actions.verify();
-      if (access) {
-        setMusicRevoked(!access.music);
-        setOutdated(access.changed ? version : undefined);
-        return !access.changed;
+      if (!access) {
+        revoke();
+        return false;
       }
+      // An older response must never reopen a disconnected or revoked workspace.
+      if (current !== requests.current) {
+        return false;
+      }
+      setMusicRevoked(!access.music);
+      setOutdated(access.changed ? version : undefined);
+      setStatus('verified');
+      return !access.changed;
     } catch {
-      // Clear protected content when verification is unavailable.
+      if (current === requests.current) {
+        setStatus('disconnected');
+      }
+      return false;
     }
-    setUnavailable(true);
-    return false;
   }
 
   const checkVisible = useEffectEvent(() => {
-    if (!unavailable && document.visibilityState === 'visible') {
+    if (status !== 'unavailable' && document.visibilityState === 'visible') {
       void verify();
     }
   });
@@ -108,10 +131,13 @@ function useAccess(actions: PlannerActions, version?: number) {
     }
     const timer = window.setInterval(checkAccess, 30_000);
     window.addEventListener('focus', checkAccess);
+    window.addEventListener('online', checkAccess);
     window.addEventListener('pageshow', checkAccess);
     return () => {
+      requests.current += 1;
       window.clearInterval(timer);
       window.removeEventListener('focus', checkAccess);
+      window.removeEventListener('online', checkAccess);
       window.removeEventListener('pageshow', checkAccess);
     };
   }, []);
@@ -121,8 +147,8 @@ function useAccess(actions: PlannerActions, version?: number) {
     changed,
     music: musicRevoked ? undefined : actions.music,
     completion: musicRevoked && actions.music ? undefined : actions.completion,
-    unavailable,
-    setUnavailable,
+    status,
+    revoke,
   };
 }
 
@@ -184,23 +210,20 @@ type WorkspaceProps = {
   onTemplates: () => void;
 };
 
-function Workspace(props: WorkspaceProps) {
+function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof useAccess> }) {
   const t = useTranslations('Planner');
   const { view, snapshot } = props;
   const canEdit = props.canEdit && !view?.published;
   const { types, active, templates } = snapshot;
   const handleSchedule = props.actions.schedule;
   const [pending, startTransition] = useTransition();
-  const { music, completion, unavailable, setUnavailable, changed, verify } = useAccess(
-    props.actions,
-    active?.version,
-  );
+  const { music, completion, revoke, changed, verify } = props.access;
 
   async function save(change: PlannerChange): Promise<PlannerResult> {
     try {
       const result = await props.actions.change(change);
       if (result === 'unavailable') {
-        setUnavailable(true);
+        revoke();
       }
       if (result !== 'ok') {
         return result;
@@ -227,9 +250,6 @@ function Workspace(props: WorkspaceProps) {
     }
   }
 
-  if (unavailable) {
-    return <PlannerUnavailable />;
-  }
   const heading = view ? 'plans' : 'service_types';
   const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
   const section = workspaceSection({ snapshot, view, canEdit });
@@ -310,6 +330,37 @@ function Workspace(props: WorkspaceProps) {
         <ServiceTypes types={types} canEdit={canEdit} onSave={save} />
       )}
     </div>
+  );
+}
+
+function Workspace(props: WorkspaceProps) {
+  const t = useTranslations('Planner');
+  const access = useAccess(props.actions, props.snapshot.active?.version);
+  if (access.status === 'unavailable') {
+    return <PlannerUnavailable />;
+  }
+  const disconnected = access.status === 'disconnected';
+  // Hide portals and suspend their focus traps while keeping edits in this keyed workspace.
+  return (
+    <>
+      {disconnected && (
+        <Alert variant="warning" className="mt-4">
+          {t('disconnected')}
+          <Button
+            variant="outline"
+            className="justify-self-start"
+            onClick={() => {
+              void access.verify();
+            }}
+          >
+            {t('refresh')}
+          </Button>
+        </Alert>
+      )}
+      <Activity mode={disconnected ? 'hidden' : 'visible'}>
+        <WorkspaceContent {...props} access={access} />
+      </Activity>
+    </>
   );
 }
 

@@ -78,6 +78,7 @@
     "conflict": "En nyare version har sparats. Kopiera dina ändringar, stäng och uppdatera.",
     "failed": "Det gick inte att spara ändringarna.",
     "unavailable": "Planeringen eller den här planen är inte tillgänglig.",
+    "disconnected": "Det gick inte att bekräfta åtkomsten. Planeringen återansluter automatiskt.",
     "templates": "Mallar",
     "no_templates": "Inga mallar ännu",
     "first_template": "Öppna en plan och välj ”Spara som mall” för att återanvända schemat och gudstjänstordningen.",

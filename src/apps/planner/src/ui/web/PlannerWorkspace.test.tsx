@@ -1,0 +1,125 @@
+import { IntlProvider } from 'use-intl';
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page } from 'vitest/browser';
+import type { PlannerActions, PlannerView } from '../../contracts';
+import messages from '../../locales/en.json';
+import { newPlan } from './PlanFields';
+import { PlannerWorkspace } from './PlannerWorkspace';
+
+const verified = { music: true, changed: false };
+const service = {
+  id: 'sun',
+  name: 'Sunday',
+  version: 1,
+  venue: '',
+  timezone: 'UTC',
+  time: '10:00',
+};
+const active = {
+  ...newPlan(service),
+  title: 'Private plan',
+  version: 3,
+  cancelled: false,
+  archived: false,
+  starts: {},
+  order: { items: [], targetMinutes: null },
+};
+
+function workspace(verify: PlannerActions['verify'], workspaceKey = 'north') {
+  return (
+    <IntlProvider locale="en" messages={messages} timeZone="UTC">
+      <PlannerWorkspace
+        workspaceKey={workspaceKey}
+        churchName={workspaceKey}
+        canEdit
+        canPublish
+        view={{ tab: 'upcoming', page: 0, plan: active.id }}
+        snapshot={{
+          active,
+          pendingChanges: [],
+          types: [service],
+          timezone: 'UTC',
+          plans: [],
+          hasNext: false,
+        }}
+        actions={{ verify, change: vi.fn<PlannerActions['change']>() }}
+        getMemberLink={() => ''}
+        onNavigate={vi.fn<(view: PlannerView) => void>()}
+        onRefresh={vi.fn<() => void>()}
+        onTemplates={vi.fn<() => void>()}
+      />
+    </IntlProvider>
+  );
+}
+
+describe(PlannerWorkspace, () => {
+  it('restores hidden edits in nested dialogs after access is verified', async () => {
+    const retry = Promise.withResolvers<typeof verified>();
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    await render(workspace(verify));
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    const length = page.getByRole('spinbutton', { name: /Target length/u });
+    await length.fill('45');
+    const order = length.element();
+    await page.getByRole('button', { name: 'Add item' }).click();
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await title.fill('Unsaved welcome');
+    const item = title.element();
+    verify
+      .mockClear()
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockReturnValueOnce(retry.promise);
+
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
+    await expect.element(page.getByText(active.title)).not.toBeVisible();
+    await expect.element(order).not.toBeVisible();
+    await expect.element(item).not.toBeVisible();
+    window.dispatchEvent(new Event('pageshow'));
+    expect(verify).toHaveBeenCalledTimes(2);
+    await expect.element(item).not.toBeVisible();
+
+    retry.resolve({ music: false, changed: true });
+    await expect.element(title).toHaveValue('Unsaved welcome');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await expect.element(length).toHaveValue(45);
+    await expect.element(page.getByText('Unsaved welcome')).toBeVisible();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect.element(page.getByText(messages.Planner.version_changed)).toBeVisible();
+  });
+
+  it('drops hidden edits when the workspace changes during a retry', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const view = await render(workspace(verify));
+    await page.getByRole('button', { name: 'Edit plan' }).click();
+    await page.getByRole('textbox', { name: 'Notes' }).fill('Private draft');
+    const retry = Promise.withResolvers<typeof verified>();
+    verify.mockRejectedValueOnce(new Error('Offline')).mockReturnValueOnce(retry.promise);
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await view.rerender(workspace(verify, 'south'));
+    retry.resolve(verified);
+    await page.getByRole('button', { name: 'Edit plan' }).click();
+    await expect.element(page.getByRole('textbox', { name: 'Notes' })).toHaveValue('');
+  });
+
+  it('discards the editor on denial even when another check succeeds later', async () => {
+    const delayed = Promise.withResolvers<typeof verified>();
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    await render(workspace(verify));
+    await page.getByRole('button', { name: 'Edit plan' }).click();
+    const dialog = page.getByRole('dialog').element();
+    verify.mockClear().mockReturnValueOnce(delayed.promise).mockResolvedValueOnce(null);
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('pageshow'));
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    await expect.element(dialog).not.toBeInTheDocument();
+    delayed.resolve(verified);
+    await delayed.promise;
+    window.dispatchEvent(new Event('focus'));
+    expect(verify).toHaveBeenCalledTimes(2);
+    await expect.element(page.getByText(active.title)).not.toBeInTheDocument();
+  });
+});

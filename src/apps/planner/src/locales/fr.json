@@ -78,6 +78,7 @@
     "conflict": "Une version plus récente a été enregistrée. Copiez vos modifications, puis fermez et actualisez.",
     "failed": "Impossible d’enregistrer les modifications.",
     "unavailable": "La planification ou ce plan est inaccessible.",
+    "disconnected": "Impossible de vérifier l’accès. La reconnexion se fera automatiquement.",
     "templates": "Modèles",
     "no_templates": "Aucun modèle",
     "first_template": "Ouvrez un plan et choisissez « Enregistrer comme modèle » pour réutiliser ses horaires et son déroulement.",

@@ -29,6 +29,7 @@ import {
 } from '../../Order';
 import { SongFields } from './LibrarySong';
 import { KeyRecall, MemberSelect, ResourceFields } from './MusicFields';
+import { useNestedPortalKey } from './useNestedPortalKey';
 
 function ServiceChoices(props: {
   services: PlanTime[];
@@ -208,6 +209,7 @@ export function ItemDialog(props: {
   onApply: (item: OrderItem) => void;
 }) {
   const t = useTranslations('Planner');
+  const portalKey = useNestedPortalKey();
   const [item, setItem] = useState(() => props.initial ?? newItem());
   const [length, setLength] = useState(durationLabel(item.duration));
   const leaders = props.leaders ?? [];
@@ -229,7 +231,7 @@ export function ItemDialog(props: {
   }
 
   return (
-    <Dialog open onOpenChange={props.onCancel}>
+    <Dialog key={portalKey} open onOpenChange={props.onCancel}>
       <DialogContent
         data-private=""
         className="sm:max-w-2xl"
