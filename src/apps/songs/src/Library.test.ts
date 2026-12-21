@@ -8,6 +8,8 @@ import {
   libraryPage,
   collectionSelection,
   libraryMatches,
+  pageSize,
+  pickerPage,
   songAppearances,
 } from './Library';
 
@@ -127,6 +129,36 @@ describe(collectionSelection, () => {
     });
     expect(result.items).toHaveLength(0);
     expect(result.unavailable).toBeFalsy();
+  });
+});
+
+describe(pickerPage, () => {
+  it('paginates matching arrangements independently without sending their source charts', () => {
+    const rows = Array.from({ length: pageSize + 1 }, (_, index) => ({
+      ...song,
+      id: String(index),
+      arrangement: `Part ${index}`,
+      chart: '{custom: private notes}\n[G]Lu[D]mière',
+    }));
+    const source = [song, ...rows];
+    const first = pickerPage(source, { search: 'lumiere', page: 0 });
+    const last = pickerPage(source, { search: 'lumiere', page: 1 });
+    expect(first.hasNext).toBeTruthy();
+    expect(first.items).toHaveLength(pageSize);
+    expect(last.hasNext).toBeFalsy();
+    expect(last.items).toHaveLength(1);
+    const items = [...first.items, ...last.items];
+    expect(items.map((item) => item.id)).toStrictEqual(rows.map((row) => row.id));
+    for (const item of items) {
+      expect(item.snippet).toBe('Lumière');
+      expect(item.song).not.toHaveProperty('chart');
+    }
+  });
+
+  it('distinguishes an empty library from a search with no matching arrangements', () => {
+    const query = { search: 'night', page: 0 };
+    expect(pickerPage([], query)).toStrictEqual({ items: [], hasNext: false, empty: true });
+    expect(pickerPage([song], query)).toStrictEqual({ items: [], hasNext: false, empty: false });
   });
 });
 

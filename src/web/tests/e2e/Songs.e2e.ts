@@ -286,6 +286,52 @@ test.describe('Songs', () => {
     await expect(key).toHaveValue('G');
   });
 
+  test('keeps the stage order during a remote reorder and follows the selected entry on refresh', async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await publish(page, 'Evening');
+    await prepareCollection(page, ['Daybreak', 'Evening']);
+    await page.getByRole('button', { name: /^1 Daybreak/u }).click();
+    await expect(page).toHaveURL(/\?song=/u);
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    const stage = page.getByRole('dialog');
+    await expect(stage).toContainText('Next · Evening');
+
+    const leader = await page.context().newPage();
+    await leader.goto(page.url());
+    await leader.getByRole('button', { name: 'Options for Evening' }).click();
+    await leader.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect(leader.getByRole('button', { name: /^1 Evening/u })).toBeVisible();
+    await leader.close();
+
+    // Returning to Stage and saving a personal setting must both keep the live set intact.
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const settings = stage.getByRole('button', { name: 'My display settings' });
+    await settings.click();
+    await stage.getByRole('combobox', { name: 'Capo' }).selectOption('2');
+    await expect(stage).toContainText('F shapes · Capo 2 · Sounds in G');
+    await settings.click();
+    await page.keyboard.press('ArrowRight');
+    await expect(stage.getByRole('heading', { name: 'Evening' })).toBeVisible();
+    await expect(stage).toContainText('Song 2 of 2');
+    await expect(stage).toContainText('G shapes · Capo 0 · Sounds in G');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /^2 Evening/u })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await expect(page.getByRole('button', { name: /^1 Evening/u })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('button', { name: /^2 Daybreak/u }).click();
+    await expect(page.getByRole('combobox', { name: 'Capo' })).toHaveValue('2');
+  });
+
   test('previews and recovers a song with chords, sections and tags', async ({ page }) => {
     await openLibrary(page);
     await page.getByRole('button', { name: 'New song' }).click();
