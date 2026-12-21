@@ -1,9 +1,23 @@
 import { AppSwitcher } from '@sundae/design-system/components/app-switcher';
+import { SidebarProvider } from '@sundae/design-system/components/sidebar';
+import { Surface } from '@sundae/design-system/components/surface';
 import preview from '@sundae/storybook/preview';
 import { expect, waitFor, within } from 'storybook/test';
 import { storyMessages } from './messages';
 import { usage } from './usage';
-import { Workspace } from './Workspace';
+import { WorkspaceSwitcher } from './Workspace';
+import { useAppMenu } from './WorkspaceApps';
+
+function AppMenu(props: { compact?: boolean; counterEnabled?: boolean }) {
+  const menu = useAppMenu(props);
+  return (
+    <Surface data-palette={menu.active?.accent} className={props.compact ? 'w-12' : 'w-48'}>
+      <SidebarProvider open={!props.compact} className="min-h-0">
+        <WorkspaceSwitcher {...menu} />
+      </SidebarProvider>
+    </Surface>
+  );
+}
 
 const meta = preview.meta({
   title: 'Components/Navigation/App switcher',
@@ -12,9 +26,9 @@ const meta = preview.meta({
     controls: { disable: true },
     docs: {
       description: {
-        component: `Place AppSwitcher in SidebarHeader for a compact, standalone app menu. The dashboard uses \`AppNavigation\` in the \`WorkspaceShell\` header.
+        component: `Place AppSwitcher in SidebarHeader and pass the enabled apps with translated names, icons and palettes. The dashboard uses \`AppNavigation\` in the \`WorkspaceShell\` header.
 
-Pass enabled apps with translated names, icons and palettes. Set \`activeApp\` from the current page and apply its \`appearance.accent\` to the surrounding Surface. Navigate in \`onAppChange\`.
+Set \`activeApp\` from the current page and navigate in \`onAppChange\`. Set the surrounding Surface to the active app’s palette so the menu keeps its colors when it opens in a portal.
 
 Use the arrow keys to move through the grid, Enter to switch apps and Escape to close it.`,
       },
@@ -25,80 +39,94 @@ Use the arrow keys to move through the grid, Enter to switch apps and Escape to 
 export const AppGrid = meta.story({
   parameters: usage(`import { AppSwitcher } from '@sundae/design-system/components/app-switcher';
 import { SidebarHeader, SidebarProvider } from '@sundae/design-system/components/sidebar';
-import { MusicIcon, SettingsIcon } from 'lucide-react';
+import { Surface } from '@sundae/design-system/components/surface';
+import { Building2Icon, MusicIcon } from 'lucide-react';
 import { useState } from 'react';
 
 function AppMenu() {
-  const [activeApp, setActiveApp] = useState('songs');
+  const [activeApp, setActiveApp] = useState('organizations');
+  const apps = [
+    { id: 'organizations', name: t('organization'), icon: <Building2Icon />, palette: 'blue' },
+    { id: 'songs', name: t('app_songs'), icon: <MusicIcon />, palette: 'rose' },
+  ];
+  const active = apps.find((app) => app.id === activeApp);
+
   return (
-    <SidebarProvider>
-      <SidebarHeader>
-        <AppSwitcher
-          label={t('switch_apps')}
-          activeApp={activeApp}
-          onAppChange={setActiveApp}
-          apps={[
-            { id: 'songs', name: t('songs'), icon: <MusicIcon />, palette: 'rose' },
-            { id: 'organization', name: t('settings'), icon: <SettingsIcon />, palette: 'blue' },
-          ]}
-        />
-      </SidebarHeader>
-    </SidebarProvider>
+    <Surface data-palette={active?.palette} className="w-48">
+      <SidebarProvider open className="min-h-0">
+        <SidebarHeader className="w-full px-1">
+          <AppSwitcher
+            label={t('switch_apps')}
+            apps={apps}
+            activeApp={activeApp}
+            onAppChange={setActiveApp}
+          />
+        </SidebarHeader>
+      </SidebarProvider>
+    </Surface>
   );
 }`),
   tags: ['visual'],
-  render: () => <Workspace defaultOpen collapsible="icon" />,
+  render: () => <AppMenu />,
   async play({ canvas, canvasElement, userEvent }) {
     const labels = storyMessages().Stories;
-    const body = within(canvasElement.ownerDocument.body);
-    if (!canvas.queryByRole('navigation')) {
-      await userEvent.click(canvas.getByRole('button', { name: labels.sidebar_toggle }));
-    }
-    const trigger = await body.findByRole('button', {
-      name: (name) => name.includes(labels.switch_apps),
-    });
+    const trigger = canvas.getByRole('button');
     await userEvent.click(trigger);
-    const menu = await body.findByRole('menu');
+    const menu = await within(canvasElement.ownerDocument.body).findByRole('menu');
     await waitFor(async () => {
       await expect(menu).toBeVisible();
     });
     await expect(menu.scrollWidth).toBeLessThanOrEqual(menu.clientWidth);
-    await expect(menu).toHaveAttribute('data-palette', 'green');
-    await expect(within(menu).getByRole('menuitem', { name: labels.services })).toHaveAttribute(
+    await expect(menu).toHaveAttribute('data-palette', 'blue');
+    await expect(within(menu).getByRole('menuitem', { name: labels.organization })).toHaveAttribute(
       'aria-current',
       'true',
     );
+    await expect(within(menu).getByRole('menuitem', { name: labels.app_counter })).toHaveAttribute(
+      'data-app-palette',
+      'pine',
+    );
+    await userEvent.keyboard('{Escape}');
+    await waitFor(async () => {
+      await expect(trigger).toHaveFocus();
+    });
   },
 });
 
 export const IconRail = meta.story({
-  tags: ['visual'],
+  tags: ['visual', '!dev', '!autodocs'],
   globals: { theme: 'stage', viewport: { value: 'tablet' } },
-  render: () => <Workspace defaultOpen={false} collapsible="icon" />,
+  render: () => <AppMenu compact />,
   async play({ canvas, canvasElement, userEvent }) {
     const labels = storyMessages().Stories;
-    const trigger = canvas.getByRole('button', {
-      name: (name) => name.includes(labels.switch_apps),
+    const body = within(canvasElement.ownerDocument.body);
+    const trigger = canvas.getByRole('button');
+    const originalColor = getComputedStyle(trigger).color;
+    await userEvent.tab();
+    await expect(trigger).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    const menu = await body.findByRole('menu');
+    await userEvent.keyboard('{ArrowRight}');
+    await expect(within(menu).getByRole('menuitem', { name: labels.account })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    await expect(within(menu).getByRole('menuitem', { name: labels.app_songs })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(async () => {
+      await expect(trigger).toHaveFocus();
     });
-    const servicesColor = getComputedStyle(trigger).color;
+    await expect(trigger).toHaveTextContent(labels.app_songs);
+    await expect(getComputedStyle(trigger).color).not.toBe(originalColor);
     await userEvent.click(trigger);
-    const menu = await within(canvasElement.ownerDocument.body).findByRole('menu');
-    await userEvent.click(within(menu).getByRole('menuitem', { name: labels.people }));
-    await expect(trigger).toHaveTextContent(labels.people);
-    await expect(getComputedStyle(trigger).color).not.toBe(servicesColor);
-    await expect(canvas.getByRole('heading', { name: labels.directory })).toBeVisible();
-    await expect(canvas.getByRole('searchbox', { name: labels.search })).toBeVisible();
-    await userEvent.click(trigger);
-    const updatedMenu = await within(canvasElement.ownerDocument.body).findByRole('menu');
+    const updatedMenu = await body.findByRole('menu');
     await expect(updatedMenu).toHaveAttribute('data-theme', 'stage');
-    await expect(updatedMenu).toHaveAttribute('data-palette', 'orange');
+    await expect(updatedMenu).toHaveAttribute('data-palette', 'rose');
     await expect(
-      within(updatedMenu).getByRole('menuitem', { name: labels.people }),
+      within(updatedMenu).getByRole('menuitem', { name: labels.app_songs }),
     ).toHaveAttribute('aria-current', 'true');
   },
 });
 
-export const MobileDrawer = AppGrid.extend({
+export const MobileGrid = AppGrid.extend({
   tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'mobile' } },
 });
@@ -106,21 +134,16 @@ export const MobileDrawer = AppGrid.extend({
 export const DisabledApp = meta.story({
   tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'desktop' } },
-  render: () => <Workspace defaultOpen collapsible="icon" checkInsEnabled={false} />,
+  render: () => <AppMenu counterEnabled={false} />,
   async play({ canvas, canvasElement, userEvent }) {
     const labels = storyMessages().Stories;
-    await userEvent.click(canvas.getByRole('button', { name: labels.people }));
-    await expect(canvas.getByRole('searchbox', { name: labels.search })).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: labels.check_ins })).not.toBeInTheDocument();
-    await userEvent.click(
-      canvas.getByRole('button', { name: (name) => name.includes(labels.switch_apps) }),
-    );
+    await userEvent.click(canvas.getByRole('button'));
     const menu = within(await within(canvasElement.ownerDocument.body).findByRole('menu'));
     await expect(menu.getAllByRole('menuitem')).toHaveLength(3);
-    await expect(menu.queryByRole('menuitem', { name: labels.check_ins })).not.toBeInTheDocument();
-    await expect(menu.getByRole('menuitem', { name: labels.people })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
+    await expect(
+      menu.queryByRole('menuitem', { name: labels.app_counter }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(menu.getByRole('menuitem', { name: labels.account }));
+    await expect(canvas.getByRole('button')).toHaveAttribute('data-palette', 'slate');
   },
 });
