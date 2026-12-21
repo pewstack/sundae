@@ -55,9 +55,18 @@ export const publicAppLinks = Object.entries(appMenus).flatMap(([id, menu]) => {
         {
           id,
           nameTransKey: app.nameTransKey,
+          palette: app.appearance.accent,
           descriptionTransKey: app.descriptionTransKey,
           path: normalizeAppPath(menu.path),
         },
       ]
     : [];
 });
+
+// Public pages share a layout, so the active route also colors its header and footer.
+export const publicAppRoutes = [
+  ...publicAppLinks.map(({ path, palette }) => ({ path, palette })),
+  { path: '/sign-in', palette: usersApp.appearance.accent },
+  { path: '/sign-up', palette: usersApp.appearance.accent },
+  { path: '/accept-invitation', palette: organizationsApp.appearance.accent },
+];

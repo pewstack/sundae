@@ -21,7 +21,7 @@ export const peopleApp = {
 | --- | --- | --- |
 | `id` | Always | Stable, unique ID for configuration and dependencies |
 | `nameTransKey`, `descriptionTransKey` | Always | Fully qualified keys in the app's translations |
-| `appearance` | Optional | [Icon name and accent token](./design-guidelines.md#app-identity) |
+| `appearance` | Optional | [Icon name and palette](./design-guidelines.md#app-identity) |
 | `required` | Platform apps only | Always offered, always running, never switchable per church |
 | `depends_on` | Needs another app to run | App IDs that must also be enabled |
 | `permissions` | Anything a role may be refused | Resources this app owns, declared in `src/permissions/` |
@@ -100,7 +100,7 @@ A menu without `sections` falls back to a single link at `path`, labelled and ic
 
 ### Rendering and access
 
-Resolve the menu in the app's route layout with `navigationFor({ appId, canAccessApp, hasPermission })`. The shell renders it through `AppNavigation` using the host app's accent and each section owner's translations.
+Resolve the menu in the app's route layout with `navigationFor({ appId, canAccessApp, hasPermission })`. The shell renders it through `AppNavigation` using the host app's palette and each section owner's translations.
 
 - `canAccessApp(id)` checks the host and each section's owner independently. An inaccessible host returns `null`.
 - `hasPermission(ownerId, permission)` checks restricted sections against their owner, not the host, and hides them without a grant. Recompute access when the active church changes.
@@ -166,9 +166,9 @@ When adding a public route, reserve its first path segment in `src/web/src/libs/
 
 The shell calls `getDashboardApps(church)` for the church in the URL. For an app that declares permissions, the user needs a read grant on at least one of its resources. Each restricted section also needs its own read grant. If the landing section is hidden, the first accessible section becomes the landing page. An app with no visible destinations stays out of the menu. Keep the route and API checks in place.
 
-Resolve new `appearance.icon` and `appearance.accent` names in the web client's `AppAppearance.tsx`. Keep search and filters in the URL, and give links and fields stable destinations, names or IDs so Back can restore focus. Mark a form or editor with `data-unsaved="true"` while it holds a draft. The shell asks before switching churches and clears the previous church's page state on confirmation.
+Set `appearance.accent` to a palette name such as `blue`, `rose` or `green`. The client applies it to the whole workspace, including overlays. Missing or unknown accents use pine. To add a palette, define its `--palette-base` under the matching `[data-palette]` selector in `src/design-system/src/theme.css`. Check contrast in day and Stage modes. Register new icons in `src/design-system/src/components/app-icon.tsx`.
 
-For example, the shell can map People's `users` icon to an SVG and its `orange` accent to `primaryColor: 'var(--color-app-people)'`. Define the color in `src/design-system/src/theme.css`. Check the icon and active logo on both the light and Stage surfaces.
+Keep search and filters in the URL, and give links and fields stable destinations, names or IDs so Back can restore focus. Mark a form or editor with `data-unsaved="true"` while it holds a draft. The shell asks before switching churches and clears the previous church's page state on confirmation.
 
 For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
 
