@@ -425,7 +425,7 @@ test.describe('Planner storage', () => {
     ]);
     const view = { ...past, plan: id };
     const before = await store.read(view);
-    expect(before?.active?.order).toEqual(order);
+    expect(before?.active?.order).toEqual({ ...order, chartDetailsHidden: true });
     const adopted = { ...repeat, revisionId, title: 'Dawn', key: 'A' };
     const updated = { ...order, items: [first, adopted] };
     expect(await store.save({ ...change, ...target, order: updated }, planner)).toBe('ok');
@@ -444,7 +444,7 @@ test.describe('Planner storage', () => {
     const editor = await readPlannerMusic({ ...latest, songs: library });
     expect(editor?.preferences.capos).toEqual({});
     const after = await store.read(view);
-    expect(after?.active?.order).toEqual(updated);
+    expect(after?.active?.order).toEqual({ ...updated, chartDetailsHidden: true });
   });
 
   test('rejects forged pins and keeps only rehearsed charts after archival', async () => {
@@ -668,6 +668,41 @@ test.describe('Planner publication', () => {
     expect(await saveCompletion({ ...scope, target: { ...target, version: 5 }, input })).toBe(
       'unavailable',
     );
+  });
+
+  test('preserves hidden chart details when an editor gains Songs access', async () => {
+    const song = appearance(await publish(store.db, newSong()));
+    const item = {
+      ...song,
+      sequence: [0, 0],
+      recording: 'https://example.org/ref',
+      resource: 'https://example.org/part',
+    };
+    const edit = { type: 'order', id: plan.id } as const;
+    const order = { targetMinutes: null, items: [item] };
+    expect(await store.save({ ...edit, version: 1, order }, planner)).toBe('ok');
+    const restricted = await store.read(view);
+    const hidden = restricted?.active;
+    if (!hidden) {
+      throw new Error('Missing draft');
+    }
+    expect(hidden.order.items).toEqual([song]);
+    const updated = { ...hidden.order, targetMinutes: 45 };
+    expect(await store.save({ ...edit, version: hidden.version, order: updated }, planner)).toBe(
+      'ok',
+    );
+    const restored = await store.read(view, planner);
+    const visible = restored?.active;
+    if (!visible) {
+      throw new Error('Missing draft');
+    }
+    expect(visible.order).toEqual({ ...order, targetMinutes: 45 });
+    const cleared = { ...visible.order, items: [song] };
+    expect(await store.save({ ...edit, version: visible.version, order: cleared }, planner)).toBe(
+      'ok',
+    );
+    const saved = await store.read(view, planner);
+    expect(saved?.active?.order).toEqual(cleared);
   });
 
   test('retains protected links through restricted edits and scopes copies and upcoming appearances', async () => {

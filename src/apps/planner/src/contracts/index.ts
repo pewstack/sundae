@@ -73,7 +73,7 @@ export type ServiceOrder = {
 export type Plan = PlanEdit & {
   cancelled: boolean;
   archived: boolean;
-  order: ServiceOrder;
+  order: ServiceOrder & { chartDetailsHidden?: true };
   starts: Record<string, number>;
 };
 
@@ -172,7 +172,7 @@ export type PlannerChange =
       collectionId: string;
       collectionVersion: number;
     })
-  | (Target & { type: 'order'; order: ServiceOrder })
+  | (Target & { type: 'order'; order: Plan['order'] })
   | (Target & { type: 'saveTemplate'; name: string })
   | { type: 'useTemplate'; id: string; date: string; newId: string }
   | (Target & { type: 'copy'; date: string; newId: string })
