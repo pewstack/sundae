@@ -91,7 +91,7 @@ export default definePreview({
   decorators: [
     (Story, context) => {
       const stage = context.globals.theme === 'stage';
-      const palette = context.globals.palette;
+      const { palette } = context.globals;
       const screenshot = context.tags.includes('screenshot');
       const padding = context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8';
 
