@@ -43,14 +43,12 @@ function Responses() {
 }
 
 const meta = preview.meta({
-  title: 'Components/Data display/Cards and status',
+  title: 'Components/Data display/Card, badge and status',
   parameters: {
     controls: { disable: true },
     docs: {
       description: {
-        component: `Keep sections flat. Put a trailing control in CardAction and a section heading in CardTitle. Use Badge for metadata such as a key or role. Reserve its published variant for publication. Use Status for responses that need a recognizable icon and translated label.
-
-Use ItemGroup for a list of people, Timeline for a sequence and [Table](?path=/docs/components-data-display-table--docs) for comparing columns.`,
+        component: `Use badges for metadata such as roles and publication. Use Status for responses that need both an icon and a label.`,
       },
     },
   },
