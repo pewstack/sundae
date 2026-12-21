@@ -669,6 +669,58 @@ test.describe('Planner publication', () => {
     expect(pastList?.plans).toEqual([]);
   });
 
+  test('separates the same musician’s published charts and settings across churches', async () => {
+    const { db } = store;
+    const song = newSong();
+    const first = appearance(await publish(db, song));
+    const otherChart = '[G]A different service';
+    const second = {
+      ...first,
+      revisionId: await publish(db, { ...song, chart: otherChart }, south.churchId),
+      key: 'A',
+    };
+    // Deliberately reuse plan and appearance IDs. Only the church distinguishes them.
+    expect(await store.save({ type: 'serviceType', serviceType }, south)).toBe('ok');
+    expect(await store.save({ type: 'plan', plan }, south)).toBe('ok');
+    async function prepare(church: typeof north, item: OrderItem) {
+      const order = { items: [item], targetMinutes: null };
+      const scope = { db, ...church, songs: musician, publisher };
+      const change = { type: 'order', id: plan.id, version: 1, order } as const;
+      expect(await changePlanner({ ...scope, change })).toBe('ok');
+      expect(await changePlanner({ ...scope, change: { ...approve, version: 2 } })).toBe('ok');
+    }
+    await prepare(north, first);
+    await prepare(south, second);
+    const target = { source: 'published', id: plan.id, version: 3 } as const;
+    const access = { db, ...reader, songs: musician, target };
+    const away = { ...access, churchId: south.churchId };
+    const change = {
+      type: 'preferences',
+      edit: { setting: 'capo', value: 2, id: first.id },
+    } as const;
+    await changeSongs({ db, churchId: north.churchId, ...musician, change });
+    const before = await readPlannerMusic(away);
+    expect(before?.charts).toMatchObject([{ chart: otherChart }]);
+    expect(before?.preferences.capos).toEqual({});
+    expect(await readPlannerMusic({ ...away, previewId: first.revisionId })).toBeNull();
+    await changeSongs({
+      db,
+      ...musician,
+      churchId: south.churchId,
+      change: { type: 'preferences', edit: { setting: 'large', value: true } },
+    });
+    expect(await readPlannerMusic(access)).toMatchObject({
+      charts: [{ chart: song.chart }],
+      preferences: { large: false, capos: { [first.id]: 2 } },
+    });
+    const music = await readPlannerMusic(away);
+    expect(music?.preferences).toEqual({ chords: true, large: true, capos: {} });
+    const home = await store.read(view, reader);
+    expect(home?.active?.order.items).toEqual([first]);
+    const other = await store.read(view, { ...reader, churchId: south.churchId });
+    expect(other?.active?.order.items).toEqual([second]);
+  });
+
   test('grants archived charts only for the open source and the exact approved appearances', async () => {
     const { db } = store;
     const song = newSong();

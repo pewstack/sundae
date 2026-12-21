@@ -130,25 +130,29 @@ export function MusicView(props: {
                 <Button
                   variant="ghost"
                   aria-pressed={active.id === item.id}
-                  className="w-full min-w-0 justify-start gap-2 px-2 text-start font-normal aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                  className="w-full min-w-0 items-start justify-start gap-2 px-2 text-start font-normal aria-pressed:bg-accent aria-pressed:text-accent-foreground"
                   onClick={() => {
                     setSelected(item.id);
                   }}
                 >
-                  <span className="text-caption" data-numeric>
+                  <span className="w-14 shrink-0 text-caption leading-5" data-numeric>
                     {time}
                   </span>
-                  <span className="grid min-w-0 flex-1 gap-0.5">
-                    <span className="flex flex-wrap items-center gap-1">
+                  <span className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
+                    <span className="flex min-w-0 items-start gap-1.5">
                       {item.kind === 'song' && (
-                        <MusicIcon aria-hidden="true" className="text-primary" />
+                        <MusicIcon aria-hidden="true" className="mt-0.5 text-primary" />
                       )}
                       <span
-                        className={item.kind === 'song' ? 'font-semibold text-heading' : undefined}
+                        className={
+                          item.kind === 'song' ? 'min-w-0 font-semibold text-heading' : undefined
+                        }
                       >
                         {item.title || t('placeholder')}
                       </span>
-                      {item.key && <Badge>{item.key}</Badge>}
+                      {item.key && (
+                        <Badge className="ms-auto max-w-[40%] shrink-0">{item.key}</Badge>
+                      )}
                     </span>
                     {song && (
                       <span className="text-caption">
@@ -158,7 +162,11 @@ export function MusicView(props: {
                         })}
                       </span>
                     )}
-                    {item.cue && <span className="text-caption text-primary">{item.cue}</span>}
+                    {item.cue && (
+                      <span className="text-body-sm whitespace-pre-wrap text-primary">
+                        {item.cue}
+                      </span>
+                    )}
                   </span>
                 </Button>
               </li>

@@ -67,6 +67,30 @@ async function approve(page: Page, name: string) {
   await expect(page.getByRole('button', { name: 'Share plan' })).toBeVisible();
 }
 
+async function readTranslations(page: Page, link: string) {
+  const translations = [
+    { locale: 'fr', change: 'Tonalité modifiée de G à D', print: 'Imprimer tout le déroulement' },
+    { locale: 'sv', change: 'Tonarten ändrad från G till D', print: 'Skriv ut hela ordningen' },
+    { locale: 'ru', change: 'Тональность изменена с G на D', print: 'Распечатать весь порядок' },
+    { locale: 'en', change: 'Key changed from G to D', print: 'Print full order' },
+  ];
+  // Navigate the same reader tab through each localized link in turn.
+  /* oxlint-disable no-await-in-loop */
+  for (const { locale, change, print } of translations) {
+    const url = new URL(link);
+    url.pathname = `/${locale}${url.pathname}`;
+    await page.goto(url.href);
+    const article = page.getByRole('article');
+    await expect(article).toContainText(change);
+    await expect(article.getByRole('button', { name: print })).toBeVisible();
+    await expect(article.getByText('D', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+  }
+  /* oxlint-enable no-await-in-loop */
+}
+
 test.describe('Planner', () => {
   test('reopens a draft on a phone and copies the local schedule across daylight saving', async ({
     page,
@@ -183,6 +207,7 @@ test.describe('Planner', () => {
     await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Upcoming' }).press('ArrowRight');
     await expect(page).toHaveURL(/tab=past/u);
+    await expect(page.getByRole('tab', { name: 'Past' })).toBeFocused();
     await page.goto(`${root}/planner`);
     await page
       .getByLabel('Service type', { exact: true })
@@ -296,9 +321,14 @@ test.describe('Planner', () => {
     await page.goto(draft);
     await page.getByRole('button', { name: 'Edit order' }).click();
     const order = page.getByRole('dialog', { name: 'Edit order' });
+    const edit = page.getByRole('dialog', { name: 'Edit item' });
+    await order.getByRole('button', { name: 'Edit item Daybreak' }).click();
+    await edit.getByLabel(/Duration/u).fill('4:30');
+    await edit.getByRole('button', { name: 'Apply changes' }).click();
     await order.getByRole('button', { name: 'Add item' }).click();
     const item = page.getByRole('dialog', { name: 'Add item' });
     await item.getByLabel('Title', { exact: true }).fill('Second welcome');
+    await item.getByLabel(/Duration/u).fill('2');
     await item.getByLabel('Technical notes').fill('Mic on');
     await item.getByRole('checkbox', { name: '10:00' }).uncheck();
     await item.getByRole('button', { name: 'Add item' }).click();
@@ -340,16 +370,25 @@ test.describe('Planner', () => {
     await saveDraft(page);
     await page.getByRole('button', { name: 'Edit order' }).click();
     await order.getByRole('button', { name: 'Edit item Daybreak' }).click();
-    const edit = page.getByRole('dialog', { name: 'Edit item' });
     await edit.getByLabel('Key', { exact: true }).selectOption('D');
+    await edit.getByLabel('Transition cue').fill('Begin after the reading');
     await edit.getByRole('button', { name: 'Apply changes' }).click();
     await order.getByRole('button', { name: 'Save order' }).click();
     await expect(order).toBeHidden();
     await page.getByRole('button', { name: 'Member preview' }).click();
     await expect(page.getByText(/Key changed from G to D/u)).toBeVisible();
 
-    const response = await reader.goto(link);
-    expect(await response?.text()).not.toContain('Unpublished note');
+    await Promise.all(
+      [link, draft, `${root}/planner`].map(async (url) => {
+        const response = await reader.request.get(url);
+        expect(response.status()).toBe(200);
+        const html = await response.text();
+        expect(html).toContain('Private rehearsal notes');
+        expect(html).not.toContain('Unpublished note');
+        expect(html).not.toContain('Begin after the reading');
+      }),
+    );
+    await reader.goto(link);
     const article = reader.getByRole('article');
     await expect(article).toContainText('Private rehearsal notes');
     await expect(article.getByRole('button', { name: 'Open draft' })).toHaveCount(0);
@@ -392,15 +431,33 @@ test.describe('Planner', () => {
     await reader.emulateMedia({ media: 'print' });
     await expect(article.getByText('Second welcome', { exact: true })).toBeVisible();
     await expect(article.getByText('Mic on')).toBeVisible();
+    await expect(
+      article.getByText('Begin after the reading').filter({ visible: true }),
+    ).toHaveCount(1);
+    await expect(article.getByText('11:34:30', { exact: true })).toBeVisible();
+    await expect(article.getByText('11:30 – 11:36:30')).toBeVisible();
+    await expect(article.getByText('10:00 – 10:04:30')).toBeVisible();
     await expect(article.getByText('D', { exact: true }).filter({ visible: true })).toHaveCount(1);
     await expect(article.getByText('Unpublished note')).toBeVisible();
     await expect(article.getByRole('button', { name: 'Stage mode' })).toBeHidden();
     await reader.emulateMedia({ media: 'screen' });
+    await page.goto(`${root}/songs`);
+    await page.getByRole('button', { name: 'Options for Daybreak' }).click();
+    await page.getByRole('button', { name: 'Archive song' }).click();
+    await dialog.getByRole('button', { name: 'Archive song' }).click();
+    await expect(page.getByText('No songs yet')).toBeVisible();
+    await readTranslations(reader, link);
+    await expect(reader).toHaveURL(link);
+    await article.getByRole('tab', { name: 'Music' }).click();
+    await expect(article).toContainText('[D]Rehearsed words');
     await member.getByRole('checkbox', { name: 'Read Song library' }).uncheck();
     await member.getByRole('button', { name: 'Save role' }).click();
     await expect(member.getByText('Saved', { exact: true })).toBeVisible();
     await reader.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(article).not.toContainText('Rehearsed words');
+    const manual = article.getByRole('button', { name: /Daybreak/u });
+    await expect(manual.getByText('D', { exact: true })).toBeVisible();
+    await expect(article.getByLabel('Capo', { exact: true })).toHaveCount(0);
     await member.getByRole('checkbox', { name: 'Read Service plans' }).uncheck();
     await member.getByRole('button', { name: 'Save role' }).click();
     await expect(member.getByText('Saved', { exact: true })).toBeVisible();
@@ -500,6 +557,10 @@ test.describe('Planner', () => {
     await detail.getByRole('button', { name: /11:30/u }).click();
     await expect(detail.getByText('Baptism')).toBeVisible();
     await detail.getByRole('button', { name: 'Edit order' }).click();
+    await expect(order.getByRole('button', { name: /11:30/u })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(
       await order.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();
@@ -643,12 +704,17 @@ test.describe('Planner', () => {
     await page.getByRole('button', { name: 'Add from library' }).click();
     await dialog.getByRole('button', { name: /Daybreak/u }).click();
     await expect(dialog).toBeHidden();
+    const collection = page.url();
     await page.goto(draft);
     await page.getByRole('button', { name: 'Import collection' }).click();
     await expect(dialog.getByLabel('Collection', { exact: true })).toContainText('Rehearsal');
     await dialog.getByRole('button', { name: 'Import collection' }).click();
     await expect(page.getByRole('article').getByText('Daybreak', { exact: true })).toHaveCount(2);
 
+    await page.goto(collection);
+    await page.getByRole('button', { name: 'Options for Daybreak' }).click();
+    await page.getByRole('menuitem', { name: 'Remove from collection' }).click();
+    await expect(page.getByText('No songs yet')).toBeVisible();
     await page.goto(`${root}/songs`);
     await page.getByRole('button', { name: 'Edit song' }).click();
     const edit = page.getByRole('form', { name: 'Edit song' });
@@ -658,6 +724,7 @@ test.describe('Planner', () => {
     await expect(edit).toBeHidden();
 
     await page.goto(draft);
+    await expect(page.getByRole('article').getByText('Daybreak', { exact: true })).toHaveCount(2);
     await page.setViewportSize({ width: 320, height: 720 });
     await page.getByRole('button', { name: 'Edit order' }).click();
     await dialog.getByRole('button', { name: 'Edit item Daybreak' }).first().click();
@@ -679,5 +746,101 @@ test.describe('Planner', () => {
       .last()
       .click();
     await expect(music).toContainText('Rehearsed words');
+  });
+});
+
+test.describe('Planner without Songs', () => {
+  test.use({ hasTouch: true });
+
+  test('follows a manual order by keyboard and prints every service from Music', async ({
+    page,
+  }) => {
+    test.slow();
+    const root = await startPlanning(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Title (optional)').fill('A new beginning');
+    await dialog.getByRole('button', { name: 'Add service time' }).click();
+    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await saveDraft(page);
+    const article = page.getByRole('article');
+    await expect(page.locator('[data-palette="pine"] [data-private] article')).toBeVisible();
+    await expect(article.getByRole('button', { name: 'Import collection' })).toHaveCount(0);
+    await article.getByRole('button', { name: 'Edit order' }).press('Enter');
+    const order = page.getByRole('dialog', { name: 'Edit order' });
+    const add = order.getByRole('button', { name: 'Add item' });
+    await expect(order.getByRole('button', { name: 'Add from library' })).toHaveCount(0);
+    await add.press('Enter');
+    const item = page.getByRole('dialog', { name: 'Add item' });
+    const title = 'Sing together in the morning light and give thanks for another day';
+    const cue = 'Wait for the reading to finish, then bring in the choir and the full band.';
+    await item.getByLabel('Item type').selectOption('song');
+    await item.getByLabel('Title', { exact: true }).fill(title);
+    await item.getByLabel('Transition cue').fill(cue);
+    await item.getByLabel('Key').fill('F♯');
+    await item.getByLabel(/Duration/u).fill('4:30');
+    const apply = item.getByRole('button', { name: 'Add item' });
+    await apply.press('Enter');
+    const readings = ['Psalm 23', 'Psalm 24', 'John 10', 'John 11', 'Romans 8', 'Romans 9'];
+    // Each item is added through the same dialog to the preceding order.
+    /* oxlint-disable no-await-in-loop */
+    for (const reading of readings) {
+      await add.click();
+      await item.getByLabel('Item type').selectOption('reading');
+      await item.getByLabel('Scripture reference').fill(reading);
+      await item.getByLabel('Person or role').fill('Reader');
+      await item.getByLabel(/Duration/u).fill('3');
+      await item.getByLabel('Transition cue').fill('Pause for reflection before the response.');
+      await item
+        .getByLabel('Technical notes')
+        .fill('Open the lectern microphone and show the passage.');
+      if (reading === 'Romans 9') {
+        await item.getByRole('checkbox', { name: '10:00' }).uncheck();
+      }
+      await apply.click();
+    }
+    /* oxlint-enable no-await-in-loop */
+    await order.getByRole('button', { name: 'Save order' }).click();
+    await expect(order).toBeHidden();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto(`${root}/planner`);
+    const row = page.getByRole('button', { name: /A new beginning/u });
+    await row.press('Enter');
+    const back = page.getByRole('button', { name: 'Back to plans' });
+    await expect(back).toBeFocused();
+    await back.press('Enter');
+    await expect(row).toBeFocused();
+    await row.press('Enter');
+    await expect(article.getByRole('heading', { name: 'A new beginning' })).toBeVisible();
+    await article.getByRole('button', { name: 'Member preview' }).press('Enter');
+    await approve(page, 'Publish plan');
+    await article.getByRole('tab', { name: 'Order' }).press('ArrowRight');
+    const music = article.getByRole('tabpanel', { name: 'Music' });
+    const song = music.getByRole('button', { name: /Sing together/u });
+    await expect(song).toContainText(cue);
+    await expect(song).toContainText('F♯');
+    await expect(music).not.toContainText('Romans 9');
+    expect(await song.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+    await music.getByRole('button', { name: 'Stage mode' }).press('Enter');
+    await expect(dialog).toContainText(cue);
+    await expect(dialog).toContainText('Next · Psalm 23');
+    await page.keyboard.press('ArrowRight');
+    await expect(dialog.getByRole('heading', { name: 'Psalm 23' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 794, height: 1123 });
+    await page.emulateMedia({ media: 'print' });
+    await expect(music).toBeHidden();
+    await Promise.all(
+      readings.map(async (reading) => {
+        await expect(
+          article.getByText(reading, { exact: true }).filter({ visible: true }),
+        ).toHaveCount(1);
+      }),
+    );
+    await expect(article.getByText('Only 11:30')).toBeVisible();
+    await expect(article.getByText('11:49:30', { exact: true })).toBeVisible();
+    await expect(article.getByText('11:30 – 11:52:30')).toBeVisible();
+    await expect(article.getByText('10:00 – 10:19:30')).toBeVisible();
+    await expect(article.getByText(cue, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Open draft' })).toBeHidden();
   });
 });

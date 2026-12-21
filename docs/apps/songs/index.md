@@ -1,6 +1,6 @@
 # Songs
 
-Group songs into a collection for rehearsal. Each musician can choose how to read the charts. Songs saves the church’s charts and collections on the server. It works independently of [Services](../../roadmap.md#phase-4-service-plans-and-sets).
+Group songs into a collection for rehearsal. Each musician can choose how to read the charts. Songs saves the church’s charts and collections on the server. It works independently of [Planner](../planner/index.md).
 
 ::: info Pilot status
 The library, chart editor, printing and rehearsal tools are ready for a [four-rehearsal pilot](./development.md#pilot). Songs 1.0 still needs feedback from musicians using their own music and equipment.
@@ -63,6 +63,10 @@ Use **Add arrangement** for a different version of the same song, such as a choi
 If the owner leaves the church or deletes their account, a church administrator can select the public collection and choose **Take ownership**. The collection stays public with the same link, song order, keys and revisions. The new owner can change visibility under **Edit collection**.
 
 Private collections stay private. If you rejoin with the same account and regain Songs access, you can open yours again. Deleting your account makes them inaccessible to everyone, including administrators.
+
+## Use music in a dated plan
+
+If you can edit service plans, choose **Add to plan** on a chart or **Import collection** in Planner. The plan keeps the chosen revisions and keys. Read [Rehearse with or without Songs](../planner/index.md#rehearse-with-or-without-songs) before changing a plan after rehearsal.
 
 ## Read or print your part
 

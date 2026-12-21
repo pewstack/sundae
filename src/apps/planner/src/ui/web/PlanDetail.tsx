@@ -32,16 +32,14 @@ import { OrderEditor } from './OrderEditor';
 import { OrderView } from './OrderView';
 import { MemberTools, PublicationInfo, Review } from './PublicationTools';
 
-function PlanTools(props: {
+function PlanMenu(props: {
   plan: Plan;
-  types: ServiceType[];
   onSave: PlannerActions['change'];
   canChangeStatus: boolean;
-  onPreview: () => void;
-  onPublished?: () => void;
 }) {
   const t = useTranslations('Planner');
-  const { archived, cancelled, order: _order, starts: _starts, ...plan } = props.plan;
+  const { plan } = props;
+  const { archived, cancelled } = plan;
   const [open, setOpen] = useState(false);
   const target = { id: plan.id, version: plan.version };
   const save: PlannerActions['change'] = async (change) => {
@@ -54,23 +52,108 @@ function PlanTools(props: {
   const archive = t(archived ? 'restore' : 'archive');
   const cancel = t(cancelled ? 'reinstate' : 'cancel');
   return (
-    <div className="flex flex-wrap gap-2 print:hidden">
-      {!archived && (
-        <ChangeDialog
-          title={t('edit_plan')}
-          hint={t('plan_hint')}
-          submit={t('save_plan')}
-          types={props.types}
-          create={() => ({ type: 'plan', plan })}
-          onSave={props.onSave}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          className="print:hidden"
+          size="icon"
+          variant="ghost"
+          aria-label={t('more')}
+          title={t('more')}
         >
-          <Button variant="outline">
-            <PencilIcon aria-hidden="true" />
-            {t('edit_plan')}
+          <EllipsisIcon aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-fit gap-0 p-1" aria-label={t('more')}>
+        <ChangeDialog
+          title={t('copy')}
+          hint={t('copy_hint')}
+          sourceDate={plan.date}
+          create={() => ({
+            type: 'copy',
+            ...target,
+            date: dateAtOffset(plan.date, 7),
+            newId: crypto.randomUUID(),
+          })}
+          onSave={save}
+        >
+          <Button variant="ghost" className="justify-start">
+            <CopyIcon aria-hidden="true" />
+            {t('copy')}
           </Button>
         </ChangeDialog>
-      )}
-      {!archived && !cancelled && (
+        <ChangeDialog
+          title={t('save_template')}
+          hint={t('template_hint')}
+          create={() => ({ type: 'saveTemplate', ...target, name: '' })}
+          onSave={save}
+        >
+          <Button variant="ghost" className="justify-start">
+            <ClipboardPlusIcon aria-hidden="true" />
+            {t('save_template')}
+          </Button>
+        </ChangeDialog>
+        {props.canChangeStatus && !archived && (
+          <ChangeDialog
+            title={cancel}
+            hint={t(cancelled ? 'reinstate_hint' : 'cancel_hint')}
+            destructive={!cancelled}
+            create={() => ({ type: 'cancel', ...target, cancelled: !cancelled })}
+            onSave={save}
+          >
+            <Button variant="ghost" className="justify-start">
+              {cancelled ? <Undo2Icon aria-hidden="true" /> : <BanIcon aria-hidden="true" />}
+              {cancel}
+            </Button>
+          </ChangeDialog>
+        )}
+        {props.canChangeStatus && (
+          <ChangeDialog
+            title={archive}
+            hint={t(archived ? 'restore_hint' : 'archive_hint')}
+            create={() => ({ type: 'archive', ...target, archived: !archived })}
+            onSave={save}
+          >
+            <Button variant="ghost" className="justify-start">
+              {archived ? (
+                <ArchiveRestoreIcon aria-hidden="true" />
+              ) : (
+                <ArchiveIcon aria-hidden="true" />
+              )}
+              {archive}
+            </Button>
+          </ChangeDialog>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function PlanTools(props: {
+  plan: Plan;
+  types: ServiceType[];
+  onSave: PlannerActions['change'];
+  onPreview: () => void;
+  onPublished?: () => void;
+}) {
+  const t = useTranslations('Planner');
+  const { archived: _archived, cancelled, order: _order, starts: _starts, ...plan } = props.plan;
+  return (
+    <div className="flex flex-wrap gap-2 print:hidden">
+      <ChangeDialog
+        title={t('edit_plan')}
+        hint={t('plan_hint')}
+        submit={t('save_plan')}
+        types={props.types}
+        create={() => ({ type: 'plan', plan })}
+        onSave={props.onSave}
+      >
+        <Button variant="outline">
+          <PencilIcon aria-hidden="true" />
+          {t('edit_plan')}
+        </Button>
+      </ChangeDialog>
+      {!cancelled && (
         <Button variant="outline" onClick={props.onPreview}>
           <EyeIcon aria-hidden="true" />
           {t('preview')}
@@ -81,74 +164,6 @@ function PlanTools(props: {
           {t('view_published')}
         </Button>
       )}
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button size="icon" variant="ghost" aria-label={t('more')} title={t('more')}>
-            <EllipsisIcon aria-hidden="true" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-fit gap-0 p-1" aria-label={t('more')}>
-          <ChangeDialog
-            title={t('copy')}
-            hint={t('copy_hint')}
-            sourceDate={plan.date}
-            create={() => ({
-              type: 'copy',
-              ...target,
-              date: dateAtOffset(plan.date, 7),
-              newId: crypto.randomUUID(),
-            })}
-            onSave={save}
-          >
-            <Button variant="ghost" className="justify-start">
-              <CopyIcon aria-hidden="true" />
-              {t('copy')}
-            </Button>
-          </ChangeDialog>
-          <ChangeDialog
-            title={t('save_template')}
-            hint={t('template_hint')}
-            create={() => ({ type: 'saveTemplate', ...target, name: '' })}
-            onSave={save}
-          >
-            <Button variant="ghost" className="justify-start">
-              <ClipboardPlusIcon aria-hidden="true" />
-              {t('save_template')}
-            </Button>
-          </ChangeDialog>
-          {props.canChangeStatus && !archived && (
-            <ChangeDialog
-              title={cancel}
-              hint={t(cancelled ? 'reinstate_hint' : 'cancel_hint')}
-              destructive={!cancelled}
-              create={() => ({ type: 'cancel', ...target, cancelled: !cancelled })}
-              onSave={save}
-            >
-              <Button variant="ghost" className="justify-start">
-                {cancelled ? <Undo2Icon aria-hidden="true" /> : <BanIcon aria-hidden="true" />}
-                {cancel}
-              </Button>
-            </ChangeDialog>
-          )}
-          {props.canChangeStatus && (
-            <ChangeDialog
-              title={archive}
-              hint={t(archived ? 'restore_hint' : 'archive_hint')}
-              create={() => ({ type: 'archive', ...target, archived: !archived })}
-              onSave={save}
-            >
-              <Button variant="ghost" className="justify-start">
-                {archived ? (
-                  <ArchiveRestoreIcon aria-hidden="true" />
-                ) : (
-                  <ArchiveIcon aria-hidden="true" />
-                )}
-                {archive}
-              </Button>
-            </ChangeDialog>
-          )}
-        </PopoverContent>
-      </Popover>
     </div>
   );
 }
@@ -159,7 +174,7 @@ function Schedule(props: { plan: Plan }) {
   const { plan } = props;
   return (
     <section>
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-3 print:break-after-avoid">
         <h3 className="text-heading-4">{t('schedule')}</h3>
         <span className="text-caption text-subtle-foreground">
           {plan.timezone.replaceAll('_', ' ')}
@@ -172,7 +187,7 @@ function Schedule(props: { plan: Plan }) {
             <TimelineItem
               key={slot.id}
               highlighted={slot.kind === 'service'}
-              className="flex-wrap gap-y-0 py-1.5"
+              className="flex-wrap gap-y-0 py-1.5 print:break-inside-avoid print:py-0.5"
             >
               <time data-numeric dateTime={`${date}T${slot.time}`}>
                 {slot.time}
@@ -197,7 +212,12 @@ function Schedule(props: { plan: Plan }) {
   );
 }
 
-function PlanHeading(props: { plan: Plan; snapshot: PlannerSnapshot; preview: boolean }) {
+function PlanHeading(props: {
+  plan: Plan;
+  snapshot: PlannerSnapshot;
+  preview: boolean;
+  children: React.ReactNode;
+}) {
   const t = useTranslations('Planner');
   const format = useFormatter();
   const { plan, preview } = props;
@@ -225,7 +245,10 @@ function PlanHeading(props: { plan: Plan; snapshot: PlannerSnapshot; preview: bo
         )}
         {plan.archived && <Badge variant="outline">{t('archived')}</Badge>}
       </div>
-      <h2 className="text-heading-2 text-heading">{plan.title || name}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-heading-2 text-heading">{plan.title || name}</h2>
+        {props.children}
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 text-body-sm text-subtle-foreground">
         {plan.title && <span>{name}</span>}
         {plan.venue && (
@@ -251,6 +274,8 @@ function PlanOrder(props: {
 }) {
   const t = useTranslations('Planner');
   const { plan, editing } = props;
+  const [selected, setSelected] = useState<string>();
+  const service = { selected, onSelect: setSelected };
   return (
     <section className="grid min-w-0 gap-2 print:block">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -260,12 +285,12 @@ function PlanOrder(props: {
             {props.music && (
               <ImportCollection plan={plan} music={props.music} onSave={props.onSave} />
             )}
-            <OrderEditor plan={plan} music={props.music} onSave={props.onSave} />
+            <OrderEditor service={service} plan={plan} music={props.music} onSave={props.onSave} />
           </div>
         )}
       </div>
       {plan.order.items.length || plan.order.targetMinutes ? (
-        <OrderView plan={plan} music={props.music} changed={props.changed} />
+        <OrderView service={service} plan={plan} music={props.music} changed={props.changed} />
       ) : (
         <p className="text-body-sm text-subtle-foreground">{t('empty_order')}</p>
       )}
@@ -297,7 +322,7 @@ export function PlanDetail(props: {
   return (
     <article
       className={cn(
-        'grid min-w-0 gap-4 pt-2 pb-6 wrap-anywhere print:block print:space-y-4 print:text-black',
+        'grid min-w-0 gap-4 pt-2 pb-6 wrap-anywhere print:block print:pb-0 print:space-y-2 print:text-black',
         !props.selected && 'hidden @2xl:grid',
       )}
     >
@@ -306,18 +331,30 @@ export function PlanDetail(props: {
         [data-slot="workspace-content"] article * { color: black !important }
         [data-slot="workspace-content"] article [data-slot="badge"] { border: 1px solid }
       }`}</style>
-      <Button variant="ghost" className="w-fit @2xl:hidden print:hidden" onClick={props.onBack}>
+      <Button
+        id="planner-back"
+        variant="ghost"
+        className="w-fit @2xl:hidden print:hidden"
+        onClick={props.onBack}
+      >
         <ArrowLeftIcon aria-hidden="true" />
         {t('back')}
       </Button>
-      <PlanHeading plan={plan} snapshot={props.snapshot} preview={preview} />
-      {editing && (
+      <PlanHeading plan={plan} snapshot={props.snapshot} preview={preview}>
+        {editing && (
+          <PlanMenu
+            plan={plan}
+            onSave={props.onSave}
+            canChangeStatus={!publication || props.canPublish}
+          />
+        )}
+      </PlanHeading>
+      {editing && !plan.archived && (
         <PlanTools
           plan={plan}
           types={types}
           onSave={props.onSave}
-          canChangeStatus={!publication || props.canPublish}
-          onPublished={publication && !plan.archived ? props.onSwitch : undefined}
+          onPublished={publication ? props.onSwitch : undefined}
           onPreview={() => {
             setPreview(true);
           }}
@@ -352,11 +389,11 @@ export function PlanDetail(props: {
         changed={props.changed}
       />
       <Schedule plan={plan} />
-      <dl className="grid gap-3">
+      <dl className="grid gap-3 print:gap-1">
         {(['theme', 'scripture', 'notes'] as const).map(
           (field) =>
             plan[field] && (
-              <div key={field}>
+              <div key={field} className="print:break-inside-avoid">
                 <dt className="text-heading-4">{t(field)}</dt>
                 <dd className="mt-1 text-body-sm whitespace-pre-wrap">{plan[field]}</dd>
               </div>
