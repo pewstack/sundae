@@ -2,7 +2,7 @@
 
 **First Light** uses [Outfit](src/web/src/libs/Fonts.ts) throughout, with ink text on near-white and a palette chosen by the active app.
 
-[Planner reference](docs/brand/first-light.png) · [Illustrations](docs/brand/first-light) · [Theme tokens](src/design-system/src/theme.css) · [Shared shadcn/ui components](src/design-system/src/components)
+[Illustrations](docs/brand/first-light) · [Theme tokens](src/design-system/src/theme.css) · [Shared shadcn/ui components](src/design-system/src/components)
 
 [Storybook](https://pewstack.github.io/sundae/design-system/) shows the foundations, shared components and usage guidelines. Follow the [component guide](docs/contributing/components.md) to run it locally. Keep shared controls in `@sundae/design-system` and product workflows in their app.
 
