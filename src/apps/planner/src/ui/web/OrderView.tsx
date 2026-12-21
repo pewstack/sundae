@@ -37,9 +37,52 @@ type Editing = {
   onRemove: (item: OrderItem) => void;
 };
 
+type ItemLabels = {
+  title: string;
+  scope?: string;
+  action: (key: 'edit_named_item' | 'move_up' | 'move_down' | 'item_options') => string;
+};
+
+function useItemLabels(items: OrderItem[], services: PlanTime[]) {
+  const t = useTranslations('Planner');
+  const titleOf = (item: OrderItem) => item.title || t('placeholder');
+  const byTitle = Map.groupBy(orderedItems(items), titleOf);
+  return (item: OrderItem): ItemLabels => {
+    const title = titleOf(item);
+    const scope = item.serviceIds
+      ? t('only_at', {
+          times: services
+            .filter((slot) => item.serviceIds?.includes(slot.id))
+            .map((slot) => slot.time)
+            .join(' · '),
+        })
+      : undefined;
+    const matches = byTitle.get(title);
+    const details =
+      matches && matches.length > 1
+        ? [
+            scope ?? t('all_services'),
+            item.key && `${t('song_key')} ${item.key}`,
+            item.leader,
+            t('item_occurrence', { current: matches.indexOf(item) + 1, total: matches.length }),
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : '';
+    return {
+      title,
+      scope,
+      action: (key) => {
+        const label = t(key, { name: title });
+        return details ? `${label} · ${details}` : label;
+      },
+    };
+  };
+}
+
 function ItemTools(props: {
   item: OrderItem;
-  name: string;
+  labels: ItemLabels;
   previous?: OrderItem;
   next?: OrderItem;
   full: boolean;
@@ -53,7 +96,7 @@ function ItemTools(props: {
       {(['up', 'down'] as const).map((direction) => {
         const to = direction === 'up' ? props.previous : props.next;
         const Icon = direction === 'up' ? ArrowUpIcon : ArrowDownIcon;
-        const label = t(`move_${direction}`, { name: props.name });
+        const label = props.labels.action(`move_${direction}`);
         return (
           <Button
             key={direction}
@@ -74,7 +117,7 @@ function ItemTools(props: {
       })}
       <DropdownMenu key={portalKey}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={t('item_options', { name: props.name })}>
+          <Button variant="ghost" size="icon" aria-label={props.labels.action('item_options')}>
             <EllipsisIcon aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
@@ -111,12 +154,7 @@ function ItemTools(props: {
   );
 }
 
-function ItemTitle(props: {
-  item: OrderItem;
-  services: PlanTime[];
-  name: string;
-  editing?: Editing;
-}) {
+function ItemTitle(props: { item: OrderItem; labels: ItemLabels; editing?: Editing }) {
   const t = useTranslations('Planner');
   const { item, editing } = props;
   const dragType = `application/x-sundae-planner-${item.section}`;
@@ -131,20 +169,11 @@ function ItemTitle(props: {
           item.kind === 'heading' ? 'text-heading-4 text-primary' : 'font-semibold text-heading'
         }
       >
-        {props.name}
+        {props.labels.title}
       </span>
       {item.key && <Badge>{item.key}</Badge>}
       {item.leader && <span className="font-normal text-subtle-foreground">{item.leader}</span>}
-      {item.serviceIds && (
-        <Badge variant="outline">
-          {t('only_at', {
-            times: props.services
-              .filter((slot) => item.serviceIds?.includes(slot.id))
-              .map((slot) => slot.time)
-              .join(' · '),
-          })}
-        </Badge>
-      )}
+      {props.labels.scope && <Badge variant="outline">{props.labels.scope}</Badge>}
     </span>
   );
   if (!editing) {
@@ -158,7 +187,7 @@ function ItemTitle(props: {
         'w-full min-w-0 justify-start px-0 text-start',
         over && 'bg-accent ring-1 ring-primary',
       )}
-      aria-label={t('edit_named_item', { name: props.name })}
+      aria-label={props.labels.action('edit_named_item')}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.setData(dragType, item.id);
@@ -251,6 +280,7 @@ export function OrderView(props: {
   const clock = useClock(plan);
   const { selected, onSelect } = props.service;
   const services = plan.times.filter((slot) => slot.kind === 'service');
+  const labelsFor = useItemLabels(order.items, services);
   const runs = services.map((slot) => ({ slot, ...timeOrder(order, slot.id) }));
   const current = runs.find((run) => run.slot.id === selected) ?? runs[0];
   if (!current) {
@@ -270,7 +300,7 @@ export function OrderView(props: {
         <ol className="divide-y divide-border border-y border-border">
           {items.map((item, index) => {
             const offset = current.offsets.get(item.id);
-            const name = item.title || t('placeholder');
+            const labels = labelsFor(item);
             return (
               <li
                 key={item.id}
@@ -306,7 +336,7 @@ export function OrderView(props: {
                   {item.kind !== 'heading' && <span>{durationLabel(item.duration)}</span>}
                 </div>
                 <div className="grid min-w-0 gap-1">
-                  <ItemTitle item={item} name={name} services={services} editing={editing} />
+                  <ItemTitle item={item} labels={labels} editing={editing} />
                   <ItemNotes item={item} />
                   {props.music && item.sequence && (
                     <span className="text-caption text-primary">
@@ -319,7 +349,7 @@ export function OrderView(props: {
                   <div className="col-span-2 justify-self-end @md/order:col-span-1">
                     <ItemTools
                       item={item}
-                      name={name}
+                      labels={labels}
                       editing={editing}
                       previous={items[index - 1]}
                       next={items[index + 1]}
