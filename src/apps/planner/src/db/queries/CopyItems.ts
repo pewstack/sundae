@@ -1,0 +1,73 @@
+import type { Database } from '@sundae/libs/db';
+import { and, eq, inArray } from 'drizzle-orm';
+import type { PlannerResult } from '../../contracts';
+import { appendSelection } from '../../MultiWeek';
+import { revisionIds } from '../../Order';
+import { copyItemsSchema } from '../../validations';
+import { validLeaders } from '../../Volunteers';
+import { plannerPlanTable as plan } from '../index';
+import type { Scope } from './Music';
+import { reusableOrder } from './Music';
+import { positionsFor } from './Volunteers';
+
+export async function copyItems(options: {
+  db: Database;
+  churchId: string;
+  canEdit: boolean;
+  songs?: Scope['songs'];
+  input: unknown;
+}): Promise<PlannerResult> {
+  if (!options.canEdit) {
+    return 'unavailable';
+  }
+  const parsed = copyItemsSchema.safeParse(options.input);
+  if (!parsed.success || parsed.data.source.id === parsed.data.destination.id) {
+    return 'invalid';
+  }
+  const { source, destination, items } = parsed.data;
+  const { churchId, songs } = options;
+  return await options.db.transaction(async (db) => {
+    const scope = { db, churchId, songs };
+    const rows = await db
+      .select()
+      .from(plan)
+      .where(
+        and(
+          eq(plan.churchId, churchId),
+          eq(plan.archived, false),
+          inArray(plan.id, [source.id, destination.id]),
+        ),
+      )
+      .orderBy(plan.id)
+      .for('update');
+    const from = rows.find((row) => row.id === source.id && row.version === source.version);
+    const to = rows.find((row) => row.id === destination.id && row.version === destination.version);
+    if (!from || !to || to.cancelled) {
+      return 'conflict';
+    }
+    const selected = {
+      ...from.order,
+      items: from.order.items.filter((item) => items.includes(item.id)),
+    };
+    if (selected.items.length !== items.length) {
+      return 'invalid_order';
+    }
+    const allowed = await reusableOrder(scope, selected);
+    if (revisionIds(allowed).length !== revisionIds(selected).length) {
+      return 'invalid_chart';
+    }
+    const positions = await positionsFor(scope, to.id);
+    const order = appendSelection(
+      { ...from, order: allowed, positions: await positionsFor(scope, from.id) },
+      { ...to, positions },
+    );
+    if (!order || !validLeaders(order, positions)) {
+      return 'copy_mismatch';
+    }
+    await db
+      .update(plan)
+      .set({ order, version: to.version + 1 })
+      .where(and(eq(plan.churchId, churchId), eq(plan.id, to.id)));
+    return 'ok';
+  });
+}

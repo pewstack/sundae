@@ -19,7 +19,7 @@ Ask the operator to [offer Planner](../../self-hosting.md) in this deployment. A
 | Publisher | Give an editor **Plan publishing → Write** to approve orders and change the status of published plans. |
 | Musician | To open charts, also enable [Songs](../songs/index.md) and grant **Song library → Read**. Only people maintaining the library need write access there. |
 
-Check the church in the header before editing or sharing. The same person can have different permissions in another church. A link never grants access.
+Check the church in the header before editing or sharing. The same person can have different permissions in another church. Plan links require sign-in. Treat the [private calendar URL](#calendar) as a secret.
 
 ## Prepare Sunday
 
@@ -31,6 +31,39 @@ Check the church in the header before editing or sharing. The same person can ha
 6. Drag a title within its section or focus a move arrow and press Enter. Use the item’s options to repeat or remove it. Choose **Save order** when done. Applying an item edit alone leaves the order unsaved.
 
 Times use the plan’s time zone even on a device elsewhere. To remove a service time, first reassign or remove items that occur only then. An item set to all times also appears at times you add later.
+
+## Plan several weeks {#multi-week}
+
+Open **Planner → Overview**. Choose **From**, **Through** and a service type, then **Apply filters**. The first visit shows four weeks from today in the church time zone. You can include past services and select up to 366 calendar days. The arrows move one whole period. **Compare with previous period** adds the preceding period of equal length with a label on each earlier service. Select a date and time to open its plan. On small screens the columns stack in date order.
+
+Readers see the latest publication for each visible plan. Editors see current drafts, including changes awaiting review. Archived plans are absent. A cancellation is marked on its own column. **Sermon series** and **Season** narrow the visible columns within these dates. The date and service filters determine the scope for workload, rotations and copying.
+
+In **Edit plan**, enter a series, season, speaker and worship leader. These are text fields shared by all times on the plan. Use consistent names to group dates, including existing plans. Names entered here will appear on publication. Use volunteer positions to request and track a commitment separately.
+
+- **Opening song** shows the first song slot in the service itself. An unfilled first slot stays missing even when the next song has a title. The scripture row shows the readings for that time, falling back to the plan’s scripture.
+- **Music** counts selected songs, keys and unfilled slots across all sections for this time. **Incomplete** means no songs or at least one unfilled slot. **Draft** means every slot is filled but a key is missing. **Ready** means all selections have keys. This says nothing about rehearsal or publication. Manual songs count too. Chart counts appear only with Songs access.
+- Only a coordinator sees coverage. Each required position counts once at each applicable service. Only a current member’s acceptance fills it. An assignment or outstanding request still needs confirmation.
+
+### Create a series or season
+
+1. Choose **Plan multiple services**. Start with service type defaults for a single time or choose a saved template for multiple times, rehearsals, an order and open positions.
+2. Enter the first date, interval in weeks, and either the number of dates or an inclusive end date. Add the series and season. For a fortnightly series enter 2. A batch supports up to 52 dates within a year.
+3. Choose **Review dates**. Check local times, venue and the time zone, then add a separate theme and scripture to each new week. An existing date of this service type is skipped, including cancelled and archived plans. Skips count toward the chosen number. If a scheduled local time falls in a daylight saving gap, adjust the source schedule or split the range. Repeated clock times follow PostgreSQL’s time zone rules.
+4. Choose **Create drafts**. Review any template charts that became manual songs. Plans are independent after creation. Editing a week has no effect on the others. If the review is stale, review again before saving. Creation and rotation never publish orders or send requests.
+
+### Copy part of an order
+
+Include both dates in Overview, then choose **Copy selected items**. Select the source and destination, check the items you want and append them. The destination keeps its existing items and target length. Copies appear at the end of their respective sections in source order. The original, publications and assignments stay unchanged.
+
+An all-times item stays all-times. Specific times require matching local clocks in the same time zone. A linked leader requires one matching position by name and service scope at the destination. Create that position first if necessary. A pinned item keeps the exact revision and key. If a pin is unavailable for reuse, a link is ambiguous, a version has changed or the order would exceed 200 items, nothing is appended. Resolve the mismatch or select fewer items.
+
+### Rotate volunteers and review workload
+
+As a coordinator, filter the dates and service type in Overview. **Volunteer workload** includes prior services in that range and lists active assignments, pending requests and acceptances separately. A person serving twice on one date has two assignments and one service day. Frequency is distinct service days divided by the number of weeks in the inclusive range, including partial weeks. Declines, lost access, archived plans and cancellations are excluded.
+
+Choose **Rotate volunteers** after adding positions or creating plans from a staffed template. Pick the position and service time. An interval of 1 uses every matching upcoming plan, 2 uses every other one. Select people in turn order. The sequence repeats until the end of the range. Review each proposed date. Occupied or ambiguous positions keep their turn and are skipped, including declines and lost access. Reassign them individually if needed.
+
+**Availability conflict** can refer to an arrival or rehearsal on a different day. Coordinators see the warning without the member’s list of dates. Overlaps include existing duties and proposed assignments in this church. Review the warnings with the volunteers. **Assign volunteers** saves unsent assignments only. Open each plan for any corrections and choose **Send request** when ready. Each rotation is a one-time batch. Later dates need a new review.
 
 ## Schedule volunteers {#scheduling}
 
@@ -49,6 +82,15 @@ Open **Planner → My schedule** in the right church. Read the position, local t
 Under **Unavailable dates**, add each full day you cannot serve. Use the remove button beside a date when you become available again. Dates apply in each plan’s time zone. Coordinators see conflict flags on assigned positions. Your list of dates stays private. Adding a date does not decline an assignment.
 
 Conflicts are warnings. Planner compares assignments in the same church, including rehearsals and arrivals on other dates. Coordinators see conflicts before sending. Volunteers see conflicts between requests they have received. Declined, cancelled and archived assignments do not count. An event ending as the next starts is fine. Set **Length (min)** on each time in **Edit plan**. The defaults are 60 minutes for services and rehearsals and 15 for arrivals. The order’s target and item durations are separate.
+
+### Subscribe to your private calendar {#calendar}
+
+1. In **My schedule** choose **Create private link** and copy the URL immediately. In a trusted calendar client choose the option to subscribe by URL. Importing a downloaded file gives a single snapshot. Refresh timing depends on the client.
+2. Check the calendar for your accepted services and rehearsals in **this church**. Events include the position, venue, time and length. A shared rehearsal appears once for multiple accepted positions. Events use UTC and display in the calendar’s time zone. The feed omits arrivals, unconfirmed requests, other people, unavailable dates, plan titles, labels, orders, notes and charts. Ended, withdrawn, cancelled and archived events disappear on refresh.
+3. Treat the URL like a password. Anyone who has it, including a calendar provider, can read this limited feed without signing in. Keep it out of group calendars, chat, logs, screenshots and reports. The server stores only a hash and cannot display a lost link again.
+4. **Replace private link** immediately disables the old URL. Update every subscribed device. **Revoke link** disables the feed. Also remove the subscription from each client, which may retain cached events. Loss of access suspends refreshes. Removing and recreating membership invalidates the old subscription. If the URL may have leaked, revoke it even if Planner will be temporarily disabled.
+
+**Operator setup.** Apply migration `0006_planner_multi_week` with the full migration history. Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS origin at build and runtime. Allow calendar clients to reach `GET /api/planner/calendar.ics` with its query string intact through the reverse proxy. Exclude this route from caching, redirects to sign-in, access logs, request recording and analytics. Never log query strings. The app checks the deployment offer, church activation, original membership and current read permission on every refresh. Invalid and revoked links return 404. A valid subscription with no current commitments returns an empty calendar. Both responses are private and non-cacheable. No email integration, People installation or scheduled job is required.
 
 ### Email and recovery
 
@@ -92,7 +134,7 @@ With Songs access, choose **Edit order → Add from library**. Search by title o
 Use **More actions** beside the plan title.
 
 - **Copy plan** makes a separate draft, including plan notes, on a different date. Rehearsals and arrivals move with it. Local times stay the same across daylight saving changes. If a clock change skips a time, choose a valid time or date.
-- **Save as template** keeps the service type, venue, time zone, schedule, order and item notes. It omits the date, title, theme, scripture and plan notes. Under **Templates**, choose **Use template** and a date. Editing the new draft leaves the original and the template intact.
+- **Save as template** keeps the service type, venue, time zone, schedule, order and item notes. It omits the date, title, series, season, theme, speaker, worship leader, scripture and plan notes. Under **Templates**, choose **Use template** and a date. Editing the new draft leaves the original and the template intact.
 - **Cancel service** marks the member copy cancelled immediately while keeping pending edits private. **Reinstate service** reverses this. **Archive plan** disables the member link. Under **Archived**, choose **Restore plan** to reopen the last publication. Review the status before directing members back.
 
 ## Recover work and understand limits
@@ -101,6 +143,6 @@ Use **More actions** beside the plan title.
 - **Wrong publication.** Correct the draft, review it and republish. Planner keeps the current draft and latest publication. It has no publication history to roll back. Ask the operator about [database recovery](../../self-hosting.md#restore) for lost records.
 - **Unavailable plan or chart.** Check the account, church, membership, enabled apps and role permissions. Ask the publisher whether the plan is published or archived. Refresh after access changes. An open tab rechecks access periodically and on focus. A printed copy cannot be revoked.
 - **Connection problems.** Saving, loading charts and verifying access require a connection. Bring an up-to-date authorized printout if connectivity is uncertain.
-- **Scope.** A plan supports 48 schedule entries, 100 positions and 200 order items. Scheduling covers accounts in this church. Cross-church conflict detection, contacts without logins, rotations and calendar subscriptions are outside this release.
+- **Scope.** A plan supports 48 schedule entries, 100 positions and 200 order items. Scheduling covers accounts in this church. Cross-church conflict detection and contacts without logins are outside this release.
 
 See the [Planner roadmap and release checks](./roadmap.md) for what remains before release.

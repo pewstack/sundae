@@ -1,4 +1,7 @@
 import type {
+  OverviewActions,
+  OverviewView,
+  CalendarAction,
   ScheduleAction,
   MusicActions,
   PlanSource,
@@ -9,6 +12,10 @@ import type {
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
   changePlanner,
+  copyItems,
+  readOverview,
+  planBatch,
+  changeCalendar,
   changeSchedule,
   readOpenings,
   readPersonalSchedule,
@@ -261,7 +268,31 @@ export async function getScheduleAccess(params: DashboardParams, view: 'personal
   if (!personal) {
     notFound();
   }
-  return { churchName, personal, onChange: scheduleAction(target) };
+  const onCalendar: CalendarAction = async (operation) => {
+    'use server';
+    const current = await resolveAccess(target);
+    if (!current) {
+      return null;
+    }
+    const token = await changeCalendar({
+      ...current,
+      userId: target.userId,
+      locale: target.locale,
+      operation,
+    });
+    if (token === null) {
+      return null;
+    }
+    revalidatePlanner();
+    return token ? new URL(`/api/planner/calendar.ics?token=${token}`, getBaseUrl()).href : '';
+  };
+  return {
+    churchName,
+    personal,
+    onChange: scheduleAction(target),
+    onCalendar,
+    accountKey: JSON.stringify([target.churchId, target.userId]),
+  };
 }
 
 export async function getPlannerAccess(params: DashboardParams, view?: PlannerView | 'templates') {
@@ -324,5 +355,52 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     snapshot,
     churchName,
     workspaceKey: `${target.userId}.${target.churchId}.${active?.id ?? ''}.${published ? 'published' : 'draft'}`,
+  };
+}
+
+export async function getOverviewAccess(params: DashboardParams, view: OverviewView) {
+  const { churchName, target, access } = await workspace(params);
+  const overview = await readOverview({ ...access, view });
+  if (!overview) {
+    notFound();
+  }
+  const actions: OverviewActions = {
+    batch: async (input, fingerprint) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current?.canEdit) {
+        return 'unavailable';
+      }
+      const result = await planBatch({ ...current, input, fingerprint });
+      if (result === 'ok') {
+        revalidatePlanner();
+      }
+      return result;
+    },
+    copy: async (input) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current?.canEdit) {
+        return 'unavailable';
+      }
+      const result = await copyItems({ ...current, input });
+      if (result === 'ok') {
+        revalidatePlanner();
+      }
+      return result;
+    },
+  };
+  return {
+    churchName,
+    overview,
+    actions: access.canEdit ? actions : undefined,
+    workspaceKey: JSON.stringify([
+      target.userId,
+      target.churchId,
+      overview.period,
+      overview.compare,
+      access.canEdit,
+      access.coordinatorId,
+    ]),
   };
 }

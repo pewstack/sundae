@@ -122,6 +122,8 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 4. Serve the app over HTTPS at the configured origin. Protect access to server logs and [configure email](#email) before inviting participants. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
 
+5. Before enabling Planner, configure the [private calendar endpoint](./apps/planner/index.md#calendar). Preserve its query string for the app, exclude it from logs and analytics, and bypass shared caches. Restoring an old database can restore revoked subscription hashes. Invalidate those subscriptions before putting a restored deployment back online and have users generate fresh links.
+
 ## Transactional email {#email}
 
 Organization invitations, Planner scheduling requests and reminders can use [Resend](https://resend.com/docs/api-reference/emails/send-email). Keep both settings on the web server. The public app URL must point to the HTTPS origin members can open.

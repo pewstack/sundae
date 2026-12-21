@@ -849,6 +849,7 @@ test.describe('Volunteer scheduling', () => {
   test('requests help before publication and replaces a decline on a phone without Songs', async ({
     page,
     browser,
+    request,
     baseURL,
   }) => {
     test.slow();
@@ -881,6 +882,15 @@ test.describe('Volunteer scheduling', () => {
     const inbox = `${root}/planner/my-schedule`;
     const forbidden = await reader.request.get(`${root}/planner/openings`);
     expect(forbidden.status()).toBe(404);
+    const overviewResponse = await reader.goto(
+      `${root}/planner/overview?from=2030-03-01&to=2030-03-30`,
+    );
+    await expect(reader.getByText('No services in this range')).toBeVisible();
+    expect(await overviewResponse?.text()).not.toMatch(
+      /Private draft title|Private rehearsal notes|musician@/u,
+    );
+    await expect(reader.getByRole('button', { name: 'Plan multiple services' })).toHaveCount(0);
+    await expect(reader.getByRole('heading', { name: 'Volunteer workload' })).toHaveCount(0);
     await reader.goto(inbox);
     await reader.getByLabel('Date', { exact: true }).fill('2030-02-27');
     await reader.getByRole('button', { name: 'Add date' }).press('Enter');
@@ -893,7 +903,7 @@ test.describe('Volunteer scheduling', () => {
     const picker = page.getByLabel('Volunteer for Keys');
     await picker.selectOption({ label: 'Guest' });
     await page.getByRole('button', { name: 'Assign', exact: true }).press('Enter');
-    await expect(page.getByText('Unavailable on this date')).toBeVisible();
+    await expect(page.getByText('Availability conflict')).toBeVisible();
     await reader.reload();
     await expect(reader.getByText('No upcoming requests')).toBeVisible();
     await page.getByRole('button', { name: 'Send request' }).press('Enter');
@@ -946,6 +956,31 @@ test.describe('Volunteer scheduling', () => {
     await page.goto(inbox);
     await page.getByRole('button', { name: 'Accept', exact: true }).press('Enter');
     await expect(page.getByText('Accepted', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Create private link' }).press('Enter');
+    const field = page.getByLabel('Private subscription URL');
+    await expect(field).toBeVisible();
+    const privateLink = await field.inputValue();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    const feed = await request.get(privateLink);
+    expect(feed.status()).toBe(200);
+    expect(feed.headers()['content-type']).toContain('text/calendar');
+    expect(feed.headers()['cache-control']).toContain('private, no-store');
+    const ics = await feed.text();
+    expect(ics.match(/BEGIN:VEVENT/gu)).toHaveLength(2);
+    expect(ics).toContain('DTSTART:20300303T163000Z');
+    expect(ics).not.toMatch(/Private|notes|Guest|Owner|Grace|token=/u);
+    await page.getByRole('button', { name: 'Replace private link' }).press('Enter');
+    await expect(field).not.toHaveValue(privateLink);
+    const replacement = await field.inputValue();
+    const obsolete = await request.get(privateLink);
+    expect(obsolete.status()).toBe(404);
+    await page.getByRole('button', { name: 'Revoke link' }).press('Enter');
+    await expect(page.getByText('Subscription revoked')).toBeVisible();
+    const revoked = await request.get(replacement);
+    expect(revoked.status()).toBe(404);
+    expect(revoked.headers()['cache-control']).toContain('no-store');
     await page.goto(draft);
     await expect(page.getByText('1 of 1 confirmed')).toBeVisible();
     await page.getByRole('button', { name: 'Edit order' }).click();
@@ -964,5 +999,106 @@ test.describe('Volunteer scheduling', () => {
     await expect(page.getByLabel('Volunteer for Keys')).toHaveCount(0);
     await page.goto(`${root}/planner/openings`);
     await expect(page.getByText('No unfilled positions')).toBeVisible();
+  });
+});
+
+test.describe('Multi-week planning', () => {
+  test('reviews a series, copies one item and rotates volunteers by keyboard on a phone', async ({
+    page,
+  }) => {
+    test.slow();
+    const root = await startPlanning(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Speaker').fill('Anna');
+    await dialog.getByLabel('Worship leader').fill('Eli');
+    await saveDraft(page);
+    await page.getByLabel('Position', { exact: true }).fill('Piano');
+    await page.getByRole('button', { name: 'Add position' }).press('Enter');
+    await expect(page.getByLabel('Volunteer for Piano')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit order' }).press('Enter');
+    const order = page.getByRole('dialog', { name: 'Edit order' });
+    await order.getByRole('button', { name: 'Add item', exact: true }).press('Enter');
+    const item = page.getByRole('dialog', { name: 'Add item' });
+    await item.getByLabel('Item type').selectOption('song');
+    await item.getByLabel('Title', { exact: true }).fill('Dawn');
+    await item.getByLabel('Key').fill('G');
+    await item.getByRole('button', { name: 'Add item' }).press('Enter');
+    await order.getByRole('button', { name: 'Save order' }).press('Enter');
+    await expect(dialog).toBeHidden();
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('button', { name: 'Save as template' }).click();
+    await dialog.getByLabel('Template name').fill('Early');
+    await dialog.getByRole('button', { name: 'Save as template' }).click();
+    await expect(page).toHaveURL(/planner\/templates$/u);
+    await page.getByRole('link', { name: 'Overview', exact: true }).press('Enter');
+    await expect(page).toHaveURL(`${root}/planner/overview`);
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.getByRole('button', { name: 'Plan multiple services' }).press('Enter');
+    await dialog.getByLabel('Templates').selectOption({ label: 'Early' });
+    await dialog.getByLabel('First service date').fill('2030-03-03');
+    await dialog.getByLabel('Dates to review').fill('3');
+    await dialog.getByLabel('Sermon series').fill('Freedom');
+    await dialog.getByLabel('Season').fill('Lent');
+    await dialog.getByRole('button', { name: 'Review dates' }).press('Enter');
+    await expect(dialog.getByText('Already planned')).toBeVisible();
+    await dialog.getByLabel('Theme').first().fill('Exodus');
+    await dialog.getByLabel('Scripture').last().fill('Exodus 12');
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+    await dialog.getByRole('button', { name: 'Create drafts' }).press('Enter');
+    const cards = page.getByRole('article');
+    await expect(cards).toHaveCount(3);
+    await expect(cards.first()).toContainText('Anna');
+    await expect(cards.first()).toContainText('Eli');
+    await expect(cards.nth(1)).toContainText('Exodus');
+    await expect(cards.last()).toContainText('Exodus 12');
+    await expect(cards.last()).toContainText('Music · Ready');
+    const currentPeriod = new URL(page.url());
+    const titles = [
+      ['fr', 'Musique · Prête'],
+      ['ru', 'Музыка · Готово'],
+      ['sv', 'Musik · Klar'],
+      ['en', 'Music · Ready'],
+    ] as const;
+    // Keep the period and authenticated editor while navigating between locales.
+    /* oxlint-disable no-await-in-loop */
+    for (const [locale, status] of titles) {
+      const localized = new URL(currentPeriod);
+      localized.pathname = `/${locale}${currentPeriod.pathname}`;
+      await page.goto(localized.href);
+      await expect(cards.last()).toContainText(status);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+    }
+    /* oxlint-enable no-await-in-loop */
+    await page.getByRole('button', { name: 'Rotate volunteers' }).press('Enter');
+    await dialog.getByRole('checkbox', { name: 'Owner' }).press('Space');
+    await dialog.getByRole('button', { name: 'Review dates' }).press('Enter');
+    await expect(dialog.getByText('Planned changes · 3')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Assign volunteers' }).press('Enter');
+    await expect(page.getByText('Volunteers assigned · No requests sent')).toBeVisible();
+    await expect(page.getByText(/Assigned 3 · Pending 0/u)).toBeVisible();
+    await page.getByRole('button', { name: 'Copy selected items' }).press('Enter');
+    await dialog.getByLabel('Copy from').selectOption({ index: 1 });
+    await dialog.getByLabel('Append to').selectOption({ index: 1 });
+    await dialog.getByRole('checkbox', { name: /Dawn/u }).press('Space');
+    await dialog.getByRole('button', { name: 'Append items · 1' }).press('Enter');
+    await expect(cards.nth(1)).toContainText('Keys set · 2/2');
+    await page.getByRole('button', { name: 'Next period' }).press('Enter');
+    await expect(cards).toHaveCount(0);
+    await page.getByRole('button', { name: 'Compare with previous period' }).press('Enter');
+    await expect(cards).toHaveCount(3);
+    await page.getByLabel('Sermon series').selectOption({ label: 'Freedom' });
+    await expect(cards).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    const left = await cards.first().boundingBox();
+    const right = await cards.last().boundingBox();
+    expect(left?.y).toBe(right?.y);
+    await cards.first().getByRole('link').press('Enter');
+    await expect(page.getByLabel('Volunteer for Piano')).toBeVisible();
+    await expect(page.getByText('Not requested')).toBeVisible();
   });
 });

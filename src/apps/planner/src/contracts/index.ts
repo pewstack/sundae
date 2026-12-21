@@ -32,6 +32,10 @@ export type PlanEdit = {
   timezone: string;
   title: string;
   theme: string;
+  series?: string;
+  season?: string;
+  speaker?: string;
+  worshipLeader?: string;
   scripture: string;
   venue: string;
   notes: string;
@@ -78,6 +82,10 @@ export type PlanDifference =
         | 'timezone'
         | 'title'
         | 'theme'
+        | 'series'
+        | 'season'
+        | 'speaker'
+        | 'worshipLeader'
         | 'venue'
         | 'scripture'
         | 'notes'
@@ -168,6 +176,8 @@ export type PlannerResult =
   | 'ok'
   | 'conflict'
   | 'duplicate_type'
+  | 'copy_mismatch'
+  | 'invalid_range'
   | 'duplicate_template'
   | 'service_in_use'
   | 'position_in_use'
@@ -262,11 +272,104 @@ export type Duty = Warnings & {
   published: boolean;
 };
 
-export type PersonalSchedule = { dates: string[]; duties: Duty[] };
+export type PersonalSchedule = { calendar: boolean; dates: string[]; duties: Duty[] };
 export type Opening = {
   planId: string;
   date: string;
   service: string;
   time: string;
   position: TeamPosition;
+};
+
+export type CalendarAction = (operation: 'generate' | 'revoke') => Promise<string | null>;
+
+export type Period = { from: string; to: string; serviceTypeId?: string };
+export type OverviewView = Partial<Period> & { compare?: boolean };
+
+export type OverviewService = {
+  time: string;
+  opening: string;
+  reading: string;
+  songs: number;
+  keyed: number;
+  pinned?: number;
+  missing: number;
+  coverage?: { accepted: number; required: number };
+};
+
+export type OverviewPlan = Pick<
+  Plan,
+  | 'date'
+  | 'id'
+  | 'title'
+  | 'theme'
+  | 'series'
+  | 'season'
+  | 'speaker'
+  | 'worshipLeader'
+  | 'timezone'
+  | 'cancelled'
+  | 'serviceTypeId'
+> & {
+  service: string;
+  services: OverviewService[];
+  draft?: {
+    version: number;
+    items: (Pick<OrderItem, 'id' | 'title' | 'kind' | 'section' | 'key'> & { times?: string[] })[];
+  };
+};
+
+export type RotationRole = { serviceTypeId: string; name: string; time: string | null };
+export type Workload = Volunteer & {
+  dates: string[];
+  assigned: number;
+  pending: number;
+  accepted: number;
+};
+
+export type Overview = {
+  period: Period;
+  compare: boolean;
+  types: ServiceType[];
+  templates?: TemplateSummary[];
+  plans: OverviewPlan[];
+  team?: { roles: RotationRole[]; people: Workload[] };
+};
+
+export type Recurrence = {
+  type: 'repeat';
+  serviceTypeId: string;
+  templateId?: string;
+  lessons?: Record<string, { theme: string; scripture: string }>;
+  first: string;
+  weeks: number;
+  end: { count: number } | { until: string };
+  series: string;
+  season: string;
+};
+
+export type Rotation = RotationRole & {
+  type: 'rotate';
+  from: string;
+  to: string;
+  every: number;
+  users: string[];
+};
+
+export type Batch = Recurrence | Rotation;
+export type BatchReview = {
+  fingerprint: string;
+  dates: {
+    date: string;
+    skip?: 'duplicate_date' | 'occupied' | 'ambiguous';
+    userId?: string;
+    warnings?: Warnings;
+  }[];
+  schedule?: { timezone: string; venue: string; times: PlanTime[]; manual: number };
+};
+
+export type CopyItems = { source: Target; destination: Target; items: string[] };
+export type OverviewActions = {
+  batch: (input: Batch, fingerprint?: string) => Promise<BatchReview | PlannerResult>;
+  copy: (input: CopyItems) => Promise<PlannerResult>;
 };

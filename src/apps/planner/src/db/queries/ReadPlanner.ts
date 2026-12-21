@@ -108,7 +108,7 @@ function dateFilter(tab: PlannerView['tab'], source: Source) {
 }
 
 // Build the filter from approved names, even when a service type has since been renamed.
-async function publishedTypes(db: DbExecutor, churchId: string) {
+export async function publishedTypes(db: DbExecutor, churchId: string) {
   return await db
     .selectDistinctOn([publication.serviceTypeId], {
       id: publication.serviceTypeId,
@@ -181,7 +181,7 @@ async function teamForDraft(scope: {
     : undefined;
 }
 
-async function readSnapshot(options: {
+export async function readSnapshot(options: {
   db: DbExecutor;
   churchId: string;
   canEdit: boolean;

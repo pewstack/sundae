@@ -66,11 +66,13 @@ describe('Planner navigation', () => {
     const active = { offered: ['planner'], enabledIds: ['planner'], read: true };
     expect(menu(active)[0]?.sections.map((entry) => entry.path)).toStrictEqual([
       '/planner',
+      '/planner/overview',
       '/planner/my-schedule',
       '/planner/service-types',
     ]);
     expect(menu({ ...active, write: true })[0]?.sections.map((entry) => entry.path)).toStrictEqual([
       '/planner',
+      '/planner/overview',
       '/planner/my-schedule',
       '/planner/templates',
       '/planner/service-types',

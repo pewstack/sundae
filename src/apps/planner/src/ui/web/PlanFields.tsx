@@ -181,6 +181,18 @@ export function PlanFields(props: {
             }}
           />
         </Field>
+        {(['series', 'season', 'speaker', 'worshipLeader'] as const).map((field) => (
+          <Field key={field} label={t(field)}>
+            <Input
+              name={field}
+              maxLength={160}
+              value={plan[field] ?? ''}
+              onChange={(event) => {
+                props.onChange({ ...plan, [field]: event.target.value });
+              }}
+            />
+          </Field>
+        ))}
       </div>
       <LocationFields
         venue={plan.venue}

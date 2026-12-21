@@ -98,6 +98,13 @@ export const appMenus = {
       },
       {
         ...plannerSection,
+        id: 'overview',
+        labelTransKey: 'Planner.overview',
+        path: `${plannerPath}/overview`,
+        icon: 'grid',
+      },
+      {
+        ...plannerSection,
         id: 'my-schedule',
         labelTransKey: 'Planner.my_schedule',
         path: `${plannerPath}/my-schedule`,
