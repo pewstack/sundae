@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import {
   addChurch,
@@ -120,20 +120,9 @@ test.describe('Songs', () => {
     const order = page.getByRole('button', { name: 'Reverse order' });
     const dawn = page.getByRole('button', { name: /^Dawn/u });
     const library = new URL(page.url());
-    const publicData: string[] = [];
+    const requests: Request[] = [];
     page.on('request', (request) => {
-      const url = new URL(request.url());
-      const headers = request.headers();
-      publicData.push(request.url(), ...Object.values(headers));
-      // Only a server action on this church's library may receive the lyric query.
-      if (
-        request.method() !== 'POST' ||
-        url.origin !== library.origin ||
-        url.pathname !== library.pathname ||
-        !headers['next-action']
-      ) {
-        publicData.push(request.postData() ?? '');
-      }
+      requests.push(request);
     });
     await search.fill('sing with me');
     await recent.click();
@@ -182,7 +171,25 @@ test.describe('Songs', () => {
     await page.goBack();
     await expect(search).toHaveValue('morning light');
     await expect(search).toBeFocused();
-    expect(publicData.join('\n')).not.toMatch(/morning( |\+|%20)light|sing( |\+|%20)with/iu);
+    // Next can dispatch a queued read through Collections after the route changes.
+    // The lyrics must travel only in the body of this church's library read action.
+    const lyrics = /morning( |\+|%20)light|sing( |\+|%20)with/iu;
+    const actions = new Set<string>();
+    for (const request of requests) {
+      const headers = request.headers();
+      expect([request.url(), ...Object.values(headers)].join('\n')).not.toMatch(lyrics);
+      const body = request.postData() ?? '';
+      if (lyrics.test(body)) {
+        const url = new URL(request.url());
+        expect(request.method()).toBe('POST');
+        expect(url.origin).toBe(library.origin);
+        expect([library.pathname, `${library.pathname}/collections`]).toContain(url.pathname);
+        expect(body).toContain('"section":"library"');
+        expect(headers['next-action']).toBeTruthy();
+        actions.add(headers['next-action'] ?? '');
+      }
+    }
+    expect(actions.size).toBe(1);
     await page.reload();
     await expect(search).toHaveValue('');
     await expect(recent).toHaveAttribute('aria-selected', 'true');
