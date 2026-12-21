@@ -109,6 +109,8 @@
     "lyric_line": "Sångtext, rad {number}",
     "type_lyrics": "Skriv eller klistra in sångtext…",
     "linked_chorus": "Refrängen är länkad. Ändringar gäller både originalet och alla upprepningar.",
+    "chorus_link_title": "Avsnittet är oförändrat",
+    "chorus_link_hint": "”{name}” skulle kopplas till en annan refräng eller förlora sin länk. En upprepning gäller alltid den närmast föregående refrängen. Du kan ändra länken i ChordPro-redigeraren.",
     "missing_chorus": "Flytta upprepningen efter en refräng för att länka den.",
     "repeat_chorus": "Upprepa refräng",
     "chordpro": "ChordPro",

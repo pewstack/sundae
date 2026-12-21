@@ -109,6 +109,8 @@
     "lyric_line": "Lyrics, line {number}",
     "type_lyrics": "Type or paste lyrics…",
     "linked_chorus": "This chorus is linked. Changes apply to the original and its repeats.",
+    "chorus_link_title": "Section unchanged",
+    "chorus_link_hint": "This edit would change or break the link for “{name}”. Repeats use the nearest preceding chorus. Use the ChordPro editor to change the link.",
     "missing_chorus": "Move this repeat after a chorus to link it.",
     "repeat_chorus": "Repeat chorus",
     "chordpro": "ChordPro",

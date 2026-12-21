@@ -109,6 +109,8 @@
     "lyric_line": "Paroles, ligne {number}",
     "type_lyrics": "Saisissez ou collez les paroles…",
     "linked_chorus": "Ce refrain est lié. Les modifications s’appliquent à l’original et à ses reprises.",
+    "chorus_link_title": "Section inchangée",
+    "chorus_link_hint": "Cette modification changerait ou romprait le lien de « {name} ». Une reprise utilise le dernier refrain qui la précède. Pour modifier ce lien, utilisez l’éditeur ChordPro.",
     "missing_chorus": "Placez cette reprise après un refrain pour la lier.",
     "repeat_chorus": "Répéter le refrain",
     "chordpro": "ChordPro",

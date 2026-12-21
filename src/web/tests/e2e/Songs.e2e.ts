@@ -289,6 +289,37 @@ test.describe('Songs', () => {
     );
   });
 
+  test('keeps a labeled repeat linked when a move would switch choruses', async ({ page }) => {
+    await openLibrary(page);
+    await page.getByRole('button', { name: 'New song' }).click();
+    const editor = page.getByRole('form', { name: 'New song' });
+    const source = '{t: Dawn}\n{soc: A}\nOne\n{eoc}\n{chorus: Final A}\n{soc: B}\nTwo\n{eoc}';
+    await editor.getByLabel('Import ChordPro').setInputFiles({
+      name: 'dawn.cho',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(source),
+    });
+    const repeat = editor.getByRole('button', { name: 'Final A', exact: true });
+    await repeat.click();
+    const lyric = editor.getByRole('textbox', { name: 'Lyrics, line 1' });
+    await expect(lyric).toHaveValue('One');
+    await editor.getByRole('button', { name: 'Section options' }).click();
+    await page.getByRole('menuitem', { name: 'Move down' }).click();
+    const warning = page.getByRole('alertdialog', { name: 'Section unchanged' });
+    await expect(warning).toContainText('Final A');
+    await warning.getByRole('button', { name: 'Close' }).click();
+    await expect(lyric).toHaveValue('One');
+    await editor.getByRole('button', { name: 'B', exact: true }).dragTo(repeat);
+    await expect(warning).toContainText('Final A');
+    await warning.getByRole('button', { name: 'Close' }).click();
+    await expect(lyric).toHaveValue('One');
+    await editor.getByRole('button', { name: 'Save song' }).click();
+    await page.getByRole('button', { name: 'Edit song' }).click();
+    const edit = page.getByRole('form', { name: 'Edit song' });
+    await edit.getByRole('button', { name: 'ChordPro source editor' }).click();
+    await expect(edit.getByLabel('Lyrics and chords')).toHaveValue(source);
+  });
+
   test('preserves guitar tabs in source view and returns to visual editing for lyrics', async ({
     page,
   }) => {

@@ -1,3 +1,11 @@
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@sundae/design-system/components/alert-dialog';
 import { Button } from '@sundae/design-system/components/button';
 import {
   DropdownMenu,
@@ -16,10 +24,12 @@ import {
   Repeat2Icon,
   Trash2Icon,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { createSection } from '../../ChartStructure';
 import type { SongSection } from '../../ChartStructure';
-import { directive } from '../../ChordPro';
+import { editSections, isChorus } from '../../SectionEdits';
+import type { SectionEdit } from '../../SectionEdits';
 import { SectionMarker } from './Chart';
 
 export type StructureProps = {
@@ -36,6 +46,7 @@ type Part = (typeof common)[number] | (typeof other)[number];
 function useSections(props: StructureProps) {
   const t = useTranslations('Songs');
   const { active, sections } = props;
+  const [blocked, setBlocked] = useState<string>();
 
   function name(part: Part) {
     if (part !== 'verse_heading') {
@@ -57,12 +68,13 @@ function useSections(props: StructureProps) {
   function add(part: Part) {
     props.onChange([...sections, makeSection(part)], sections.length);
   }
-  function move(from: number, to: number) {
-    if (from === to || to < 0 || to >= sections.length || !sections[from]) {
-      return;
+  function apply(edit: SectionEdit) {
+    const result = editSections(sections, edit);
+    if (result && 'blocked' in result) {
+      setBlocked(result.blocked);
+    } else if (result) {
+      props.onChange(result.sections, result.active);
     }
-    const reordered = sections.toSpliced(from, 1).toSpliced(to, 0, sections[from]);
-    props.onChange(reordered, to);
   }
   function rename(part: Part) {
     const current = sections[active];
@@ -74,15 +86,10 @@ function useSections(props: StructureProps) {
     }
     const next = makeSection(part);
     if (next.title !== current.title) {
-      props.onChange(
-        sections.with(active, { ...next, lines: current.lines, after: current.after }),
-        active,
-      );
+      apply({ type: 'rename', index: active, replacement: next });
     }
   }
-  const chorus = sections.findLast(
-    (section) => directive(section.start ?? '')?.name === 'start_of_chorus',
-  );
+  const chorus = sections.findLast(isChorus);
   function repeat() {
     if (chorus) {
       props.onChange(
@@ -91,7 +98,25 @@ function useSections(props: StructureProps) {
       );
     }
   }
-  return { add, move, rename, repeat: chorus ? repeat : undefined };
+  const warning = blocked !== undefined && (
+    <AlertDialog
+      open
+      onOpenChange={() => {
+        setBlocked(undefined);
+      }}
+    >
+      <AlertDialogContent data-private="">
+        <AlertDialogTitle>{t('chorus_link_title')}</AlertDialogTitle>
+        <AlertDialogDescription>{t('chorus_link_hint', { name: blocked })}</AlertDialogDescription>
+        <AlertDialogFooter>
+          <AlertDialogCancel asChild>
+            <Button>{t('close')}</Button>
+          </AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+  return { add, apply, rename, repeat: chorus ? repeat : undefined, warning };
 }
 
 function SectionTypes(props: {
@@ -125,7 +150,7 @@ function SectionTypes(props: {
 
 export function StructureList(props: StructureProps) {
   const t = useTranslations('Songs');
-  const { add, move, repeat } = useSections(props);
+  const { add, apply, repeat, warning } = useSections(props);
   return (
     <aside
       aria-label={t('structure')}
@@ -155,7 +180,7 @@ export function StructureList(props: StructureProps) {
               event.preventDefault();
               const from = event.dataTransfer.getData('application/x-sundae-section');
               if (from) {
-                move(Number(from), index);
+                apply({ type: 'move', index: Number(from), to: index });
               }
             }}
             onClick={() => {
@@ -178,13 +203,14 @@ export function StructureList(props: StructureProps) {
           <SectionTypes onChoose={add} onRepeat={repeat} />
         </DropdownMenu>
       </div>
+      {warning}
     </aside>
   );
 }
 
 export function SectionActions(props: StructureProps) {
   const t = useTranslations('Songs');
-  const { move, rename } = useSections(props);
+  const { apply, rename, warning } = useSections(props);
   const { sections, active } = props;
   const section = sections[active];
   if (!section) {
@@ -216,8 +242,9 @@ export function SectionActions(props: StructureProps) {
         variant="ghost"
         aria-label={t('duplicate_section')}
         title={t('duplicate_section')}
+        disabled={section.repeatOf === -1}
         onClick={() => {
-          props.onChange(sections.toSpliced(active + 1, 0, section), active + 1);
+          apply({ type: 'duplicate', index: active });
         }}
       >
         <CopyIcon aria-hidden="true" />
@@ -232,7 +259,7 @@ export function SectionActions(props: StructureProps) {
           <DropdownMenuItem
             disabled={!active}
             onSelect={() => {
-              move(active, active - 1);
+              apply({ type: 'move', index: active, to: active - 1 });
             }}
           >
             <ArrowUpIcon aria-hidden="true" />
@@ -241,7 +268,7 @@ export function SectionActions(props: StructureProps) {
           <DropdownMenuItem
             disabled={active === sections.length - 1}
             onSelect={() => {
-              move(active, active + 1);
+              apply({ type: 'move', index: active, to: active + 1 });
             }}
           >
             <ArrowDownIcon aria-hidden="true" />
@@ -251,7 +278,7 @@ export function SectionActions(props: StructureProps) {
             disabled={sections.length === 1}
             variant="destructive"
             onSelect={() => {
-              props.onChange(sections.toSpliced(active, 1), Math.max(0, active - 1));
+              apply({ type: 'delete', index: active });
             }}
           >
             <Trash2Icon aria-hidden="true" />
@@ -259,6 +286,7 @@ export function SectionActions(props: StructureProps) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {warning}
     </div>
   );
 }
