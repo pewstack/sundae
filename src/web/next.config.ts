@@ -3,6 +3,7 @@ import path from 'node:path';
 import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
+import { plannerActionBytes } from './src/libs/ActionBody';
 
 const monorepoRoot = path.join(import.meta.dirname, '..', '..');
 
@@ -33,6 +34,9 @@ const baseConfig: NextConfig = {
   // Don't let the Next.js CLI auto-write agent instructions into AGENTS.md on every `next dev`/`next build`.
   agentRules: false,
   experimental: {
+    // The proxy buffers the request before the Server Action reads it.
+    proxyClientMaxBodySize: plannerActionBytes,
+    serverActions: { bodySizeLimit: plannerActionBytes },
     // Clean up unused compilation work from memory and disk caches.
     turbopackGc: true,
     // Use the Rust version, instead of the OG Babel one
