@@ -14,7 +14,7 @@ import {
 import { Field } from '@sundae/design-system/components/field';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { ListPlusIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type {
   MusicActions,
@@ -38,6 +38,7 @@ function MusicDialog(props: {
   label: string;
   empty: string;
   success?: string;
+  refreshWhileOpen?: boolean;
   load: () => Promise<Choice[] | undefined>;
 }) {
   const t = useTranslations('Planner');
@@ -48,52 +49,71 @@ function MusicDialog(props: {
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const request = useRef(0);
-  const choice = choices?.find((row) => row.id === selected) ?? choices?.[0];
+  const choice = choices?.find((row) => row.id === selected);
 
-  async function show(next: boolean) {
+  function clearChoices() {
+    request.current += 1;
+    setChoices(undefined);
+    setSelected('');
+  }
+
+  function show(next: boolean) {
     if (pending) {
       return;
     }
     setOpen(next);
-    request.current += 1;
-    if (!next) {
-      return;
-    }
-    const { current } = request;
+    clearChoices();
     setError(undefined);
     setSaved(false);
-    setSelected('');
-    setChoices(undefined);
-    try {
-      const result = await props.load();
-      if (current === request.current) {
-        setChoices(result);
-        if (!result) {
-          setError('unavailable');
-        }
+  }
+
+  const load = useEffectEvent(async () => await props.load());
+  useEffect(() => {
+    async function refresh() {
+      request.current += 1;
+      const { current } = request;
+      const result = await load().catch(() => null);
+      if (current !== request.current) {
+        return;
       }
-    } catch {
-      if (current === request.current) {
+      setChoices(result ?? undefined);
+      if (result) {
+        setSelected((id) => id || (result[0]?.id ?? ''));
+        setError((previous) => (previous === 'unavailable' ? undefined : previous));
+      } else {
+        setSelected('');
         setError('unavailable');
       }
     }
-  }
+    let timer: number | undefined;
+    if (open) {
+      void refresh();
+      if (props.refreshWhileOpen) {
+        timer = window.setInterval(refresh, 30_000);
+        window.addEventListener('focus', refresh);
+      }
+    }
+    return () => {
+      request.current += 1;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [open, props.refreshWhileOpen]);
 
   async function save() {
     if (!choice || pending) {
       return;
     }
     setPending(true);
-    try {
-      const result = await choice.save();
-      if (result === 'ok') {
-        setSaved(true);
-        setOpen(false);
-      } else {
-        setError(result);
+    const result = await choice.save().catch(() => 'failed' as const);
+    if (result === 'ok') {
+      setSaved(true);
+      setOpen(false);
+    } else {
+      if (props.refreshWhileOpen && (result === 'unavailable' || result === 'failed')) {
+        clearChoices();
       }
-    } catch {
-      setError('failed');
+      setError(result);
     }
     setPending(false);
   }
@@ -114,17 +134,18 @@ function MusicDialog(props: {
           <DialogTitle>{props.title}</DialogTitle>
           <DialogDescription>{props.hint}</DialogDescription>
         </DialogHeader>
-        {choice ? (
-          <Field label={props.label} error={choice.full ? t('collection_limit') : undefined}>
+        {choices?.length ? (
+          <Field label={props.label} error={choice?.full ? t('collection_limit') : undefined}>
             <NativeSelect
               disabled={pending}
-              value={choice.id}
+              value={choice?.id ?? ''}
               onChange={(event) => {
                 setSelected(event.target.value);
                 setError(undefined);
               }}
             >
-              {choices?.map((row) => (
+              {!choice && <NativeSelectOption value="">{t('select_plan')}</NativeSelectOption>}
+              {choices.map((row) => (
                 <NativeSelectOption key={row.id} value={row.id}>
                   {row.label}
                 </NativeSelectOption>
@@ -207,6 +228,7 @@ export function AddToPlan(props: {
       label={t('upcoming')}
       empty={t('empty_upcoming')}
       success={t('added_to_plan')}
+      refreshWhileOpen
       load={async () => {
         const plans = await props.actions.plans();
         return plans?.map((row) => ({
