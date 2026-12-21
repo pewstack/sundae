@@ -1,0 +1,275 @@
+import { Alert } from '@sundae/design-system/components/alert';
+import { Button } from '@sundae/design-system/components/button';
+import { Empty } from '@sundae/design-system/components/empty';
+import { Field } from '@sundae/design-system/components/field';
+import { Input } from '@sundae/design-system/components/input';
+import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
+import { CalendarDaysIcon, CheckIcon, ChevronRightIcon, RefreshCwIcon, XIcon } from 'lucide-react';
+import { useState } from 'react';
+import { useFormatter, useTranslations } from 'use-intl';
+import type { PersonalSchedule, ScheduleAction, Opening, Duty } from '../../contracts';
+import { dateAtOffset } from '../../Schedule';
+import { slotMinutes } from '../../Volunteers';
+import { PositionStatus, useScheduleChange } from './Team';
+
+function DateLabel(props: { date: string }) {
+  const format = useFormatter();
+  return (
+    <time dateTime={props.date} className="text-label text-primary">
+      {format.dateTime(new Date(props.date), {
+        timeZone: 'UTC',
+        dateStyle: 'full',
+      })}
+    </time>
+  );
+}
+
+function Availability(props: { dates: string[]; onChange: ScheduleAction }) {
+  const t = useTranslations('Planner');
+  const { busy, error, submit } = useScheduleChange(props.onChange);
+  const [date, setDate] = useState('');
+  return (
+    <section className="grid min-w-0 content-start gap-2">
+      <h2 className="text-heading-3 text-heading">{t('unavailable_dates')}</h2>
+      <p className="text-body-sm text-subtle-foreground">{t('availability_hint')}</p>
+      <form
+        className="flex min-w-0 flex-wrap items-end gap-2"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (await submit({ type: 'availability', date, unavailable: true })) {
+            setDate('');
+          }
+        }}
+      >
+        <Field label={t('date')} className="min-w-0">
+          <Input
+            type="date"
+            required
+            value={date}
+            onChange={(event) => {
+              setDate(event.target.value);
+            }}
+          />
+        </Field>
+        <Button
+          type="submit"
+          variant="outline"
+          loading={busy}
+          disabled={!date || props.dates.includes(date)}
+        >
+          {t('add_date')}
+        </Button>
+      </form>
+      {error && <Alert variant="destructive">{t(error)}</Alert>}
+      <ul className="divide-y divide-border" aria-live="polite">
+        {props.dates.map((day) => (
+          <li key={day} className="flex items-center justify-between gap-2 py-1">
+            <DateLabel date={day} />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t('remove_date', { date: day })}
+              disabled={busy}
+              onClick={() => {
+                void submit({
+                  type: 'availability',
+                  date: day,
+                  unavailable: false,
+                });
+              }}
+            >
+              <XIcon aria-hidden="true" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: (id: string) => void }) {
+  const t = useTranslations('Planner');
+  const format = useFormatter();
+  const { duty } = props;
+  const { busy, error, submit } = useScheduleChange(props.onChange);
+  const target = { id: duty.id, requestId: duty.requestId };
+  return (
+    <li className="grid min-w-0 gap-2 py-4">
+      <DateLabel date={duty.date} />
+      <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+        <h3 className="text-heading-3 text-heading">{duty.name}</h3>
+        {duty.cancelled ? (
+          <Alert variant="warning">{t('cancelled')}</Alert>
+        ) : (
+          <PositionStatus entry={duty} />
+        )}
+      </div>
+      <p className="text-body-sm text-subtle-foreground">
+        {[duty.venue, duty.timezone.replaceAll('_', ' ')].filter(Boolean).join(' · ')}
+      </p>
+      <ul>
+        {duty.times.map((slot) => {
+          const day = dateAtOffset(duty.date, slot.dayOffset);
+          return (
+            <li key={slot.id} className="flex flex-wrap gap-x-2 py-0.5 text-body-sm">
+              <time
+                dateTime={`${day}T${slot.time}`}
+                data-numeric
+                className="font-semibold text-primary"
+              >
+                {slot.time}
+              </time>
+              {t(slot.kind)} · {t('minutes', { count: slotMinutes(slot) })}
+              {slot.dayOffset !== 0 && <DateLabel date={day} />}
+            </li>
+          );
+        })}
+      </ul>
+      {duty.remindedAt && duty.status === 'pending' && !duty.cancelled && (
+        <p className="text-caption text-primary">
+          {t('reminder')} ·{' '}
+          {format.dateTime(new Date(duty.remindedAt), {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: duty.timezone,
+          })}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {!duty.cancelled && duty.status === 'pending' && (
+          <>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                void submit({
+                  ...target,
+                  type: 'respond',
+                  response: 'accepted',
+                });
+              }}
+            >
+              <CheckIcon aria-hidden="true" />
+              {t('accept')}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                void submit({
+                  ...target,
+                  type: 'respond',
+                  response: 'declined',
+                });
+              }}
+            >
+              <XIcon aria-hidden="true" />
+              {t('decline')}
+            </Button>
+          </>
+        )}
+        {duty.published && (
+          <Button
+            variant="link"
+            onClick={() => {
+              props.onPlan(duty.id);
+            }}
+          >
+            {t('view_published')}
+          </Button>
+        )}
+      </div>
+      {error && <Alert variant="destructive">{t(error)}</Alert>}
+    </li>
+  );
+}
+
+function Openings(props: { entries: Opening[]; onPlan: (id: string) => void }) {
+  const t = useTranslations('Planner');
+  if (!props.entries.length) {
+    return (
+      <Empty className="py-12">
+        <CheckIcon aria-hidden="true" />
+        {t('no_openings')}
+      </Empty>
+    );
+  }
+  return (
+    <ul className="max-w-3xl divide-y divide-border">
+      {props.entries.map(({ planId, position, date, time, service }) => (
+        <li key={position.id}>
+          <Button
+            variant="ghost"
+            className="w-full justify-between px-2 py-3 text-start"
+            onClick={() => {
+              props.onPlan(planId);
+            }}
+          >
+            <span className="grid min-w-0 gap-1">
+              <DateLabel date={date} />
+              <span className="text-body-sm">
+                {service} · {time}
+              </span>
+              <span className="flex flex-wrap items-center gap-2 text-heading-4">
+                {position.name}
+                <PositionStatus entry={position} />
+              </span>
+              {position.volunteer?.name}
+            </span>
+            <ChevronRightIcon aria-hidden="true" />
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ScheduleWorkspace(props: {
+  churchName: string;
+  personal?: PersonalSchedule;
+  openings?: Opening[];
+  onChange?: ScheduleAction;
+  onRefresh: () => void;
+  onPlan: (id: string) => void;
+}) {
+  const t = useTranslations('Planner');
+  const { personal, onChange } = props;
+  return (
+    <div data-private="" className="wrap-anywhere">
+      <WorkspacePageHeader
+        heading={t(personal ? 'my_schedule' : 'openings')}
+        metadata={props.churchName}
+        actions={
+          <Button variant="ghost" size="icon" aria-label={t('refresh')} onClick={props.onRefresh}>
+            <RefreshCwIcon aria-hidden="true" />
+          </Button>
+        }
+      />
+      {props.openings && <Openings entries={props.openings} onPlan={props.onPlan} />}
+      {personal && onChange && (
+        <WorkspaceColumns className="@2xl:grid-cols-[minmax(0,1.3fr)_minmax(16rem,0.7fr)]">
+          <section className="min-w-0 @2xl:border-e @2xl:border-border @2xl:pe-4">
+            <h2 className="text-heading-3 text-heading">{t('upcoming')}</h2>
+            {personal.duties.length ? (
+              <ul className="divide-y divide-border">
+                {personal.duties.map((duty) => (
+                  <RequestRow
+                    key={duty.requestId}
+                    duty={duty}
+                    onChange={onChange}
+                    onPlan={props.onPlan}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <Empty className="py-8">
+                <CalendarDaysIcon aria-hidden="true" />
+                {t('no_requests')}
+              </Empty>
+            )}
+          </section>
+          <Availability dates={personal.dates} onChange={onChange} />
+        </WorkspaceColumns>
+      )}
+    </div>
+  );
+}

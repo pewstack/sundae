@@ -844,3 +844,125 @@ test.describe('Planner without Songs', () => {
     await expect(page.getByRole('button', { name: 'Open draft' })).toBeHidden();
   });
 });
+
+test.describe('Volunteer scheduling', () => {
+  test('requests help before publication and replaces a decline on a phone without Songs', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow();
+    const root = await startPlanning(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Title (optional)').fill('Private draft title');
+    await dialog.getByRole('button', { name: 'Add service time' }).click();
+    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await dialog.getByRole('button', { name: 'Add rehearsal' }).click();
+    await dialog.getByLabel('Date', { exact: true }).fill('2030-02-27');
+    await dialog.getByLabel('Rehearsal', { exact: true }).fill('19:00');
+    await saveDraft(page);
+    const draft = page.url();
+    const reader = await browser.newPage({ viewport: { width: 320, height: 720 } });
+    await joinOrganization({ page: reader, ownerPage: page, role: 'member', baseURL });
+    const settings = await page.context().newPage();
+    await settings.goto(`${root}/users`);
+    await settings.getByRole('row').filter({ hasText: 'Guest' }).getByRole('button').click();
+    await settings.getByRole('switch', { name: 'North' }).click();
+    await expect(settings.getByRole('switch', { name: 'North' })).toBeChecked();
+    await settings.goto(`${root}/churches`);
+    await settings.getByRole('link', { name: 'North', exact: true }).click();
+    await settings.getByRole('tab', { name: 'Member', exact: true }).click();
+    const role = settings.getByRole('tabpanel', { name: 'member' });
+    await role.getByRole('button', { name: /^Planner /u }).click();
+    await role.getByRole('checkbox', { name: 'Read Service plans' }).check();
+    await role.getByRole('button', { name: 'Save role' }).click();
+    await expect(role.getByText('Saved', { exact: true })).toBeVisible();
+    await settings.close();
+    const inbox = `${root}/planner/my-schedule`;
+    const forbidden = await reader.request.get(`${root}/planner/openings`);
+    expect(forbidden.status()).toBe(404);
+    await reader.goto(inbox);
+    await reader.getByLabel('Date', { exact: true }).fill('2030-02-27');
+    await reader.getByRole('button', { name: 'Add date' }).press('Enter');
+    await expect(reader.getByRole('button', { name: 'Remove 2030-02-27' })).toBeVisible();
+    await page.goto(draft);
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.getByLabel('Position', { exact: true }).fill('Keys');
+    await page.getByLabel('Service time', { exact: true }).selectOption({ label: '11:30' });
+    await page.getByRole('button', { name: 'Add position' }).press('Enter');
+    const picker = page.getByLabel('Volunteer for Keys');
+    await picker.selectOption({ label: 'Guest' });
+    await page.getByRole('button', { name: 'Assign', exact: true }).press('Enter');
+    await expect(page.getByText('Unavailable on this date')).toBeVisible();
+    await reader.reload();
+    await expect(reader.getByText('No upcoming requests')).toBeVisible();
+    await page.getByRole('button', { name: 'Send request' }).press('Enter');
+    await expect(page.getByText(/In app only · Email not configured/u)).toBeVisible();
+    await page.getByRole('button', { name: 'Send reminder' }).press('Enter');
+    await expect(page.getByText(/Reminder · .*In app only/u)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    const response = await reader.goto(inbox);
+    expect(await response?.text()).not.toMatch(/Private draft title|Private rehearsal notes/u);
+    await expect(reader.getByRole('heading', { name: 'Keys' })).toBeVisible();
+    await expect(reader.getByText('19:00', { exact: true })).toBeVisible();
+    await expect(reader.getByText('11:30', { exact: true })).toBeVisible();
+    await expect(reader.getByText('10:00', { exact: true })).toHaveCount(0);
+    await expect(reader.getByText(/Reminder ·/u)).toBeVisible();
+    await expect(reader.getByRole('button', { name: 'View published plan' })).toHaveCount(0);
+    expect(await reader.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    const localized = new URL(inbox);
+    const translations = [
+      ['fr', 'Accepter'],
+      ['sv', 'Tacka ja'],
+      ['ru', 'Принять'],
+      ['en', 'Accept'],
+    ] as const;
+    // Keep the same authenticated volunteer and exercise each locale in sequence.
+    /* oxlint-disable no-await-in-loop */
+    for (const [locale, accept] of translations) {
+      localized.pathname = `/${locale}${new URL(inbox).pathname}`;
+      await reader.goto(localized.href);
+      await expect(reader.getByRole('button', { name: accept, exact: true })).toBeVisible();
+      expect(await reader.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+    }
+    /* oxlint-enable no-await-in-loop */
+    await reader.getByRole('button', { name: 'Decline' }).press('Enter');
+    await expect(reader.getByText('Declined', { exact: true })).toBeVisible();
+    await page.goto(`${root}/planner/openings`);
+    await page.getByRole('button', { name: /Keys.*Declined/u }).click();
+    await picker.selectOption({ label: 'Owner' });
+    await page.getByRole('button', { name: 'Replace volunteer' }).click();
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.getByText('Awaiting response', { exact: true })).toBeVisible();
+    await reader.reload();
+    await expect(reader.getByText('No upcoming requests')).toBeVisible();
+    await reader.close();
+    await page.goto(inbox);
+    await page.getByRole('button', { name: 'Accept', exact: true }).press('Enter');
+    await expect(page.getByText('Accepted', { exact: true })).toBeVisible();
+    await page.goto(draft);
+    await expect(page.getByText('1 of 1 confirmed')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    await dialog.getByRole('button', { name: 'Add item', exact: true }).click();
+    const add = page.getByRole('dialog', { name: 'Add item' });
+    await add.getByLabel('Title', { exact: true }).fill('Prelude');
+    await add.getByLabel('Leader position').selectOption({ label: 'Keys · 11:30 · Owner' });
+    await expect(add.getByLabel('Person or role')).toHaveValue('Owner');
+    await add.getByRole('button', { name: 'Add item' }).click();
+    await page.getByRole('button', { name: 'Save order' }).click();
+    await expect(dialog).toBeHidden();
+    await page.getByRole('button', { name: 'Member preview' }).click();
+    await approve(page, 'Publish plan');
+    await page.getByRole('button', { name: /^11:30 –/u }).click();
+    await expect(page.getByRole('article').getByText('Owner', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Volunteer for Keys')).toHaveCount(0);
+    await page.goto(`${root}/planner/openings`);
+    await expect(page.getByText('No unfilled positions')).toBeVisible();
+  });
+});

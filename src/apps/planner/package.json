@@ -14,7 +14,9 @@
   },
   "dependencies": {
     "@sundae/app-churches": "workspace:*",
+    "@sundae/app-organizations": "workspace:*",
     "@sundae/app-songs": "workspace:*",
+    "@sundae/app-users": "workspace:*",
     "@sundae/design-system": "workspace:*",
     "@sundae/libs": "workspace:*",
     "drizzle-orm": "0.45.4",

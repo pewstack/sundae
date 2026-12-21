@@ -14,6 +14,7 @@ export const plannerPublicationTable = pgTable(
   'planner_publication',
   {
     ...planColumns(),
+    leaders: jsonb('leaders').$type<Record<string, string>>().default({}).notNull(),
     serviceName: text('service_name').notNull(),
     authorId: text('author_id').notNull(),
     author: text('author').notNull(),

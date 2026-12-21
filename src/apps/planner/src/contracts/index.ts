@@ -19,6 +19,7 @@ export type PlanTime = {
   id: string;
   kind: 'service' | 'rehearsal' | 'arrival';
   dayOffset: number;
+  minutes?: number;
   time: string;
   label: string;
 };
@@ -46,6 +47,7 @@ export type OrderItem = {
   /** An immutable Songs revision identifies both song and arrangement. */
   revisionId?: string;
   leader: string;
+  positionId?: string;
   duration: number; // Elapsed seconds.
   cue: string;
   notes: string;
@@ -82,8 +84,18 @@ export type PlanDifference =
         | 'schedule'
       )[];
     }
-  | { kind: 'added' | 'removed' | 'revised' | 'updated'; position: number; title: string }
-  | { kind: 'key_changed'; position: number; title: string; from: string; to: string };
+  | {
+      kind: 'added' | 'removed' | 'revised' | 'updated';
+      position: number;
+      title: string;
+    }
+  | {
+      kind: 'key_changed';
+      position: number;
+      title: string;
+      from: string;
+      to: string;
+    };
 
 export type Publication = {
   author: string;
@@ -123,6 +135,8 @@ export type PlannerSnapshot = {
   timezone: string;
   plans: PlanSummary[];
   active?: Plan;
+  leaders?: LeaderChoice[];
+  team?: Team;
   publication?: Publication;
   pendingChanges?: PlanDifference[];
   templates?: TemplateSummary[];
@@ -134,11 +148,15 @@ type Target = Pick<Plan, 'id' | 'version'>;
 export type PlanSource = Target & { source: 'draft' | 'published' };
 
 export type PlannerChange =
-  | (Target & { type: 'publish'; serviceTypeVersion: number })
+  | (Target & { type: 'publish'; serviceTypeVersion: number; reviewedLeaders?: string[] })
   | { type: 'serviceType'; serviceType: ServiceType }
   | { type: 'plan'; plan: PlanEdit }
   | (Target & { type: 'appendSong'; revisionId: string; key: string })
-  | (Target & { type: 'importCollection'; collectionId: string; collectionVersion: number })
+  | (Target & {
+      type: 'importCollection';
+      collectionId: string;
+      collectionVersion: number;
+    })
   | (Target & { type: 'order'; order: ServiceOrder })
   | (Target & { type: 'saveTemplate'; name: string })
   | { type: 'useTemplate'; id: string; date: string; newId: string }
@@ -152,6 +170,8 @@ export type PlannerResult =
   | 'duplicate_type'
   | 'duplicate_template'
   | 'service_in_use'
+  | 'position_in_use'
+  | 'schedule_locked'
   | 'invalid_order'
   | 'invalid_chart'
   | 'collection_unavailable'
@@ -179,7 +199,74 @@ export type MusicActions = {
 };
 
 export type PlannerActions = {
+  schedule?: ScheduleAction;
   music?: MusicActions;
   change: (change: PlannerChange) => Promise<PlannerResult>;
   verify: () => Promise<{ music: boolean; changed: boolean } | null>;
+};
+
+export type Position = { id: string; name: string; serviceId: string | null };
+export type Volunteer = { userId: string; name: string };
+export type ResponseStatus = 'assigned' | 'pending' | 'accepted' | 'declined';
+export type DeliveryOutcome = 'sent' | 'unconfigured' | 'failed';
+export type Dispatch = (message: {
+  to: string;
+  locale: string;
+  reminder: boolean;
+  idempotencyKey: string;
+}) => Promise<DeliveryOutcome>;
+
+type Warnings = { overlap: boolean; unavailable: boolean };
+
+export type TeamPosition = Position &
+  Warnings & {
+    volunteer?: Volunteer;
+    status: ResponseStatus | 'open' | 'revoked';
+    delivery?: DeliveryOutcome | 'sending';
+    lastSent?: string;
+    reminder?: boolean;
+    canRemind?: boolean;
+    canRetry?: boolean;
+  };
+
+export type Team = { positions: TeamPosition[]; volunteers: Volunteer[] };
+export type LeaderChoice = Position & { leader: string };
+
+export type ScheduleChange =
+  | { type: 'availability'; date: string; unavailable: boolean }
+  | {
+      type: 'respond';
+      id: string;
+      requestId: string;
+      response: 'accepted' | 'declined';
+    }
+  | (Target & { type: 'position'; name: string; serviceId: string | null })
+  | (Target & { type: 'assign'; positionId: string; userId: string | null })
+  | (Target & {
+      type: 'remove' | 'request' | 'remind' | 'retry';
+      positionId: string;
+    });
+
+export type ScheduleAction = (change: ScheduleChange) => Promise<PlannerResult>;
+export type Duty = Warnings & {
+  id: string;
+  requestId: string;
+  status: Exclude<ResponseStatus, 'assigned'>;
+  name: string;
+  date: string;
+  timezone: string;
+  venue: string;
+  times: Pick<PlanTime, 'id' | 'dayOffset' | 'kind' | 'time' | 'minutes'>[];
+  cancelled: boolean;
+  remindedAt?: string;
+  published: boolean;
+};
+
+export type PersonalSchedule = { dates: string[]; duties: Duty[] };
+export type Opening = {
+  planId: string;
+  date: string;
+  service: string;
+  time: string;
+  position: TeamPosition;
 };

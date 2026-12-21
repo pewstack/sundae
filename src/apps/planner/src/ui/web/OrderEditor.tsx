@@ -16,6 +16,7 @@ import { ListOrderedIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
+  LeaderChoice,
   MusicActions,
   OrderItem,
   Plan,
@@ -39,6 +40,7 @@ function EditorContent(props: {
   plan: Plan;
   service: ServiceSelection;
   music?: MusicActions;
+  leaders?: LeaderChoice[];
   pending: boolean;
   onSave: (order: ServiceOrder) => Promise<PlannerResult>;
 }) {
@@ -172,6 +174,7 @@ function EditorContent(props: {
       </form>
       {editing && (
         <ItemDialog
+          leaders={props.leaders}
           music={props.music}
           initial={editing === 'add' ? undefined : editing}
           services={props.plan.times.filter((slot) => slot.kind === 'service')}
@@ -190,6 +193,7 @@ export function OrderEditor(props: {
   plan: Plan;
   service: ServiceSelection;
   music?: MusicActions;
+  leaders?: LeaderChoice[];
   onSave: PlannerActions['change'];
 }) {
   const t = useTranslations('Planner');
@@ -213,6 +217,7 @@ export function OrderEditor(props: {
       </DialogTrigger>
       {base && (
         <EditorContent
+          leaders={props.leaders}
           service={props.service}
           plan={base}
           music={props.music}

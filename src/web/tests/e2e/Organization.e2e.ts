@@ -104,7 +104,13 @@ test.describe('Organization', () => {
     await page.getByLabel('Role', { exact: true }).selectOption('member');
     await invite.click();
 
-    await expect(page.getByText('Invitation sent.')).toBeVisible();
+    await expect(
+      page.getByText('Invitation created. Email is off. Share the link below.'),
+    ).toBeVisible();
+    await page.getByText('Invitation link', { exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Invitation link' })).toHaveValue(
+      /\/accept-invitation\/[^/]+$/u,
+    );
     await email.fill(guest);
     await invite.click();
     await expect(email).toHaveAccessibleDescription(

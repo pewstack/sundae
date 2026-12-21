@@ -10,6 +10,7 @@ import { getWorkspace } from '@/libs/DashboardContext';
 import { workspacePath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { redirect } from '@/libs/I18nNavigation';
+import { invitationLink } from '@/libs/InvitationEmail';
 import {
   assignChurchAction,
   changeMemberRoleAction,
@@ -78,7 +79,12 @@ export default async function UsersPage(props: { params: Promise<DashboardParams
           invitations: canInvite
             ? organization.invitations
                 .filter((item) => item.status === 'pending' && item.expiresAt > new Date())
-                .map(({ id, email, role }) => ({ id, email, role: role ?? 'member' }))
+                .map(({ id, email, role }) => ({
+                  id,
+                  email,
+                  role: role ?? 'member',
+                  link: invitationLink(id, locale),
+                }))
             : [],
           members: organization.members.map(({ id, role, user, createdAt }) => ({
             createdAt,
@@ -108,7 +114,9 @@ export default async function UsersPage(props: { params: Promise<DashboardParams
               cancelInvitation: canCancel
                 ? cancelInvitationAction.bind(null, organizationId)
                 : undefined,
-              invite: canInvite ? inviteMemberAction.bind(null, organizationId) : undefined,
+              invite: canInvite
+                ? inviteMemberAction.bind(null, { organizationId, locale })
+                : undefined,
               removeMember: canRemove ? removeMemberAction.bind(null, organizationId) : undefined,
             }
           : {}

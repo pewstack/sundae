@@ -1,0 +1,271 @@
+import type { Database } from '@sundae/libs/db';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import type { Duty, Opening, PersonalSchedule, Team, TeamPosition } from '../../contracts';
+import { maxDayOffset } from '../../Schedule';
+import { dutyIntervals, dutyTimes, overlaps, unavailableDuring } from '../../Volunteers';
+import {
+  plannerPlanTable as plan,
+  plannerServiceTypeTable as service,
+  plannerPublicationTable as publication,
+  plannerPositionTable as position,
+  plannerUnavailableTable as unavailable,
+  plannerDeliveryTable as delivery,
+} from '../index';
+import type { ChurchScope } from './Volunteers';
+import { roster, assignee, definition } from './Volunteers';
+
+type ReadScope = { db: Database; churchId: string; userId: string };
+type Delivery = typeof delivery.$inferSelect;
+
+export function dispatchOptions(latest?: Delivery) {
+  const age = latest ? Date.now() - latest.createdAt.getTime() : 0;
+  return {
+    canRemind: Boolean(
+      latest &&
+      ((!latest.reminder && latest.outcome !== 'sending' && latest.outcome !== 'failed') ||
+        age >= 86_400_000),
+    ),
+    canRetry: Boolean(
+      latest &&
+      (latest.outcome === 'failed' || (latest.outcome === 'sending' && age >= 120_000)) &&
+      age < 82_800_000,
+    ),
+  };
+}
+
+export async function latestDelivery(scope: ChurchScope, requestId: string) {
+  const [last] = await scope.db
+    .select()
+    .from(delivery)
+    .where(and(eq(delivery.churchId, scope.churchId), eq(delivery.requestId, requestId)))
+    .orderBy(desc(delivery.createdAt))
+    .limit(1);
+  return last;
+}
+
+async function board(scope: ChurchScope & { userId: string; personal?: boolean; planId?: string }) {
+  const { db, churchId, personal, userId, planId } = scope;
+  const accounts = await roster(scope, personal ? [userId] : undefined);
+  const actor = accounts.get(userId);
+  if (!actor || (!personal && !actor.coordinator)) {
+    return null;
+  }
+  // A rehearsal may fall on either side of the service. Include both plans'
+  // maximum offsets, one day of elapsed time and the time-zone difference.
+  const margin = 2 * maxDayOffset + 3;
+  const upcoming = sql<boolean>`${plan.date} >= (CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date`;
+  const selected = planId
+    ? await db
+        .select({ date: plan.date })
+        .from(plan)
+        .where(and(eq(plan.id, planId), eq(plan.churchId, churchId)))
+    : [];
+  const selectedDate = selected[0]?.date;
+  const participants =
+    planId &&
+    db
+      .select({ userId: position.userId })
+      .from(position)
+      .where(and(eq(position.churchId, churchId), eq(position.planId, planId)));
+  const rows = await db
+    .select({
+      position,
+      upcoming,
+      date: plan.date,
+      times: plan.times,
+      timezone: plan.timezone,
+      venue: plan.venue,
+      cancelled: plan.cancelled,
+      service: service.name,
+      published: publication.id,
+      starts: sql<Record<string, number>>`(
+      SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
+        ((${plan.date} + (slot->>'dayOffset')::int + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})))
+      FROM jsonb_array_elements(${plan.times}) AS slot
+    )`,
+    })
+    .from(position)
+    .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
+    .innerJoin(
+      service,
+      and(eq(service.churchId, plan.churchId), eq(service.id, plan.serviceTypeId)),
+    )
+    .leftJoin(
+      publication,
+      and(
+        eq(publication.churchId, plan.churchId),
+        eq(publication.id, plan.id),
+        eq(publication.archived, false),
+      ),
+    )
+    .where(
+      and(
+        eq(plan.churchId, churchId),
+        eq(plan.archived, false),
+        personal
+          ? and(
+              eq(position.userId, userId),
+              eq(position.membership, actor.membership),
+              inArray(position.status, ['pending', 'accepted', 'declined']),
+            )
+          : eq(plan.cancelled, false),
+        selectedDate && participants
+          ? and(
+              or(eq(position.planId, planId ?? ''), inArray(position.userId, participants)),
+              sql`${plan.date} BETWEEN ${selectedDate}::date - ${margin}::int AND ${selectedDate}::date + ${margin}::int`,
+            )
+          : sql`${plan.date} >= CURRENT_DATE - ${margin}::int`,
+      ),
+    )
+    .orderBy(plan.date, plan.id, position.createdAt, position.id);
+  const visible = rows.filter((row) => (planId ? row.position.planId === planId : row.upcoming));
+  const users = visible.flatMap((row) => (row.position.userId ? [row.position.userId] : []));
+  const dates = await db
+    .select({ userId: unavailable.userId, date: unavailable.date })
+    .from(unavailable)
+    .where(
+      and(
+        eq(unavailable.churchId, churchId),
+        personal
+          ? eq(unavailable.userId, userId)
+          : inArray(unavailable.userId, [...new Set(users)]),
+      ),
+    )
+    .orderBy(unavailable.date);
+  const datesByUser = Map.groupBy(dates, (day) => day.userId);
+  const requests = visible.flatMap((row) =>
+    row.position.requestId ? [row.position.requestId] : [],
+  );
+  const deliveries = await db
+    .selectDistinctOn([delivery.requestId])
+    .from(delivery)
+    .where(and(eq(delivery.churchId, churchId), inArray(delivery.requestId, requests)))
+    .orderBy(delivery.requestId, desc(delivery.createdAt));
+  const latest = new Map(deliveries.map((row) => [row.requestId, row]));
+  const duties = rows.map((row) => {
+    const user = assignee(row.position, accounts);
+    const active = user && !row.cancelled && row.position.status !== 'declined';
+    const intervals = active ? dutyIntervals({ ...row, serviceId: row.position.serviceId }) : [];
+    return { row, user, intervals };
+  });
+  const byUser = Map.groupBy(
+    duties.filter((duty) => duty.intervals.length),
+    (duty) => duty.user?.userId,
+  );
+  const byId = new Map(duties.map((duty) => [duty.row.position.id, duty]));
+  const result = visible.map((row) => {
+    const slot = row.position;
+    const duty = byId.get(slot.id);
+    const intervals = duty?.intervals ?? [];
+    const user = duty?.user;
+    const others = byUser.get(user?.userId) ?? [];
+    const last = slot.requestId ? latest.get(slot.requestId) : undefined;
+    const warnings = {
+      overlap:
+        intervals.length > 0 &&
+        others.some(
+          (other) => other.row.position.id !== slot.id && overlaps(intervals, other.intervals),
+        ),
+      unavailable: unavailableDuring({
+        intervals,
+        timezone: row.timezone,
+        dates: datesByUser.get(user?.userId ?? '')?.map((day) => day.date) ?? [],
+      }),
+    };
+    const inactiveStatus = slot.status ? 'revoked' : 'open';
+    const entry: TeamPosition = {
+      ...definition(slot),
+      ...warnings,
+      status: user ? (slot.status ?? 'open') : inactiveStatus,
+      volunteer: user ? { userId: user.userId, name: user.name } : undefined,
+      delivery: last?.outcome,
+      lastSent: last?.createdAt.toISOString(),
+      reminder: last?.reminder,
+      ...dispatchOptions(last),
+    };
+    return { row, entry, warnings };
+  });
+  return { result, dates, accounts };
+}
+
+export async function readTeam(
+  scope: ChurchScope & { userId: string; planId: string },
+): Promise<Team | undefined> {
+  const data = await board(scope);
+  if (!data) {
+    return undefined;
+  }
+  return {
+    positions: data.result.map(({ entry }) => entry),
+    volunteers: [...data.accounts.values()].map(({ userId, name }) => ({
+      userId,
+      name,
+    })),
+  };
+}
+
+const readOnly = {
+  isolationLevel: 'repeatable read',
+  accessMode: 'read only',
+} as const;
+
+export async function readOpenings(options: ReadScope): Promise<Opening[] | null> {
+  return await options.db.transaction(async (db) => {
+    const data = await board({ ...options, db });
+    if (!data) {
+      return null;
+    }
+    return data.result.flatMap(({ row, entry }) =>
+      entry.status === 'accepted'
+        ? []
+        : [
+            {
+              planId: row.position.planId,
+              date: row.date,
+              service: row.service,
+              position: entry,
+              time: dutyTimes(row.times, entry.serviceId)
+                .filter((time) => time.kind === 'service')
+                .map((time) => time.time)
+                .join(' · '),
+            },
+          ],
+    );
+  }, readOnly);
+}
+
+export async function readPersonalSchedule(options: ReadScope): Promise<PersonalSchedule | null> {
+  return await options.db.transaction(async (db) => {
+    const data = await board({ ...options, db, personal: true });
+    if (!data) {
+      return null;
+    }
+    const duties: Duty[] = [];
+    for (const { row, entry, warnings } of data.result) {
+      const { status, requestId, name, serviceId, planId } = row.position;
+      if (requestId && status && status !== 'assigned') {
+        duties.push({
+          id: planId,
+          requestId,
+          name,
+          status,
+          ...warnings,
+          date: row.date,
+          timezone: row.timezone,
+          venue: row.venue,
+          cancelled: row.cancelled,
+          published: Boolean(row.published),
+          remindedAt: entry.reminder ? entry.lastSent : undefined,
+          times: dutyTimes(row.times, serviceId).map(({ id, dayOffset, time, kind, minutes }) => ({
+            id,
+            dayOffset,
+            time,
+            kind,
+            minutes,
+          })),
+        });
+      }
+    }
+    return { duties, dates: data.dates.map((day) => day.date) };
+  }, readOnly);
+}

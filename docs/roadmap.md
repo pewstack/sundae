@@ -4,7 +4,7 @@
 
 ## Where we are
 
-The dashboard supports organization creation, church switching, invitations and member removal. Invitations still go to server logs. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending. [Planner](./apps/planner/index.md) supports dated plans, templates, rehearsal and approved member links. Its [four-service pilot](./apps/planner/roadmap.md#pilot) is also pending.
+The dashboard supports organization creation, church switching, invitations and member removal. Organization invitations use [transactional email](./self-hosting.md#email) or a link the inviter shares directly. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending. [Planner](./apps/planner/index.md) supports dated plans, templates, rehearsal, approved member links and volunteer scheduling. Its [four-service pilot](./apps/planner/roadmap.md#pilot) is also pending.
 
 ## What belongs where
 
@@ -98,10 +98,12 @@ The band sees a republished key change while last week's set and the library ret
 
 ## Phase 5. People and scheduling
 
-People imports contacts from CSV, previews duplicates and rejected rows before saving, and limits exports to the active church. Scheduling will let planners assign account holders independently of People. When enabled, People adds a picker for contacts without logins. Coordinators see open roles, conflicts and responses. Volunteers answer on a phone and see only the charts they can access.
+[Planner 1.1](./apps/planner/index.md#scheduling) lets coordinators assign church accounts independently of People, request replies before publishing an order and see open positions across services. Volunteers answer in **My schedule** on a phone, record unavailable dates and see overlapping commitments. Email is optional. Only an approved order can expose charts, subject to Songs access. Plans and templates copy required positions without sending requests.
+
+People is still planned. It will import contacts from CSV, preview duplicates and rejected rows before saving, and limit exports to the active church. When enabled, it will add a picker for contacts without logins.
 
 ::: tip Ready when
-A coordinator can import a roster without creating logins, resolve duplicates and link invited users to existing records, and archiving leaves permissions unchanged. They can replace a volunteer who declines, publish the schedule and copy roles to next week without a spreadsheet.
+A coordinator can import a roster without creating logins, resolve duplicates and link invited users to existing records, and archiving leaves permissions unchanged. They can replace a volunteer who declines, send requests and copy roles to next week without a spreadsheet.
 :::
 
 ## Pilot and release v1

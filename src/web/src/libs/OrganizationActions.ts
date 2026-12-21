@@ -9,12 +9,15 @@ import {
   RoleValidation,
 } from '@sundae/app-organizations/validations';
 import { APIError } from 'better-auth/api';
+import { hasLocale } from 'next-intl';
 import { headers } from 'next/headers';
 import { getChurchInOrganization } from '@/libs/ActiveChurch';
 import { auth, getSession } from '@/libs/Auth';
 import { revalidateDashboard } from '@/libs/DashboardContext';
 import { isReservedOrganizationSlug } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
+import { routing } from '@/libs/I18nRouting';
+import { invitationDelivery } from '@/libs/InvitationEmail';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
 import { slugify } from '@/libs/Slug';
 import { rememberWorkspace } from '@/libs/WorkspaceSelection';
@@ -71,24 +74,30 @@ export async function selectOrganizationAction(organizationId: string) {
  * This runs on the server because the role may be a custom one the tenant
  * created, which only the server knows about. Better Auth decides whether the
  * inviter may hand that role out.
- * @param organizationId Organization shown in the directory.
+ * @param target Organization and locale shown in the directory.
  * @param input Email address to invite and the role to grant.
- * @returns Nothing on success, or the error code the UI reacts to.
+ * @returns The email status for a saved invitation or an invitation error.
  */
 export const inviteMemberAction = async (
-  organizationId: string,
+  target: { organizationId: string; locale: string },
   input: { email: string; role: string },
 ) => {
   const { email, role } = InviteMemberValidation.parse(input);
 
   try {
-    await auth.api.createInvitation({
-      headers: await headers(),
-      body: { email, role, organizationId },
+    const locale = hasLocale(routing.locales, target.locale)
+      ? target.locale
+      : routing.defaultLocale;
+    const delivery = await invitationDelivery.run({ locale }, async () => {
+      await auth.api.createInvitation({
+        headers: await headers(),
+        body: { email, role, organizationId: target.organizationId },
+      });
+      return invitationDelivery.getStore()?.status ?? 'failed';
     });
 
     revalidateDashboard();
-    return {};
+    return { delivery };
   } catch (error) {
     if (error instanceof APIError) {
       return { error: { code: error.body?.code } };

@@ -1,6 +1,6 @@
 # Planner
 
-Use **Planner** to prepare a service, rehearse it and share the approved order with your church. One plan can cover several service times on the same day. Members can follow the order on a phone or print a copy for the lectern or sound desk.
+Use **Planner** to prepare a service, schedule volunteers, rehearse it and share the approved order with your church. One plan can cover several service times on the same day. Members can follow the order on a phone or print a copy for the lectern or sound desk.
 
 ::: info Pilot status
 The web app is ready for the [four-service pilot](./roadmap.md#pilot). Field testing and the Planner 1.0 release are pending.
@@ -13,6 +13,8 @@ Ask the operator to [offer Planner](../../self-hosting.md) in this deployment. A
 | Person | Church permissions |
 | --- | --- |
 | Reader | **Service plans → Read** opens service types and published plans. |
+| Volunteer | **Service plans → Read** also opens **My schedule** for personal requests and unavailable dates. |
+| Coordinator | Add **Volunteer scheduling → Write** to an editor to manage positions, assign members, send requests and see responses and conflicts. |
 | Editor | **Service plans → Read and write** also opens drafts, service type editing and templates. |
 | Publisher | Give an editor **Plan publishing → Write** to approve orders and change the status of published plans. |
 | Musician | To open charts, also enable [Songs](../songs/index.md) and grant **Song library → Read**. Only people maintaining the library need write access there. |
@@ -29,6 +31,40 @@ Check the church in the header before editing or sharing. The same person can ha
 6. Drag a title within its section or focus a move arrow and press Enter. Use the item’s options to repeat or remove it. Choose **Save order** when done. Applying an item edit alone leaves the order unsaved.
 
 Times use the plan’s time zone even on a device elsewhere. To remove a service time, first reassign or remove items that occur only then. An item set to all times also appears at times you add later.
+
+## Schedule volunteers {#scheduling}
+
+A coordinator can staff an upcoming draft without publishing the order. The picker lists current church members with **Service plans → Read**, including administrators with inherited access. It shows account names only. Check with an administrator if a name is missing or ambiguous. People and Songs are optional.
+
+1. Open a draft. Under **Volunteers**, enter a position such as *Keys*, choose all services or one start time and select **Add position**. Add one position per person needed. A position includes every rehearsal and arrival on this plan.
+2. Select a member and choose **Assign**. Check any conflicts before choosing **Send request**. Assignment alone leaves the request unsent. Sending puts it in the volunteer’s **My schedule** immediately, even when email is unavailable.
+3. Refresh the plan to see replies. Use **Send reminder** on a pending request. A reminder updates the volunteer’s inbox. After a reminder, wait 24 hours before sending another. There are no automatic reminders.
+4. Open **Unfilled positions** to review upcoming services in this church. This includes unsent, pending, declined and lost-access assignments until someone accepts. Select a row to open the plan. To cover a decline, select another member, choose **Replace volunteer**, then send a new request. The old request disappears and can no longer be answered.
+5. To release someone, choose **No volunteer → Clear assignment**. Clear pending and accepted assignments before changing dates, times, lengths or venue. Tell volunteers directly about withdrawals or cancellations. Reassign and request fresh replies after a change. Cancelled services remain marked in **My schedule** and cannot receive replies. Archiving hides requests. Restoring or reinstating a plan can reopen requests.
+
+### Answer on a phone
+
+Open **Planner → My schedule** in the right church. Read the position, local times, venue and any warnings. Choose **Accept** or **Decline** once. If your answer changes, contact the coordinator. Only the assigned account can answer. A request leaves the unpublished title, theme, labels, order, notes, charts and other volunteers private. **View published plan** opens the latest approved copy, which may have different times. Check with the coordinator if they disagree.
+
+Under **Unavailable dates**, add each full day you cannot serve. Use the remove button beside a date when you become available again. Dates apply in each plan’s time zone. Coordinators see conflict flags on assigned positions. Your list of dates stays private. Adding a date does not decline an assignment.
+
+Conflicts are warnings. Planner compares assignments in the same church, including rehearsals and arrivals on other dates. Coordinators see conflicts before sending. Volunteers see conflicts between requests they have received. Declined, cancelled and archived assignments do not count. An event ending as the next starts is fine. Set **Length (min)** on each time in **Edit plan**. The defaults are 60 minutes for services and rehearsals and 15 for arrivals. The order’s target and item durations are separate.
+
+### Email and recovery
+
+[Configure email](../../self-hosting.md#email) for optional delivery. The message uses the coordinator’s interface language and links to **My schedule**. It contains no plan details or sign-in token. The member must sign in and still have access. Removing membership closes access to old requests, even after rejoining. Disabling Planner also closes the pages and actions.
+
+| Latest delivery | What to do |
+| --- | --- |
+| In app only | Email is unconfigured. Ask volunteers to check **My schedule**. |
+| Accepted by email provider | The provider accepted the message. Only a reply confirms participation. |
+| Email failed | The request is still in the app. **Retry email** reuses the same delivery key for up to 23 hours. For an interrupted send, refresh after two minutes. After 24 hours you can send a separate reminder if the request is still pending. Check the provider log first when delivery is uncertain. |
+
+### Link an order item to a position
+
+Under **Edit order**, edit the item and select **Leader position**. Choosing a position for one service limits the item to that time. A linked item shows the position until someone accepts, then shows the accepted leader’s name. Review the name before publication. Later replacements change the draft only. Republish to update the member copy. Switch back to **Enter a person or role** to unlink before removing a position.
+
+**Copy plan** and **Save as template** preserve required positions, their service times and item links. Each new draft starts with open positions. Assignments, responses and delivery records stay behind. No requests are sent. Review any manually typed names in free text.
 
 ## Rehearse with or without Songs
 
@@ -47,7 +83,7 @@ With Songs access, choose **Edit order → Add from library**. Search by title o
 **All plan and item notes become visible to readers when published**, including technical and music notes. Keep confidential information elsewhere.
 
 1. Choose **Member preview**. Review the changes, all times and the order for each service. Choose **Back to draft** to correct it, or **Publish plan** and confirm. Check the publisher and time.
-2. Choose **Share plan** and copy the link or the summary and link. If clipboard access is unavailable, copy the selected text manually. Share it yourself with authorized members. Planner sends no notifications.
+2. Choose **Share plan** and copy the link or the summary and link. If clipboard access is unavailable, copy the selected text manually. Share it yourself with authorized members. Publishing alone sends no notifications.
 3. Choose **Print full order** from the published view. Check the date, status, time zone and page breaks in print preview. The printout includes all service times, even from the Music tab. For each item the time before the arrow identifies the service and the time after it gives the item start. Print individual charts in [Songs](../songs/index.md#read-or-print-your-part).
 4. After rehearsal choose **Open draft**, change the key and save. **View published plan** still shows the previous order. Review the change under **Member preview** and choose **Republish plan**. The same member link now opens the new version. Tell players to refresh, check **Latest changes** and replace outdated paper copies. An open Stage chart stays on the rehearsed version until refreshed.
 
@@ -65,6 +101,6 @@ Use **More actions** beside the plan title.
 - **Wrong publication.** Correct the draft, review it and republish. Planner keeps the current draft and latest publication. It has no publication history to roll back. Ask the operator about [database recovery](../../self-hosting.md#restore) for lost records.
 - **Unavailable plan or chart.** Check the account, church, membership, enabled apps and role permissions. Ask the publisher whether the plan is published or archived. Refresh after access changes. An open tab rechecks access periodically and on focus. A printed copy cannot be revoked.
 - **Connection problems.** Saving, loading charts and verifying access require a connection. Bring an up-to-date authorized printout if connectivity is uncertain.
-- **Scope.** A plan supports 48 schedule entries and 200 order items. Person and role labels are instructions for readers. Volunteer requests, availability, public bulletins and synchronized stage navigation are outside 1.0.
+- **Scope.** A plan supports 48 schedule entries, 100 positions and 200 order items. Scheduling covers accounts in this church. Cross-church conflict detection, contacts without logins, rotations and calendar subscriptions are outside this release.
 
 See the [Planner roadmap and release checks](./roadmap.md) for what remains before release.

@@ -13,4 +13,10 @@ export const plannerPermissions = [
     titleTransKey: 'Planner.permissions.publication',
     descrTransKey: 'Planner.permissions.publication_description',
   },
+  {
+    key: 'planner.scheduling',
+    actions: ['write'],
+    titleTransKey: 'Planner.permissions.scheduling',
+    descrTransKey: 'Planner.permissions.scheduling_description',
+  },
 ] as const satisfies readonly AppPermission<string>[];

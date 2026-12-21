@@ -10,9 +10,9 @@ import { locale as rootParamsLocale } from 'next/root-params';
 import { loadMessages as loadShellMessages } from '@/locales';
 import { routing } from './I18nRouting';
 
-export default getRequestConfig(async () => {
-  // Typically corresponds to the `[locale]` segment
-  const requested = await rootParamsLocale();
+export default getRequestConfig(async ({ locale: explicitLocale }) => {
+  // Auth emails can originate outside the localized page tree.
+  const requested = explicitLocale ?? (await rootParamsLocale());
   const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
 
   return {

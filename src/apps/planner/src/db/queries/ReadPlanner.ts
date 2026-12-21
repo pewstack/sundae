@@ -3,6 +3,7 @@ import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, asc, desc, eq, getTableColumns, gte, lt, sql } from 'drizzle-orm';
 import type { PlannerSnapshot, PlannerView } from '../../contracts';
 import { planChanges } from '../../Publication';
+import { localDate } from '../../Schedule';
 import { plannerViewSchema } from '../../validations';
 import {
   plannerPlanTable as plan,
@@ -10,6 +11,8 @@ import {
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
+import { readTeam } from './ReadSchedule';
+import { resolveLeaders } from './Volunteers';
 
 const pageSize = 20;
 const { churchId: _church, ...typeFields } = getTableColumns(serviceType);
@@ -59,13 +62,22 @@ async function detail(
     const {
       churchId: _churchId,
       authorId: _id,
+      leaders: _leaders,
       author: _author,
       publishedAt: _at,
       changes: _changes,
       serviceName: _name,
       ...fields
     } = approved.record;
-    return { active: { ...fields, starts: approved.starts }, publication: metadata };
+    const items = fields.order.items.map(({ positionId: _position, ...item }) => item);
+    return {
+      active: {
+        ...fields,
+        order: { ...fields.order, items },
+        starts: approved.starts,
+      },
+      publication: metadata,
+    };
   }
   const [active] = await db
     .select({ ...planFields, starts: starts(plan) })
@@ -75,10 +87,12 @@ async function detail(
   if (!active || !type) {
     return null;
   }
+  const { order, choices } = await resolveLeaders({ db, churchId }, active);
   return {
-    active,
+    active: { ...active, order },
+    leaders: choices,
     publication: metadata,
-    pendingChanges: planChanges({ ...active, serviceName: type.name }, approved?.record),
+    pendingChanges: planChanges({ ...active, order, serviceName: type.name }, approved?.record),
   };
 }
 
@@ -145,10 +159,33 @@ async function listPlans(options: {
     .offset(view.page * pageSize);
 }
 
+async function teamForDraft(scope: {
+  db: DbExecutor;
+  churchId: string;
+  userId: string;
+  active: PlannerSnapshot['active'];
+  published: boolean;
+}) {
+  const { active, published } = scope;
+  return active &&
+    !published &&
+    !active.archived &&
+    !active.cancelled &&
+    active.date >= localDate(active.timezone)
+    ? await readTeam({
+        db: scope.db,
+        churchId: scope.churchId,
+        userId: scope.userId,
+        planId: active.id,
+      })
+    : undefined;
+}
+
 async function readSnapshot(options: {
   db: DbExecutor;
   churchId: string;
   canEdit: boolean;
+  coordinatorId?: string;
   view?: PlannerView | 'templates';
 }): Promise<PlannerSnapshot | null> {
   const { db, churchId, canEdit } = options;
@@ -210,6 +247,16 @@ async function readSnapshot(options: {
   return {
     ...base,
     ...selected,
+    team:
+      selected && options.coordinatorId
+        ? await teamForDraft({
+            db,
+            churchId,
+            userId: options.coordinatorId,
+            active: selected.active,
+            published,
+          })
+        : undefined,
     plans: rows.slice(0, pageSize).map(({ times, ...row }) => ({
       ...row,
       services: times.filter((item) => item.kind === 'service').map((item) => item.time),
@@ -227,6 +274,7 @@ export async function readPlanner(options: {
   db: Database;
   churchId: string;
   canEdit: boolean;
+  coordinatorId?: string;
   view?: PlannerView | 'templates';
 }): Promise<PlannerSnapshot | null> {
   return await options.db.transaction(async (db) => await readSnapshot({ ...options, db }), {

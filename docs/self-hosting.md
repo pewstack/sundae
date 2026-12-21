@@ -15,7 +15,19 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
    pnpm --dir src/web exec next start
    ```
 
-4. Serve the app over HTTPS at the configured origin. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
+4. Serve the app over HTTPS at the configured origin. Protect access to server logs and [configure email](#email) before inviting participants. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
+
+## Transactional email {#email}
+
+Organization invitations, Planner scheduling requests and reminders can use [Resend](https://resend.com/docs/api-reference/emails/send-email). Keep both settings on the web server. The public app URL must point to the HTTPS origin members can open.
+
+1. [Verify the sending domain](https://resend.com/docs/dashboard/domains/introduction) and configure its DNS records. Use a sending-only API key restricted to that domain.
+2. Set `RESEND_API_KEY` in the deployment’s secret store and `EMAIL_FROM` to a single address on that domain, such as `planning@example.org`. Restart the web server. Never expose the key in client code or a public environment variable.
+3. Before rollout, invite a consenting test account. Confirm that the link opens the correct organization. Request a position on an unpublished service, send a reminder and verify that the recipient can respond on a phone. Check provider delivery and bounce records. Provider acceptance alone cannot confirm inbox delivery.
+
+If either setting is absent, invitations still appear under **Users → Invitations**. Share the invitation link privately with the invited address. Volunteers can respond to scheduling requests in **My schedule**. Check email settings and the provider’s domain, quota and suppression status if sending fails. After fixing the cause, retry the scheduling message or share the existing invitation link. Cancel a misdirected invitation.
+
+Sundae sends one plain-text message per recipient. For timeouts, short rate limits and transient provider errors, it makes up to three attempts with the same [idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Resend retains these keys for 24 hours. An ambiguous timeout can mean the provider accepted the message. Check its delivery log before sending another reminder. Automated browser tests disable outbound email.
 
 ## Back up and restore {#restore}
 

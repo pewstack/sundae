@@ -76,6 +76,9 @@ export default defineConfig({
       // so parallel requests can't overwrite each other's unnamed statements.
       DATABASE_POOL_MAX: '1',
       AUTH_RATE_LIMIT_DISABLED: 'true',
+      // Local test accounts must never trigger external email, even with a configured host.
+      RESEND_API_KEY: '',
+      EMAIL_FROM: '',
       BROWSER_TO_TERMINAL_DISABLED: 'true',
       NEXT_PUBLIC_SENTRY_DISABLED: 'true',
       NEXT_PUBLIC_APP_URL: baseURL,
