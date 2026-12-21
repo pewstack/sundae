@@ -3,7 +3,7 @@ import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, asc, desc, eq, getTableColumns, gte, lt, sql } from 'drizzle-orm';
 import type { Plan, PlannerSnapshot, PlannerView } from '../../contracts';
 import { withoutChartDetails } from '../../Order';
-import { planChanges } from '../../Publication';
+import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { localDate } from '../../Schedule';
 import { plannerViewSchema } from '../../validations';
 import {
@@ -30,7 +30,7 @@ async function detail(
     churchId: string;
     id: string;
     published: boolean;
-    report?: boolean;
+    canPublish: boolean;
     coordinatorId?: string;
     songs?: Scope['songs'];
     types: PlannerSnapshot['types'];
@@ -71,7 +71,7 @@ async function detail(
       ({ positionId: _position, memberId: _member, ...item }) => item,
     );
     const completions =
-      options.report && !fields.cancelled
+      options.canPublish && !fields.cancelled
         ? await reportsFor({ db, churchId, songs: options.songs }, approved.record, approved.starts)
         : undefined;
     return {
@@ -97,6 +97,8 @@ async function detail(
     active: { ...active, order },
     leaders: choices,
     publication: metadata,
+    requiresSongsToPublish:
+      options.canPublish && requiresSongsToPublish(order, approved?.record.order),
     pendingChanges: planChanges(
       { ...active, order, leaders, serviceName: type.name },
       approved?.record,
@@ -294,7 +296,7 @@ export async function readSnapshot(options: {
         types,
         coordinatorId: options.coordinatorId,
         songs: options.songs,
-        report: Boolean(canEdit && options.publisher),
+        canPublish: Boolean(canEdit && options.publisher),
       })
     : undefined;
   if (selected === null) {

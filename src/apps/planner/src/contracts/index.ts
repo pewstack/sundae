@@ -154,6 +154,7 @@ export type PlannerSnapshot = {
   musicians?: Volunteer[];
   publication?: Publication;
   pendingChanges?: PlanDifference[];
+  requiresSongsToPublish?: boolean;
   templates?: TemplateSummary[];
   hasNext: boolean;
 };
@@ -190,6 +191,7 @@ export type PlannerResult =
   | 'position_in_use'
   | 'schedule_locked'
   | 'completed_time'
+  | 'songs_review_required'
   | 'invalid_order'
   | 'invalid_chart'
   | 'collection_unavailable'

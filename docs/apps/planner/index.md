@@ -168,6 +168,8 @@ Counts use the service date and the displayed inclusive range ending today in th
 
 **All plan and item notes become visible to readers when published**, including technical and music notes. Keep confidential information elsewhere.
 
+If a draft adds, changes or removes a song’s section order, reference recording or rehearsal resource, a publisher with Songs access must review and publish it. Other changes can still be published without Songs access.
+
 1. Choose **Member preview**. Review the changes, all times and the order for each service. Choose **Back to draft** to correct it, or **Publish plan** and confirm. Check the publisher and time.
 2. Choose **Share plan** and copy the link or the summary and link. If clipboard access is unavailable, copy the selected text manually. Share it yourself with authorized members. Publishing alone sends no notifications.
 3. Choose **Print full order** from the published view. Check the date, status, time zone and page breaks in print preview. The printout includes all service times, even from the Music tab. For each item the time before the arrow identifies the service and the time after it gives the item start. Print individual charts in [Songs](../songs/index.md#read-or-print-your-part).

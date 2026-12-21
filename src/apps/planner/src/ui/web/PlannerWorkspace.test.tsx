@@ -26,7 +26,11 @@ const active = {
   order: { items: [], targetMinutes: null },
 };
 
-function workspace(verify: PlannerActions['verify'], workspaceKey = 'north') {
+function workspace(
+  verify: PlannerActions['verify'],
+  options: { workspaceKey?: string; requiresSongsToPublish?: boolean } = {},
+) {
+  const workspaceKey = options.workspaceKey ?? 'north';
   return (
     <IntlProvider locale="en" messages={messages} timeZone="UTC">
       <PlannerWorkspace
@@ -37,7 +41,8 @@ function workspace(verify: PlannerActions['verify'], workspaceKey = 'north') {
         view={{ tab: 'upcoming', page: 0, plan: active.id }}
         snapshot={{
           active,
-          pendingChanges: [],
+          pendingChanges: [{ kind: 'first' }],
+          requiresSongsToPublish: options.requiresSongsToPublish,
           types: [service],
           timezone: 'UTC',
           plans: [],
@@ -54,6 +59,23 @@ function workspace(verify: PlannerActions['verify'], workspaceKey = 'north') {
 }
 
 describe(PlannerWorkspace, () => {
+  it('guides publishers when the preview hides rehearsal changes', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue({
+      music: false,
+      changed: false,
+    });
+    const view = await render(workspace(verify, { requiresSongsToPublish: true }));
+    await page.getByRole('button', { name: 'Member preview' }).click();
+    const warning = page.getByText(messages.Planner.songs_review_required);
+    const publish = page.getByRole('button', { name: 'Publish plan' });
+    await expect.element(warning).toBeVisible();
+    await expect.element(publish).not.toBeInTheDocument();
+
+    await view.rerender(workspace(verify, { requiresSongsToPublish: false }));
+    await expect.element(warning).not.toBeInTheDocument();
+    await expect.element(publish).toBeEnabled();
+  });
+
   it('restores hidden edits in nested dialogs after access is verified', async () => {
     const retry = Promise.withResolvers<typeof verified>();
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
@@ -99,7 +121,7 @@ describe(PlannerWorkspace, () => {
     window.dispatchEvent(new Event('focus'));
     await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
     await page.getByRole('button', { name: 'Refresh' }).click();
-    await view.rerender(workspace(verify, 'south'));
+    await view.rerender(workspace(verify, { workspaceKey: 'south' }));
     retry.resolve(verified);
     await page.getByRole('button', { name: 'Edit plan' }).click();
     await expect.element(page.getByRole('textbox', { name: 'Notes' })).toHaveValue('');

@@ -379,6 +379,7 @@ export function PlanDetail(props: {
           serviceTypeVersion={type.version}
           changes={pendingChanges}
           canPublish={props.canPublish}
+          needsSongsAccess={Boolean(props.snapshot.requiresSongsToPublish && !props.music)}
           onSave={props.onSave}
           onClose={() => {
             setPreview(false);

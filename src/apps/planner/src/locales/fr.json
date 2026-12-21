@@ -170,6 +170,7 @@
     "publish": "Publier le plan",
     "republish": "Republier le plan",
     "publish_hint": "Les membres ayant accès à Planification verront le déroulement, tous les horaires et toutes les notes. Les grilles nécessitent aussi l’accès aux chants.",
+    "songs_review_required": "Cet aperçu masque les modifications de l’ordre des sections ou des liens de répétition. Demandez à une personne autorisée à publier et ayant accès à Chants de vérifier et de publier le plan.",
     "published_by": "Publié par {author} · {date}",
     "review": "Vérifier les modifications",
     "latest_changes": "Dernières modifications",

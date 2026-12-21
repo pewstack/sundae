@@ -9,7 +9,7 @@ import type {
   ServiceType,
 } from '../../contracts';
 import { copySchedule, reconcileOrder } from '../../Order';
-import { planChanges } from '../../Publication';
+import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { chronological } from '../../Schedule';
 import { plannerChangeSchema } from '../../validations';
 import { validLeaders, slotMinutes } from '../../Volunteers';
@@ -310,6 +310,9 @@ async function publishPlan(
     .from(publication)
     .where(and(eq(publication.churchId, churchId), eq(publication.id, change.id)))
     .for('update');
+  if (!scope.songs && requiresSongsToPublish(draft.order, previous?.order)) {
+    return 'songs_review_required';
+  }
   if (previous) {
     const completed = await db
       .select({ id: completion.serviceId })

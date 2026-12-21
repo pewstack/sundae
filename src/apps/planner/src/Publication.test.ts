@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newItem } from './Order';
-import { planChanges } from './Publication';
+import { planChanges, requiresSongsToPublish } from './Publication';
 
 const song = {
   ...newItem(),
@@ -69,6 +69,33 @@ describe(planChanges, () => {
       { kind: 'details', fields: ['notes', 'schedule'] },
       { kind: 'updated', position: 1, title: 'Welcome' },
     ]);
+  });
+});
+
+describe(requiresSongsToPublish, () => {
+  it.each([
+    { sequence: [1, 0, 1] },
+    { resource: 'https://example.org/parts' },
+    { recording: 'https://example.org/reference' },
+  ])('detects new, cleared and removed rehearsal details in case %#', (details) => {
+    const order = { ...previous.order, items: [welcome, { ...song, ...details }, repeat] };
+    expect(requiresSongsToPublish(order)).toBeTruthy();
+    expect(requiresSongsToPublish(order, previous.order)).toBeTruthy();
+    expect(requiresSongsToPublish(previous.order, order)).toBeTruthy();
+    expect(requiresSongsToPublish({ ...order, items: [repeat] }, order)).toBeTruthy();
+  });
+
+  it('distinguishes changed sections from reordered appearances of the same chart', () => {
+    const order = { targetMinutes: null, items: [{ ...song, sequence: [1, 0] }, repeat] };
+    const moved = { ...order, items: [repeat, { ...song, sequence: [1, 0], key: 'A' }] };
+    expect(requiresSongsToPublish(previous.order)).toBeFalsy();
+    expect(requiresSongsToPublish(moved, order)).toBeFalsy();
+    expect(
+      requiresSongsToPublish({ ...order, items: [{ ...repeat, sequence: [1, 0] }, song] }, order),
+    ).toBeTruthy();
+    expect(
+      requiresSongsToPublish({ ...order, items: [{ ...song, sequence: [0, 1] }, repeat] }, order),
+    ).toBeTruthy();
   });
 });
 

@@ -7,6 +7,26 @@ type Contents = PlanEdit & {
   leaders?: Record<string, string>;
 };
 
+function chartDetailsChanged(item: OrderItem, previous?: OrderItem) {
+  return (
+    item.sequence?.join(',') !== previous?.sequence?.join(',') ||
+    item.recording !== previous?.recording ||
+    item.resource !== previous?.resource
+  );
+}
+
+// Compare unredacted appearances by ID so moving a song keeps its approved details.
+export function requiresSongsToPublish(next: ServiceOrder, previous?: ServiceOrder) {
+  const remaining = new Map(previous?.items.map((item) => [item.id, item]));
+  for (const item of next.items) {
+    if (chartDetailsChanged(item, remaining.get(item.id))) {
+      return true;
+    }
+    remaining.delete(item.id);
+  }
+  return [...remaining.values()].some((item) => chartDetailsChanged(item));
+}
+
 function itemChanges(options: {
   item: OrderItem;
   previous?: OrderItem;
@@ -36,15 +56,13 @@ function itemChanges(options: {
     'notes',
     'music',
     'technical',
-    'recording',
-    'resource',
     'transition',
     'memberId',
   ] as const;
   if (
     options.leaderChanged ||
     fields.some((key) => previous[key] !== item[key]) ||
-    previous.sequence?.join(',') !== item.sequence?.join(',') ||
+    chartDetailsChanged(item, previous) ||
     previous.serviceIds?.join(',') !== item.serviceIds?.join(',')
   ) {
     changes.push({ kind: 'updated', ...ref });
