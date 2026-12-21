@@ -24,23 +24,42 @@ type Account = {
   coordinator: boolean;
 };
 
+async function lockDispatchRoster(scope: ChurchScope, ids?: string[]) {
+  const { db, churchId } = scope;
+  // Match setChurchMembership: lock organization memberships before church memberships.
+  const members = await db
+    .select({ userId: organizationMemberTable.userId })
+    .from(organizationMemberTable)
+    .innerJoin(churchTable, eq(churchTable.organizationId, organizationMemberTable.organizationId))
+    .where(
+      and(
+        eq(churchTable.id, churchId),
+        ids ? inArray(organizationMemberTable.userId, ids) : undefined,
+      ),
+    )
+    .for('share', { of: organizationMemberTable });
+  const userIds = members.map((member) => member.userId);
+
+  // PostgreSQL cannot lock the nullable side of the outer joins below.
+  await db
+    .select({ id: churchMemberTable.id })
+    .from(churchMemberTable)
+    .where(
+      and(eq(churchMemberTable.churchId, churchId), inArray(churchMemberTable.userId, userIds)),
+    )
+    .for('share');
+  await db
+    .select({ id: churchRoleTable.id })
+    .from(churchRoleTable)
+    .where(eq(churchRoleTable.churchId, churchId))
+    .for('share');
+  return userIds;
+}
+
 // Match dashboard roles. A removed and re-added member gets no old requests.
 export async function roster(scope: ChurchScope & { dispatch?: boolean }, ids?: string[]) {
   const { db, churchId } = scope;
-  // Lock the optional membership and grant rows separately. PostgreSQL cannot
-  // lock the nullable side of the outer joins below.
-  if (scope.dispatch && ids) {
-    await db
-      .select({ id: churchMemberTable.id })
-      .from(churchMemberTable)
-      .where(and(eq(churchMemberTable.churchId, churchId), inArray(churchMemberTable.userId, ids)))
-      .for('share');
-    await db
-      .select({ id: churchRoleTable.id })
-      .from(churchRoleTable)
-      .where(eq(churchRoleTable.churchId, churchId))
-      .for('share');
-  }
+  const userIds = scope.dispatch ? await lockDispatchRoster(scope, ids) : ids;
   const query = db
     .select({
       userId: userTable.id,
@@ -80,10 +99,10 @@ export async function roster(scope: ChurchScope & { dispatch?: boolean }, ids?: 
         eq(churchRoleTable.name, churchMemberTable.role),
       ),
     )
-    .where(and(eq(churchTable.id, churchId), ids ? inArray(userTable.id, ids) : undefined))
+    .where(and(eq(churchTable.id, churchId), userIds ? inArray(userTable.id, userIds) : undefined))
     .orderBy(userTable.name, userTable.id);
   const rows = scope.dispatch
-    ? await query.for('share', { of: [churchAppTable, organizationMemberTable, userTable] })
+    ? await query.for('share', { of: [churchAppTable, userTable] })
     : await query;
   const accounts = new Map<string, Account>();
   for (const row of rows) {
