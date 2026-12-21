@@ -1,4 +1,5 @@
 import { Avatar, AvatarImage } from '@sundae/design-system/components/avatar';
+import { Card, CardTitle } from '@sundae/design-system/components/card';
 import { Checkbox } from '@sundae/design-system/components/checkbox';
 import { Status } from '@sundae/design-system/components/status';
 import {
@@ -6,6 +7,7 @@ import {
   TableBody,
   TableCaption,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -15,14 +17,60 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { expect } from 'storybook/test';
 import { storyMessages } from './messages';
-import { SongList, team, tones } from './Patterns';
+import { team, tones } from './Team';
+import { usage } from './usage';
 
-const members = team.filter((person) => person.name !== null);
+const songs = [
+  { title: 'morning', key: 'G', minutes: 5 },
+  { title: 'river', key: 'D', minutes: 4 },
+  { title: 'peace', key: 'C', minutes: 5 },
+] as const;
+const totalMinutes = songs.reduce((sum, song) => sum + song.minutes, 0);
+
+function SongList() {
+  const t = useTranslations('Stories');
+
+  return (
+    <Card>
+      <CardTitle>{t('songs')}</CardTitle>
+      <Table aria-label={t('songs')}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t('song')}</TableHead>
+            <TableHead>{t('key')}</TableHead>
+            <TableHead className="text-end">{t('length')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {songs.map((song) => (
+            <TableRow key={song.title}>
+              <TableHead scope="row">{t(song.title)}</TableHead>
+              <TableCell>{song.key}</TableCell>
+              <TableCell className="text-end whitespace-nowrap" data-numeric>
+                {t('duration', { minutes: song.minutes })}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+        <TableFooter>
+          <TableRow>
+            <TableHead scope="row" colSpan={2}>
+              {t('total')}
+            </TableHead>
+            <TableCell className="text-end whitespace-nowrap" data-numeric>
+              {t('duration', { minutes: totalMinutes })}
+            </TableCell>
+          </TableRow>
+        </TableFooter>
+      </Table>
+    </Card>
+  );
+}
 
 function TeamTable() {
   const t = useTranslations('Stories');
   const [selected, setSelected] = useState<string[]>([]);
-  const allSelected = selected.length === members.length;
+  const allSelected = selected.length === team.length;
   const partiallySelected = selected.length > 0 && !allSelected;
 
   return (
@@ -35,7 +83,7 @@ function TeamTable() {
               aria-label={t('select_all_members')}
               checked={partiallySelected ? 'indeterminate' : allSelected}
               onCheckedChange={(checked) => {
-                setSelected(checked ? members.map((member) => member.name) : []);
+                setSelected(checked ? team.map((member) => member.name) : []);
               }}
             />
           </TableHead>
@@ -45,7 +93,7 @@ function TeamTable() {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {members.map((member) => {
+        {team.map((member) => {
           const checked = selected.includes(member.name);
           return (
             <TableRow key={member.name} data-state={checked ? 'selected' : undefined}>
@@ -95,17 +143,33 @@ const meta = preview.meta({
     controls: { disable: true },
     docs: {
       description: {
-        component: `Use Table to compare values across rows. The parts in \`@sundae/design-system/components/table\` accept native table attributes. Give the table a TableCaption or an accessible name. TableHead labels a column by default. Set \`scope="row"\` on a row label.
-
-Hairlines separate rows on both surfaces. Align numeric headings and cells with \`text-end\` and add \`data-numeric\` to values for tabular figures. Use TableFooter for totals. Let longer text wrap and keep related values together with \`whitespace-nowrap\`. Wide tables scroll inside their container.
-
-Use [DataTable](?path=/docs/components-data-display-data-table--docs) when readers need to search, filter, sort or page through records.`,
+        component: `Use Table for comparisons and [Data table](?path=/docs/components-data-display-data-table--docs) for sorting, filters or pagination. Give the table a caption or an accessible name. Mark row labels with \`scope="row"\` and align numeric values with \`text-end\` and \`data-numeric\`.`,
       },
     },
   },
 });
 
-export const WithTotals = meta.story({ render: SongList });
+export const WithTotals = meta.story({
+  parameters: usage(`import {
+  Table, TableBody, TableCell, TableFooter, TableHead, TableRow,
+} from '@sundae/design-system/components/table';
+
+<Table aria-label={t('songs')}>
+  <TableBody>
+    <TableRow>
+      <TableHead scope="row">{t('morning')}</TableHead>
+      <TableCell data-numeric>{t('duration', { minutes: 5 })}</TableCell>
+    </TableRow>
+  </TableBody>
+  <TableFooter>
+    <TableRow>
+      <TableHead scope="row">{t('total')}</TableHead>
+      <TableCell data-numeric>{t('duration', { minutes: 5 })}</TableCell>
+    </TableRow>
+  </TableFooter>
+</Table>;`),
+  render: SongList,
+});
 
 export const RowSelection = meta.story({
   render: TeamTable,
@@ -132,6 +196,7 @@ export const RowSelection = meta.story({
 });
 
 export const StageMobile = meta.story({
+  tags: ['!dev', '!autodocs'],
   render: TeamTable,
   globals: { theme: 'stage', viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement }) {

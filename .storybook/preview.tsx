@@ -2,28 +2,39 @@
 
 import addonA11y from '@storybook/addon-a11y';
 import addonDocs from '@storybook/addon-docs';
-import { DocsPage, useOf } from '@storybook/addon-docs/blocks';
+import {
+  Controls,
+  Description,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+  useOf,
+} from '@storybook/addon-docs/blocks';
 import addonVitest from '@storybook/addon-vitest';
 import { definePreview } from '@storybook/react-vite';
 import { Surface } from '@sundae/design-system/components/surface';
 import { NextIntlClientProvider } from 'next-intl';
-import { FictionalNotice } from '../src/design-system/stories/FictionalNotice';
+import { workspacePalettes } from '../src/design-system/stories/AppPalettes';
 import { storyMessages } from '../src/design-system/stories/messages';
 import { firstLight } from './theme';
 import './preview.css';
 
 function HandbookPage() {
-  const { preparedMeta } = useOf('meta', ['meta']);
+  const { story } = useOf('story', ['story']);
   return (
     <>
-      {preparedMeta.tags.includes('fictional') && (
-        <NextIntlClientProvider locale="en" messages={storyMessages()} timeZone="UTC">
-          <div className="sb-unstyled">
-            <FictionalNotice />
-          </div>
-        </NextIntlClientProvider>
+      <Title />
+      <Subtitle />
+      <Description of="meta" />
+      <Description of="story" />
+      <Primary />
+      {!story.parameters.controls?.disable && (
+        <div className="max-w-full overflow-x-auto">
+          <Controls include={story.parameters.controls?.include} />
+        </div>
       )}
-      <DocsPage />
+      <Stories includePrimary={false} />
     </>
   );
 }
@@ -34,7 +45,7 @@ export default definePreview({
   globalTypes: {
     theme: {
       toolbar: {
-        icon: 'paintbrush',
+        icon: 'contrast',
         dynamicTitle: true,
         items: [
           { value: 'day', title: 'First Light' },
@@ -42,13 +53,28 @@ export default definePreview({
         ],
       },
     },
+    palette: {
+      description: 'App palette',
+      toolbar: {
+        icon: 'paintbrush',
+        dynamicTitle: true,
+        items: [
+          { value: 'default', title: 'Default' },
+          ...workspacePalettes.map((app) => ({
+            value: app.accent,
+            title: storyMessages().Stories[app.name],
+          })),
+        ],
+      },
+    },
   },
-  initialGlobals: { theme: 'day' },
+  initialGlobals: { theme: 'day', palette: 'default' },
   parameters: {
     layout: 'fullscreen',
     backgrounds: { disable: true },
     docs: {
-      codePanel: true,
+      canvas: { sourceState: 'none' },
+      codePanel: false,
       page: HandbookPage,
       theme: { ...firstLight, fontBase: 'Outfit, system-ui, sans-serif' },
     },
@@ -65,30 +91,21 @@ export default definePreview({
   decorators: [
     (Story, context) => {
       const stage = context.globals.theme === 'stage';
-      const workspace = context.tags.includes('workspace');
-      const screenshot = context.tags.includes('screenshot');
+      const { palette } = context.globals;
       const padding = context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8';
 
       return (
         <NextIntlClientProvider locale="en" messages={storyMessages()} timeZone="UTC">
           <Surface
             lang="en"
-            data-testid={screenshot || context.tags.includes('visual') ? 'visual' : undefined}
-            data-screenshot={screenshot || undefined}
-            data-palette={context.parameters.palette}
+            data-testid={context.tags.includes('visual') ? 'visual' : undefined}
+            data-palette={palette === 'default' ? undefined : palette}
             data-theme={stage ? 'stage' : undefined}
-            className={workspace ? undefined : padding}
+            className={padding}
           >
-            {workspace ? (
+            <div className="mx-auto max-w-[1000px]">
               <Story />
-            ) : (
-              <div className="mx-auto max-w-[1000px]">
-                {context.viewMode === 'story' && context.tags.includes('fictional') && (
-                  <FictionalNotice />
-                )}
-                <Story />
-              </div>
-            )}
+            </div>
           </Surface>
         </NextIntlClientProvider>
       );

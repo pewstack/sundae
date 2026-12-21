@@ -39,7 +39,7 @@ Anyone opening a link needs their own access to the named church. Check the chur
 Files must be UTF-8 text up to 100,000 characters. Check any imported capo instruction against the sounding key. Unknown chord symbols stay visible as text. Unsupported directives stay in the source and export, but may have no effect on the preview. **Export ChordPro** downloads the saved arrangement in its original key.
 
 ::: warning Before you leave a church
-The dashboard starts with an empty library. It does not import the old browser prototype’s records or Storybook examples.
+The dashboard starts with an empty library.
 :::
 
 ## Find and revise a chart

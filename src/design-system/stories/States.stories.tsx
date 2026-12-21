@@ -13,6 +13,7 @@ import preview from '@sundae/storybook/preview';
 import { MusicIcon, XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { usage } from './usage';
 
 function Notification() {
   const t = useTranslations('Stories');
@@ -74,19 +75,36 @@ function NoSongs() {
 }
 
 const meta = preview.meta({
-  title: 'Components/Feedback/States',
+  title: 'Components/Feedback/Toast, loading and empty states',
   parameters: {
     controls: { disable: true },
     docs: {
       description: {
-        component: `Keep transient confirmations in a toast with a close action. Translate the provider and viewport labels and place the viewport inside the current Surface. Leave essential errors visible in the form.
-
-Use a skeleton if the layout is known. Pair decorative loading elements with a message or \`aria-busy\`. Show an empty state only after the request completes and tell people how to add the first record.`,
+        component: `Use a toast for a brief confirmation. Keep errors beside the affected control. Pair a skeleton or spinner with a loading message, then offer a next step if the result is empty.`,
       },
     },
   },
 });
 
-export const ToastNotification = meta.story({ render: Notification });
+export const ToastNotification = meta.story({
+  name: 'Toast',
+  render: Notification,
+  parameters: usage(`import {
+  Toast,
+  ToastClose,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+} from '@sundae/design-system/components/toast';
+
+<ToastProvider label={t('notification')}>
+  <Toast defaultOpen>
+    <ToastTitle>{t('saved')}</ToastTitle>
+    <ToastClose>{t('close')}</ToastClose>
+  </Toast>
+  <ToastViewport label={t('notifications', { hotkey: '{hotkey}' })} />
+</ToastProvider>;`),
+});
+
 export const SkeletonAndSpinner = meta.story({ render: Loading });
 export const EmptyState = meta.story({ render: NoSongs });

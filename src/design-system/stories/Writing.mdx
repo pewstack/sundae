@@ -1,0 +1,23 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Guidelines/Writing" />
+
+# Writing
+
+Use sentence case and the words a coordinator would use with a volunteer.
+
+## Choose the words
+
+- **Action** — “Send invitation” starts with a verb and names the action.
+- **Confirmation** — “Remove Léa from the team?” names the person and the scope.
+- **Error** — “Enter a service name.” tells the reader how to fix the error.
+- **Empty search** — “No members match these filters.” explains why the list is empty.
+
+## Translate complete messages
+
+Keep names and counts inside the message so translators can change word order and plural forms. These examples use `useTranslations('Stories')`.
+
+- **Accessible name** — `t('select_member', { name })` gives a checkbox the label “Select Léa”.
+- **Count** — `t('selected_members', { count })` produces “1 member selected” or “2 members selected”.
+
+Format dates and times in the user’s locale. Storybook uses English and UTC. In the app, check long labels in both English and French at 320px.

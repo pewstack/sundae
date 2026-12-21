@@ -12,9 +12,6 @@ const config: KnipConfig = {
       entry: [
         // Imported from docs/changelog.md, which Knip does not parse
         'docs/.vitepress/loaders/*.data.ts',
-        // vitest.config.ts only wires this in as a setupFile on Linux; off
-        // Linux it's otherwise unreferenced, so only declare it there
-        ...(process.platform === 'linux' ? [] : ['.storybook/visual.ts']),
       ],
     },
     'src/web': {

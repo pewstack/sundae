@@ -1,0 +1,33 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Foundations/Brand assets" />
+
+# Brand assets
+
+## Logo
+
+Select a logo to download the SVG. Use the pine wordmark on light backgrounds, the light wordmark on Stage and the cup for app icons and browser tabs.
+
+<div className="first-light-logos">
+  <a href="./brand/sundae.svg" download>
+    <img src="./brand/sundae.svg" alt="Download the pine wordmark" />
+  </a>
+  <a href="./brand/sundae-on-dark.svg" download>
+    <img src="./brand/sundae-on-dark.svg" alt="Download the light wordmark" />
+  </a>
+  <a href="./brand/sundae-mark.svg" download>
+    <img src="./brand/sundae-mark.svg" alt="Download the cup symbol" />
+  </a>
+</div>
+
+In the app switcher, pass the same `sundae.svg` path to `SundaeWordmark` and `SundaeCup`. Both inherit the app color and keep the cherry gold. Set the wordmark’s `label` to the product name.
+
+## Illustrations
+
+<div className="first-light-art">
+  <img src="./illustrations/gathering.svg" alt="Sunrise over green hills" />
+  <img src="./illustrations/word.svg" alt="Open book with a gold bookmark" />
+  <img src="./illustrations/sending.svg" alt="Dove in flight" />
+</div>
+
+Use a simple silhouette that reads at 32px beside a heading. Keep the translated label visible and give the image `alt=""` when the label conveys the same meaning.

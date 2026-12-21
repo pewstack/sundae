@@ -2,6 +2,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/
 import preview from '@sundae/storybook/preview';
 import { useTranslations } from 'next-intl';
 import { expect } from 'storybook/test';
+import { usage } from './usage';
 
 function ServiceTabs(props: React.ComponentProps<typeof Tabs>) {
   const t = useTranslations('Stories');
@@ -22,9 +23,10 @@ function ServiceTabs(props: React.ComponentProps<typeof Tabs>) {
 
 const meta = preview.meta({
   parameters: {
+    controls: { include: ['orientation'] },
     docs: {
       description: {
-        component: `Use Tabs to switch panels on one page. For routes use NavLink from @sundae/design-system/navigation. The wave reaches toward the next label before its trailing edge follows. It repeats every 32px. Give the tab list an accessible name, keep labels short and let them wrap on a phone.
+        component: `Use Tabs for panels on one page and NavLink for routes. Name the tab list and keep labels short enough to wrap on a phone.
 
 Use Left and Right for horizontal tabs, Up and Down for vertical tabs. Arrow keys skip disabled panels. Tab moves into the selected panel.`,
       },
@@ -37,7 +39,20 @@ Use Left and Right for horizontal tabs, Up and Down for vertical tabs. Arrow key
   render: ServiceTabs,
 });
 
-export const Horizontal = meta.story({});
+export const Horizontal = meta.story({
+  parameters: usage(`import {
+  Tabs, TabsContent, TabsList, TabsTrigger,
+} from '@sundae/design-system/components/tabs';
+
+<Tabs defaultValue="order">
+  <TabsList aria-label={t('service')}>
+    <TabsTrigger value="order">{t('order')}</TabsTrigger>
+    <TabsTrigger value="songs">{t('songs')}</TabsTrigger>
+  </TabsList>
+  <TabsContent value="order">{t('service')}</TabsContent>
+  <TabsContent value="songs">{t('no_songs')}</TabsContent>
+</Tabs>;`),
+});
 export const Vertical = meta.story({ args: { orientation: 'vertical' } });
 
 function selectionWave(tab: HTMLElement) {
@@ -94,6 +109,7 @@ async function expectCrawl(wave: HTMLElement, start: DOMRect) {
 }
 
 export const KeyboardNavigation = meta.story({
+  tags: ['!dev', '!autodocs'],
   async play({ canvas, userEvent }) {
     const first = canvas.getByRole('tab', { selected: true });
     await expectSelectionWave(first);

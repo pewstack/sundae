@@ -8,9 +8,10 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { expect, within } from 'storybook/test';
 import { storyMessages } from './messages';
-import { team, tones } from './Patterns';
+import { team, tones } from './Team';
+import { usage } from './usage';
 
-const members = team.filter((person) => person.name !== null);
+const members = [...team];
 
 function usePagination() {
   const t = useTranslations('Stories');
@@ -137,17 +138,25 @@ const meta = preview.meta({
     controls: { disable: true },
     docs: {
       description: {
-        component: `Import DataTable from \`@sundae/design-system/components/data-table\` in a client component. Supply rows, TanStack column definitions, a stable getRowId, an accessible name and translated empty content. For a read-only comparison use [Table](?path=/docs/components-data-display-table--docs).
+        component: `Use DataTable when readers need search, sorting or pagination. For a simple comparison use [Table](?path=/docs/components-data-display-table--docs).
 
-Choose a column heading to sort ascending, descending or clear the sort. Set enableSorting to false for actions. Provide searchLabel for text search and filters for exact column matches. Use enableGlobalFilter to limit search to specific columns. With columnsLabel, readers can hide columns with text headers. Keep the primary identifier visible with enableHiding set to false.
-
-Selection uses a map of row IDs. The header checkbox applies to the current page. Your app owns the selection and can use those IDs for actions across pages. Pagination is optional and defaults to ten rows when enabled.`,
+Choose a stable row ID so selection survives sorting and page changes. The header checkbox selects the current page. Keep the identifying column visible with \`enableHiding: false\`.`,
       },
     },
   },
 });
 
 export const Directory = meta.story({
+  parameters: usage(`import { DataTable } from '@sundae/design-system/components/data-table';
+
+<DataTable
+  aria-label={t('team')}
+  data={[{ id: '1', name: t('leader') }]}
+  getRowId={(member) => member.id}
+  columns={[{ accessorKey: 'name', header: t('members') }]}
+  searchLabel={t('search')}
+  empty={t('no_members')}
+/>;`),
   render: MemberDirectory,
   tags: ['visual'],
   async play({ canvas }) {
@@ -170,6 +179,7 @@ export const Directory = meta.story({
 
 export const NoMatches = meta.story({
   render: MemberDirectory,
+  tags: ['!dev', '!autodocs'],
   async play({ canvas, userEvent }) {
     const labels = storyMessages().Stories;
     await userEvent.selectOptions(
@@ -183,7 +193,7 @@ export const NoMatches = meta.story({
 
 export const StageMobile = meta.story({
   render: MemberDirectory,
-  tags: ['visual'],
+  tags: ['visual', '!dev', '!autodocs'],
   globals: { theme: 'stage', viewport: { value: 'mobile' } },
   async play({ canvas, canvasElement, userEvent }) {
     const labels = storyMessages().Stories;

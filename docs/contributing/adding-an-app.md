@@ -171,7 +171,7 @@ Set `appearance.accent` to a palette name such as `blue`, `rose` or `green`. The
 
 Keep search and filters in the URL, and give links and fields stable destinations, names or IDs so Back can restore focus. Mark a form or editor with `data-unsaved="true"` while it holds a draft. The shell asks before switching churches and clears the previous church's page state on confirmation.
 
-For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
+For web UI, follow the [component setup](/contributing/components#import-a-component) and check the [responsive workspace layout](https://pewstack.github.io/sundae/design-system/?path=/story/foundations-first-light--layout). Keep the app’s copy and data in its own package.
 
 #### History and focus
 

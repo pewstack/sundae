@@ -1,6 +1,7 @@
-import { Alert } from '@sundae/design-system/components/alert';
+import { Alert, AlertTitle } from '@sundae/design-system/components/alert';
 import preview from '@sundae/storybook/preview';
 import { useTranslations } from 'next-intl';
+import { usage } from './usage';
 
 const messages = {
   info: 'rehearsal',
@@ -9,27 +10,56 @@ const messages = {
   destructive: 'overlap',
 } as const;
 
+const tones = [
+  ['info', 'color_info'],
+  ['success', 'color_success'],
+  ['warning', 'color_warning'],
+  ['destructive', 'alert_destructive'],
+] as const;
+
 function ServiceAlert(props: React.ComponentProps<typeof Alert>) {
   const t = useTranslations('Stories');
   return <Alert {...props}>{t(messages[props.variant ?? 'info'])}</Alert>;
 }
 
+function AlertTones() {
+  const t = useTranslations('Stories');
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {tones.map(([variant, title]) => (
+        <Alert key={variant} variant={variant}>
+          <AlertTitle>{t(title)}</AlertTitle>
+          {t(messages[variant])}
+        </Alert>
+      ))}
+    </div>
+  );
+}
+
 const meta = preview.meta({
-  parameters: {
-    docs: {
-      description: {
-        component: `Keep information that changes a decision beside the affected task. Use info for context, success for a completed action and warning when someone can still proceed. A destructive alert interrupts with the error and a correction. For a single invalid input use Field. A toast fits a short acknowledgment that can disappear.`,
-      },
-    },
-  },
   title: 'Components/Feedback/Alert',
   component: Alert,
   args: { variant: 'info' },
   argTypes: { variant: { control: 'inline-radio', options: Object.keys(messages) } },
   render: ServiceAlert,
+  parameters: {
+    controls: { include: ['variant'] },
+    docs: {
+      description: {
+        component:
+          'Place an alert beside the affected task. Use a warning when people can proceed and a destructive alert when they need to fix an error.',
+      },
+    },
+  },
 });
 
-export const Information = meta.story({});
-export const Success = meta.story({ args: { variant: 'success' } });
-export const Warning = meta.story({ args: { variant: 'warning' } });
-export const Destructive = meta.story({ args: { variant: 'destructive' } });
+export const Playground = meta.story({
+  parameters: usage(`import { Alert } from '@sundae/design-system/components/alert';
+
+<Alert variant="info">{t('rehearsal')}</Alert>;`),
+});
+
+export const Tones = meta.story({
+  parameters: { controls: { disable: true } },
+  render: AlertTones,
+});
