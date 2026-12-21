@@ -1463,6 +1463,44 @@ test.describe('Volunteer scheduling', () => {
     ).toBe('ok');
   };
 
+  test('preserves direct membership duties and feed across admin promotion and demotion', async () => {
+    const { db } = store;
+    const target = await create('2031-03-09');
+    const { id } = target;
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    await accept(id);
+    const token = (await calendar('generate')) ?? '';
+    const feed = await readCalendar(db, token);
+    expect(feed?.events).toHaveLength(2);
+
+    await db.$client.query("UPDATE organization_member SET role='admin' WHERE user_id='musician'");
+    expect(await openings('musician')).toEqual([]);
+    expect(await personal()).toMatchObject({
+      calendar: true,
+      duties: [{ id, status: 'accepted' }],
+    });
+    expect(await readCalendar(db, token)).toEqual(feed);
+
+    const choir = { id, version: 5, type: 'position', name: 'Choir', serviceId } as const;
+    expect(await schedule(choir, 'musician')).toBe('ok');
+    const state = await detail(id);
+    const positionId = state?.team?.positions.find((row) => row.name === 'Choir')?.id ?? '';
+    expect(await schedule({ id, positionId, type: 'assign', userId: 'musician', version: 6 })).toBe(
+      'ok',
+    );
+    expect(await schedule({ id, positionId, type: 'request', version: 7 })).toBe('ok');
+    await accept(id);
+    const updated = await readCalendar(db, token);
+    expect(updated?.events[0]?.positions.toSorted()).toEqual(['Choir', 'Piano']);
+
+    await db.$client.query("UPDATE organization_member SET role='member' WHERE user_id='musician'");
+    expect(await openings('musician')).toBeNull();
+    expect(await openings()).toEqual([]);
+    const inbox = await personal();
+    expect(inbox?.duties).toHaveLength(2);
+    expect(await readCalendar(db, token)).toEqual(updated);
+  });
+
   test('limits subscriptions to current accepted service and rehearsal times with stable revisions', async () => {
     const target = await create('2031-03-09');
     const { db } = store;
