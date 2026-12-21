@@ -5,9 +5,7 @@ const meta = preview.meta({
   parameters: {
     docs: {
       description: {
-        component: `Give each control one visible label. Field connects its hint and error to one child that forwards \`id\`, \`aria-describedby\` and \`aria-invalid\` to the focusable element. Put extra description IDs on Field. Use NativeSelect for a short list of choices, Textarea for notes and Input for a single value.
-
-Keep validation in the form. On failure focus the first invalid field and explain how to correct it. Show constraints before submission when possible.`,
+        component: `Give each field a visible label. Field connects its hint and error to one child that forwards \`id\`, \`aria-describedby\` and \`aria-invalid\` to the focusable control.`,
       },
     },
   },

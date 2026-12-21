@@ -142,11 +142,7 @@ const meta = preview.meta({
     controls: { disable: true },
     docs: {
       description: {
-        component: `Use Table to compare values across rows. The parts in \`@sundae/design-system/components/table\` accept native table attributes. Give the table a TableCaption or an accessible name. TableHead labels a column by default. Set \`scope="row"\` on a row label.
-
-Hairlines separate rows on both surfaces. Align numeric headings and cells with \`text-end\` and add \`data-numeric\` to values for tabular figures. Use TableFooter for totals. Let longer text wrap and keep related values together with \`whitespace-nowrap\`. Wide tables scroll inside their container.
-
-Use [DataTable](?path=/docs/components-data-display-data-table--docs) when readers need to search, filter, sort or page through records.`,
+        component: `Use Table for comparisons and [Data table](?path=/docs/components-data-display-data-table--docs) for sorting, filters or pagination. Give the table a caption or an accessible name. Mark row labels with \`scope="row"\` and align numeric values with \`text-end\` and \`data-numeric\`.`,
       },
     },
   },
