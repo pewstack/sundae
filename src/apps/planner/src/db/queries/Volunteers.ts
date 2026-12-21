@@ -138,18 +138,24 @@ function resolvedName(account: Account | undefined, fallback: string) {
 }
 
 export async function resolveLeaders(
-  scope: ChurchScope,
+  scope: ChurchScope & { coordinatorId?: string },
   source: { id: string; order: ServiceOrder },
 ) {
   const positions = await positionsFor(scope, source.id);
+  const linked = new Set(source.order.items.map((item) => item.positionId));
   const ids = positions.flatMap((row) =>
-    row.userId && row.status === 'accepted' ? [row.userId] : [],
+    row.userId && row.status === 'accepted' && (scope.coordinatorId || linked.has(row.id))
+      ? [row.userId]
+      : [],
   );
   ids.push(...source.order.items.flatMap((item) => (item.memberId ? [item.memberId] : [])));
   const accounts = ids.length ? await roster(scope, ids) : new Map<string, Account>();
   const choices: LeaderChoice[] = positions.map((row) => ({
     ...definition(row),
-    leader: resolvedName(row.status === 'accepted' ? assignee(row, accounts) : undefined, row.name),
+    leader:
+      scope.coordinatorId && row.status === 'accepted'
+        ? resolvedName(assignee(row, accounts), row.name)
+        : row.name,
   }));
   const leaders: Record<string, string> = {};
   const items = source.order.items.map((item) => {
