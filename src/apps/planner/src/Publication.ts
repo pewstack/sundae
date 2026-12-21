@@ -1,9 +1,19 @@
 import type { OrderItem, PlanDifference, PlanEdit, ServiceOrder } from './contracts';
 import { orderedItems } from './Order';
 
-type Contents = PlanEdit & { order: ServiceOrder; serviceName: string };
+type Contents = PlanEdit & {
+  order: ServiceOrder;
+  serviceName: string;
+  leaders?: Record<string, string>;
+};
 
-function itemChanges(item: OrderItem, previous: OrderItem | undefined, position: number) {
+function itemChanges(options: {
+  item: OrderItem;
+  previous?: OrderItem;
+  position: number;
+  leaderChanged: boolean;
+}) {
+  const { item, previous, position } = options;
   const ref = { position, title: item.title };
   const changes: PlanDifference[] = [];
   if (!previous) {
@@ -26,9 +36,15 @@ function itemChanges(item: OrderItem, previous: OrderItem | undefined, position:
     'notes',
     'music',
     'technical',
+    'recording',
+    'resource',
+    'transition',
+    'memberId',
   ] as const;
   if (
+    options.leaderChanged ||
     fields.some((key) => previous[key] !== item[key]) ||
+    previous.sequence?.join(',') !== item.sequence?.join(',') ||
     previous.serviceIds?.join(',') !== item.serviceIds?.join(',')
   ) {
     changes.push({ kind: 'updated', ...ref });
@@ -88,7 +104,14 @@ export function planChanges(next: Contents, previous?: Contents): PlanDifference
     }
   }
   for (const [index, item] of after.entries()) {
-    changes.push(...itemChanges(item, old.get(item.id), index + 1));
+    changes.push(
+      ...itemChanges({
+        item,
+        previous: old.get(item.id),
+        position: index + 1,
+        leaderChanged: next.leaders?.[item.id] !== previous.leaders?.[item.id],
+      }),
+    );
   }
   return changes;
 }

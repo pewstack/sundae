@@ -1,7 +1,7 @@
 'use client';
 
 export { SongsUnavailable, SongsWorkspace } from './Library';
-export { KeySelect, PerformanceChart } from './Chart';
+export { KeySelect, PerformanceChart, useChartSections } from './Chart';
 export { SongPicker } from './Collections';
 export { VersionSelect } from './EntryActions';
 export { PerformancePart, PersonalControls } from './PersonalControls';

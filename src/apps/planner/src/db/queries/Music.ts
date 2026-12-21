@@ -1,13 +1,16 @@
+import { chartSections } from '@sundae/app-songs/contracts';
+import { songRevisionTable } from '@sundae/app-songs/db';
 import { readCollectionOrder, readLibraryPins, readPinnedMusic } from '@sundae/app-songs/queries';
 import type { DbExecutor } from '@sundae/libs/db';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { PlanSource, PlannerChange, ServiceOrder } from '../../contracts';
-import { maxItems, newItem, orderedItems, revisionIds } from '../../Order';
+import { maxItems, newItem, orderedItems, revisionIds, withoutChartDetails } from '../../Order';
 import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
 
 export type Scope = {
   db: DbExecutor;
   churchId: string;
+  coordinatorId?: string;
   songs?: { userId: string; canEdit: boolean };
 };
 
@@ -100,7 +103,19 @@ export async function validPins(
   const candidates = revisionIds(orders.next).filter((id) => !pinned.has(id));
   const library = await libraryPins(scope, candidates);
   const revisions = new Map(library.map((row) => [row.revisionId, row]));
-  return orders.next.items.every((item) => {
+  if (!scope.songs) {
+    for (const item of orders.next.items) {
+      if (item.sequence || item.recording || item.resource) {
+        return false;
+      }
+      const original = saved.get(item.id);
+      if (item.revisionId && original?.revisionId === item.revisionId) {
+        const { sequence, recording, resource } = original;
+        Object.assign(item, { sequence, recording, resource });
+      }
+    }
+  }
+  const valid = orders.next.items.every((item) => {
     if (!item.revisionId) {
       return true;
     }
@@ -113,6 +128,31 @@ export async function validPins(
       source.key.endsWith('m') === item.key.endsWith('m')
     );
   });
+  const sequenced = orders.next.items.flatMap((item) =>
+    item.sequence && item.revisionId ? [item.revisionId] : [],
+  );
+  if (!valid || !sequenced.length || !scope.songs) {
+    return valid;
+  }
+  const charts = await scope.db
+    .select({ id: songRevisionTable.id, fields: songRevisionTable.fields })
+    .from(songRevisionTable)
+    .where(
+      and(eq(songRevisionTable.churchId, scope.churchId), inArray(songRevisionTable.id, sequenced)),
+    );
+  const sizes = new Map(
+    charts.map(({ id, fields }) => [
+      id,
+      chartSections(fields.chart).map((part) => part.title.length + part.lines.join('\n').length),
+    ]),
+  );
+  return orders.next.items.every(({ revisionId, sequence }) => {
+    if (!revisionId || !sequence) {
+      return true;
+    }
+    const parts = sizes.get(revisionId);
+    return sequence.reduce((sum, index) => sum + (parts?.[index] ?? Infinity), 0) <= 200_000;
+  });
 }
 
 // A new plan or template is a new grant. Retain the playable order as manual
@@ -122,12 +162,12 @@ export async function reusableOrder(scope: Scope, order: ServiceOrder): Promise<
   const allowed = new Set(visible.map((row) => row.revisionId));
   return {
     ...order,
-    items: order.items.map((item) => {
+    items: order.items.map(({ memberId: _member, ...item }) => {
       if (!item.revisionId || allowed.has(item.revisionId)) {
         return item;
       }
       const { revisionId: _pin, ...manual } = item;
-      return manual;
+      return withoutChartDetails(manual);
     }),
   };
 }

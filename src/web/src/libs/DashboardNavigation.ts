@@ -1,6 +1,6 @@
 import type { AppDefinition, createNavigationResolver, PermissionSet } from '@sundae/libs/registry';
 import { allows, normalizeAppPath } from '@sundae/libs/registry';
-import { plannerOpeningsSection, plannerTemplatesSection } from './AppMenus';
+import { plannerHistorySection, plannerOpeningsSection, plannerTemplatesSection } from './AppMenus';
 
 /**
  * Resolves the dashboard menu before sending destinations to the client.
@@ -35,6 +35,11 @@ export function resolveDashboardApps<Key extends string>(options: {
 
     const sections = menu?.sections.filter(
       (section) =>
+        (section.path !== plannerHistorySection.path ||
+          (accessible.has('songs') &&
+            allows(options.permissions, {
+              [plannerHistorySection.permission]: ['write'],
+            }))) &&
         (section.path !== plannerTemplatesSection.path ||
           allows(options.permissions, {
             [plannerTemplatesSection.permission]: ['write'],

@@ -7,3 +7,5 @@ export { calendarText, changeCalendar, readCalendar } from './Calendar';
 export { readOverview } from './Overview';
 export { copyItems } from './CopyItems';
 export { planBatch } from './Batch';
+export { readMusicHistory, recallKey } from './History';
+export { saveCompletion } from './Completion';

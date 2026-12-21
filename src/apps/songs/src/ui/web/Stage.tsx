@@ -25,10 +25,12 @@ import { PerformancePart, PersonalControls } from './PersonalControls';
 import { SaveError } from './SaveError';
 import { keepScreenAwake } from './WakeLock';
 
-type StageItem = { id: string; context?: React.ReactNode; cue?: string } & (
-  | { song: Song; key: Key; title?: never }
-  | { title: string; song?: never; key?: never }
-);
+type StageItem = {
+  sequence?: number[];
+  id: string;
+  context?: React.ReactNode;
+  cue?: string;
+} & ({ song: Song; key: Key; title?: never } | { title: string; song?: never; key?: never });
 
 type StageProps = {
   items: StageItem[];
@@ -267,7 +269,7 @@ function StageChart(
   const chart = useRef<HTMLElement>(null);
   const index = props.items.findIndex((item) => item.id === props.position.id);
   const item = props.items[index];
-  const sections = useChartSections(item?.song?.chart ?? '');
+  const sections = useChartSections(item?.song?.chart ?? '', item?.sequence);
   if (!item) {
     return null;
   }
@@ -391,6 +393,7 @@ function StageChart(
             chords={props.preferences.chords}
             large={props.preferences.large}
             section={section}
+            sequence={item.sequence}
           />
         )}
       </section>

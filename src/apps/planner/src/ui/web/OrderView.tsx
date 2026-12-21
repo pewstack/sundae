@@ -26,6 +26,7 @@ import { useFormatter, useTranslations } from 'use-intl';
 import type { MusicActions, OrderItem, Plan, PlanTime } from '../../contracts';
 import { durationLabel, maxItems, orderedItems, sections, timeOrder } from '../../Order';
 import { localDate } from '../../Schedule';
+import { Resources } from './MusicFields';
 import { MusicView } from './MusicView';
 
 type Editing = {
@@ -189,7 +190,7 @@ function ItemNotes(props: { item: OrderItem }) {
   const t = useTranslations('Planner');
   return (
     <dl className="grid gap-1 pb-1 text-body-sm whitespace-pre-wrap empty:hidden print:gap-0 print:pb-0">
-      {(['cue', 'notes', 'music', 'technical'] as const).map(
+      {(['cue', 'transition', 'notes', 'music', 'technical'] as const).map(
         (field) =>
           props.item[field] && (
             <div key={field}>
@@ -305,6 +306,12 @@ export function OrderView(props: {
                 <div className="grid min-w-0 gap-1">
                   <ItemTitle item={item} name={name} services={services} editing={editing} />
                   <ItemNotes item={item} />
+                  {props.music && item.sequence && (
+                    <span className="text-caption text-primary">
+                      {t('sequence')} · {item.sequence.map((part) => part + 1).join(' → ')}
+                    </span>
+                  )}
+                  {props.music && <Resources item={item} />}
                 </div>
                 {editing && (
                   <div className="col-span-2 justify-self-end @md/order:col-span-1">

@@ -1,7 +1,7 @@
 'use client';
 
 import type { SongPlanActions } from '@sundae/app-planner/contracts';
-import { AddToPlan } from '@sundae/app-planner/ui/web';
+import { AddToPlan, SongHistoryPanel } from '@sundae/app-planner/ui/web';
 import type { SongsActions, SongsSection, SongsView } from '@sundae/app-songs/contracts';
 import { SongsWorkspace } from '@sundae/app-songs/ui/web';
 import { useSearchParams } from 'next/navigation';
@@ -30,12 +30,19 @@ export function SongsDashboardHost(props: {
         props.planner && !song.archived
           ? {
               chartFooter: (
-                <AddToPlan
-                  key={song.revisionId}
-                  actions={props.planner}
-                  song={song}
-                  performanceKey={performanceKey}
-                />
+                <div className="grid gap-3 print:hidden">
+                  <SongHistoryPanel
+                    key={song.songId}
+                    songId={song.songId}
+                    load={props.planner.history}
+                  />
+                  <AddToPlan
+                    key={song.revisionId}
+                    actions={props.planner}
+                    song={song}
+                    performanceKey={performanceKey}
+                  />
+                </div>
               ),
               files: null,
             }

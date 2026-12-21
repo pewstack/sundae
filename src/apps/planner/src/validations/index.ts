@@ -1,7 +1,7 @@
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
 import type { PlannerChange, PlannerView, ScheduleChange } from '../contracts';
-import { kinds, maxItems, sections } from '../Order';
+import { kinds, maxItems, safeResource, sections } from '../Order';
 import { maxDayOffset, maxTimes, timezones, validTimes } from '../Schedule';
 
 const text = (length: number) =>
@@ -52,6 +52,8 @@ const plan = z.strictObject({
   times: z.array(slot).min(1).max(maxTimes).refine(validTimes),
 });
 
+const memberId = text(255).min(1).optional();
+const link = text(2048).refine(safeResource).optional();
 const item = z
   .strictObject({
     id,
@@ -61,6 +63,11 @@ const item = z
     revisionId: id.optional(),
     key: text(20),
     positionId: id.optional(),
+    memberId,
+    sequence: z.array(z.int().nonnegative()).min(1).max(64).optional(),
+    recording: link,
+    resource: link,
+    transition: text(500).optional(),
     leader: text(160),
     duration: z.int().min(0).max(59_999),
     cue: text(500),
@@ -78,6 +85,9 @@ const item = z
     (entry) =>
       (entry.kind === 'placeholder' || entry.title.length > 0) &&
       (entry.kind === 'song' || (!entry.key && !entry.revisionId)) &&
+      (!entry.memberId || (entry.kind === 'song' && !entry.positionId)) &&
+      (entry.kind === 'song' || !entry.transition) &&
+      (Boolean(entry.revisionId) || (!entry.sequence && !entry.resource && !entry.recording)) &&
       (!entry.revisionId || parseKey(entry.key) === entry.key) &&
       (entry.kind !== 'heading' || entry.duration === 0),
   );
@@ -202,4 +212,39 @@ export const copyItemsSchema = z.strictObject({
   source: z.strictObject(target),
   destination: z.strictObject(target),
   items: z.array(id).min(1).max(maxItems).refine(unique),
+});
+
+export const recallSchema = z
+  .strictObject({
+    revisionId: id,
+    memberId,
+    positionId: id.optional(),
+    key: text(20).refine((value) => parseKey(value) === value),
+  })
+  .refine((value) => Boolean(value.memberId) !== Boolean(value.positionId));
+
+const performance = z
+  .strictObject({
+    id,
+    title: text(300).min(1),
+    revisionId: id.optional(),
+    key: text(20),
+    memberId,
+    leader: text(160),
+    skipped: z.boolean(),
+    added: z.boolean(),
+  })
+  .refine(
+    (value) =>
+      !(value.added && value.skipped) && (!value.revisionId || parseKey(value.key) === value.key),
+  );
+
+export const completionSchema = z.strictObject({
+  serviceId: id,
+  token: id.nullable(),
+  songs: z
+    .array(performance)
+    .max(maxItems * 2)
+    .refine((rows) => unique(rows.map((row) => row.id))),
+  undo: z.boolean().optional(),
 });

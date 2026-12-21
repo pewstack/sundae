@@ -52,6 +52,11 @@ export type OrderItem = {
   revisionId?: string;
   leader: string;
   positionId?: string;
+  memberId?: string;
+  sequence?: number[];
+  recording?: string;
+  resource?: string;
+  transition?: string;
   duration: number; // Elapsed seconds.
   cue: string;
   notes: string;
@@ -145,6 +150,8 @@ export type PlannerSnapshot = {
   active?: Plan;
   leaders?: LeaderChoice[];
   team?: Team;
+  completions?: Completion[];
+  musicians?: Volunteer[];
   publication?: Publication;
   pendingChanges?: PlanDifference[];
   templates?: TemplateSummary[];
@@ -182,6 +189,7 @@ export type PlannerResult =
   | 'service_in_use'
   | 'position_in_use'
   | 'schedule_locked'
+  | 'completed_time'
   | 'invalid_order'
   | 'invalid_chart'
   | 'collection_unavailable'
@@ -195,6 +203,7 @@ export type SongDestination = Target &
   Pick<Plan, 'date' | 'title'> & { time: string; service: string };
 
 export type SongPlanActions = {
+  history: HistoryAction;
   plans: () => Promise<SongDestination[] | null>;
   append: (change: Extract<PlannerChange, { type: 'appendSong' }>) => Promise<PlannerResult>;
 };
@@ -202,6 +211,8 @@ export type SongPlanActions = {
 export type PlanMusic = { charts: Song[]; preferences: Preferences };
 
 export type MusicActions = {
+  history?: HistoryAction;
+  recall?: (input: RecallRequest) => Promise<{ key: string; date: string } | null>;
   lookup: SongsActions['lookup'];
   collections: () => Promise<CollectionChoice[] | null>;
   rehearse: () => Promise<PlanMusic | null>;
@@ -209,6 +220,7 @@ export type MusicActions = {
 };
 
 export type PlannerActions = {
+  completion?: CompletionActions;
   schedule?: ScheduleAction;
   music?: MusicActions;
   change: (change: PlannerChange) => Promise<PlannerResult>;
@@ -373,3 +385,60 @@ export type OverviewActions = {
   batch: (input: Batch, fingerprint?: string) => Promise<BatchReview | PlannerResult>;
   copy: (input: CopyItems) => Promise<PlannerResult>;
 };
+
+export type Performance = Pick<
+  OrderItem,
+  'id' | 'title' | 'key' | 'revisionId' | 'leader' | 'memberId'
+> & {
+  added: boolean;
+  skipped: boolean;
+};
+
+export type Completion = {
+  serviceId: string;
+  token: string | null;
+  songs: Performance[];
+};
+
+export type CompletionActions = {
+  save: (change: Completion & { undo?: boolean }) => Promise<PlannerResult>;
+};
+
+export type Appearance = {
+  archived: boolean;
+  added: boolean;
+  planId: string;
+  date: string;
+  time: string;
+  service: string;
+  arrangementId: string;
+  revision: number;
+  arrangement: string;
+  key: string;
+  leader: string;
+  evidence: 'scheduled' | 'upcoming' | 'performed' | 'skipped';
+};
+
+export type SongHistory = {
+  songId: string;
+  title: string;
+  lastScheduled?: string;
+  lastPerformed?: string;
+  scheduled: number;
+  performed: number;
+  upcoming: number;
+  rotation?: 'introduced' | 'inactive';
+  appearances: Appearance[];
+};
+
+export type MusicHistory = {
+  from: string;
+  through: string;
+  songs: SongHistory[];
+};
+
+export type RecallRequest = Pick<OrderItem, 'memberId' | 'positionId' | 'key'> & {
+  revisionId: string;
+};
+
+export type HistoryAction = (songId: string) => Promise<MusicHistory | null>;

@@ -1,4 +1,5 @@
 import { plannerApp } from '@sundae/app-planner/definition';
+import { songsApp } from '@sundae/app-songs/definition';
 import { createAppCatalog, resolveEnabledApps } from '@sundae/libs/registry';
 import { describe, expect, it } from 'vitest';
 import { navigationFor } from './Apps';
@@ -45,8 +46,9 @@ const menu = (options: {
   read: boolean;
   write?: boolean;
   schedule?: boolean;
+  songs?: boolean;
 }) => {
-  const catalog = createAppCatalog({ installed: [plannerApp], offered: options.offered });
+  const catalog = createAppCatalog({ installed: [plannerApp, songsApp], offered: options.offered });
   const apps = resolveEnabledApps({ catalog, enabledIds: options.enabledIds });
   return resolveDashboardApps({
     apps,
@@ -55,6 +57,7 @@ const menu = (options: {
     permissions: options.read
       ? {
           'planner.plans': options.write ? ['read', 'write'] : ['read'],
+          ...(options.songs ? { 'songs.library': ['read'] } : {}),
           ...(options.schedule ? { 'planner.scheduling': ['write'] } : {}),
         }
       : {},
@@ -80,6 +83,19 @@ describe('Planner navigation', () => {
     expect(menu({ ...active, offered: [] })).toStrictEqual([]);
     expect(menu({ ...active, enabledIds: [] })).toStrictEqual([]);
     expect(menu({ ...active, read: false })).toStrictEqual([]);
+  });
+
+  it('shows music history only to editors with an enabled library and read permission', () => {
+    const apps = ['planner', 'songs'];
+    const options = { offered: apps, enabledIds: apps, read: true, write: true, songs: true };
+    const sections = (changes: Partial<typeof options>) =>
+      menu({ ...options, ...changes })
+        .find((app) => app.id === 'planner')
+        ?.sections.map((entry) => entry.path);
+    expect(sections({})).toContain('/planner/music-history');
+    expect(sections({ write: false })).not.toContain('/planner/music-history');
+    expect(sections({ songs: false })).not.toContain('/planner/music-history');
+    expect(sections({ enabledIds: ['planner'] })).not.toContain('/planner/music-history');
   });
 
   it('limits unfilled positions to coordinators with draft access', () => {

@@ -120,9 +120,9 @@ function useAccess(actions: PlannerActions, version?: number) {
     verify,
     changed,
     music: musicRevoked ? undefined : actions.music,
+    completion: musicRevoked && actions.music ? undefined : actions.completion,
     unavailable,
     setUnavailable,
-    setMusicRevoked,
   };
 }
 
@@ -191,7 +191,7 @@ function Workspace(props: WorkspaceProps) {
   const { types, active, templates } = snapshot;
   const handleSchedule = props.actions.schedule;
   const [pending, startTransition] = useTransition();
-  const { music, unavailable, setUnavailable, setMusicRevoked, changed, verify } = useAccess(
+  const { music, completion, unavailable, setUnavailable, changed, verify } = useAccess(
     props.actions,
     active?.version,
   );
@@ -248,7 +248,7 @@ function Workspace(props: WorkspaceProps) {
               loading={pending}
               onClick={() => {
                 startTransition(() => {
-                  setMusicRevoked(false);
+                  void verify();
                   props.onRefresh();
                 });
               }}
@@ -286,6 +286,7 @@ function Workspace(props: WorkspaceProps) {
               plan={active}
               music={music}
               snapshot={snapshot}
+              completion={completion}
               onSchedule={handleSchedule}
               canEdit={props.canEdit}
               canPublish={props.canPublish}

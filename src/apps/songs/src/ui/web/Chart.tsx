@@ -87,8 +87,14 @@ export function useSectionLabels() {
   };
 }
 
-export function useChartSections(chart: string) {
-  return chartSections(chart, useSectionLabels());
+export function useChartSections(chart: string, sequence?: number[]) {
+  const sections = chartSections(chart, useSectionLabels());
+  return (
+    sequence?.flatMap((index, position) => {
+      const part = sections[index];
+      return part ? [{ ...part, position }] : [];
+    }) ?? sections
+  );
 }
 
 function ChartLine(props: { line: string; chords: boolean }) {
@@ -188,10 +194,11 @@ export function Chart(props: {
   chart: string;
   chords: boolean;
   large?: boolean;
+  sequence?: number[];
   section?: number;
   library?: boolean;
 }) {
-  const sections = useChartSections(props.chart);
+  const sections = useChartSections(props.chart, props.sequence);
   return (
     <div
       className={cn(
@@ -247,6 +254,7 @@ export function PerformanceChart(props: {
   capo?: number;
   chords: boolean;
   large?: boolean;
+  sequence?: number[];
   section?: number;
   library?: boolean;
 }) {

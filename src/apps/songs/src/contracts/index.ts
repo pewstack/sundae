@@ -220,3 +220,4 @@ export type CollectionChoice = Pick<Collection, 'id' | 'title' | 'version' | 'is
 };
 export { applyPreference } from '../Preferences';
 export { revisionKey } from '../Rehearsal';
+export { chartSections } from '../Chart';

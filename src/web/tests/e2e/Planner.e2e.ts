@@ -41,7 +41,7 @@ async function saveDraft(page: Page) {
   await expect(page).toHaveURL(/[?&]plan=/u);
 }
 
-async function publishSong(page: Page, root: string) {
+async function publishSong(page: Page, root: string, chart = '[G]Rehearsed words') {
   const settings = await page.context().newPage();
   await settings.goto(`${root}/churches`);
   await settings.getByRole('link', { name: 'North', exact: true }).click();
@@ -53,7 +53,7 @@ async function publishSong(page: Page, root: string) {
   const create = page.getByRole('form', { name: 'New song' });
   await create.getByLabel('Title', { exact: true }).fill('Daybreak');
   await create.getByRole('button', { name: 'ChordPro source editor' }).click();
-  await create.getByLabel('Lyrics and chords').fill('[G]Rehearsed words');
+  await create.getByLabel('Lyrics and chords').fill(chart);
   await create.getByRole('button', { name: 'Save song' }).click();
   await expect(page.getByRole('heading', { name: 'Daybreak', exact: true })).toBeVisible();
 
@@ -92,6 +92,108 @@ async function readTranslations(page: Page, link: string) {
 }
 
 test.describe('Planner', () => {
+  test('confirms, corrects and recalls a performance without changing the order or chart', async ({
+    page,
+  }) => {
+    test.slow();
+    const root = await startPlanning(page);
+    await page.getByLabel('Service date').fill('2025-03-02');
+    await saveDraft(page);
+    const draft = page.url();
+    const settings = await publishSong(
+      page,
+      root,
+      '# Verse\n[G]Rehearsed words\n# Chorus\n[G]Finish together',
+    );
+    await page.goto(draft);
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    const order = page.getByRole('dialog', { name: 'Edit order' });
+    await order.getByRole('button', { name: 'Add from library' }).click();
+    const library = page.getByRole('dialog', { name: 'Add from library' });
+    await library.getByRole('button', { name: /Daybreak/u }).click();
+    await order.getByRole('button', { name: 'Edit item Daybreak' }).click();
+    const editor = page.getByRole('dialog', { name: 'Edit item' });
+    await editor.getByRole('button', { name: '2 · Chorus' }).press('Enter');
+    await editor.getByRole('button', { name: '2 · Chorus' }).press('Enter');
+    await editor.getByLabel('Song leader').selectOption({ label: 'Owner' });
+    await editor.getByLabel('Transition to next song').fill('Hold the last chord');
+    await editor.getByLabel('Reference recording').fill('http://example.org/song');
+    await expect(editor.getByRole('button', { name: 'Apply changes' })).toBeDisabled();
+    await editor.getByLabel('Reference recording').fill('https://example.org/song');
+    await editor.getByLabel('Rehearsal resource').fill('https://example.org/part');
+    await editor.getByRole('button', { name: 'Apply changes' }).click();
+    await order.getByRole('button', { name: 'Save order' }).click();
+    await expect(order).toBeHidden();
+    await page.getByRole('button', { name: 'Member preview' }).click();
+    await approve(page, 'Publish plan');
+    const published = page.url();
+    await page.getByRole('tab', { name: 'Music' }).click();
+    const music = page.getByRole('tabpanel', { name: 'Music' });
+    await expect(music).toContainText('Hold the last chord');
+    await expect(music.getByRole('link', { name: /Reference recording/u })).toHaveAttribute(
+      'rel',
+      /noreferrer/u,
+    );
+    await expect(music.getByRole('heading', { name: 'Chorus' })).toHaveCount(2);
+    await expect(music).not.toContainText('Rehearsed words');
+    await music.getByRole('button', { name: 'Stage mode' }).click();
+    const stage = page.getByRole('dialog');
+    await expect(stage.getByRole('heading', { name: 'Chorus' })).toHaveCount(2);
+    await page.keyboard.press('ArrowDown');
+    await expect(stage.getByRole('heading', { name: 'Chorus' })).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /Mark service completed/u }).click();
+    const report = page.getByRole('dialog');
+    await report.getByLabel('Key', { exact: true }).selectOption('D');
+    await report.getByRole('button', { name: 'Add unlisted song' }).click();
+    await report.getByLabel('Title', { exact: true }).fill('Unplanned hymn');
+    await report.getByRole('button', { name: 'Confirm performances' }).click();
+    await page.getByRole('button', { name: /Correct completed service/u }).click();
+    await expect(report.getByText('Unplanned hymn')).toBeVisible();
+    await report.getByLabel('Key', { exact: true }).first().selectOption('E');
+    await report.getByRole('button', { name: 'Confirm performances' }).click();
+    await expect(report).toBeHidden();
+    await page.getByRole('tab', { name: 'Order', exact: true }).click();
+    await expect(page.getByRole('article').getByText('G', { exact: true })).toBeVisible();
+    await expect(page.getByRole('article')).not.toContainText('Unplanned hymn');
+    await page.getByRole('link', { name: 'Music history' }).click();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expect(page.getByText('Out of rotation', { exact: true }).last()).toBeVisible();
+    await page.getByText('Past appearances, keys and leaders').press('Enter');
+    await expect(page.getByText(/· E · Owner/u)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    await page.setViewportSize({ width: 1280, height: 850 });
+    await page.goto(`${root}/songs`);
+    await page.getByRole('button', { name: 'Music history' }).click();
+    await page.getByText('Past appearances, keys and leaders').click();
+    await expect(page.getByText(/· E · Owner/u)).toBeVisible();
+    await expect(page.getByText('[G]Rehearsed words')).toBeAttached();
+    await page.goto(draft);
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    await order.getByRole('button', { name: 'Edit item Daybreak' }).click();
+    await expect(editor.getByText(/last performed this arrangement in E/u)).toBeVisible();
+    await expect(editor.getByLabel('Key', { exact: true })).toHaveValue('G');
+    await editor.getByRole('button', { name: 'Use E', exact: true }).press('Enter');
+    await expect(editor.getByLabel('Key', { exact: true })).toHaveValue('E');
+    await editor.getByRole('button', { name: 'Apply changes' }).click();
+    await order.getByRole('button', { name: 'Save order' }).click();
+    await expect(order).toBeHidden();
+    await page.goto(published);
+    await expect(page.getByRole('article').getByText('G', { exact: true })).toBeVisible();
+    await settings.getByRole('button', { name: 'Disable Songs' }).click();
+    await expect(settings.getByRole('button', { name: 'Enable Songs' })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.getByRole('link', { name: /Reference recording/u })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('link', { name: /Rehearsal resource/u })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Correct completed service/u })).toHaveCount(0);
+    const response = await page.request.get(`${root}/planner/music-history`);
+    expect(response.status()).toBe(404);
+    await settings.close();
+  });
+
   test('reopens a draft on a phone and copies the local schedule across daylight saving', async ({
     page,
   }) => {

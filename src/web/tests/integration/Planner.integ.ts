@@ -15,6 +15,9 @@ import type {
 import {
   changeCalendar,
   readCalendar,
+  readMusicHistory,
+  recallKey,
+  saveCompletion,
   readOverview,
   planBatch,
   copyItems,
@@ -628,6 +631,101 @@ test.describe('Planner publication', () => {
     await store.close();
   });
 
+  test('withdraws a manual confirmation before rescheduling and rejects future or draft reports', async () => {
+    const scope = { ...north, db: store.db, publisher };
+    const { id } = plan;
+    const target = { id, version: 3, source: 'published' } as const;
+    const item = { ...baptism(''), key: 'G', kind: 'song', serviceIds: null } as const;
+    const order = { targetMinutes: null, items: [item] };
+    expect(await store.save({ type: 'order', id, version: 1, order })).toBe('ok');
+    const publishVersion = async (version: number) =>
+      await changePlanner({ ...scope, change: { ...approve, version } });
+    expect(await publishVersion(2)).toBe('ok');
+    const report = async () => {
+      const current = await readPlanner({ ...scope, view: { ...view, published: true } });
+      const entry = current?.completions?.[0];
+      if (!entry) {
+        throw new Error('Missing manual report');
+      }
+      return entry;
+    };
+    const input = await report();
+    expect(await saveCompletion({ ...scope, input, target: { ...target, source: 'draft' } })).toBe(
+      'unavailable',
+    );
+    expect(await saveCompletion({ ...scope, input, target, canEdit: false })).toBe('unavailable');
+    expect(await saveCompletion({ ...scope, input, target })).toBe('ok');
+    expect(
+      await store.save({ type: 'plan', plan: { ...plan, version: 3, date: '2099-12-01' } }),
+    ).toBe('ok');
+    expect(await publishVersion(4)).toBe('completed_time');
+    const completed = await report();
+    expect(completed.token).toBeTruthy();
+    expect(await saveCompletion({ ...scope, target, input: { ...completed, undo: true } })).toBe(
+      'ok',
+    );
+    expect(await publishVersion(4)).toBe('ok');
+    expect(await saveCompletion({ ...scope, target: { ...target, version: 5 }, input })).toBe(
+      'unavailable',
+    );
+  });
+
+  test('retains protected links through restricted edits and scopes copies and upcoming appearances', async () => {
+    const { db } = store;
+    const song = newSong();
+    const pin = await publish(db, song);
+    const item = { ...appearance(pin), recording: 'https://example.org/ref', sequence: [0, 0] };
+    const { id } = plan;
+    const edit = {
+      type: 'order',
+      id,
+      version: 1,
+      order: { targetMinutes: null, items: [item] },
+    } satisfies PlannerChange;
+    expect(await store.save(edit, planner)).toBe('ok');
+    const restricted = await store.read(view);
+    const hidden = restricted?.active?.order;
+    if (!hidden) {
+      throw new Error('Missing draft');
+    }
+    expect(hidden.items[0]?.recording).toBeUndefined();
+    expect(await store.save({ ...edit, version: 2 })).toBe('invalid_chart');
+    expect(await store.save({ ...edit, version: 2, order: { ...hidden, targetMinutes: 45 } })).toBe(
+      'ok',
+    );
+    const future = crypto.randomUUID();
+    const copy = { type: 'copy', id, version: 3, newId: future, date: '2099-01-01' } as const;
+    expect(await store.save(copy, planner)).toBe('ok');
+    const copied = await store.read({ ...upcoming, plan: future }, planner);
+    expect(copied?.active?.order.items[0]).toMatchObject({
+      sequence: [0, 0],
+      recording: item.recording,
+    });
+    const manual = crypto.randomUUID();
+    expect(await store.save({ ...copy, newId: manual })).toBe('ok');
+    const fallback = await store.read({ ...upcoming, plan: manual }, planner);
+    expect(JSON.stringify(fallback?.active?.order)).not.toMatch(/example.org|sequence|revisionId/u);
+    const scope = { db, ...planner, publisher };
+    expect(await changePlanner({ ...scope, change: { ...approve, id: future } })).toBe('ok');
+    const result = await readMusicHistory(scope);
+    expect(result?.songs[0]).toMatchObject({
+      songId: song.songId,
+      upcoming: 2,
+      scheduled: 0,
+      performed: 0,
+    });
+    expect(result?.songs[0]?.appearances[0]).toMatchObject({ arrangementId: song.id, revision: 1 });
+    expect(
+      await changeSongs({
+        db,
+        ...library,
+        change: { type: 'archive', songId: song.songId, version: 1, archived: true },
+      }),
+    ).toBe('ok');
+    const archived = await readMusicHistory(scope);
+    expect(archived?.songs).toEqual([]);
+  });
+
   test('binds approval to the church, publisher, reviewed draft and service name', async () => {
     const { db } = store;
     const publishPlan = async (change: unknown) =>
@@ -900,6 +998,212 @@ test.describe('Volunteer scheduling', () => {
     await store.db.$client.query(
       'DELETE FROM planner_plan; DELETE FROM planner_unavailable; DELETE FROM planner_calendar',
     );
+  });
+
+  test('keeps confirmations per service, corrects recall across revisions and retains archived evidence', async () => {
+    const { db } = store;
+    const scope = {
+      ...planner,
+      db,
+      coordinatorId: 'editor',
+      publisher: { id: 'editor', name: 'Sam' },
+    };
+    const song = { ...newSong(), chart: '# Intro\n[G]Light\n# Verse\n[G]Day' };
+    const revisionId = await publish(db, song);
+    const row = {
+      ...appearance(revisionId),
+      memberId: 'musician',
+      sequence: [1, 0, 1],
+      recording: 'https://example.org/song',
+      resource: 'https://example.org/part',
+      transition: 'Hold D',
+    };
+    const early = plan.times[1]?.id ?? '';
+    const once = { ...appearance(revisionId), serviceIds: [early] };
+    const { id } = plan;
+    const change = async (input: PlannerChange) => await changePlanner({ ...scope, change: input });
+    expect(await change({ type: 'plan', plan })).toBe('ok');
+    const edit = {
+      type: 'order',
+      id,
+      version: 1,
+      order: { targetMinutes: null, items: [row, once] },
+    } as const;
+    expect(
+      await change({
+        ...edit,
+        order: { ...edit.order, items: [{ ...row, sequence: [2] }] },
+      }),
+    ).toBe('invalid_chart');
+    expect(
+      await change({
+        ...edit,
+        order: { ...edit.order, items: [{ ...row, memberId: 'outsider' }] },
+      }),
+    ).toBe('invalid_order');
+    expect(await change({ ...edit, order: { ...edit.order, items: [row, once] } })).toBe('ok');
+    const history = async () => {
+      const result = await readMusicHistory({ ...scope, songId: song.songId });
+      return result?.songs ?? [];
+    };
+    const songHistory = async () => {
+      const [summary] = await history();
+      if (!summary) {
+        throw new Error('Missing song');
+      }
+      return summary;
+    };
+    expect(await history()).toEqual([]);
+    const approve = {
+      type: 'publish',
+      id,
+      version: 2,
+      serviceTypeVersion: 1,
+      reviewedLeaders: ['Max'],
+    } as const;
+    expect(await change({ ...approve, reviewedLeaders: ['Max'] })).toBe('ok');
+    const view = { ...past, plan: id, published: true };
+    const target = { id, version: 3, source: 'published' } as const;
+    const reports = async (slot: string) => {
+      const data = await readPlanner({ ...scope, view });
+      return data?.completions?.find((report) => report.serviceId === slot);
+    };
+    const publicPlan = await store.read(view, reader);
+    expect(JSON.stringify(publicPlan)).not.toMatch(/example.org|sequence|musician|completions/u);
+    expect(publicPlan?.active?.order.items[0]?.transition).toBe('Hold D');
+    const musicianPlan = await readPlanner({
+      db,
+      ...reader,
+      songs: musician,
+      view,
+    });
+    expect(musicianPlan?.active?.order.items[0]).toMatchObject({
+      sequence: [1, 0, 1],
+      recording: row.recording,
+    });
+    expect(musicianPlan?.completions).toBeUndefined();
+    const editor = await readPlanner({ ...scope, publisher: undefined, view });
+    expect(editor?.completions).toBeUndefined();
+    const planned = await songHistory();
+    expect(planned.appearances).toHaveLength(3);
+    expect(planned.lastPerformed).toBeUndefined();
+    expect(await readMusicHistory({ ...scope, canEdit: false })).toBeNull();
+    expect(await readMusicHistory({ ...scope, songs: undefined })).toBeNull();
+    const otherChurch = await readMusicHistory({ ...scope, ...south });
+    expect(otherChurch?.songs).toEqual([]);
+    const first = await reports(early);
+    const late = await reports(serviceId);
+    if (!first || !late || !first.songs[0] || !first.songs[1] || !late.songs[0]) {
+      throw new Error('Missing published service');
+    }
+    const extra = {
+      ...first.songs[0],
+      id: crypto.randomUUID(),
+      added: true,
+      key: 'A',
+    };
+    const input = {
+      ...first,
+      songs: [{ ...first.songs[0], key: 'C' }, { ...first.songs[1], skipped: true }, extra],
+    };
+    const save = async (data: unknown) => await saveCompletion({ ...scope, target, input: data });
+    expect(await saveCompletion({ ...scope, target, input, publisher: undefined })).toBe(
+      'unavailable',
+    );
+    expect(await saveCompletion({ ...scope, target, input, songs: undefined })).toBe('unavailable');
+    expect(await saveCompletion({ ...scope, target, input, ...south })).toBe('conflict');
+    expect(await save({ ...input, serviceId: plan.times[2]?.id })).toBe('unavailable');
+    expect(await save({ ...input, songs: [...input.songs, extra] })).toBe('invalid_order');
+    expect(
+      await save({
+        ...input,
+        songs: [{ ...first.songs[0], memberId: 'outsider' }, first.songs[1]],
+      }),
+    ).toBe('invalid_order');
+    expect(
+      await save({
+        ...input,
+        songs: [...first.songs, { ...extra, revisionId: crypto.randomUUID() }],
+      }),
+    ).toBe('invalid_order');
+    expect(await save(input)).toBe('ok');
+    expect(await save(input)).toBe('conflict');
+    expect(await save({ ...late, songs: [{ ...late.songs[0], key: 'B' }] })).toBe('ok');
+    const played = await songHistory();
+    expect(played.appearances.filter((event) => event.evidence === 'performed')).toHaveLength(3);
+    expect(played.appearances.filter((event) => event.added)).toHaveLength(1);
+    expect(played.appearances.filter((event) => event.evidence === 'skipped')).toHaveLength(1);
+    expect(played.rotation).toBe('inactive');
+    expect(await store.read(view, reader)).toEqual(publicPlan);
+    const latest = await publish(db, {
+      ...song,
+      version: 1,
+      chart: '[A]New words',
+    });
+    const future = await create('2032-01-04');
+    const draft = { id: future.id, version: 3, source: 'draft' } as const;
+    const recall = async (fields: object) =>
+      await recallKey({
+        ...scope,
+        target: draft,
+        input: {
+          revisionId: latest,
+          key: 'G',
+          memberId: 'musician',
+          ...fields,
+        },
+      });
+    expect(await recall({})).toEqual({ date: plan.date, key: 'B' });
+    expect(await recall({ key: 'B' })).toBeNull();
+    expect(await recall({ memberId: undefined })).toBeNull();
+    expect(await recall({ memberId: 'editor' })).toBeNull();
+    expect(await recall({ revisionId: await publish(db, newSong()) })).toBeNull();
+    const sibling = await publish(db, {
+      ...song,
+      id: crypto.randomUUID(),
+      arrangement: 'Other',
+      version: 2,
+    });
+    expect(await recall({ revisionId: sibling })).toBeNull();
+    const correction = await reports(serviceId);
+    expect(
+      await save({
+        ...correction,
+        songs: [{ ...late.songs[0], skipped: true }],
+      }),
+    ).toBe('ok');
+    expect(await recall({})).toEqual({ date: plan.date, key: 'A' });
+    const corrected = await songHistory();
+    expect(corrected.appearances.filter((event) => event.evidence === 'performed')).toHaveLength(2);
+    expect(await change({ type: 'archive', id, version: 3, archived: true })).toBe('ok');
+    expect(await store.read(view, reader)).toBeNull();
+    const archived = await songHistory();
+    expect(archived).toMatchObject({
+      lastPerformed: plan.date,
+      rotation: 'inactive',
+    });
+    expect(archived.appearances.every((event) => event.archived)).toBeTruthy();
+    expect(await recall({})).toEqual({ date: plan.date, key: 'A' });
+    expect(await schedule({ ...future, type: 'request', version: 3 })).toBe('ok');
+    const inbox = await personal();
+    const requestId = inbox?.duties[0]?.requestId ?? '';
+    expect(
+      await schedule(
+        { type: 'respond', id: future.id, requestId, response: 'accepted' },
+        'musician',
+      ),
+    ).toBe('ok');
+    expect(
+      await recallKey({
+        ...scope,
+        target: { ...draft, version: 5 },
+        input: { revisionId: latest, key: 'D', positionId: future.positionId },
+      }),
+    ).toEqual({ date: plan.date, key: 'A' });
+    expect(await change({ type: 'archive', id, version: 4, archived: false })).toBe('ok');
+    expect(await change({ type: 'cancel', id, version: 5, cancelled: true })).toBe('ok');
+    expect(await history()).toEqual([]);
+    expect(await save(input)).toBe('conflict');
   });
 
   test('keeps unsent assignments private and retries only a failed delivery with the original key', async () => {

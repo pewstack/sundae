@@ -90,7 +90,9 @@ Authorized musicians can find the same chart by a lyric and rehearse it on separ
 
 [Planner](./apps/planner/index.md) supports multiple service times, rehearsals, arrival times and a timed order. Editors can use manual songs or pin charts from Songs. Members can open the approved order on a phone and print it in full. Draft edits stay private to editors until a publisher approves the changes.
 
-The [Planner 1.0 roadmap](./apps/planner/roadmap.md) tracks the implemented milestones and the field pilot required before release.
+[Planner 1.3](./apps/planner/index.md#music-history) adds published song history and optional performance reports per service time. Leaders can recall a previous key, repeat chart sections, add transition notes and share rehearsal links. The [music planning pilot](./apps/planner/roadmap.md#music-pilot) remains pending.
+
+The [Planner roadmap](./apps/planner/roadmap.md) tracks the implemented milestones and the field pilot required before release.
 
 ::: tip Ready when
 The band sees a republished key change while last week's set and the library retain their original keys.

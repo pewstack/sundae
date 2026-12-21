@@ -119,3 +119,24 @@ export function orderedItems(items: OrderItem[]) {
 export function revisionIds(order: ServiceOrder) {
   return order.items.flatMap((item) => (item.revisionId ? [item.revisionId] : []));
 }
+
+export function safeResource(value: string) {
+  if (
+    !/^https:\/\/[^/]/iu.test(value) ||
+    /[\s\\\p{Cc}\p{Cf}]/u.test(value) ||
+    !URL.canParse(value)
+  ) {
+    return false;
+  }
+  const link = new URL(value);
+  return (
+    !/^https:\/\/[^/?#]*@/iu.test(value) &&
+    /\.[a-z][a-z0-9-]*$/iu.test(link.hostname) &&
+    !link.hostname.endsWith('.localhost')
+  );
+}
+
+export function withoutChartDetails(item: OrderItem): OrderItem {
+  const { sequence: _sequence, resource: _resource, recording: _recording, ...rest } = item;
+  return rest;
+}

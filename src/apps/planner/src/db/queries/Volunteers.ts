@@ -152,6 +152,7 @@ export async function resolveLeaders(
   const ids = positions.flatMap((row) =>
     row.userId && row.status === 'accepted' ? [row.userId] : [],
   );
+  ids.push(...source.order.items.flatMap((item) => (item.memberId ? [item.memberId] : [])));
   const accounts = ids.length ? await roster(scope, ids) : new Map<string, Account>();
   const choices: LeaderChoice[] = positions.map((row) => ({
     ...definition(row),
@@ -159,6 +160,13 @@ export async function resolveLeaders(
   }));
   const leaders: Record<string, string> = {};
   const items = source.order.items.map((item) => {
+    if (item.memberId) {
+      const account = accounts.get(item.memberId);
+      if (account?.name) {
+        leaders[item.id] = account.userId;
+      }
+      return { ...item, leader: account?.name ?? '' };
+    }
     if (!item.positionId) {
       return item;
     }

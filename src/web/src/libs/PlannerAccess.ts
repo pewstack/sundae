@@ -1,4 +1,6 @@
 import type {
+  CompletionActions,
+  HistoryAction,
   OverviewActions,
   OverviewView,
   CalendarAction,
@@ -11,6 +13,9 @@ import type {
 } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
+  readMusicHistory,
+  recallKey,
+  saveCompletion,
   changePlanner,
   copyItems,
   readOverview,
@@ -96,12 +101,37 @@ async function resolveLibrary(target: Target) {
     : null;
 }
 
-function musicActions(target: Target, plan: PlanSource): MusicActions {
+function historyAction(target: Target): HistoryAction {
+  return async (songId) => {
+    'use server';
+    const current = await resolveAccess(target);
+    return current && typeof songId === 'string'
+      ? await readMusicHistory({ ...current, songId })
+      : null;
+  };
+}
+
+function musicActions(options: {
+  target: Target;
+  plan?: PlanSource;
+  hasLibrary: boolean;
+  active?: { cancelled: boolean; archived: boolean };
+}): MusicActions | undefined {
+  const { target, plan, active } = options;
+  if (!options.hasLibrary || !plan || !active || active.cancelled || active.archived) {
+    return undefined;
+  }
   return {
+    history: plan.source === 'draft' ? historyAction(target) : undefined,
+    recall: async (input) => {
+      'use server';
+      const current = await resolveAccess(target);
+      return current ? await recallKey({ ...current, target: plan, input }) : null;
+    },
     lookup: async (query) => {
       'use server';
       const current = await resolveAccess(target);
-      if (plan.source !== 'draft' || !current?.canEdit || !current.songs) {
+      if (!current?.canEdit || !current.songs || (plan.source !== 'draft' && !current.publisher)) {
         return null;
       }
       const result = await lookupSong({
@@ -165,6 +195,7 @@ export async function getSongPlanActions(target: Target): Promise<SongPlanAction
     return undefined;
   }
   return {
+    history: historyAction(target),
     plans: async () => {
       'use server';
       const current = await resolveAccess(target);
@@ -295,6 +326,32 @@ export async function getScheduleAccess(params: DashboardParams, view: 'personal
   };
 }
 
+export async function getMusicHistory(params: DashboardParams) {
+  const { churchName, access } = await workspace(params);
+  const history = await readMusicHistory(access);
+  if (!history) {
+    notFound();
+  }
+  return { churchName, history };
+}
+
+function completionActions(target: Target, source: PlanSource): CompletionActions {
+  return {
+    save: async (input) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current) {
+        return 'unavailable';
+      }
+      const result = await saveCompletion({ ...current, target: source, input });
+      if (result === 'ok') {
+        revalidatePlanner();
+      }
+      return result;
+    },
+  };
+}
+
 export async function getPlannerAccess(params: DashboardParams, view?: PlannerView | 'templates') {
   const { churchName, target, access } = await workspace(params);
   const snapshot = await readPlanner({ ...access, view });
@@ -309,13 +366,12 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     version: active.version,
     source: published ? 'published' : 'draft',
   };
-  const coordinator = Boolean(snapshot.team);
+  const coordinator = Boolean(snapshot.team ?? snapshot.musicians);
+  const reporting = Boolean(snapshot.completions?.length);
   const actions: PlannerActions = {
-    schedule: coordinator && active ? scheduleAction(target, active.id) : undefined,
-    music:
-      access.songs && source && !active?.cancelled && !active?.archived
-        ? musicActions(target, source)
-        : undefined,
+    completion: reporting && source ? completionActions(target, source) : undefined,
+    schedule: snapshot.team && active ? scheduleAction(target, active.id) : undefined,
+    music: musicActions({ target, plan: source, hasLibrary: Boolean(access.songs), active }),
     change: async (change) => {
       'use server';
       const current = await resolveAccess(target);
@@ -337,7 +393,12 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     verify: async () => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current || (!published && !current.canEdit) || (coordinator && !current.coordinatorId)) {
+      if (
+        !current ||
+        (!published && !current.canEdit) ||
+        (coordinator && !current.coordinatorId) ||
+        (reporting && (!current.canEdit || !current.publisher))
+      ) {
         return null;
       }
       return source

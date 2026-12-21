@@ -27,6 +27,7 @@ import type {
 } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
+import { CompletionDialog } from './CompletionDialog';
 import { ImportCollection } from './MusicDialog';
 import { OrderEditor } from './OrderEditor';
 import { OrderView } from './OrderView';
@@ -269,6 +270,7 @@ function PlanHeading(props: {
 function PlanOrder(props: {
   plan: Plan;
   editing: boolean;
+  members?: PlannerSnapshot['musicians'];
   leaders?: PlannerSnapshot['leaders'];
   music?: MusicActions;
   onSave: PlannerActions['change'];
@@ -288,6 +290,7 @@ function PlanOrder(props: {
               <ImportCollection plan={plan} music={props.music} onSave={props.onSave} />
             )}
             <OrderEditor
+              members={props.members}
               leaders={props.leaders}
               service={service}
               plan={plan}
@@ -312,6 +315,7 @@ export function PlanDetail(props: {
   music?: MusicActions;
   canEdit: boolean;
   canPublish: boolean;
+  completion?: PlannerActions['completion'];
   onSchedule?: PlannerActions['schedule'];
   changed: boolean;
   getLink: () => string;
@@ -390,7 +394,28 @@ export function PlanDetail(props: {
           onEdit={props.canEdit ? props.onSwitch : undefined}
         />
       )}
+      {props.completion && (
+        <div className="flex flex-wrap gap-2 print:hidden">
+          {plan.times.map((slot) => {
+            const report = props.snapshot.completions?.find((row) => row.serviceId === slot.id);
+            return (
+              report &&
+              props.completion && (
+                <CompletionDialog
+                  key={slot.id}
+                  time={slot.time}
+                  report={report}
+                  members={props.snapshot.musicians}
+                  actions={props.completion}
+                  music={props.music}
+                />
+              )
+            );
+          })}
+        </div>
+      )}
       <PlanOrder
+        members={props.snapshot.musicians}
         plan={plan}
         editing={editing}
         leaders={props.snapshot.leaders}
