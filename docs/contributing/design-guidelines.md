@@ -17,7 +17,7 @@ An [app schema](./adding-an-app.md#app-schema) declares identity and permissions
 
 Switching apps keeps the church. Switching churches warns about unsaved edits and offers to stay, never transfers drafts, and refreshes permissions, navigation and results, returning to Organization if the app is unavailable.
 
-Back restores search, filters, scroll and focus, within the same church.
+Back and Forward restore search, filters, sort order, the active tab, page, scroll and focus within the same church. The Songs library restores [private lyric searches](./adding-an-app.md#history-and-focus) from memory. Opening a shared link or reloading the page starts with an empty search.
 
 ## App identity
 

@@ -1,10 +1,22 @@
 import type { Key } from '../Chart';
 
+export { parseKey } from '../Chart';
+
 export type SongsSection = 'library' | 'collections';
+
+export type LibraryFilters = {
+  tab: 'all_songs' | 'favorites' | 'recent';
+  key?: Key;
+  descending: boolean;
+  page: number;
+};
 
 export type SongsView = {
   editor?: 'new' | 'song' | 'details';
+  /** May contain unpublished lyrics. Never include this value in a link. */
   search?: string;
+  filters?: LibraryFilters;
+  previewId?: string;
   song?: string;
   collection?: string;
   archived?: boolean;

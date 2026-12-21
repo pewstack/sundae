@@ -26,9 +26,9 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { highlightRange, keys } from '../../Chart';
-import type { Song, SongsView } from '../../contracts';
+import type { LibraryFilters, Song, SongsView } from '../../contracts';
 import { initialFilters } from '../../Library';
-import type { LibraryFilters, libraryPage } from '../../Library';
+import type { libraryPage } from '../../Library';
 import { Cover } from './Chart';
 
 function Highlight(props: { text: string; query: string }) {
@@ -55,6 +55,7 @@ type IndexProps = {
   onFavorite: (songId: string) => void;
   onChoose: (id: string) => void;
   onRefresh: () => void;
+  onSearch: (search: string) => void;
   onBrowse: (filters: LibraryFilters, view: SongsView) => void;
 };
 
@@ -106,13 +107,12 @@ function LibrarySearch(props: IndexProps) {
       <div className="flex items-center gap-1.5">
         <div ref={search} className="@container/search relative min-w-0 flex-1">
           <SearchField
+            id="songs-search"
             className="[&_input]:border-border [&_input]:text-ellipsis @max-[11rem]/search:[&_input]:placeholder:text-caption @min-[13.5rem]/search:[&_input:placeholder-shown]:pe-8 [&_input:placeholder-shown::-webkit-search-cancel-button]:hidden"
             label={t('search')}
             placeholder={t('library_search')}
             value={view.search ?? ''}
-            onChange={(value) => {
-              props.onBrowse({ ...filters, page: 0 }, { search: value, archived: view.archived });
-            }}
+            onChange={props.onSearch}
           />
           {!view.search && (
             <kbd
@@ -126,6 +126,7 @@ function LibrarySearch(props: IndexProps) {
         <Popover>
           <PopoverTrigger asChild>
             <Button
+              id="songs-filter"
               size="icon"
               variant={filters.key || view.archived ? 'secondary' : 'outline'}
               aria-label={t('filter')}
@@ -434,6 +435,7 @@ function PageControls(props: IndexProps) {
         return (
           <Button
             key={direction}
+            id={previous ? 'songs-previous' : 'songs-next'}
             variant="ghost"
             size="icon"
             className="disabled:bg-transparent disabled:opacity-40"
@@ -479,6 +481,7 @@ export function LibraryIndex(props: IndexProps) {
               {tabs.map((tab) => (
                 <TabsTrigger
                   key={tab}
+                  name={`songs-${tab}`}
                   value={tab}
                   title={tab === 'recent' ? t('recent_hint') : undefined}
                 >
@@ -487,6 +490,7 @@ export function LibraryIndex(props: IndexProps) {
               ))}
             </TabsList>
             <Button
+              id="songs-order"
               size="icon"
               variant="ghost"
               className="-me-1.5 aria-pressed:text-primary"

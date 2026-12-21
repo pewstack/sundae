@@ -7,6 +7,13 @@ export const accountPath = '/account';
 
 const songsPath = '/songs';
 const songSection = { appId: songsApp.id, permission: songsApp.permissions[0].key } as const;
+export const songsCollectionsSection = {
+  ...songSection,
+  id: 'collections',
+  labelTransKey: 'Songs.collections',
+  path: `${songsPath}/collections`,
+  icon: 'list-music',
+} as const;
 
 const organizationPath = '/organization';
 export const churchesSection = {
@@ -66,13 +73,7 @@ export const appMenus = {
         path: songsPath,
         icon: 'music',
       },
-      {
-        ...songSection,
-        id: 'collections',
-        labelTransKey: 'Songs.collections',
-        path: `${songsPath}/collections`,
-        icon: 'list-music',
-      },
+      songsCollectionsSection,
     ],
   },
 } as const satisfies Record<string, AppMenuManifest<string>>;

@@ -195,6 +195,7 @@ export function CollectionPicker(props: {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center">
       <NativeSelect
+        id="songs-collection"
         aria-label={t('collection')}
         value={props.current.id}
         onChange={(event) => {

@@ -225,7 +225,14 @@ describe(libraryPage, () => {
       start: 18,
       count: 19,
       page: 1,
+      filters: { page: 1 },
       active: { id: '18' },
+    });
+    const restored = selection({ ...options, snapshot: { ...snapshot, library }, view: {} });
+    const filters = { ...initialFilters, page: 1, descending: true };
+    expect(libraryPage({ result: restored, filters, favorites })).toMatchObject({
+      page: 1,
+      active: { id: '0' },
     });
     const search = selection({ ...options, view: { search: 'rise' } });
     expect(

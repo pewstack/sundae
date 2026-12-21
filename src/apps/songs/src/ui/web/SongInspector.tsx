@@ -2,6 +2,7 @@ import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@sundae/design-system/components/popover';
+import { useAppNavigation } from '@sundae/libs/navigation';
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -42,6 +43,11 @@ type InspectorProps = Pick<SongsSnapshot, 'library' | 'history' | 'collections'>
   onSave: (change: SongsChange) => Promise<boolean>;
   getCollectionEntryLink?: SongsNavigation['getCollectionEntryLink'];
 };
+
+function CollectionLink(props: { href: string; className: string; children: React.ReactNode }) {
+  const { Link } = useAppNavigation();
+  return <Link {...props} />;
+}
 
 function KeyBadge(props: { children: string }) {
   return (
@@ -304,12 +310,10 @@ export function SongInspector(props: InspectorProps) {
           )}
           {appearances.map(({ collection, entry }) => {
             const href = props.getCollectionEntryLink?.(collection.id, entry.id);
-            return (
-              <a
-                key={entry.id}
-                href={href}
-                className="flex min-h-control items-center gap-2 rounded-sm text-foreground [&:any-link]:hover:bg-accent"
-              >
+            const className =
+              'flex min-h-control items-center gap-2 rounded-sm text-foreground [&:any-link]:hover:bg-accent';
+            const content = (
+              <>
                 {collection.isPublic ? (
                   <ListMusicIcon
                     aria-hidden="true"
@@ -323,7 +327,16 @@ export function SongInspector(props: InspectorProps) {
                 )}
                 <span className="flex-1">{collection.title}</span>
                 <KeyBadge>{entry.key}</KeyBadge>
-              </a>
+              </>
+            );
+            return href ? (
+              <CollectionLink key={entry.id} href={href} className={className}>
+                {content}
+              </CollectionLink>
+            ) : (
+              <span className={className} key={entry.id}>
+                {content}
+              </span>
             );
           })}
         </section>

@@ -36,7 +36,7 @@ import { Link, usePathname, useRouter } from '@/libs/I18nNavigation';
 import { AppIcon, appColor } from './AppAppearance';
 import { ChurchSwitch, useChurchSwitch } from './ChurchSwitch';
 import { LocaleSwitcher } from './LocaleSwitcher';
-import { useDashboardHistory } from './useDashboardHistory';
+import { DashboardVisits, useDashboardHistory } from './useDashboardHistory';
 import { useDashboardPins } from './useDashboardPins';
 import { Wordmark } from './Wordmark';
 
@@ -399,7 +399,9 @@ export function DashboardWorkspace(props: {
           />
         }
       >
-        <WorkspaceContent {...history.content}>{props.children}</WorkspaceContent>
+        <WorkspaceContent {...history.content}>
+          <DashboardVisits value={history.visits}>{props.children}</DashboardVisits>
+        </WorkspaceContent>
       </WorkspaceShell>
     </ChurchSwitch>
   );

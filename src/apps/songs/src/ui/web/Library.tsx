@@ -21,7 +21,7 @@ import type {
   SongsSection,
   SongsSnapshot,
 } from '../../contracts';
-import { editorTarget, initialFilters, libraryPage, selection } from '../../Library';
+import { editorTarget, libraryPage, selection } from '../../Library';
 import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
 import { LibraryIndex } from './LibraryIndex';
 import { SaveError, SaveErrorContext } from './SaveError';
@@ -303,8 +303,7 @@ function LoadingSongs(props: { error?: SongsFailure; onRefresh: () => void }) {
 
 export function SongsWorkspace(props: WorkspaceProps) {
   const t = useTranslations('Songs');
-  const [filters, setFilters] = useState(initialFilters);
-  const [previewId, setPreviewId] = useState<string>();
+  const { filters, previewId } = props.view;
   const [detailsOpen, setDetailsOpen] = useState(true);
   const focusAfterNavigation = useChartFocus(props.view.song);
   const { data, error, refresh, save, verify, verifyChart, savePreferences, preferences } =
@@ -327,36 +326,45 @@ export function SongsWorkspace(props: WorkspaceProps) {
   const { items, selected, active } = page ?? result;
   const library = snapshot.library.filter((song) => !song.archived);
   function choose(id: string) {
-    if (page) {
-      setFilters(page.filters);
-    }
     focusAfterNavigation(id);
-    props.onNavigate({ ...props.view, song: id, collection: collection?.id });
+    props.onNavigate({
+      ...props.view,
+      filters: page?.filters,
+      previewId: undefined,
+      song: id,
+      collection: collection?.id,
+    });
   }
 
   function select(id?: string) {
     if (!id && selected) {
       focusAfterNavigation(selected.id, page ? selected.song.songId : undefined);
-      if (page) {
-        setPreviewId(selected.id);
-        setFilters({ ...page.filters, page: page.page });
-      }
     }
     if (page && id) {
       focusAfterNavigation(id);
     }
     if (page && id && (!result.items.some((item) => item.id === id) || page.filters.key)) {
-      setFilters({ ...page.filters, key: undefined });
-      props.onNavigate({ song: id, archived }, { replace: true });
+      props.onNavigate(
+        { song: id, archived, filters: { ...page.filters, key: undefined } },
+        { replace: true },
+      );
       return;
     }
-    props.onNavigate({ ...props.view, song: id, collection: collection?.id }, { replace: true });
+    props.onNavigate(
+      {
+        ...props.view,
+        filters: page?.filters,
+        previewId: page && !id ? selected?.id : undefined,
+        song: id,
+        collection: collection?.id,
+      },
+      { replace: true },
+    );
   }
 
   async function saveSong(song: SongEdit) {
     const saved = await save({ type: 'publish', song });
     if (saved) {
-      setFilters(initialFilters);
       props.onNavigate({ song: song.id }, { replace: true });
     }
     return saved;
@@ -448,6 +456,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
               page={page}
               newSong={
                 <Button
+                  id="songs-new"
                   size="icon"
                   aria-label={t('new_song')}
                   title={t('new_song')}
@@ -463,13 +472,14 @@ export function SongsWorkspace(props: WorkspaceProps) {
               favorites={favorites}
               onChoose={choose}
               onRefresh={refresh}
-              onBrowse={(next, view) => {
-                setPreviewId(undefined);
-                setFilters(next);
+              onSearch={(search) => {
                 props.onNavigate(
-                  { search: view.search, archived: view.archived },
+                  { search, archived, filters: { ...page.filters, page: 0 } },
                   { replace: true },
                 );
+              }}
+              onBrowse={(next, view) => {
+                props.onNavigate({ search: view.search, archived: view.archived, filters: next });
               }}
               onFavorite={(songId) => {
                 const value = !favorites.has(songId);

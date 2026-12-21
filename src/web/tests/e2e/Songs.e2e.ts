@@ -105,6 +105,76 @@ test.describe('Songs', () => {
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'Dawn' })).toBeVisible();
     await expect(search).toHaveValue('');
+    await page.goForward();
+    await expect(search).toHaveValue('Evening');
+    await expect(search).toBeFocused();
+  });
+
+  test('restores private searches and focus for separate visits to the same filtered URL', async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await publish(page, 'Dawn');
+    const search = page.getByRole('searchbox');
+    const recent = page.getByRole('tab', { name: 'Recent' });
+    const order = page.getByRole('button', { name: 'Reverse order' });
+    const dawn = page.getByRole('button', { name: /^Dawn/u });
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      requests.push(request.url(), request.postData() ?? '');
+    });
+    await search.fill('sing with me');
+    await recent.click();
+    await order.click();
+    await page.getByRole('button', { name: 'Filter songs' }).click();
+    await page.getByRole('dialog').getByLabel('Original key').selectOption('G');
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/\/songs\?key=G&tab=recent&order=desc$/u);
+    const filtered = page.url();
+    await dawn.click();
+    await expect(page).toHaveURL(/\?song=/u);
+    await search.fill('morning light');
+    await expect(page).toHaveURL(filtered);
+    const stored = await page.evaluate(() =>
+      JSON.stringify([window.history.state, localStorage, sessionStorage]),
+    );
+    expect(stored).not.toContain('morning light');
+    expect(stored).not.toContain('sing with me');
+
+    await page.goBack();
+    await expect(search).toHaveValue('sing with me');
+    await expect(dawn).toBeFocused();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/songs\?tab=recent&order=desc$/u);
+    await expect(page.getByRole('button', { name: /Key G ×/u })).toBeHidden();
+    await page.goBack();
+    await expect(order).toHaveAttribute('aria-pressed', 'false');
+    await expect(recent).toHaveAttribute('aria-selected', 'true');
+    await page.goBack();
+    await expect(page.getByRole('tab', { name: 'All songs' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.goForward();
+    await expect(recent).toHaveAttribute('aria-selected', 'true');
+    await page.goForward();
+    await page.goForward();
+    await expect(page).toHaveURL(filtered);
+    await expect(dawn).toBeFocused();
+    await page.goForward();
+    await expect(search).toHaveValue('morning light');
+    await expect(search).toBeFocused();
+    await page.getByRole('link', { name: 'Collections' }).click();
+    await expect(page.getByText('No collections yet')).toBeVisible();
+    await page.goBack();
+    await expect(search).toHaveValue('morning light');
+    await expect(search).toBeFocused();
+    expect(requests.join('\n')).not.toMatch(/morning( |\+|%20)light|sing( |\+|%20)with/iu);
+    await page.reload();
+    await expect(search).toHaveValue('');
+    await expect(recent).toHaveAttribute('aria-selected', 'true');
+    await expect(order).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /Key G ×/u })).toBeVisible();
   });
 
   test('closes the public collection editor when Back selects a private collection', async ({
@@ -610,9 +680,16 @@ test.describe('Songs', () => {
     await page.getByRole('link', { name: 'Song library' }).click();
     await page.getByRole('button', { name: 'Add to collection' }).click();
     await page.getByRole('button', { name: 'Friday Private' }).click();
-    await page.getByRole('link', { name: /Friday D/u }).click();
+    const search = page.getByRole('searchbox');
+    await search.fill('rise');
+    const appearance = page.getByRole('link', { name: /Friday D/u });
+    await expect(appearance).toHaveAttribute(
+      'href',
+      /\/songs\/collections\?song=.+&collection=.+/u,
+    );
+    await appearance.click();
+    await expect(page).toHaveURL(/\/songs\/collections\?/u);
     const entry = new URL(page.url());
-    expect(entry.pathname).toMatch(/\/songs\/collections$/u);
     expect(entry.searchParams.get('collection')).toBeTruthy();
     expect(entry.searchParams.get('song')).toBeTruthy();
     await expect(page.getByRole('button', { name: /^2 Dawn/u })).toHaveAttribute(
@@ -620,6 +697,9 @@ test.describe('Songs', () => {
       'true',
     );
     await expect(page.getByRole('heading', { name: 'Dawn' })).toBeVisible();
+    await page.goBack();
+    await expect(search).toHaveValue('rise');
+    await expect(appearance).toBeFocused();
   });
 
   test('retains the editor when a save cannot reach the server', async ({ page }) => {
@@ -846,10 +926,18 @@ test.describe('Songs', () => {
     await publish(page, 'South song');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'South song' })).toBeVisible();
+    await page.getByRole('searchbox').fill('morning light');
+    await page.getByRole('tab', { name: 'Recent' }).click();
+    await expect(page).toHaveURL(/\?tab=recent$/u);
     await page.getByRole('button', { name: 'Church — South' }).click();
     await page.getByRole('menuitemradio', { name: 'North' }).click();
     await expect(page.getByRole('button', { name: 'Church — North' })).toBeVisible();
     await expect(page.getByText('South song')).toHaveCount(0);
+    await expect(page.getByRole('searchbox')).toHaveValue('');
+    await expect(page.getByRole('tab', { name: 'All songs' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await expect(page.getByText('No songs yet')).toBeVisible();
     const north = await page.context().newPage();
     await north.goto(page.url());
@@ -885,5 +973,6 @@ test.describe('Songs', () => {
     await page.getByRole('menuitemradio', { name: 'South' }).click();
     await expect(page.getByRole('button', { name: 'Church — South' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'South song' })).toBeVisible();
+    await expect(page.getByRole('searchbox')).toHaveValue('');
   });
 });

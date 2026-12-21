@@ -1,5 +1,12 @@
 import { findSongs } from './Chart';
-import type { Collection, Song, SongsSection, SongsSnapshot, SongsView } from './contracts';
+import type {
+  Collection,
+  LibraryFilters,
+  Song,
+  SongsSection,
+  SongsSnapshot,
+  SongsView,
+} from './contracts';
 
 export function collectionSongs(collection: Collection | undefined, revisions: Song[]) {
   if (!collection) {
@@ -76,13 +83,6 @@ export function editorTarget(options: {
   return { song: selected };
 }
 
-export type LibraryFilters = {
-  tab: 'all_songs' | 'favorites' | 'recent';
-  key?: Song['key'];
-  descending: boolean;
-  page: number;
-};
-
 export const initialFilters: LibraryFilters = { tab: 'all_songs', descending: false, page: 0 };
 const pageSize = 18;
 
@@ -93,12 +93,12 @@ const pageSize = 18;
  */
 export function libraryPage(options: {
   result: ReturnType<typeof selection>;
-  filters: LibraryFilters;
+  filters?: LibraryFilters;
   favorites: Set<string>;
   previewId?: string;
 }) {
   const { result, favorites } = options;
-  const filters = { ...options.filters };
+  const filters = { ...initialFilters, ...options.filters };
   // Browser history can restore a link after the member has changed the filters.
   const linked = result.selected?.song;
   if (linked && filters.key !== linked.key) {
@@ -137,7 +137,7 @@ export function libraryPage(options: {
   const start = page * pageSize;
   const items = rows.slice(start, start + pageSize);
   return {
-    filters,
+    filters: { ...filters, page },
     items,
     arrangements,
     selected: result.selected,

@@ -283,6 +283,7 @@ export function EditSongButton(props: {
   const label = t(props.details ? 'edit_details' : 'edit');
   return (
     <Button
+      id={props.details ? 'songs-edit-details' : 'songs-edit'}
       size="icon"
       variant="ghost"
       aria-label={label}
