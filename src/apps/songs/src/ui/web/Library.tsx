@@ -1,169 +1,621 @@
-import { Avatar, AvatarImage } from '@sundae/design-system/components/avatar';
+'use client';
+
+import { Alert } from '@sundae/design-system/components/alert';
 import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
-import { Label } from '@sundae/design-system/components/label';
-import { SearchField } from '@sundae/design-system/components/search-field';
-import { Switch } from '@sundae/design-system/components/switch';
-import morning from '@sundae/first-light/morning.svg';
-import peace from '@sundae/first-light/peace.svg';
-import river from '@sundae/first-light/river.svg';
-import { MusicIcon } from 'lucide-react';
-import { useState } from 'react';
+import { Spinner } from '@sundae/design-system/components/spinner';
+import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
+import { cn } from '@sundae/design-system/lib/utils';
+import { ListMusicIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
+import { transposeChart } from '../../Chart';
+import type { Key } from '../../Chart';
+import type {
+  Collection,
+  SongEdit,
+  SongsActions,
+  SongsFailure,
+  SongsNavigation,
+  SongsSection,
+  SongsSnapshot,
+  SongsView,
+} from '../../contracts';
+import { collectionSelection, editorTarget, initialFilters } from '../../Library';
+import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
+import { LibraryIndex } from './LibraryIndex';
+import { SaveError, SaveErrorContext } from './SaveError';
+import { CopyLink } from './SongActions';
+import { SongDetail } from './SongDetail';
+import { SongEditor } from './SongEditor';
+import type { SongsActivity } from './SongsActivity';
+import { SongsActivityContext, useSongsActivity } from './SongsActivity';
+import { SongLookupContext } from './useSongLookup';
+import { useSongsSnapshot } from './useSongsSnapshot';
 
-const songs = [
-  { id: 'morning', art: morning, key: 'G', second: 'D', tempo: 84 },
-  { id: 'river', art: river, key: 'D', second: 'A', tempo: 96 },
-  { id: 'peace', art: peace, key: 'A', second: 'E', tempo: 72 },
-] as const;
-
-type Song = (typeof songs)[number];
-
-function Highlight(props: { text: string; query: string }) {
-  const start = props.text.toLowerCase().indexOf(props.query);
-  if (!props.query || start === -1) {
-    return props.text;
-  }
-  const end = start + props.query.length;
+function CollectionSongList(
+  props: SongsNavigation &
+    ReturnType<typeof collectionSelection> & {
+      canEdit: boolean;
+      snapshot: SongsSnapshot;
+      onChoose: (id: string) => void;
+      onClaim: (collection: Collection) => Promise<boolean>;
+      onSaveCollection: (collection: Collection) => Promise<boolean>;
+    },
+) {
+  const t = useTranslations('Songs');
+  const { collection, snapshot } = props;
+  const [claiming, startClaim] = useTransition();
   return (
-    <>
-      {props.text.slice(0, start)}
-      <mark className="rounded-xs bg-honey-soft text-ink">{props.text.slice(start, end)}</mark>
-      {props.text.slice(end)}
-    </>
-  );
-}
-
-const lyrics = { one: (text: string) => text, two: (text: string) => text };
-
-function Chord(props: { chord: string; children: React.ReactNode }) {
-  return (
-    <span className="inline-grid gap-1">
-      <span className="text-chart-chord text-primary">{props.chord}</span>
-      <span>{props.children}</span>
-    </span>
-  );
-}
-
-function ChartPreview(props: { song: Song }) {
-  const t = useTranslations('SongsLibrary');
-  const [chords, setChords] = useState(true);
-
-  return (
-    <section className="grid content-start gap-3 border-t border-border pt-4 md:border-s md:border-t-0 md:ps-5 md:pt-0">
-      <div className="flex items-center gap-4">
-        <Avatar className="size-16 rounded-sm sm:size-20">
-          <AvatarImage src={props.song.art} alt="" />
-        </Avatar>
-        <div>
-          <h2 className="text-heading-2 text-heading">{t(`${props.song.id}.title`)}</h2>
-          <p className="mt-1 text-body-sm text-subtle-foreground">
-            {t('arrangement', { key: props.song.key, tempo: props.song.tempo })}
-          </p>
-        </div>
-      </div>
-      <Label className="w-fit">
-        <Switch checked={chords} onCheckedChange={setChords} />
-        {t('show_chords')}
-      </Label>
-      {(['verse', 'chorus'] as const).map((section) => (
-        <div key={section} className="grid gap-2">
-          <h3 className="text-label text-subtle-foreground">{t(section)}</h3>
-          <p className="text-body-lg">
-            {chords
-              ? t.rich(`${props.song.id}.${section}`, {
-                  one: (words) => <Chord chord={props.song.key}>{words}</Chord>,
-                  two: (words) => <Chord chord={props.song.second}>{words}</Chord>,
-                })
-              : t.markup(`${props.song.id}.${section}`, lyrics)}
-          </p>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-export function Library(props: { initialSearch?: string }) {
-  const t = useTranslations('SongsLibrary');
-  const [search, setSearch] = useState(props.initialSearch ?? '');
-  const [selected, setSelected] = useState<Song>(songs[0]);
-  const query = search.trim().toLowerCase();
-  const matches = songs.flatMap((song) => {
-    const title = t(`${song.id}.title`);
-    const verse = t.markup(`${song.id}.verse`, lyrics);
-    const chorus = t.markup(`${song.id}.chorus`, lyrics);
-    const snippet = [verse, chorus].find((line) => line.toLowerCase().includes(query));
-    return snippet || title.toLowerCase().includes(query)
-      ? [{ song, title, snippet: snippet ?? verse }]
-      : [];
-  });
-  const active = matches.find((match) => match.song === selected) ?? matches[0];
-
-  return (
-    <div className="grid gap-4 wrap-anywhere">
-      <header className="grid gap-2">
-        <p className="flex items-center gap-2 text-label text-subtle-foreground">
-          <MusicIcon
-            aria-hidden="true"
-            className="size-8 rounded-sm bg-app-songs/10 p-1.5 text-app-songs dark:text-on-dark"
-          />
-          {t('workspace')}
-        </p>
-        <h1 className="text-heading-1 text-heading">{t('title')}</h1>
-      </header>
-      <SearchField label={t('search')} value={search} onChange={setSearch} />
-      {active ? (
-        <div className="grid gap-5 md:grid-cols-[2fr_3fr]">
-          <div className="grid content-start gap-3">
-            <output className="text-label text-subtle-foreground">
-              {t('count', { count: matches.length })}
-            </output>
-            <ul className="grid gap-1">
-              {matches.map(({ song, title, snippet }) => (
-                <li key={song.id}>
-                  <Button
-                    variant="ghost"
-                    className="w-full justify-start gap-2.5 px-2.5 py-2 text-start aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-                    aria-pressed={song === active.song}
-                    onClick={() => {
-                      setSelected(song);
-                    }}
-                  >
-                    <Avatar className="size-8 rounded-sm">
-                      <AvatarImage src={song.art} alt="" />
-                    </Avatar>
-                    <span className="grid flex-1 gap-0.5">
-                      <span className="text-heading-4">
-                        <Highlight text={title} query={query} />
-                      </span>
-                      <span className="text-body-sm font-normal">
-                        <Highlight text={snippet} query={query} />
-                      </span>
-                    </span>
-                    <Badge className="rounded-xs" variant="outline">
-                      {song.key}
-                    </Badge>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <ChartPreview song={active.song} />
-        </div>
+    <div
+      className={cn(
+        'grid min-w-0 content-start gap-3 print:hidden',
+        props.selected && 'hidden @3xl:grid',
+      )}
+    >
+      {collection && (
+        <CollectionPicker
+          collections={snapshot.collections}
+          current={collection}
+          onChange={(id) => {
+            props.onNavigate({ collection: id });
+          }}
+          onSave={props.canEdit ? props.onSaveCollection : undefined}
+        />
+      )}
+      {props.canEdit && collection?.canClaim && (
+        <Alert>
+          {t('claim_collection_hint')}
+          <Button
+            variant="outline"
+            className="mt-2"
+            loading={claiming}
+            onClick={() => {
+              startClaim(async () => {
+                await props.onClaim(collection);
+              });
+            }}
+          >
+            {t('claim_collection')}
+          </Button>
+        </Alert>
+      )}
+      <output className="text-label text-subtle-foreground">
+        {t('count', { count: props.count })}
+      </output>
+      {props.items.length ? (
+        <ul className="grid gap-1">
+          {props.items.map((item, index) => (
+            <li className="flex min-w-0 items-center" key={item.id}>
+              <Button
+                id={`song-${item.id}`}
+                variant="ghost"
+                className="min-w-0 flex-1 justify-start gap-2.5 px-2 py-2 text-start aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                aria-pressed={props.active?.id === item.id}
+                onClick={() => {
+                  props.onChoose(item.id);
+                }}
+              >
+                <span data-numeric className="text-caption">
+                  {index + 1}
+                </span>
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="line-clamp-2 text-heading-4 text-foreground">
+                    {item.song.title}
+                  </span>
+                  {item.snippet && (
+                    <span className="line-clamp-2 text-body-sm font-normal">{item.snippet}</span>
+                  )}
+                  <span className="line-clamp-1 text-caption font-normal">
+                    {t('arrangement_revision', {
+                      name: item.song.arrangement,
+                      revision: item.song.revision,
+                    })}
+                  </span>
+                </span>
+                <Badge className="shrink-0 rounded-xs bg-sheet" variant="outline">
+                  {item.key}
+                </Badge>
+              </Button>
+              {collection && props.canEdit && (
+                <EntryActions
+                  collection={collection}
+                  index={index}
+                  title={item.song.title}
+                  song={item.song}
+                  onChange={props.onSaveCollection}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       ) : (
         <Empty>
-          <output className="text-heading-3 text-foreground">{t('no_results')}</output>
+          <ListMusicIcon aria-hidden="true" />
+          <h2 className="text-heading-3 text-foreground">
+            {t(collection ? 'empty' : 'no_collections')}
+          </h2>
+          {props.canEdit && !collection && <p>{t('collection_hint')}</p>}
+        </Empty>
+      )}
+      {collection && props.canEdit && (
+        <AddSong
+          collection={collection}
+          onSave={async (next) => {
+            const saved = await props.onSaveCollection(next);
+            if (saved) {
+              props.onNavigate({ collection: next.id, song: next.entries.at(-1)?.id });
+            }
+            return saved;
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+type WorkspaceProps = SongsNavigation & {
+  section: SongsSection;
+  churchName: string;
+  storageKey: string;
+  actions: SongsActions;
+  badge?: string;
+  renderSongExtras?: React.ComponentProps<typeof SongDetail>['renderExtras'];
+};
+
+function WorkspaceActions(props: {
+  workspace: WorkspaceProps;
+  collection?: Collection;
+  canEdit: boolean;
+  onRefresh: () => void;
+  onVerify: (collectionId: string) => Promise<boolean>;
+  onSaveCollection: (collection: Collection) => Promise<boolean>;
+}) {
+  const t = useTranslations('Songs');
+  const { workspace, collection, canEdit } = props;
+  const inCollections = workspace.section === 'collections';
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t('refresh')}
+        title={t('refresh')}
+        onClick={props.onRefresh}
+      >
+        <RefreshCwIcon aria-hidden="true" />
+      </Button>
+      {collection?.isPublic && workspace.getLink && (
+        <CopyLink
+          key={collection.id}
+          churchName={workspace.churchName}
+          title={collection.title}
+          getLink={() => workspace.getLink?.({ collection: collection.id }) ?? ''}
+          onVerify={async () => await props.onVerify(collection.id)}
+        />
+      )}
+      {inCollections && canEdit && (
+        <NewCollection churchName={workspace.churchName} onSave={props.onSaveCollection} />
+      )}
+    </div>
+  );
+}
+
+function chartButton(id: string) {
+  return document.querySelector<HTMLButtonElement>(`#${CSS.escape(id)}`);
+}
+
+// On phones each view hides the other. Wait for navigation to commit before moving focus.
+function useChartFocus(loading: boolean, songId?: string) {
+  const target = useRef<{ id: string; parentId?: string }>(undefined);
+  useLayoutEffect(() => {
+    if (!loading && target.current) {
+      const { id, parentId } = target.current;
+      const next = parentId
+        ? (chartButton(`arrangement-${id}`) ?? chartButton(`song-${parentId}`))
+        : chartButton(`${songId ? 'back' : 'song'}-${id}`);
+      next?.focus();
+      target.current = undefined;
+    }
+  }, [loading, songId]);
+  return (id: string, parentId?: string) => {
+    target.current = { id, parentId };
+  };
+}
+
+export function SongsUnavailable() {
+  const t = useTranslations('Songs');
+  return <Alert variant="destructive">{t('unavailable')}</Alert>;
+}
+
+function WorkspaceFrame(props: {
+  workspace: WorkspaceProps;
+  selected?: boolean;
+  unavailable?: boolean;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const t = useTranslations('Songs');
+  const { workspace } = props;
+  const library = workspace.section === 'library';
+  return (
+    <div
+      data-private=""
+      className={cn(
+        '@container/workspace wrap-anywhere',
+        library ? 'flex flex-col md:h-full print:block print:h-auto' : 'pb-8',
+      )}
+    >
+      {library ? (
+        <h1 className="sr-only">{t('library')}</h1>
+      ) : (
+        <WorkspacePageHeader
+          className={cn('shrink-0 print:hidden', props.selected && '@max-3xl:hidden')}
+          heading={t(workspace.section)}
+          badge={workspace.badge && <Badge variant="secondary">{workspace.badge}</Badge>}
+          metadata={workspace.churchName}
+          actions={props.actions}
+        />
+      )}
+      <SaveError />
+      {props.unavailable ? (
+        <Empty>
+          <h2 className="text-heading-3 text-foreground">{t('missing_record')}</h2>
           <Button
             variant="outline"
             onClick={() => {
-              setSearch('');
+              workspace.onNavigate({}, { replace: true });
             }}
           >
-            {t('clear_search')}
+            {t('back')}
           </Button>
         </Empty>
+      ) : (
+        props.children
       )}
     </div>
+  );
+}
+
+function LoadingSongs(props: { error?: SongsFailure; onRefresh: () => void }) {
+  const t = useTranslations('Songs');
+  return (
+    <div className="pt-4">
+      {props.error ? (
+        <Alert variant="destructive">
+          {t(
+            props.error === 'unavailable' || props.error === 'missing_record'
+              ? props.error
+              : 'load_failed',
+          )}
+          <Button className="w-fit" variant="outline" onClick={props.onRefresh}>
+            {t('refresh')}
+          </Button>
+        </Alert>
+      ) : (
+        <output className="flex items-center gap-2 text-body-sm">
+          <Spinner />
+          {t('loading')}
+        </output>
+      )}
+    </div>
+  );
+}
+
+function SongsContext(props: {
+  lookup: SongsActions['lookup'];
+  activity: SongsActivity;
+  error?: SongsFailure;
+  children: React.ReactNode;
+}) {
+  return (
+    <SongsActivityContext value={props.activity}>
+      <SongLookupContext value={props.lookup}>
+        <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
+      </SongLookupContext>
+    </SongsActivityContext>
+  );
+}
+
+function workspaceSelection(options: {
+  snapshot: SongsSnapshot;
+  view: SongsView;
+  loading: boolean;
+  canEdit: boolean;
+}) {
+  const { snapshot, loading } = options;
+  const { page } = snapshot;
+  if (!page) {
+    return collectionSelection(options);
+  }
+  const [chart] = snapshot.charts;
+  const active = !loading && chart && page.active ? { ...page.active, song: chart } : undefined;
+  return {
+    collection: undefined,
+    items: active ? [active] : [],
+    active,
+    selected: page.selected ? active : undefined,
+    count: page.count,
+    unavailable:
+      !loading && (page.unavailable || (Boolean(options.view.archived) && !options.canEdit)),
+  };
+}
+
+export function SongsWorkspace(props: WorkspaceProps) {
+  const t = useTranslations('Songs');
+  const { filters = initialFilters, previewId } = props.view;
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const { song: linkedId, search, archived, collection: collectionId } = props.view;
+  const activity = useSongsActivity();
+  const {
+    data,
+    error,
+    loading,
+    refresh,
+    lookup,
+    save,
+    verify,
+    verifyChart,
+    savePreferences,
+    preferences,
+  } = useSongsSnapshot(
+    props.actions,
+    props.section === 'collections'
+      ? { section: 'collections', collection: collectionId }
+      : { section: 'library', song: linkedId, search, archived, filters, previewId },
+    activity,
+  );
+  const focusAfterNavigation = useChartFocus(loading, linkedId);
+  if (!data || !preferences) {
+    return (
+      <WorkspaceFrame workspace={props}>
+        <LoadingSongs error={error} onRefresh={refresh} />
+      </WorkspaceFrame>
+    );
+  }
+  const { snapshot, canEdit } = data;
+  const { page } = snapshot;
+  const result = workspaceSelection({ view: props.view, snapshot, loading, canEdit });
+  const { collection, items, selected, active } = result;
+  const favorites = new Set(preferences.favorites);
+  function choose(id: string) {
+    focusAfterNavigation(id);
+    props.onNavigate({
+      ...props.view,
+      filters: page?.filters,
+      previewId: undefined,
+      song: id,
+      collection: collection?.id,
+    });
+  }
+
+  function select(id?: string) {
+    if (!id && selected) {
+      focusAfterNavigation(selected.id, page ? selected.song.songId : undefined);
+    }
+    if (page && id) {
+      focusAfterNavigation(id);
+    }
+    if (
+      page &&
+      id &&
+      (!page.items.some((item) =>
+        page.arrangements[item.song.songId]?.some((row) => row.id === id),
+      ) ||
+        page.filters.key)
+    ) {
+      props.onNavigate(
+        { song: id, archived, filters: { ...page.filters, key: undefined } },
+        { replace: true },
+      );
+      return;
+    }
+    props.onNavigate(
+      {
+        ...props.view,
+        filters: page?.filters,
+        previewId: page && !id ? selected?.id : undefined,
+        song: id,
+        collection: collection?.id,
+      },
+      { replace: true },
+    );
+  }
+
+  async function saveSong(song: SongEdit) {
+    const saved = await save({ type: 'publish', song });
+    if (saved) {
+      props.onNavigate({ song: song.id }, { replace: true });
+    }
+    return saved;
+  }
+  async function saveCollection(next: Collection) {
+    const saved = await save({ type: 'collection', collection: next });
+    if (
+      saved &&
+      (next.id !== collection?.id ||
+        (selected && !next.entries.some((entry) => entry.id === selected.id)))
+    ) {
+      props.onNavigate({ collection: next.id }, { replace: true });
+    }
+    return saved;
+  }
+
+  async function saveKey(key: Key) {
+    if (!active) {
+      return false;
+    }
+    if (collection) {
+      return await saveCollection({
+        ...collection,
+        entries: collection.entries.map((entry) =>
+          entry.id === active.id ? { ...entry, key } : entry,
+        ),
+      });
+    }
+    const { song } = active;
+    return await saveSong({
+      ...song,
+      key,
+      chart: transposeChart(song.chart, { from: song.key, to: key }),
+    });
+  }
+
+  const target = editorTarget({
+    section: props.section,
+    view: props.view,
+    canEdit,
+    selected: selected?.song,
+  });
+  if (target) {
+    return (
+      <SongsContext lookup={lookup} activity={activity} error={error}>
+        <SongEditor
+          key={target.song?.id}
+          song={target.song}
+          editDetails={props.view.editor === 'details'}
+          storageKey={props.storageKey}
+          churchName={props.churchName}
+          onSave={saveSong}
+          onBack={() => {
+            props.onNavigate({ ...props.view, editor: undefined }, { replace: true });
+          }}
+        />
+      </SongsContext>
+    );
+  }
+
+  return (
+    <SongsContext lookup={lookup} activity={activity} error={error}>
+      <WorkspaceFrame
+        workspace={props}
+        selected={Boolean(selected)}
+        unavailable={result.unavailable}
+        actions={
+          <WorkspaceActions
+            workspace={props}
+            collection={collection}
+            canEdit={canEdit}
+            onRefresh={refresh}
+            onVerify={verify}
+            onSaveCollection={saveCollection}
+          />
+        }
+      >
+        <WorkspaceColumns
+          className={cn(
+            '@2xl:grid-cols-1 print:block',
+            page
+              ? 'min-h-0 flex-1 items-stretch gap-0 pt-0 @max-3xl:content-start @3xl:grid-cols-[clamp(16rem,23%,19.375rem)_minmax(0,1fr)] @3xl:grid-rows-[auto_minmax(0,1fr)]'
+              : active && '@3xl:grid-cols-[minmax(16rem,1fr)_minmax(0,1.8fr)]',
+          )}
+        >
+          {page ? (
+            <LibraryIndex
+              loading={loading}
+              page={loading ? { ...page, filters, selected: undefined } : page}
+              newSong={
+                <Button
+                  id="songs-new"
+                  size="icon"
+                  aria-label={t('new_song')}
+                  title={t('new_song')}
+                  onClick={() => {
+                    props.onNavigate({ ...props.view, editor: 'new' });
+                  }}
+                >
+                  <PlusIcon aria-hidden="true" />
+                </Button>
+              }
+              view={props.view}
+              canEdit={canEdit}
+              favorites={favorites}
+              onChoose={choose}
+              onRefresh={refresh}
+              onSearch={(text) => {
+                props.onNavigate(
+                  { search: text, archived, filters: { ...page.filters, page: 0 } },
+                  { replace: true },
+                );
+              }}
+              onBrowse={(next, view) => {
+                props.onNavigate({ search: view.search, archived: view.archived, filters: next });
+              }}
+              onFavorite={(songId) => {
+                const value = !favorites.has(songId);
+                if (
+                  !value &&
+                  page.filters.tab === 'favorites' &&
+                  selected?.song.songId === songId
+                ) {
+                  select();
+                }
+                void savePreferences({ setting: 'favorite', songId, value });
+              }}
+            />
+          ) : (
+            <CollectionSongList
+              key={collection?.id}
+              view={props.view}
+              onNavigate={props.onNavigate}
+              {...result}
+              snapshot={snapshot}
+              canEdit={canEdit}
+              onChoose={choose}
+              onClaim={async (item) =>
+                await save({
+                  type: 'claimCollection',
+                  collectionId: item.id,
+                  version: item.version,
+                })
+              }
+              onSaveCollection={saveCollection}
+            />
+          )}
+          {loading && <LoadingSongs error={error} onRefresh={refresh} />}
+          {active && (
+            <div
+              key={`${collection?.id}:${active.id}:${active.song.revisionId}:${active.song.version}`}
+              className={cn(
+                page
+                  ? 'min-w-0 @3xl:contents'
+                  : 'min-w-0 @3xl:border-s @3xl:border-border @3xl:ps-7 print:border-0 print:ps-0',
+                !selected && '@max-3xl:hidden print:block',
+              )}
+            >
+              <SongDetail
+                active={active}
+                items={items}
+                detailsOpen={detailsOpen}
+                onToggleDetails={() => {
+                  setDetailsOpen((open) => !open);
+                }}
+                renderExtras={props.renderSongExtras}
+                collection={collection}
+                churchName={props.churchName}
+                storageKey={props.storageKey}
+                canEdit={canEdit}
+                arrangements={snapshot.arrangements}
+                collections={snapshot.collections}
+                getCollectionEntryLink={props.getCollectionEntryLink}
+                pinnedIds={snapshot.pinnedIds}
+                preferences={preferences}
+                onPreferences={savePreferences}
+                onSelect={select}
+                onSaveKey={saveKey}
+                onSaveSong={saveSong}
+                onEdit={(editor) => {
+                  props.onNavigate({ ...props.view, song: active.song.id, editor });
+                }}
+                onSave={save}
+                onVerifyChart={verifyChart}
+                getLink={props.getLink}
+              />
+            </div>
+          )}
+        </WorkspaceColumns>
+      </WorkspaceFrame>
+    </SongsContext>
   );
 }

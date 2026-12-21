@@ -43,6 +43,8 @@ export type AppDefinition<TransKey extends string = string> = {
    * switched off for a church, so nothing records their state per church.
    */
   required?: boolean;
+  /** Set to false when a new church must explicitly opt in to an optional app. */
+  enabledByDefault?: boolean;
   /** Other apps that must be enabled for this app to run. */
   depends_on?: readonly string[];
   permissions?: readonly AppPermission<TransKey>[];

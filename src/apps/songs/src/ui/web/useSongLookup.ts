@@ -1,0 +1,51 @@
+import { createContext, use, useEffect, useEffectEvent, useState } from 'react';
+import type { Song, SongLookup, SongLookupResult, SongsActions } from '../../contracts';
+
+export const SongLookupContext = createContext<SongsActions['lookup'] | undefined>(undefined);
+
+// Ignore late results from a different version preview or picker search.
+export function useSongLookup(query?: SongLookup) {
+  const lookup = use(SongLookupContext);
+  const [response, setResponse] = useState<{ key: string; result: SongLookupResult | null }>();
+  const key = query && JSON.stringify(query);
+  const load = useEffectEvent(async () => (query && lookup ? await lookup(query) : null));
+  const debounce = query?.type === 'picker' && Boolean(query.search);
+  useEffect(() => {
+    let cancelled = false;
+    const timer =
+      key &&
+      window.setTimeout(
+        async () => {
+          const result = await load();
+          if (!cancelled) {
+            setResponse({ key, result });
+          }
+        },
+        debounce ? 150 : 0,
+      );
+    return () => {
+      cancelled = true;
+      if (timer) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [key, debounce]);
+  return response?.key === key ? response?.result : undefined;
+}
+
+export function useRevision(current: Song, revisionId: string) {
+  const result = useSongLookup(
+    revisionId === current.revisionId ? undefined : { type: 'revision', revisionId },
+  );
+  if (revisionId === current.revisionId) {
+    return current;
+  }
+  if (!result) {
+    return result;
+  }
+  return result.type === 'revision' &&
+    result.song?.songId === current.songId &&
+    result.song.revisionId === revisionId
+    ? result.song
+    : null;
+}

@@ -16,10 +16,8 @@ const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
   enableLogs: true,
 
   dataCollection: {
-    // To disable sending user data and HTTP bodies, uncomment the lines below. For more info visit:
-    // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#dataCollection
-    // userInfo: false,
-    // httpBodies: [],
+    // Server actions can contain unpublished lyrics and return entire church collections.
+    httpBodies: [],
   },
 
   // Setting this option to true will print useful information to the console while you're setting up Sentry.

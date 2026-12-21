@@ -23,6 +23,7 @@ export const peopleApp = {
 | `nameTransKey`, `descriptionTransKey` | Always | Fully qualified keys in the app's translations |
 | `appearance` | Optional | [Icon name and accent token](./design-guidelines.md#app-identity) |
 | `required` | Platform apps only | Always offered, always running, never switchable per church |
+| `enabledByDefault` | Optional apps only | Set to `false` for an app a church must explicitly enable |
 | `depends_on` | Needs another app to run | App IDs that must also be enabled |
 | `permissions` | Anything a role may be refused | Resources this app owns, declared in `src/permissions/` |
 
@@ -172,6 +173,10 @@ For example, the shell can map People's `users` icon to an SVG and its `orange` 
 
 For web UI, follow the [component setup](/contributing/components#import-a-component) and use the [First Light templates](https://pewstack.github.io/sundae/design-system/?path=/docs/templates-service-planner--docs) as layout references. Keep the app’s copy and data in its own package.
 
+#### History and focus
+
+The Songs library search accepts private lyrics. Send the text to the authenticated Songs action in the request body and keep it in memory per history entry for the current user and church. Never put it in URLs, browser history state, logs or telemetry. Keep the key, archive filter, tab, sort order and page in the URL so links can reproduce them.
+
 ### 5. Register it in `mise.toml`
 
 - `check:types`: add `tsc -p src/apps/people --pretty`.
@@ -199,7 +204,7 @@ Two gates decide whether an app runs, and both have to pass:
 
 The registry keeps the two apart. `createAppCatalog` validates what the deployment offers once at boot; `resolveEnabledApps` narrows a church's choice on each request, dropping an app whose dependency is off rather than leaving it half-running. `getChurchApps(churchId)` in `src/web/src/libs/ChurchApps.ts` combines them for the requested church, cached per request.
 
-A new church starts with the deployment's apps switched on. Membership and role come from `church_member` and are re-read on every request, so losing access to a church takes effect in an open tab.
+A new church starts with the deployment's apps switched on unless an optional app sets `enabledByDefault: false`. An administrator can enable that app under **Churches**. The default only affects church creation. Membership and role come from `church_member` and are re-read on every request, so losing access to a church takes effect in an open tab.
 
 An app whose definition sets `required` skips both gates: it is offered without being listed, runs for every church, writes no `church_app` row, and `setChurchApp` refuses to switch it. Mark only the platform apps this way.
 

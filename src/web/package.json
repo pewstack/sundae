@@ -8,6 +8,7 @@
     "@sundae/app-churches": "workspace:*",
     "@sundae/app-counter": "workspace:*",
     "@sundae/app-organizations": "workspace:*",
+    "@sundae/app-songs": "workspace:*",
     "@sundae/app-users": "workspace:*",
     "@sundae/libs": "workspace:*",
     "@sundae/design-system": "workspace:*",
@@ -22,6 +23,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "0.3.4",
     "@tailwindcss/postcss": "4.3.5",
     "@types/react": "19.3.4",
     "tailwindcss": "4.3.5"

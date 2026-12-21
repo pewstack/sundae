@@ -1,0 +1,216 @@
+import type { Key } from '../Chart';
+
+export { parseKey } from '../Chart';
+
+export type SongsSection = 'library' | 'collections';
+
+export type LibraryFilters = {
+  tab: 'all_songs' | 'favorites' | 'recent';
+  key?: Key;
+  descending: boolean;
+  page: number;
+};
+
+export type SongsView = {
+  editor?: 'new' | 'song' | 'details';
+  /** May contain unpublished lyrics. Never include this value in a link. */
+  search?: string;
+  filters?: LibraryFilters;
+  previewId?: string;
+  song?: string;
+  collection?: string;
+  archived?: boolean;
+};
+
+export type SongsNavigation = {
+  view: SongsView;
+  getCollectionEntryLink?: (collectionId: string, entryId: string) => string;
+  getLink?: (view: SongsView) => string;
+  onNavigate: (view: SongsView, options?: { replace: boolean }) => void;
+};
+
+export type SongFields = {
+  title: string;
+  writer: string;
+  artist: string;
+  language: string;
+  credits: string;
+  source: string;
+  chart: string;
+  arrangement: string;
+  key: Key;
+  tempo: number;
+  meter: string;
+};
+
+/** One published arrangement. Version protects the whole song on write. */
+export type Song = SongFields & {
+  id: string;
+  songId: string;
+  version: number;
+  revisionId: string;
+  revision: number;
+  publishedAt: string;
+  publishedBy: string;
+  archived: boolean;
+};
+
+export type CollectionEntry = {
+  id: string;
+  revisionId: string;
+  key: Key;
+};
+
+export type ChartTarget = {
+  revisionId: string;
+  pin?: { collectionId: string; entryId: string };
+};
+
+export type CollectionEdit = {
+  id: string;
+  title: string;
+  isPublic: boolean;
+  version: number;
+  entries: CollectionEntry[];
+};
+
+export type Collection = CollectionEdit & {
+  isOwner: boolean;
+  canClaim: boolean;
+  /** Total size in library snapshots, where entries include only the active song's appearances. */
+  entryCount?: number;
+};
+
+export type Preferences = {
+  chords: boolean;
+  large: boolean;
+  capos: Record<string, number>;
+  favorites?: string[];
+};
+
+export type PreferenceEdit =
+  | { setting: 'chords' | 'large'; value: boolean }
+  | { setting: 'capo'; id: string; value: number }
+  | { setting: 'favorite'; songId: string; value: boolean };
+
+export type SongSummary = Pick<
+  Song,
+  | 'id'
+  | 'songId'
+  | 'revisionId'
+  | 'revision'
+  | 'publishedAt'
+  | 'title'
+  | 'writer'
+  | 'artist'
+  | 'arrangement'
+  | 'key'
+  | 'tempo'
+>;
+
+/** One arrangement that matched a search, with the lyric or credit that matched it. */
+export type LibraryMatch = {
+  id: string;
+  key: Key;
+  song: SongSummary;
+  snippet: string;
+};
+
+/** One page of the library index, grouped by song. */
+export type LibraryPage = {
+  filters: LibraryFilters;
+  items: LibraryMatch[];
+  /** Every arrangement of each song on the page, keyed by song. */
+  arrangements: Record<string, SongSummary[]>;
+  selected?: LibraryMatch;
+  active?: LibraryMatch;
+  /** The linked song is missing, so no chart may open in its place. */
+  unavailable: boolean;
+  count: number;
+  start: number;
+  page: number;
+  lastPage: number;
+};
+
+/** One page of picker results for adding songs to a rehearsal. */
+export type PickerPage = {
+  items: LibraryMatch[];
+  hasNext: boolean;
+  empty: boolean;
+};
+
+export type SongsQuery =
+  | { section: 'collections'; collection?: string }
+  | {
+      section: 'library';
+      filters: LibraryFilters;
+      song?: string;
+      previewId?: string;
+      search?: string;
+      archived?: boolean;
+    };
+
+/** A null query skips the snapshot so only library reads receive search text. */
+export type SongsChangeQuery = (SongsQuery & { search?: never }) | null;
+
+export type SongLookup =
+  | { type: 'picker'; search: string; page: number }
+  | { type: 'versions'; songId: string; arrangementId?: string }
+  | { type: 'revision'; revisionId: string }
+  | { type: 'titles' };
+
+export type SongLookupResult =
+  | { type: 'picker'; results: PickerPage }
+  | {
+      type: 'versions';
+      versions: Pick<
+        SongSummary,
+        'id' | 'revisionId' | 'revision' | 'publishedAt' | 'arrangement' | 'key'
+      >[];
+    }
+  | { type: 'revision'; song?: Song }
+  | { type: 'titles'; titles: string[] };
+
+export type SongsSnapshot = {
+  /** The active library chart or the distinct pins of the open rehearsal. */
+  charts: Song[];
+  page?: LibraryPage;
+  arrangements: SongSummary[];
+  pinnedIds: string[];
+  collections: Collection[];
+  preferences: Preferences;
+};
+
+export type SongEdit = SongFields & {
+  id: string;
+  songId: string;
+  version: number;
+};
+
+export type SongsChange =
+  | { type: 'publish'; song: SongEdit }
+  | { type: 'archive'; songId: string; version: number; archived: boolean }
+  | { type: 'collection'; collection: CollectionEdit }
+  | { type: 'appendEntry'; collectionId: string; version: number; revisionId: string }
+  | { type: 'claimCollection'; collectionId: string; version: number }
+  | { type: 'preferences'; edit: PreferenceEdit };
+
+type RequestFailure = 'invalid' | 'conflict' | 'unavailable' | 'failed';
+export type SongsFailure = RequestFailure | 'missing_record';
+export type SongsResult =
+  | { status: 'ok'; snapshot: SongsSnapshot; canEdit: boolean }
+  | { status: RequestFailure };
+export type SongsActions = {
+  read: (query: SongsQuery) => Promise<SongsResult>;
+  lookup: (query: SongLookup) => Promise<SongLookupResult | null>;
+  change: (
+    change: SongsChange,
+    query: SongsChangeQuery,
+  ) => Promise<
+    | SongsResult
+    | { status: 'saved' }
+    | { status: 'preferences'; canEdit: boolean; preferences: Preferences }
+  >;
+  verify: () => Promise<{ publicCollectionIds: string[] } | null>;
+  verifyChart: (chart: ChartTarget) => Promise<'ok' | 'missing_record' | 'unavailable'>;
+};

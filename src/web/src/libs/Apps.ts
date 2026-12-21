@@ -1,6 +1,7 @@
 import { churchesApp } from '@sundae/app-churches/definition';
 import { counterApp } from '@sundae/app-counter/definition';
 import { organizationsApp } from '@sundae/app-organizations/definition';
+import { songsApp } from '@sundae/app-songs/definition';
 import { usersApp } from '@sundae/app-users/definition';
 import { sundaeConfig } from '@sundae/config';
 import {
@@ -20,7 +21,7 @@ const publicApps = [counterApp];
 const platformApps = [usersApp, organizationsApp, churchesApp];
 
 /** Every app package linked into this client, public or behind a church. */
-const installedApps = [...platformApps, ...publicApps];
+const installedApps = [...platformApps, ...publicApps, songsApp];
 
 /**
  * Apps this build offers. Installing a package makes an app available and
@@ -37,6 +38,14 @@ export const appCatalog = createAppCatalog({
 const publicAppById = new Map<string, (typeof publicApps)[number]>(
   publicApps.map((app) => [app.id, app]),
 );
+
+// Keep member links on the destination's access screen even if the church is unavailable.
+export const churchAppPaths = Object.entries(appMenus).flatMap(([id, menu]) => {
+  if (publicAppById.has(id) || platformApps.some((app) => app.id === id)) {
+    return [];
+  }
+  return 'sections' in menu ? menu.sections.map((section) => section.path) : [menu.path];
+});
 
 /**
  * Decides access on public pages, which carry no church context.

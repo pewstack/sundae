@@ -17,6 +17,7 @@ const baseConfig: NextConfig = {
     '@sundae/app-churches',
     '@sundae/app-counter',
     '@sundae/app-organizations',
+    '@sundae/app-songs',
     '@sundae/app-users',
     '@sundae/design-system',
   ],
@@ -35,6 +36,8 @@ const baseConfig: NextConfig = {
     agentUpgrade: false,
   },
   logging: {
+    // Server action arguments can contain unpublished lyrics.
+    serverFunctions: false,
     browserToTerminal: process.env.BROWSER_TO_TERMINAL_DISABLED !== 'true',
   },
   outputFileTracingIncludes: {

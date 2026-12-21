@@ -5,6 +5,7 @@ import { SearchIcon } from 'lucide-react';
 import { Input } from './input';
 
 export function SearchField(props: {
+  id?: string;
   label: string;
   placeholder?: string;
   value: string;
@@ -18,6 +19,7 @@ export function SearchField(props: {
         className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
       />
       <Input
+        id={props.id}
         type="search"
         className="ps-8"
         aria-label={props.label}

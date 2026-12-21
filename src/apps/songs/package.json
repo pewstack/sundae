@@ -3,11 +3,28 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
-  "devDependencies": {
+  "exports": {
+    "./contracts": "./src/contracts/index.ts",
+    "./db": "./src/db/index.ts",
+    "./definition": "./src/AppDefinition.ts",
+    "./locales": "./src/locales/index.ts",
+    "./permissions": "./src/permissions/index.ts",
+    "./queries": "./src/db/queries/index.ts",
+    "./ui": "./src/ui/index.ts",
+    "./ui/web": "./src/ui/web/index.ts"
+  },
+  "dependencies": {
+    "@sundae/app-churches": "workspace:*",
+    "@sundae/app-users": "workspace:*",
     "@sundae/design-system": "workspace:*",
-    "@types/react": "19.3.4",
+    "@sundae/libs": "workspace:*",
+    "drizzle-orm": "0.45.4",
     "lucide-react": "1.93.0",
     "react": "19.3.1",
-    "use-intl": "4.16.2"
+    "use-intl": "4.16.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4"
   }
 }

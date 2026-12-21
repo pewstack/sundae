@@ -22,6 +22,7 @@ export default defineConfig({
       'cmdk',
       'radix-ui',
       'tailwind-merge',
+      'use-intl',
     ],
   },
   resolve: {
@@ -56,6 +57,7 @@ export default defineConfig({
           include: [
             'src/web/**/*.test.tsx',
             'src/design-system/src/**/*.test.tsx',
+            'src/apps/*/src/ui/web/**/*.test.tsx',
             'src/web/src/hooks/**/*.test.ts',
           ],
           browser: chromium(),

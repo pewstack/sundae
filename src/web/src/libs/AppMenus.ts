@@ -1,8 +1,19 @@
 import { churchesApp } from '@sundae/app-churches/definition';
 import { organizationsApp } from '@sundae/app-organizations/definition';
+import { songsApp } from '@sundae/app-songs/definition';
 import type { AppMenuManifest } from '@sundae/libs/registry';
 
 export const accountPath = '/account';
+
+const songsPath = '/songs';
+const songSection = { appId: songsApp.id, permission: songsApp.permissions[0].key } as const;
+export const songsCollectionsSection = {
+  ...songSection,
+  id: 'collections',
+  labelTransKey: 'Songs.collections',
+  path: `${songsPath}/collections`,
+  icon: 'list-music',
+} as const;
 
 const organizationPath = '/organization';
 export const churchesSection = {
@@ -52,4 +63,17 @@ export const appMenus = {
     ],
   },
   counter: { path: '/counter' },
+  songs: {
+    path: songsPath,
+    sections: [
+      {
+        ...songSection,
+        id: 'library',
+        labelTransKey: 'Songs.library',
+        path: songsPath,
+        icon: 'music',
+      },
+      songsCollectionsSection,
+    ],
+  },
 } as const satisfies Record<string, AppMenuManifest<string>>;

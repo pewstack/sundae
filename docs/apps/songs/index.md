@@ -1,34 +1,82 @@
 # Songs
 
-Songs is a proposed Sundae app for individual musicians, bands, choirs, schools and churches. **The first goal is to take one song from a private draft to a rehearsal where everyone can play it.**
+Group songs into a collection for rehearsal. Each musician can choose how to read the charts. Songs saves the church’s charts and collections on the server. It works independently of [Services](../../roadmap.md#phase-4-service-plans-and-sets).
 
-## The plan at a glance
+::: info Pilot status
+The library, chart editor, printing and rehearsal tools are ready for a [four-rehearsal pilot](./development.md#pilot). Songs 1.0 still needs feedback from musicians using their own music and equipment.
+:::
 
-| Stage | What changes for musicians |
+## Open the right church
+
+During the pilot, Songs starts off for new churches. Once a deployment [offers Songs](../../self-hosting.md), an administrator can enable it under **Organization → Churches** and change the **Song library** permission for a church role. Select the church in the dashboard and open **Songs**.
+
+| Permission | What you can do |
 | --- | --- |
-| [Prototype](./roadmap.md#prototype-with-musicians) | Try one sample song on a phone and desktop. Check who sees a shared recording or a key change. |
-| [First release](./roadmap.md#first-release) | Write or import your own chart, find it by a lyric, rehearse a set, print parts and share with a substitute. |
-| [Next](./roadmap.md#next) | Prioritize co-writing, recording transcription and offline sets based on pilot feedback. Connect Songs to Services as that app develops. |
-| [Explore](./roadmap.md#explore) | Test whether search by humming and charts that follow live playing are reliable enough to use. |
+| Read | Find and rehearse published music, open public collections, print or export a chart and share member links. |
+| Read and write | Also publish charts, manage arrangements and prepare collections. |
 
-## How a song moves through the app
+Anyone opening a link needs their own access to the named church. Check the church before saving or sharing. Only use music you have permission to reproduce.
 
-1. **Drafts.** A songwriter records two takes on a phone and places chords above the lyrics. They can keep working privately without joining a group.
-2. **Library.** The writer gives the band a copy of the chart and one take. The other take stays private. The band can keep an acoustic arrangement and a full-band arrangement under the same song.
-3. **Setlists.** The band picks the acoustic arrangement for Friday. The singer asks to move it from G to A. The pianist reads in A, the guitarist sees G shapes with a capo on fret 2, and the singer sees large lyrics. [See who the change affects](./roadmap.md#who-sees-a-key-change).
+## Publish a song
 
-Musicians can practice, open a stage view, print or share directly from a song or set. Managers decide who can edit, publish, share and download music in a group library.
+1. Choose **Song library → New song** and enter a title.
+2. Paste lyrics or ChordPro, or open a file with **Import lyrics**. Check the title, writer, credits, source, arrangement, original key, tempo and meter. Setting the original key labels the source and leaves the chords as entered.
+3. In the full-page editor, click above a syllable to place a chord. Choose **ChordPro** to edit the notation directly, then switch back to see the sections and chord positions. Use **More → Repeat chorus** to link to the last chorus. Editing a linked repeat changes the original and its other repeats. Type chords in brackets as shown below.
 
-## What Songs owns
+   ```text
+   {title: Morning light}
+   {key: G}
+   {start_of_verse: Verse 1}
+   [G]Morning [D/F#]light
+   {end_of_verse}
+   {start_of_chorus: Final chorus}
+   [Em7]Sing with [C]me
+   {end_of_chorus}
+   ```
 
-The **song** holds the title and credits. Each **arrangement** has its own sections, chords, key, tempo and recordings. Publishing an edit creates a **revision**. A setlist keeps the chosen revision, so editing the arrangement won’t change a set someone has already rehearsed.
+4. Review the credits and chart, then choose **Save song** to publish to the church library.
 
-Songs manages reusable setlists independently of [Services](../../roadmap.md#phase-4-service-plans-and-sets), which schedules people and publishes plans for specific dates.
+Files must be UTF-8 text up to 100,000 characters. Check any imported capo instruction against the sounding key. Unknown chord symbols stay visible as text. Unsupported directives stay in the source and export, but may have no effect on the preview. **Export ChordPro** downloads the saved arrangement in its original key.
 
-## How AI helps
+::: warning Before you leave a church
+The dashboard starts with an empty library. It does not import the old browser prototype’s records or Storybook examples.
+:::
 
-[Import and transcription tools](./roadmap.md#ai-assisted-workflows) produce drafts that musicians can check against the original. Writing, searching, transposing, playing and printing work without AI.
+## Find and revise a chart
 
-## Further reading
+Search by title, writer, artist or a remembered lyric. A search for `lumiere` finds `[D]Lu[A]mière`. When several arrangements match, select the song to see them underneath it. You can expand several songs at once to compare keys and tempos. Choose an arrangement to open its chart. On a phone, **Back to list** returns to that arrangement.
 
-Start with the [roadmap](./roadmap.md) for what to design and test. The [feature list](./features.md) describes each proposal, and the [research](./research.md) shows where the ideas came from.
+Choose **Edit song** to open the selected arrangement in the same editor as **New song**. Use **Edit details** to go straight to the writer, credits and other song details. The visual editor understands labeled sections, short forms such as `{soc}` and `{eoc}`, and chorus repeats. Older `# Verse 1` headings still work. Charts with tabs, grids or mismatched section markers open in source view to preserve the notation. Preview your changes, then choose **Publish revision**.
+
+Use **Add arrangement** for a different version of the same song, such as a choir part. Give each arrangement a distinct name. The title and credits belong to the song. Changing those details publishes updated revisions of all its arrangements. A chart edit alone publishes just that arrangement. Choose **Published version** to read, export or print a previous revision.
+
+**Archive song** hides all its arrangements from ordinary searches. Editors can open **Archived** and choose **Restore song**. Existing collections keep their chosen charts.
+
+## Prepare and share a collection
+
+1. In **Collections**, choose **New collection** or **Duplicate collection**. Both start **Private**, so only you can see them. A duplicate keeps the original order, keys and revisions.
+2. Choose **Add from library**. You can also open a song in the library and choose **Add to collection** under **In collections**. Use each entry’s options to move, repeat or remove it. **Change version** previews the arrangement and revision for that appearance. Check the key and choose **Apply to this collection**.
+3. Select the song, change **Key** and review the chart. Choose **Save to this collection** to change the band’s key for that appearance. An unsaved preview affects only your screen. **Publish new key** in the library creates a new revision. Existing collections keep the revision they rehearsed.
+4. To share with the band, choose **Public** when creating the collection or open **Edit collection** and choose **Public → Save changes**. Everyone with Songs access in this church can see it. Editors can change the name and songs. Only the owner can change visibility.
+5. Choose **Share link** beside the **Collections** heading. The link opens the public collection without granting access or sharing your display settings. Switch back to **Private** to stop other members opening it, even with the link.
+
+If the owner leaves the church or deletes their account, a church administrator can select the public collection and choose **Take ownership**. The collection stays public with the same link, song order, keys and revisions. The new owner can change visibility under **Edit collection**.
+
+Private collections stay private. If you rejoin with the same account and regain Songs access, you can open yours again. Deleting your account makes them inaccessible to everyone, including administrators.
+
+## Read or print your part
+
+On a narrow screen, open **My display settings**. Capo is personal to the arrangement or collection entry. **Show chords** and **Large text** apply to your account in this church. For a song in G moved to A, the pianist sees A, E/G♯ and F♯m7. Capo 2 gives the guitarist G, D/F♯ and Em7 shapes while the band still plays in A.
+
+**Stage mode** opens a high-contrast chart. Use the section buttons or Up and Down to jump between sections, Left and Right for songs, and Page Up and Page Down to scroll. Escape returns to the selected song. Navigation is independent on each device. Where supported, you can ask the browser to keep the screen awake.
+
+Choose **Print chart**, check the key, capo and display choices, select A4 or Letter and open the browser’s print preview. Check page breaks before printing. For a long part, use standard text or hide chords. Bring a permitted printout if connectivity is uncertain.
+
+## Recover work
+
+- **Interrupted edit.** Reopen the same editor in the same tab and choose **Restore edits**. Recovery uses temporary browser storage. Closing the tab, clearing site data, choosing **Cancel** or discarding edits can remove it.
+- **Failed save.** Keep the editor open and copy out the text. If the connection dropped after submitting, check the last saved revision in another tab before resubmitting.
+- **Newer version.** Save a copy of your text and refresh the editor in the same tab. Choose **Restore edits** and review the newer chart before choosing **Continue with my edits**. For a collection, refresh and reapply your change to the current order.
+- **Unavailable link.** Confirm the account and church with the sender. An administrator can check membership, the app setting and the role’s read permission.
+
+See the [roadmap](./roadmap.md), [feature inventory](./features.md) and [technical checks](./development.md) for the pilot scope and remaining release criteria.

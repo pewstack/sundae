@@ -250,13 +250,22 @@ importers:
         version: 19.3.4
 
   src/apps/songs:
-    devDependencies:
+    dependencies:
+      '@sundae/app-churches':
+        specifier: workspace:*
+        version: link:../churches
+      '@sundae/app-users':
+        specifier: workspace:*
+        version: link:../users
       '@sundae/design-system':
         specifier: workspace:*
         version: link:../../design-system
-      '@types/react':
-        specifier: 19.3.4
-        version: 19.3.4
+      '@sundae/libs':
+        specifier: workspace:*
+        version: link:../../libs
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
       lucide-react:
         specifier: 1.93.0
         version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
@@ -266,6 +275,13 @@ importers:
       use-intl:
         specifier: 4.16.2
         version: 4.16.2(@types/react@19.3.4)(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
 
   src/apps/users:
     dependencies:
@@ -377,6 +393,9 @@ importers:
       '@sundae/app-organizations':
         specifier: workspace:*
         version: link:../apps/organizations
+      '@sundae/app-songs':
+        specifier: workspace:*
+        version: link:../apps/songs
       '@sundae/app-users':
         specifier: workspace:*
         version: link:../apps/users
@@ -414,6 +433,12 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: 0.6.3
+        version: 0.6.3
+      '@electric-sql/pglite-socket':
+        specifier: 0.3.4
+        version: 0.3.4(@electric-sql/pglite-age@0.1.3(@electric-sql/pglite@0.6.3))(@electric-sql/pglite-pg_hashids@0.1.3(@electric-sql/pglite@0.6.3))(@electric-sql/pglite-pg_ivm@0.1.3(@electric-sql/pglite@0.6.3))(@electric-sql/pglite-pg_textsearch@0.1.3(@electric-sql/pglite@0.6.3))(@electric-sql/pglite-pg_uuidv7@0.1.3(@electric-sql/pglite@0.6.3))(@electric-sql/pglite-pgtap@0.1.3(@electric-sql/pglite@0.6.3))(@electric-sql/pglite-pgvector@0.1.3(@electric-sql/pglite@0.6.3))(@electric-sql/pglite@0.6.3)
       '@tailwindcss/postcss':
         specifier: 4.3.5
         version: 4.3.5
