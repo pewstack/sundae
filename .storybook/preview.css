@@ -17,7 +17,6 @@
 }
 
 /* Keep handbook artwork out of the component canvas. */
-.sbdocs .first-light-welcome,
 .sbdocs .first-light-art,
 .sbdocs .first-light-logos {
   display: flex;
@@ -28,26 +27,43 @@
 }
 
 .sbdocs .first-light-welcome {
-  padding: clamp(1.25rem, 5vw, 3rem);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.5rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
   border-radius: var(--radius-xl);
   background: var(--color-brand-pine-soft);
 }
 
-.sbdocs .first-light-welcome div {
-  flex: 1 1 16rem;
+.sbdocs .first-light-welcome img {
+  width: clamp(2.5rem, 10vw, 4rem);
+  height: auto;
 }
 
 .sbdocs .first-light-welcome h1 {
   margin: 0;
   color: var(--color-evergreen);
-  font: 600 clamp(2rem, 5vw, 3.25rem) / 1.08 var(--font-sans);
+  font: 600 clamp(1.75rem, 5vw, 2.5rem) / 1.08 var(--font-sans);
   letter-spacing: -0.048em;
 }
 
 .sbdocs .first-light-welcome p {
-  margin: 0.75rem 0 0;
+  grid-column: 1 / -1;
+  margin: 0;
   color: var(--color-ink);
-  font: 400 1.125rem / 1.5 var(--font-sans);
+  font: 400 1rem / 1.5 var(--font-sans);
+}
+
+@media (min-width: 40rem) {
+  .sbdocs .first-light-welcome img {
+    grid-row: span 2;
+  }
+
+  .sbdocs .first-light-welcome p {
+    grid-column: 2;
+  }
 }
 
 .sbdocs .first-light-art img {
