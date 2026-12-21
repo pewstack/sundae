@@ -4,6 +4,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { expect, test } from '@playwright/test';
 import type {
+  OrderItem,
   PlanEdit,
   PlannerChange,
   PlannerView,
@@ -39,7 +40,8 @@ async function openPlanner() {
     maxConnections: 1,
   });
   return {
-    read: async (view: PlannerView, scope = north) => await readPlanner({ db, ...scope, view }),
+    read: async (view: PlannerView | 'templates', scope = north) =>
+      await readPlanner({ db, ...scope, view }),
     save: async (change: PlannerChange, scope = north) =>
       await changePlanner({ db, ...scope, change }),
     close: async () => {
@@ -76,6 +78,23 @@ const plan: PlanEdit = {
     { id: crypto.randomUUID(), kind: 'rehearsal', dayOffset: -4, time: '19:30', label: '' },
   ],
 };
+
+function baptism(serviceId: string): OrderItem {
+  return {
+    id: crypto.randomUUID(),
+    kind: 'general',
+    section: 'during',
+    title: 'Baptism',
+    leader: 'Pastor',
+    key: '',
+    duration: 720,
+    cue: 'Fade',
+    notes: '',
+    music: 'Piano',
+    technical: 'Mic 2',
+    serviceIds: [serviceId],
+  };
+}
 
 test.describe('Planner storage', () => {
   let store: Awaited<ReturnType<typeof openPlanner>>;
@@ -147,7 +166,9 @@ test.describe('Planner storage', () => {
       id,
       version: 1,
       date: copy.date,
-      times: plan.times.toReversed(),
+      times: plan.times.toReversed().map((slot) => ({ ...slot, id: expect.any(String) })),
+      starts: expect.any(Object),
+      order: { items: [], targetMinutes: null },
       archived: false,
       cancelled: false,
     });
@@ -195,5 +216,112 @@ test.describe('Planner storage', () => {
       'invalid_time',
     );
     expect(await store.read({ ...past, plan: newId })).toBeNull();
+  });
+
+  test('guards order versions, service selections and archived plans', async () => {
+    const id = crypto.randomUUID();
+    const view = { ...past, plan: id };
+    const [late, early, arrival] = plan.times;
+    if (!late || !early || !arrival) {
+      throw new Error('Missing fixture');
+    }
+    expect(await store.save({ type: 'plan', plan: { ...plan, id } })).toBe('ok');
+    const order = { items: [baptism(late.id)], targetMinutes: 45 };
+    const change = { type: 'order', id, version: 1, order } as const;
+    expect(await store.save(change, reader)).toBe('unavailable');
+    expect(await store.save(change, south)).toBe('conflict');
+    const invalid = await Promise.all(
+      [arrival.id, crypto.randomUUID()].map(
+        async (serviceId) =>
+          await store.save({ ...change, order: { ...order, items: [baptism(serviceId)] } }),
+      ),
+    );
+    expect(invalid).toEqual(['invalid_order', 'invalid_order']);
+    expect(await store.save(change)).toBe('ok');
+    expect(await store.save(change)).toBe('conflict');
+    const edit = { ...plan, id, times: [early] };
+    expect(await store.save({ type: 'plan', plan: { ...edit, version: 1 } })).toBe('conflict');
+    expect(await store.save({ type: 'plan', plan: { ...edit, version: 2 } })).toBe(
+      'service_in_use',
+    );
+    expect(
+      await store.save({
+        type: 'plan',
+        plan: { ...edit, version: 2, times: [early, { ...late, time: '08:00' }] },
+      }),
+    ).toBe('ok');
+    const saved = await store.read(view);
+    expect(saved?.active?.order).toEqual(order);
+    expect(saved?.active?.starts[late.id]).toBe(Date.parse('2025-03-02T13:00:00Z'));
+    expect(await store.save({ type: 'archive', id, version: 3, archived: true })).toBe('ok');
+    expect(await store.save({ ...change, version: 4 })).toBe('conflict');
+  });
+
+  test('reuses independent orders only within the source church', async () => {
+    const id = crypto.randomUUID();
+    const [late] = plan.times;
+    if (!late) {
+      throw new Error('Missing fixture');
+    }
+    const order = { items: [baptism(late.id)], targetMinutes: 10 };
+    expect(await store.save({ type: 'plan', plan: { ...plan, id } })).toBe('ok');
+    expect(await store.save({ type: 'order', id, version: 1, order })).toBe('ok');
+    const save = { type: 'saveTemplate', name: 'Worship', id, version: 2 } as const;
+    expect(await store.save(save, reader)).toBe('unavailable');
+    expect(await store.save(save, south)).toBe('conflict');
+    expect(await store.save({ ...save, version: 1 })).toBe('conflict');
+    expect(await store.save(save)).toBe('ok');
+    expect(await store.save({ ...save, name: ' worship ' })).toBe('duplicate_template');
+    expect(await store.read('templates', reader)).toBeNull();
+    const otherChurch = await store.read('templates', south);
+    expect(otherChurch?.templates).toEqual([]);
+    const templates = await store.read('templates');
+    const template = templates?.templates?.[0];
+    if (!template) {
+      throw new Error('Missing template');
+    }
+    expect(template).toMatchObject({ name: 'Worship', count: 1, services: ['09:00', '11:00'] });
+    const create = {
+      type: 'useTemplate',
+      id: template.id,
+      newId: crypto.randomUUID(),
+      date: '2025-03-09',
+    } as const;
+    expect(await store.save(create, south)).toBe('unavailable');
+    expect(await store.save(create, reader)).toBe('unavailable');
+    const ids = new Set([order.items[0]?.id]);
+    async function verifyCopy(request: Extract<PlannerChange, { type: 'copy' | 'useTemplate' }>) {
+      expect(await store.save(request)).toBe('ok');
+      const view = { ...past, plan: request.newId };
+      const snapshot = await store.read(view);
+      const draft = snapshot?.active;
+      const item = draft?.order.items[0];
+      const service = draft?.times.find((slot) => slot.time === '11:00');
+      if (!draft || !item || !service) {
+        throw new Error('Missing copied order');
+      }
+      expect(ids.has(item.id)).toBeFalsy();
+      ids.add(item.id);
+      expect(service.id).not.toBe(late?.id);
+      expect(draft.starts[service.id]).toBe(Date.parse('2025-03-09T15:00:00Z'));
+      expect(draft.order).toEqual({
+        ...order,
+        items: [{ ...order.items[0], id: item.id, serviceIds: [service.id] }],
+      });
+      expect(draft.notes).toBe(request.type === 'copy' ? plan.notes : '');
+      expect(
+        await store.save({
+          type: 'order',
+          id: draft.id,
+          version: 1,
+          order: { ...order, items: [] },
+        }),
+      ).toBe('ok');
+    }
+    await verifyCopy({ ...create, type: 'copy', id, version: 2 });
+    await verifyCopy({ ...create, newId: crypto.randomUUID() });
+    await verifyCopy({ ...create, newId: crypto.randomUUID() });
+    const original = await store.read({ ...past, plan: id });
+    expect(original?.active?.order).toEqual(order);
   });
 });

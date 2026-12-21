@@ -9,6 +9,14 @@ export const accountPath = '/account';
 const plannerPath = '/planner';
 const plannerSection = { appId: plannerApp.id, permission: plannerApp.permissions[0].key } as const;
 
+export const plannerTemplatesSection = {
+  ...plannerSection,
+  id: 'templates',
+  labelTransKey: 'Planner.templates',
+  path: `${plannerPath}/templates`,
+  icon: 'clipboard-check',
+} as const;
+
 const songsPath = '/songs';
 const songSection = { appId: songsApp.id, permission: songsApp.permissions[0].key } as const;
 export const songsCollectionsSection = {
@@ -77,6 +85,7 @@ export const appMenus = {
         path: plannerPath,
         icon: 'calendar',
       },
+      plannerTemplatesSection,
       {
         ...plannerSection,
         id: 'service-types',

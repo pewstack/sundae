@@ -38,7 +38,7 @@ async function resolveAccess(target: Target) {
   };
 }
 
-export async function getPlannerAccess(params: DashboardParams, view?: PlannerView) {
+export async function getPlannerAccess(params: DashboardParams, view?: PlannerView | 'templates') {
   const { church } = await getWorkspace(params);
   const session = await getDashboardSession(params.locale);
   if (!church) {

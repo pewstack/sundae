@@ -1,0 +1,81 @@
+import type { OrderItem, PlanTime, ServiceOrder } from './contracts';
+
+export const sections = ['before', 'during', 'after'] as const;
+export const kinds = ['heading', 'general', 'reading', 'song', 'placeholder'] as const;
+export const maxItems = 200;
+
+export function includesService(item: OrderItem, id: string) {
+  return item.serviceIds === null || item.serviceIds.includes(id);
+}
+
+// Keep explicit selections narrow when a service is removed. Never turn a baptism
+// with no remaining service into one that runs at every service.
+export function reconcileOrder(order: ServiceOrder, times: PlanTime[]) {
+  const services = new Set(times.filter((time) => time.kind === 'service').map((time) => time.id));
+  const items = order.items.map((item) => ({
+    ...item,
+    serviceIds: item.serviceIds?.filter((id) => services.has(id)) ?? null,
+  }));
+  return items.some((item) => item.serviceIds?.length === 0) ? null : { ...order, items };
+}
+
+export function copySchedule(source: { times: PlanTime[]; order: ServiceOrder }) {
+  const ids = new Map<string, string>();
+  const times = source.times.map((time) => {
+    const id = crypto.randomUUID();
+    ids.set(time.id, id);
+    return { ...time, id };
+  });
+  const items = source.order.items.map((item) => ({
+    ...item,
+    id: crypto.randomUUID(),
+    serviceIds:
+      item.serviceIds?.map((id) => {
+        const replacement = ids.get(id);
+        if (!replacement) {
+          throw new Error('Missing service in source schedule');
+        }
+        return replacement;
+      }) ?? null,
+  }));
+  return { times, order: { ...source.order, items } };
+}
+
+export function timeOrder(order: ServiceOrder, serviceId: string) {
+  const included = order.items.filter((item) => includesService(item, serviceId));
+  function length(section: OrderItem['section']) {
+    return included.reduce((sum, item) => sum + (item.section === section ? item.duration : 0), 0);
+  }
+  const total = length('during');
+  const offsets = new Map<string, number>();
+  const cursor = { before: -length('before'), during: 0, after: total };
+  for (const item of included) {
+    offsets.set(item.id, cursor[item.section]);
+    cursor[item.section] += item.duration;
+  }
+  const overrun = order.targetMinutes === null ? 0 : Math.max(0, total - order.targetMinutes * 60);
+  return { offsets, total, overrun };
+}
+
+export function durationLabel(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export function parseDuration(value: string) {
+  if (!/^\d{1,3}(?::[0-5]\d)?$/u.test(value)) {
+    return null;
+  }
+  const [minutes, seconds = '0'] = value.split(':');
+  return Number(minutes) * 60 + Number(seconds);
+}
+
+export function moveItem(items: OrderItem[], move: { from: string; to: string }) {
+  const from = items.findIndex((item) => item.id === move.from);
+  const to = items.findIndex((item) => item.id === move.to);
+  const item = items[from];
+  const target = items[to];
+  if (!item || !target || from === to || item.section !== target.section) {
+    return items;
+  }
+  return items.toSpliced(from, 1).toSpliced(to, 0, item);
+}

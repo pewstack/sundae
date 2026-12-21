@@ -1,0 +1,337 @@
+import { Badge } from '@sundae/design-system/components/badge';
+import { Button } from '@sundae/design-system/components/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@sundae/design-system/components/dropdown-menu';
+import { cn } from '@sundae/design-system/lib/utils';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  BookOpenIcon,
+  CircleDashedIcon,
+  EllipsisIcon,
+  GripVerticalIcon,
+  MusicIcon,
+  PencilIcon,
+  Repeat2Icon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from 'lucide-react';
+import { useState } from 'react';
+import { useFormatter, useTranslations } from 'use-intl';
+import type { OrderItem, Plan, PlanTime } from '../../contracts';
+import { durationLabel, maxItems, sections, timeOrder } from '../../Order';
+import { localDate } from '../../Schedule';
+
+type Editing = {
+  onEdit: (item: OrderItem) => void;
+  onMove: (from: string, to: string) => void;
+  onRepeat: (item: OrderItem) => void;
+  onRemove: (item: OrderItem) => void;
+};
+
+function ItemTools(props: {
+  item: OrderItem;
+  name: string;
+  previous?: OrderItem;
+  next?: OrderItem;
+  full: boolean;
+  editing: Editing;
+}) {
+  const t = useTranslations('Planner');
+  const { item, editing } = props;
+  return (
+    <div className="flex items-center">
+      {(['up', 'down'] as const).map((direction) => {
+        const to = direction === 'up' ? props.previous : props.next;
+        const Icon = direction === 'up' ? ArrowUpIcon : ArrowDownIcon;
+        const label = t(`move_${direction}`, { name: props.name });
+        return (
+          <Button
+            key={direction}
+            variant="ghost"
+            size="icon"
+            disabled={!to}
+            title={label}
+            aria-label={label}
+            onClick={() => {
+              if (to) {
+                editing.onMove(item.id, to.id);
+              }
+            }}
+          >
+            <Icon aria-hidden="true" />
+          </Button>
+        );
+      })}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={t('item_options', { name: props.name })}>
+            <EllipsisIcon aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            onSelect={() => {
+              editing.onEdit(item);
+            }}
+          >
+            <PencilIcon aria-hidden="true" />
+            {t('edit_item')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={props.full}
+            onSelect={() => {
+              editing.onRepeat(item);
+            }}
+          >
+            <Repeat2Icon aria-hidden="true" />
+            {t('repeat_item')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => {
+              editing.onRemove(item);
+            }}
+          >
+            <Trash2Icon aria-hidden="true" />
+            {t('remove_item')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function ItemTitle(props: {
+  item: OrderItem;
+  services: PlanTime[];
+  name: string;
+  editing?: Editing;
+}) {
+  const t = useTranslations('Planner');
+  const { item, editing } = props;
+  const dragType = `application/x-sundae-planner-${item.section}`;
+  const [over, setOver] = useState(false);
+  const icons = { reading: BookOpenIcon, song: MusicIcon, placeholder: CircleDashedIcon };
+  const Icon = item.kind === 'heading' || item.kind === 'general' ? undefined : icons[item.kind];
+  const content = (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+      {Icon && <Icon aria-label={t(item.kind)} className="size-4 shrink-0 text-primary" />}
+      <span
+        className={
+          item.kind === 'heading' ? 'text-heading-4 text-primary' : 'font-semibold text-heading'
+        }
+      >
+        {props.name}
+      </span>
+      {item.key && <Badge>{item.key}</Badge>}
+      {item.leader && <span className="font-normal text-subtle-foreground">{item.leader}</span>}
+      {item.serviceIds && (
+        <Badge variant="outline">
+          {t('only_at', {
+            times: props.services
+              .filter((slot) => item.serviceIds?.includes(slot.id))
+              .map((slot) => slot.time)
+              .join(' · '),
+          })}
+        </Badge>
+      )}
+    </span>
+  );
+  if (!editing) {
+    return item.kind === 'heading' ? <h5>{content}</h5> : content;
+  }
+  return (
+    <Button
+      variant="ghost"
+      id={`edit-${item.id}`}
+      className={cn(
+        'w-full min-w-0 justify-start px-0 text-start',
+        over && 'bg-accent ring-1 ring-primary',
+      )}
+      aria-label={t('edit_named_item', { name: props.name })}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.setData(dragType, item.id);
+        event.dataTransfer.effectAllowed = 'move';
+      }}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes(dragType)) {
+          event.preventDefault();
+          setOver(true);
+        }
+      }}
+      onDragLeave={() => {
+        setOver(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        editing.onMove(event.dataTransfer.getData(dragType), item.id);
+      }}
+      onClick={() => {
+        editing.onEdit(item);
+      }}
+    >
+      <GripVerticalIcon aria-hidden="true" className="cursor-grab" />
+      {content}
+    </Button>
+  );
+}
+
+function ItemNotes(props: { item: OrderItem }) {
+  const t = useTranslations('Planner');
+  return (
+    <dl className="grid gap-1 pb-1 text-body-sm whitespace-pre-wrap empty:hidden">
+      {(['cue', 'notes', 'music', 'technical'] as const).map(
+        (field) =>
+          props.item[field] && (
+            <div key={field}>
+              <dt
+                className={cn(
+                  'me-2 inline text-caption-bold text-subtle-foreground',
+                  field === 'cue' && 'text-primary',
+                )}
+              >
+                {t(field)}
+              </dt>
+              <dd className="inline">{props.item[field]}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+
+function useClock(plan: Plan) {
+  const format = useFormatter();
+  return (service: PlanTime, seconds: number) => {
+    const start = plan.starts[service.id];
+    if (start === undefined) {
+      return '';
+    }
+    const instant = new Date(start + seconds * 1000);
+    const sameDay = localDate(plan.timezone, instant) === plan.date;
+    return format.dateTime(instant, {
+      timeZone: plan.timezone,
+      hourCycle: 'h23',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: seconds % 60 ? '2-digit' : undefined,
+      day: sameDay ? undefined : 'numeric',
+      month: sameDay ? undefined : 'short',
+    });
+  };
+}
+
+export function OrderView(props: { plan: Plan; editing?: Editing }) {
+  const t = useTranslations('Planner');
+  const { plan, editing } = props;
+  const { order } = plan;
+  const clock = useClock(plan);
+  const [selected, setSelected] = useState<string>();
+  const services = plan.times.filter((slot) => slot.kind === 'service');
+  const runs = services.map((slot) => ({ slot, ...timeOrder(order, slot.id) }));
+  const current = runs.find((run) => run.slot.id === selected) ?? runs[0];
+  if (!current) {
+    return null;
+  }
+  return (
+    <div className="@container/order grid min-w-0 gap-3 text-body-sm">
+      <div className="flex flex-wrap gap-2" aria-live="polite">
+        {runs.map(({ slot, total, overrun }) => (
+          <Button
+            key={slot.id}
+            variant="outline"
+            disabled={runs.length === 1}
+            className="min-w-0 flex-auto flex-wrap justify-start gap-x-3 gap-y-1 px-2 py-2 text-start font-normal disabled:cursor-default disabled:bg-card disabled:text-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+            aria-pressed={slot.id === current.slot.id}
+            onClick={() => {
+              setSelected(slot.id);
+            }}
+          >
+            <span className="font-semibold" data-numeric>
+              {slot.time} – {clock(slot, total)}
+            </span>
+            {slot.label && <span>{slot.label}</span>}
+            <span className="ms-auto" data-numeric>
+              {t('total', { length: durationLabel(total) })}
+            </span>
+            {overrun > 0 && (
+              <Badge variant="warning">
+                <TriangleAlertIcon aria-hidden="true" />
+                {t('overrun', { length: durationLabel(overrun) })}
+              </Badge>
+            )}
+          </Button>
+        ))}
+      </div>
+      {!editing && order.targetMinutes !== null && (
+        <p className="text-caption text-subtle-foreground">
+          {t('target', { minutes: order.targetMinutes })}
+        </p>
+      )}
+      {sections.map((section) => {
+        const items = order.items.filter(
+          (item) =>
+            item.section === section && (editing !== undefined || current.offsets.has(item.id)),
+        );
+        if (!items.length) {
+          return null;
+        }
+        return (
+          <section key={section}>
+            <h4 className="mb-1 text-caption-bold text-subtle-foreground">{t(section)}</h4>
+            <ol className="divide-y divide-border border-y border-border">
+              {items.map((item, index) => {
+                const offset = current.offsets.get(item.id);
+                const name = item.title || t('placeholder');
+                return (
+                  <li
+                    key={item.id}
+                    className="grid min-w-0 grid-cols-[auto_1fr] items-start gap-x-2 py-1.5 @md/order:grid-cols-[5rem_1fr_auto]"
+                  >
+                    <div
+                      className={cn(
+                        'grid gap-0.5 text-caption text-subtle-foreground',
+                        editing && 'pt-1.5',
+                      )}
+                      data-numeric
+                    >
+                      {offset !== undefined && (
+                        <span className="text-body-sm font-semibold text-foreground">
+                          {clock(current.slot, offset)}
+                        </span>
+                      )}
+                      {item.kind !== 'heading' && <span>{durationLabel(item.duration)}</span>}
+                    </div>
+                    <div className="grid min-w-0 gap-1">
+                      <ItemTitle item={item} name={name} services={services} editing={editing} />
+                      <ItemNotes item={item} />
+                    </div>
+                    {editing && (
+                      <div className="col-span-2 justify-self-end @md/order:col-span-1">
+                        <ItemTools
+                          item={item}
+                          name={name}
+                          editing={editing}
+                          previous={items[index - 1]}
+                          next={items[index + 1]}
+                          full={order.items.length >= maxItems}
+                        />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

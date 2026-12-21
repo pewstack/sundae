@@ -20,6 +20,7 @@ import { PlanDetail } from './PlanDetail';
 import { newPlan } from './PlanFields';
 import { PlanList } from './PlanList';
 import { ServiceTypes, TypeEditor } from './ServiceTypes';
+import { Templates } from './Templates';
 
 export function PlannerUnavailable() {
   const t = useTranslations('Planner');
@@ -35,7 +36,7 @@ function afterChange(
   view: PlannerView,
   snapshot: PlannerSnapshot,
 ): PlannerView | undefined {
-  if (change.type === 'serviceType' || change.type === 'cancel') {
+  if (change.type === 'serviceType' || change.type === 'cancel' || change.type === 'order') {
     return undefined;
   }
   if (change.type === 'archive' && change.archived) {
@@ -71,10 +72,11 @@ export function PlannerWorkspace(props: {
   view?: PlannerView;
   onNavigate: (view: PlannerView) => void;
   onRefresh: () => void;
+  onTemplates: () => void;
 }) {
   const t = useTranslations('Planner');
   const { view, snapshot, canEdit } = props;
-  const { types, active } = snapshot;
+  const { types, active, templates } = snapshot;
   const [unavailable, setUnavailable] = useState(false);
   const [pending, startTransition] = useTransition();
   const verify = useEffectEvent(async () => {
@@ -110,7 +112,20 @@ export function PlannerWorkspace(props: {
       if (result === 'unavailable') {
         setUnavailable(true);
       }
-      if (result === 'ok' && view) {
+      if (result !== 'ok') {
+        return result;
+      }
+      if (change.type === 'saveTemplate') {
+        props.onTemplates();
+      } else if (change.type === 'useTemplate') {
+        const template = templates?.find((item) => item.id === change.id);
+        props.onNavigate({
+          tab:
+            change.date < localDate(template?.timezone ?? snapshot.timezone) ? 'past' : 'upcoming',
+          plan: change.newId,
+          page: 0,
+        });
+      } else if (view) {
         const next = afterChange(change, view, snapshot);
         if (next) {
           props.onNavigate(next);
@@ -125,11 +140,12 @@ export function PlannerWorkspace(props: {
   if (unavailable) {
     return <PlannerUnavailable />;
   }
+  const heading = view ? 'plans' : 'service_types';
   const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
   return (
     <>
       <WorkspacePageHeader
-        heading={t(view ? 'plans' : 'service_types')}
+        heading={t(templates ? 'templates' : heading)}
         metadata={props.churchName}
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -145,6 +161,7 @@ export function PlannerWorkspace(props: {
               <RefreshCwIcon aria-hidden="true" />
             </Button>
             {canEdit &&
+              !templates &&
               (view && initial ? (
                 <ChangeDialog
                   title={t('new_plan')}
@@ -188,7 +205,8 @@ export function PlannerWorkspace(props: {
           )}
         </WorkspaceColumns>
       )}
-      {(!view || (canEdit && !initial)) && (
+      {templates && <Templates templates={templates} types={types} onSave={save} />}
+      {!templates && (!view || (canEdit && !initial)) && (
         <ServiceTypes types={types} canEdit={canEdit} onSave={save} />
       )}
     </>
