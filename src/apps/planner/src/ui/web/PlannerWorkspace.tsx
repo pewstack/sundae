@@ -36,7 +36,12 @@ function afterChange(
   view: PlannerView,
   snapshot: PlannerSnapshot,
 ): PlannerView | undefined {
-  if (change.type === 'serviceType' || change.type === 'cancel' || change.type === 'order') {
+  if (
+    change.type === 'serviceType' ||
+    change.type === 'cancel' ||
+    change.type === 'order' ||
+    change.type === 'importCollection'
+  ) {
     return undefined;
   }
   if (change.type === 'archive' && change.archived) {
@@ -64,25 +69,17 @@ function afterChange(
   };
 }
 
-export function PlannerWorkspace(props: {
-  churchName: string;
-  canEdit: boolean;
-  snapshot: PlannerSnapshot;
-  actions: PlannerActions;
-  view?: PlannerView;
-  onNavigate: (view: PlannerView) => void;
-  onRefresh: () => void;
-  onTemplates: () => void;
-}) {
-  const t = useTranslations('Planner');
-  const { view, snapshot, canEdit } = props;
-  const { types, active, templates } = snapshot;
+function useAccess(actions: PlannerActions) {
+  const [musicRevoked, setMusicRevoked] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [pending, startTransition] = useTransition();
+
   const verify = useEffectEvent(async () => {
     if (!unavailable && document.visibilityState === 'visible') {
       try {
-        if (!(await props.actions.verify())) {
+        const access = await actions.verify();
+        if (access) {
+          setMusicRevoked(!access.music);
+        } else {
           setUnavailable(true);
         }
       } catch {
@@ -105,6 +102,30 @@ export function PlannerWorkspace(props: {
       window.removeEventListener('pageshow', checkAccess);
     };
   }, []);
+
+  return {
+    music: musicRevoked ? undefined : actions.music,
+    unavailable,
+    setUnavailable,
+    setMusicRevoked,
+  };
+}
+
+export function PlannerWorkspace(props: {
+  churchName: string;
+  canEdit: boolean;
+  snapshot: PlannerSnapshot;
+  actions: PlannerActions;
+  view?: PlannerView;
+  onNavigate: (view: PlannerView) => void;
+  onRefresh: () => void;
+  onTemplates: () => void;
+}) {
+  const t = useTranslations('Planner');
+  const { view, snapshot, canEdit } = props;
+  const { types, active, templates } = snapshot;
+  const [pending, startTransition] = useTransition();
+  const { music, unavailable, setUnavailable, setMusicRevoked } = useAccess(props.actions);
 
   async function save(change: PlannerChange): Promise<PlannerResult> {
     try {
@@ -155,7 +176,10 @@ export function PlannerWorkspace(props: {
               aria-label={t('refresh')}
               loading={pending}
               onClick={() => {
-                startTransition(props.onRefresh);
+                startTransition(() => {
+                  setMusicRevoked(false);
+                  props.onRefresh();
+                });
               }}
             >
               <RefreshCwIcon aria-hidden="true" />
@@ -195,6 +219,7 @@ export function PlannerWorkspace(props: {
             <PlanDetail
               key={active.id}
               plan={active}
+              music={music}
               types={types}
               selected={Boolean(view.plan)}
               onSave={save}

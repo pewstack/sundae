@@ -27,13 +27,43 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
-import { transposeChart } from '../../Chart';
 import type { Collection, CollectionEntry, Song } from '../../contracts';
 import { maxCollectionEntries } from '../../Limits';
 import { changeEntry, revisionKey } from '../../Rehearsal';
-import { Chart } from './Chart';
+import { PerformanceChart } from './Chart';
 import { SaveError } from './SaveError';
 import { useRevision, useSongLookup } from './useSongLookup';
+
+export function VersionSelect(props: {
+  songId: string;
+  revisionId: string;
+  pending?: boolean;
+  onChange: (revisionId: string) => void;
+}) {
+  const t = useTranslations('Songs');
+  const versions = useSongLookup({ type: 'versions', songId: props.songId });
+  const options = versions?.type === 'versions' ? versions.versions : [];
+  return options.length > 1 ? (
+    <Field label={t('arrangement_version')}>
+      <NativeSelect
+        value={props.revisionId}
+        disabled={props.pending}
+        onChange={(event) => {
+          props.onChange(event.target.value);
+        }}
+      >
+        {options.map((song) => (
+          <NativeSelectOption key={song.revisionId} value={song.revisionId}>
+            {t('arrangement_revision', { name: song.arrangement, revision: song.revision })} ·{' '}
+            {song.key}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </Field>
+  ) : (
+    <p>{t(versions ? 'only_version' : 'loading')}</p>
+  );
+}
 
 function VersionPicker(props: {
   entry: CollectionEntry;
@@ -45,8 +75,6 @@ function VersionPicker(props: {
   const t = useTranslations('Songs');
   const format = useFormatter();
   const [revisionId, setRevisionId] = useState(props.entry.revisionId);
-  const versions = useSongLookup({ type: 'versions', songId: props.song.songId });
-  const options = versions?.type === 'versions' ? versions.versions : [];
   const selected = useRevision(props.song, revisionId);
   const key = revisionKey(props.entry.key, selected?.key ?? props.entry.key);
   return (
@@ -60,26 +88,12 @@ function VersionPicker(props: {
           })}
         </DialogDescription>
       </DialogHeader>
-      {options.length > 1 ? (
-        <Field label={t('arrangement_version')}>
-          <NativeSelect
-            value={revisionId}
-            disabled={props.pending}
-            onChange={(event) => {
-              setRevisionId(event.target.value);
-            }}
-          >
-            {options.map((song) => (
-              <NativeSelectOption key={song.revisionId} value={song.revisionId}>
-                {t('arrangement_revision', { name: song.arrangement, revision: song.revision })} ·{' '}
-                {song.key}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-      ) : (
-        <p>{t(versions ? 'only_version' : 'loading')}</p>
-      )}
+      <VersionSelect
+        songId={props.song.songId}
+        revisionId={revisionId}
+        pending={props.pending}
+        onChange={setRevisionId}
+      />
       {selected && (
         <div className="grid min-w-0 gap-3">
           <div>
@@ -102,7 +116,7 @@ function VersionPicker(props: {
             // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard users scroll the preview.
             tabIndex={0}
           >
-            <Chart chart={transposeChart(selected.chart, { from: selected.key, to: key })} chords />
+            <PerformanceChart song={selected} performanceKey={key} chords />
           </section>
         </div>
       )}

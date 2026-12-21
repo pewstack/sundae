@@ -31,7 +31,7 @@ import { canClaimCollection } from './CollectionOwnership';
 
 type Reader = { churchId: string; userId: string; canEdit: boolean };
 
-function visibleCollections(reader: Reader) {
+function visibleCollections(reader: Pick<Reader, 'churchId' | 'userId'>) {
   return and(
     eq(collectionTable.churchId, reader.churchId),
     or(eq(collectionTable.ownerId, reader.userId), eq(collectionTable.isPublic, true)),
@@ -425,4 +425,108 @@ export async function readSongs(
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );
+}
+
+type Musician = { db: DbExecutor; churchId: string; userId: string };
+
+/**
+ * Lists nonempty collections that this musician may import.
+ * @param options Verified musician and church.
+ * @returns Visible collections and their current sizes.
+ */
+export async function readCollectionChoices(options: Musician) {
+  return await options.db
+    .select({
+      id: collectionTable.id,
+      title: collectionTable.title,
+      version: collectionTable.version,
+      isPublic: collectionTable.isPublic,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(collectionTable)
+    .innerJoin(
+      entry,
+      and(eq(entry.churchId, collectionTable.churchId), eq(entry.collectionId, collectionTable.id)),
+    )
+    .where(visibleCollections(options))
+    .groupBy(collectionTable.churchId, collectionTable.id)
+    .orderBy(collectionTable.title);
+}
+
+/**
+ * Reads the exact visible edition in one statement, including archived entries.
+ * @param options Verified musician, church and requested collection version.
+ * @returns Ordered appearances or an empty list for a stale or inaccessible collection.
+ */
+export async function readCollectionOrder(
+  options: Musician & { collectionId: string; version: number },
+) {
+  return await options.db
+    .select({
+      revisionId: entry.revisionId,
+      title: sql<string>`${revision.fields}->>'title'`,
+      key: entry.key,
+    })
+    .from(collectionTable)
+    .innerJoin(
+      entry,
+      and(eq(entry.churchId, collectionTable.churchId), eq(entry.collectionId, collectionTable.id)),
+    )
+    .innerJoin(
+      revision,
+      and(eq(revision.churchId, entry.churchId), eq(revision.id, entry.revisionId)),
+    )
+    .where(
+      and(
+        visibleCollections(options),
+        eq(collectionTable.id, options.collectionId),
+        eq(collectionTable.version, options.version),
+      ),
+    )
+    .orderBy(entry.position);
+}
+
+/**
+ * Resolves candidate pins from the library without loading chart text.
+ * @param options Verified library scope and requested revision IDs.
+ * @returns Visible revision titles and original keys.
+ */
+export async function readLibraryPins(options: {
+  db: DbExecutor;
+  churchId: string;
+  canEdit: boolean;
+  ids: string[];
+}) {
+  if (!options.ids.length) {
+    return [];
+  }
+  return await options.db
+    .select({
+      revisionId: revision.id,
+      title: sql<string>`${revision.fields}->>'title'`,
+      key: versionSummary.key,
+    })
+    .from(revision)
+    .innerJoin(arrangement, arrangementJoin)
+    .innerJoin(song, songJoin)
+    .where(
+      and(
+        eq(revision.churchId, options.churchId),
+        inArray(revision.id, options.ids),
+        options.canEdit ? undefined : eq(song.archived, false),
+      ),
+    );
+}
+
+/**
+ * Loads exact pins from a server-authorized service order, never a client selection.
+ * @param options Verified musician and revision IDs from a stored order.
+ * @returns Distinct charts and personal display settings.
+ */
+export async function readPinnedMusic(options: Musician & { revisionIds: string[] }) {
+  const charts = await readCharts(options.db, {
+    churchId: options.churchId,
+    ids: [...new Set(options.revisionIds)],
+  });
+  return { charts, preferences: await readPreferences(options) };
 }

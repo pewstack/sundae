@@ -254,6 +254,9 @@ importers:
       '@sundae/app-churches':
         specifier: workspace:*
         version: link:../churches
+      '@sundae/app-songs':
+        specifier: workspace:*
+        version: link:../songs
       '@sundae/design-system':
         specifier: workspace:*
         version: link:../../design-system

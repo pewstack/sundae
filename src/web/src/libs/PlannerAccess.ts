@@ -1,6 +1,19 @@
-import type { PlannerActions, PlannerView } from '@sundae/app-planner/contracts';
+import type {
+  MusicActions,
+  Plan,
+  PlannerActions,
+  PlannerView,
+  SongPlanActions,
+} from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
-import { changePlanner, readPlanner } from '@sundae/app-planner/queries';
+import {
+  changePlanner,
+  readPlanner,
+  readPlannerMusic,
+  readSongDestinations,
+} from '@sundae/app-planner/queries';
+import { songsApp } from '@sundae/app-songs/definition';
+import { changeSongs, lookupSong, readCollectionChoices } from '@sundae/app-songs/queries';
 import { allows } from '@sundae/libs/registry';
 import { revalidatePath } from 'next/cache';
 import { notFound } from 'next/navigation';
@@ -31,10 +44,102 @@ async function resolveAccess(target: Target) {
   ) {
     return null;
   }
+  const library = songsApp.permissions[0].key;
+  const songs =
+    appCatalog.offers(songsApp.id) &&
+    settings.apps.some((app) => app.id === songsApp.id) &&
+    allows(settings.permissions, { [library]: ['read'] })
+      ? { userId: target.userId, canEdit: allows(settings.permissions, { [library]: ['write'] }) }
+      : undefined;
   return {
+    songs,
     db: appRuntime.db,
     churchId: church.id,
     canEdit: allows(settings.permissions, { [resource]: ['write'] }),
+  };
+}
+
+async function resolveLibrary(target: Target) {
+  const access = await resolveAccess(target);
+  return access?.canEdit && access.songs
+    ? { db: access.db, churchId: access.churchId, ...access.songs }
+    : null;
+}
+
+function musicActions(target: Target, plan: Pick<Plan, 'id' | 'version'>): MusicActions {
+  return {
+    lookup: async (query) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current?.canEdit || !current.songs) {
+        return null;
+      }
+      const result = await lookupSong({
+        db: current.db,
+        churchId: current.churchId,
+        ...current.songs,
+        query,
+      });
+      // Archival removes the song from library lookup. Only the exact pin in
+      // the server-bound draft can still be previewed by a library reader.
+      if (query.type === 'revision' && result.type === 'revision' && !result.song) {
+        const music = await readPlannerMusic({
+          ...current,
+          target: plan,
+          previewId: query.revisionId,
+        });
+        return { type: 'revision', song: music?.charts[0] };
+      }
+      return result;
+    },
+    collections: async () => {
+      'use server';
+      const library = await resolveLibrary(target);
+      return library ? await readCollectionChoices(library) : null;
+    },
+    rehearse: async () => {
+      'use server';
+      const current = await resolveAccess(target);
+      return current ? await readPlannerMusic({ ...current, target: plan }) : null;
+    },
+    preferences: async (edit) => {
+      'use server';
+      const library = await resolveLibrary(target);
+      if (!library) {
+        return null;
+      }
+      const result = await changeSongs({ ...library, change: { type: 'preferences', edit } });
+      return typeof result === 'object' ? result.preferences : null;
+    },
+  };
+}
+
+function revalidatePlanner() {
+  revalidatePath('/[locale]/(auth)/(dashboard)/[organizationSlug]/[churchSlug]/planner', 'layout');
+}
+
+export async function getSongPlanActions(target: Target): Promise<SongPlanActions | undefined> {
+  if (!(await resolveLibrary(target))) {
+    return undefined;
+  }
+  return {
+    plans: async () => {
+      'use server';
+      const current = await resolveAccess(target);
+      return current?.songs && current.canEdit ? await readSongDestinations(current) : null;
+    },
+    append: async (change) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current?.songs || !current.canEdit || change?.type !== 'appendSong') {
+        return 'unavailable';
+      }
+      const result = await changePlanner({ ...current, change });
+      if (result === 'ok') {
+        revalidatePlanner();
+      }
+      return result;
+    },
   };
 }
 
@@ -59,7 +164,12 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     notFound();
   }
   const { canEdit } = access;
+  const { active } = snapshot;
   const actions: PlannerActions = {
+    music:
+      access.songs && canEdit && active
+        ? musicActions(target, { id: active.id, version: active.version })
+        : undefined,
     change: async (change) => {
       'use server';
       const current = await resolveAccess(target);
@@ -69,10 +179,7 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
       try {
         const status = await changePlanner({ ...current, change });
         if (status === 'ok') {
-          revalidatePath(
-            '/[locale]/(auth)/(dashboard)/[organizationSlug]/[churchSlug]/planner',
-            'layout',
-          );
+          revalidatePlanner();
         }
         return status;
       } catch {
@@ -84,8 +191,14 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     verify: async () => {
       'use server';
       const current = await resolveAccess(target);
-      return Boolean(current && (!canEdit || current.canEdit));
+      return current && (!canEdit || current.canEdit) ? { music: Boolean(current.songs) } : null;
     },
   };
-  return { actions, canEdit, snapshot, churchName: church.name };
+  return {
+    actions,
+    canEdit,
+    snapshot,
+    churchName: church.name,
+    workspaceKey: `${target.userId}.${target.churchId}`,
+  };
 }
