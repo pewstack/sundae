@@ -147,6 +147,7 @@ test.describe('Songs', () => {
     await expect(page).toHaveURL(/\?song=/u);
     await search.fill('morning light');
     await expect(page).toHaveURL(filtered);
+    await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-busy', 'false');
     const stored = await page.evaluate(() =>
       JSON.stringify([window.history.state, localStorage, sessionStorage]),
     );

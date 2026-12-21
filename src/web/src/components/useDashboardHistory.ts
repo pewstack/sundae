@@ -78,22 +78,30 @@ function restoreFocus(element: HTMLElement, selector: string) {
     const target = saved?.matches('[role="tab"][aria-selected="false"]')
       ? saved.closest('[role="tablist"]')?.querySelector<HTMLElement>('[aria-selected="true"]')
       : saved;
-    target?.focus({ preventScroll: true });
-    return Boolean(target);
-  }
-  if (focus()) {
-    return null;
+    // A paged list keeps its previous rows inert while the requested results load.
+    if (!target || target.closest('[inert]')) {
+      return false;
+    }
+    target.focus({ preventScroll: true });
+    return true;
   }
   const observer = new MutationObserver(() => {
     if (focus()) {
       observer.disconnect();
     }
   });
+  // The URL can stay the same while another popstate listener restores a private search.
+  // Wait for that render before focusing a row that may be about to become inert.
+  const frame = requestAnimationFrame(() => {
+    if (!focus()) {
+      observer.observe(element, { childList: true, subtree: true, attributeFilter: ['inert'] });
+    }
+  });
   const stop = () => {
+    cancelAnimationFrame(frame);
     observer.disconnect();
   };
   element.addEventListener('focusin', stop, { once: true });
-  observer.observe(element, { childList: true, subtree: true });
   return () => {
     stop();
     element.removeEventListener('focusin', stop);
