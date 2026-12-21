@@ -10,6 +10,8 @@ export function dutyTimes(times: PlanTime[], serviceId: string | null) {
 }
 
 type Interval = { start: number; end: number };
+type DutyInterval = Interval & { sharedSlotId: string | null };
+type ScheduledDuty = { planId: string; intervals: DutyInterval[] };
 
 export function remainingDuty(options: {
   times: PlanTime[];
@@ -18,7 +20,7 @@ export function remainingDuty(options: {
   now: number;
 }) {
   const times: PlanTime[] = [];
-  const intervals: Interval[] = [];
+  const intervals: DutyInterval[] = [];
   for (const slot of dutyTimes(options.times, options.serviceId)) {
     const start = options.starts[slot.id];
     if (start === undefined) {
@@ -27,14 +29,22 @@ export function remainingDuty(options: {
     const end = start + slotMinutes(slot) * 60_000;
     if (end > options.now) {
       times.push(slot);
-      intervals.push({ start, end });
+      intervals.push({ start, end, sharedSlotId: slot.kind === 'service' ? null : slot.id });
     }
   }
   return { times, intervals };
 }
 
-export function overlaps(left: Interval[], right: Interval[]) {
-  return left.some((a) => right.some((b) => a.start < b.end && b.start < a.end));
+export function overlaps(left: ScheduledDuty, right: ScheduledDuty) {
+  const samePlan = left.planId === right.planId;
+  return left.intervals.some((a) =>
+    right.intervals.some(
+      (b) =>
+        a.start < b.end &&
+        b.start < a.end &&
+        (!samePlan || a.sharedSlotId === null || a.sharedSlotId !== b.sharedSlotId),
+    ),
+  );
 }
 
 // An event ending at midnight leaves the next local day free.

@@ -135,7 +135,13 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
     const user = assignee(row.position, accounts);
     const active = user && !row.cancelled && row.position.status !== 'declined';
     const duty = remainingDuty({ ...row, serviceId: row.position.serviceId, now });
-    return { row, user, times: duty.times, intervals: active ? duty.intervals : [] };
+    return {
+      row,
+      user,
+      planId: row.position.planId,
+      times: duty.times,
+      intervals: active ? duty.intervals : [],
+    };
   });
   const visible = duties.filter(({ row, times }) =>
     planId
@@ -160,15 +166,12 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
     duties.filter((duty) => duty.intervals.length),
     (duty) => duty.user?.userId,
   );
-  const result = visible.map(({ row, user, times, intervals }) => {
-    const slot = row.position;
+  const result = visible.map((duty) => {
+    const { row, user, times, intervals } = duty;
     const others = byUser.get(user?.userId) ?? [];
     const warnings = {
       overlap:
-        intervals.length > 0 &&
-        others.some(
-          (other) => other.row.position.id !== slot.id && overlaps(intervals, other.intervals),
-        ),
+        intervals.length > 0 && others.some((other) => other !== duty && overlaps(duty, other)),
       unavailable: unavailableDuring({
         intervals,
         timezone: row.timezone,

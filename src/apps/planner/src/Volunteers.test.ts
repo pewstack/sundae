@@ -22,10 +22,9 @@ const rehearsal: PlanTime = {
 };
 const position = { id: crypto.randomUUID(), serviceId: second.id, name: 'Piano' };
 const times = [rehearsal, service, second];
+const starts = { [service.id]: 0, [second.id]: 3_600_000, [rehearsal.id]: -54_000_000 };
 
 describe(remainingDuty, () => {
-  const starts = { [service.id]: 0, [second.id]: 3_600_000, [rehearsal.id]: -54_000_000 };
-
   it('includes the rehearsal and only the assigned service', () => {
     const { intervals: slots } = remainingDuty({
       times,
@@ -34,11 +33,9 @@ describe(remainingDuty, () => {
       now: -54_000_000,
     });
     expect(slots).toStrictEqual([
-      { start: -54_000_000, end: -48_600_000 },
-      { start: 3_600_000, end: 7_200_000 },
+      { start: -54_000_000, end: -48_600_000, sharedSlotId: rehearsal.id },
+      { start: 3_600_000, end: 7_200_000, sharedSlotId: null },
     ]);
-    expect(overlaps(slots, [{ start: 0, end: 3_600_000 }])).toBeFalsy();
-    expect(overlaps(slots, [{ start: -49_000_000, end: -48_000_000 }])).toBeTruthy();
   });
 
   it('keeps ongoing intervals until their exact end and excludes unrelated services', () => {
@@ -57,6 +54,38 @@ describe(remainingDuty, () => {
     const day = { timezone: 'America/New_York', dates: ['2030-03-10'] };
     expect(unavailableDuring({ ...day, intervals: [{ start, end }] })).toBeFalsy();
     expect(unavailableDuring({ ...day, intervals: [{ start, end: end + 1 }] })).toBeTruthy();
+  });
+});
+
+describe(overlaps, () => {
+  const planId = crypto.randomUUID();
+  const schedule = { times, starts, now: -54_000_000 };
+  const early = { planId, ...remainingDuty({ ...schedule, serviceId: service.id }) };
+  const late = { planId, ...remainingDuty({ ...schedule, serviceId: second.id }) };
+
+  it('ignores a shared rehearsal only within the same plan', () => {
+    expect(overlaps(early, late)).toBeFalsy();
+    expect(overlaps(early, { ...late, planId: crypto.randomUUID() })).toBeTruthy();
+  });
+
+  it('flags the same service and overlapping services despite a shared rehearsal', () => {
+    const all = remainingDuty({ ...schedule, serviceId: null });
+    const longer = times.map((slot) => (slot.id === service.id ? { ...slot, minutes: 61 } : slot));
+    const extended = remainingDuty({ ...schedule, times: longer, serviceId: service.id });
+    expect(overlaps(early, { planId, ...all })).toBeTruthy();
+    expect(overlaps({ planId, ...extended }, late)).toBeTruthy();
+  });
+
+  it('flags distinct overlapping rehearsals on the same plan', () => {
+    const other = { ...rehearsal, id: crypto.randomUUID() };
+    const both = {
+      ...schedule,
+      times: [...times, other],
+      starts: { ...starts, [other.id]: -49_000_000 },
+    };
+    const first = remainingDuty({ ...both, serviceId: service.id });
+    const last = remainingDuty({ ...both, serviceId: second.id });
+    expect(overlaps({ planId, ...first }, { planId, ...last })).toBeTruthy();
   });
 });
 
