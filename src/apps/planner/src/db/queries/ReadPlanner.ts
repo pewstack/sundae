@@ -31,11 +31,12 @@ async function detail(
     id: string;
     published: boolean;
     report?: boolean;
+    coordinatorId?: string;
     songs?: Scope['songs'];
     types: PlannerSnapshot['types'];
   },
 ) {
-  const { churchId, id, published, types } = options;
+  const { churchId, id, published, types, coordinatorId } = options;
   const [approved] = await db
     .select({ record: publication, starts: starts(publication) })
     .from(publication)
@@ -91,7 +92,7 @@ async function detail(
   if (!active || !type) {
     return null;
   }
-  const { order, choices, leaders } = await resolveLeaders({ db, churchId }, active);
+  const { order, choices, leaders } = await resolveLeaders({ db, churchId, coordinatorId }, active);
   return {
     active: { ...active, order },
     leaders: choices,
@@ -291,6 +292,7 @@ export async function readSnapshot(options: {
         id,
         published,
         types,
+        coordinatorId: options.coordinatorId,
         songs: options.songs,
         report: Boolean(canEdit && options.publisher),
       })

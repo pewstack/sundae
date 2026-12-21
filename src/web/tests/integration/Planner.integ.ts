@@ -1350,6 +1350,15 @@ test.describe('Volunteer scheduling', () => {
       ),
     ).toBe('ok');
     expect(await openings()).toEqual([]);
+    const publisher = { id: 'editor', name: 'Sam' };
+    const review = await readPlanner({
+      db: store.db,
+      ...north,
+      publisher,
+      view: { ...upcoming, plan: id },
+    });
+    expect(review?.active?.order.items[0]?.leader).toBe('Max');
+    expect(review?.leaders?.[0]?.leader).toBe('Piano');
     expect(
       await store.save({ type: 'plan', plan: { ...plan, id, date: '2031-04-04', version: 6 } }),
     ).toBe('schedule_locked');
@@ -1357,7 +1366,7 @@ test.describe('Volunteer scheduling', () => {
       await changePlanner({
         db: store.db,
         ...north,
-        publisher: { id: 'editor', name: 'Sam' },
+        publisher,
         change: { type: 'publish', id, version: 6, serviceTypeVersion: 1, reviewedLeaders: [name] },
       });
     expect(await approveLeader('Stale name')).toBe('conflict');
@@ -1462,6 +1471,20 @@ test.describe('Volunteer scheduling', () => {
       ),
     ).toBe('ok');
   };
+
+  test('limits unlinked assignee names to coordinators in draft snapshots', async () => {
+    const target = await create('2031-03-02');
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    await accept(target.id);
+
+    const position = { id: target.positionId, name: 'Piano', serviceId };
+    const coordinator = await detail(target.id);
+    expect(coordinator?.leaders).toEqual([{ ...position, leader: 'Max' }]);
+    const editor = await store.read({ ...upcoming, plan: target.id });
+    expect(editor?.active?.order.items).toEqual([]);
+    expect(JSON.stringify(editor)).not.toMatch(/Max|musician/u);
+    expect(editor?.leaders).toEqual([{ ...position, leader: 'Piano' }]);
+  });
 
   test('preserves direct membership duties and feed across admin promotion and demotion', async () => {
     const { db } = store;
