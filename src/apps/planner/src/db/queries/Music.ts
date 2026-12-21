@@ -3,9 +3,10 @@ import { songRevisionTable } from '@sundae/app-songs/db';
 import { readCollectionOrder, readLibraryPins, readPinnedMusic } from '@sundae/app-songs/queries';
 import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { PlanSource, PlannerChange, ServiceOrder } from '../../contracts';
+import type { PlanSource, PlannerChange, PositionWarnings, ServiceOrder } from '../../contracts';
 import { maxItems, newItem, orderedItems, revisionIds, withoutChartDetails } from '../../Order';
 import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
+import { warningsChanged } from './ReadSchedule';
 
 export type Scope = {
   db: DbExecutor;
@@ -16,8 +17,8 @@ export type Scope = {
 
 type Access = Scope & { canEdit: boolean; target: PlanSource };
 
-export async function planStatus(options: Access) {
-  const { db, churchId, canEdit, target } = options;
+export async function planStatus(options: Access & { reviewedWarnings?: PositionWarnings[] }) {
+  const { db, churchId, canEdit, target, coordinatorId, reviewedWarnings } = options;
   const published = target.source === 'published';
   if (!published && !canEdit) {
     return null;
@@ -34,8 +35,15 @@ export async function planStatus(options: Access) {
   if (!record || (published && record.archived)) {
     return null;
   }
+  let changed = record.version !== target.version;
+  if (!changed && !published && coordinatorId && reviewedWarnings) {
+    changed = await warningsChanged(
+      { db, churchId, userId: coordinatorId, planId: target.id },
+      reviewedWarnings,
+    );
+  }
   return {
-    changed: record.version !== target.version,
+    changed,
     music: Boolean(options.songs) && !record.archived && !record.cancelled,
   };
 }

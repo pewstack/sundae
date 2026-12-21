@@ -7,6 +7,7 @@ import type {
   ScheduleAction,
   MusicActions,
   PlanSource,
+  PositionWarnings,
   PlannerActions,
   PlannerView,
   SongPlanActions,
@@ -235,14 +236,17 @@ async function workspace(params: DashboardParams) {
   return { churchName: church.name, target, access };
 }
 
-function scheduleAction(target: Target, planId?: string): ScheduleAction {
+function scheduleAction(
+  target: Target,
+  draft?: { id: string; reviewedWarnings: PositionWarnings[] },
+): ScheduleAction {
   return async (change) => {
     'use server';
     const current = await resolveAccess(target);
     const personal = change?.type === 'availability' || change?.type === 'respond';
     if (
       !current ||
-      (planId ? personal || !current.coordinatorId || change?.id !== planId : !personal)
+      (draft ? personal || !current.coordinatorId || change?.id !== draft.id : !personal)
     ) {
       return 'unavailable';
     }
@@ -251,6 +255,7 @@ function scheduleAction(target: Target, planId?: string): ScheduleAction {
         ...current,
         userId: target.userId,
         locale: target.locale,
+        reviewedWarnings: draft?.reviewedWarnings,
         change,
         dispatch: async ({ to, locale, reminder, idempotencyKey }) => {
           if (
@@ -366,11 +371,17 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     version: active.version,
     source: published ? 'published' : 'draft',
   };
+  const reviewedWarnings = snapshot.team?.positions
+    .filter((entry) => entry.volunteer && !snapshot.team?.withdrawOnly)
+    .map(({ id, overlap, unavailable }) => ({ id, overlap, unavailable }));
   const coordinator = Boolean(snapshot.team ?? snapshot.musicians);
   const reporting = Boolean(snapshot.completions?.length);
   const actions: PlannerActions = {
     completion: reporting && source ? completionActions(target, source) : undefined,
-    schedule: snapshot.team && active ? scheduleAction(target, active.id) : undefined,
+    schedule:
+      reviewedWarnings && active
+        ? scheduleAction(target, { id: active.id, reviewedWarnings })
+        : undefined,
     music: musicActions({ target, plan: source, hasLibrary: Boolean(access.songs), active }),
     change: async (change) => {
       'use server';
@@ -402,7 +413,7 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
         return null;
       }
       return source
-        ? await planStatus({ ...current, target: source })
+        ? await planStatus({ ...current, target: source, reviewedWarnings })
         : {
             music: Boolean(current.songs),
             changed: false,

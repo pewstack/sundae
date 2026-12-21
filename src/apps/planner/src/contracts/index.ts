@@ -242,6 +242,8 @@ export type Dispatch = (message: {
 
 type Warnings = { overlap: boolean; unavailable: boolean };
 
+export type PositionWarnings = Pick<Position, 'id'> & Warnings;
+
 export type TeamPosition = Position &
   Warnings & {
     volunteer?: Volunteer;

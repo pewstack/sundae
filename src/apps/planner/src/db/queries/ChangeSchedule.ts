@@ -1,6 +1,13 @@
+import { userTable } from '@sundae/app-users/db';
 import type { Database } from '@sundae/libs/db';
 import { and, eq, getTableColumns } from 'drizzle-orm';
-import type { Dispatch, Plan, PlannerResult, ScheduleChange } from '../../contracts';
+import type {
+  Dispatch,
+  Plan,
+  PlannerResult,
+  PositionWarnings,
+  ScheduleChange,
+} from '../../contracts';
 import { scheduleChangeSchema } from '../../validations';
 import { remainingDuty } from '../../Volunteers';
 import {
@@ -9,7 +16,7 @@ import {
   plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
 } from '../index';
-import { dispatchOptions, latestDelivery, scheduleStarts } from './ReadSchedule';
+import { dispatchOptions, latestDelivery, scheduleStarts, warningsChanged } from './ReadSchedule';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import { roster, assignee, locksSchedule, positionsFor } from './Volunteers';
 
@@ -19,9 +26,10 @@ type Options = {
   userId: string;
   locale: string;
   dispatch: Dispatch;
+  reviewedWarnings?: PositionWarnings[];
   change: unknown;
 };
-type Scope = ChurchScope & { userId: string; locale: string };
+type Scope = ChurchScope & Pick<Options, 'userId' | 'locale' | 'reviewedWarnings'>;
 type Target = Exclude<ScheduleChange, { type: 'availability' }>;
 type Booking = typeof delivery.$inferSelect;
 type Result = PlannerResult | Booking;
@@ -35,6 +43,18 @@ function activeSchedule(draft: Schedule, serviceId: string | null) {
 
 function positionTarget(scope: ChurchScope, row: PositionRow) {
   return and(eq(position.churchId, scope.churchId), eq(position.id, row.id));
+}
+
+async function staleWarnings(
+  scope: ChurchScope & Pick<Options, 'userId' | 'reviewedWarnings'>,
+  target: { row: PositionRow; accounts: Awaited<ReturnType<typeof roster>> },
+) {
+  const { row, accounts } = target;
+  const reviewed = scope.reviewedWarnings?.find((entry) => entry.id === row.id);
+  if (!reviewed) {
+    return true;
+  }
+  return await warningsChanged({ ...scope, planId: row.planId, accounts }, [reviewed]);
 }
 
 async function prepareMessage(
@@ -188,7 +208,10 @@ async function apply(
   if (change.type === 'assign') {
     return await assign({ scope, change, target, accounts });
   }
-  return assignee(target, accounts) ? await prepareMessage(scope, change, target) : 'conflict';
+  if (!assignee(target, accounts) || (await staleWarnings(scope, { row: target, accounts }))) {
+    return 'conflict';
+  }
+  return await prepareMessage(scope, change, target);
 }
 
 function schedulePlan(scope: ChurchScope, id: string) {
@@ -202,6 +225,12 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
     if (!accounts.has(userId)) {
       return 'unavailable';
     }
+    // Dispatch holds a share lock on this user through the final warning check and send.
+    await db
+      .select({ id: userTable.id })
+      .from(userTable)
+      .where(eq(userTable.id, userId))
+      .for('no key update');
     if (change.unavailable) {
       await db
         .insert(unavailable)
@@ -243,7 +272,7 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
 async function deliver(options: Options, planId: string, message: Booking): Promise<PlannerResult> {
   return await options.db.transaction(async (db) => {
     const { churchId, userId } = options;
-    const scope = { db, churchId };
+    const scope = { db, churchId, userId, reviewedWarnings: options.reviewedWarnings };
     const [active] = await db
       .select({ times: plan.times, starts: scheduleStarts, cancelled: plan.cancelled })
       .from(plan)
@@ -266,6 +295,11 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
     const accounts = await roster({ ...scope, dispatch: true }, [userId, row.userId]);
     const recipient = assignee(row, accounts);
     const allowed = accounts.get(userId)?.coordinator && recipient;
+    // Availability can change between booking and dispatch. Preserve the key for a reviewed retry.
+    if (allowed && (await staleWarnings(scope, { row, accounts }))) {
+      await db.update(delivery).set({ outcome: 'failed' }).where(eq(delivery.id, message.id));
+      return 'conflict';
+    }
     const outcome = allowed
       ? await options
           .dispatch({
@@ -287,12 +321,9 @@ export async function changeSchedule(options: Options): Promise<PlannerResult> {
     return 'invalid';
   }
   const change = parsed.data;
+  const { userId, churchId, locale, reviewedWarnings } = options;
   const result = await options.db.transaction(
-    async (db) =>
-      await commitChange(
-        { db, userId: options.userId, churchId: options.churchId, locale: options.locale },
-        change,
-      ),
+    async (db) => await commitChange({ db, userId, churchId, locale, reviewedWarnings }, change),
   );
   if (typeof result === 'string') {
     return result;

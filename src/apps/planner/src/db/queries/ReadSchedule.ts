@@ -1,6 +1,14 @@
 import type { Database } from '@sundae/libs/db';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
-import type { Duty, Opening, PersonalSchedule, Plan, Team, TeamPosition } from '../../contracts';
+import type {
+  Duty,
+  Opening,
+  PersonalSchedule,
+  Plan,
+  PositionWarnings,
+  Team,
+  TeamPosition,
+} from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
 import { dutyTimes, overlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
 import {
@@ -50,12 +58,12 @@ export const scheduleStarts = sql<Record<string, number>>`(
       FROM jsonb_array_elements(${plan.times}) AS slot
     )`;
 
-async function board(
-  scope: ChurchScope & { userId: string; personal?: boolean; planId?: string },
-  now = Date.now(),
-) {
+type BoardScope = ChurchScope & { userId: string; personal?: boolean; planId?: string };
+type Accounts = Awaited<ReturnType<typeof roster>>;
+
+async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: number) {
   const { db, churchId, personal, userId, planId } = scope;
-  const accounts = await roster(scope, personal ? [userId] : undefined);
+  const accounts = scope.accounts ?? (await roster(scope, personal ? [userId] : undefined));
   const actor = accounts.get(userId);
   if (!actor || (!personal && !actor.coordinator)) {
     return null;
@@ -106,6 +114,7 @@ async function board(
       and(
         eq(plan.churchId, churchId),
         eq(plan.archived, false),
+        scope.accounts ? inArray(position.userId, [...scope.accounts.keys()]) : undefined,
         personal
           ? and(
               eq(position.userId, userId),
@@ -147,15 +156,6 @@ async function board(
     )
     .orderBy(unavailable.date);
   const datesByUser = Map.groupBy(dates, (day) => day.userId);
-  const requests = visible.flatMap(({ row }) =>
-    row.position.requestId ? [row.position.requestId] : [],
-  );
-  const deliveries = await db
-    .selectDistinctOn([delivery.requestId])
-    .from(delivery)
-    .where(and(eq(delivery.churchId, churchId), inArray(delivery.requestId, requests)))
-    .orderBy(delivery.requestId, desc(delivery.createdAt));
-  const latest = new Map(deliveries.map((row) => [row.requestId, row]));
   const byUser = Map.groupBy(
     duties.filter((duty) => duty.intervals.length),
     (duty) => duty.user?.userId,
@@ -163,7 +163,6 @@ async function board(
   const result = visible.map(({ row, user, times, intervals }) => {
     const slot = row.position;
     const others = byUser.get(user?.userId) ?? [];
-    const last = slot.requestId ? latest.get(slot.requestId) : undefined;
     const warnings = {
       overlap:
         intervals.length > 0 &&
@@ -176,6 +175,45 @@ async function board(
         dates: datesByUser.get(user?.userId ?? '')?.map((day) => day.date) ?? [],
       }),
     };
+    return { row, user, times, warnings };
+  });
+  return { result, dates, accounts };
+}
+
+export async function warningsChanged(
+  scope: ChurchScope & { userId: string; planId: string; accounts?: Accounts },
+  reviewed: PositionWarnings[],
+) {
+  if (!reviewed.length) {
+    return false;
+  }
+  const duties = await readDuties(scope, Date.now());
+  const current = new Map(duties?.result.map(({ row, warnings }) => [row.position.id, warnings]));
+  return reviewed.some(({ id, overlap, unavailable: wasUnavailable }) => {
+    const flags = current.get(id);
+    return !flags || flags.overlap !== overlap || flags.unavailable !== wasUnavailable;
+  });
+}
+
+async function board(scope: BoardScope, now = Date.now()) {
+  const data = await readDuties(scope, now);
+  if (!data) {
+    return null;
+  }
+  const { db, churchId } = scope;
+  const { result: visible, dates, accounts } = data;
+  const requests = visible.flatMap(({ row }) =>
+    row.position.requestId ? [row.position.requestId] : [],
+  );
+  const deliveries = await db
+    .selectDistinctOn([delivery.requestId])
+    .from(delivery)
+    .where(and(eq(delivery.churchId, churchId), inArray(delivery.requestId, requests)))
+    .orderBy(delivery.requestId, desc(delivery.createdAt));
+  const latest = new Map(deliveries.map((row) => [row.requestId, row]));
+  const result = visible.map(({ row, user, times, warnings }) => {
+    const slot = row.position;
+    const last = slot.requestId ? latest.get(slot.requestId) : undefined;
     const inactiveStatus = slot.status ? 'revoked' : 'open';
     const entry: TeamPosition = {
       ...definition(slot),

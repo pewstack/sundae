@@ -215,6 +215,7 @@
     "status_declined": "Tackat nej",
     "status_revoked": "Åtkomst saknas",
     "overlap": "Krockar med annan uppgift",
+    "schedule_changed": "Uppdatera för att granska aktuella uppdrag och tillgänglighet.",
     "date_conflict": "Förhinder",
     "send_request": "Skicka förfrågan",
     "request": "Förfrågan",
