@@ -1,4 +1,4 @@
-import { chorusHeading, comment, directive, sectionHeading } from './ChordPro';
+import { chorusHeading, comment, directive, sectionHeading, sourceBlockEnds } from './ChordPro';
 import type { SectionLabels } from './ChordPro';
 
 export type SongSection = {
@@ -28,9 +28,6 @@ export function createSection(kind: string, title: string): SongSection {
   };
 }
 
-// These environments contain notation or code rather than editable lyrics.
-const sourceOnly = new Set(['tab', 'grid', 'abc', 'ly', 'lilypond', 'svg', 'textblock']);
-
 function readBlock(options: {
   lines: string[];
   index: number;
@@ -39,7 +36,7 @@ function readBlock(options: {
 }): SongSection | undefined {
   const { lines, index, item, labels } = options;
   const kind = item.name.slice('start_of_'.length);
-  if (!/^\w+$/u.test(kind) || sourceOnly.has(kind)) {
+  if (!/^\w+$/u.test(kind) || sourceBlockEnds.has(item.name)) {
     return undefined;
   }
   for (let cursor = index + 1; cursor < lines.length; cursor += 1) {

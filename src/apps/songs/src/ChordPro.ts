@@ -16,7 +16,15 @@ const aliases = new Map([
   ['eog', 'end_of_grid'],
 ]);
 
-// Parse for display only. Retain the source verbatim, including unknown directives.
+// These environments contain notation or code rather than editable lyrics.
+export const sourceBlockEnds: ReadonlyMap<string, string> = new Map(
+  ['tab', 'grid', 'abc', 'ly', 'lilypond', 'svg', 'textblock'].map((kind) => [
+    `start_of_${kind}`,
+    `end_of_${kind}`,
+  ]),
+);
+
+// Retain the source verbatim, including unknown directives.
 export function directive(line: string): { name: string; value: string } | undefined {
   const text = line.trim();
   if (!text.startsWith('{') || !text.endsWith('}')) {

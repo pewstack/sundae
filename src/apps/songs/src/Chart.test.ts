@@ -46,6 +46,31 @@ describe(transposeChart, () => {
     expect(transposeChart('{KEY: E}\n[E]Here', { from: 'E', to: 'G' })).toBe('{KEY: G}\n[G]Here');
   });
 
+  it.each(['tab', 'grid', 'abc', 'ly', 'lilypond', 'svg', 'textblock'])(
+    'preserves %s source and transposes chords and keys around it',
+    (kind) => {
+      const block = `{start_of_${kind}}\nK:G\r\n[CEG]2 [G] [D]  \r{key: G}\n{end_of_${kind}}`;
+      const source = `{key: G}\n[G]Morning\n${block}\r\n{key: D}\n[D]Night\n`;
+      expect(transposeChart(source, { from: 'G', to: 'A' })).toBe(
+        `{key: A}\n[A]Morning\n${block}\r\n{key: E}\n[E]Night\n`,
+      );
+    },
+  );
+
+  it('recognizes tab and grid aliases and resumes at each matching end', () => {
+    const tab = '  {SOT: Intro}\r\n[D/F#]\r\n{eot}';
+    const grid = '{start_of_grid}\n{meta: key G}\n[G]\n{eog}';
+    const source = `${tab}\n{sov}\n[G]Morning\n{eov}\n${grid}\n{key: G}\n[D]Night`;
+    expect(transposeChart(source, { from: 'G', to: 'A' })).toBe(
+      `${tab}\n{sov}\n[A]Morning\n{eov}\n${grid}\n{key: A}\n[E]Night`,
+    );
+  });
+
+  it('protects unterminated source through unrelated end directives', () => {
+    const source = '{sog}\n[G]\n{eot}\n{key: G}\n[D]';
+    expect(transposeChart(source, { from: 'G', to: 'A' })).toBe(source);
+  });
+
   it('keeps minor chord quality, extensions and bass notes across a key change', () => {
     expect(transposeChart('[Em7] [B7/D#] [C(add9)] [Am6/9]', { from: 'Em', to: 'Fm' })).toBe(
       '[Fm7] [C7/E] [D♭(add9)] [B♭m6/9]',

@@ -1,4 +1,4 @@
-import { directive } from './ChordPro';
+import { directive, sourceBlockEnds } from './ChordPro';
 
 export { chartSections } from './ChordPro';
 
@@ -71,14 +71,25 @@ export function transposeChart(chart: string, change: { from: Key; to: Key }) {
     const name = spelling === undefined ? names[index] : letter + spelling;
     return name ? prefix + name : match;
   }
+  let sourceEnd: string | undefined;
   return chart.replaceAll(/[^\r\n]+/gu, (line) => {
     const item = directive(line);
+    if (sourceEnd) {
+      if (item?.name === sourceEnd) {
+        sourceEnd = undefined;
+      }
+      return line;
+    }
     if (item?.name === 'key' && parseKey(item.value)) {
       const index = line.lastIndexOf(item.value);
       const key = item.value.replace(/^[A-G][#♯b♭]?/u, (note) => transposeNote(note, '', note));
       return `${line.slice(0, index)}${key}${line.slice(index + item.value.length)}`;
     }
-    if (line.startsWith('#') || item) {
+    if (item) {
+      sourceEnd = sourceBlockEnds.get(item.name);
+      return line;
+    }
+    if (line.startsWith('#')) {
       return line;
     }
     return line.replaceAll(
