@@ -18,7 +18,7 @@ import { Surface } from './surface';
 
 function Workspace(props: React.ComponentProps<typeof SidebarProvider>) {
   return (
-    <Surface data-theme="stage">
+    <Surface data-theme="stage" data-palette="orange">
       <SidebarProvider {...props}>
         <Sidebar aria-label="Workspace" closeLabel="Close navigation">
           <SidebarContent>
@@ -115,6 +115,7 @@ describe(Sidebar, () => {
     await trigger.click();
     const drawer = page.getByRole('dialog', { name: 'Workspace' });
     await expect.element(drawer).toHaveAttribute('data-theme', 'stage');
+    await expect.element(drawer).toHaveAttribute('data-palette', 'orange');
     const close = page.getByRole('button', { name: 'Close navigation' });
     await expect.element(close).toHaveFocus();
     await userEvent.tab({ shift: true });

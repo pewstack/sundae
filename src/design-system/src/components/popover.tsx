@@ -2,7 +2,7 @@
 
 import { cn } from '@sundae/design-system/lib/utils';
 import { Popover as PopoverPrimitive } from 'radix-ui';
-import { useSurfaceTheme } from './surface';
+import { useSurfaceAttributes } from './surface';
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
@@ -10,7 +10,7 @@ export const PopoverClose = PopoverPrimitive.Close;
 export const PopoverAnchor = PopoverPrimitive.Anchor;
 
 export function PopoverContent(props: React.ComponentProps<typeof PopoverPrimitive.Content>) {
-  const theme = useSurfaceTheme();
+  const surface = useSurfaceAttributes();
 
   return (
     <PopoverPrimitive.Portal>
@@ -18,7 +18,7 @@ export function PopoverContent(props: React.ComponentProps<typeof PopoverPrimiti
         align="start"
         sideOffset={6}
         collisionPadding={12}
-        data-theme={theme}
+        {...surface}
         {...props}
         data-slot="popover-content"
         className={cn(

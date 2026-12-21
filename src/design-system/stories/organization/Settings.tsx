@@ -17,6 +17,10 @@ import {
 } from '@sundae/design-system/components/sidebar';
 import { Status } from '@sundae/design-system/components/status';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
+import {
+  WorkspaceIllustration,
+  WorkspaceSidebarIllustration,
+} from '@sundae/design-system/components/workspace';
 import hillside from '@sundae/first-light/hillside.svg';
 import organizationSettings from '@sundae/first-light/organization-settings.svg';
 import {
@@ -30,13 +34,8 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
-import {
-  useNavigationColors,
-  WorkspaceProfile,
-  WorkspaceSwitcher,
-  WorkspaceToolbar,
-} from '../Workspace';
-import { appPalette, icons, organization, plannedApps, workspacePalettes } from '../WorkspaceApps';
+import { WorkspaceProfile, WorkspaceSwitcher, WorkspaceToolbar } from '../Workspace';
+import { icons, organization, plannedApps, workspacePalettes } from '../WorkspaceApps';
 import { Invitations } from './Invitations';
 import { churches, useMembers } from './members';
 import { Roles } from './Roles';
@@ -69,7 +68,6 @@ function Navigation(props: { section: Section; onSelect?: (section: Section) => 
   const t = useTranslations('Organization');
   const common = useTranslations('Stories');
   const { open, isMobile } = useSidebar();
-  const colors = useNavigationColors(organization.appearance);
   return (
     <Sidebar
       aria-label={common('settings_title')}
@@ -77,7 +75,7 @@ function Navigation(props: { section: Section; onSelect?: (section: Section) => 
       className="md:rounded-s-xl"
     >
       <WorkspaceSwitcher apps={workspacePalettes} activeApp={organization.id} />
-      <SidebarContent style={colors}>
+      <SidebarContent>
         {sections.map((group) => (
           <SidebarGroup key={group.title}>
             <SidebarGroupLabel>{t(group.title)}</SidebarGroupLabel>
@@ -113,13 +111,7 @@ function Navigation(props: { section: Section; onSelect?: (section: Section) => 
           </SidebarGroup>
         ))}
       </SidebarContent>
-      {(open || isMobile) && (
-        <div
-          aria-hidden="true"
-          style={{ backgroundImage: `url("${organizationSettings}")` }}
-          className="aspect-[256/148] max-h-[20dvh] shrink-0 bg-cover bg-bottom"
-        />
-      )}
+      {(open || isMobile) && <WorkspaceSidebarIllustration src={organizationSettings} />}
       <WorkspaceProfile />
     </Sidebar>
   );
@@ -142,11 +134,7 @@ export function OrganizationForm(props: { create?: boolean }) {
     >
       {props.create && (
         <>
-          <div
-            aria-hidden="true"
-            style={{ backgroundImage: `url("${hillside}")` }}
-            className="aspect-[256/94] rounded-lg bg-cover bg-bottom"
-          />
+          <WorkspaceIllustration src={hillside} className="aspect-[256/94] rounded-lg" />
           <h1 className="text-heading-1 text-heading">{t('create_heading')}</h1>
         </>
       )}
@@ -195,7 +183,6 @@ function SettingsLayout(props: {
   children: React.ReactNode;
 }) {
   const common = useTranslations('Stories');
-  const colors = useNavigationColors(organization.appearance);
   return (
     <SidebarProvider
       open={props.onSelect ? undefined : true}
@@ -206,9 +193,7 @@ function SettingsLayout(props: {
         <WorkspaceToolbar disabled={!props.onSelect}>
           <div className="py-2">
             <span className="text-heading-4 text-heading">{common('organization')}</span>
-            <p style={colors} className="text-caption-bold text-primary md:hidden">
-              {common('settings_title')}
-            </p>
+            <p className="text-caption-bold text-primary md:hidden">{common('settings_title')}</p>
           </div>
         </WorkspaceToolbar>
         <div className="md:px-4">
@@ -228,13 +213,12 @@ function Apps() {
       <ul className="divide-y divide-border">
         {plannedApps.map((app) => {
           const Icon = icons[app.appearance.icon];
-          const palette = appPalette(app.appearance.accent);
           return (
             <li key={app.id} className="flex items-start gap-2.5 py-2">
               <Icon
                 aria-hidden="true"
-                className="size-8 shrink-0 rounded-md p-1.5"
-                style={{ color: palette.color, backgroundColor: palette.soft }}
+                data-palette={app.appearance.accent}
+                className="size-8 shrink-0 rounded-md bg-accent p-1.5 text-primary"
               />
               <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
                 <div>
