@@ -70,6 +70,7 @@ function CollectionVisibility(props: {
 
 function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) {
   const t = useTranslations('Songs');
+  const [editBase, setEditBase] = useState<Collection>();
   const [title, setTitle] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [open, setOpen] = useState(false);
@@ -87,7 +88,10 @@ function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) 
     if (pending) {
       return;
     }
-    setIsPublic(edit && props.collection.isPublic);
+    // Keep the draft and its expected version together across manual refreshes.
+    const original = next && edit ? props.collection : undefined;
+    setEditBase(original);
+    setIsPublic(original?.isPublic ?? false);
     if (next && props.action !== 'new') {
       const current = props.collection.title;
       setTitle(
@@ -104,12 +108,12 @@ function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = title.trim();
-    if (pending || !name) {
+    if (!open || pending || !name) {
       return;
     }
     setPending(true);
-    const collection = edit
-      ? { ...props.collection, title: name, isPublic }
+    const collection = editBase
+      ? { ...editBase, title: name, isPublic }
       : createCollection({
           title: name,
           isPublic,
@@ -118,6 +122,7 @@ function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) 
     const saved = await props.onSave(collection);
     setPending(false);
     if (saved) {
+      setEditBase(undefined);
       setOpen(false);
     }
   }
