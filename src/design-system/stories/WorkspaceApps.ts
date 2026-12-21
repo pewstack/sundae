@@ -45,31 +45,6 @@ const definitions = {
   },
 } as const satisfies Record<string, AppDefinition<StoryKey>>;
 
-// Mirror the installed apps independently of the navigation examples.
-export const workspacePalettes = [
-  {
-    id: 'organizations',
-    nameTransKey: 'Stories.app_organizations',
-    appearance: { icon: 'building', accent: 'blue' },
-  },
-  {
-    id: 'users',
-    nameTransKey: 'Stories.app_users',
-    appearance: { icon: 'user', accent: 'slate' },
-  },
-  {
-    id: 'churches',
-    nameTransKey: 'Stories.app_churches',
-    appearance: { icon: 'church', accent: 'amber' },
-  },
-  {
-    id: 'counter',
-    nameTransKey: 'Stories.app_counter',
-    appearance: { icon: 'hash', accent: 'pine' },
-  },
-  definitions.songs,
-] as const;
-
 const apps = Object.values(definitions);
 
 export const icons = {

@@ -32,7 +32,7 @@ Use `@sundae/design-system/components/*` and the semantic utilities from `@sunda
 
 ## App palettes
 
-Use `appearance.accent` to choose a palette in the [app definition](src/libs/src/registry/AppDefinition.ts), for example `appearance: { icon: 'users', accent: 'orange' }`. The shell applies the active app’s palette to the whole [surface](src/design-system/src/components/surface.tsx). Pages without an app use First Light pine.
+Choose a palette in the [app definition](src/libs/src/registry/AppDefinition.ts) with `appearance.accent`. For example, Songs uses `appearance: { icon: 'music', accent: 'rose' }`. The shell applies the active app’s palette to the whole [surface](src/design-system/src/components/surface.tsx). Pages without an app use First Light pine.
 
 | App | Palette |
 | --- | --- |
@@ -40,6 +40,7 @@ Use `appearance.accent` to choose a palette in the [app definition](src/libs/src
 | Users | Slate |
 | Churches | Amber |
 | Counter | Pine |
+| Songs | Rose |
 
 - Use the host workspace’s palette throughout its sections. Churches and Users inside Organization stay blue. Account settings use the Users palette.
 - Use [semantic tokens](src/design-system/src/theme.css) for the frame, wordmark, headings, actions, selection, fields and focus rings. Keep the content sheet white in day mode. Preserve status colors and the gold cherry.

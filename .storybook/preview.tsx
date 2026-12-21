@@ -15,6 +15,7 @@ import addonVitest from '@storybook/addon-vitest';
 import { definePreview } from '@storybook/react-vite';
 import { Surface } from '@sundae/design-system/components/surface';
 import { NextIntlClientProvider } from 'next-intl';
+import { workspacePalettes } from '../src/design-system/stories/AppPalettes';
 import { storyMessages } from '../src/design-system/stories/messages';
 import { firstLight } from './theme';
 import './preview.css';
@@ -44,7 +45,7 @@ export default definePreview({
   globalTypes: {
     theme: {
       toolbar: {
-        icon: 'paintbrush',
+        icon: 'contrast',
         dynamicTitle: true,
         items: [
           { value: 'day', title: 'First Light' },
@@ -52,8 +53,22 @@ export default definePreview({
         ],
       },
     },
+    palette: {
+      description: 'App palette',
+      toolbar: {
+        icon: 'paintbrush',
+        dynamicTitle: true,
+        items: [
+          { value: 'default', title: 'Default' },
+          ...workspacePalettes.map((app) => ({
+            value: app.accent,
+            title: storyMessages().Stories[app.name],
+          })),
+        ],
+      },
+    },
   },
-  initialGlobals: { theme: 'day' },
+  initialGlobals: { theme: 'day', palette: 'default' },
   parameters: {
     layout: 'fullscreen',
     backgrounds: { disable: true },
@@ -85,7 +100,7 @@ export default definePreview({
             lang="en"
             data-testid={screenshot || context.tags.includes('visual') ? 'visual' : undefined}
             data-screenshot={screenshot || undefined}
-            data-palette={context.parameters.palette}
+            data-palette={context.globals.palette === 'default' ? undefined : context.globals.palette}
             data-theme={stage ? 'stage' : undefined}
             className={padding}
           >
