@@ -92,15 +92,13 @@ export default definePreview({
     (Story, context) => {
       const stage = context.globals.theme === 'stage';
       const { palette } = context.globals;
-      const screenshot = context.tags.includes('screenshot');
       const padding = context.viewMode === 'docs' ? 'p-5' : 'min-h-dvh p-4 sm:p-8';
 
       return (
         <NextIntlClientProvider locale="en" messages={storyMessages()} timeZone="UTC">
           <Surface
             lang="en"
-            data-testid={screenshot || context.tags.includes('visual') ? 'visual' : undefined}
-            data-screenshot={screenshot || undefined}
+            data-testid={context.tags.includes('visual') ? 'visual' : undefined}
             data-palette={palette === 'default' ? undefined : palette}
             data-theme={stage ? 'stage' : undefined}
             className={padding}
