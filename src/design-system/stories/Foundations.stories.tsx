@@ -1,5 +1,5 @@
 import { Button } from '@sundae/design-system/components/button';
-import { Card, CardTitle } from '@sundae/design-system/components/card';
+import { Card, CardDescription, CardTitle } from '@sundae/design-system/components/card';
 import { WorkspaceColumns } from '@sundae/design-system/components/workspace';
 import { cn } from '@sundae/design-system/lib/utils';
 import preview from '@sundae/storybook/preview';
@@ -7,7 +7,6 @@ import { CalendarIcon, MusicIcon, UsersIcon, SettingsIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { expect } from 'storybook/test';
 import { NotesField, VenueField } from './Controls';
-import { EditService } from './Overlays';
 import { AppPalette, contrastRatio, Palette } from './Palette';
 import { workspacePalettes } from './WorkspaceApps';
 
@@ -34,6 +33,7 @@ function TypeScale() {
   return (
     <Card>
       <CardTitle>{t('type')}</CardTitle>
+      <CardDescription>{t('type_description')}</CardDescription>
       {sizes.map(([group, tokens]) => (
         <div key={group} className="grid gap-3 border-t border-border pt-4">
           <h3 className="text-heading-3">{t(group)}</h3>
@@ -92,9 +92,9 @@ function ResponsiveLayout() {
   return (
     <Card>
       <CardTitle>{t('layout')}</CardTitle>
-      <p className="text-body-sm text-muted-foreground">
-        {t('sections')} <code>WorkspaceColumns</code>
-      </p>
+      <CardDescription>
+        {t.rich('layout_description', { code: (text) => <code>{text}</code> })}
+      </CardDescription>
       <div className="@container rounded-xl bg-workspace p-2 text-label">
         <div className="rounded-lg bg-sheet px-4 pb-4">
           <WorkspaceColumns>
@@ -118,6 +118,7 @@ function ElevationScale() {
   return (
     <Card>
       <CardTitle>{t('elevation')}</CardTitle>
+      <CardDescription>{t('elevation_description')}</CardDescription>
       <div className="flex flex-wrap gap-3">
         {['rounded-xs', 'rounded-sm', 'rounded-md', 'rounded-lg', 'rounded-xl', 'rounded-full'].map(
           (radius) => (
@@ -147,6 +148,7 @@ function Icons() {
   return (
     <Card>
       <CardTitle>{t('icons')}</CardTitle>
+      <CardDescription>{t('icons_description')}</CardDescription>
       <div className="flex flex-wrap items-center gap-6">
         <Button>
           <CalendarIcon aria-hidden="true" />
@@ -170,15 +172,8 @@ function Icons() {
 
 const meta = preview.meta({
   title: 'Foundations/First Light',
-  parameters: {
-    controls: { disable: true },
-    docs: {
-      description: {
-        component:
-          'Choose a role before a hue. These ratios use the rendered text and background on the current surface. Keep body text at 4.5:1 or above and all Stage text at 7:1 or above. Hairlines divide rows. Use the stronger input border for controls and the ring for focus.',
-      },
-    },
-  },
+  tags: ['!autodocs'],
+  parameters: { controls: { disable: true } },
 });
 
 export const Colors = meta.story({
@@ -197,11 +192,10 @@ export const Colors = meta.story({
 });
 
 export const StageColors = Colors.extend({
+  tags: ['!dev'],
   globals: { theme: 'stage' },
-  render: () => <Palette />,
 });
 
-/** Compare the planned palettes in roadmap order. See the [organization workspace](?path=/story/templates-organization-settings--apps) for a static example. */
 export const AppPalettes = meta.story({
   render: () => <AppPalette />,
   async play({ canvasElement }) {
@@ -222,16 +216,8 @@ export const AppPalettes = meta.story({
   },
 });
 
-/** Outfit carries every level. Pick the semantic heading level independently of its visual size. */
 export const Typography = meta.story({ render: TypeScale });
 export const Spacing = meta.story({ render: SpacingScale });
 export const Layout = meta.story({ render: ResponsiveLayout });
-
-/** Use small corners on inputs, medium corners on messages and larger corners on dialogs. Keep page sections flat. */
 export const RadiusAndElevation = meta.story({ render: ElevationScale });
-
-/** Use 16px icons in buttons and 20px icons beside section labels. Hide decorative icons and label icon-only controls. */
 export const Iconography = meta.story({ render: Icons });
-
-/** Open the edit dialog to compare the 150 ms button response with the 200 ms dialog transition. Stage mode and reduced motion turn both off. */
-export const Motion = meta.story({ render: () => <EditService /> });
