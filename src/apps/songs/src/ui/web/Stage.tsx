@@ -16,7 +16,7 @@ import {
   Settings2Icon,
   XIcon,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { Key } from '../../Chart';
 import type { PreferenceEdit, Preferences, Song } from '../../contracts';
@@ -264,6 +264,16 @@ function StageChart(
   const [settings, setSettings] = useState(false);
   const settingsId = useId();
   const chart = useRef<HTMLElement>(null);
+  const context = useRef<HTMLDivElement>(null);
+  const previous = useRef(props.position);
+  // Wait for the new section's height before scrolling past the service notes.
+  useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = props.position;
+    const changingSection = from !== props.position && from.id === props.position.id;
+    chart.current?.scrollTo(0, changingSection ? (context.current?.offsetHeight ?? 0) : 0);
+  }, [props.position]);
+
   const index = props.items.findIndex((item) => item.id === props.position.id);
   const item = props.items[index];
   const sections = useChartSections(item?.song?.chart ?? '', item?.sequence);
@@ -278,14 +288,10 @@ function StageChart(
   const key = keyFor(item);
   const capo = props.preferences.capos[id] ?? 0;
 
-  function jump(position: Position) {
-    chart.current?.scrollTo(0, 0);
-    props.onMove(position);
-  }
   function changeSong(offset: number) {
     const target = props.items[index + offset];
     if (props.inCollection && target) {
-      jump({ id: target.id });
+      props.onMove({ id: target.id });
     }
   }
   function navigate(event: React.KeyboardEvent) {
@@ -301,7 +307,7 @@ function StageChart(
       event.preventDefault();
       const target = (section ?? -1) + (pressed === 'ArrowUp' ? -1 : 1);
       if (target >= -1 && target < sections.length) {
-        jump({ id, section: sections[target]?.position });
+        props.onMove({ id, section: sections[target]?.position });
       }
     }
     if (chart.current && (pressed === 'PageDown' || pressed === 'PageUp')) {
@@ -368,7 +374,7 @@ function StageChart(
             sections={sections}
             section={section}
             onChange={(position) => {
-              jump({ id, section: position });
+              props.onMove({ id, section: position });
             }}
           />
         )}
@@ -381,7 +387,11 @@ function StageChart(
         tabIndex={0}
         className="@container min-w-0 overflow-y-auto overscroll-contain py-1"
       >
-        {item.context}
+        {item.context && (
+          <div ref={context} className="flow-root">
+            {item.context}
+          </div>
+        )}
         {song && key && (
           <PerformanceChart
             song={song}
