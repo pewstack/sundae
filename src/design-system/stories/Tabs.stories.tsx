@@ -22,6 +22,7 @@ function ServiceTabs(props: React.ComponentProps<typeof Tabs>) {
 
 const meta = preview.meta({
   parameters: {
+    controls: { include: ['orientation'] },
     docs: {
       description: {
         component: `Use Tabs to switch panels on one page. For routes use NavLink from @sundae/design-system/navigation. The wave reaches toward the next label before its trailing edge follows. It repeats every 32px. Give the tab list an accessible name, keep labels short and let them wrap on a phone.
