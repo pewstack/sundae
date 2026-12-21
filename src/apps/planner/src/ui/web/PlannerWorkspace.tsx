@@ -5,7 +5,7 @@ import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { CalendarDaysIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
-import { useEffect, useEffectEvent, useState, useTransition } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
   PlannerActions,
@@ -171,7 +171,7 @@ function workspaceSection(options: {
   return 'plans';
 }
 
-export function PlannerWorkspace(props: {
+type WorkspaceProps = {
   churchName: string;
   canEdit: boolean;
   canPublish: boolean;
@@ -182,7 +182,9 @@ export function PlannerWorkspace(props: {
   onNavigate: (view: PlannerView) => void;
   onRefresh: () => void;
   onTemplates: () => void;
-}) {
+};
+
+function Workspace(props: WorkspaceProps) {
   const t = useTranslations('Planner');
   const { view, snapshot } = props;
   const canEdit = props.canEdit && !view?.published;
@@ -231,8 +233,9 @@ export function PlannerWorkspace(props: {
   const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
   const section = workspaceSection({ snapshot, view, canEdit });
   return (
-    <>
+    <div data-private="" className="wrap-anywhere">
       <WorkspacePageHeader
+        className={active ? 'print:py-1 print:[&_h1]:hidden' : undefined}
         heading={t(templates ? 'templates' : heading)}
         metadata={props.churchName}
         actions={
@@ -269,7 +272,7 @@ export function PlannerWorkspace(props: {
         </Empty>
       )}
       {view && section === 'plans' && (
-        <WorkspaceColumns className="@2xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.2fr)] print:block">
+        <WorkspaceColumns className="@2xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.2fr)] print:block print:pt-0">
           <PlanList
             canEdit={canEdit}
             view={view}
@@ -303,6 +306,29 @@ export function PlannerWorkspace(props: {
       {section === 'service_types' && (
         <ServiceTypes types={types} canEdit={canEdit} onSave={save} />
       )}
-    </>
+    </div>
   );
+}
+
+// Keep focus across the keyed plan change. On small screens the list and
+// detail replace each other, so the control that opened a plan disappears.
+export function PlannerWorkspace(props: WorkspaceProps & { workspaceKey: string }) {
+  const previous = useRef(props.view);
+  useLayoutEffect(() => {
+    const from = previous.current;
+    const to = props.view;
+    previous.current = to;
+    if (!from || !to) {
+      return;
+    }
+    if (from.tab !== to.tab && !to.plan) {
+      document.querySelector<HTMLButtonElement>(`[name="planner-${to.tab}"]`)?.focus();
+    } else if (from.plan !== to.plan) {
+      const back = document.querySelector<HTMLButtonElement>('#planner-back');
+      const row = document.querySelector<HTMLButtonElement>(`#plan-${to.plan ?? from.plan}`);
+      (to.plan && back?.offsetWidth ? back : row)?.focus();
+    }
+  }, [props.view]);
+
+  return <Workspace key={props.workspaceKey} {...props} />;
 }

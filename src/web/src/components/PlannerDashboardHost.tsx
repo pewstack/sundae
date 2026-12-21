@@ -18,7 +18,6 @@ export function PlannerDashboardHost(props: {
   const pathname = usePathname();
   return (
     <PlannerWorkspace
-      key={props.workspaceKey}
       {...props}
       onNavigate={(view) => {
         router.push(plannerPath(pathname.replace(/\/templates$/u, ''), view), { scroll: false });

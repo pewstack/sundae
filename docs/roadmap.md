@@ -4,7 +4,7 @@
 
 ## Where we are
 
-The dashboard supports organization creation, church switching, invitations and member removal. Invitations still go to server logs. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending.
+The dashboard supports organization creation, church switching, invitations and member removal. Invitations still go to server logs. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending. [Planner](./apps/planner/index.md) supports dated plans, templates, rehearsal and approved member links. Its [four-service pilot](./apps/planner/roadmap.md#pilot) is also pending.
 
 ## What belongs where
 
@@ -17,16 +17,16 @@ flowchart TB
 
   subgraph apps["Apps with their own pages"]
     songs["Songs:<br>library and chord charts"]
-    services["Services:<br>plans and published sets"]
+    planner["Planner:<br>plans and published sets"]
     more["More apps:<br>enabled per deployment"]
     people["People:<br>contacts and membership"]
   end
 
   auth --> songs
-  auth --> services
+  auth --> planner
   auth -.-> more
   auth --> people
-  songs -. "search and charts<br>when enabled" .-> services
+  songs -. "search and charts<br>when enabled" .-> planner
   org -. "linking grants<br>no permissions" .-> people
 
   classDef future stroke-dasharray: 6 4
@@ -35,8 +35,8 @@ flowchart TB
 
 - Songs 1.0 links are for authorized members. [Guest access](./apps/songs/features.md#s108) is a later proposal that would require no People record. Directory entries need no login.
 - Revoking access leaves the directory entry in place.
-- Services stores titles, chart revision references and performance keys, and planners opt into library revisions. Disabling Songs hides charts but keeps titles and order.
-- Songs checks access itself rather than trusting Services.
+- Planner stores titles, chart revision references and performance keys, and planners opt into library revisions. Disabling Songs hides charts but keeps titles and order.
+- Songs checks access itself rather than trusting Planner.
 
 ## Order of work
 
@@ -45,7 +45,7 @@ flowchart LR
   p1["Phase 1<br>Shared design system"]
   p2["Phase 2<br>Organization settings"]
   p3["Phase 3<br>Songs"]
-  p4["Phase 4<br>Services"]
+  p4["Phase 4<br>Planner"]
   p5["Phase 5<br>People and scheduling"]
   v1(["Pilot and release v1"])
 
@@ -78,9 +78,9 @@ One account can invite users in Church A as an administrator but lacks that perm
 
 ## Phase 3. Song library and chord charts
 
-[Songs](./apps/songs/index.md) works independently of Services. The [Songs roadmap](./apps/songs/roadmap.md#first-release) starts with a [shared church library](./apps/songs/development.md) (M1), adds editable ChordPro charts and printing (M2), then standalone rehearsal collections with a revision and key for each song (M3).
+[Songs](./apps/songs/index.md) works independently of Planner. The [Songs roadmap](./apps/songs/roadmap.md#first-release) starts with a [shared church library](./apps/songs/development.md) (M1), adds editable ChordPro charts and printing (M2), then standalone rehearsal collections with a revision and key for each song (M3).
 
-Pilot this workflow with one or two churches (M4) before releasing Songs 1.0. Services can build on the M3 charts and collections while the pilot runs. The wider [Sundae v1 pilot](#pilot-and-release-v1) comes after scheduling.
+Pilot this workflow with one or two churches (M4) before releasing Songs 1.0. The wider [Sundae v1 pilot](#pilot-and-release-v1) comes after scheduling.
 
 ::: tip Ready when
 Authorized musicians can find the same chart by a lyric and rehearse it on separate devices. Moving Friday’s song from G to A turns D/F♯ into E/G♯ and Em7 into F♯m7. The library and last week’s collection stay in G.
@@ -88,9 +88,9 @@ Authorized musicians can find the same chart by a lyric and rehearse it on separ
 
 ## Phase 4. Service plans and sets
 
-The plan editor accepts manual titles and offers a library picker in the client when the [Songs app](./contributing/adding-an-app.md#app-schema) is enabled.
+[Planner](./apps/planner/index.md) supports multiple service times, rehearsals, arrival times and a timed order. Editors can use manual songs or pin charts from Songs. Members can open the approved order on a phone and print it in full. Draft edits stay private to editors until a publisher approves the changes.
 
-A week of planning becomes something the band can follow on Sunday. A plan belongs to a local date, time and time zone, and orders songs, readings and announcements. Publishing is what the band sees: navigable on a phone, printable in full, copied into next week rather than rebuilt.
+The [Planner 1.0 roadmap](./apps/planner/roadmap.md) tracks the implemented milestones and the field pilot required before release.
 
 ::: tip Ready when
 The band sees a republished key change while last week's set and the library retain their original keys.
@@ -98,7 +98,7 @@ The band sees a republished key change while last week's set and the library ret
 
 ## Phase 5. People and scheduling
 
-People imports contacts from CSV, previews duplicates and rejected rows before saving, and limits exports to the active church. Services schedules account holders independently. When enabled, People adds a picker for contacts without logins. Coordinators see open roles, conflicts and responses. Volunteers answer on a phone and see only the charts they can access.
+People imports contacts from CSV, previews duplicates and rejected rows before saving, and limits exports to the active church. Scheduling will let planners assign account holders independently of People. When enabled, People adds a picker for contacts without logins. Coordinators see open roles, conflicts and responses. Volunteers answer on a phone and see only the charts they can access.
 
 ::: tip Ready when
 A coordinator can import a roster without creating logins, resolve duplicates and link invited users to existing records, and archiving leaves permissions unchanged. They can replace a volunteer who declines, publish the schedule and copy roles to next week without a spreadsheet.
@@ -108,8 +108,8 @@ A coordinator can import a roster without creating logins, resolve duplicates an
 
 Pilot for several weeks with two churches on one deployment and a musician serving both. Track stale charts, missed requests, permission errors and work done outside Sundae.
 
-- Test editing, rehearsal and scheduling in English and French, by phone and keyboard. Repeat the Phase 1 check in People and Services.
-- Test zero apps, each alone, Songs with Services and all three. Disabling an app must block pages and API calls in that church only.
+- Test editing, rehearsal and scheduling in English and French, by phone and keyboard. Repeat the Phase 1 check in People and Planner.
+- Test zero apps, each alone, Songs with Planner and all three. Disabling an app must block pages and API calls in that church only.
 - Switch churches in two tabs and verify isolation of searches, charts, exports and notifications.
 - Document configuration, email, migrations, upgrades, backups and recovery in the [self-hosting guide](./self-hosting.md).
 

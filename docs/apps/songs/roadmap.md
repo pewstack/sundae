@@ -25,7 +25,7 @@ outline: [2, 3]
 - Keep each player’s capo, chord display and text size personal.
 - Keep the rehearsed revision until a leader explicitly adopts another one.
 - Check access to the selected church’s music on every request.
-- Make the full rehearsal workflow usable without AI, paid integrations or Services.
+- Make the full rehearsal workflow usable without AI, paid integrations or Planner.
 
 ## Walkthrough with musicians
 
@@ -110,9 +110,9 @@ If connectivity interrupts rehearsal, prioritize [offline preparation](./feature
 
 If musicians lose their place, test [live sessions](./features.md#s137), leader handoff and cues. Check that players with different layouts reach the same repeat. Test [simultaneous collection edits](./features.md#s139) separately, including two editors moving the same song while the band plays. Try [readiness checks](./features.md#s141) if leaders need help deciding what to rehearse.
 
-### Services integration
+### Planner integration
 
-When [Services](../../roadmap.md#phase-4-service-plans-and-sets) adds dated plans, it can [reference a title, chart revision and performance key](./features.md#s082). Songs checks access. Planners choose when to adopt revisions. Disabling Songs leaves titles and order intact. This work can proceed independently of M5–M7.
+[Planner](../planner/index.md) can [pin a title, chart revision and performance key](./features.md#s082) to each appearance. Songs checks access. Planners choose when to adopt revisions and republish. Disabling Songs leaves titles, order and keys intact. The [Planner pilot](../planner/roadmap.md#pilot) covers this workflow separately from the Songs rehearsal pilot.
 
 ## Explore
 

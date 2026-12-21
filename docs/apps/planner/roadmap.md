@@ -4,6 +4,14 @@ A leader can prepare next Sunday's service, share it with church members, and ch
 
 Planner is the optional app for [service plans and sets](../../roadmap.md#phase-4-service-plans-and-sets). Each church controls access. Use the same navigation, typography, compact rows, responsive details and keyboard interactions as [Songs](../songs/index.md), with the First Light pine palette.
 
+See the [Planner handbook](./index.md) for setup, use, limitations and recovery.
+
+| Milestone | Status |
+| --- | --- |
+| M1–M4 | Implemented in the web dashboard |
+| M5 | Automated checks and pilot procedure in place. Field testing pending. |
+| Planner 1.0 | Pending the four-service pilot and review of findings |
+
 ## M1. Services and plans
 
 Create and edit service types and dated plans. Browse upcoming, past and archived services by type. Record a theme, scripture, venue, notes, church time zone, multiple service times, rehearsals and arrival times. Copy a plan to a new date, cancel it or archive it.
@@ -32,7 +40,40 @@ Preview the reader's view, publish an approved version, share a stable member li
 
 Exercise the complete workflow with and without Songs, multiple churches, revoked access, narrow screens, keyboard navigation, multiple languages and printing. Document setup, recovery and release checks. Resolve critical defects before field testing.
 
-For four consecutive services, observe one church with a single weekly service and another with multiple times. Record preparation time, missed changes, incorrect charts, access problems and any use of separate documents. Ask a musician serving both churches to check their charts and settings. Record field results separately from automated checks.
+### Automated release checks
+
+Use a disposable local database for these checks. Keep pilot records separate.
+
+1. Run `mise run check:types`, `mise run lint`, `mise run check:deps` and `mise run check:i18n`. Build with `mise run build-local` and `mise run docs:build`.
+2. Run `mise run test --project=unit --maxWorkers=1 src/apps/planner src/web/src/libs/PlannerNavigation.test.ts` for schedule, order, validation, publication differences and navigation.
+3. With Playwright Chromium installed, run `mise run test:e2e --workers=1 Planner.integ.ts Planner.e2e.ts`. Integration tests use migrated, in-memory databases. Browser tests use the dashboard, real accounts and church grants. For the production server use the CI environment and build first.
+4. Check a populated desktop and a 320 px screen. Navigate by keyboard, review the four locales and print a multi-page order from Music on A4 and Letter. Confirm every service-specific row appears once with the right times. Repeat the access checks with a second church, a revoked role and Songs disabled.
+
+Passing these checks demonstrates the tested software behavior. It gives no evidence about preparation time or missed changes in a live service.
+
+### Four-service pilot {#pilot}
+
+**Field results pending.** No congregation has participated yet. Use [the handbook](./index.md) on a persistent [pilot deployment](../../self-hosting.md), with backup and restore checks completed before entering real plans.
+
+- Recruit one church with one weekly service and another with multiple times. Observe **four consecutive weekly plans in each church**, including every time on each date. Do not count two times on one Sunday as two weeks. Include a leader, publisher, musician, speaker and production volunteer in each church. Ask one musician serving both churches to use the same account.
+- Before week one, agree on the start and end of preparation, record each leader’s usual preparation time and tools, and check membership and permissions using the participants’ own devices. Prepare a permitted fallback printout. Keep experiments with revoked access or deliberately wrong keys in a separate test plan.
+- **Prepare each week.** Time the leader from opening or copying the plan to first publication. Include time spent in other documents and record interruptions separately. Review rehearsal and arrival times, service-specific items, target length and planned finish. Try both a template and a copy over the four weeks. Include one manual song and one repeated chart in different keys.
+- **Rehearse.** Have a reader open the member link on a phone. Make an agreed change after rehearsal, verify the reader still sees the approved order and republish. Ask the reader to identify the change using the same link. Have the shared musician switch churches, check the arrangement, revision, sounding key, capo and display settings in each, then switch back.
+- **Observe each service time.** Compare the live order, Stage cues and printed copy with the latest publication. Note missed changes, incorrect charts or keys, failed access and any separate document used. Record what people needed help with and how they recovered.
+- **Debrief before the next date.** Ask what took extra time, which cue was hard to follow and why anyone left Planner. Review incidents with the church, retest fixes and record the affected weeks. Stop using the affected workflow for unauthorized access, lost data or an unreliable order. Use the agreed fallback while investigating.
+
+Keep this log in a restricted location. Use one preparation record per church and date and one observation per service time. Record zero only for an observed absence of incidents. Leave unobserved values unknown. Keep names, links, notes and chart text out of the report.
+
+| Record | Capture |
+| --- | --- |
+| Preparation | Church code, date, week 1–4, build, locale, devices, start, first publication, active minutes, interruptions, separate tools and reason |
+| Service time | Start, expected and actual finish, publication time, missed changes, wrong chart or key, access problems, extra documents, impact and recovery |
+| Shared musician | Both churches checked, expected and actual settings, discrepancies on return |
+| Follow-up | Feedback, severity, owner, fix, retest date and outcome |
+
+### Release decision
+
+Review all eight weekly plans and their individual service times with both churches. Compare preparation times with each church’s baseline. Summarize incidents and separate-document use by church. Require an unaided prepare, rehearse, publish, update and print cycle in both churches, correct charts and settings across churches, and no unresolved critical defects. Repeat affected checks after fixes. Record the decision, remaining limitations and supporting observations separately from CI results before marking 1.0 released.
 
 ## After 1.0
 

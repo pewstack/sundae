@@ -14,6 +14,8 @@ src/
     organizations/   # platform app: @sundae/app-organizations
     churches/        # platform app: @sundae/app-churches
     counter/         # product app:  @sundae/app-counter
+    songs/           # product app:  @sundae/app-songs
+    planner/         # product app:  @sundae/app-planner
   libs/              # framework: app registry, db and logger factories, navigation and config contracts
   design-system/     # First Light theme, web components and Storybook examples
 ```
@@ -152,7 +154,7 @@ A church grant is narrowed to the apps that church runs, so a permission for an 
 export const sundaeConfig: SundaeConfig = {
   name: 'Sundae',
   i18n: { locales: ['en', 'fr', 'sv', 'ru'], defaultLocale: 'en' },
-  settings: { allowSignup: true, apps: ['counter'] },
+  settings: { allowSignup: true, apps: ['counter', 'songs', 'planner'] },
 };
 ```
 

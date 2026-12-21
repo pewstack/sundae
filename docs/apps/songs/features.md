@@ -146,7 +146,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s079"></a>**S079. Standalone collections**<br>Group songs for practice or a gig independently of Services. Keep a collection private or make it public within the church. Add, reorder, repeat or remove songs. Show keys and duration. | [M3](./roadmap.md#m3)<br>Order and keys | Implemented |
+| <a id="s079"></a>**S079. Standalone collections**<br>Group songs for practice or a gig independently of Planner. Keep a collection private or make it public within the church. Add, reorder, repeat or remove songs. Show keys and duration. | [M3](./roadmap.md#m3)<br>Order and keys | Implemented |
 | <a id="s080"></a>**S080. Collection overrides**<br>Choose arrangement, revision, concert key, sequence and cues for each occurrence without changing other collections. | [M3](./roadmap.md#m3)<br>Revision and key | Implemented |
 | <a id="s081"></a>**S081. Collection readiness**<br>Flag missing charts or recordings, inaccessible items and wrong-key PDFs. Distinguish required parts from extras. | Unscheduled | Proposed |
 | <a id="s084"></a>**S084. Templates and timing**<br>Reuse partial or complete collections. Include breaks and optional songs in estimates of duration, time remaining and finish. | [M3](./roadmap.md#m3)<br>Duplicate a collection | Implemented |
@@ -231,8 +231,8 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s082"></a>**S082. Services connection** *(organization)*<br>Let planners search Songs and save the title, revision and key. Preserve titles and order if access ends. | [Services](./roadmap.md#services-integration) | Proposed |
-| <a id="s083"></a>**S083. Review updates** *(organization)*<br>Compare library and scheduled revisions. Let planners adopt changes, republish and notify performers. | [Services](./roadmap.md#services-integration) | Proposed |
+| <a id="s082"></a>**S082. Planner connection** *(organization)*<br>Let planners search Songs and save the title, revision and key. Preserve titles and order if access ends. | [Planner](./roadmap.md#planner-integration) | Implemented |
+| <a id="s083"></a>**S083. Review updates** *(organization)*<br>Preview a revision, adopt it for one appearance, republish and copy a change summary for performers. Automatic notifications remain [proposed](#s112). | [Planner](./roadmap.md#planner-integration) | Implemented |
 | <a id="s018"></a>**S018. Catalog discovery**<br>Separate connected and public-domain catalogs from local results. Preview sources, arrangements and permissions. | Unscheduled | Research |
 | <a id="s122"></a>**S122. Licensed catalog connections** *(organization)*<br>Check SongSelect, PraiseCharts and MultiTracks terms, plan, file permissions, quotas and disconnection effects before import. | Unscheduled | Research |
 | <a id="s123"></a>**S123. Reporting integration** *(organization)*<br>Preview authorized CCLI submissions, prevent duplicate counts and flag rejections for correction. | Unscheduled | Research |
