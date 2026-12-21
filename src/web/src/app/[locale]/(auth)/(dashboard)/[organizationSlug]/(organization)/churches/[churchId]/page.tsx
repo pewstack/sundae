@@ -3,7 +3,7 @@ import { allows } from '@sundae/libs/registry';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { churchesSection } from '@/libs/AppMenus';
 import { appCatalog } from '@/libs/Apps';
-import { setChurchAppAction } from '@/libs/ChurchActions';
+import { setChurchAppAction, setChurchTimezoneAction } from '@/libs/ChurchActions';
 import { getChurchSettings } from '@/libs/ChurchApps';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getWorkspace } from '@/libs/DashboardContext';
@@ -28,6 +28,7 @@ export default async function ChurchDetailsPage(props: {
     return redirect({ href: listPath, locale });
   }
   const { church, apps, permissions } = settings;
+  const canManageSettings = allows(permissions, { 'churches.settings': ['write'] });
   const canManageApps = allows(permissions, { 'churches.apps': ['write'] });
   const running = new Set(apps.map((app) => app.id));
   const t = await getTranslations();
@@ -35,7 +36,14 @@ export default async function ChurchDetailsPage(props: {
     <ChurchDetails
       key={church.id}
       listPath={listPath}
-      church={{ id: church.id, name: church.name, role: church.role, inherited: church.inherited }}
+      church={{
+        id: church.id,
+        name: church.name,
+        timezone: church.timezone,
+        role: church.role,
+        inherited: church.inherited,
+      }}
+      setChurchTimezone={canManageSettings ? setChurchTimezoneAction.bind(null, target) : undefined}
       apps={appCatalog.apps
         .filter((app) => !app.required)
         .map((app) => ({

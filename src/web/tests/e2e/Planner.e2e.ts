@@ -10,6 +10,11 @@ import {
 async function enablePlanner(page: Page, name: string) {
   await addChurch(page, name);
   await page.getByRole('link', { name, exact: true }).click();
+  await page.getByLabel('Church time zone').selectOption('America/New_York');
+  const save = page.getByRole('button', { name: 'Save time zone' });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect(page.getByLabel('Church time zone')).toBeEnabled();
   await page.getByRole('button', { name: 'Enable Planner' }).click();
   await expect(page.getByRole('button', { name: 'Disable Planner' })).toBeVisible();
   await page.getByRole('link', { name: 'Back to churches' }).click();
@@ -25,7 +30,7 @@ async function startPlanning(page: Page) {
   await page.getByRole('button', { name: 'New service type' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name', { exact: true }).fill('Sunday worship');
-  await dialog.getByLabel('Church time zone').selectOption('America/New_York');
+  await expect(dialog.getByLabel('Service time zone')).toHaveValue('America/New_York');
   await dialog.getByLabel('Venue').fill('Main hall');
   await dialog.getByRole('button', { name: 'Save service type' }).click();
   await page.getByRole('button', { name: 'New plan' }).click();
@@ -323,7 +328,7 @@ test.describe('Planner', () => {
     await page.goto(localized.href);
     await page.getByRole('button', { name: 'Modifier le plan' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByLabel('Fuseau horaire de l’église')).toHaveValue('America/New_York');
+    await expect(dialog.getByLabel('Fuseau horaire du culte')).toHaveValue('America/New_York');
     expect(
       await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();

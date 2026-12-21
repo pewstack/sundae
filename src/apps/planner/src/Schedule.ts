@@ -2,7 +2,6 @@ import type { PlanTime } from './contracts';
 
 const day = 86_400_000;
 
-export const timezones = ['UTC', ...Intl.supportedValuesOf('timeZone')];
 export const maxTimes = 48;
 export const maxDayOffset = 366;
 

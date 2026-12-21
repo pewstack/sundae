@@ -3,6 +3,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { expect, test } from '@playwright/test';
+import { createChurch, setChurchTimezone } from '@sundae/app-churches/queries';
 import type {
   OrderItem,
   Dispatch,
@@ -178,6 +179,29 @@ test.describe('Planner storage', () => {
   });
   test.afterAll(async () => {
     await store.close();
+  });
+
+  test('defaults new churches to the organization time zone and isolates later edits', async () => {
+    const { db } = store;
+    await db.$client.query('UPDATE organization SET metadata=$1 WHERE id=$2', [
+      JSON.stringify({ timeZone: 'Europe/Stockholm' }),
+      'org',
+    ]);
+    const church = await createChurch({
+      db,
+      organizationId: 'org',
+      creatorId: 'editor',
+      name: 'West',
+    });
+    const target = { db, organizationId: church.organizationId, churchId: church.id };
+    const snapshot = async () => await readPlanner({ ...target, canEdit: true });
+    expect(await snapshot()).toMatchObject({ timezone: 'Europe/Stockholm' });
+    await expect(setChurchTimezone({ ...target, timezone: 'Atlantis' })).rejects.toThrow();
+    await setChurchTimezone({ ...target, organizationId: 'other', timezone: 'UTC' });
+    expect(await snapshot()).toMatchObject({ timezone: 'Europe/Stockholm' });
+    await setChurchTimezone({ ...target, timezone: 'Asia/Tokyo' });
+    expect(await snapshot()).toMatchObject({ timezone: 'Asia/Tokyo' });
+    expect(await store.read(past)).toMatchObject({ timezone: 'America/New_York' });
   });
 
   test('scopes draft reads, writes and type references to one church', async () => {
@@ -631,6 +655,73 @@ test.describe('Planner publication', () => {
   test.afterEach(async () => {
     await store.close();
   });
+
+  const expectChurchDate = async (edge: {
+    timezone: string;
+    now: string;
+    time: string;
+    upcoming: number;
+  }) => {
+    const { db } = store;
+    const { timezone } = edge;
+    const scope = { ...planner, db, publisher, now: new Date(edge.now) };
+    const church = { db, organizationId: 'org', churchId: north.churchId };
+    await setChurchTimezone({ ...church, timezone });
+    const times = ['00:15', '23:30'].map((time) => ({
+      id: crypto.randomUUID(),
+      kind: 'service' as const,
+      dayOffset: 0,
+      label: '',
+      time,
+    }));
+    const edit = { ...plan, version: 1, timezone, times };
+    expect(await store.save({ type: 'plan', plan: edit })).toBe('ok');
+    const item = appearance(await publish(db, newSong()));
+    const order = { targetMinutes: null, items: [item] };
+    const change = { type: 'order', id: plan.id, version: 2, order } as const;
+    expect(await store.save(change, planner)).toBe('ok');
+    expect(await changePlanner({ ...scope, change: { ...approve, version: 3 } })).toBe('ok');
+    const published = await readPlanner({ ...scope, view: { ...view, published: true } });
+    const serviceId = times.find((slot) => slot.time === edge.time)?.id;
+    const input = published?.completions?.find((row) => row.serviceId === serviceId);
+    const target = { id: plan.id, version: 4, source: 'published' } as const;
+    expect(await saveCompletion({ ...scope, target, input })).toBe('ok');
+
+    const overview = await readOverview({ ...scope, ...reader, view: {} });
+    expect(overview?.period).toMatchObject({ from: plan.date, to: '2025-03-29' });
+    expect(overview?.plans).toMatchObject([
+      { date: plan.date, timezone, services: [{ time: '00:15' }, { time: '23:30' }] },
+    ]);
+    const history = await readMusicHistory(scope);
+    expect(history?.through).toBe(plan.date);
+    expect(history?.songs[0]).toMatchObject({
+      lastPerformed: plan.date,
+      performed: 1,
+      scheduled: 2 - edge.upcoming,
+      upcoming: edge.upcoming,
+      rotation: 'introduced',
+    });
+
+    await setChurchTimezone({ ...church, timezone: 'UTC' });
+    const range = { from: plan.date, to: plan.date };
+    const filtered = await readOverview({ ...scope, view: range });
+    expect(filtered?.plans).toMatchObject([
+      { date: plan.date, timezone, services: [{ time: '00:15' }, { time: '23:30' }] },
+    ]);
+    const updated = await readMusicHistory(scope);
+    expect(updated?.through).toBe(edge.now.slice(0, 10));
+    expect(updated?.songs[0]?.lastPerformed).toBe(plan.date);
+    expect(updated?.songs[0]?.rotation).not.toBe('inactive');
+  };
+
+  for (const edge of [
+    { timezone: 'America/New_York', now: '2025-03-03T04:45:00Z', time: '23:30', upcoming: 0 },
+    { timezone: 'Asia/Tokyo', now: '2025-03-01T15:45:00Z', time: '00:15', upcoming: 1 },
+  ]) {
+    test(`anchors overview and music history to the church date in ${edge.timezone}`, async () => {
+      await expectChurchDate(edge);
+    });
+  }
 
   test('withdraws a manual confirmation before rescheduling and rejects future or draft reports', async () => {
     const scope = { ...north, db: store.db, publisher };

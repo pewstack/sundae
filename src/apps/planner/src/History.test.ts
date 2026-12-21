@@ -75,6 +75,24 @@ describe(summarizeHistory, () => {
       lastPerformed: old.date,
     });
   });
+
+  it('leaves a confirmed service ahead of the church date out of both rotation categories', () => {
+    const tomorrow = { ...appearance, date: '2026-03-30', evidence: 'performed' } as const;
+    const result = summarizeHistory(
+      [
+        { ...tomorrow, songId: 'old', date: '2025-12-29' },
+        { ...tomorrow, songId: 'old' },
+        tomorrow,
+      ],
+      '2026-03-29',
+    );
+    expect(result.songs).toHaveLength(2);
+    for (const song of result.songs) {
+      expect(song.lastPerformed).toBe('2026-03-30');
+      expect(song.performed).toBe(0);
+      expect(song.rotation).toBeUndefined();
+    }
+  });
 });
 
 describe(safeResource, () => {

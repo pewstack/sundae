@@ -10,6 +10,8 @@ The web app is ready for the [four-service pilot](./roadmap.md#pilot). Field tes
 
 Ask the operator to [offer Planner](../../self-hosting.md) in this deployment. An administrator can then open **Organization → Churches**, select the church and choose **Enable Planner**. Under **Users**, give each participant access to that church. Return to the church settings, select the appropriate role, expand **Planner** and save the role after changing its permissions.
 
+Under **Organization → Churches**, open your church, choose **Church time zone** and select **Save time zone**. This requires **Church settings → Write**. New churches start with the organization’s time zone, or UTC if none is set. Check this setting for existing churches. It sets today’s date for Overview and Music history and the default for new service types. Changing it leaves existing service types and schedules intact.
+
 | Person | Church permissions |
 | --- | --- |
 | Reader | **Service plans → Read** opens service types and published plans. |
@@ -23,7 +25,7 @@ Check the church in the header before editing or sharing. The same person can ha
 
 ## Prepare Sunday
 
-1. Open **Planner → Plans**. Choose **New service type** and enter a name such as Sunday worship, the usual start time, venue and church time zone. You can edit these defaults under **Service types**. Existing schedules keep their times and venues.
+1. Open **Planner → Plans**. Choose **New service type** and enter a name such as Sunday worship, the usual start time and venue. Confirm the **Service time zone**. You can edit these defaults under **Service types**. Existing schedules keep their times and venues.
 2. Choose **New plan**, select the date and add a title, theme, scripture and notes. Confirm the venue and time zone. Add service times, rehearsals and arrivals. Give each a label if helpful. For a Sunday service, a Wednesday rehearsal goes on the preceding Wednesday.
 3. Choose **Save draft**. Other editors can now open it. Find a plan by service type under **Upcoming**, **Past** or **Archived**. On a phone, choose a plan and use **Back to plans** to return.
 4. Choose **Edit order → Add item**. Use headings for sections of worship, a general item for a welcome or baptism, a scripture reading for a passage, or a song or unfilled song slot. Enter a person or role, duration in minutes or minutes and seconds, transition cue and any notes.
@@ -38,7 +40,7 @@ Open **Planner → Overview**. Choose **From**, **Through** and a service type, 
 
 ![Planner Overview shows three Sundays with music ready and one volunteer still to confirm for each service.](./overview.png)
 
-Readers see the latest publication for each visible plan. Editors see current drafts, including changes awaiting review. Archived plans are absent. A cancellation is marked on its own column. **Sermon series** and **Season** narrow the visible columns within these dates. The date and service filters determine the scope for workload, rotations and copying.
+Readers see the latest publication for each visible plan. Editors see current drafts, including changes awaiting review. Archived plans are absent. A cancellation is marked on its own column. **Sermon series** and **Season** narrow the visible columns within these dates. The date and service filters determine the scope for workload, rotations and copying. All service times stay together on the plan’s local date, even if the church and service are in different time zones.
 
 In **Edit plan**, enter a series, season, speaker and worship leader. These are text fields shared by all times on the plan. Use consistent names to group dates, including existing plans. Names entered here will appear on publication. Use volunteer positions to request and track a commitment separately.
 
@@ -158,7 +160,7 @@ Enable both apps and grant **Service plans → Read and write** and **Song libra
 | Last performed and performed count | Only confirmed, unskipped appearances, including songs added on the day. Planned and actual keys can differ. |
 | Upcoming | Published appearances whose service starts are still ahead. |
 | Newly introduced | First recorded performance falls in the displayed 90 days. |
-| Out of rotation | At least one earlier confirmation and none in the displayed 90 days. |
+| Out of rotation | At least one confirmed performance, all before the displayed 90 days. |
 
 Counts use the service date and the displayed inclusive range ending today in the church time zone. Last dates cover the available history. Missing confirmations can make rotation incomplete. Drafts, cancelled plans, unlisted songs and archived library songs are excluded. Archiving a completed plan keeps the evidence for confirmed times without linking to the archived plan. This view does not measure licensing, streaming or recording usage.
 

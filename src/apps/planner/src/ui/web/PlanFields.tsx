@@ -1,10 +1,11 @@
+import { timezones } from '@sundae/app-churches/validations';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Textarea } from '@sundae/design-system/components/textarea';
 import { useTranslations } from 'use-intl';
 import type { PlanEdit, ServiceType } from '../../contracts';
-import { localDate, timezones } from '../../Schedule';
+import { localDate } from '../../Schedule';
 import { ScheduleFields } from './ScheduleFields';
 
 export function newPlan(type: ServiceType): PlanEdit {

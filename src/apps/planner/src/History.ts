@@ -17,22 +17,26 @@ export function summarizeSong(
     performed: 0,
     upcoming: 0,
   };
+  let onlyEarlierPerformances = true;
   for (const event of source.appearances) {
     const recent = event.date >= period.from && event.date <= period.through;
     if (event.evidence === 'upcoming') {
       song.upcoming += 1;
     } else if (event.evidence === 'performed') {
-      if (!song.lastPerformed) {
-        song.rotation = recent ? 'introduced' : 'inactive';
-      } else if (song.rotation === 'inactive' && recent) {
-        song.rotation = undefined;
+      if (!song.lastPerformed && recent) {
+        song.rotation = 'introduced';
       }
+      onlyEarlierPerformances &&= event.date < period.from;
       song.lastPerformed = event.date;
       song.performed += Number(recent);
     } else {
       song.lastScheduled = event.date;
       song.scheduled += Number(recent);
     }
+  }
+  // An already confirmed service can be a day ahead of the church calendar.
+  if (song.lastPerformed && !song.rotation) {
+    song.rotation = onlyEarlierPerformances ? 'inactive' : undefined;
   }
   return song;
 }
