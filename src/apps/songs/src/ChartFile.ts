@@ -4,7 +4,7 @@ import type { SongFields } from './contracts';
 import { maxCreditsLength, maxDetailLength, maxMeterLength, maxTempo, minTempo } from './Limits';
 
 const writers = new Set(['writer', 'author', 'composer', 'lyricist']);
-const textDirectives = [
+export const textDirectives = [
   ['title', 'title'],
   ['subtitle', 'arrangement'],
   ['artist', 'artist'],

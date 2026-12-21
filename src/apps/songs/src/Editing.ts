@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { chartMetadata, writeMetadata } from './ChartFile';
+import { chartMetadata, textDirectives, writeMetadata } from './ChartFile';
 import type { Song, SongEdit } from './contracts';
 import { maxChartLength, maxDetailLength } from './Limits';
 import { songEditSchema } from './validations';
@@ -9,6 +9,9 @@ const recoverySchema = songEditSchema.extend({
   arrangement: z.string().max(maxDetailLength),
   chart: z.string().max(maxChartLength),
   tempo: z.string(),
+  inherited: songEditSchema
+    .pick({ title: true, writer: true, artist: true, language: true, credits: true, source: true })
+    .optional(),
 });
 
 export type Edit = z.infer<typeof recoverySchema>;
@@ -28,6 +31,7 @@ export function newEdit(options: {
       songId: song.songId,
       version: song.version,
       ...shared,
+      ...(addArrangement && { inherited: shared }),
       chart: writeMetadata({ chart: song.chart, song: shared }).source,
       arrangement: addArrangement ? '' : song.arrangement,
       key: song.key,
@@ -71,16 +75,7 @@ export function importChart(edit: Edit, chart: string) {
   };
 }
 
-const textFields = [
-  'title',
-  'writer',
-  'artist',
-  'language',
-  'source',
-  'credits',
-  'meter',
-  'arrangement',
-] as const;
+const textFields = textDirectives.map(([, field]) => field);
 
 // Keep only details changed together with the chart, leaving later form edits alone.
 export function reverseChartEdit(edit: Edit, change: Partial<Edit>) {
@@ -101,11 +96,21 @@ export function editSource(edit: Edit, value: string): Partial<Edit> {
   const newline = edit.chart.match(/\r\n?|\n/u)?.[0] ?? '\n';
   const chart = value.replaceAll(/\r\n?|\n/gu, newline);
   const previous = chartMetadata(edit.chart).fields;
-  const { fields } = chartMetadata(chart);
+  const { fields, oversized } = chartMetadata(chart);
   const patch: Partial<Edit> = { chart };
-  for (const key of textFields) {
-    if (fields[key] !== undefined && fields[key] !== previous[key]) {
+  for (const [name, key] of textDirectives) {
+    if (fields[key] === previous[key] || oversized.has(name)) {
+      continue;
+    }
+    if (fields[key] !== undefined) {
       patch[key] = fields[key];
+    } else if (
+      key !== 'title' &&
+      key !== 'arrangement' &&
+      edit[key] === previous[key] &&
+      (key === 'meter' || edit[key] !== edit.inherited?.[key])
+    ) {
+      patch[key] = '';
     }
   }
   if (fields.key && fields.key !== previous.key) {
@@ -133,5 +138,6 @@ export function recoverEdit(raw: string, initial: Edit): Edit | undefined {
 }
 
 export function finishedEdit(edit: Edit): SongEdit {
-  return { ...edit, tempo: Number(edit.tempo) };
+  const { inherited: _inherited, ...song } = edit;
+  return { ...song, tempo: Number(edit.tempo) };
 }
