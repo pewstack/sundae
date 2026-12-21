@@ -139,6 +139,7 @@ export type PlannerView = {
   tab: 'upcoming' | 'past' | 'archived';
   serviceTypeId?: string;
   plan?: string;
+  serviceId?: string;
   published?: boolean;
   page: number;
 };
@@ -281,6 +282,7 @@ export type ScheduleChange =
 export type ScheduleAction = (change: ScheduleChange) => Promise<PlannerResult>;
 export type Duty = Warnings & {
   id: string;
+  serviceId: string | null;
   requestId: string;
   status: Exclude<ResponseStatus, 'assigned'>;
   name: string;
@@ -308,6 +310,7 @@ export type Period = { from: string; to: string; serviceTypeId?: string };
 export type OverviewView = Partial<Period> & { compare?: boolean };
 
 export type OverviewService = {
+  serviceId: string;
   time: string;
   opening: string;
   reading: string;
@@ -417,6 +420,7 @@ export type Appearance = {
   archived: boolean;
   added: boolean;
   planId: string;
+  serviceId: string;
   date: string;
   time: string;
   service: string;

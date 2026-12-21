@@ -31,6 +31,7 @@ import { CompletionDialog } from './CompletionDialog';
 import { ImportCollection } from './MusicDialog';
 import { OrderEditor } from './OrderEditor';
 import { OrderView } from './OrderView';
+import type { ServiceSelection } from './OrderView';
 import { MemberTools, PublicationInfo, Review } from './PublicationTools';
 import { ServiceTeam } from './Team';
 
@@ -269,6 +270,7 @@ function PlanHeading(props: {
 
 function PlanOrder(props: {
   plan: Plan;
+  service: ServiceSelection;
   editing: boolean;
   members?: PlannerSnapshot['musicians'];
   leaders?: PlannerSnapshot['leaders'];
@@ -277,9 +279,7 @@ function PlanOrder(props: {
   changed: boolean;
 }) {
   const t = useTranslations('Planner');
-  const { plan, editing } = props;
-  const [selected, setSelected] = useState<string>();
-  const service = { selected, onSelect: setSelected };
+  const { plan, editing, service } = props;
   return (
     <section className="grid min-w-0 gap-2 print:block">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -311,6 +311,7 @@ function PlanOrder(props: {
 
 export function PlanDetail(props: {
   plan: Plan;
+  service: ServiceSelection;
   snapshot: PlannerSnapshot;
   music?: MusicActions;
   canEdit: boolean;
@@ -418,6 +419,7 @@ export function PlanDetail(props: {
       <PlanOrder
         members={props.snapshot.musicians}
         plan={plan}
+        service={props.service}
         editing={editing}
         leaders={props.snapshot.leaders}
         music={props.music}

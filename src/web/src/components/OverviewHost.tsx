@@ -29,14 +29,7 @@ export function OverviewHost(props: {
         }
         router.push(`${pathname}?${params.toString()}`);
       }}
-      planLink={(plan, past) =>
-        plannerPath(pathname.replace(/\/overview$/u, ''), {
-          tab: past ? 'past' : 'upcoming',
-          page: 0,
-          plan,
-          published: !props.actions,
-        })
-      }
+      planLink={(view) => plannerPath(pathname.replace(/\/overview$/u, ''), view)}
     />
   );
 }

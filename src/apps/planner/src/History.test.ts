@@ -13,6 +13,7 @@ const appearance: Evidence = {
   time: '23:30',
   date: '2026-03-29',
   planId: 'sunday',
+  serviceId: 'late',
   service: 'Evening',
   leader: 'Jo',
   key: 'G',

@@ -12,14 +12,7 @@ export function MusicHistoryHost(props: { history: MusicHistory; churchName: str
   return (
     <HistoryWorkspace
       {...props}
-      planLink={(plan, past) =>
-        plannerPath(path.replace(/\/music-history$/u, ''), {
-          tab: past ? 'past' : 'upcoming',
-          page: 0,
-          plan,
-          published: true,
-        })
-      }
+      planLink={(view) => plannerPath(path.replace(/\/music-history$/u, ''), view)}
     />
   );
 }

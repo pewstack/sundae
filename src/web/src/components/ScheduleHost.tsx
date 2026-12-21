@@ -28,15 +28,8 @@ export function ScheduleHost(props: {
       onRefresh={() => {
         router.refresh();
       }}
-      onPlan={(plan) => {
-        router.push(
-          plannerPath(pathname.replace(/\/(?:my-schedule|openings)$/u, ''), {
-            tab: 'upcoming',
-            page: 0,
-            plan,
-            published: Boolean(props.personal),
-          }),
-        );
+      onPlan={(view) => {
+        router.push(plannerPath(pathname.replace(/\/(?:my-schedule|openings)$/u, ''), view));
       }}
     />
   );

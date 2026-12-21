@@ -330,6 +330,7 @@ export async function readPersonalSchedule(options: ReadScope): Promise<Personal
       if (requestId && status && status !== 'assigned') {
         duties.push({
           id: planId,
+          serviceId: row.position.serviceId,
           requestId,
           name,
           status,

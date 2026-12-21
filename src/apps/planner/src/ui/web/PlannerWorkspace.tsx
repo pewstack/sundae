@@ -202,7 +202,7 @@ type WorkspaceProps = {
   churchName: string;
   canEdit: boolean;
   canPublish: boolean;
-  getMemberLink: (id: string) => string;
+  getMemberLink: (target: { plan: string; serviceId?: string }) => string;
   snapshot: PlannerSnapshot;
   actions: PlannerActions;
   view?: PlannerView;
@@ -211,11 +211,20 @@ type WorkspaceProps = {
   onTemplates: () => void;
 };
 
+function useServiceSelection(props: WorkspaceProps) {
+  const [selected, setSelected] = useState(props.view?.serviceId);
+  const slot = props.snapshot.active?.times.find(
+    (time) => time.kind === 'service' && time.id === selected,
+  );
+  return { selected: slot?.id, onSelect: setSelected };
+}
+
 function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof useAccess> }) {
   const t = useTranslations('Planner');
   const { view, snapshot } = props;
   const canEdit = props.canEdit && !view?.published;
   const { types, active, templates } = snapshot;
+  const service = useServiceSelection(props);
   const handleSchedule = props.actions.schedule;
   const [pending, startTransition] = useTransition();
   const { music, completion, revoke, changed, verify } = props.access;
@@ -242,7 +251,10 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
       } else if (view) {
         const next = afterChange(change, view, snapshot);
         if (next) {
-          props.onNavigate(next);
+          props.onNavigate({
+            ...next,
+            serviceId: next.plan === active?.id ? service.selected : undefined,
+          });
         }
       }
       return result;
@@ -305,6 +317,7 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
             <PlanDetail
               key={active.id}
               plan={active}
+              service={service}
               music={music}
               snapshot={snapshot}
               completion={completion}
@@ -313,14 +326,20 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
               canPublish={props.canPublish}
               changed={changed}
               onVerify={verify}
-              getLink={() => props.getMemberLink(active.id)}
+              getLink={() => props.getMemberLink({ plan: active.id, serviceId: service.selected })}
               onSwitch={() => {
-                props.onNavigate({ tab: view.tab, page: 0, plan: active.id, published: canEdit });
+                props.onNavigate({
+                  tab: view.tab,
+                  page: 0,
+                  plan: active.id,
+                  serviceId: service.selected,
+                  published: canEdit,
+                });
               }}
               selected={Boolean(view.plan)}
               onSave={save}
               onBack={() => {
-                props.onNavigate({ ...view, plan: undefined });
+                props.onNavigate({ ...view, plan: undefined, serviceId: undefined });
               }}
             />
           )}
@@ -359,7 +378,7 @@ function Workspace(props: WorkspaceProps) {
         </Alert>
       )}
       <Activity mode={disconnected ? 'hidden' : 'visible'}>
-        <WorkspaceContent {...props} access={access} />
+        <WorkspaceContent key={props.view?.serviceId} {...props} access={access} />
       </Activity>
     </>
   );

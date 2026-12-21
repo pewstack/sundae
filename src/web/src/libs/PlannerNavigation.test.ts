@@ -35,6 +35,16 @@ describe(plannerPath, () => {
     expect(plannerPath(path, view)).toBe(`${path}?plan=sunday&published=1`);
   });
 
+  it('scopes a published service selection to its plan', () => {
+    const service = crypto.randomUUID();
+    const view = plannerView({ plan: 'sunday', service, published: '1' });
+    expect(view.serviceId).toBe(service);
+    expect(plannerPath(path, view)).toBe(`${path}?plan=sunday&service=${service}&published=1`);
+    expect(plannerPath(path, { ...view, plan: undefined })).toBe(`${path}?published=1`);
+    expect(plannerView({ service }).serviceId).toBeUndefined();
+    expect(plannerView({ plan: 'sunday', service: [service, service] }).serviceId).toBeUndefined();
+  });
+
   it('opens the first upcoming page for unknown tabs and negative pages', () => {
     expect(plannerPath(path, plannerView({ tab: 'unknown', page: '-1' }))).toBe(path);
   });
