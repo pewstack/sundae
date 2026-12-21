@@ -170,6 +170,7 @@
     "publish": "Publish plan",
     "republish": "Republish plan",
     "publish_hint": "Members with Planner access will see this order, all times and all notes. Charts also require Songs access.",
+    "songs_review_required": "This preview hides changes to the section order or rehearsal links. Ask a publisher with Songs access to review and publish the plan.",
     "published_by": "Published by {author} · {date}",
     "review": "Review changes",
     "latest_changes": "Latest changes",

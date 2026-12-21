@@ -1,3 +1,4 @@
+import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
 import {
   Dialog,
@@ -80,6 +81,7 @@ export function Review(props: {
   serviceTypeVersion: number;
   changes: PlanDifference[];
   canPublish: boolean;
+  needsSongsAccess: boolean;
   onSave: PlannerActions['change'];
   onClose: () => void;
 }) {
@@ -87,15 +89,21 @@ export function Review(props: {
   const lines = useSummary(props.changes);
   const { id, version, cancelled, archived } = props.plan;
   const label = t(props.changes[0]?.kind === 'first' ? 'publish' : 'republish');
+  const canPublish =
+    props.canPublish && !props.needsSongsAccess && !cancelled && !archived && lines.length > 0;
   return (
     <div className="grid gap-3 print:hidden">
       <Summary lines={lines.length ? lines : [t('unchanged')]} heading={t('review')} />
-      <p className="text-body-sm text-subtle-foreground">{t('publish_hint')}</p>
+      {props.needsSongsAccess ? (
+        <Alert variant="warning">{t('songs_review_required')}</Alert>
+      ) : (
+        <p className="text-body-sm text-subtle-foreground">{t('publish_hint')}</p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={props.onClose}>
           {t('back_to_draft')}
         </Button>
-        {props.canPublish && !cancelled && !archived && lines.length > 0 && (
+        {canPublish && (
           <ChangeDialog
             title={label}
             hint={t('publish_hint')}

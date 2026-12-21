@@ -670,6 +670,43 @@ test.describe('Planner publication', () => {
     );
   });
 
+  test('requires Songs access to publish changes to hidden rehearsal details', async () => {
+    const restricted = { ...north, publisher };
+    const authorized = { ...planner, publisher };
+    const song = appearance(await publish(store.db, newSong()));
+    const item = {
+      ...song,
+      sequence: [0, 0],
+      recording: 'https://example.org/ref',
+      resource: 'https://example.org/part',
+    };
+    const edit = { type: 'order', id: plan.id } as const;
+    const order = { targetMinutes: null, items: [item] };
+    expect(await store.save({ ...edit, version: 1, order }, planner)).toBe('ok');
+    const first = await store.read(view, restricted);
+    expect(first?.requiresSongsToPublish).toBe(true);
+    expect(first?.active?.order.items).toEqual([song]);
+    expect(await store.save({ ...approve, version: 2 }, restricted)).toBe('songs_review_required');
+    expect(await store.read(view, reader)).toBeNull();
+    expect(await store.save({ ...approve, version: 2 }, authorized)).toBe('ok');
+
+    const changed = { ...plan, version: 3, notes: 'Updated notes' };
+    expect(await store.save({ type: 'plan', plan: changed })).toBe('ok');
+    const preview = await store.read(view, restricted);
+    expect(preview?.requiresSongsToPublish).toBe(false);
+    expect(await store.save({ ...approve, version: 4 }, restricted)).toBe('ok');
+
+    const updated = { ...order, items: [{ ...item, recording: 'https://example.org/new' }] };
+    expect(await store.save({ ...edit, version: 5, order: updated }, planner)).toBe('ok');
+    const pending = await store.read(view, restricted);
+    expect(pending?.requiresSongsToPublish).toBe(true);
+    expect(JSON.stringify(pending)).not.toContain('example.org');
+    expect(await store.save({ ...approve, version: 6 }, restricted)).toBe('songs_review_required');
+    const published = await store.read({ ...view, published: true }, authorized);
+    expect(published?.active).toMatchObject({ version: 5, notes: changed.notes, order });
+    expect(await store.save({ ...approve, version: 6 }, authorized)).toBe('ok');
+  });
+
   test('preserves hidden chart details when an editor gains Songs access', async () => {
     const song = appearance(await publish(store.db, newSong()));
     const item = {
