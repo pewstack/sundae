@@ -6,9 +6,9 @@ import preview from '@sundae/storybook/preview';
 import { CalendarIcon, MusicIcon, UsersIcon, SettingsIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { expect } from 'storybook/test';
+import { workspacePalettes } from './AppPalettes';
 import { NotesField, VenueField } from './Controls';
 import { AppPalette, contrastRatio, Palette } from './Palette';
-import { workspacePalettes } from './WorkspaceApps';
 
 const sizes = [
   ['type_title', ['text-display-xl', 'text-display-lg', 'text-heading-1']],
