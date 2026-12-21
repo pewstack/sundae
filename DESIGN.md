@@ -1,6 +1,6 @@
 # Sundae design system
 
-**First Light** uses [Outfit](src/web/src/libs/Fonts.ts) throughout, with ink text on near-white, evergreen headings and pine for actions and selection.
+**First Light** uses [Outfit](src/web/src/libs/Fonts.ts) throughout, with ink text on near-white and a palette chosen by the active app.
 
 [Planner reference](docs/brand/first-light.png) · [Illustrations](docs/brand/first-light) · [Theme tokens](src/design-system/src/theme.css) · [Shared shadcn/ui components](src/design-system/src/components)
 
@@ -19,7 +19,7 @@ Use `@sundae/design-system/components/*` and the semantic utilities from `@sunda
 
 - Align inputs, selects, default buttons and menu items with `min-h-control` and icon buttons with `size-control`. They measure 32px on desktop and 44px on touch screens. Keep the same scale on wide screens.
 - Use 4px between labels and fields, 8px between toolbar controls and 12px between fields. Give table cells 6px vertical padding and let longer content wrap. The workspace supplies the page gutters.
-- Give each task one primary action. Reserve the evergreen pill for Stage mode.
+- Give each task one primary action. Reserve the dark pill for Stage mode.
 - Use badges for metadata and reserve `published` for publication. Pair every response status with an icon and a translated label. Keep field labels visible and link inline errors to their inputs.
 - Use the [Sidebar](src/design-system/src/components/sidebar.tsx) for workspace navigation. Keep rows compact and mark the current destination with a heavier label and a soft tint of the workspace accent, including in the icon rail. Use pine by default.
 - Use [Tabs](src/design-system/src/components/tabs.tsx) for panels. Underline the active label with a 7px-high wave that repeats every 32px across the text. Keep the **32 × 7px wave** centred under the active [NavLink](src/design-system/src/navigation/NavLink.tsx) in the public header. Keep the label weight fixed and the row free of a bottom divider.
@@ -30,23 +30,22 @@ Use `@sundae/design-system/components/*` and the semantic utilities from `@sunda
 - Target WCAG 2.2 AA. Keep focus visible and touch targets at least 44 × 44px. Check keyboard navigation, 320px screens, 200% zoom and long English and French labels.
 - Apply `data-theme="stage"` to the chart and any dialogs it opens. Keep stage text contrast at 7:1 or higher. Keep chords with their syllables on screen and in print.
 
-## App accents and palettes
+## App palettes
 
-First Light is the reference for every workspace. **Only the accent palette varies by app.** Use the same Outfit type scale, spacing, grid, sidebar, controls and motion throughout. Keep actions, selection within forms, focus rings and status colors consistent.
+Use `appearance.accent` to choose a palette in the [app definition](src/libs/src/registry/AppDefinition.ts), for example `appearance: { icon: 'users', accent: 'orange' }`. The shell applies the active app’s palette to the whole [surface](src/design-system/src/components/surface.tsx). Pages without an app use First Light pine.
 
-The Phase 0 [organization workspace](https://pewstack.github.io/sundae/design-system/?path=/story/templates-organization-settings--apps) is a static Storybook example. Organization settings belong to the platform. The [roadmap](docs/roadmap.md#order-of-work) places settings and the three planned apps in the following phases.
+| App | Palette |
+| --- | --- |
+| Organizations | Blue |
+| Users | Slate |
+| Churches | Amber |
+| Counter | Pine |
 
-| Phase | Workspace | Accent | Theme token |
-| --- | --- | --- | --- |
-| 2 | Organization settings | Blue | `--color-app-organization` |
-| 3 | Songs | Rose | `--color-app-songs` |
-| 4 | Services | Green | `--color-app-services` |
-| 5 | People | Orange | `--color-app-people` |
-
-Declare the app icon and accent by name in the manifest, for example `appearance: { icon: 'users', accent: 'orange' }`. Pass the matching [theme token](src/design-system/src/theme.css) to the [switcher](src/design-system/src/components/app-switcher.tsx) as `primaryColor`. Pair color with a distinct icon and a translated name.
-
-- Keep the global wordmark pine on light surfaces. Apply the accent to app icons, the current menu label and branding inside the sidebar switcher. Mix 10% accent with white for the icon tile and current row.
-- On Stage, mix 32% accent with `--color-on-dark` for the brand and navigation. Mix 20% accent with `--color-stage` for the current row.
+- Use the host workspace’s palette throughout its sections. Churches and Users inside Organization stay blue. Account settings use the Users palette.
+- Use [semantic tokens](src/design-system/src/theme.css) for the frame, wordmark, headings, actions, selection, fields and focus rings. Keep the content sheet white in day mode. Preserve status colors and the gold cherry.
+- Pass each destination’s own palette to the [app switcher](src/design-system/src/components/app-switcher.tsx) so its icon stays recognizable. Always include a translated name and a visible selection cue.
+- When a pointer selects an app in the header, reveal the new palette from the click in a soft circle over 280ms. Keep keyboard navigation, Stage and reduced motion instantaneous.
+- Nest `<Surface data-theme="stage">` for Stage. The chart and its dialogs inherit the palette and use lighter controls on dark surfaces.
 
 Compare the [First Light palettes](https://pewstack.github.io/sundae/design-system/?path=/story/foundations-first-light--app-palettes) on both surfaces.
 
@@ -56,7 +55,7 @@ Compare the [First Light palettes](https://pewstack.github.io/sundae/design-syst
 
 | Placement | Asset |
 |---|---|
-| Light background | [Pine wordmark](src/web/public/brand/sundae.svg) (`#005342`) |
+| Default light background | [Pine wordmark](src/web/public/brand/sundae.svg) (`#005342`) |
 | Dark background | [Light wordmark](src/web/public/brand/sundae-on-dark.svg) (`#F6FBF6`) |
 | Browser tabs and app icons | [Cup symbol](src/web/public/brand/sundae-mark.svg) |
 

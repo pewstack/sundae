@@ -8,6 +8,8 @@ test.describe('Onboarding', () => {
     await expect(page.getByRole('heading', { name: 'Create your organization' })).toBeVisible();
     await expect(page.getByText('Joining an existing organization?')).toBeVisible();
     await expect(page.getByText('Step 1 of 2')).toBeVisible();
+    const surface = page.locator('[data-slot="surface"][data-palette]');
+    await expect(surface).toHaveAttribute('data-palette', 'blue');
     await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toHaveCount(0);
 
     const name = page.getByLabel('Organization name');
@@ -18,6 +20,7 @@ test.describe('Onboarding', () => {
     await name.fill(`Église du Lac ${suffix}`);
     await create.click();
     await expect(page.getByText('Step 2 of 2')).toBeVisible();
+    await expect(surface).toHaveAttribute('data-palette', 'amber');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Add your first church' })).toBeVisible();
     await expect(page.getByLabel('Church name')).toHaveValue(`Église du Lac ${suffix}`);

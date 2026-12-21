@@ -6,11 +6,13 @@ import {
   OrganizationSettings,
   OrganizationWorkspace,
 } from './organization/Settings';
+import { organization } from './WorkspaceApps';
 
 const meta = preview.meta({
   title: 'Templates/Organization settings',
   tags: ['fictional'],
   parameters: {
+    palette: organization.appearance.accent,
     controls: { disable: true },
     docs: {
       description: {

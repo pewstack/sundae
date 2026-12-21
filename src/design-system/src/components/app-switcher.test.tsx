@@ -1,6 +1,6 @@
 import { CalendarDaysIcon, ClipboardCheckIcon, ContactRoundIcon, MusicIcon } from 'lucide-react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { AppNavigation, AppSwitcher } from './app-switcher';
@@ -9,7 +9,7 @@ import { Surface } from './surface';
 
 const apps = [
   { id: 'services', name: 'Services', icon: <CalendarDaysIcon /> },
-  { id: 'people', name: 'People', icon: <ContactRoundIcon /> },
+  { id: 'people', name: 'People', icon: <ContactRoundIcon />, palette: 'orange' },
   { id: 'songs', name: 'Songs', icon: <MusicIcon /> },
   { id: 'checkins', name: 'Check-ins', icon: <ClipboardCheckIcon /> },
 ];
@@ -40,11 +40,17 @@ describe(AppSwitcher, () => {
     await page.viewport(1024, 768);
     await render(<Workspace />);
     const trigger = page.getByRole('button', { name: /Switch apps/u });
+    await expect.element(trigger).toHaveAttribute('data-palette', 'pine');
     await userEvent.tab();
     await expect.element(trigger).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
     const menu = page.getByRole('menu');
     const services = menu.getByRole('menuitem', { name: 'Services' });
+    await expect.element(services).toHaveAttribute('data-app-palette', 'pine');
+    expect(services.element().querySelector('[data-palette]')).toHaveAttribute(
+      'data-palette',
+      'pine',
+    );
     await expect.element(services).toHaveFocus();
     await expect.element(services).toHaveAttribute('aria-current', 'true');
     await userEvent.keyboard('{ArrowRight}');
@@ -124,6 +130,49 @@ function HeaderNavigation() {
 }
 
 describe(AppNavigation, () => {
+  it('uses pine for an uncolored shortcut inside a different palette', async () => {
+    await page.viewport(1280, 720);
+    await render(
+      <Surface data-palette="orange">
+        <HeaderNavigation />
+      </Surface>,
+    );
+    const services = page.getByRole('button', { name: 'Services' });
+    await expect.element(services).toHaveAttribute('data-app-palette', 'pine');
+    expect(services.element().querySelector('[data-palette]')).toHaveAttribute(
+      'data-palette',
+      'pine',
+    );
+  });
+
+  it('skips the reveal when motion is reduced while navigation is pending', async () => {
+    await page.viewport(1280, 720);
+    const view = await render(
+      <Surface data-palette="blue">
+        <HeaderNavigation />
+      </Surface>,
+    );
+    await page.getByRole('button', { name: 'People' }).click();
+    const media = window.matchMedia.bind(window);
+    const preference = vi
+      .spyOn(window, 'matchMedia')
+      .mockImplementation((query) =>
+        media(query === '(prefers-reduced-motion: reduce)' ? 'all' : query),
+      );
+    const transition = vi.spyOn(document, 'startViewTransition');
+    try {
+      await view.rerender(
+        <Surface data-palette="orange">
+          <HeaderNavigation />
+        </Surface>,
+      );
+      expect(transition).not.toHaveBeenCalled();
+    } finally {
+      transition.mockRestore();
+      preference.mockRestore();
+    }
+  });
+
   it('keeps shortcuts and the keyboard app grid in sync', async () => {
     await page.viewport(1280, 720);
     await render(<HeaderNavigation />);
