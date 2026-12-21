@@ -6,7 +6,8 @@ import {
   editorTarget,
   initialFilters,
   libraryPage,
-  selection,
+  collectionSelection,
+  libraryMatches,
   songAppearances,
 } from './Library';
 
@@ -42,8 +43,9 @@ const friday: Collection = {
 };
 const snapshot: SongsSnapshot = {
   collections: [addToCollection(friday, song)],
-  library: [{ ...song, title: 'Daybreak', revision: 2, revisionId: 'second', archived: true }],
-  history: [song],
+  charts: [song],
+  pinnedIds: [song.revisionId],
+  arrangements: [],
   preferences: { chords: true, large: false, capos: {} },
 };
 
@@ -86,20 +88,11 @@ describe(addToCollection, () => {
   });
 });
 
-describe(selection, () => {
+describe(collectionSelection, () => {
   it('keeps the rehearsed revision after publication and archive', () => {
-    const result = selection({ snapshot, section: 'collections', view: { collection: 'friday' } });
+    const result = collectionSelection({ snapshot, view: { collection: 'friday' } });
     expect(result.active?.song).toStrictEqual(song);
     expect(result.unavailable).toBeFalsy();
-  });
-
-  it('excludes archived arrangements and older revisions from normal searches', () => {
-    const options = { snapshot, section: 'library' } as const;
-    expect(selection({ ...options, view: { search: 'hello' } }).items).toHaveLength(0);
-    expect(selection({ ...options, view: { archived: true } }).active?.song.title).toBe('Daybreak');
-    expect(selection({ ...options, view: { archived: true, search: 'Dawn' } }).items).toHaveLength(
-      0,
-    );
   });
 
   it.each([
@@ -108,7 +101,7 @@ describe(selection, () => {
     { collection: 'friday', song: '' },
     { collection: 'friday', song: 'missing' },
   ])('rejects a stale link to %o', (view) => {
-    const result = selection({ snapshot, section: 'collections', view });
+    const result = collectionSelection({ snapshot, view });
     expect(result.unavailable).toBeTruthy();
     expect(result.active).toBeUndefined();
   });
@@ -116,17 +109,20 @@ describe(selection, () => {
   it('counts distinct songs in the library and every appearance in a collection', () => {
     const choir = { ...song, id: 'choir', arrangement: 'Choir', revisionId: 'choir-first' };
     const collection = addToCollection(addToCollection(friday, song), song);
-    const library = { ...snapshot, library: [song, choir], collections: [collection] };
-    const result = selection({ snapshot: library, section: 'library', view: {} });
-    expect(result.items).toHaveLength(2);
-    expect(result.count).toBe(1);
-    expect(selection({ snapshot: library, section: 'collections', view: {} }).count).toBe(2);
+    const page = libraryPage({
+      items: libraryMatches([song, choir]),
+      favorites: new Set(),
+      filters: initialFilters,
+    });
+    expect(page.count).toBe(1);
+    expect(
+      collectionSelection({ snapshot: { ...snapshot, collections: [collection] }, view: {} }).count,
+    ).toBe(2);
   });
 
   it('keeps an empty collection view separate from the library', () => {
-    const result = selection({
-      snapshot: { ...snapshot, collections: [], library: [song] },
-      section: 'collections',
+    const result = collectionSelection({
+      snapshot: { ...snapshot, collections: [] },
       view: {},
     });
     expect(result.items).toHaveLength(0);
@@ -151,63 +147,59 @@ describe(libraryPage, () => {
     title: 'Dusk',
     publishedAt: '2026-02-01T10:00:00Z',
   };
-  const options = {
-    section: 'library' as const,
-    snapshot: { ...snapshot, library: [song, dusk, choir] },
-  };
+  const rows = [song, dusk, choir];
+  const items = libraryMatches(rows);
   const favorites = new Set([song.songId]);
 
   it('displays the linked arrangement once for a song with multiple charts', () => {
-    const result = selection({ ...options, view: { song: choir.id } });
-    const page = libraryPage({ result, filters: initialFilters, favorites });
+    const page = libraryPage({ items, song: choir.id, filters: initialFilters, favorites });
     expect(page.items.map(({ id }) => id)).toStrictEqual([choir.id, dusk.id]);
-    expect(page.active?.song).toBe(choir);
-    expect(page.arrangements.get(song.songId)).toStrictEqual([song, choir]);
-    expect(page.arrangements.get(dusk.songId)).toStrictEqual([dusk]);
+    expect(page.active?.song.id).toBe(choir.id);
+    expect(page.arrangements[song.songId]?.map((row) => row.id)).toStrictEqual([song.id, choir.id]);
+    expect(page.arrangements[dusk.songId]?.map((row) => row.id)).toStrictEqual([dusk.id]);
   });
 
   it('keeps only matching charts under a lyric search result', () => {
-    const result = selection({ ...options, view: { search: 'rise' } });
-    const page = libraryPage({ result, filters: initialFilters, favorites });
-    expect(page.arrangements.get(song.songId)).toStrictEqual([choir]);
+    const page = libraryPage({
+      items: libraryMatches(rows, 'rise'),
+      filters: initialFilters,
+      favorites,
+    });
+    expect(page.arrangements[song.songId]?.map((row) => row.id)).toStrictEqual([choir.id]);
   });
 
   it('keeps the previous arrangement active when returning to the list', () => {
-    const result = selection({ ...options, view: {} });
-    const page = libraryPage({ result, filters: initialFilters, favorites, previewId: choir.id });
+    const page = libraryPage({ items, filters: initialFilters, favorites, previewId: choir.id });
     expect(page.selected).toBeUndefined();
-    expect(page.active?.song).toBe(choir);
+    expect(page.active?.song.id).toBe(choir.id);
     expect(page.items.map(({ id }) => id)).toStrictEqual([choir.id, dusk.id]);
   });
 
   it('filters by key and favorite song before grouping arrangements', () => {
-    const result = selection({ ...options, view: {} });
     const filters = { ...initialFilters, tab: 'favorites', key: 'D' } as const;
-    const page = libraryPage({ result, filters, favorites });
+    const page = libraryPage({ items, filters, favorites });
     expect(page.count).toBe(1);
-    expect(page.active?.song).toBe(choir);
-    expect(page.arrangements.get(song.songId)).toStrictEqual([choir]);
+    expect(page.active?.song.id).toBe(choir.id);
+    expect(page.arrangements[song.songId]?.map((row) => row.id)).toStrictEqual([choir.id]);
   });
 
   it('keeps a restored link visible when filters exclude its song', () => {
-    const result = selection({ ...options, view: { song: dusk.id } });
     const filters = { ...initialFilters, tab: 'favorites', key: 'D' } as const;
-    const page = libraryPage({ result, filters, favorites });
-    expect(page.active?.song).toBe(dusk);
-    expect(page.items).toContain(result.selected);
+    const page = libraryPage({ items, song: dusk.id, filters, favorites });
+    expect(page.active?.song.id).toBe(dusk.id);
+    expect(page.items).toContain(page.selected);
     expect(page.filters.tab).toBe('all_songs');
     expect(page.filters.key).toBeUndefined();
   });
 
   it('orders recent songs by the latest matching arrangement', () => {
-    const result = selection({ ...options, view: {} });
     const filters = { ...initialFilters, tab: 'recent' } as const;
-    const page = libraryPage({ result, filters, favorites });
+    const page = libraryPage({ items, filters, favorites });
     expect(page.items.map(({ id }) => id)).toStrictEqual([choir.id, dusk.id]);
-    expect(page.arrangements.get(song.songId)).toStrictEqual([choir, song]);
+    expect(page.arrangements[song.songId]?.map((row) => row.id)).toStrictEqual([choir.id, song.id]);
     expect(
-      libraryPage({ result, favorites, filters: { ...filters, descending: true } }).active?.song,
-    ).toBe(dusk);
+      libraryPage({ items, favorites, filters: { ...filters, descending: true } }).active?.song.id,
+    ).toBe(dusk.id);
   });
 
   it('opens the page containing a linked song and clamps empty trailing pages', () => {
@@ -216,27 +208,28 @@ describe(libraryPage, () => {
       id: String(index),
       songId: String(index),
     }));
-    const result = selection({
-      section: 'library',
-      snapshot: { ...snapshot, library },
-      view: { song: '18' },
+    const page = libraryPage({
+      items: libraryMatches(library),
+      song: '18',
+      filters: initialFilters,
+      favorites,
     });
-    expect(libraryPage({ result, filters: initialFilters, favorites })).toMatchObject({
+    expect(Object.keys(page.arrangements)).toStrictEqual(['18']);
+    expect(page).toMatchObject({
       start: 18,
       count: 19,
       page: 1,
       filters: { page: 1 },
       active: { id: '18' },
     });
-    const restored = selection({ ...options, snapshot: { ...snapshot, library }, view: {} });
     const filters = { ...initialFilters, page: 1, descending: true };
-    expect(libraryPage({ result: restored, filters, favorites })).toMatchObject({
+    expect(libraryPage({ items: libraryMatches(library), filters, favorites })).toMatchObject({
       page: 1,
       active: { id: '0' },
     });
-    const search = selection({ ...options, view: { search: 'rise' } });
+    const search = libraryMatches(rows, 'rise');
     expect(
-      libraryPage({ result: search, filters: { ...initialFilters, page: 1 }, favorites }),
+      libraryPage({ items: search, filters: { ...initialFilters, page: 1 }, favorites }),
     ).toMatchObject({
       start: 0,
       count: 1,
@@ -251,7 +244,7 @@ describe(songAppearances, () => {
     const first = { id: 'first', revisionId: song.revisionId, key: 'G' } as const;
     const second = { ...first, id: 'second', key: 'A' } as const;
     const collection = { ...friday, entries: [first, second] };
-    expect(songAppearances(song.songId, { ...snapshot, collections: [collection] })).toStrictEqual([
+    expect(songAppearances({ ...snapshot, collections: [collection] })).toStrictEqual([
       { collection, entry: first },
       { collection, entry: second },
     ]);

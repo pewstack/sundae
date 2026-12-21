@@ -28,8 +28,9 @@ import { maxCollectionEntries } from '../../Limits';
 import { ExportChart } from './PrintChart';
 import { SaveError } from './SaveError';
 import { EditSongButton, SongEditor } from './SongEditor';
+import { useSongLookup } from './useSongLookup';
 
-type InspectorProps = Pick<SongsSnapshot, 'library' | 'history' | 'collections'> & {
+type InspectorProps = Pick<SongsSnapshot, 'arrangements' | 'pinnedIds' | 'collections'> & {
   detailsId: string;
   detailsOpen: boolean;
   current: Song;
@@ -175,12 +176,19 @@ function AddToCollection(props: {
   );
 }
 
-function VersionHistory(
-  props: Pick<InspectorProps, 'current' | 'song' | 'history' | 'onRevision'>,
-) {
+function VersionHistory(props: Pick<InspectorProps, 'current' | 'song' | 'onRevision'>) {
   const t = useTranslations('Songs');
   const format = useFormatter();
-  const earlier = props.history.filter((item) => item.id === props.current.id);
+  const [open, setOpen] = useState(false);
+  const result = useSongLookup(
+    open && props.current.revision > 1
+      ? { type: 'versions', songId: props.current.songId, arrangementId: props.current.id }
+      : undefined,
+  );
+  const earlier =
+    result?.type === 'versions'
+      ? result.versions.filter((item) => item.revision < props.current.revision)
+      : [];
   const { song } = props;
   const published = (
     <p className="text-caption text-subtle-foreground">
@@ -190,7 +198,12 @@ function VersionHistory(
   );
   return (
     <div className="mt-auto border-t border-border py-3">
-      <details className="group" open={earlier.length > 0}>
+      <details
+        className="group"
+        onToggle={(event) => {
+          setOpen(event.currentTarget.open);
+        }}
+      >
         <summary className="flex min-h-target cursor-pointer list-none items-center gap-2 text-label text-primary [&::-webkit-details-marker]:hidden">
           <HistoryIcon aria-hidden="true" className="size-4" />
           {t('history')}
@@ -214,7 +227,7 @@ function VersionHistory(
               ))}
             </NativeSelect>
           ) : (
-            <p>{t('only_version')}</p>
+            <p>{t(props.current.revision === 1 ? 'only_version' : 'loading')}</p>
           )}
           {published}
         </div>
@@ -226,8 +239,8 @@ function VersionHistory(
 export function SongInspector(props: InspectorProps) {
   const t = useTranslations('Songs');
   const { song, current } = props;
-  const arrangements = props.library.filter((item) => item.songId === song.songId);
-  const appearances = songAppearances(song.songId, props);
+  const { arrangements } = props;
+  const appearances = songAppearances(props);
   const canAddToCollection = Boolean(props.editor) && props.collections.length > 0;
   return (
     <aside

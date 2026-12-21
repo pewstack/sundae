@@ -2,6 +2,7 @@ import preview from '@sundae/storybook/preview';
 import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
 import type { SongEdit } from '../src/contracts';
+import { initialFilters } from '../src/Library';
 import { Chart } from '../src/ui/web/Chart';
 import { SongEditor } from '../src/ui/web/SongEditor';
 import { songMessages, withSongMessages } from './messages';
@@ -70,9 +71,12 @@ function Editor() {
         storageKey="sundae.songs.chart-preview"
         onSave={async (edit) => {
           const actions = sampleActions({ songs: [], collections: [], canEdit: true });
-          const result = await actions.change({ type: 'publish', song: edit });
+          const result = await actions.change(
+            { type: 'publish', song: edit },
+            { section: 'library', filters: initialFilters },
+          );
           if (result.status === 'ok') {
-            setSong(result.snapshot.library[0]);
+            setSong(result.snapshot.charts[0]);
           }
           return result.status === 'ok';
         }}

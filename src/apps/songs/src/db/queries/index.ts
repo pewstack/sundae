@@ -1,3 +1,3 @@
 export { canReadChart } from './CanReadChart';
 export { changeSongs } from './ChangeSongs';
-export { readPublicCollectionIds, readSongs } from './ReadSongs';
+export { lookupSong, readPublicCollectionIds, readSongs } from './ReadSongs';

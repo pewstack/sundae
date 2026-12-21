@@ -1,8 +1,9 @@
-import type { SongsActions, SongsChange } from '@sundae/app-songs/contracts';
+import type { SongsActions, SongsChange, SongsQuery } from '@sundae/app-songs/contracts';
 import { songsApp } from '@sundae/app-songs/definition';
 import {
   canReadChart,
   changeSongs,
+  lookupSong,
   readPublicCollectionIds,
   readSongs,
 } from '@sundae/app-songs/queries';
@@ -53,12 +54,13 @@ async function resolveAccess(target: Target) {
   };
 }
 
-async function requestSongs(target: Target): ReturnType<SongsActions['read']>;
+async function requestSongs(target: Target, query: SongsQuery): ReturnType<SongsActions['read']>;
 async function requestSongs(
   target: Target,
+  query: SongsQuery,
   change: SongsChange,
 ): ReturnType<SongsActions['change']>;
-async function requestSongs(target: Target, change?: SongsChange) {
+async function requestSongs(target: Target, query: SongsQuery, change?: SongsChange) {
   try {
     const access = await resolveAccess(target);
     if (!access) {
@@ -78,7 +80,7 @@ async function requestSongs(target: Target, change?: SongsChange) {
     }
     return {
       status: 'ok',
-      snapshot: await readSongs(access),
+      snapshot: await readSongs({ ...access, query }),
       canEdit: access.canEdit,
     } as const;
   } catch {
@@ -105,13 +107,18 @@ export async function getSongsAccess(params: DashboardParams) {
   }
 
   const actions: SongsActions = {
-    read: async () => {
+    read: async (query) => {
       'use server';
-      return await requestSongs(target);
+      return await requestSongs(target, query);
     },
-    change: async (change) => {
+    lookup: async (query) => {
       'use server';
-      return await requestSongs(target, change);
+      const access = await resolveAccess(target);
+      return access ? await lookupSong({ ...access, query }) : null;
+    },
+    change: async (change, query) => {
+      'use server';
+      return await requestSongs(target, query, change);
     },
     verify: async () => {
       'use server';

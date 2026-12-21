@@ -20,19 +20,21 @@ import type {
   SongsNavigation,
   SongsSection,
   SongsSnapshot,
+  SongsView,
 } from '../../contracts';
-import { editorTarget, libraryPage, selection } from '../../Library';
+import { collectionSelection, editorTarget, initialFilters } from '../../Library';
 import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
 import { LibraryIndex } from './LibraryIndex';
 import { SaveError, SaveErrorContext } from './SaveError';
 import { CopyLink } from './SongActions';
 import { SongDetail } from './SongDetail';
 import { SongEditor } from './SongEditor';
+import { SongLookupContext } from './useSongLookup';
 import { useSongsSnapshot } from './useSongsSnapshot';
 
 function CollectionSongList(
   props: SongsNavigation &
-    ReturnType<typeof selection> & {
+    ReturnType<typeof collectionSelection> & {
       canEdit: boolean;
       snapshot: SongsSnapshot;
       onChoose: (id: string) => void;
@@ -119,8 +121,7 @@ function CollectionSongList(
                   collection={collection}
                   index={index}
                   title={item.song.title}
-                  library={snapshot.library}
-                  history={snapshot.history}
+                  song={item.song}
                   onChange={props.onSaveCollection}
                 />
               )}
@@ -139,7 +140,6 @@ function CollectionSongList(
       {collection && props.canEdit && (
         <AddSong
           collection={collection}
-          library={snapshot.library}
           onSave={async (next) => {
             const saved = await props.onSaveCollection(next);
             if (saved) {
@@ -205,10 +205,10 @@ function chartButton(id: string) {
 }
 
 // On phones each view hides the other. Wait for navigation to commit before moving focus.
-function useChartFocus(songId?: string) {
+function useChartFocus(loading: boolean, songId?: string) {
   const target = useRef<{ id: string; parentId?: string }>(undefined);
   useLayoutEffect(() => {
-    if (target.current) {
+    if (!loading && target.current) {
       const { id, parentId } = target.current;
       const next = parentId
         ? (chartButton(`arrangement-${id}`) ?? chartButton(`song-${parentId}`))
@@ -216,7 +216,7 @@ function useChartFocus(songId?: string) {
       next?.focus();
       target.current = undefined;
     }
-  }, [songId]);
+  }, [loading, songId]);
   return (id: string, parentId?: string) => {
     target.current = { id, parentId };
   };
@@ -301,13 +301,65 @@ function LoadingSongs(props: { error?: SongsFailure; onRefresh: () => void }) {
   );
 }
 
+function SongsContext(props: {
+  lookup: SongsActions['lookup'];
+  error?: SongsFailure;
+  children: React.ReactNode;
+}) {
+  return (
+    <SongLookupContext value={props.lookup}>
+      <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
+    </SongLookupContext>
+  );
+}
+
+function workspaceSelection(options: {
+  snapshot: SongsSnapshot;
+  view: SongsView;
+  loading: boolean;
+  canEdit: boolean;
+}) {
+  const { snapshot, loading } = options;
+  const { page } = snapshot;
+  if (!page) {
+    return collectionSelection(options);
+  }
+  const [chart] = snapshot.charts;
+  const active = !loading && chart && page.active ? { ...page.active, song: chart } : undefined;
+  return {
+    collection: undefined,
+    items: active ? [active] : [],
+    active,
+    selected: page.selected ? active : undefined,
+    count: page.count,
+    unavailable:
+      !loading && (page.unavailable || (Boolean(options.view.archived) && !options.canEdit)),
+  };
+}
+
 export function SongsWorkspace(props: WorkspaceProps) {
   const t = useTranslations('Songs');
-  const { filters, previewId } = props.view;
+  const { filters = initialFilters, previewId } = props.view;
   const [detailsOpen, setDetailsOpen] = useState(true);
-  const focusAfterNavigation = useChartFocus(props.view.song);
-  const { data, error, refresh, save, verify, verifyChart, savePreferences, preferences } =
-    useSongsSnapshot(props.actions);
+  const { song: linkedId, search, archived, collection: collectionId } = props.view;
+  const {
+    data,
+    error,
+    loading,
+    refresh,
+    lookup,
+    save,
+    verify,
+    verifyChart,
+    savePreferences,
+    preferences,
+  } = useSongsSnapshot(
+    props.actions,
+    props.section === 'collections'
+      ? { section: 'collections', collection: collectionId }
+      : { section: 'library', song: linkedId, search, archived, filters, previewId },
+  );
+  const focusAfterNavigation = useChartFocus(loading, linkedId);
   if (!data || !preferences) {
     return (
       <WorkspaceFrame workspace={props}>
@@ -316,15 +368,10 @@ export function SongsWorkspace(props: WorkspaceProps) {
     );
   }
   const { snapshot, canEdit } = data;
-  const result = selection({ view: props.view, section: props.section, snapshot });
-  const { collection, archived } = result;
+  const { page } = snapshot;
+  const result = workspaceSelection({ view: props.view, snapshot, loading, canEdit });
+  const { collection, items, selected, active } = result;
   const favorites = new Set(preferences.favorites);
-  const page =
-    props.section === 'library'
-      ? libraryPage({ result, filters, favorites, previewId })
-      : undefined;
-  const { items, selected, active } = page ?? result;
-  const library = snapshot.library.filter((song) => !song.archived);
   function choose(id: string) {
     focusAfterNavigation(id);
     props.onNavigate({
@@ -343,7 +390,14 @@ export function SongsWorkspace(props: WorkspaceProps) {
     if (page && id) {
       focusAfterNavigation(id);
     }
-    if (page && id && (!result.items.some((item) => item.id === id) || page.filters.key)) {
+    if (
+      page &&
+      id &&
+      (!page.items.some((item) =>
+        page.arrangements[item.song.songId]?.some((row) => row.id === id),
+      ) ||
+        page.filters.key)
+    ) {
       props.onNavigate(
         { song: id, archived, filters: { ...page.filters, key: undefined } },
         { replace: true },
@@ -409,12 +463,11 @@ export function SongsWorkspace(props: WorkspaceProps) {
   });
   if (target) {
     return (
-      <SaveErrorContext value={error}>
+      <SongsContext lookup={lookup} error={error}>
         <SongEditor
           key={target.song?.id}
           song={target.song}
           editDetails={props.view.editor === 'details'}
-          library={library}
           storageKey={props.storageKey}
           churchName={props.churchName}
           onSave={saveSong}
@@ -422,16 +475,16 @@ export function SongsWorkspace(props: WorkspaceProps) {
             props.onNavigate({ ...props.view, editor: undefined }, { replace: true });
           }}
         />
-      </SaveErrorContext>
+      </SongsContext>
     );
   }
 
   return (
-    <SaveErrorContext value={error}>
+    <SongsContext lookup={lookup} error={error}>
       <WorkspaceFrame
         workspace={props}
         selected={Boolean(selected)}
-        unavailable={result.unavailable || (archived && !canEdit)}
+        unavailable={result.unavailable}
         actions={
           <WorkspaceActions
             workspace={props}
@@ -453,7 +506,8 @@ export function SongsWorkspace(props: WorkspaceProps) {
         >
           {page ? (
             <LibraryIndex
-              page={page}
+              loading={loading}
+              page={loading ? { ...page, filters, selected: undefined } : page}
               newSong={
                 <Button
                   id="songs-new"
@@ -472,9 +526,9 @@ export function SongsWorkspace(props: WorkspaceProps) {
               favorites={favorites}
               onChoose={choose}
               onRefresh={refresh}
-              onSearch={(search) => {
+              onSearch={(text) => {
                 props.onNavigate(
-                  { search, archived, filters: { ...page.filters, page: 0 } },
+                  { search: text, archived, filters: { ...page.filters, page: 0 } },
                   { replace: true },
                 );
               }}
@@ -512,6 +566,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
               onSaveCollection={saveCollection}
             />
           )}
+          {loading && <LoadingSongs error={error} onRefresh={refresh} />}
           {active && (
             <div
               key={`${collection?.id}:${active.id}:${active.song.revisionId}:${active.song.version}`}
@@ -534,10 +589,10 @@ export function SongsWorkspace(props: WorkspaceProps) {
                 churchName={props.churchName}
                 storageKey={props.storageKey}
                 canEdit={canEdit}
-                library={archived ? snapshot.library : library}
+                arrangements={snapshot.arrangements}
                 collections={snapshot.collections}
                 getCollectionEntryLink={props.getCollectionEntryLink}
-                history={snapshot.history}
+                pinnedIds={snapshot.pinnedIds}
                 preferences={preferences}
                 onPreferences={savePreferences}
                 onSelect={select}
@@ -554,6 +609,6 @@ export function SongsWorkspace(props: WorkspaceProps) {
           )}
         </WorkspaceColumns>
       </WorkspaceFrame>
-    </SaveErrorContext>
+    </SongsContext>
   );
 }

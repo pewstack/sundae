@@ -1,4 +1,5 @@
 import type { Key } from '../Chart';
+import type { libraryPage, pickerPage } from '../Library';
 
 export { parseKey } from '../Chart';
 
@@ -88,9 +89,56 @@ export type PreferenceEdit =
   | { setting: 'capo'; id: string; value: number }
   | { setting: 'favorite'; songId: string; value: boolean };
 
+export type SongSummary = Pick<
+  Song,
+  | 'id'
+  | 'songId'
+  | 'revisionId'
+  | 'revision'
+  | 'publishedAt'
+  | 'title'
+  | 'writer'
+  | 'artist'
+  | 'arrangement'
+  | 'key'
+  | 'tempo'
+>;
+
+export type SongsQuery =
+  | { section: 'collections'; collection?: string }
+  | {
+      section: 'library';
+      filters: LibraryFilters;
+      song?: string;
+      previewId?: string;
+      search?: string;
+      archived?: boolean;
+    };
+
+export type SongLookup =
+  | { type: 'picker'; search: string; page: number }
+  | { type: 'versions'; songId: string; arrangementId?: string }
+  | { type: 'revision'; revisionId: string }
+  | { type: 'titles' };
+
+export type SongLookupResult =
+  | { type: 'picker'; results: ReturnType<typeof pickerPage> }
+  | {
+      type: 'versions';
+      versions: Pick<
+        SongSummary,
+        'id' | 'revisionId' | 'revision' | 'publishedAt' | 'arrangement' | 'key'
+      >[];
+    }
+  | { type: 'revision'; song?: Song }
+  | { type: 'titles'; titles: string[] };
+
 export type SongsSnapshot = {
-  library: Song[];
-  history: Song[];
+  /** The active library chart or the distinct pins of the open rehearsal. */
+  charts: Song[];
+  page?: ReturnType<typeof libraryPage>;
+  arrangements: SongSummary[];
+  pinnedIds: string[];
   collections: Collection[];
   preferences: Preferences;
 };
@@ -114,9 +162,11 @@ export type SongsResult =
   | { status: 'ok'; snapshot: SongsSnapshot; canEdit: boolean }
   | { status: RequestFailure };
 export type SongsActions = {
-  read: () => Promise<SongsResult>;
+  read: (query: SongsQuery) => Promise<SongsResult>;
+  lookup: (query: SongLookup) => Promise<SongLookupResult | null>;
   change: (
     change: SongsChange,
+    query: SongsQuery,
   ) => Promise<SongsResult | { status: 'preferences'; canEdit: boolean; preferences: Preferences }>;
   verify: () => Promise<{ publicCollectionIds: string[] } | null>;
   verifyChart: (chart: ChartTarget) => Promise<'ok' | 'missing_record' | 'unavailable'>;

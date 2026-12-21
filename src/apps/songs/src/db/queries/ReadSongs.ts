@@ -1,7 +1,23 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
-import type { Collection, Song, SongsSnapshot } from '../../contracts';
+import type {
+  Collection,
+  Song,
+  SongLookup,
+  SongLookupResult,
+  SongsQuery,
+  SongsSnapshot,
+} from '../../contracts';
+import {
+  initialFilters,
+  libraryMatches,
+  libraryPage,
+  pageSize,
+  pickerPage,
+  selectedCollection,
+} from '../../Library';
 import { defaultPreferences } from '../../Preferences';
+import { songLookupSchema, songsQuerySchema } from '../../validations';
 import {
   songArrangementTable as arrangement,
   songCollectionEntryTable as entry,
@@ -21,23 +37,125 @@ function visibleCollections(reader: Reader) {
   );
 }
 
-async function readRevisions(db: DbExecutor, reader: Reader) {
-  // Readers only need archived revisions that are pinned in a collection they can open.
-  const pinned = db
-    .select({ id: entry.revisionId })
-    .from(entry)
-    .innerJoin(
-      collectionTable,
-      and(eq(entry.churchId, collectionTable.churchId), eq(entry.collectionId, collectionTable.id)),
+const arrangementJoin = and(
+  eq(revision.churchId, arrangement.churchId),
+  eq(revision.arrangementId, arrangement.id),
+);
+const songJoin = and(eq(arrangement.churchId, song.churchId), eq(arrangement.songId, song.id));
+
+const versionSummary = {
+  id: arrangement.id,
+  revision: revision.revision,
+  revisionId: revision.id,
+  publishedAt: revision.publishedAt,
+  arrangement: sql<string>`${revision.fields}->>'arrangement'`,
+  key: sql<Song['key']>`${revision.fields}->>'key'`,
+};
+
+// Rank parents before fetching their arrangements. This keeps the ordinary alphabetical
+// browse (including deep links) bounded even between Postgres and the application server.
+async function browseWindow(
+  db: DbExecutor,
+  options: Reader & Extract<SongsQuery, { section: 'library' }>,
+) {
+  const { churchId, archived = false, filters, previewId, search } = options;
+  if (
+    search?.trim() ||
+    filters.key ||
+    filters.tab !== 'all_songs' ||
+    (archived && !options.canEdit)
+  ) {
+    return null;
+  }
+  const direction = filters.descending ? sql`desc` : sql`asc`;
+  const order = sql`${song.title} ${direction}, min(${arrangement.name}) ${direction}, ${song.id} ${direction}`;
+  const ranked = db.$with('ranked').as(
+    db
+      .select({
+        id: song.id,
+        page: sql<number>`((row_number() over (order by ${order}) - 1) / ${pageSize})::int`.as(
+          'page',
+        ),
+        total: sql<number>`count(*) over ()::int`.as('total'),
+        linked: sql<boolean>`bool_or(${arrangement.id} = ${options.song ?? previewId ?? null})`.as(
+          'linked',
+        ),
+      })
+      .from(song)
+      .innerJoin(arrangement, songJoin)
+      .where(and(eq(song.churchId, churchId), eq(song.archived, archived)))
+      .groupBy(song.title, song.id),
+  );
+  const rows = await db.with(ranked).select().from(ranked).where(sql`
+    ${ranked.page} = coalesce(
+      (select page from ranked where linked),
+      least(${filters.page}, (${ranked.total} - 1) / ${pageSize})
     )
-    .where(visibleCollections(reader));
+  `);
+  const count = rows[0]?.total ?? 0;
+  const page = rows[0]?.page ?? 0;
+  return {
+    ids: rows.map((row) => row.id),
+    bounds: {
+      page,
+      count,
+      start: page * pageSize,
+      lastPage: Math.max(0, Math.ceil(count / pageSize) - 1),
+    },
+  };
+}
+
+// Search uses the same ChordPro parsing and folding as the preview. Only searches need
+// the current source text, and it never travels to the browser with the result rows.
+async function currentRows(
+  db: DbExecutor,
+  options: Reader & { archived?: boolean; search?: string; ids?: string[] },
+) {
+  const { churchId, archived = false, canEdit, search, ids } = options;
+  if (archived && !canEdit) {
+    return [];
+  }
+  const rows = await db
+    .select({
+      ...versionSummary,
+      songId: song.id,
+      tempo: sql<number>`(${revision.fields}->>'tempo')::integer`,
+      title: song.title,
+      writer: song.writer,
+      artist: song.artist,
+      arrangement: arrangement.name,
+      chart: search?.trim() ? sql<string>`${revision.fields}->>'chart'` : sql<string>`''`,
+    })
+    .from(arrangement)
+    .innerJoin(song, songJoin)
+    .innerJoin(revision, and(arrangementJoin, eq(revision.revision, arrangement.revision)))
+    .where(
+      and(
+        eq(arrangement.churchId, churchId),
+        eq(song.archived, archived),
+        ids ? inArray(song.id, ids) : undefined,
+      ),
+    )
+    .orderBy(song.title, arrangement.name, song.id, arrangement.id);
+
+  return rows.map((row) => ({ ...row, publishedAt: row.publishedAt.toISOString() }));
+}
+
+// Only pass IDs resolved from a visible collection, a current page, or an authorized lookup.
+async function readCharts(
+  db: DbExecutor,
+  options: { churchId: string; ids: string[]; activeOnly?: boolean },
+) {
+  const { churchId, ids, activeOnly } = options;
+  if (!ids.length) {
+    return [];
+  }
   const rows = await db
     .select({
       id: arrangement.id,
       songId: song.id,
       version: song.version,
       archived: song.archived,
-      current: arrangement.revision,
       revision: revision.revision,
       revisionId: revision.id,
       publishedAt: revision.publishedAt,
@@ -45,29 +163,79 @@ async function readRevisions(db: DbExecutor, reader: Reader) {
       fields: revision.fields,
     })
     .from(revision)
-    .innerJoin(
-      arrangement,
-      and(eq(revision.churchId, arrangement.churchId), eq(revision.arrangementId, arrangement.id)),
-    )
-    .innerJoin(song, and(eq(arrangement.churchId, song.churchId), eq(arrangement.songId, song.id)))
+    .innerJoin(arrangement, arrangementJoin)
+    .innerJoin(song, songJoin)
     .where(
       and(
-        eq(revision.churchId, reader.churchId),
-        reader.canEdit ? undefined : or(eq(song.archived, false), inArray(revision.id, pinned)),
+        eq(revision.churchId, churchId),
+        inArray(revision.id, ids),
+        activeOnly ? eq(song.archived, false) : undefined,
       ),
-    )
-    .orderBy(song.title, arrangement.name, desc(revision.revision));
-
-  const library: Song[] = [];
-  const history: Song[] = [];
-  for (const { fields, current, publishedAt, ...row } of rows) {
-    const target = row.revision === current ? library : history;
-    target.push({ ...fields, ...row, publishedAt: publishedAt.toISOString() });
-  }
-  return { library, history };
+    );
+  return rows.map(({ fields, publishedAt, ...row }) => ({
+    ...fields,
+    ...row,
+    publishedAt: publishedAt.toISOString(),
+  }));
 }
 
-async function readCollections(db: DbExecutor, reader: Reader) {
+export async function lookupSong(
+  options: Reader & { db: DbExecutor; query: SongLookup },
+): Promise<SongLookupResult> {
+  const { db, churchId, canEdit } = options;
+  const query = songLookupSchema.parse(options.query);
+  const { type } = query;
+  switch (type) {
+    case 'picker': {
+      const rows = await currentRows(db, { ...options, search: query.search });
+      return { type, results: pickerPage(rows, query) };
+    }
+    case 'titles': {
+      const titles = await db
+        .select({ title: song.title })
+        .from(song)
+        .where(and(eq(song.churchId, churchId), eq(song.archived, false)));
+      return { type, titles: titles.map((row) => row.title) };
+    }
+    case 'versions': {
+      const rows = await db
+        .select(versionSummary)
+        .from(arrangement)
+        .innerJoin(song, songJoin)
+        .innerJoin(revision, arrangementJoin)
+        .where(
+          and(
+            eq(arrangement.churchId, churchId),
+            eq(arrangement.songId, query.songId),
+            query.arrangementId ? eq(arrangement.id, query.arrangementId) : undefined,
+            canEdit ? undefined : eq(song.archived, false),
+          ),
+        )
+        .orderBy(
+          desc(eq(revision.revision, arrangement.revision)),
+          arrangement.name,
+          desc(revision.revision),
+        );
+      return {
+        type,
+        versions: rows.map((row) => ({ ...row, publishedAt: row.publishedAt.toISOString() })),
+      };
+    }
+    case 'revision': {
+      const [chart] = await readCharts(db, {
+        churchId,
+        ids: [query.revisionId],
+        activeOnly: !canEdit,
+      });
+      return { type, song: chart };
+    }
+    default: {
+      throw new Error('Invalid song lookup');
+    }
+  }
+}
+
+async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds: Set<string> }) {
   const { userId } = reader;
   const isOwner = sql<boolean>`coalesce(${collectionTable.ownerId} = ${userId}, false)`;
   const rows = await db
@@ -78,6 +246,7 @@ async function readCollections(db: DbExecutor, reader: Reader) {
       isOwner,
       canClaim: reader.canEdit ? canClaimCollection({ db, ...reader }) : sql<boolean>`false`,
       version: collectionTable.version,
+      arrangementId: revision.arrangementId,
       entry: { id: entry.id, key: entry.key, revisionId: entry.revisionId },
     })
     .from(collectionTable)
@@ -85,18 +254,26 @@ async function readCollections(db: DbExecutor, reader: Reader) {
       entry,
       and(eq(entry.churchId, collectionTable.churchId), eq(entry.collectionId, collectionTable.id)),
     )
+    .leftJoin(
+      revision,
+      and(eq(entry.churchId, revision.churchId), eq(entry.revisionId, revision.id)),
+    )
     .where(visibleCollections(reader))
     .orderBy(desc(collectionTable.updatedAt), collectionTable.id, entry.position);
 
   const collections = new Map<string, Collection>();
-  for (const { entry: appearance, ...row } of rows) {
+  const pinnedIds = new Set<string>();
+  for (const { entry: appearance, arrangementId, ...row } of rows) {
     const collection = collections.get(row.id) ?? { ...row, entries: [] };
     if (appearance) {
       collection.entries.push(appearance);
+      if (arrangementId && reader.arrangementIds.has(arrangementId)) {
+        pinnedIds.add(appearance.revisionId);
+      }
     }
     collections.set(row.id, collection);
   }
-  return [...collections.values()];
+  return { collections: [...collections.values()], pinnedIds: [...pinnedIds] };
 }
 
 /**
@@ -127,14 +304,46 @@ async function readPreferences(options: { db: DbExecutor; churchId: string; user
  * @param options Database, verified church, signed-in musician and edit permission.
  * @returns The church's arrangements, visible collections and the musician's preferences.
  */
-export async function readSongs(options: Reader & { db: Database }): Promise<SongsSnapshot> {
-  const { db, ...reader } = options;
+export async function readSongs(
+  options: Reader & { db: Database; query?: SongsQuery },
+): Promise<SongsSnapshot> {
+  const { db, query: input, ...reader } = options;
+  const query = songsQuerySchema.parse(input ?? { section: 'library', filters: initialFilters });
   return await db.transaction(
-    async (tx) => ({
-      ...(await readRevisions(tx, reader)),
-      collections: await readCollections(tx, reader),
-      preferences: await readPreferences({ db: tx, ...reader }),
-    }),
+    async (tx) => {
+      const preferences = await readPreferences({ db: tx, ...reader });
+      if (query.section === 'collections') {
+        const { collections } = await readCollections(tx, { ...reader, arrangementIds: new Set() });
+        const collection = selectedCollection(collections, query.collection);
+        const ids = new Set(collection?.entries.map((item) => item.revisionId));
+        const charts = await readCharts(tx, { churchId: reader.churchId, ids: [...ids] });
+        return { preferences, collections, charts, arrangements: [], pinnedIds: [] };
+      }
+
+      const window = await browseWindow(tx, { ...reader, ...query });
+      const rows = await currentRows(tx, { ...reader, ...query, ids: window?.ids });
+      const page = {
+        ...libraryPage({
+          ...query,
+          items: libraryMatches(rows, query.search),
+          favorites: new Set(preferences.favorites),
+        }),
+        ...window?.bounds,
+      };
+      const active = page.active?.song;
+      const arrangements = rows
+        .filter((row) => row.songId === active?.songId)
+        .map(({ chart: _chart, ...row }) => row);
+      const visible = await readCollections(tx, {
+        ...reader,
+        arrangementIds: new Set(arrangements.map((row) => row.id)),
+      });
+      const charts = await readCharts(tx, {
+        churchId: reader.churchId,
+        ids: active ? [active.revisionId] : [],
+      });
+      return { preferences, page, arrangements, charts, ...visible };
+    },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );
 }

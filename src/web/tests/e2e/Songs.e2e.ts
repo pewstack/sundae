@@ -676,6 +676,8 @@ test.describe('Songs', () => {
     await expect(favorite).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('heading', { name: 'Dawn' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Evening/u })).toHaveCount(0);
+    await favorite.click();
+    await expect(page.getByText('No favorites yet')).toBeVisible();
     await prepareCollection(page, ['Evening']);
     await page.getByRole('link', { name: 'Song library' }).click();
     await page.getByRole('button', { name: 'Add to collection' }).click();
@@ -763,6 +765,9 @@ test.describe('Songs', () => {
     await expect(text).toHaveValue('Unfinished lyrics');
     await publishRevision.click();
     await expect(other.getByRole('article')).toContainText('Unfinished lyrics');
+    await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
+    await expect(page.getByRole('article')).toContainText('Unfinished lyrics');
+    await other.getByText('Version history').click();
     await other.getByRole('combobox', { name: 'Published version' }).selectOption({ index: 1 });
     await expect(other.getByRole('article')).toContainText('Already published');
     await expect(edit).toHaveCount(0);

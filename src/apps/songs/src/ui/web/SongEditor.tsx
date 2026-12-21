@@ -18,6 +18,7 @@ import type { Edit } from '../../Editing';
 import { songEditSchema } from '../../validations';
 import { SaveError } from './SaveError';
 import { SongCreation } from './SongCreation';
+import { useSongLookup } from './useSongLookup';
 
 type EditorProps = {
   onBack?: () => void;
@@ -25,7 +26,6 @@ type EditorProps = {
   addArrangement?: boolean;
   editDetails?: boolean;
   churchName: string;
-  library?: Song[];
   storageKey: string;
   onSave: (song: SongEdit) => Promise<boolean>;
 };
@@ -64,15 +64,17 @@ function CopyText(props: { chart: string }) {
   );
 }
 
-function hasDuplicate(props: EditorProps, edit: Edit) {
-  return (
-    !props.song &&
-    edit.title.trim() &&
-    props.library?.some(
-      (song) =>
-        song.title.localeCompare(edit.title.trim(), undefined, { sensitivity: 'base' }) === 0,
-    )
-  );
+function DuplicateWarning(props: { title: string }) {
+  const t = useTranslations('Songs');
+  const result = useSongLookup({ type: 'titles' });
+  const title = props.title.trim();
+  return title &&
+    result?.type === 'titles' &&
+    result.titles.some(
+      (item) => item.localeCompare(title, undefined, { sensitivity: 'base' }) === 0,
+    ) ? (
+    <Alert variant="warning">{t('possible_duplicate')}</Alert>
+  ) : null;
 }
 
 function useSongEdit(props: EditorProps) {
@@ -264,7 +266,7 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
     >
       {conflict}
       {invalid && <Alert variant="destructive">{t('missing_fields')}</Alert>}
-      {hasDuplicate(props, edit) && <Alert variant="warning">{t('possible_duplicate')}</Alert>}
+      {!props.song && <DuplicateWarning title={edit.title} />}
       {lostRecovery && <Alert variant="warning">{t('recovery_failed')}</Alert>}
       {!lostRecovery && edit !== initial && (
         <p className="text-caption text-subtle-foreground">{t('recovery_status')}</p>

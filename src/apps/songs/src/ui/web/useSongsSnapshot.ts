@@ -2,29 +2,69 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type {
   ChartTarget,
   PreferenceEdit,
+  SongLookup,
   SongsActions,
   SongsChange,
   SongsFailure,
   SongsResult,
+  SongsQuery,
+  SongsSnapshot,
 } from '../../contracts';
+import { initialFilters } from '../../Library';
 import { applyPreference } from '../../Preferences';
 
 const openEditorOrDialog = '[role="dialog"], [data-song-editor]';
 
+// Only library navigation changes the active chart on the server. Rehearsal entries
+// share a bounded set of immutable pins, including repeated appearances.
+function queryKey(query: SongsQuery, snapshot?: SongsSnapshot) {
+  if (query.section === 'collections') {
+    return JSON.stringify([query.section, query.collection ?? snapshot?.collections[0]?.id]);
+  }
+  const { tab, key, page, descending } = query.filters;
+  return JSON.stringify([
+    query.section,
+    query.song,
+    query.song ? undefined : query.previewId,
+    Boolean(query.archived),
+    query.search?.trim() ?? '',
+    tab,
+    key,
+    page,
+    descending,
+  ]);
+}
+
+function afterChange(query: SongsQuery, change: SongsChange): SongsQuery {
+  if (change.type === 'publish') {
+    return { section: 'library', song: change.song.id, filters: initialFilters };
+  }
+  if (query.section === 'library' && change.type === 'archive') {
+    return { ...query, song: undefined };
+  }
+  if (query.section === 'collections' && change.type === 'collection') {
+    return { ...query, collection: change.collection.id };
+  }
+  return query;
+}
+
 /**
  * Keeps one account and church in memory until the host switches workspaces.
  * @param actions Authenticated operations for the current church.
+ * @param query Requested library page or rehearsal.
  * @returns The latest snapshot and controls for saving or refreshing it.
  */
-export function useSongsSnapshot(actions: SongsActions) {
-  const [data, setData] = useState<Extract<SongsResult, { status: 'ok' }>>();
+export function useSongsSnapshot(actions: SongsActions, query: SongsQuery) {
+  const [data, setData] = useState<Extract<SongsResult, { status: 'ok' }> & { key: string }>();
   const [error, setError] = useState<SongsFailure>();
   const [pending, setPending] = useState<PreferenceEdit[]>([]);
   const requests = useRef(0);
+  const key = queryKey(query, data?.snapshot);
 
   function fail(status: SongsFailure) {
     setError(status);
     if (status === 'unavailable' || status === 'missing_record') {
+      requests.current += 1;
       setData(undefined);
       setPending([]);
     }
@@ -37,6 +77,19 @@ export function useSongsSnapshot(actions: SongsActions) {
       return status === 'ok' || fail(status);
     } catch {
       return fail('failed');
+    }
+  }
+
+  async function lookup(request: SongLookup) {
+    try {
+      const result = await actions.lookup(request);
+      if (!result || (result.type === 'revision' && !result.song)) {
+        fail('unavailable');
+      }
+      return result;
+    } catch {
+      fail('failed');
+      return null;
     }
   }
 
@@ -68,20 +121,20 @@ export function useSongsSnapshot(actions: SongsActions) {
     }
   }
 
-  async function refresh() {
+  async function refresh(background = false) {
     requests.current += 1;
     const { current } = requests;
     try {
-      const result = await actions.read();
+      const result = await actions.read(query);
       if (current !== requests.current) {
         return;
       }
       if (result.status === 'ok') {
         // An editor or dialog may have opened while a background request was in flight.
-        if (data && document.querySelector(openEditorOrDialog)) {
+        if (background && data && document.querySelector(openEditorOrDialog)) {
           return;
         }
-        setData(result);
+        setData({ ...result, key: queryKey(query, result.snapshot) });
         setError(undefined);
       } else {
         fail(result.status);
@@ -98,7 +151,7 @@ export function useSongsSnapshot(actions: SongsActions) {
     if (data && (document.querySelector(openEditorOrDialog) || error || pending.length)) {
       void verify();
     } else {
-      void refresh();
+      void refresh(true);
     }
   });
 
@@ -108,10 +161,28 @@ export function useSongsSnapshot(actions: SongsActions) {
     }
   });
 
+  const page = data?.snapshot.page;
+  const outdated =
+    page?.filters.tab === 'favorites' &&
+    page.items.some(({ song }) => !data?.snapshot.preferences.favorites?.includes(song.songId));
+  const load = useEffectEvent(() => {
+    void refresh();
+  });
+
+  const search = query.section === 'library' ? query.search?.trim() : undefined;
+  const unavailable = error === 'unavailable';
   useEffect(() => {
-    const initial = window.setTimeout(() => {
-      onReturn();
-    }, 0);
+    requests.current += 1;
+    const timer =
+      (data?.key === key && !outdated) || unavailable
+        ? undefined
+        : window.setTimeout(load, search ? 150 : 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [key, search, outdated, data?.key, unavailable]);
+
+  useEffect(() => {
     function checkAccess(event: FocusEvent | PageTransitionEvent) {
       if ('persisted' in event && !event.persisted) {
         return;
@@ -125,17 +196,20 @@ export function useSongsSnapshot(actions: SongsActions) {
     window.addEventListener('pageshow', checkAccess);
     return () => {
       window.clearInterval(timer);
-      window.clearTimeout(initial);
       window.removeEventListener('focus', checkAccess);
       window.removeEventListener('pageshow', checkAccess);
     };
   }, []);
 
   async function save(change: SongsChange) {
-    requests.current += 1;
+    // A preference save can overlap navigation. Only cancel a refresh of this same view.
+    if (data?.key === key) {
+      requests.current += 1;
+    }
+    const next = afterChange(query, change);
     setError(undefined);
     try {
-      const result = await actions.change(change);
+      const result = await actions.change(change, next);
       if (result.status === 'preferences') {
         if (change.type !== 'preferences') {
           return fail('failed');
@@ -150,7 +224,7 @@ export function useSongsSnapshot(actions: SongsActions) {
             },
         );
       } else if (result.status === 'ok') {
-        setData(result);
+        setData({ ...result, key: queryKey(next, result.snapshot) });
       } else {
         return fail(result.status);
       }
@@ -173,10 +247,15 @@ export function useSongsSnapshot(actions: SongsActions) {
     }
   }
 
+  const loading = key !== data?.key;
   return {
-    data,
+    data: loading && query.section === 'collections' ? undefined : data,
     error,
-    refresh,
+    loading,
+    refresh: () => {
+      void refresh();
+    },
+    lookup,
     save,
     verify,
     verifyChart,

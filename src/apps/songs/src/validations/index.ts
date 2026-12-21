@@ -77,3 +77,30 @@ export const songsChangeSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('claimCollection'), collectionId: id, version: version.positive() }),
   z.object({ type: z.literal('preferences'), edit: preferenceEdit }),
 ]) satisfies z.ZodType<SongsChange>;
+
+const page = z.int32().nonnegative();
+const search = text(maxChartLength);
+
+export const songsQuerySchema = z.discriminatedUnion('section', [
+  z.object({ section: z.literal('collections'), collection: detail.optional() }),
+  z.object({
+    section: z.literal('library'),
+    filters: z.object({
+      tab: z.enum(['all_songs', 'favorites', 'recent']),
+      key: key.optional(),
+      descending: z.boolean(),
+      page,
+    }),
+    song: detail.optional(),
+    previewId: detail.optional(),
+    search: search.optional(),
+    archived: z.boolean().optional(),
+  }),
+]);
+
+export const songLookupSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('picker'), search, page }),
+  z.object({ type: z.literal('versions'), songId: id, arrangementId: id.optional() }),
+  z.object({ type: z.literal('revision'), revisionId: id }),
+  z.object({ type: z.literal('titles') }),
+]);

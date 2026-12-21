@@ -3,10 +3,13 @@ import type {
   Collection,
   LibraryFilters,
   Song,
+  SongSummary,
   SongsSection,
   SongsSnapshot,
   SongsView,
 } from './contracts';
+
+export const pageSize = 18;
 
 export function collectionSongs(collection: Collection | undefined, revisions: Song[]) {
   if (!collection) {
@@ -19,49 +22,54 @@ export function collectionSongs(collection: Collection | undefined, revisions: S
   });
 }
 
-export function addToCollection(collection: Collection, song: Song): Collection {
+export function addToCollection(
+  collection: Collection,
+  song: Pick<Song, 'revisionId' | 'key'>,
+): Collection {
   const entry = { id: crypto.randomUUID(), revisionId: song.revisionId, key: song.key };
   return { ...collection, entries: [...collection.entries, entry] };
 }
 
-/**
- * Resolves explicit links without substituting another chart if a target is missing.
- * @param options Current section, requested view and authorized records.
- * @returns Visible results and the selected arrangement or collection entry.
- */
-export function selection(options: {
-  section: SongsSection;
+export function selectedCollection(collections: Collection[], id?: string) {
+  return id === undefined ? collections[0] : collections.find((item) => item.id === id);
+}
+
+// A stale link must never open a different rehearsal or chart.
+export function collectionSelection(options: {
   view: SongsView;
-  snapshot: SongsSnapshot;
+  snapshot: Pick<SongsSnapshot, 'collections' | 'charts'>;
 }) {
-  const { section, view, snapshot } = options;
-  const { collections, history, library } = snapshot;
-  const inCollections = section === 'collections';
-  const requestedCollection =
-    view.collection === undefined
-      ? collections[0]
-      : collections.find((item) => item.id === view.collection);
-  const collection = inCollections ? requestedCollection : undefined;
-  const archived = section === 'library' && Boolean(view.archived);
-  const query = inCollections ? '' : (view.search?.trim() ?? '');
-  const songs = library.filter((item) => item.archived === archived);
-  const items = inCollections
-    ? collectionSongs(collection, [...library, ...history])
-    : findSongs(songs, query).map(({ song, snippet }) => ({
-        song,
-        snippet,
-        id: song.id,
-        key: song.key,
-      }));
+  const { view, snapshot } = options;
+  const collection = selectedCollection(snapshot.collections, view.collection);
+  const items = collectionSongs(collection, snapshot.charts);
   const selected = items.find((item) => item.id === view.song);
   const unavailable =
-    (inCollections && view.collection !== undefined && !collection) ||
+    (view.collection !== undefined && !collection) ||
     (view.song !== undefined && !selected) ||
     (collection !== undefined && collection.entries.length !== items.length);
   const active = unavailable ? undefined : (selected ?? items[0]);
+  return { collection, items, selected, active, unavailable, count: items.length };
+}
 
-  const count = inCollections ? items.length : new Set(items.map((item) => item.song.songId)).size;
-  return { collection, items, selected, active, query, unavailable, archived, count };
+type SearchRow = SongSummary & { chart: string };
+
+export function libraryMatches(rows: SearchRow[], search = '') {
+  return findSongs(rows, search.trim()).map(({ song: { chart: _chart, ...song }, snippet }) => ({
+    song,
+    snippet,
+    id: song.id,
+    key: song.key,
+  }));
+}
+
+export function pickerPage(rows: SearchRow[], query: { search: string; page: number }) {
+  const matches = libraryMatches(rows, query.search);
+  const start = query.page * pageSize;
+  return {
+    items: matches.slice(start, start + pageSize),
+    hasNext: start + pageSize < matches.length,
+    empty: !rows.length,
+  };
 }
 
 export function editorTarget(options: {
@@ -84,7 +92,6 @@ export function editorTarget(options: {
 }
 
 export const initialFilters: LibraryFilters = { tab: 'all_songs', descending: false, page: 0 };
-const pageSize = 18;
 
 /**
  * Groups matching arrangements under one song and keeps a linked arrangement on its page.
@@ -92,24 +99,27 @@ const pageSize = 18;
  * @returns One row per song, its matching arrangements, selection and pagination bounds.
  */
 export function libraryPage(options: {
-  result: ReturnType<typeof selection>;
-  filters?: LibraryFilters;
+  items: ReturnType<typeof libraryMatches>;
+  song?: string;
+  filters: LibraryFilters;
   favorites: Set<string>;
   previewId?: string;
 }) {
-  const { result, favorites } = options;
-  const filters = { ...initialFilters, ...options.filters };
+  const { items: results, favorites } = options;
+  const selected = results.find((item) => item.id === options.song);
+  const unavailable = options.song !== undefined && !selected;
+  const filters = { ...options.filters };
   // Browser history can restore a link after the member has changed the filters.
-  const linked = result.selected?.song;
+  const linked = selected?.song;
   if (linked && filters.key !== linked.key) {
     filters.key = undefined;
   }
   if (linked && filters.tab === 'favorites' && !favorites.has(linked.songId)) {
     filters.tab = 'all_songs';
   }
-  const rows: typeof result.items = [];
-  const arrangements = new Map<string, Song[]>();
-  const matches = result.items.filter(
+  const rows: typeof results = [];
+  const arrangements = new Map<string, SongSummary[]>();
+  const matches = results.filter(
     ({ song }) =>
       (!filters.key || song.key === filters.key) &&
       (filters.tab !== 'favorites' || favorites.has(song.songId)),
@@ -117,7 +127,7 @@ export function libraryPage(options: {
   if (filters.tab === 'recent') {
     matches.sort((a, b) => b.song.publishedAt.localeCompare(a.song.publishedAt));
   }
-  const active = result.selected ?? matches.find((item) => item.id === options.previewId);
+  const active = selected ?? matches.find((item) => item.id === options.previewId);
   for (const item of matches) {
     const { songId } = item.song;
     const siblings = arrangements.get(songId);
@@ -139,9 +149,12 @@ export function libraryPage(options: {
   return {
     filters: { ...filters, page },
     items,
-    arrangements,
-    selected: result.selected,
-    active: result.unavailable ? undefined : (active ?? items[0]),
+    arrangements: Object.fromEntries(
+      items.map(({ song }) => [song.songId, arrangements.get(song.songId) ?? []]),
+    ),
+    selected,
+    unavailable,
+    active: unavailable ? undefined : (active ?? items[0]),
     count: rows.length,
     start,
     page,
@@ -151,19 +164,11 @@ export function libraryPage(options: {
 
 /**
  * Finds collection appearances across all arrangements, including superseded revisions.
- * @param songId Shared song ID.
- * @param snapshot Published songs, history and collections available to the member.
+ * @param snapshot Visible collections and pins for the active song.
  * @returns Each matching collection and entry in rehearsal order.
  */
-export function songAppearances(
-  songId: string,
-  snapshot: Pick<SongsSnapshot, 'library' | 'history' | 'collections'>,
-) {
-  const revisions = new Set(
-    [...snapshot.library, ...snapshot.history]
-      .filter((song) => song.songId === songId)
-      .map((song) => song.revisionId),
-  );
+export function songAppearances(snapshot: Pick<SongsSnapshot, 'pinnedIds' | 'collections'>) {
+  const revisions = new Set(snapshot.pinnedIds);
   return snapshot.collections.flatMap((collection) =>
     collection.entries
       .filter((entry) => revisions.has(entry.revisionId))

@@ -33,22 +33,21 @@ import { maxCollectionEntries } from '../../Limits';
 import { changeEntry, revisionKey } from '../../Rehearsal';
 import { Chart } from './Chart';
 import { SaveError } from './SaveError';
+import { useRevision, useSongLookup } from './useSongLookup';
 
 function VersionPicker(props: {
   entry: CollectionEntry;
   collection: Collection;
-  library: Song[];
-  history: Song[];
+  song: Song;
   onSave: (revision: Song) => void;
   pending: boolean;
 }) {
   const t = useTranslations('Songs');
   const format = useFormatter();
   const [revisionId, setRevisionId] = useState(props.entry.revisionId);
-  const versions = [...props.library, ...props.history];
-  const current = versions.find((song) => song.revisionId === props.entry.revisionId);
-  const options = versions.filter((song) => song.songId === current?.songId);
-  const selected = options.find((song) => song.revisionId === revisionId);
+  const versions = useSongLookup({ type: 'versions', songId: props.song.songId });
+  const options = versions?.type === 'versions' ? versions.versions : [];
+  const selected = useRevision(props.song, revisionId);
   const key = revisionKey(props.entry.key, selected?.key ?? props.entry.key);
   return (
     <>
@@ -79,7 +78,7 @@ function VersionPicker(props: {
           </NativeSelect>
         </Field>
       ) : (
-        <p>{t('only_version')}</p>
+        <p>{t(versions ? 'only_version' : 'loading')}</p>
       )}
       {selected && (
         <div className="grid min-w-0 gap-3">
@@ -134,8 +133,7 @@ export function EntryActions(props: {
   title: string;
   index: number;
   collection: Collection;
-  library: Song[];
-  history: Song[];
+  song: Song;
   onChange: (collection: Collection) => Promise<boolean>;
 }) {
   const t = useTranslations('Songs');
@@ -237,8 +235,7 @@ export function EntryActions(props: {
           <VersionPicker
             entry={entry}
             collection={props.collection}
-            library={props.library}
-            history={props.history}
+            song={props.song}
             pending={pending}
             onSave={async (revision) => {
               await save(

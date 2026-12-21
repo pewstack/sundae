@@ -19,12 +19,12 @@ import { SearchField } from '@sundae/design-system/components/search-field';
 import { CopyPlusIcon, ListPlusIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { findSongs } from '../../Chart';
-import type { Collection, Song } from '../../contracts';
+import type { Collection, SongSummary } from '../../contracts';
 import { addToCollection } from '../../Library';
 import { maxCollectionEntries, maxDetailLength } from '../../Limits';
 import { createCollection } from '../../Rehearsal';
 import { SaveError } from './SaveError';
+import { useSongLookup } from './useSongLookup';
 
 export { EntryActions } from './EntryActions';
 
@@ -221,14 +221,14 @@ export function CollectionPicker(props: {
 
 function SongPicker(props: {
   collection: Collection;
-  library: Song[];
   pending?: string;
-  onAdd: (song: Song) => void;
+  onAdd: (song: SongSummary) => void;
 }) {
   const t = useTranslations('Songs');
   const [query, setQuery] = useState('');
-  const available = props.library.filter((song) => !song.archived);
-  const results = findSongs(available, query.trim());
+  const [page, setPage] = useState(0);
+  const response = useSongLookup({ type: 'picker', search: query.trim(), page });
+  const results = response?.type === 'picker' ? response.results : undefined;
   return (
     <>
       <DialogHeader>
@@ -237,12 +237,21 @@ function SongPicker(props: {
           {t('add_song_hint', { title: props.collection.title })}
         </DialogDescription>
       </DialogHeader>
-      {available.length ? (
+      {results?.empty ? (
+        <p>{t('collection_library_empty')}</p>
+      ) : (
         <>
-          <SearchField label={t('search')} value={query} onChange={setQuery} />
+          <SearchField
+            label={t('search')}
+            value={query}
+            onChange={(value) => {
+              setQuery(value);
+              setPage(0);
+            }}
+          />
           <div className="grid max-h-[45dvh] min-w-0 content-start gap-1 overflow-y-auto p-1">
-            {results.length ? (
-              results.map(({ song, snippet }) => (
+            {results?.items.length ? (
+              results.items.map(({ song, snippet }) => (
                 <Button
                   key={song.id}
                   variant="ghost"
@@ -270,12 +279,32 @@ function SongPicker(props: {
                 </Button>
               ))
             ) : (
-              <output>{t('no_results')}</output>
+              <output>{t(results ? 'no_results' : 'loading')}</output>
             )}
           </div>
+          {(page > 0 || results?.hasNext) && (
+            <div className="flex justify-between gap-2">
+              <Button
+                variant="outline"
+                disabled={!page || Boolean(props.pending)}
+                onClick={() => {
+                  setPage(page - 1);
+                }}
+              >
+                {t('previous_page')}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!results?.hasNext || Boolean(props.pending)}
+                onClick={() => {
+                  setPage(page + 1);
+                }}
+              >
+                {t('next_page')}
+              </Button>
+            </div>
+          )}
         </>
-      ) : (
-        <p>{t('collection_library_empty')}</p>
       )}
       <SaveError />
       <DialogFooter>
@@ -289,18 +318,14 @@ function SongPicker(props: {
   );
 }
 
-export function AddSong(props: {
-  collection: Collection;
-  library: Song[];
-  onSave: SaveCollection;
-}) {
+export function AddSong(props: { collection: Collection; onSave: SaveCollection }) {
   const t = useTranslations('Songs');
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string>();
   if (props.collection.entries.length >= maxCollectionEntries) {
     return <p className="text-body-sm">{t('collection_full', { count: maxCollectionEntries })}</p>;
   }
-  async function add(song: Song) {
+  async function add(song: SongSummary) {
     setPending(song.id);
     const saved = await props.onSave(addToCollection(props.collection, song));
     setPending(undefined);
@@ -317,12 +342,7 @@ export function AddSong(props: {
         </Button>
       </DialogTrigger>
       <DialogContent data-private="">
-        <SongPicker
-          collection={props.collection}
-          library={props.library}
-          pending={pending}
-          onAdd={add}
-        />
+        <SongPicker collection={props.collection} pending={pending} onAdd={add} />
       </DialogContent>
     </Dialog>
   );

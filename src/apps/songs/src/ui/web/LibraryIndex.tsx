@@ -26,7 +26,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { highlightRange, keys } from '../../Chart';
-import type { LibraryFilters, Song, SongsView } from '../../contracts';
+import type { LibraryFilters, SongSummary, SongsView } from '../../contracts';
 import { initialFilters } from '../../Library';
 import type { libraryPage } from '../../Library';
 import { Cover } from './Chart';
@@ -48,6 +48,7 @@ function Highlight(props: { text: string; query: string }) {
 
 type IndexProps = {
   page: ReturnType<typeof libraryPage>;
+  loading: boolean;
   newSong: React.ReactNode;
   view: SongsView;
   canEdit: boolean;
@@ -183,7 +184,7 @@ function LibrarySearch(props: IndexProps) {
 
 const tabs = ['all_songs', 'favorites', 'recent'] as const;
 
-function TempoAndKey(props: { song: Song }) {
+function TempoAndKey(props: { song: SongSummary }) {
   const t = useTranslations('Songs');
   return (
     <>
@@ -204,8 +205,8 @@ function revealArrangements(list: HTMLUListElement | null) {
 }
 
 function ArrangementRows(props: {
-  song: Song;
-  arrangements: Song[];
+  song: SongSummary;
+  arrangements: SongSummary[];
   activeId?: string;
   onChoose: IndexProps['onChoose'];
 }) {
@@ -261,7 +262,7 @@ function ArrangementRows(props: {
 
 function LibraryRow(props: {
   item: IndexProps['page']['items'][number];
-  arrangements: Song[];
+  arrangements: SongSummary[];
   active: boolean;
   selected: boolean;
   favorite: boolean;
@@ -365,7 +366,7 @@ function LibraryRows(props: IndexProps) {
         <LibraryRow
           key={item.song.songId}
           item={item}
-          arrangements={page.arrangements.get(item.song.songId) ?? []}
+          arrangements={page.arrangements[item.song.songId] ?? []}
           active={page.active?.id === item.id}
           selected={page.selected?.id === item.id}
           favorite={props.favorites.has(item.song.songId)}
@@ -506,6 +507,8 @@ export function LibraryIndex(props: IndexProps) {
           </div>
           <TabsContent
             key={`${filters.tab}-${page.page}`}
+            aria-busy={props.loading}
+            inert={props.loading}
             value={filters.tab}
             className="min-h-0 overflow-y-auto -outline-offset-2"
           >
@@ -514,7 +517,7 @@ export function LibraryIndex(props: IndexProps) {
         </Tabs>
         {page.count > 0 && <PageControls {...props} />}
       </div>
-      {!page.count && <EmptyLibrary {...props} />}
+      {!props.loading && !page.count && <EmptyLibrary {...props} />}
     </>
   );
 }

@@ -149,12 +149,12 @@ export const NestedArrangements = meta.story({
     const band = rows.getByRole('button', { name: (name) => name.startsWith(labels.full_band) });
     await userEvent.click(band);
     await expect(band).toHaveAttribute('aria-pressed', 'true');
+    await expect(await canvas.findByRole('heading', { name: samples.river.title })).toBeVisible();
     await expect(canvas.queryByRole('button', { name: samples.play })).not.toBeInTheDocument();
     const file = canvas.queryByRole('link', {
       name: (name) => name.startsWith(samples.guide_track),
     });
     await expect(file).not.toBeInTheDocument();
-    await expect(canvas.getByRole('heading', { name: samples.river.title })).toBeVisible();
     await expect(canvas.getByRole('combobox', { name: labels.key })).toHaveValue('G');
     const inspector = within(canvas.getByRole('complementary', { name: labels.details }));
     await userEvent.click(
@@ -262,12 +262,14 @@ export const LyricSearch = meta.story({
   async play({ canvas, globals, userEvent }) {
     const samples = songMessages(globals.locale).SongStories;
     await userEvent.type(await canvas.findByRole('searchbox'), samples.river.search);
-    await expect(canvas.getAllByRole('listitem')).toHaveLength(1);
+    await waitFor(async () => {
+      await expect(canvas.getAllByRole('listitem')).toHaveLength(1);
+    });
     await userEvent.click(
       canvas.getByRole('button', { name: (name) => name.startsWith(samples.river.title) }),
     );
-    await expect(canvas.getByRole('heading', { name: samples.river.title })).toBeVisible();
-    await expect(canvas.getByRole('button', { name: samples.play })).toBeVisible();
+    await expect(await canvas.findByRole('heading', { name: samples.river.title })).toBeVisible();
+    await expect(await canvas.findByRole('button', { name: samples.play })).toBeVisible();
   },
 });
 

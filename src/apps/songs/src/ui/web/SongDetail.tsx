@@ -19,6 +19,7 @@ import type {
   Preferences,
   Song,
   SongEdit,
+  SongSummary,
   SongsChange,
   SongsNavigation,
 } from '../../contracts';
@@ -30,6 +31,7 @@ import { EditSongButton } from './SongEditor';
 import type { SongEditor } from './SongEditor';
 import { SongInspector } from './SongInspector';
 import { Stage } from './Stage';
+import { useRevision } from './useSongLookup';
 
 type Selection = { id: string; song: Song; key: Key };
 
@@ -44,8 +46,8 @@ type DetailProps = {
     song: Song,
     performanceKey: Key,
   ) => { chartFooter: React.ReactNode; files: React.ReactNode } | null;
-  library: Song[];
-  history: Song[];
+  arrangements: SongSummary[];
+  pinnedIds: string[];
   collections: Collection[];
   getCollectionEntryLink?: SongsNavigation['getCollectionEntryLink'];
   churchName: string;
@@ -325,9 +327,7 @@ export function SongDetail(props: DetailProps) {
   const [revisionId, setRevisionId] = useState(current.revisionId);
   const [preview, setPreview] = useState<Key>();
   const [saving, setSaving] = useState(false);
-  const song =
-    props.history.find((item) => item.id === current.id && item.revisionId === revisionId) ??
-    current;
+  const song = useRevision(current, revisionId) ?? current;
   const previous = song.revisionId !== current.revisionId;
   const baseKey = previous ? song.key : props.active.key;
   const key = preview ?? baseKey;
@@ -364,7 +364,6 @@ export function SongDetail(props: DetailProps) {
           song,
           storageKey: props.storageKey,
           churchName: props.churchName,
-          library: props.library,
           onSave: props.onSaveSong,
         }
       : undefined;

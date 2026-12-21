@@ -11,11 +11,17 @@ import type {
   CollectionEdit,
   PreferenceEdit,
   SongEdit,
+  SongLookup,
   SongsChange,
+  SongsQuery,
 } from '@sundae/app-songs/contracts';
-import { canReadChart, changeSongs, readSongs } from '@sundae/app-songs/queries';
+import { canReadChart, changeSongs, lookupSong, readSongs } from '@sundae/app-songs/queries';
 import { createDbConnection } from '@sundae/libs/db';
 
+const library = {
+  section: 'library',
+  filters: { tab: 'all_songs', descending: false, page: 0 },
+} as const;
 const north = { userId: 'editor', churchId: 'north', canEdit: true };
 const south = { ...north, churchId: 'south' };
 const reader = { ...north, userId: 'reader', canEdit: false };
@@ -82,7 +88,9 @@ async function openStore(backup?: Blob) {
   });
   return {
     db,
-    read: async (scope = north) => await readSongs({ db, ...scope }),
+    read: async (scope = north, query?: SongsQuery) => await readSongs({ db, ...scope, query }),
+    lookup: async (query: SongLookup, scope = north) => await lookupSong({ db, ...scope, query }),
+    seed: async (statement: string) => await data.exec(statement),
     verify: async (chart: unknown, scope = reader) => await canReadChart({ db, ...scope, chart }),
     save: async (change: SongsChange, scope = north) => await changeSongs({ db, ...scope, change }),
     dump: async () => await data.dumpDataDir(),
@@ -114,6 +122,56 @@ test.describe('Songs store', () => {
   });
   test.afterEach(async () => {
     await store.close();
+  });
+
+  test('keeps a library page and its active chart independent of unpinned history', async () => {
+    test.slow();
+    await store.seed(`
+      INSERT INTO song (church_id, id, title, writer, artist, credits, language, source)
+        SELECT 'north', n::text, 'Title ' || lpad(n::text, 4, '0'), 'Jo', '', '', '', ''
+        FROM generate_series(1, 1000) n;
+      INSERT INTO song_arrangement (church_id, id, song_id, name, revision)
+        SELECT 'north', id, id, 'Acoustic', 5 FROM song;
+      INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, published_by)
+        SELECT 'north', gen_random_uuid(), id, 5, jsonb_build_object(
+          'title', title, 'writer', writer, 'artist', '', 'language', '', 'credits', '', 'source', '',
+          'arrangement', 'Acoustic', 'key', 'G', 'tempo', 90, 'meter', '4/4',
+          'chart', repeat('x', 2048) || CASE WHEN id = '1000' THEN E'\\n[G]Lu[D]mière\\ndans mon cœur' ELSE '' END
+        ), 'Jo' FROM song;
+    `);
+    const before = await store.read();
+    expect(before.page?.count).toBe(1000);
+    expect(before.page?.items).toHaveLength(18);
+    expect(before.charts).toHaveLength(1);
+    expect(JSON.stringify(before.page)).not.toContain('chart');
+    expect(JSON.stringify(before).length).toBeLessThan(25_000);
+    await store.seed(`
+      INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, published_by)
+        SELECT 'north', gen_random_uuid(), arrangement_id, n,
+          jsonb_set(fields, '{chart}', to_jsonb('Old text ' || repeat('y', 2048))), 'Jo'
+        FROM song_revision CROSS JOIN generate_series(1, 4) n;
+    `);
+    expect(await store.read()).toEqual(before);
+    const linked = await store.read(reader, { ...library, song: '1000' });
+    expect(linked.page).toMatchObject({ page: 55, count: 1000, selected: { id: '1000' } });
+    expect(linked.charts).toMatchObject([{ id: '1000' }]);
+    const reversed = await store.read(reader, {
+      ...library,
+      filters: { ...library.filters, page: 99, descending: true },
+    });
+    expect(reversed.page).toMatchObject({ page: 55, start: 990, count: 1000 });
+    expect(reversed.charts).toMatchObject([{ id: '10' }]);
+    const search = 'lumiere dans mon coeur';
+    const matching = await store.read(reader, { ...library, search });
+    expect(matching.page).toMatchObject({
+      count: 1,
+      items: [{ id: '1000', snippet: expect.stringContaining('Lumière dans mon cœur') }],
+    });
+    const previous = await store.read(reader, { ...library, search: 'Old text' });
+    expect(previous.charts).toEqual([]);
+    expect(await store.lookup({ type: 'picker', search, page: 0 })).toMatchObject({
+      results: { items: [{ id: '1000' }], hasNext: false },
+    });
   });
 
   test('restricts display settings to one musician in one church', async () => {
@@ -157,7 +215,7 @@ test.describe('Songs store', () => {
     const editor = { ...reader, canEdit: true };
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
-      library: [published],
+      charts: [published],
     } = await store.read();
     if (!published) {
       throw new Error('Missing publication');
@@ -248,7 +306,7 @@ test.describe('Songs store', () => {
     await assignRole('admin');
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
-      library: [published],
+      charts: [published],
     } = await store.read();
     if (!published) {
       throw new Error('Missing publication');
@@ -295,7 +353,7 @@ test.describe('Songs store', () => {
   test('rejects foreign record references and stale song or collection changes', async () => {
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
-      library: [published],
+      charts: [published],
     } = await store.read(reader);
     if (!published) {
       throw new Error('Missing publication');
@@ -317,10 +375,10 @@ test.describe('Songs store', () => {
       collection: { ...collection, version: 1, entries: [] },
     };
     expect(await store.save(emptied, south)).toBe('conflict');
-    expect(await store.read(south)).toMatchObject({ library: [], history: [], collections: [] });
+    expect(await store.read(south)).toMatchObject({ charts: [], collections: [] });
     expect(await store.read()).toMatchObject({
-      library: [{ title: 'New title', revision: 2 }],
-      history: [{ title: song.title, revisionId: published.revisionId }],
+      charts: [{ title: 'New title', revision: 2 }],
+      pinnedIds: [published.revisionId],
       collections: [{ entries: collection.entries }],
     });
     expect(await store.save(emptied)).toBe('ok');
@@ -344,9 +402,12 @@ test.describe('Songs store', () => {
       await store.save({ type: 'publish', song: { ...second, arrangement: 'acoustic' } }),
     ).toBe('invalid');
     expect(await store.save({ type: 'publish', song: second })).toBe('ok');
-    const { library } = await store.read();
-    const band = library.find((item) => item.id === second.id);
-    if (!band) {
+    const {
+      arrangements,
+      charts: [acoustic],
+    } = await store.read();
+    const band = arrangements.find((item) => item.id === second.id);
+    if (!band || !acoustic) {
       throw new Error('Missing band version');
     }
     expect(await store.save({ type: 'collection', collection: rehearsal(band.revisionId) })).toBe(
@@ -356,31 +417,59 @@ test.describe('Songs store', () => {
       await store.save({ type: 'publish', song: { ...song, credits: 'Updated', version: 2 } }),
     ).toBe('ok');
     expect(await store.read()).toMatchObject({
-      library: [
-        { id: song.id, version: 3, revision: 2, credits: 'Updated' },
-        { id: second.id, version: 3, revision: 2, credits: 'Updated', chart: second.chart },
-      ],
-      history: [
-        { id: song.id, credits: 'Original' },
-        { id: second.id, credits: 'Original' },
-      ],
+      charts: [{ id: song.id, version: 3, revision: 2, credits: 'Updated' }],
       collections: [],
+    });
+    expect(await store.read(north, { ...library, song: second.id })).toMatchObject({
+      charts: [{ id: second.id, version: 3, revision: 2, credits: 'Updated', chart: second.chart }],
+    });
+    expect(await store.lookup({ type: 'versions', songId: song.songId }, reader)).toMatchObject({
+      versions: [
+        { id: song.id, revision: 2 },
+        { id: second.id, revision: 2 },
+        { id: song.id, revision: 1 },
+        { id: second.id, revision: 1 },
+      ],
+    });
+    const history = await store.lookup(
+      { type: 'versions', songId: song.songId, arrangementId: second.id },
+      reader,
+    );
+    expect(history).toMatchObject({
+      versions: [
+        { id: second.id, revision: 2 },
+        { id: second.id, revision: 1 },
+      ],
+    });
+    expect(JSON.stringify(history)).not.toContain('chart');
+    const revisions = await Promise.all(
+      [acoustic, band].map(
+        async (item) =>
+          await store.lookup({ type: 'revision', revisionId: item.revisionId }, reader),
+      ),
+    );
+    expect(revisions).toMatchObject([
+      { song: { id: song.id, credits: 'Original' } },
+      { song: { id: second.id, credits: 'Original' } },
+    ]);
+    expect(await store.lookup({ type: 'revision', revisionId: band.revisionId }, south)).toEqual({
+      type: 'revision',
+      song: undefined,
     });
     const archive = { type: 'archive', songId: song.songId, archived: true, version: 3 } as const;
     expect(await store.save(archive)).toBe('ok');
     expect(await store.save({ type: 'publish', song: { ...song, version: 4 } })).toBe('conflict');
     expect(await store.save({ ...archive, archived: false, version: 4 })).toBe('ok');
     const restored = await store.read();
-    expect(restored.library).toMatchObject([
-      { id: song.id, version: 5, archived: false },
-      { id: second.id, version: 5, archived: false },
-    ]);
+    expect(restored.charts).toMatchObject([{ id: song.id, version: 5, archived: false }]);
+    const restoredBand = await store.read(north, { ...library, song: second.id });
+    expect(restoredBand.charts).toMatchObject([{ id: second.id, version: 5, archived: false }]);
   });
 
   test('limits archived charts for readers to revisions pinned in visible collections', async () => {
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
-      library: [first],
+      charts: [first],
     } = await store.read();
     if (!first) {
       throw new Error('Missing publication');
@@ -391,24 +480,35 @@ test.describe('Songs store', () => {
     expect(
       await store.save({ type: 'archive', songId: song.songId, archived: true, version: 2 }),
     ).toBe('ok');
-    expect(await store.read(reader)).toMatchObject({ library: [], history: [] });
-    expect(await store.read()).toMatchObject({ library: [{ chart: 'New text' }] });
+    const query = { section: 'collections', collection: collection.id } as const;
+    expect(await store.read(reader, query)).toMatchObject({ charts: [], collections: [] });
+    expect(await store.read(reader, { ...library, archived: true })).toMatchObject({ charts: [] });
+    expect(await store.read(north, { ...library, archived: true })).toMatchObject({
+      charts: [{ chart: 'New text' }],
+    });
+    expect(await store.lookup({ type: 'versions', songId: first.songId }, reader)).toMatchObject({
+      versions: [],
+    });
+    expect(await store.lookup({ type: 'revision', revisionId: first.revisionId }, reader)).toEqual({
+      type: 'revision',
+      song: undefined,
+    });
     expect(
       await store.save({
         type: 'collection',
         collection: { ...collection, version: 1, isPublic: true },
       }),
     ).toBe('ok');
-    expect(await store.read(reader)).toMatchObject({
-      library: [],
-      history: [{ revisionId: first.revisionId, chart: song.chart }],
+    expect(await store.read(reader)).toMatchObject({ charts: [] });
+    expect(await store.read(reader, query)).toMatchObject({
+      charts: [{ revisionId: first.revisionId, chart: song.chart }],
     });
   });
 
   test('preserves archived collection parts and rejects entry IDs reused from another collection', async () => {
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
-      library: [published],
+      charts: [published],
     } = await store.read();
     if (!published) {
       throw new Error('Missing publication');
@@ -422,12 +522,12 @@ test.describe('Songs store', () => {
     expect(await store.save({ type: 'collection', collection: copy })).toBe('ok');
     const corrupted = { ...copy, title: 'Lost changes', entries: original.entries, version: 1 };
     expect(await store.save({ type: 'collection', collection: corrupted })).toBe('conflict');
-    const { collections, library } = await store.read(reader);
+    const { collections, charts } = await store.read(reader, { section: 'collections' });
     expect(collections).toHaveLength(2);
     const access = { version: 1, isOwner: false, canClaim: false };
     expect(collections).toContainEqual({ ...copy, ...access });
     expect(collections).toContainEqual({ ...original, ...access });
-    expect(library).toMatchObject([
+    expect(charts).toMatchObject([
       { archived: true, revisionId: published.revisionId, chart: song.chart },
     ]);
   });
@@ -435,7 +535,7 @@ test.describe('Songs store', () => {
   test('rechecks library history against the current church and archive permissions', async () => {
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
-      library: [first],
+      charts: [first],
     } = await store.read();
     if (!first) {
       throw new Error('Missing publication');
@@ -457,7 +557,7 @@ test.describe('Songs store', () => {
   test('requires the exact pin in a public or owned collection for chart actions', async () => {
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
-      library: [first],
+      charts: [first],
     } = await store.read();
     if (!first) {
       throw new Error('Missing publication');
@@ -475,7 +575,7 @@ test.describe('Songs store', () => {
     expect(await store.verify(chart, { ...north, canEdit: false })).toBe(true);
     expect(await store.save({ type: 'publish', song: { ...first, chart: 'New text' } })).toBe('ok');
     const {
-      library: [latest],
+      charts: [latest],
     } = await store.read();
     if (!latest) {
       throw new Error('Missing revised chart');
@@ -512,7 +612,7 @@ test.describe('Songs store', () => {
   test('restores pinned revisions and permissions into a fresh database', async () => {
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
-      library: [published],
+      charts: [published],
     } = await store.read();
     if (!published) {
       throw new Error('Missing publication');
