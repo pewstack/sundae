@@ -1,3 +1,4 @@
+export { hasChurchAccess } from './ChurchAccess';
 export { readChurchApps, setChurchApp } from './ChurchAppStore';
 export {
   deleteChurchRole,

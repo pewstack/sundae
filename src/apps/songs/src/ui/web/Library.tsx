@@ -8,7 +8,7 @@ import { Spinner } from '@sundae/design-system/components/spinner';
 import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { cn } from '@sundae/design-system/lib/utils';
 import { ListMusicIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
 import { transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
@@ -37,11 +37,13 @@ function CollectionSongList(
       canEdit: boolean;
       snapshot: SongsSnapshot;
       onChoose: (id: string) => void;
+      onClaim: (collection: Collection) => Promise<boolean>;
       onSaveCollection: (collection: Collection) => Promise<boolean>;
     },
 ) {
   const t = useTranslations('Songs');
   const { collection, snapshot } = props;
+  const [claiming, startClaim] = useTransition();
   return (
     <div
       className={cn(
@@ -58,6 +60,23 @@ function CollectionSongList(
           }}
           onSave={props.canEdit ? props.onSaveCollection : undefined}
         />
+      )}
+      {props.canEdit && collection?.canClaim && (
+        <Alert>
+          {t('claim_collection_hint')}
+          <Button
+            variant="outline"
+            className="mt-2"
+            loading={claiming}
+            onClick={() => {
+              startClaim(async () => {
+                await props.onClaim(collection);
+              });
+            }}
+          >
+            {t('claim_collection')}
+          </Button>
+        </Alert>
       )}
       <output className="text-label text-subtle-foreground">
         {t('count', { count: props.count })}
@@ -470,6 +489,13 @@ export function SongsWorkspace(props: WorkspaceProps) {
               snapshot={snapshot}
               canEdit={canEdit}
               onChoose={choose}
+              onClaim={async (item) =>
+                await save({
+                  type: 'claimCollection',
+                  collectionId: item.id,
+                  version: item.version,
+                })
+              }
               onSaveCollection={saveCollection}
             />
           )}

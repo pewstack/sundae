@@ -57,7 +57,7 @@ export type CollectionEdit = {
   entries: CollectionEntry[];
 };
 
-export type Collection = CollectionEdit & { isOwner: boolean };
+export type Collection = CollectionEdit & { isOwner: boolean; canClaim: boolean };
 
 export type Preferences = {
   chords: boolean;
@@ -88,6 +88,7 @@ export type SongsChange =
   | { type: 'publish'; song: SongEdit }
   | { type: 'archive'; songId: string; version: number; archived: boolean }
   | { type: 'collection'; collection: CollectionEdit }
+  | { type: 'claimCollection'; collectionId: string; version: number }
   | { type: 'preferences'; edit: PreferenceEdit };
 
 export type SongsFailure = 'invalid' | 'conflict' | 'unavailable' | 'failed';

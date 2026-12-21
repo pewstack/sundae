@@ -57,8 +57,12 @@ Use **Add arrangement** for a different version of the same song, such as a choi
 1. In **Collections**, choose **New collection** or **Duplicate collection**. Both start **Private**, so only you can see them. A duplicate keeps the original order, keys and revisions.
 2. Choose **Add from library**. You can also open a song in the library and choose **Add to collection** under **In collections**. Use each entry’s options to move, repeat or remove it. **Change version** previews the arrangement and revision for that appearance. Check the key and choose **Apply to this collection**.
 3. Select the song, change **Key** and review the chart. Choose **Save to this collection** to change the band’s key for that appearance. An unsaved preview affects only your screen. **Publish new key** in the library creates a new revision. Existing collections keep the revision they rehearsed.
-4. To share with the band, choose **Public** when creating the collection or open **Edit collection** and choose **Public → Save changes**. Everyone with Songs access in this church can see it. Editors can change the name and songs. Only the creator can change visibility.
+4. To share with the band, choose **Public** when creating the collection or open **Edit collection** and choose **Public → Save changes**. Everyone with Songs access in this church can see it. Editors can change the name and songs. Only the owner can change visibility.
 5. Choose **Share link** beside the **Collections** heading. The link opens the public collection without granting access or sharing your display settings. Switch back to **Private** to stop other members opening it, even with the link.
+
+If the owner leaves the church or deletes their account, a church administrator can select the public collection and choose **Take ownership**. The collection stays public with the same link, song order, keys and revisions. The new owner can change visibility under **Edit collection**.
+
+Private collections stay private. If you rejoin with the same account and regain Songs access, you can open yours again. Deleting your account makes them inaccessible to everyone, including administrators.
 
 ## Read or print your part
 

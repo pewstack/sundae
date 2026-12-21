@@ -63,6 +63,15 @@ describe('Songs changes', () => {
     ).toBeFalsy();
   });
 
+  it('accepts only a collection ID and an existing version for ownership claims', () => {
+    const claim = { type: 'claimCollection', collectionId: id, version: 1 };
+    expect(
+      songsChangeSchema.parse({ ...claim, ownerId: 'other', isPublic: false, canClaim: true }),
+    ).toStrictEqual(claim);
+    expect(songsChangeSchema.safeParse({ ...claim, version: 0 }).success).toBeFalsy();
+    expect(songsChangeSchema.safeParse({ ...claim, collectionId: 'bad' }).success).toBeFalsy();
+  });
+
   it('rejects duplicate appearance identifiers while accepting repeated revisions', () => {
     const entry = { id, revisionId: crypto.randomUUID(), key: 'G' };
     const collection = {

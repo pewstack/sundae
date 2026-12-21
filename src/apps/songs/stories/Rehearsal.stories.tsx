@@ -86,6 +86,30 @@ export const StageMobile = meta.story({
   },
 });
 
+export const ClaimCollection = meta.story({
+  async play({ canvas, canvasElement, userEvent }) {
+    const labels = en.Songs;
+    const page = within(canvasElement.ownerDocument.body);
+    const picker = { name: labels.collection };
+    const initial = await canvas.findByRole('combobox', picker);
+    const claim = { name: labels.claim_collection };
+    await expect(canvas.queryByRole('button', claim)).not.toBeInTheDocument();
+    await userEvent.selectOptions(initial, 'last-week');
+    await userEvent.click(await canvas.findByRole('button', claim));
+    await waitFor(async () => {
+      await expect(canvas.queryByRole('button', claim)).not.toBeInTheDocument();
+    });
+    await expect(canvas.getByRole('combobox', picker)).toHaveDisplayValue('Last week · Public');
+    await userEvent.click(canvas.getByRole('button', { name: labels.edit_collection }));
+    const edit = within(await page.findByRole('dialog'));
+    await userEvent.click(edit.getByRole('radio', { name: labels.collection_private }));
+    await userEvent.click(edit.getByRole('button', { name: labels.save_collection }));
+    await expect(await canvas.findByRole('combobox', picker)).toHaveDisplayValue(
+      'Last week · Private',
+    );
+  },
+});
+
 export const PrepareCollection = meta.story({
   async play({ canvas, canvasElement, userEvent }) {
     const labels = en.Songs;

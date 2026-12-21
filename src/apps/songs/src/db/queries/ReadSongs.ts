@@ -10,6 +10,7 @@ import {
   songRevisionTable as revision,
   songTable as song,
 } from '../index';
+import { canClaimCollection } from './CollectionOwnership';
 
 type Reader = { churchId: string; userId: string; canEdit: boolean };
 
@@ -75,6 +76,7 @@ async function readCollections(db: DbExecutor, reader: Reader) {
       title: collectionTable.title,
       isPublic: collectionTable.isPublic,
       isOwner,
+      canClaim: reader.canEdit ? canClaimCollection({ db, ...reader }) : sql<boolean>`false`,
       version: collectionTable.version,
       entry: { id: entry.id, key: entry.key, revisionId: entry.revisionId },
     })

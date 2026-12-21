@@ -31,7 +31,25 @@ export function sampleActions(options: {
       switch (change.type) {
         case 'collection': {
           const previous = snapshot.collections.find((item) => item.id === change.collection.id);
-          const collection = { ...change.collection, isOwner: previous?.isOwner ?? true };
+          const collection = {
+            ...change.collection,
+            isOwner: previous?.isOwner ?? true,
+            canClaim: previous?.canClaim ?? false,
+          };
+          snapshot = { ...snapshot, collections: replace(snapshot.collections, collection) };
+          break;
+        }
+        case 'claimCollection': {
+          const current = snapshot.collections.find((item) => item.id === change.collectionId);
+          if (!canEdit || !current?.canClaim || current.version !== change.version) {
+            return { status: 'conflict' };
+          }
+          const collection = {
+            ...current,
+            isOwner: true,
+            canClaim: false,
+            version: change.version + 1,
+          };
           snapshot = { ...snapshot, collections: replace(snapshot.collections, collection) };
           break;
         }

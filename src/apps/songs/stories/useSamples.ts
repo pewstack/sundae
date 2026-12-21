@@ -42,12 +42,21 @@ export function useSamples() {
   }));
   const entries = music.map((song) => ({ id: song.id, revisionId: song.id, key: song.key }));
   const collections: Collection[] = [
-    { id: 'friday', version: 1, title: t('friday'), isPublic: true, isOwner: true, entries },
+    {
+      id: 'friday',
+      version: 1,
+      title: t('friday'),
+      isPublic: true,
+      isOwner: true,
+      canClaim: false,
+      entries,
+    },
     {
       id: 'last-week',
       version: 1,
       isPublic: true,
       isOwner: false,
+      canClaim: true,
       title: t('last_week'),
       entries: entries.toReversed().map((entry) => ({ ...entry, id: `past-${entry.id}` })),
     },

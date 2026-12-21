@@ -2,7 +2,11 @@ import { readdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { expect, test } from '@playwright/test';
-import { findChurchAccess, readChurchApps } from '@sundae/app-churches/queries';
+import {
+  findChurchAccess,
+  readChurchApps,
+  setChurchMembership,
+} from '@sundae/app-churches/queries';
 import type {
   CollectionEdit,
   PreferenceEdit,
@@ -15,6 +19,7 @@ import { createDbConnection } from '@sundae/libs/db';
 const north = { userId: 'editor', churchId: 'north', canEdit: true };
 const south = { ...north, churchId: 'south' };
 const reader = { ...north, userId: 'reader', canEdit: false };
+const musician = { ...north, userId: 'musician' };
 const song: SongEdit = {
   id: crypto.randomUUID(),
   songId: crypto.randomUUID(),
@@ -42,16 +47,21 @@ async function initialize(data: PGlite) {
   await data.exec(sources.join('\n'));
   await data.exec(`
     INSERT INTO "user" (id, name, email) VALUES
-      ('editor', 'Sam', 'sam@example.com'), ('reader', 'Jo', 'jo@example.com');
+      ('editor', 'Sam', 'sam@example.com'), ('reader', 'Jo', 'jo@example.com'),
+      ('musician', 'Alex', 'alex@example.com');
     INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
     INSERT INTO organization_member (id, organization_id, user_id, role) VALUES
-      ('one', 'org', 'editor', 'owner'), ('two', 'org', 'reader', 'member');
+      ('one', 'org', 'editor', 'owner'), ('two', 'org', 'reader', 'member'),
+      ('three', 'org', 'musician', 'member');
     INSERT INTO church (id, name, slug, organization_id) VALUES
       ('north', 'North', 'north', 'org'), ('south', 'South', 'south', 'org');
     INSERT INTO church_member (id, church_id, user_id, role) VALUES
-      ('north-reader', 'north', 'reader', 'member');
+      ('north-reader', 'north', 'reader', 'member'),
+      ('north-musician', 'north', 'musician', 'editor'),
+      ('south-musician', 'south', 'musician', 'admin');
     INSERT INTO church_role (id, church_id, name, permission) VALUES
-      ('north-member', 'north', 'member', '{"songs.library":["read"]}');
+      ('north-member', 'north', 'member', '{"songs.library":["read"]}'),
+      ('north-editor', 'north', 'editor', '{"songs.library":["read","write"]}');
     INSERT INTO church_app (id, church_id, app_id, enabled) VALUES
       ('songs-north', 'north', 'songs', true), ('songs-south', 'south', 'songs', true);
   `);
@@ -178,6 +188,106 @@ test.describe('Songs store', () => {
     );
     expect(await store.read()).toMatchObject({
       collections: [{ ...hide, version: 4, isOwner: true }],
+    });
+  });
+
+  test('limits recovery to public collections while their owner is away', async () => {
+    const membership = {
+      db: store.db,
+      organizationId: 'org',
+      churchId: 'north',
+      memberId: 'three',
+    };
+    const personal = {
+      id: crypto.randomUUID(),
+      title: 'Practice',
+      isPublic: false,
+      entries: [],
+      version: 0,
+    };
+    const shared = { ...personal, id: crypto.randomUUID(), title: 'Friday', isPublic: true };
+    expect(await store.save({ type: 'collection', collection: personal }, musician)).toBe('ok');
+    expect(await store.save({ type: 'collection', collection: shared }, musician)).toBe('ok');
+    const claim = { type: 'claimCollection', collectionId: shared.id, version: 1 } as const;
+    expect(await store.read()).toMatchObject({ collections: [{ id: shared.id, canClaim: false }] });
+    expect(await store.save(claim)).toBe('conflict');
+
+    await setChurchMembership({ ...membership, assigned: false });
+    expect(await store.read()).toMatchObject({ collections: [{ id: shared.id, canClaim: true }] });
+    expect(await store.save({ ...claim, collectionId: personal.id })).toBe('conflict');
+    expect(await store.save(claim, south)).toBe('conflict');
+    expect(await store.save(claim, reader)).toBe('unavailable');
+    await setChurchMembership({ ...membership, assigned: true });
+    expect(await store.save(claim)).toBe('conflict');
+    const returned = await store.read({ ...musician, canEdit: false });
+    expect(returned.collections).toContainEqual({
+      ...personal,
+      version: 1,
+      isOwner: true,
+      canClaim: false,
+    });
+
+    // A leftover direct membership no longer grants access after leaving the organization.
+    await store.db.$client.query("DELETE FROM organization_member WHERE id = 'three'");
+    expect(await store.save(claim)).toBe('ok');
+    expect(await store.read()).toMatchObject({
+      collections: [{ ...shared, version: 2, isOwner: true, canClaim: false }],
+    });
+    const hide = { ...shared, version: 2, isPublic: false };
+    expect(await store.save({ type: 'collection', collection: hide })).toBe('ok');
+    expect(await store.read(reader)).toMatchObject({ collections: [] });
+  });
+
+  test('preserves rehearsals and seals private collections after account deletion', async () => {
+    const admin = { ...reader, canEdit: true };
+    const assignRole = async (role: string) =>
+      await store.db.$client.query("UPDATE church_member SET role = $1 WHERE id = 'north-reader'", [
+        role,
+      ]);
+    await assignRole('admin');
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      library: [published],
+    } = await store.read();
+    if (!published) {
+      throw new Error('Missing publication');
+    }
+    const personal = rehearsal(published.revisionId);
+    const shared = { ...rehearsal(published.revisionId), isPublic: true };
+    expect(await store.save({ type: 'collection', collection: personal })).toBe('ok');
+    expect(await store.save({ type: 'collection', collection: shared })).toBe('ok');
+    const claim = { type: 'claimCollection', collectionId: shared.id, version: 1 } as const;
+    // Organization owners belong to every church even without a direct membership.
+    expect(await store.save(claim, admin)).toBe('conflict');
+    await store.db.$client.query(`DELETE FROM "user" WHERE id = 'editor'`);
+    const retained = await store.db.$client.query(
+      'SELECT owner_id, is_public FROM song_collection WHERE church_id = $1 AND id = $2',
+      [admin.churchId, personal.id],
+    );
+    expect(retained.rows).toEqual([{ owner_id: null, is_public: false }]);
+    expect(await store.read(admin)).toMatchObject({
+      collections: [{ ...shared, version: 1, isOwner: false, canClaim: true }],
+    });
+    expect(await store.read(musician)).toMatchObject({
+      collections: [{ ...shared, version: 1, isOwner: false, canClaim: false }],
+    });
+    expect(await store.save({ ...claim, collectionId: personal.id }, admin)).toBe('conflict');
+    const expose = { ...personal, isPublic: true, version: 1 };
+    expect(await store.save({ type: 'collection', collection: expose }, admin)).toBe('conflict');
+    expect(await store.save(claim, musician)).toBe('conflict');
+    const edit = { ...shared, title: 'Sunday', version: 1 };
+    expect(await store.save({ type: 'collection', collection: edit }, musician)).toBe('ok');
+    expect(await store.save(claim, admin)).toBe('conflict');
+    const current = { ...claim, version: 2 };
+    await assignRole('editor');
+    expect(await store.save(current, admin)).toBe('conflict');
+    await assignRole('admin');
+    expect(await store.save(current, admin)).toBe('ok');
+    expect(await store.read(admin)).toMatchObject({
+      collections: [{ ...edit, version: 3, isOwner: true, canClaim: false }],
+    });
+    expect(await store.read(musician)).toMatchObject({
+      collections: [{ ...edit, version: 3, isOwner: false, canClaim: false }],
     });
   });
 
@@ -313,8 +423,9 @@ test.describe('Songs store', () => {
     expect(await store.save({ type: 'collection', collection: corrupted })).toBe('conflict');
     const { collections, library } = await store.read(reader);
     expect(collections).toHaveLength(2);
-    expect(collections).toContainEqual({ ...copy, version: 1, isOwner: false });
-    expect(collections).toContainEqual({ ...original, version: 1, isOwner: false });
+    const access = { version: 1, isOwner: false, canClaim: false };
+    expect(collections).toContainEqual({ ...copy, ...access });
+    expect(collections).toContainEqual({ ...original, ...access });
     expect(library).toMatchObject([
       { archived: true, revisionId: published.revisionId, chart: song.chart },
     ]);

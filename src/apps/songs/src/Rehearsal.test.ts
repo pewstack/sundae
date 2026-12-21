@@ -8,6 +8,7 @@ const friday: Collection = {
   title: 'Friday',
   isPublic: true,
   isOwner: false,
+  canClaim: true,
   version: 3,
   entries: [
     { id: 'first', key: 'G', revisionId: 'published' },
@@ -28,6 +29,7 @@ describe(createCollection, () => {
       title: 'Saturday',
       isPublic: false,
       isOwner: true,
+      canClaim: false,
       version: 0,
       entries: [
         { key: 'G', revisionId: 'published' },

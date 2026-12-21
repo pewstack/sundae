@@ -10,6 +10,7 @@ import {
   songRevisionTable as revision,
   songTable as song,
 } from '../index';
+import { claimCollection } from './CollectionOwnership';
 import { publish } from './Publish';
 
 type Scope = { db: DbExecutor; churchId: string; userId: string };
@@ -93,6 +94,9 @@ async function applyChange(scope: Scope, change: SongsChange) {
     }
     case 'collection': {
       return await saveCollection(scope, change.collection);
+    }
+    case 'claimCollection': {
+      return await claimCollection(scope, change);
     }
     case 'preferences': {
       return await savePreference(scope, change.edit);

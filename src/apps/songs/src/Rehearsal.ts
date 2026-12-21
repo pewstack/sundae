@@ -14,6 +14,7 @@ export function createCollection(options: {
     title,
     isPublic,
     isOwner: true,
+    canClaim: false,
     entries: original?.entries.map((entry) => ({ ...entry, id: crypto.randomUUID() })) ?? [],
   };
 }
