@@ -20,13 +20,19 @@ async function addPilotChurch(page: Page, name: string) {
   await expect(page.getByRole('button', { name: 'Add a church' })).toBeVisible();
 }
 
+// Settings keep their own URL regardless of which church is active, so
+// entering its workspace takes a deliberate hop through the home link.
+async function enterWorkspace(page: Page) {
+  await page.getByRole('link', { name: 'Go to the workspace' }).click();
+}
+
 async function openLibrary(page: Page) {
   await signUpAndCreateOrganization(page);
   await openChurches(page);
   await addPilotChurch(page, 'North');
   const root = page.url().replace(/\/churches$/u, '');
+  await enterWorkspace(page);
   const songs = page.getByRole('button', { name: 'Songs', exact: true });
-  await songs.click();
   await expect(songs).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText('No songs yet')).toBeVisible();
   return root;
@@ -75,6 +81,7 @@ async function grantSongsRead(options: { page: Page; reader: Page; root: string;
 
   await settings.goto(`${root}/churches`);
   await settings.getByRole('link', { name: 'North', exact: true }).click();
+  await settings.getByRole('link', { name: 'Roles & permissions' }).click();
   await settings.getByRole('tab', { name: 'Member', exact: true }).click();
   const member = settings.getByRole('tabpanel', { name: 'member' });
   await member.getByRole('button', { name: /^Songs /u }).click();
@@ -856,7 +863,7 @@ test.describe('Songs', () => {
     await dialog.getByRole('radio', { name: 'Public' }).click();
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog).toBeHidden();
-    await page.goto(`${root}/songs`);
+    await page.goto(`${root}/north/songs`);
     await page.getByRole('button', { name: 'Options for Daybreak' }).click();
     await page.getByRole('button', { name: 'Archive song' }).click();
     await dialog.getByRole('button', { name: 'Archive song' }).click();
@@ -939,7 +946,7 @@ test.describe('Songs', () => {
     await expect(reader.getByText('Daybreak')).toHaveCount(0);
     const { member, read, save, settings } = await grantSongsRead({ page, reader, root, link });
 
-    await reader.goto(`${root}/songs`);
+    await reader.goto(`${root}/north/songs`);
     await reader.getByRole('searchbox').fill('morning light');
     await reader.getByRole('button', { name: /Daybreak/u }).click();
     await expect(reader.getByRole('heading', { name: 'Daybreak' })).toBeVisible();
@@ -992,8 +999,8 @@ test.describe('Songs', () => {
     await openChurches(page);
     await addPilotChurch(page, 'North');
     await addPilotChurch(page, 'South');
+    await enterWorkspace(page);
     const songs = page.getByRole('button', { name: 'Songs', exact: true });
-    await songs.click();
     await publish(page, 'South song');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'South song' })).toBeVisible();
@@ -1016,7 +1023,8 @@ test.describe('Songs', () => {
     await north.getByLabel('Title', { exact: true }).fill('North song');
     await north.getByRole('button', { name: 'ChordPro source editor' }).click();
     await north.getByLabel('Lyrics and chords').fill('Unpublished');
-    await page.getByRole('button', { name: 'Organization', exact: true }).click();
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('button', { name: 'Organization settings' }).click();
     await openChurches(page);
     const root = page.url().replace(/\/churches$/u, '');
     await page.getByRole('link', { name: 'North', exact: true }).click();
@@ -1032,13 +1040,13 @@ test.describe('Songs', () => {
       north.getByRole('alert').filter({ hasText: 'Songs is unavailable' }),
     ).toBeVisible();
     await north.close();
-    const disabled = await page.goto(`${root}/songs/collections`);
+    const disabled = await page.goto(`${root}/north/songs/collections`);
     expect(disabled?.status()).toBe(404);
     await expect(page.getByRole('heading', { name: 'Collections', exact: true })).toHaveCount(0);
     await page.goto(`${root}/churches`);
     await page.getByRole('link', { name: 'North', exact: true }).click();
     await page.getByRole('button', { name: 'Enable Songs' }).click();
-    await songs.click();
+    await enterWorkspace(page);
     await expect(page.getByText('No songs yet')).toBeVisible();
     await page.getByRole('button', { name: 'Church — North' }).click();
     await page.getByRole('menuitemradio', { name: 'South' }).click();
