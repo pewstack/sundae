@@ -4,7 +4,13 @@ import { browserPrivacy } from './BrowserPrivacy';
 describe('Browser privacy', () => {
   const selector = 'button[aria-label="Options for Unreleased hymn"]';
   const click = { category: 'ui.click', message: selector };
-  const span = { trace_id: 'trace', span_id: 'span', start_timestamp: 1 };
+  const span = {
+    trace_id: 'trace',
+    span_id: 'span',
+    start_timestamp: 1,
+    status: 'ok' as const,
+    is_segment: false,
+  };
 
   it('drops breadcrumbs from private elements and their descendants', () => {
     const dialog = document.createElement('div');
@@ -30,20 +36,19 @@ describe('Browser privacy', () => {
     (op) => {
       const result = browserPrivacy.beforeSendSpan({
         ...span,
-        op,
-        description: selector,
-        data: {},
+        name: selector,
+        attributes: { 'sentry.op': op },
       });
-      expect(result.description).toBe(op);
+      expect(result.name).toBe(op);
     },
   );
 
   it('keeps page measurements without element identifiers or labels', () => {
     const result = browserPrivacy.beforeSendSpan({
       ...span,
-      op: 'pageload',
-      description: '/songs',
-      data: {
+      name: '/songs',
+      attributes: {
+        'sentry.op': 'pageload',
         'lcp.element': 'h2[title="Unreleased hymn"]',
         'lcp.id': 'song-123',
         'lcp.size': 100,
@@ -51,7 +56,7 @@ describe('Browser privacy', () => {
         'cls.source.2': 'p[title="Written by Alex"]',
       },
     });
-    expect(result.description).toBe('/songs');
-    expect(result.data).toStrictEqual({ 'lcp.size': 100 });
+    expect(result.name).toBe('/songs');
+    expect(result.attributes).toStrictEqual({ 'sentry.op': 'pageload', 'lcp.size': 100 });
   });
 });

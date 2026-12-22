@@ -42,8 +42,8 @@ if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED) {
     // Define how likely Replay events are sampled when an error occurs.
     replaysOnErrorSampleRate: 1,
 
-    // Enable logs to be sent to Sentry
-    enableLogs: true,
+    // Tunnel Sentry requests through the server to circumvent ad-blockers blocking Sentry events from being sent.
+    tunnel: true,
 
     dataCollection: {
       // Server actions can contain unpublished lyrics and return entire church collections.

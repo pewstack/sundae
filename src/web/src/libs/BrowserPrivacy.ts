@@ -12,16 +12,17 @@ export const browserPrivacy = {
   beforeSendSpan(span) {
     // Sentry has already serialized DOM targets, including their titles and accessible names.
     // Keep the measurements without sending selectors, even after the page has changed.
-    const interaction = span.op?.startsWith('ui.interaction.');
-    const vital = span.op?.startsWith('ui.webvital.');
-    if (!interaction && !vital && span.op !== 'pageload') {
+    const op = span.attributes['sentry.op'];
+    const interaction = typeof op === 'string' && op.startsWith('ui.interaction.');
+    const vital = typeof op === 'string' && op.startsWith('ui.webvital.');
+    if (!interaction && !vital && op !== 'pageload') {
       return span;
     }
-    const data = Object.fromEntries(
-      Object.entries(span.data).filter(
+    const attributes = Object.fromEntries(
+      Object.entries(span.attributes).filter(
         ([key]) => key !== 'lcp.element' && key !== 'lcp.id' && !key.startsWith('cls.source.'),
       ),
     );
-    return { ...span, description: interaction || vital ? span.op : span.description, data };
+    return { ...span, name: interaction || vital ? op : span.name, attributes };
   },
 } satisfies Pick<BrowserOptions, 'beforeBreadcrumb' | 'beforeSendSpan'>;
