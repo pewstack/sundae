@@ -17,6 +17,7 @@ import { useTranslations } from 'use-intl';
 import type { PlannerActions, PlannerChange, PlannerResult, ServiceType } from '../../contracts';
 import { validTimes } from '../../Schedule';
 import { PlanFields, TypeFields } from './PlanFields';
+import { useChangeDialog } from './useChangeDialog';
 
 function ChangeFields(props: {
   change: PlannerChange;
@@ -90,11 +91,16 @@ export function ChangeDialog(props: {
   create: () => PlannerChange;
   types?: ServiceType[];
   sourceDate?: string;
+  planVersion?: number;
   onSave: PlannerActions['change'];
 }) {
   const t = useTranslations('Planner');
-  const [change, setChange] = useState<PlannerChange>();
-  const [pending, setPending] = useState(false);
+  const {
+    value: change,
+    setValue: setChange,
+    pending,
+    save,
+  } = useChangeDialog<PlannerChange>(props);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
   const sameDate = change?.type === 'copy' && change.date === props.sourceDate;
@@ -114,12 +120,8 @@ export function ChangeDialog(props: {
       event.currentTarget.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
       return;
     }
-    setPending(true);
-    const result = await props.onSave(change);
-    setPending(false);
-    if (result === 'ok') {
-      setChange(undefined);
-    } else {
+    const result = await save(change);
+    if (result !== 'ok') {
       setError(result);
     }
   }

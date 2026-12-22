@@ -148,6 +148,7 @@ function PlanTools(props: {
         hint={t('plan_hint')}
         submit={t('save_plan')}
         types={props.types}
+        planVersion={plan.version}
         create={() => ({ type: 'plan', plan })}
         onSave={props.onSave}
       >

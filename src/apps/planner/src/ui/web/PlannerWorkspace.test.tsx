@@ -42,6 +42,7 @@ function workspace(
     hasNext?: boolean;
     view?: PlannerView;
     onNavigate?: (view: PlannerView) => void;
+    change?: PlannerActions['change'];
     team?: Team;
     schedule?: ScheduleAction;
   } = {},
@@ -74,7 +75,11 @@ function workspace(
           plans: options.plan ? [{ ...options.plan, services: [service.time] }] : [],
           hasNext: options.hasNext ?? false,
         }}
-        actions={{ verify, change: vi.fn<PlannerActions['change']>(), schedule: options.schedule }}
+        actions={{
+          verify,
+          change: options.change ?? vi.fn<PlannerActions['change']>(),
+          schedule: options.schedule,
+        }}
         getMemberLink={() => ''}
         onNavigate={options.onNavigate ?? vi.fn<(view: PlannerView) => void>()}
         onRefresh={vi.fn<() => void>()}
@@ -336,6 +341,114 @@ describe(PlannerWorkspace, () => {
       version: 4,
       positionId: 'piano',
       userId: null,
+    });
+  });
+
+  it('waits for the saved draft before opening the order editor', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const plan = { ...active, times: [...active.times, late] };
+    const view = { tab: 'upcoming', page: 0, plan: plan.id, serviceId: late.id } as const;
+    const options = { change, onNavigate, view, plan };
+    const screen = await render(workspace(verify, options));
+    await page.getByRole('button', { name: 'Edit plan' }).click();
+    await page.getByRole('textbox', { name: 'Notes' }).fill('Updated notes');
+    const save = page.getByRole('button', { name: 'Save draft' });
+    await save.click();
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith(view);
+
+    await screen.rerender(workspace(verify, { ...options, plan: { ...plan } }));
+    await expect.element(save).toBeDisabled();
+    const saved = { ...plan, version: plan.version + 1, notes: 'Updated notes' };
+    await screen.rerender(workspace(verify, { ...options, plan: saved }));
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    const second = page.getByRole('button', { name: /11:30 –/u });
+    await expect.element(second).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Save order' }).click();
+    expect(change).toHaveBeenLastCalledWith({
+      type: 'order',
+      id: saved.id,
+      version: saved.version,
+      order: saved.order,
+    });
+  });
+
+  it('waits for the saved order before previewing and publishing it', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const screen = await render(workspace(verify, { change }));
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    await page.getByRole('spinbutton', { name: /Target length/u }).fill('45');
+    const save = page.getByRole('button', { name: 'Save order' });
+    await save.click();
+    const order = { ...active.order, targetMinutes: 45 };
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: active.id,
+      version: active.version,
+      order,
+    });
+
+    await screen.rerender(workspace(verify, { change, plan: { ...active } }));
+    await expect.element(save).toBeDisabled();
+    const plan = { ...active, version: active.version + 1, order };
+    await screen.rerender(workspace(verify, { change, plan }));
+    await page.getByRole('button', { name: 'Member preview' }).click();
+    await expect.element(page.getByText('Target 45 min')).toBeVisible();
+    await page.getByRole('button', { name: 'Publish plan' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish plan' }).click();
+    expect(change).toHaveBeenLastCalledWith({
+      type: 'publish',
+      id: plan.id,
+      version: plan.version,
+      serviceTypeVersion: service.version,
+      reviewedLeaders: [],
+    });
+  });
+
+  it('closes the order editor when the refreshed plan arrives before save confirmation', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const confirmation = Promise.withResolvers<'ok'>();
+    const change = vi.fn<PlannerActions['change']>().mockReturnValue(confirmation.promise);
+    const screen = await render(workspace(verify, { change }));
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    const save = page.getByRole('button', { name: 'Save order' });
+    await save.click();
+
+    const plan = { ...active, version: active.version + 1 };
+    await screen.rerender(workspace(verify, { change, plan }));
+    await expect.element(save).toBeDisabled();
+    confirmation.resolve('ok');
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps unsaved changes and the original version on a failed order retry', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi
+      .fn<PlannerActions['change']>()
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValue('conflict');
+    const screen = await render(workspace(verify, { change }));
+    await page.getByRole('button', { name: 'Edit order' }).click();
+    const target = page.getByRole('spinbutton', { name: /Target length/u });
+    await target.fill('45');
+    const save = page.getByRole('button', { name: 'Save order' });
+    await save.click();
+    await expect.element(page.getByText(messages.Planner.failed)).toBeVisible();
+
+    const plan = { ...active, version: active.version + 1 };
+    await screen.rerender(workspace(verify, { change, plan }));
+    await save.click();
+    await expect.element(page.getByText(messages.Planner.conflict)).toBeVisible();
+    await expect.element(target).toHaveValue(45);
+    await expect.element(save).toBeEnabled();
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(change).toHaveBeenLastCalledWith({
+      type: 'order',
+      id: active.id,
+      version: active.version,
+      order: { ...active.order, targetMinutes: 45 },
     });
   });
 

@@ -30,6 +30,7 @@ import { ItemDialog } from './ItemDialog';
 import { LibrarySong } from './LibrarySong';
 import { OrderView } from './OrderView';
 import type { ServiceSelection } from './OrderView';
+import { useChangeDialog } from './useChangeDialog';
 
 function focusItem(item?: OrderItem) {
   requestAnimationFrame(() => {
@@ -209,8 +210,15 @@ export function OrderEditor(props: {
 }) {
   const t = useTranslations('Planner');
   // Keep the service clocks and the expected version together until the editor closes.
-  const [base, setBase] = useState<Plan>();
-  const [pending, setPending] = useState(false);
+  const {
+    value: base,
+    setValue: setBase,
+    pending,
+    save,
+  } = useChangeDialog<Plan>({
+    onSave: props.onSave,
+    planVersion: props.plan.version,
+  });
   return (
     <Dialog
       open={Boolean(base)}
@@ -234,20 +242,14 @@ export function OrderEditor(props: {
           plan={base}
           music={props.music}
           pending={pending}
-          onSave={async (order) => {
-            setPending(true);
-            const result = await props.onSave({
+          onSave={async (order) =>
+            await save({
               type: 'order',
               id: base.id,
               version: base.version,
               order,
-            });
-            setPending(false);
-            if (result === 'ok') {
-              setBase(undefined);
-            }
-            return result;
-          }}
+            })
+          }
         />
       )}
     </Dialog>
