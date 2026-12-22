@@ -7,13 +7,10 @@ const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
   // Enable Spotlight in development
   spotlight: process.env.NODE_ENV === 'development',
 
-  integrations: [Sentry.consoleLoggingIntegration()],
+  integrations: [Sentry.consoleLoggingIntegration(), Sentry.serveTunnelIntegration()],
 
   // Adjust this value in production, or use tracesSampler for greater control
   tracesSampleRate: 1,
-
-  // Enable logs to be sent to Sentry
-  enableLogs: true,
 
   dataCollection: {
     // Server actions can contain unpublished lyrics and return entire church collections.

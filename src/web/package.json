@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@sentry/nextjs": "10.78.1",
+    "@sentry/nextjs": "11.24.0",
     "@sundae/app-churches": "workspace:*",
     "@sundae/app-counter": "workspace:*",
     "@sundae/app-organizations": "workspace:*",
