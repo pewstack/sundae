@@ -29,48 +29,6 @@
       "when": 1797938834611,
       "tag": "0003_planner",
       "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1797938834612,
-      "tag": "0004_planner_order",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1797938834613,
-      "tag": "0005_planner_publication",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1797938834614,
-      "tag": "0006_planner_volunteers",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1797938834615,
-      "tag": "0007_planner_multi_week",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1797938834616,
-      "tag": "0008_planner_music",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1797938834617,
-      "tag": "0009_planner_delivery_retry",
-      "breakpoints": true
     }
   ]
 }
