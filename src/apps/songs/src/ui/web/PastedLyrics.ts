@@ -6,10 +6,12 @@ function webLyrics(html: string) {
   const { body } = new DOMParser().parseFromString(html, 'text/html');
   const lines: string[] = [];
   let line = '';
+  let trailingBreak = false;
 
   function finish() {
     lines.push(line);
     line = '';
+    trailingBreak = false;
   }
 
   function visit(node: Node, preformatted: boolean) {
@@ -25,6 +27,7 @@ function webLyrics(html: string) {
     }
     if (node.matches('br')) {
       finish();
+      trailingBreak = true;
       return;
     }
     const block = node.matches(blocks);
@@ -41,8 +44,8 @@ function webLyrics(html: string) {
   }
 
   visit(body, false);
-  if (line) {
-    finish();
+  if (line || trailingBreak) {
+    lines.push(line);
   }
   return lines.join('\n').replaceAll('\u00A0', ' ');
 }

@@ -158,6 +158,7 @@ export function SectionEditor(
       return;
     }
     if (shortcut || event.altKey || event.shiftKey) {
+      column.current = undefined;
       return;
     }
     const toStart = ['ArrowLeft', 'ArrowUp', 'Home', 'Escape'].includes(key);

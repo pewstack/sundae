@@ -124,13 +124,14 @@ describe(SectionEditor, () => {
 
   it('keeps intentional blank lines and excludes hidden markup in an HTML-only paste', async () => {
     await openEditor();
-    paste('', '<p>One</p><p><br></p><div>Two<br><br>Three<script>ignore()</script></div>');
-    await expect.element(line(5)).toHaveFocus();
+    paste('', '<p>One</p><p><br></p><div>Two<br><br>Three<br><script>ignore()</script></div>');
+    await expect.element(line(6)).toHaveFocus();
     await expect.element(line(1)).toHaveValue('One');
     await expect.element(line(2)).toHaveValue('');
     await expect.element(line(3)).toHaveValue('Two');
     await expect.element(line(4)).toHaveValue('');
     await expect.element(line(5)).toHaveValue('Three');
+    await expect.element(line(6)).toHaveValue('');
   });
 
   it('keeps an unmarked verse editable when cutting all lyrics before a chorus', async () => {
@@ -167,5 +168,9 @@ describe(SectionEditor, () => {
     await userEvent.keyboard('{ArrowUp}{ArrowUp}');
     await expect.element(line(1)).toHaveFocus();
     await expect.element(line(1)).toHaveProperty('selectionStart', 3);
+    await userEvent.keyboard(`{ArrowDown}{${modifier}>}{ArrowLeft}{/${modifier}}`);
+    await expect.element(line(2)).toHaveProperty('selectionStart', 0);
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(line(3)).toHaveProperty('selectionStart', 0);
   });
 });
