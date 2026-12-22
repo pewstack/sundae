@@ -80,7 +80,7 @@ Review all eight weekly plans and their individual service times with both churc
 
 ## Planner 1.1. Volunteer scheduling
 
-Implemented for church accounts in the dashboard. [Schedule volunteers](./index.md#scheduling) explains permissions, requests, conflicts and recovery. Apply the volunteer migration with the rest of the migration history before running this version. Existing plans and templates start with no positions.
+Implemented for church accounts in the dashboard. [Schedule volunteers](./index.md#scheduling) explains permissions, requests, conflicts and recovery.
 
 **Release check.** With Songs disabled, give a reader an unavailable date, assign them to one service with an overlapping rehearsal and send a request before publishing. Check the reader’s phone for the correct times and no private draft text. Remind the reader, decline, replace, accept and link the accepted position to an item. Verify that a later replacement leaves the approved leader unchanged. Copy the plan and use a template. Confirm that both start with open positions and no messages. Repeat after withdrawing access and in another church. Test provider acceptance and failed delivery with a test transport.
 
@@ -88,7 +88,7 @@ The automated tests use local accounts and disposable databases. Live delivery a
 
 ## Planner 1.2. Multi-week planning {#multi-week-pilot}
 
-Implemented in the web dashboard with the existing Planner roles. [Plan several weeks](./index.md#multi-week) covers the workflow and limits. [Calendar setup](./index.md#calendar) covers the migration, origin and proxy requirements. The release checks above include recurrence, service-specific readiness, version handling, private calendar responses, keyboard operation and narrow screens.
+Implemented in the web dashboard with the existing Planner roles. [Plan several weeks](./index.md#multi-week) covers the workflow and limits. [Calendar setup](./index.md#calendar) covers the origin and proxy requirements. The release checks above include recurrence, service-specific readiness, version handling, private calendar responses, keyboard operation and narrow screens.
 
 ### Pilot walkthrough
 
@@ -102,7 +102,7 @@ Use disposable accounts and a private test installation. Never record the subscr
 
 ## Planner 1.3. Smarter music planning {#music-pilot}
 
-[Prepare a song](./index.md#sequence), [confirm a service](./index.md#completion) and [review music history](./index.md#music-history) describe the implemented workflow and its limits. Apply the music migration on a disposable installation before the pilot.
+[Prepare a song](./index.md#sequence), [confirm a service](./index.md#completion) and [review music history](./index.md#music-history) describe the implemented workflow and its limits. Follow the [self-hosting guide](../../self-hosting.md) to prepare a disposable installation before the pilot.
 
 1. Prepare two service times with one repeated library song. Select an accepted leader, customize the second appearance, add a reference link and check the transition in Music, Stage and print. Make a template and verify the source chart.
 2. Publish and record one skipped song and one addition. Correct the key on a second device. Confirm that Planner and Songs agree and that the approved order stays intact. Archive the completed plan and check the history again.

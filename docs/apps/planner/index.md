@@ -94,15 +94,13 @@ Conflicts are warnings. Planner compares assignments in the same church, includi
 3. Treat the URL like a password. Anyone who has it, including a calendar provider, can read this limited feed without signing in. Keep it out of group calendars, chat, logs, screenshots and reports. The server stores only a hash and cannot display a lost link again.
 4. **Replace private link** immediately disables the old URL. Update every subscribed device. **Revoke link** disables the feed. Also remove the subscription from each client, which may retain cached events. Loss of access suspends refreshes. Removing and recreating membership invalidates the old subscription. If the URL may have leaked, revoke it even if Planner will be temporarily disabled.
 
-**Operator setup.** Apply migration `0006_planner_multi_week` with the full migration history. Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS origin at build and runtime. Allow calendar clients to reach `GET /api/planner/calendar.ics` with its query string intact through the reverse proxy. Exclude this route from caching, redirects to sign-in, access logs, request recording and analytics. Never log query strings. The app checks the deployment offer, church activation, original membership and current read permission on every refresh. Invalid and revoked links return 404. A valid subscription with no current commitments returns an empty calendar. Both responses are private and non-cacheable. No email integration, People installation or scheduled job is required.
+**Operator setup.** Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS origin at build and runtime. Allow calendar clients to reach `GET /api/planner/calendar.ics` with its query string intact through the reverse proxy. Exclude this route from caching, redirects to sign-in, access logs, request recording and analytics. Never log query strings. The app checks the deployment offer, church activation, original membership and current read permission on every refresh. Invalid and revoked links return 404. A valid subscription with no current commitments returns an empty calendar. Both responses are private and non-cacheable. No email integration, People installation or scheduled job is required.
 
 ### Email and recovery
 
 You can always respond in **My schedule** without verifying an email address. When email is configured and your address is unverified, choose **Send verification email** in **My schedule** and open the link in your inbox. The link expires in one hour. If it expires, reload **My schedule** to request a new one. Signing up and signing in do not send verification emails.
 
 Planner checks the current account address before each request, retry and reminder. Verification enables future email notifications across your account. Earlier requests stay in the app. If you change your address, verify the new one to receive email again.
-
-**Operator setup.** Apply migration `0008_planner_delivery_retry` after the earlier migrations before deploying this version. It records when a retry starts so delayed email results cannot overwrite a newer attempt.
 
 [Configure email](../../self-hosting.md#email) for optional delivery. The message uses the coordinator’s interface language and links to **My schedule**. It contains no plan details or sign-in token. The member must sign in and still have access. Removing membership closes access to old requests, even after rejoining. Disabling Planner also closes the pages and actions.
 
@@ -171,7 +169,7 @@ Enable both apps and grant **Service plans → Read and write** and **Song libra
 
 Counts use the service date and the displayed inclusive range ending today in the church time zone. Last dates cover the available history. Missing confirmations can make rotation incomplete. Drafts, cancelled plans, unlisted songs and archived library songs are excluded. Archiving a completed plan keeps the evidence for confirmed times without linking to the archived plan. This view does not measure licensing, streaming or recording usage.
 
-**Operator setup.** Apply migration `0007_planner_music` after the earlier migrations. Existing publications supply scheduled evidence immediately. No existing service is marked completed automatically. There is no background job, media storage or external music API to configure.
+Music history reads published plans and confirmed performances directly. There is no background job, media storage or external music API to configure.
 
 ## Approve, share and print
 

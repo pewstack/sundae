@@ -6,7 +6,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 1. Install Node.js 24 and pnpm as configured in the repository. Include `'planner'`, `'songs'` or both in `settings.apps` in `sundae.config.ts` before building. Review `settings.allowSignup` for the deployment.
 2. Supply `DATABASE_URL` for your PostgreSQL database, a private random `BETTER_AUTH_SECRET` of at least 32 characters and the public HTTPS origin in `NEXT_PUBLIC_APP_URL`. Provide these during build and at runtime. Keep rate limiting enabled. Verify the migration process uses the intended database, since the repository’s local mise environment points to localhost.
-3. Back up an existing database first. From the repository root, install the locked dependencies, apply all migrations, then build and start the web client.
+3. Back up an existing database first. From the repository root, install the locked dependencies, apply all migrations, then build and start the web client. The `0002_planner` migration creates all Planner tables after `0001_songs`. If you tested a prerelease with separate Planner migrations, use a fresh database for the pilot.
 
    ```sh
    pnpm install --frozen-lockfile
