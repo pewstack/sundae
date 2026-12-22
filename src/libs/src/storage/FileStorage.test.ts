@@ -70,5 +70,7 @@ describe(createFileStorage, () => {
     await expect(storage.put({ key: '../escaped.webp', body: 'x' })).rejects.toThrow(
       'Unsafe object key',
     );
+    await expect(storage.get('org/org-1/../../escaped.webp')).rejects.toThrow('Unsafe object key');
+    await expect(storage.remove('/etc/passwd')).rejects.toThrow('Unsafe object key');
   });
 });

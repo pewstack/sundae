@@ -8,7 +8,18 @@ const toPath = (directory: string, folder: string, key: string) => {
   if (segments.length === 0 || !segments.every(isObjectKeySegment)) {
     throw new Error('Unsafe object key');
   }
-  return path.join(directory, folder, ...segments);
+
+  // The segment check already rules out climbing out of the directory. Resolve
+  // the path anyway and confirm where it landed, so the driver is safe on its
+  // own terms rather than on its caller's, and so a reader of this file sees
+  // the guarantee rather than having to follow the key convention to find it.
+  const root = path.resolve(directory, folder);
+  const file = path.resolve(root, ...segments);
+  if (!file.startsWith(`${root}${path.sep}`)) {
+    throw new Error('Unsafe object key');
+  }
+
+  return file;
 };
 
 const writeThrough = async (file: string, body: Uint8Array | string) => {
