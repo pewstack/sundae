@@ -124,31 +124,43 @@ function ChartLine(props: { line: string; chords: boolean }) {
   );
 }
 
-export function SectionMarker(props: { title: string }) {
+// The native color input needs the sRGB hex equivalent of the themed marker.
+export function useSectionColor(name: string) {
   const t = useTranslations('Songs');
-  const title = props.title.toLowerCase();
+  const title = name.toLowerCase();
   const matches = (label: string) => title.includes(label.toLowerCase());
-  let color = 'bg-violet-400';
   if (matches(t('chorus')) || matches(t('final_chorus')) || matches('chorus')) {
-    color = 'bg-honey';
-  } else if (matches(t('bridge')) || matches('bridge')) {
-    color = 'bg-teal-500';
-  } else if (matches(t('ending')) || matches('ending') || matches('outro')) {
-    color = 'bg-rose-400';
+    return { className: 'bg-honey', hex: '#d98c35' };
   }
+  if (matches(t('bridge')) || matches('bridge')) {
+    return { className: 'bg-teal-500', hex: '#00bba7' };
+  }
+  if (matches(t('ending')) || matches('ending') || matches('outro')) {
+    return { className: 'bg-rose-400', hex: '#ff637e' };
+  }
+  return { className: 'bg-violet-400', hex: '#a684ff' };
+}
+
+export function SectionMarker(props: { title: string; color?: string; className?: string }) {
+  const color = useSectionColor(props.title);
   return (
     <span
       aria-hidden="true"
-      className={cn('h-3.5 w-1 shrink-0 rounded-full print:hidden', color)}
+      className={cn(
+        'h-3.5 w-1 shrink-0 rounded-full print:hidden',
+        color.className,
+        props.className,
+      )}
+      style={{ backgroundColor: props.color }}
     />
   );
 }
 
-function SectionHeading(props: { title: string; library?: boolean }) {
+function SectionHeading(props: { title: string; color?: string; library?: boolean }) {
   const repeat = props.library ? /\s+[x×]\s*(\d+)$/iu.exec(props.title) : undefined;
   return (
     <h3 className="mb-2 flex break-after-avoid items-center gap-2 text-chart-section text-subtle-foreground uppercase print:text-black">
-      {props.library && <SectionMarker title={props.title} />}
+      {(props.color ?? props.library) && <SectionMarker title={props.title} color={props.color} />}
       {repeat ? (
         <>
           {props.title.slice(0, repeat.index)}
@@ -193,7 +205,13 @@ export function Chart(props: {
                   'break-inside-avoid-column not-last:mb-5 not-last:border-b not-last:border-border/80 not-last:pb-5 print:border-0',
               )}
             >
-              {section.title && <SectionHeading title={section.title} library={props.library} />}
+              {section.title && (
+                <SectionHeading
+                  title={section.title}
+                  color={section.color}
+                  library={props.library}
+                />
+              )}
               <div
                 className={cn(
                   'space-y-1 text-chart-lyric leading-relaxed dark:text-stage-lyric print:[&_p]:break-inside-avoid',

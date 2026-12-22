@@ -21,7 +21,7 @@ Anyone opening a link needs their own access to the named church. Check the chur
 
 1. Choose **Song library → New song** and enter a title.
 2. Paste lyrics or ChordPro, or open a file with **Import lyrics**. Check the title, writer, credits, source, arrangement, original key, tempo and meter. Setting the original key labels the source and leaves the chords as entered.
-3. In the full-page editor, click above a syllable to place a chord. Choose **ChordPro** to edit the notation directly, then switch back to see the sections and chord positions. Use **More → Repeat chorus** to link to the last chorus. Editing a linked repeat changes the original and its other repeats. Type chords in brackets as shown below.
+3. In the full-page editor, click above a syllable to place a chord. Choose **ChordPro** to edit the notation directly, then switch back to see the sections and chord positions. Use **More → Repeat chorus** to link to the last chorus. Edits to lyrics and chords apply to the original and every linked repeat. Type chords in brackets as shown below.
 
    ```text
    {title: Morning light}
@@ -34,7 +34,11 @@ Anyone opening a link needs their own access to the named church. Check the chur
    {end_of_chorus}
    ```
 
-4. Review the credits and chart, then choose **Save song** to publish to the church library.
+4. In **Song structure**, choose the pencil beside a section to rename it or pick a marker color. Choose **Apply**. A repeat can have its own name and color. Choose **Reset** then **Apply** to use the chorus color again.
+
+   ![Editing a section name and marker color](./section-editor.png)
+
+5. Review the credits and chart, then choose **Save song** to publish to the church library.
 
 Files must be UTF-8 text up to 100,000 characters. Check any imported capo instruction against the sounding key. Unknown chord symbols stay visible as text. Unsupported directives stay in the source and export, but may have no effect on the preview. **Export ChordPro** downloads the saved arrangement in its original key.
 
