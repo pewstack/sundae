@@ -1,0 +1,1 @@
+ALTER TABLE "church" ADD COLUMN "logo" text;

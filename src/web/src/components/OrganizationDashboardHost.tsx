@@ -66,7 +66,6 @@ export function OrganizationDashboardHost(props: {
           }
           return result;
         },
-        setActive: select,
       }}
     />
   );

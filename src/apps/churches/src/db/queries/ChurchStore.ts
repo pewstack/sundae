@@ -309,6 +309,114 @@ export async function churchMemberPreviews(options: { db: Database; organization
 }
 
 /**
+ * Lists a church's own membership, each with the organization membership that
+ * grants its actions take effect on.
+ * @param options Lookup settings.
+ * @param options.db Database connection.
+ * @param options.churchId Church to list.
+ * @returns Members with their church role, sorted by name.
+ */
+export async function listChurchMembers(options: { db: Database; churchId: string }) {
+  return await options.db
+    .select({
+      id: organizationMemberTable.id,
+      userId: churchMemberTable.userId,
+      role: churchMemberTable.role,
+      createdAt: churchMemberTable.createdAt,
+      name: userTable.name,
+      email: userTable.email,
+      image: userTable.image,
+    })
+    .from(churchMemberTable)
+    .innerJoin(churchTable, eq(churchTable.id, churchMemberTable.churchId))
+    .innerJoin(userTable, eq(userTable.id, churchMemberTable.userId))
+    .innerJoin(
+      organizationMemberTable,
+      and(
+        eq(organizationMemberTable.organizationId, churchTable.organizationId),
+        eq(organizationMemberTable.userId, churchMemberTable.userId),
+      ),
+    )
+    .where(eq(churchMemberTable.churchId, options.churchId))
+    .orderBy(userTable.name);
+}
+
+/**
+ * Lists organization members a church may still add.
+ *
+ * Owners and admins already administer every church their organization runs,
+ * so they are left off: an explicit membership would grant them nothing new.
+ * @param options Lookup settings.
+ * @param options.db Database connection.
+ * @param options.organizationId Organization the church belongs to.
+ * @param options.churchId Church to list candidates for.
+ * @returns Organization members not yet in the church, sorted by name.
+ */
+export async function listAssignableChurchMembers(options: {
+  db: Database;
+  organizationId: string;
+  churchId: string;
+}) {
+  const existing = await options.db
+    .select({ userId: churchMemberTable.userId })
+    .from(churchMemberTable)
+    .where(eq(churchMemberTable.churchId, options.churchId));
+  const assigned = new Set(existing.map((row) => row.userId));
+
+  const members = await options.db
+    .select({
+      id: organizationMemberTable.id,
+      userId: organizationMemberTable.userId,
+      role: organizationMemberTable.role,
+      name: userTable.name,
+      email: userTable.email,
+      image: userTable.image,
+    })
+    .from(organizationMemberTable)
+    .innerJoin(userTable, eq(userTable.id, organizationMemberTable.userId))
+    .where(eq(organizationMemberTable.organizationId, options.organizationId))
+    .orderBy(userTable.name);
+
+  return members.filter(
+    (member) => !assigned.has(member.userId) && !administersOrganization(member.role),
+  );
+}
+
+/**
+ * Reads a church's own name and logo for its Preferences tab.
+ * @param options Lookup settings.
+ * @param options.db Database connection.
+ * @param options.churchId Church to read.
+ * @returns The church's name and logo, or `null` when it no longer exists.
+ */
+export async function getChurchPreferences(options: { db: Database; churchId: string }) {
+  const [church] = await options.db
+    .select({ id: churchTable.id, name: churchTable.name, logo: churchTable.logo })
+    .from(churchTable)
+    .where(eq(churchTable.id, options.churchId))
+    .limit(1);
+  return church ?? null;
+}
+
+/**
+ * Renames a church and sets its logo.
+ * @param options Update settings.
+ * @param options.db Database connection.
+ * @param options.churchId Church to update.
+ * @param options.name New name.
+ * @param options.logo New logo, or `null` to remove it.
+ */
+export async function updateChurch(options: {
+  db: Database;
+  churchId: string;
+  name: string;
+  logo: string | null;
+}) {
+  const { db, churchId, name, logo } = options;
+  await db.update(churchTable).set({ name, logo }).where(eq(churchTable.id, churchId));
+}
+
+/**
  * Changes one direct membership after matching the church and member to the same organization.
  * @param options Membership change.
  * @param options.db Database connection.
@@ -354,6 +462,52 @@ export async function setChurchMembership(options: {
     }
     await tx
       .delete(churchMemberTable)
+      .where(
+        and(eq(churchMemberTable.churchId, churchId), eq(churchMemberTable.userId, member.userId)),
+      );
+  });
+}
+
+/**
+ * Changes the role a direct membership holds in its church.
+ * @param options Role change.
+ * @param options.db Database connection.
+ * @param options.organizationId Active organization.
+ * @param options.memberId Organization membership identifier.
+ * @param options.churchId Church the role applies in.
+ * @param options.role Built-in or custom church role to grant.
+ * @throws {Error} When the member or church is unavailable or access is inherited.
+ */
+export async function setChurchMemberRole(options: {
+  db: Database;
+  organizationId: string;
+  memberId: string;
+  churchId: string;
+  role: string;
+}) {
+  const { db, memberId, organizationId, churchId, role } = options;
+  await db.transaction(async (tx) => {
+    const [member] = await tx
+      .select({ userId: organizationMemberTable.userId, role: organizationMemberTable.role })
+      .from(organizationMemberTable)
+      .innerJoin(
+        churchTable,
+        eq(churchTable.organizationId, organizationMemberTable.organizationId),
+      )
+      .where(
+        and(
+          eq(organizationMemberTable.id, memberId),
+          eq(organizationMemberTable.organizationId, organizationId),
+          eq(churchTable.id, churchId),
+        ),
+      )
+      .for('update');
+    if (!member || administersOrganization(member.role)) {
+      throw new Error('Membership cannot be changed');
+    }
+    await tx
+      .update(churchMemberTable)
+      .set({ role })
       .where(
         and(eq(churchMemberTable.churchId, churchId), eq(churchMemberTable.userId, member.userId)),
       );

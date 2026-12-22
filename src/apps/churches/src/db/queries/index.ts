@@ -10,7 +10,12 @@ export {
   churchMemberPreviews,
   createChurch,
   findChurchAccess,
+  getChurchPreferences,
+  listAssignableChurchMembers,
+  listChurchMembers,
   listChurchMemberships,
   listChurchesForUser,
   setChurchMembership,
+  setChurchMemberRole,
+  updateChurch,
 } from './ChurchStore';

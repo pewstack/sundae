@@ -7,7 +7,7 @@ import { appMenus, organizationUsersSection } from '@/libs/AppMenus';
 import { auth, getSession } from '@/libs/Auth';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getWorkspace } from '@/libs/DashboardContext';
-import { workspacePath } from '@/libs/DashboardPaths';
+import { organizationPath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { redirect } from '@/libs/I18nNavigation';
 import {
@@ -25,11 +25,14 @@ export default async function UsersPage(props: { params: Promise<DashboardParams
   const { locale } = params;
   // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
   setRequestLocale(locale);
-  const { root, organizationId } = await getWorkspace(params, organizationUsersSection.path);
+  const { organizationRoot, organizationId } = await getWorkspace(
+    params,
+    organizationUsersSection.path,
+  );
   const { can, canOpen } = organizationPermissions(organizationId);
-  const organizationPath = workspacePath(root, appMenus.organizations.path);
+  const organizationHome = organizationPath(organizationRoot, appMenus.organizations.path);
   if (!(await canOpen(organizationUsersSection))) {
-    return redirect({ href: organizationPath, locale });
+    return redirect({ href: organizationHome, locale });
   }
 
   const requestHeaders = await headers();
@@ -69,7 +72,7 @@ export default async function UsersPage(props: { params: Promise<DashboardParams
       : undefined;
   return (
     <OrganizationUsers
-      organizationPath={organizationPath}
+      organizationPath={organizationHome}
       organization={
         organization && {
           id: organization.id,

@@ -1,22 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
+  churchPath,
   dashboardReturnTo,
   isDashboardPath,
   isReservedOrganizationSlug,
+  organizationPath,
   singleOrganizationLanding,
-  workspacePath,
   workspaceRoot,
 } from './DashboardPaths';
 
-describe(workspacePath, () => {
-  it('mounts each workspace at its slugs and keeps the account global', () => {
+describe(organizationPath, () => {
+  it('mounts settings on the organization and keeps the account global', () => {
     const organization = workspaceRoot('hillsong');
+    expect(organizationPath(organization, '/organization')).toBe('/hillsong');
+    expect(organizationPath(organization, '/users')).toBe('/hillsong/users');
+    expect(organizationPath(organization, '/account')).toBe('/account');
+    expect(organizationPath(null, '/organization')).toBe('/organization');
+    expect(organizationPath(null, '/users')).toBe('/users');
+  });
+});
+
+describe(churchPath, () => {
+  it('mounts an app on the active church and leaves setup links unscoped', () => {
     const church = workspaceRoot('hillsong', 'stockholm');
-    expect(workspacePath(organization, '/organization')).toBe('/hillsong');
-    expect(workspacePath(organization, '/users')).toBe('/hillsong/users');
-    expect(workspacePath(church, '/services/plans')).toBe('/hillsong/stockholm/services/plans');
-    expect(workspacePath(church, '/account')).toBe('/account');
-    expect(workspacePath(null, '/organization')).toBe('/organization');
+    expect(churchPath(church, '/services/plans')).toBe('/hillsong/stockholm/services/plans');
+    expect(churchPath(null, '/songs')).toBe('/songs');
   });
 
   it('distinguishes church slugs from organization sections', () => {
@@ -37,11 +45,11 @@ describe(singleOrganizationLanding, () => {
     ).toBe('/acme');
   });
 
-  it('keeps the selected menu section when opening the only church', () => {
+  it('opens the only church and leaves a settings section outside it', () => {
     const options = { organizationSlug, churches: [north] };
     expect(singleOrganizationLanding(options)).toBe('/acme/north');
     expect(singleOrganizationLanding({ ...options, savedChurchId: south.id })).toBe('/acme/north');
-    expect(singleOrganizationLanding({ ...options, section: '/users' })).toBe('/acme/north/users');
+    expect(singleOrganizationLanding({ ...options, section: '/users' })).toBe('/acme/users');
   });
 
   it('prefers a saved church and offers a choice when that church is unavailable', () => {

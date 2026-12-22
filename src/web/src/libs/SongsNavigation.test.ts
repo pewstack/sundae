@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { songsCollectionsSection } from './AppMenus';
-import { workspacePath } from './DashboardPaths';
+import { churchPath } from './DashboardPaths';
 import { songsPath, songsView } from './SongsNavigation';
 
 describe(songsPath, () => {
@@ -19,7 +19,7 @@ describe(songsPath, () => {
   });
 
   it('keeps a collection entry in the registered section of the current church', () => {
-    const path = workspacePath('/acme/~users', songsCollectionsSection.path);
+    const path = churchPath('/acme/~users', songsCollectionsSection.path);
     expect(songsPath(path, { collection: 'friday', song: 'repeat' })).toBe(
       '/acme/~users/songs/collections?song=repeat&collection=friday',
     );

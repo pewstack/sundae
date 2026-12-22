@@ -97,21 +97,20 @@ export function WorkspaceSidebar(props: {
       className="group/workspace bg-sidebar dark:bg-sidebar"
     >
       {isMobile && props.mobileContext}
-      <SidebarHeader className={expanded ? 'ps-3.5 pe-1.5' : 'justify-center px-0'}>
+      <SidebarHeader
+        className={
+          expanded ? 'h-auto min-h-12 items-start py-3 ps-3.5 pe-1.5' : 'justify-center px-0'
+        }
+      >
         {expanded && (
           <>
             <span
               aria-hidden="true"
-              className="me-2 rounded-sm bg-accent p-1 text-primary [&>svg]:size-4"
+              className="me-2 shrink-0 rounded-sm bg-accent p-1 text-primary [&>svg]:size-4"
             >
               {props.icon}
             </span>
-            <span
-              className="min-w-0 flex-1 truncate text-heading-3 text-heading"
-              title={props.title}
-            >
-              {props.title}
-            </span>
+            <span className="min-w-0 flex-1 text-heading-3 text-heading">{props.title}</span>
           </>
         )}
         {!isMobile && <SidebarTrigger aria-label={props.toggleLabel} />}

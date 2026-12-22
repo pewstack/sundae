@@ -6,7 +6,7 @@ import { churchesSection } from '@/libs/AppMenus';
 import { createChurchAction } from '@/libs/ChurchActions';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getWorkspace } from '@/libs/DashboardContext';
-import { workspacePath } from '@/libs/DashboardPaths';
+import { organizationPath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
 
@@ -15,7 +15,11 @@ export default async function ChurchesPage(props: { params: Promise<DashboardPar
   const { locale } = params;
   // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
   setRequestLocale(locale);
-  const { root, organizationId, church: active } = await getWorkspace(params, churchesSection.path);
+  const {
+    organizationRoot,
+    organizationId,
+    church: active,
+  } = await getWorkspace(params, churchesSection.path);
   const { can } = organizationPermissions(organizationId);
   const [churches, canCreate, canViewMembers] = await Promise.all([
     getChurches(organizationId),
@@ -32,7 +36,7 @@ export default async function ChurchesPage(props: { params: Promise<DashboardPar
         const members = previews?.[church.id] ?? [];
         return {
           ...church,
-          path: workspacePath(root, `${churchesSection.path}/${church.id}`),
+          path: organizationPath(organizationRoot, `${churchesSection.path}/${church.id}`),
           members: previews
             ? {
                 count: members[0]?.count ?? 0,

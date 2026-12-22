@@ -6,6 +6,7 @@ import {
   churchLanding,
   dashboardView,
   resolveDashboardApps,
+  settingsSections,
 } from './DashboardNavigation';
 
 const services = {
@@ -124,9 +125,9 @@ describe(resolveDashboardApps, () => {
 });
 
 describe(churchLanding, () => {
-  it('keeps an accessible app and falls back to Organization after access changes', () => {
+  it('keeps an accessible app and names none after access changes', () => {
     expect(churchLanding(resolve({ 'songs.charts': ['read'] }), 'songs')).toBe('/songs/charts');
-    expect(churchLanding(resolve({}), 'songs')).toBe('/organization');
+    expect(churchLanding(resolve({}), 'songs')).toBeUndefined();
   });
 });
 
@@ -142,41 +143,74 @@ describe(activeDestination, () => {
   });
 });
 
-describe(dashboardView, () => {
-  it('keeps the active app visible without changing the catalog order', () => {
-    const organization = {
-      id: 'organizations',
-      name: 'Organization',
-      path: '/acme/north',
-      sections: [
-        { name: 'Churches', path: '/acme/north/churches', pinId: '/churches' },
-        { name: 'Users', path: '/acme/north/users', pinId: '/users' },
+describe(settingsSections, () => {
+  it('flattens every group’s sections in order', () => {
+    const settings = {
+      id: 'settings',
+      path: '/acme',
+      name: 'Settings',
+      groups: [
+        {
+          id: 'organization',
+          name: 'Organization',
+          accent: 'blue',
+          sections: [{ name: 'Users', path: '/acme/users', pinId: '/users' }],
+        },
+        {
+          id: 'account',
+          name: 'Account',
+          accent: 'green',
+          sections: [
+            { name: 'Profile', path: '/account', pinId: '/account' },
+            { name: 'Security', path: '/account/security', pinId: '/account/security' },
+          ],
+        },
       ],
     };
-    const library = { id: 'songs', name: 'Songs', path: '/acme/north/songs', sections: [] };
-    const planner = {
-      id: 'services',
-      name: 'Services',
-      path: '/acme/north/services',
-      sections: [],
-    };
-    const directory = {
-      id: 'people',
-      name: 'People',
-      path: '/acme/north/people',
-      sections: [{ name: 'Visitors', path: '/acme/north/visitors', pinId: '/visitors' }],
-    };
-    const menu = [organization, library, planner, directory] as const;
-    const view = dashboardView(menu, '/acme/north/visitors/42');
-
-    expect(dashboardView(menu, '/acme/north/churches').app).toBe(organization);
-    expect(dashboardView(menu, '/acme/north/users/42').app).toBe(organization);
-    expect(view.app).toBe(directory);
-    expect(view.shortcuts).toStrictEqual([organization, library, directory]);
-    expect(dashboardView(menu, '/acme/north/services').shortcuts).toStrictEqual([
-      organization,
-      library,
-      planner,
+    expect(settingsSections(settings).map((section) => section.name)).toStrictEqual([
+      'Users',
+      'Profile',
+      'Security',
     ]);
+  });
+});
+
+describe(dashboardView, () => {
+  const library = { id: 'songs', name: 'Songs', path: '/acme/north/songs', sections: [] };
+  const planner = {
+    id: 'services',
+    name: 'Services',
+    path: '/acme/north/services',
+    sections: [],
+  };
+  const directory = {
+    id: 'people',
+    name: 'People',
+    path: '/acme/north/people',
+    sections: [{ name: 'Visitors', path: '/acme/north/visitors', pinId: '/visitors' }],
+  };
+  const chat = { id: 'chat', name: 'Chat', path: '/acme/north/chat', sections: [] };
+  const running = [library, planner, directory, chat] as const;
+  const view = (pathname: string) => dashboardView({ apps: running, pathname });
+
+  it('keeps the active app visible without changing the catalog order', () => {
+    expect(view('/acme/north/visitors/42')).toMatchObject({
+      mode: 'workspace',
+      app: directory,
+      shortcuts: [library, planner, directory],
+    });
+    expect(view('/acme/north/services')).toMatchObject({
+      mode: 'workspace',
+      shortcuts: [library, planner, directory],
+    });
+    expect(view('/acme/north/chat')).toMatchObject({ app: chat });
+  });
+
+  it('leaves the organization path and every church without apps to settings', () => {
+    for (const pathname of ['/acme', '/acme/churches', '/acme/users/42', '/account']) {
+      expect(view(pathname).mode).toBe('settings');
+    }
+    expect(dashboardView({ apps: [], pathname: '/acme/north/songs' }).mode).toBe('settings');
+    expect(view('/acme/north/songs').mode).toBe('workspace');
   });
 });

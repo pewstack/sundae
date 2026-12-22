@@ -14,7 +14,11 @@ import {
   DropdownMenuRadioItem,
 } from '@sundae/design-system/components/dropdown-menu';
 import { PopoverClose } from '@sundae/design-system/components/popover';
-import { SidebarMenu } from '@sundae/design-system/components/sidebar';
+import {
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenu,
+} from '@sundae/design-system/components/sidebar';
 import { Surface } from '@sundae/design-system/components/surface';
 import {
   WorkspaceContent,
@@ -29,18 +33,23 @@ import {
   WorkspaceOrganizationName,
   WorkspaceSearch,
 } from '@sundae/design-system/components/workspace-header';
-import { WorkspaceMenuItem, WorkspacePins } from '@sundae/design-system/components/workspace-menu';
+import {
+  WorkspaceMenuItem,
+  WorkspaceMenuPalette,
+  WorkspacePins,
+} from '@sundae/design-system/components/workspace-menu';
 import hillside from '@sundae/first-light/hillside.svg';
 import organizationSettings from '@sundae/first-light/organization-settings.svg';
 import songs from '@sundae/first-light/songs.svg';
-import { ChurchIcon, LogOutIcon, Settings2Icon } from 'lucide-react';
+import { BuildingIcon, ChurchIcon, LogOutIcon, Settings2Icon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { DashboardMenu } from '@/libs/DashboardMenu';
-import type { Destination, WorkspaceApp } from '@/libs/DashboardNavigation';
-import { activeDestination, dashboardView } from '@/libs/DashboardNavigation';
+import type { Destination, WorkspaceApp, WorkspaceSection } from '@/libs/DashboardNavigation';
+import { activeDestination, dashboardView, settingsSections } from '@/libs/DashboardNavigation';
 import { Link, usePathname, useRouter } from '@/libs/I18nNavigation';
 import { ChurchSwitch, useChurchSwitch } from './ChurchSwitch';
 import { LocaleSwitcher } from './LocaleSwitcher';
+import { OrganizationSwitch } from './OrganizationSwitch';
 import { DashboardVisits, useDashboardHistory } from './useDashboardHistory';
 import { useDashboardPins } from './useDashboardPins';
 import { Wordmark } from './Wordmark';
@@ -114,29 +123,48 @@ function ChurchMenu(props: { menu: DashboardMenu; className: string }) {
   );
 }
 
-function DashboardAccount(props: { user: DashboardUser; accountPath: string }) {
+function DashboardAccount(props: { user: DashboardUser; menu: DashboardMenu }) {
   const t = useTranslations('DashboardLayout');
   const language = useTranslations('LocaleSwitcher');
   const router = useRouter();
+  const { accountPath, churchSettingsPath, settings, organizationRoot, organizationId } =
+    props.menu;
+
+  function entry(path: string, icon: React.ReactNode, label: string) {
+    return (
+      <PopoverClose asChild>
+        <Button
+          variant="ghost"
+          className="justify-start px-2"
+          onClick={() => {
+            router.push(path);
+          }}
+        >
+          {icon}
+          {label}
+        </Button>
+      </PopoverClose>
+    );
+  }
+
   return (
     <WorkspaceAccount label={t('account_menu')} avatar={<UserAvatar user={props.user} />}>
       <div>
         <strong>{props.user.name}</strong>
         <p className="text-subtle-foreground">{props.user.email}</p>
       </div>
-      <PopoverClose asChild>
-        <Button
-          variant="ghost"
-          className="justify-start px-2"
-          onClick={() => {
-            router.push(props.accountPath);
-          }}
-        >
-          <Settings2Icon aria-hidden="true" />
-          {t('user_profile_link')}
-        </Button>
-      </PopoverClose>
-      <div className="flex items-center justify-between gap-2 px-2">
+      {entry(accountPath, <Settings2Icon aria-hidden="true" />, t('user_profile_link'))}
+      {churchSettingsPath &&
+        entry(churchSettingsPath, <ChurchIcon aria-hidden="true" />, t('church_settings'))}
+      {organizationRoot &&
+        entry(settings.path, <BuildingIcon aria-hidden="true" />, t('organization_settings'))}
+      {organizationRoot && (
+        <div className="flex items-center justify-between gap-2 px-2 text-button-md">
+          {t('switch_organization_label')}
+          <OrganizationSwitch organizationId={organizationId} />
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-2 px-2 text-button-md">
         {language('change_language')}
         <LocaleSwitcher />
       </div>
@@ -157,7 +185,7 @@ function DashboardSearch(props: {
   const changeChurch = useChurchSwitch();
   const auth = useUsersAuth();
   const router = useRouter();
-  const { apps, accountPath, destinations, churchGroups, activeChurchId } = props.menu;
+  const { apps, accountPath, settings, destinations, churchGroups, activeChurchId } = props.menu;
   const ambiguous = churchGroups.length > 1;
 
   const groups = [
@@ -202,6 +230,21 @@ function DashboardSearch(props: {
             },
           })),
       ),
+    },
+    {
+      id: 'settings',
+      name: t('search_settings'),
+      // The account page is its own entry below, next to the other account actions.
+      items: settingsSections(settings)
+        .filter((item) => item.path !== accountPath)
+        .map((item) => ({
+          id: item.path,
+          name: item.name,
+          icon: <AppIcon name={item.icon} />,
+          onSelect: (query: string) => {
+            props.onNavigate(item.path, query);
+          },
+        })),
     },
     {
       id: 'account',
@@ -264,37 +307,59 @@ function DashboardNotifications(props: { invitations: Invitation[] }) {
   );
 }
 
-function DashboardSidebar(props: {
+function menuItem(item: Destination, active?: Destination, palette?: string) {
+  return (
+    <WorkspaceMenuItem
+      key={item.path}
+      asChild
+      isActive={item === active}
+      tooltip={item.name}
+      data-app-palette={palette}
+    >
+      <Link href={item.path}>
+        <AppIcon name={item.icon} />
+        <span>{item.name}</span>
+      </Link>
+    </WorkspaceMenuItem>
+  );
+}
+
+// Pins address a section by its manifest path, so they survive a slug change.
+function usePinnedSections(options: {
+  userId: string;
+  churchId: string | null;
+  appId: string;
+  sections: readonly WorkspaceSection[];
+}) {
+  const t = useTranslations('DashboardLayout');
+  const { pins, updatePins } = useDashboardPins(options);
+  return {
+    menu: {
+      label: t('pinned'),
+      editLabel: t('edit_pins'),
+      options: options.sections.map((item) => ({ id: item.pinId, name: item.name })),
+      pins,
+      onChange: updatePins,
+    },
+    selected: options.sections.filter((item) => pins.includes(item.pinId)),
+  };
+}
+
+function WorkspaceSidebarApp(props: {
   menu: DashboardMenu;
   app: WorkspaceApp;
   pathname: string;
   userId: string;
 }) {
   const t = useTranslations('DashboardLayout');
-  const { pins, updatePins } = useDashboardPins({
+  const { sections } = props.app;
+  const active = activeDestination(sections, props.pathname);
+  const pinned = usePinnedSections({
     userId: props.userId,
     churchId: props.menu.activeChurchId,
     appId: props.app.id,
+    sections,
   });
-  const { sections } = props.app;
-  const activeSection = activeDestination(sections, props.pathname);
-  const options = sections.map((item) => ({ id: item.pinId, name: item.name }));
-
-  function destination(item: Destination) {
-    return (
-      <WorkspaceMenuItem
-        key={item.path}
-        asChild
-        isActive={item === activeSection}
-        tooltip={item.name}
-      >
-        <Link href={item.path}>
-          <AppIcon name={item.icon} />
-          <span>{item.name}</span>
-        </Link>
-      </WorkspaceMenuItem>
-    );
-  }
 
   return (
     <WorkspaceSidebar
@@ -309,18 +374,194 @@ function DashboardSidebar(props: {
       illustration={sidebarIllustrations[props.app.id] ?? hillside.src}
     >
       {sections.length > 1 && (
-        <SidebarMenu aria-label={props.app.name}>{sections.map(destination)}</SidebarMenu>
+        <SidebarMenu aria-label={props.app.name}>
+          {sections.map((item) => menuItem(item, active))}
+        </SidebarMenu>
       )}
       {sections.length > 1 && (
-        <WorkspacePins
-          label={t('pinned')}
-          editLabel={t('edit_pins')}
-          options={options}
-          pins={pins}
-          onChange={updatePins}
-        >
-          {sections.filter((item) => pins.includes(item.pinId)).map(destination)}
+        <WorkspacePins {...pinned.menu}>
+          {pinned.selected.map((item) => menuItem(item, active))}
         </WorkspacePins>
+      )}
+    </WorkspaceSidebar>
+  );
+}
+
+// A church's own settings page is a standalone record view, not a place to
+// browse the rest of settings from: it manages one church, picked from the
+// list rather than from the active workspace, so it drops the organization's
+// groups and pins in favor of that one church's own sections.
+function isChurchDetailPath(menu: DashboardMenu, pathname: string) {
+  return pathname !== menu.churchesPath && pathname.startsWith(`${menu.churchesPath}/`);
+}
+
+// A church with no apps enabled lands on its own root with nothing to show
+// there: it still belongs to that one church, not the organization browsing it.
+function isActiveChurchPath(menu: DashboardMenu, pathname: string) {
+  return Boolean(
+    menu.churchRoot && (pathname === menu.churchRoot || pathname.startsWith(`${menu.churchRoot}/`)),
+  );
+}
+
+function churchIdFromPath(menu: DashboardMenu, pathname: string) {
+  const [churchId] = pathname.slice(menu.churchesPath.length + 1).split('/');
+  return churchId;
+}
+
+function sidebarChurchId(options: {
+  menu: DashboardMenu;
+  pathname: string;
+  management: boolean;
+  activeChurch: boolean;
+}) {
+  if (options.management) {
+    return churchIdFromPath(options.menu, options.pathname);
+  }
+  if (options.activeChurch) {
+    return options.menu.activeChurchId;
+  }
+  return null;
+}
+
+function churchNameFromId(menu: DashboardMenu, churchId: string) {
+  return menu.churchGroups
+    .find((group) => group.id === menu.organizationId)
+    ?.churches.find((item) => item.id === churchId)?.name;
+}
+
+// `organizationName` is unset only when the viewer has no organization yet,
+// which never happens on an organization-area settings page.
+function organizationScopeName(options: {
+  organizationName: string | null;
+  organization: ReturnType<typeof useTranslations<'Organization'>>;
+}) {
+  return options.organizationName ?? options.organization('name');
+}
+
+function churchDetailSections(options: {
+  menu: DashboardMenu;
+  churchId: string;
+  churches: ReturnType<typeof useTranslations<'Churches'>>;
+  organization: ReturnType<typeof useTranslations<'Organization'>>;
+}) {
+  const { churchId } = options;
+  const path = `${options.menu.churchesPath}/${churchId}`;
+  const sections: WorkspaceSection[] = [
+    {
+      pinId: `${path}/preferences`,
+      path: `${path}/preferences`,
+      name: options.organization('general'),
+      icon: 'settings',
+    },
+    { pinId: path, path, name: options.churches('apps_heading'), icon: 'grid' },
+    {
+      pinId: `${path}/users`,
+      path: `${path}/users`,
+      name: options.organization('users'),
+      icon: 'users',
+    },
+    {
+      pinId: `${path}/permissions`,
+      path: `${path}/permissions`,
+      name: options.organization('roles_heading'),
+      icon: 'shield',
+    },
+  ];
+  return { label: options.churches('name'), sections };
+}
+
+// The account page is a personal destination outside the organization: it
+// should only offer the account group, not the organization's own sections.
+function isAccountPath(menu: DashboardMenu, pathname: string) {
+  return pathname === menu.accountPath;
+}
+
+function SettingsSidebar(props: { menu: DashboardMenu; pathname: string; userId: string }) {
+  const t = useTranslations('DashboardLayout');
+  const churches = useTranslations('Churches');
+  const organization = useTranslations('Organization');
+  const { settings } = props.menu;
+  const sections = settingsSections(settings);
+  const active = activeDestination(sections, props.pathname);
+  const palettes = new Map(
+    settings.groups.flatMap((group) =>
+      group.sections.map((item) => [item.pinId, group.accent] as const),
+    ),
+  );
+  // Settings span every church, so their pins are not scoped to one.
+  const pinned = usePinnedSections({
+    userId: props.userId,
+    churchId: null,
+    appId: settings.id,
+    sections,
+  });
+  const management = isChurchDetailPath(props.menu, props.pathname);
+  const account = isAccountPath(props.menu, props.pathname);
+  const activeChurch = !management && !account && isActiveChurchPath(props.menu, props.pathname);
+  const detail = management || activeChurch;
+  // The account group and the organization's own groups never share a page:
+  // each is reached through its own entry point (the avatar menu or the
+  // workspace switcher), so showing the other here would just be a detour.
+  const groups = settings.groups.filter((group) =>
+    account ? group.id === usersApp.id : group.id !== usersApp.id,
+  );
+  const churchId = sidebarChurchId({
+    menu: props.menu,
+    pathname: props.pathname,
+    management,
+    activeChurch,
+  });
+  const churchName = churchId ? churchNameFromId(props.menu, churchId) : undefined;
+  const churchGroup =
+    detail && churchId
+      ? churchDetailSections({ menu: props.menu, churchId, churches, organization })
+      : null;
+  const churchActive = activeDestination(churchGroup?.sections ?? [], props.pathname);
+  // The sidebar names the record it manages, not just "Settings": a church's
+  // own settings and the organization's own settings never share a page, so
+  // naming the one in view tells them apart.
+  const scopeName =
+    churchName ??
+    (account
+      ? null
+      : organizationScopeName({ organizationName: props.menu.organizationName, organization }));
+  const title = scopeName ? t('settings_title_for', { name: scopeName }) : settings.name;
+
+  return (
+    <WorkspaceSidebar
+      title={title}
+      label={t('sidebar_navigation')}
+      closeLabel={t('sidebar_close')}
+      toggleLabel={t('sidebar_toggle')}
+      icon={<Settings2Icon aria-hidden="true" />}
+      illustration={sidebarIllustrations[settings.id] ?? hillside.src}
+    >
+      {detail && churchGroup && (
+        <SidebarGroup>
+          {churchName && <SidebarGroupLabel>{churchName}</SidebarGroupLabel>}
+          <SidebarMenu aria-label={churchGroup.label}>
+            {churchGroup.sections.map((item) => menuItem(item, churchActive))}
+          </SidebarMenu>
+        </SidebarGroup>
+      )}
+      {!detail && (
+        <WorkspaceMenuPalette>
+          {groups.map((group) => (
+            <SidebarGroup key={group.id}>
+              <SidebarGroupLabel>{group.name}</SidebarGroupLabel>
+              <SidebarMenu aria-label={group.name}>
+                {group.sections.map((item) => menuItem(item, active, group.accent))}
+              </SidebarMenu>
+            </SidebarGroup>
+          ))}
+        </WorkspaceMenuPalette>
+      )}
+      {!detail && (
+        <WorkspaceMenuPalette>
+          <WorkspacePins {...pinned.menu}>
+            {pinned.selected.map((item) => menuItem(item, active, palettes.get(item.pinId)))}
+          </WorkspacePins>
+        </WorkspaceMenuPalette>
       )}
     </WorkspaceSidebar>
   );
@@ -340,47 +581,61 @@ function Workspace(
   const pathname = usePathname();
   const router = useRouter();
   const { history } = props;
-  const { apps, accountPath } = props.menu;
-  const { app, shortcuts } = dashboardView(apps, pathname);
-  const palette = pathname === accountPath ? usersApp.appearance.accent : app.accent;
+  const { apps, settings, accountPath, churchRoot, organizationRoot } = props.menu;
+  const view = dashboardView({ apps, pathname });
+  const area = view.mode === 'settings' ? settings : view.app;
+  const homePath = churchRoot ?? organizationRoot;
+  // The church/organization switcher stays the same everywhere, workspace or settings.
+  const scope = (className: string) => <ChurchMenu menu={props.menu} className={className} />;
 
   return (
-    <Surface data-palette={palette}>
-      <ChurchSwitch root={props.menu.root} appId={app.id === apps[0].id ? undefined : app.id}>
+    <Surface data-palette={pathname === accountPath ? usersApp.appearance.accent : area.accent}>
+      <ChurchSwitch
+        organizationRoot={props.menu.organizationRoot}
+        appId={view.mode === 'workspace' ? view.app.id : undefined}
+      >
         <WorkspaceShell
           toggleLabel={t('sidebar_toggle')}
           brand={
             <>
-              <Wordmark className="w-22 min-w-0" />
-              <ChurchMenu menu={props.menu} className="sm:hidden lg:flex" />
+              {homePath ? (
+                <Link href={homePath} aria-label={t('workspace_home')}>
+                  <Wordmark className="w-22 min-w-0" />
+                </Link>
+              ) : (
+                <Wordmark className="w-22 min-w-0" />
+              )}
+              {scope('sm:hidden lg:flex')}
             </>
           }
           compactContext={
             <>
-              <ChurchMenu menu={props.menu} className="flex before:hidden" />
+              {scope('flex before:hidden')}
               <span className="max-w-1/2 truncate text-label font-semibold text-heading">
-                {app.name}
+                {area.name}
               </span>
             </>
           }
           navigation={
-            <AppNavigation
-              label={t('all_apps')}
-              activeApp={app.id}
-              apps={apps.map((item) => ({
-                id: item.id,
-                name: item.name,
-                icon: <AppIcon name={item.icon} />,
-                palette: item.accent,
-              }))}
-              shortcuts={shortcuts.map((item) => item.id)}
-              onAppChange={(id) => {
-                const next = apps.find((item) => item.id === id);
-                if (next) {
-                  router.push(next.path);
-                }
-              }}
-            />
+            view.mode === 'workspace' ? (
+              <AppNavigation
+                label={t('all_apps')}
+                activeApp={view.app.id}
+                apps={apps.map((item) => ({
+                  id: item.id,
+                  name: item.name,
+                  icon: <AppIcon name={item.icon} />,
+                  palette: item.accent,
+                }))}
+                shortcuts={view.shortcuts.map((item) => item.id)}
+                onAppChange={(id) => {
+                  const next = apps.find((item) => item.id === id);
+                  if (next) {
+                    router.push(next.path);
+                  }
+                }}
+              />
+            ) : undefined
           }
           utilities={
             <>
@@ -394,17 +649,26 @@ function Workspace(
                 }}
               />
               <DashboardNotifications invitations={props.invitations} />
-              <DashboardAccount user={props.user} accountPath={accountPath} />
+              <DashboardAccount user={props.user} menu={props.menu} />
             </>
           }
           sidebar={
-            <DashboardSidebar
-              key={app.id}
-              userId={props.user.id}
-              menu={props.menu}
-              app={app}
-              pathname={pathname}
-            />
+            view.mode === 'settings' ? (
+              <SettingsSidebar
+                key={settings.id}
+                userId={props.user.id}
+                menu={props.menu}
+                pathname={pathname}
+              />
+            ) : (
+              <WorkspaceSidebarApp
+                key={view.app.id}
+                userId={props.user.id}
+                menu={props.menu}
+                app={view.app}
+                pathname={pathname}
+              />
+            )
           }
         >
           <WorkspaceContent {...history.content}>{props.children}</WorkspaceContent>

@@ -48,3 +48,16 @@ export async function getDashboardApps(church: Church | null) {
   const { apps, permissions } = await churchContext(church);
   return resolveDashboardApps({ apps, permissions, navigationFor, canAccessPublicApp });
 }
+
+/**
+ * Decides whether the active church offers its own settings screen.
+ * @param church Verified church membership, or null outside a church.
+ * @returns Whether the member may read the church's configuration.
+ */
+export async function canReadChurchSettings(church: Church | null) {
+  if (!church) {
+    return false;
+  }
+  const { permissions } = await churchContext(church);
+  return allows(permissions, { 'churches.settings': ['read'] });
+}

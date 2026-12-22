@@ -1,1 +1,4 @@
-export { default } from '@/app/[locale]/(auth)/(dashboard)/(setup)/users/page';
+import { organizationUsersSection } from '@/libs/AppMenus';
+import { createSettingsRedirect } from '@/libs/SettingsRedirect';
+
+export default createSettingsRedirect(() => organizationUsersSection.path);

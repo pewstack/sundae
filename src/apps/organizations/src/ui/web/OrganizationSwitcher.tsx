@@ -12,13 +12,6 @@ import {
 } from '@sundae/design-system/components/alert-dialog';
 import { Button } from '@sundae/design-system/components/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@sundae/design-system/components/dialog';
-import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
@@ -28,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuItem,
 } from '@sundae/design-system/components/dropdown-menu';
-import { ChevronsUpDownIcon, PlusIcon } from 'lucide-react';
+import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { OrganizationActions, OrganizationSummary } from '../../contracts';
@@ -39,13 +32,13 @@ type Choice = { create: true } | { id: string };
 export function OrganizationSwitcher(props: {
   organizations: OrganizationSummary[];
   active?: OrganizationSummary;
-  dirty: boolean;
+  /** Checked when a switch is requested, not at render time. */
+  dirty: () => boolean;
   disabled: boolean;
   setActive: OrganizationActions['setActive'];
-  children: React.ReactNode;
+  onCreate: () => void;
 }) {
   const t = useTranslations('Organization');
-  const [creating, setCreating] = useState(false);
   const [choice, setChoice] = useState<Choice>();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -53,7 +46,7 @@ export function OrganizationSwitcher(props: {
   async function select(next: Choice) {
     setFailed(false);
     if ('create' in next) {
-      setCreating(true);
+      props.onCreate();
       return;
     }
     setPending(true);
@@ -67,7 +60,7 @@ export function OrganizationSwitcher(props: {
   }
 
   async function request(next: Choice) {
-    if (props.dirty) {
+    if (props.dirty()) {
       setChoice(next);
       return;
     }
@@ -75,74 +68,51 @@ export function OrganizationSwitcher(props: {
   }
 
   return (
-    <div className="grid max-w-full min-w-0 grid-cols-1 gap-2">
-      {props.organizations.length === 1 && props.active ? (
-        <Button
-          variant="outline"
-          disabled={props.disabled}
-          onClick={async () => {
-            await request({ create: true });
-          }}
-        >
-          <PlusIcon aria-hidden="true" />
-          {t('create_heading')}
-        </Button>
-      ) : (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              className="max-w-full min-w-0 sm:max-w-72"
-              disabled={props.disabled}
-              loading={pending}
-              aria-label={t('switch_organization', {
-                name: props.active?.name ?? t('organizations_heading'),
-              })}
-            >
-              <OrganizationMark small logo={props.active?.logo} />
-              <span className="truncate">{props.active?.name ?? t('organizations_heading')}</span>
-              <ChevronsUpDownIcon aria-hidden="true" className="text-muted-foreground" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-72">
-            <DropdownMenuLabel>{t('organizations_heading')}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={props.active?.id ?? ''}
-              onValueChange={async (id) => {
-                if (id !== props.active?.id) {
-                  await request({ id });
-                }
-              }}
-            >
-              {props.organizations.map((item) => (
-                <DropdownMenuRadioItem value={item.id} key={item.id}>
-                  <OrganizationMark small logo={item.logo} />
-                  <span className="truncate">{item.name}</span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={async () => {
-                await request({ create: true });
-              }}
-            >
-              <PlusIcon aria-hidden="true" />
-              {t('create_heading')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+    <div className="flex flex-col items-end gap-1">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            className="w-auto max-w-48 min-w-0 shrink-0 gap-1.5 px-2 text-label sm:max-w-72"
+            disabled={props.disabled}
+            loading={pending}
+            aria-label={t('switch_organization', {
+              name: props.active?.name ?? t('organizations_heading'),
+            })}
+          >
+            <span className="truncate">{props.active?.name ?? t('organizations_heading')}</span>
+            <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-72">
+          <DropdownMenuLabel>{t('organizations_heading')}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={props.active?.id ?? ''}
+            onValueChange={async (id) => {
+              if (id !== props.active?.id) {
+                await request({ id });
+              }
+            }}
+          >
+            {props.organizations.map((item) => (
+              <DropdownMenuRadioItem value={item.id} key={item.id}>
+                <OrganizationMark small logo={item.logo} />
+                <span className="truncate">{item.name}</span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={async () => {
+              await request({ create: true });
+            }}
+          >
+            <PlusIcon aria-hidden="true" />
+            {t('create_heading')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {failed && <Alert variant="destructive">{t('generic_error')}</Alert>}
-      <Dialog open={creating} onOpenChange={setCreating}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('create_heading')}</DialogTitle>
-            <DialogDescription>{t('create_description')}</DialogDescription>
-          </DialogHeader>
-          {props.children}
-        </DialogContent>
-      </Dialog>
       <AlertDialog
         open={!!choice}
         onOpenChange={(open) => {

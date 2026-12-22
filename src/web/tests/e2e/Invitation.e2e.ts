@@ -61,12 +61,12 @@ test.describe('Invitation', () => {
   }) => {
     await signUp(page, { name: 'Owner', email: faker.internet.email() });
     await createFirstOrganization(page);
-    const root = `${page.url()}/north`;
+    const organization = page.url();
     await page.getByRole('link', { name: 'Churches' }).click();
     await page.getByRole('button', { name: 'Add a church' }).click();
     await page.getByLabel('Name', { exact: true }).fill('North');
     await page.getByRole('button', { name: 'Add church' }).click();
-    await expect(page).toHaveURL(`${root}/churches`);
+    await expect(page).toHaveURL(`${organization}/churches`);
 
     const email = faker.internet.email().toLowerCase();
     const invitationId = await inviteMember(page, { email, role: 'admin' });
@@ -76,16 +76,17 @@ test.describe('Invitation', () => {
     await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Sign up' }).click();
     await page.getByRole('button', { name: 'Accept invitation' }).click();
-    await expect(page).toHaveURL(root);
-    await expect(page.getByRole('banner').getByText('North', { exact: true })).toBeVisible();
+    // The church runs no app of its own yet, so its own landing explains that.
+    const churchRoot = `${new URL(organization).pathname}/north`;
+    await expect(page).toHaveURL(churchRoot);
+    await expect(page.getByText('No apps enabled yet')).toBeVisible();
 
     await page.context().clearCookies();
     await page.goto('/');
     await page.getByLabel('Email address').fill(email);
     await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(root);
-    await expect(page.getByLabel('Organization name', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(churchRoot);
     await expect(
       page.getByRole('button', { name: /Switch organization|Church —|Choose a church/u }),
     ).toHaveCount(0);

@@ -26,14 +26,17 @@ test.describe('Onboarding', () => {
     await expect(page.getByLabel('Church name')).toHaveValue(`Église du Lac ${suffix}`);
     await page.getByLabel('Church name').fill('Churches');
     await page.getByRole('button', { name: 'Create church and choose apps' }).click();
-    const root = `/eglise-du-lac-${suffix}/~churches`;
-    await expect(page).toHaveURL(new RegExp(`${root}/churches/[^/]+$`, 'u'));
+    const organization = `/eglise-du-lac-${suffix}`;
+    await expect(page).toHaveURL(new RegExp(`${organization}/churches/[^/]+$`, 'u'));
     await expect(page.getByRole('heading', { name: 'Apps', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Disable Counter' })).toBeVisible();
+    // The church runs no app of its own, so its own landing explains that.
+    const churchRoot = `${organization}/~churches`;
     await page.goto('/');
-    await expect(page).toHaveURL(root);
+    await expect(page).toHaveURL(churchRoot);
+    await expect(page.getByText('No apps enabled yet')).toBeVisible();
     await page.goto('/onboarding');
-    await expect(page).toHaveURL(root);
+    await expect(page).toHaveURL(churchRoot);
   });
 
   test('lets an owner defer church setup and return to it explicitly', async ({ page }) => {

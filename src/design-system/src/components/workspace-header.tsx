@@ -19,7 +19,8 @@ import { SidebarTrigger, useSidebar } from './sidebar';
 export function WorkspaceHeader(props: {
   toggleLabel: string;
   brand: React.ReactNode;
-  navigation: React.ReactNode;
+  /** Omitted where an area has no tabs, keeping the utilities in their column. */
+  navigation?: React.ReactNode;
   utilities: React.ReactNode;
   compactContext?: React.ReactNode;
 }) {
@@ -34,7 +35,7 @@ export function WorkspaceHeader(props: {
           {isMobile && <SidebarTrigger aria-label={props.toggleLabel} />}
           {props.brand}
         </div>
-        {props.navigation}
+        {props.navigation ?? <div aria-hidden="true" />}
         <div className="flex items-center justify-end gap-1">{props.utilities}</div>
       </header>
       {props.compactContext && (

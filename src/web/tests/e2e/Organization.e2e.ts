@@ -1,5 +1,6 @@
 import { faker } from '@faker-js/faker';
 import { expect, test } from '@playwright/test';
+import { createOrganization } from './ChurchSetup';
 import { createFirstOrganization, signUp } from './Onboarding';
 
 test.describe('Organization', () => {
@@ -20,6 +21,8 @@ test.describe('Organization', () => {
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('button', { name: 'Manage your account' }).click();
     await expect(page).toHaveURL('/account');
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('button', { name: 'Organization settings' }).click();
     await page.getByRole('link', { name: 'Users' }).click();
     await expect(page).toHaveURL(`/${slug}/users`);
     await page.goto('/fr');
@@ -62,11 +65,11 @@ test.describe('Organization', () => {
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('button', { name: 'Upload logo' })).toBeVisible();
-    await page.getByRole('button', { name: 'Create an organization' }).click();
-    await page.getByLabel('Name', { exact: true }).fill(organizationName);
-    await page.getByRole('button', { name: 'Create organization' }).click();
-    await expect(organization).toBeVisible();
+    await createOrganization(page, organizationName);
     await expect(page.getByLabel('Slug')).toHaveValue(`${slug}-2`);
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await expect(organization).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await expect(page.getByRole('button', { name: 'Send invitation' })).toHaveCount(0);
     await page.getByRole('link', { name: 'Users' }).click();
@@ -131,24 +134,29 @@ test.describe('Organization', () => {
     };
     await create(first);
     await expect(page.getByRole('button', { name: /Switch organization/u })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Create an organization' }).click();
-    await create(second);
+    await createOrganization(page, second);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
     await field.fill('Temporary');
     await page.getByRole('button', { name: 'Discard changes' }).click();
     await expect(field).toHaveValue(second);
     await field.fill('Unsaved');
-    const switcher = page.getByRole('button', { name: `Switch organization — ${second}` });
+    // The switcher lives behind the avatar menu, reopened before each use.
     const target = page.getByRole('menuitemradio', { name: first });
-    await switcher.click();
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('button', { name: `Switch organization — ${second}` }).click();
     await target.click();
     await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
     await expect(field).toHaveValue('Unsaved');
-    await switcher.click();
+    // Cancelling closes only the confirmation; the avatar menu stays open.
+    await page.getByRole('button', { name: `Switch organization — ${second}` }).click();
     await target.click();
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(field).toHaveValue(first);
     await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
+    // The confirmed switch navigated the page, closing the avatar menu.
+    await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('button', { name: `Switch organization — ${first}` }).click();
     await page.getByRole('menuitemradio', { name: second }).click();
     await expect(field).toHaveValue(second);

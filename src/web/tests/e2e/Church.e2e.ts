@@ -9,10 +9,25 @@ import {
   signUpAndCreateOrganization,
 } from './ChurchSetup';
 
+// A church is managed from its organization, so its URL names no other church.
 const openDetails = async (page: Page, name: string) => {
   await page.getByRole('link', { name, exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
-  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+\/[a-z0-9-]+\/churches\/[^/]+$/u);
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+\/churches\/[^/]+$/u);
+};
+
+// The church's own settings: where its apps and other sections are managed.
+const churchSettings = (organization: string) =>
+  new RegExp(`${new URL(organization).pathname}/churches/[^/]+$`, 'u');
+
+// A church with no workspace app of its own lands on its bare slug instead.
+const churchLanding = (organization: string) =>
+  new RegExp(`${new URL(organization).pathname}/[^/]+$`, 'u');
+
+const switchChurch = async (page: Page, name: string) => {
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('combobox').fill(name);
+  return page.getByRole('dialog').getByRole('option', { name });
 };
 
 test.describe('Church', () => {
@@ -22,19 +37,23 @@ test.describe('Church', () => {
   }) => {
     const email = faker.internet.email();
     await signUpAndCreateOrganization(page, email);
+    const organization = page.url();
     await openChurches(page);
     await addChurch(page, 'North');
-    const north = page.url().replace(/\/churches$/u, '');
     await addChurch(page, 'South');
     await openDetails(page, 'South');
     const southDetails = page.url();
+    // Managing one church offers that church's own sections, not the rest of settings.
+    const sidebar = page.getByRole('navigation', { name: 'Workspace navigation' });
+    await expect(sidebar.getByRole('link', { name: 'Preferences' })).toHaveCount(1);
+    await expect(sidebar.getByRole('link', { name: 'Users' })).toHaveCount(1);
+    await expect(sidebar.getByRole('button', { name: 'Edit pins' })).toHaveCount(0);
 
+    // The URL names the church, so a second tab can hold a different one.
     const other = await page.context().newPage();
     await other.goto(southDetails);
-    await other.getByRole('button', { name: 'Church — South' }).click();
-    await other.getByRole('menuitemradio', { name: 'North' }).click();
-    await expect(other).toHaveURL(new RegExp(`${new URL(north).pathname}/churches/[^/]+$`, 'u'));
-    await expect(other.getByRole('heading', { level: 1 })).toHaveText('North');
+    await other.getByRole('link', { name: 'Back to churches' }).click();
+    await openDetails(other, 'North');
     await page.getByRole('button', { name: 'Disable Counter' }).click();
     await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
     await page.reload();
@@ -42,6 +61,13 @@ test.describe('Church', () => {
     await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
     await other.reload();
     await expect(other.getByRole('button', { name: 'Disable Counter' })).toBeVisible();
+    await other.getByRole('link', { name: 'Back to churches' }).click();
+    await other
+      .getByRole('listitem')
+      .filter({ hasText: 'North' })
+      .getByRole('button', { name: 'Switch to this church' })
+      .click();
+    await expect(other).toHaveURL(`${organization}/churches`);
 
     const fresh = await browser.newPage();
     await fresh.goto(`${southDetails}?filter=active`);
@@ -50,9 +76,10 @@ test.describe('Church', () => {
     await fresh.getByRole('button', { name: 'Sign in' }).click();
     await expect(fresh).toHaveURL(`${southDetails}?filter=active`);
     await expect(fresh.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
+    // The explicit switch in the other tab is the selection to restore.
     await fresh.goto('/');
-    await expect(fresh).toHaveURL(north);
-    await expect(fresh.getByRole('button', { name: 'Church — North' })).toBeVisible();
+    await expect(fresh).toHaveURL(churchLanding(organization));
+    await expect(fresh.getByText('No apps enabled yet')).toBeVisible();
     await fresh.close();
   });
 
@@ -63,43 +90,49 @@ test.describe('Church', () => {
 
     const other = await page.context().newPage();
     await other.goto(firstRoot);
-    await other.getByRole('button', { name: 'Create an organization' }).click();
     const second = await createOrganization(other);
     await addChurch(page, 'Original church');
     await expect(page.getByRole('link', { name: 'Preferences' })).toHaveAttribute(
       'href',
-      new RegExp(`^${new URL(firstRoot).pathname}/`, 'u'),
+      new URL(firstRoot).pathname,
     );
     await other.reload();
+    await other.getByRole('button', { name: 'Account menu' }).click();
     await expect(
       other.getByRole('button', { name: `Switch organization — ${second}` }),
     ).toBeVisible();
+    await other.keyboard.press('Escape');
     await openChurches(other);
     await expect(other.getByText('You do not belong to a church yet.')).toBeVisible();
     await page.getByRole('link', { name: 'Users' }).click();
     await expect(page.getByRole('heading', { name: `Members of ${first}` })).toBeVisible();
   });
 
-  test('keeps the church and pins scoped when its name matches a section', async ({ page }) => {
+  test('keeps a church with a section’s name off the section’s URL', async ({ page }) => {
     await signUpAndCreateOrganization(page);
-    const original = page.url();
+    const organization = page.url();
+    const root = new URL(organization).pathname;
     await openChurches(page);
     await addChurch(page, 'Users');
-    await expect(page).toHaveURL(`${original}/~users/churches`);
+    await expect(page).toHaveURL(`${organization}/churches`);
     await page.getByRole('button', { name: 'Edit pins' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Users' }).click();
     await page.keyboard.press('Escape');
-    await page.getByRole('link', { name: 'Preferences' }).click();
-    await expect(page).toHaveURL(`${original}/~users`);
-    await page.goto('/');
-    await expect(page).toHaveURL(`${original}/~users`);
-    await expect(page.getByRole('banner').getByText('Users', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Church —/u })).toHaveCount(0);
     const pinned = page.getByRole('list', { name: 'Pinned' });
     await expect(pinned.getByRole('link', { name: 'Users' })).toHaveAttribute(
       'href',
-      `${new URL(original).pathname}/~users/users`,
+      `${root}/users`,
     );
+    await page.getByRole('link', { name: 'Preferences' }).click();
+    await expect(page).toHaveURL(organization);
+    await expect(page.getByRole('button', { name: /Church —/u })).toHaveCount(0);
+
+    // The church keeps its escaped slug, so it cannot claim the directory.
+    await page.goto(`${root}/~users`);
+    await expect(page).toHaveURL(`${root}/~users`);
+    await expect(page.getByText('No apps enabled yet')).toBeVisible();
+    await page.goto(`${root}/users`);
+    await expect(page.getByRole('table')).toBeVisible();
   });
 
   test('starts a new church with Songs available for opt-in', async ({ page }) => {
@@ -124,12 +157,21 @@ test.describe('Church', () => {
 
     await expect(page.getByText('Running', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Disable Counter' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Enable Songs' })).toBeVisible();
-    const [root] = page.url().split('/churches/');
-    const library = await page.request.get(`${root}/songs`);
-    expect(library.status()).toBe(404);
+    const details = page.url();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(320);
+
+    // Switching an app on is what gives the church a workspace of its own.
+    await page.getByRole('button', { name: 'Enable Songs' }).click();
+    await expect(page.getByRole('button', { name: 'Disable Songs' })).toBeVisible();
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/songs$/u);
+    const library = page.url();
+    await page.goto(details);
+    await page.getByRole('button', { name: 'Disable Songs' }).click();
+    await expect(page.getByRole('button', { name: 'Enable Songs' })).toBeVisible();
+    const denied = await page.request.get(library);
+    expect(denied.status()).toBe(404);
   });
 
   test('switches an app off and on for the active church', async ({ page }) => {
@@ -164,24 +206,20 @@ test.describe('Church', () => {
     await expect(page.getByText('Running', { exact: true })).toBeVisible();
 
     await page.getByRole('link', { name: 'Back to churches' }).click();
+    // The URL names the church, so the active one does not change what is shown.
     await openDetails(page, first);
-    await expect(page.getByRole('button', { name: `Church — ${second}` })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to churches' }).click();
-    await page
-      .getByRole('listitem')
-      .filter({ hasText: first })
-      .getByRole('button', { name: 'Switch to this church' })
-      .click();
-    await expect(page.getByRole('button', { name: `Church — ${first}` })).toBeVisible();
+    const entry = page.getByRole('listitem').filter({ hasText: first });
+    await entry.getByRole('button', { name: 'Switch to this church' }).click();
+    await expect(entry.getByText('Active', { exact: true })).toBeVisible();
     await openDetails(page, first);
     await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
   });
 
-  test('confirms unsaved edits before switching churches in the mobile header', async ({
-    page,
-  }) => {
+  test('confirms unsaved edits before switching churches from the palette', async ({ page }) => {
     await signUpAndCreateOrganization(page);
+    const organization = page.url();
     await openChurches(page);
     await addChurch(page, 'North');
     await openDetails(page, 'North');
@@ -189,47 +227,60 @@ test.describe('Church', () => {
     await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to churches' }).click();
     await addChurch(page, 'South');
-    await openDetails(page, 'South');
-    const active = page.getByRole('button', { name: 'Church — South' });
-    await expect(active).toBeVisible();
+
+    // Pins live in the general settings area, not a specific church's own.
     await page.getByRole('button', { name: 'Edit pins' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Users' }).click();
+    await page.keyboard.press('Escape');
     const pinned = page.getByRole('list', { name: 'Pinned' });
     await expect(pinned.getByRole('link', { name: 'Users' })).toBeVisible();
+
+    await openDetails(page, 'South');
+    await page.getByRole('link', { name: 'Roles & permissions' }).click();
+    await expect(page).toHaveURL(/\/permissions$/u);
+    const south = page.url();
 
     await page.setViewportSize({ width: 320, height: 720 });
     await page.getByRole('tab', { name: 'Add role' }).click();
     const name = page.getByLabel('Role name', { exact: true });
     await name.fill('Unfinished draft');
-    await active.click();
-    await page.getByRole('menuitemradio', { name: 'North' }).click();
+    const north = await switchChurch(page, 'North');
+    await north.click();
     await page.getByRole('button', { name: 'Stay here' }).click();
     await expect(name).toHaveValue('Unfinished draft');
-    await expect(active).toBeVisible();
+    await expect(page).toHaveURL(south);
     await name.clear();
     await page.getByRole('tab', { name: 'Member' }).click();
 
     await page.getByRole('button', { name: /^Churches /u }).click();
     const permission = page.getByRole('checkbox', { name: 'Read Church settings' });
     await permission.check();
-    await active.click();
-    await page.getByRole('menuitemradio', { name: 'North' }).click();
+    const again = await switchChurch(page, 'North');
+    await again.click();
     await page.getByRole('button', { name: 'Discard and switch' }).click();
-    await expect(page.getByRole('button', { name: 'Church — North' })).toBeVisible();
+    // The page names the church it edits, so a switch leaves it where it was.
+    await expect(page).toHaveURL(south);
     await page.getByRole('button', { name: /^Churches /u }).click();
     await expect(permission).not.toBeChecked();
-    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
+    // Roles & permissions carries no breadcrumb of its own back to the list.
+    await page.goto(`${organization}/churches`);
+    await expect(
+      page.getByRole('listitem').filter({ hasText: 'North' }).getByText('Active', { exact: true }),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     const drawer = page.getByRole('dialog', { name: 'Workspace navigation' });
-    await expect(drawer.getByRole('button', { name: 'Church — North' })).toBeVisible();
-    await expect(pinned.getByRole('link')).toHaveCount(0);
+    // Settings span every church, so their pins survive the switch.
+    await expect(
+      drawer.getByRole('list', { name: 'Pinned' }).getByRole('link', { name: 'Users' }),
+    ).toBeVisible();
     await drawer.getByRole('link', { name: 'Preferences' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Preferences');
-    await expect(page.getByRole('button', { name: 'Church — North' })).toBeVisible();
+    await expect(page).toHaveURL(organization);
   });
 
   test('switches both church and organization when church names match', async ({ page }) => {
     const first = await signUpAndCreateOrganization(page);
+    const origin = page.url();
     await openChurches(page);
     await addChurch(page, 'North');
     await addChurch(page, 'Central');
@@ -238,44 +289,35 @@ test.describe('Church', () => {
     await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
 
     await page.getByRole('link', { name: 'Preferences' }).click();
-    await page.getByRole('button', { name: 'Create an organization' }).click();
     const second = await createOrganization(page);
     await openChurches(page);
     await addChurch(page, 'Central');
-    const north = page.getByRole('button', { name: 'Switch to this church North' });
-    await expect(north).toHaveCount(0);
-    const trigger = page.getByRole('button', { name: 'Church — Central' });
-    await expect(trigger).toHaveAccessibleName(`Church — Central · ${second}`);
-    await trigger.click();
-    const firstGroup = page.getByRole('group', { name: first });
-    const secondGroup = page.getByRole('group', { name: second });
-    await expect(firstGroup.getByRole('menuitemradio')).toHaveText(['North', 'Central']);
-    await expect(secondGroup.getByRole('menuitemradio', { name: 'Central' })).toBeChecked();
-    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(0);
-    await firstGroup.getByRole('menuitemradio', { name: 'Central' }).click();
-    await expect(north).toBeVisible();
-    await openDetails(page, 'Central');
-    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
+    const home = page.url().replace(/\/churches$/u, '');
+    await expect(page.getByRole('button', { name: 'Switch to this church North' })).toHaveCount(0);
 
-    await page.reload();
-    await expect(trigger).toHaveAccessibleName(`Church — Central · ${first}`);
-    await trigger.click();
-    await expect(firstGroup.getByRole('menuitemradio', { name: 'Central' })).toBeChecked();
-    await page.keyboard.press('Escape');
-    await page.getByRole('link', { name: 'Preferences' }).click();
-    await expect(
-      page.getByRole('button', { name: `Switch organization — ${first}` }),
-    ).toBeVisible();
-    await page.getByRole('link', { name: 'Users' }).click();
+    // Two churches share a name, so the palette names their organizations too.
+    const central = await switchChurch(page, 'Central');
+    await expect(central).toHaveText(`Central · ${first}`);
+    await central.click();
+    // Choosing a church elsewhere moves the whole workspace to its organization.
+    await expect(page).toHaveURL(churchLanding(origin));
+    await expect(page.getByText('No apps enabled yet')).toBeVisible();
+    await page.getByRole('link', { name: 'Enable apps for Central' }).click();
+    await expect(page).toHaveURL(churchSettings(origin));
+    await expect(page.getByRole('button', { name: 'Enable Counter' })).toBeVisible();
+    await page.goto(`${origin}/users`);
     await expect(page.getByRole('heading', { name: `Members of ${first}` })).toBeVisible();
     await page.getByLabel('Filter by church').selectOption({ label: 'North' });
     await expect(page.getByRole('row').filter({ hasText: 'Owner' })).toContainText('All churches');
 
     await page.setViewportSize({ width: 320, height: 720 });
-    await trigger.click();
-    await secondGroup.getByRole('menuitemradio', { name: 'Central' }).click();
-    await expect(page.getByRole('heading', { name: `Members of ${second}` })).toBeVisible();
-    await expect(trigger).toHaveAccessibleName(`Church — Central · ${second}`);
+    const back = await switchChurch(page, `Central · ${second}`);
+    await back.click();
+    await expect(page).toHaveURL(churchLanding(home));
+    await expect(page.getByText('No apps enabled yet')).toBeVisible();
+    await page.getByRole('link', { name: 'Enable apps for Central' }).click();
+    await expect(page).toHaveURL(churchSettings(home));
+    await expect(page.getByRole('button', { name: 'Disable Counter' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
@@ -290,7 +332,7 @@ test.describe('Church', () => {
       const ownerPage = await ownerContext.newPage();
       const church = `Lakeside ${faker.string.alphanumeric(6)}`;
 
-      await signUpAndCreateOrganization(ownerPage);
+      const organization = await signUpAndCreateOrganization(ownerPage);
       await openChurches(ownerPage);
       await addChurch(ownerPage, church);
 
@@ -303,26 +345,26 @@ test.describe('Church', () => {
         data: { organizationId: null },
       });
       expect(cleared.ok()).toBe(true);
-      const churchRoot = ownerPage.url().replace(/\/churches$/u, '');
-      const organizationRoot = churchRoot.slice(0, churchRoot.lastIndexOf('/'));
+      const organizationRoot = ownerPage.url().replace(/\/churches$/u, '');
       await adminPage.goto('/');
-      await expect(adminPage).toHaveURL(churchRoot);
-      await expect(adminPage.getByRole('banner').getByText(church, { exact: true })).toBeVisible();
+      // The one accessible church runs no app yet, so its own landing explains that.
+      await expect(adminPage).toHaveURL(churchLanding(organizationRoot));
+      await expect(adminPage.getByText('No apps enabled yet')).toBeVisible();
       await expect(
         adminPage.getByRole('button', { name: /Church —|Choose a church|Switch organization/u }),
       ).toHaveCount(0);
-      await expect(adminPage.getByLabel('Organization name', { exact: true })).toBeVisible();
 
+      // The switcher stays visible everywhere, naming the one accessible church.
       await adminPage.goto(`${organizationRoot}/users`);
       await expect(adminPage).toHaveURL(`${organizationRoot}/users`);
-      await adminPage.getByRole('button', { name: `Open ${church}` }).click();
-      await expect(adminPage).toHaveURL(`${churchRoot}/users`);
       await adminPage.setViewportSize({ width: 320, height: 720 });
       await expect(
         adminPage.locator('[data-slot="workspace-context"]').getByText(church),
       ).toBeVisible();
       await adminPage.getByRole('button', { name: 'Toggle sidebar' }).click();
-      await expect(adminPage.getByRole('dialog').getByText(church, { exact: true })).toBeVisible();
+      await expect(
+        adminPage.getByRole('dialog').getByText(organization, { exact: true }),
+      ).toBeVisible();
 
       await ownerContext.close();
       await adminContext.close();
@@ -337,20 +379,23 @@ test.describe('Church', () => {
       const organization = page.url();
       await openChurches(page);
       await addChurch(page, 'North');
-      const north = page.url().replace(/\/churches$/u, '');
       const admin = await browser.newPage();
       await joinOrganization({ page: admin, ownerPage: page, baseURL, role: 'admin' });
       await admin.goto('/');
-      await expect(admin).toHaveURL(north);
+      await expect(admin).toHaveURL(churchLanding(organization));
+      await expect(admin.getByText('No apps enabled yet')).toBeVisible();
 
       await addChurch(page, 'South');
       await admin.goto('/');
+      // A second accessible church turns the entrance into a choice.
       await expect(admin).toHaveURL(`${organization}/churches`);
-      await expect(admin.getByRole('button', { name: 'Choose a church' })).toBeVisible();
-      await admin.getByRole('button', { name: 'Switch to this church North' }).click();
-      await expect(admin).toHaveURL(`${north}/churches`);
+      await expect(admin.getByRole('heading', { level: 1 })).toHaveText('Your churches');
+      const north = admin.getByRole('listitem').filter({ hasText: 'North' });
+      await north.getByRole('button', { name: 'Switch to this church' }).click();
+      await expect(north.getByText('Active', { exact: true })).toBeVisible();
       await admin.goto('/');
-      await expect(admin).toHaveURL(north);
+      await expect(admin).toHaveURL(churchLanding(organization));
+      await expect(admin.getByText('No apps enabled yet')).toBeVisible();
       await admin.close();
     });
 
@@ -365,14 +410,12 @@ test.describe('Church', () => {
       const guest = await browser.newPage();
       await joinOrganization({ page: guest, ownerPage: page, baseURL, role: 'admin' });
       await guest.goto('/organization');
-      await guest.getByRole('button', { name: 'Create an organization' }).click();
       const home = await createOrganization(guest);
       await openChurches(guest);
       await addChurch(guest, 'Home church');
 
-      const header = guest.getByRole('button', { name: 'Church — Home church' });
-      await header.click();
-      const visiting = guest.getByRole('menuitemradio', { name: 'Visiting church' });
+      // No church runs an app, so the palette is where one is switched.
+      const visiting = await switchChurch(guest, 'Visiting church');
       await expect(visiting).toBeVisible();
 
       await page.goto('/users');
@@ -387,8 +430,6 @@ test.describe('Church', () => {
         guest.getByRole('alertdialog', { name: 'Could not switch churches' }),
       ).toBeVisible();
       await guest.reload();
-      await expect(guest.getByRole('banner').getByText('Home church')).toBeVisible();
-      await expect(header).toHaveCount(0);
       await guest.getByRole('link', { name: 'Preferences' }).click();
       await expect(guest.getByLabel('Organization name', { exact: true })).toHaveValue(home);
       await expect(guest.getByRole('button', { name: /Switch organization/u })).toHaveCount(0);
@@ -454,9 +495,7 @@ test.describe('Church', () => {
       const guest = await browser.newPage();
       await joinOrganization({ page: guest, ownerPage: page, baseURL, role: 'member' });
       await guest.goto(path);
-      await expect(guest).toHaveURL(
-        /^https?:\/\/[^/]+\/acme-[a-z0-9]+(?:\/[a-z0-9-]+)?\/churches$/u,
-      );
+      await expect(guest).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+\/churches$/u);
       await page.getByRole('link', { name: 'Users' }).click();
       const filter = page.getByLabel('Filter by church');
       const guestRow = page.getByRole('row').filter({ hasText: 'Guest' });
@@ -473,33 +512,25 @@ test.describe('Church', () => {
       await expect(guest.getByText('Running', { exact: true })).toBeVisible();
       await expect(guest.getByRole('button', { name: 'Songs', exact: true })).toHaveCount(0);
       await expect(guest.getByRole('button', { name: /^(Enable|Disable)/u })).toHaveCount(0);
-      await guest.goto('/');
       const root = path.slice(0, path.lastIndexOf('/churches/'));
-      await expect(guest).toHaveURL(root);
-      const denied = await guest.request.get(`${root}/songs`);
+      // A single accessible church is where a plain member lands directly, same as an admin.
+      await guest.goto('/');
+      await expect(guest).toHaveURL(`${root}/riverside`);
+      await expect(guest.getByText('No apps enabled yet')).toBeVisible();
+      // The church runs no app it may open, so its own address stays closed.
+      const denied = await guest.request.get(`${root}/riverside/songs`);
       expect(denied.status()).toBe(404);
       await expect(
         guest.getByRole('button', { name: /Switch organization|Church —|Choose a church/u }),
       ).toHaveCount(0);
-      await guest.goto('/churches');
-      await expect(guest).toHaveURL(`${root}/churches`);
-      await expect(
-        guest
-          .getByRole('listitem')
-          .filter({ hasText: 'Riverside' })
-          .getByText('Active', { exact: true }),
-      ).toBeVisible();
       await expect(guest.getByText('Other church')).toHaveCount(0);
       await guest.goto(path);
       await membership.click();
       await expect(membership).not.toBeChecked();
       await guest.reload();
-      await expect(guest).toHaveURL(
-        /^https?:\/\/[^/]+\/acme-[a-z0-9]+(?:\/[a-z0-9-]+)?\/churches$/u,
-      );
+      await expect(guest).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+\/churches$/u);
       await guest.goto('/');
       await expect(guest).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+$/u);
-      await expect(guest.getByRole('banner').getByText('Riverside')).toHaveCount(0);
       await page.getByRole('button', { name: 'Change role' }).click();
       await page.getByRole('radio', { name: 'Admin' }).click();
       await page.getByRole('button', { name: 'Save changes' }).click();

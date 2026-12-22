@@ -10,6 +10,26 @@ import {
   DropdownMenuTrigger,
 } from './dropdown-menu';
 import { SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
+import { usePaletteReveal } from './use-palette-reveal';
+
+/**
+ * Wraps destinations that cross app palettes, so the next palette is revealed
+ * from the click instead of replacing the old one all at once.
+ * @param props Container attributes; each destination inside names where it
+ * leads with `data-app-palette`.
+ * @returns The destinations, listening for the click that starts the reveal.
+ */
+export function WorkspaceMenuPalette(props: React.ComponentProps<'div'>) {
+  const prepareReveal = usePaletteReveal();
+  return (
+    <div
+      {...props}
+      data-slot="workspace-menu-palette"
+      className={cn('grid gap-3', props.className)}
+      onClickCapture={prepareReveal}
+    />
+  );
+}
 
 export function WorkspaceMenuItem(props: React.ComponentProps<typeof SidebarMenuButton>) {
   return (

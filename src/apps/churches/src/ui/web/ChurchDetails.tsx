@@ -1,19 +1,12 @@
 'use client';
 
-import { MemberRole, RoleEditor } from '@sundae/app-organizations/ui/web';
+import { MemberRole } from '@sundae/app-organizations/ui/web';
 import { Button } from '@sundae/design-system/components/button';
 import { SettingsHeading, SettingsPage } from '@sundae/design-system/components/settings-page';
 import { useAppNavigation } from '@sundae/libs/navigation';
 import { ArrowLeftIcon } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import type {
-  ChurchActions,
-  ChurchApp,
-  ChurchSummary,
-  RoleActions,
-  RoleResource,
-  RoleSummary,
-} from '../../contracts';
+import type { ChurchActions, ChurchApp, ChurchSummary } from '../../contracts';
 import { ChurchAppList } from './ChurchAppList';
 
 export function ChurchDetails(props: {
@@ -21,9 +14,6 @@ export function ChurchDetails(props: {
   church: ChurchSummary;
   apps: ChurchApp[];
   setChurchApp?: ChurchActions['setChurchApp'];
-  roles: RoleSummary[];
-  resources: readonly RoleResource[];
-  roleActions?: RoleActions;
 }) {
   const t = useTranslations('Churches');
   const { Link } = useAppNavigation();
@@ -49,11 +39,6 @@ export function ChurchDetails(props: {
         apps={props.apps}
         setChurchApp={props.setChurchApp}
       />
-      {props.roleActions && (
-        <div className="border-t border-border pt-3">
-          <RoleEditor roles={props.roles} resources={props.resources} actions={props.roleActions} />
-        </div>
-      )}
     </SettingsPage>
   );
 }
