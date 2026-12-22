@@ -1,5 +1,5 @@
 import type { SongSection } from './ChartStructure';
-import { directive } from './ChordPro';
+import { directive, renameHeading } from './ChordPro';
 
 export type SectionEdit =
   | { type: 'move'; index: number; to: number }
@@ -8,6 +8,23 @@ export type SectionEdit =
 
 export function isChorus(section: SongSection) {
   return directive(section.start ?? '')?.name === 'start_of_chorus';
+}
+
+export function customizeSection(
+  section: SongSection,
+  change: { title: string; color?: string },
+): SongSection | undefined {
+  const title = change.title.trim();
+  if (
+    !title ||
+    /[{}\r\n]/u.test(title) ||
+    (change.color && !/^#[\da-f]{6}$/iu.test(change.color))
+  ) {
+    return undefined;
+  }
+  const start =
+    section.start && title === section.title ? section.start : renameHeading(section.start, title);
+  return { ...section, title, start, color: change.color };
 }
 
 function proposeEdit(sections: SongSection[], edit: SectionEdit) {
@@ -45,6 +62,7 @@ function proposeEdit(sections: SongSection[], edit: SectionEdit) {
       }
       const renamed = {
         ...edit.replacement,
+        color: current.color,
         lines: current.lines,
         sourceIndex: current.sourceIndex,
       };

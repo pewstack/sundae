@@ -21,7 +21,7 @@ import { useTranslations } from 'use-intl';
 import { shapesFor, transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
 import type { PreferenceEdit, Preferences, Song } from '../../contracts';
-import { Chart, useChartSections } from './Chart';
+import { Chart, SectionMarker, useChartSections } from './Chart';
 import { PersonalControls } from './PersonalControls';
 import { SaveError } from './SaveError';
 import { keepScreenAwake } from './WakeLock';
@@ -76,7 +76,10 @@ function SectionPicker(props: {
           <span data-numeric aria-hidden="true" className="text-caption">
             {part.position + 1}
           </span>
-          {part.title || t('section', { number: part.position + 1 })}
+          {part.color && <SectionMarker title={part.title} color={part.color} />}
+          <span className="truncate">
+            {part.title || t('section', { number: part.position + 1 })}
+          </span>
         </Button>
       ))}
     </div>

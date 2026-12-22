@@ -1,8 +1,16 @@
-import { chorusHeading, comment, directive, sectionHeading, sourceBlockEnds } from './ChordPro';
+import {
+  chorusHeading,
+  comment,
+  directive,
+  sectionColor,
+  sectionHeading,
+  sourceBlockEnds,
+} from './ChordPro';
 import type { SectionLabels } from './ChordPro';
 
 export type SongSection = {
   title: string;
+  color?: string;
   lines: string[];
   start?: string;
   end?: string;
@@ -92,6 +100,10 @@ export function readStructure(chart: string, labels: Labels): Structure | undefi
   const { sections } = structure;
   let chorus = -1;
   for (let index = 0; index < lines.length; index += 1) {
+    const color = sectionColor(lines, index);
+    if (color) {
+      index += 1;
+    }
     const line = lines[index] ?? '';
     const item = directive(line);
     if (item?.name.startsWith('start_of_')) {
@@ -102,15 +114,15 @@ export function readStructure(chart: string, labels: Labels): Structure | undefi
       if (item.name === 'start_of_chorus') {
         chorus = sections.length;
       }
-      appendSection(structure, section);
+      appendSection(structure, { ...section, color });
       index += section.lines.length + 1;
     } else if (item?.name.startsWith('end_of_')) {
       return undefined;
     } else if (item?.name === 'chorus') {
       const title = chorusHeading(item, sections[chorus]?.title ?? labels.chorus);
-      appendSection(structure, { title, start: line, repeatOf: chorus, lines: [] });
+      appendSection(structure, { title, color, start: line, repeatOf: chorus, lines: [] });
     } else if (line.startsWith('# ') && line.slice(2).trim()) {
-      appendSection(structure, { title: line.slice(2), start: line, lines: [] });
+      appendSection(structure, { title: line.slice(2), color, start: line, lines: [] });
     } else {
       appendLine(structure, line, labels.first);
     }
@@ -148,6 +160,9 @@ export function writeStructure(structure: Structure) {
     if (gap) {
       source.push(...gap);
       before.delete(position);
+    }
+    if (section.color) {
+      source.push(`#sundae-color: ${section.color}`);
     }
     const previous = structure.sections[index - 1];
     // Two unmarked sections would otherwise merge when duplicating or moving a verse.
