@@ -21,7 +21,7 @@ import { getSession } from '@/libs/Auth';
 import { getChurchSettings } from '@/libs/ChurchApps';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
-import { churchSegment, workspacePath } from '@/libs/DashboardPaths';
+import { churchPath, churchSegment } from '@/libs/DashboardPaths';
 import { getOrganizations } from '@/libs/WorkspaceSelection';
 
 type Target = DashboardParams & { organizationId: string; churchId: string; userId: string };
@@ -129,7 +129,7 @@ async function requestSongs(target: Target, query: SongsQuery | null, change?: S
 }
 
 export async function getSongsAccess(params: DashboardParams) {
-  const { church, root } = await getWorkspace(params);
+  const { church, churchRoot } = await getWorkspace(params);
   const session = await getDashboardSession(params.locale);
   if (!church) {
     notFound();
@@ -174,7 +174,7 @@ export async function getSongsAccess(params: DashboardParams) {
   };
   return {
     actions,
-    collectionsPath: workspacePath(root, songsCollectionsSection.path),
+    collectionsPath: churchPath(churchRoot, songsCollectionsSection.path),
     churchName: church.name,
     storageKey: `sundae.songs.recovery.${session.user.id}.${church.id}`,
   };

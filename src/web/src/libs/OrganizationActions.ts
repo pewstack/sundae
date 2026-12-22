@@ -62,7 +62,8 @@ export async function selectOrganizationAction(organizationId: string) {
   if (!session) {
     throw new Error('Not signed in');
   }
-  return await rememberWorkspace({ userId: session.user.id, organizationId });
+  const { landing } = await rememberWorkspace({ userId: session.user.id, organizationId });
+  return landing;
 }
 
 /**

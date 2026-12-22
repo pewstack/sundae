@@ -93,6 +93,7 @@ export function SectionEditor(
   const panel = useRef<HTMLDivElement>(null);
   const cursor = useRef({ line: 0, at: 0 });
   const column = useRef<number | undefined>(undefined);
+  const generation = useRef(0);
   const [selected, setSelected] = useState(false);
   const { active, sections } = props;
   const section = sections[active];
@@ -121,8 +122,12 @@ export function SectionEditor(
   }
 
   function focus(line: number, at: number) {
+    const expected = generation.current;
     requestAnimationFrame(() => {
-      moveTo(line, at);
+      // Skip a stale caret restore once a later edit (e.g. typing) has moved on.
+      if (generation.current === expected) {
+        moveTo(line, at);
+      }
     });
   }
 
@@ -132,6 +137,7 @@ export function SectionEditor(
   }
 
   function change(next: string[]) {
+    generation.current += 1;
     reset();
     if (source) {
       // An empty, unmarked verse would otherwise disappear before the next section.

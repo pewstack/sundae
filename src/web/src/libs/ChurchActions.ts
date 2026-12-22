@@ -1,15 +1,20 @@
 'use server';
 
-import { createChurch, findChurchAccess, setChurchApp } from '@sundae/app-churches/queries';
+import {
+  createChurch,
+  findChurchAccess,
+  setChurchApp,
+  updateChurch,
+} from '@sundae/app-churches/queries';
 import { ChurchCreateValidation } from '@sundae/app-churches/validations';
-import { appMenus, churchesSection } from '@/libs/AppMenus';
+import { churchesSection } from '@/libs/AppMenus';
 import { appCatalog } from '@/libs/Apps';
 import { getSession } from '@/libs/Auth';
 import type { ChurchTarget } from '@/libs/ChurchApps';
 import { getDashboardApps, requireChurchWrite } from '@/libs/ChurchApps';
 import { revalidateDashboard } from '@/libs/DashboardContext';
 import { churchLanding } from '@/libs/DashboardNavigation';
-import { workspacePath } from '@/libs/DashboardPaths';
+import { churchPath, organizationPath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { redirect } from '@/libs/I18nNavigation';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
@@ -55,7 +60,7 @@ export async function createChurchAction(
     apps: appCatalog.apps,
   });
 
-  const root = await rememberWorkspace({
+  const { root } = await rememberWorkspace({
     userId: session.user.id,
     organizationId: church.organizationId,
     church,
@@ -64,7 +69,7 @@ export async function createChurchAction(
   const section = context.onboarding
     ? `${churchesSection.path}/${church.id}`
     : churchesSection.path;
-  return redirect({ href: workspacePath(root, section), locale });
+  return redirect({ href: organizationPath(root, section), locale });
 }
 
 /**
@@ -72,36 +77,33 @@ export async function createChurchAction(
  * @param input Requested switch.
  * @param input.churchId Church to open.
  * @param input.appId Current product app, if any.
- * @param input.section Current organization section, if any.
- * @param input.details Whether to open the new church's settings.
- * @returns The scoped destination without the old record or filters.
+ * @returns The new church's workspace, without the old record or filters.
  * @throws {Error} When the church is unavailable.
  */
-export async function setActiveChurchAction(input: {
-  churchId: string;
-  appId?: string;
-  section?: string;
-  details?: boolean;
-}) {
+export async function setActiveChurchAction(input: { churchId: string; appId?: string }) {
   const session = await requireSession();
   const church = await findChurchAccess({ db, churchId: input.churchId, userId: session.user.id });
   if (!church) {
     throw new Error('Church unavailable');
   }
 
-  const root = await rememberWorkspace({
+  const { landing } = await rememberWorkspace({
     userId: session.user.id,
     organizationId: church.organizationId,
     church,
   });
-  if (input.appId) {
-    return workspacePath(root, churchLanding(await getDashboardApps(church), input.appId));
-  }
-  if (input.details) {
-    return workspacePath(root, `${churchesSection.path}/${church.id}`);
-  }
-  const section = appMenus.organizations.sections.find((item) => item.id === input.section);
-  return workspacePath(root, section?.path ?? appMenus.organizations.path);
+  const app = input.appId && churchLanding(await getDashboardApps(church), input.appId);
+  return app ? churchPath(landing, app) : landing;
+}
+
+export async function updateChurchAction(
+  target: ChurchTarget,
+  input: { name: string; logo: string | null },
+) {
+  const { name } = ChurchCreateValidation.parse(input);
+  const church = await requireChurchWrite(target, 'churches.settings');
+  await updateChurch({ db, churchId: church.id, name, logo: input.logo });
+  revalidateDashboard();
 }
 
 export async function setChurchAppAction(

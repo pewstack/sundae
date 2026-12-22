@@ -1,1 +1,4 @@
-export { default } from '@/app/[locale]/(auth)/(dashboard)/[organizationSlug]/(organization)/permissions/page';
+import { organizationRolesSection } from '@/libs/AppMenus';
+import { createSettingsRedirect } from '@/libs/SettingsRedirect';
+
+export default createSettingsRedirect(() => organizationRolesSection.path);

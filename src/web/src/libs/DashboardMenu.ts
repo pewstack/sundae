@@ -1,12 +1,13 @@
 import { organizationsApp } from '@sundae/app-organizations/definition';
+import { usersApp } from '@sundae/app-users/definition';
 import { getTranslations } from 'next-intl/server';
 import { getChurchGroups } from '@/libs/ActiveChurch';
-import { accountPath, appMenus } from '@/libs/AppMenus';
+import { accountPath, appMenus, churchesSection } from '@/libs/AppMenus';
 import { appCatalog, navigationFor } from '@/libs/Apps';
-import { getDashboardApps } from '@/libs/ChurchApps';
+import { canReadChurchSettings, getDashboardApps } from '@/libs/ChurchApps';
 import type { DashboardContext } from '@/libs/DashboardContext';
-import type { WorkspaceApp } from '@/libs/DashboardNavigation';
-import { workspacePath } from '@/libs/DashboardPaths';
+import type { SettingsArea, WorkspaceApp } from '@/libs/DashboardNavigation';
+import { churchPath, organizationPath } from '@/libs/DashboardPaths';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
 
 // Resolve the manifest's read checks before calling the synchronous menu resolver.
@@ -30,42 +31,71 @@ async function getOrganizationNavigation(organizationId: string | null) {
 }
 
 /**
- * Composes the Organization workspace and the church's permitted product apps.
+ * Composes the church workspace and the settings area it sits inside.
  * @param context Verified organization and church from the route.
  * @returns Translated destinations and the active church for the signed-in workspace.
  * @throws {Error} When the required Organization menu is missing.
  */
 export async function getDashboardMenu(context: DashboardContext) {
-  const { root, church: activeChurch, organizationId } = context;
-  const [churchGroups, products, platform, t] = await Promise.all([
+  const { organizationRoot, organizationName, organizationId, churchRoot, church } = context;
+  const [churchGroups, products, organization, churchSettings, t] = await Promise.all([
     getChurchGroups(),
-    getDashboardApps(activeChurch),
+    getDashboardApps(church),
     getOrganizationNavigation(organizationId),
+    canReadChurchSettings(church),
     getTranslations(),
   ]);
-  if (!platform) {
+  if (!organization) {
     throw new Error('The required Organization workspace is missing');
   }
 
-  const translateApp = (app: (typeof products)[number]): WorkspaceApp => ({
+  const apps: WorkspaceApp[] = products.map((app) => ({
     id: app.id,
-    path: workspacePath(root, app.path),
+    path: churchPath(churchRoot, app.path),
     name: t(app.nameTransKey),
     icon: app.appearance?.icon,
     accent: app.appearance?.accent ?? 'pine',
     sections: app.sections.map((section) => ({
       // Pins use the stable manifest path, even when a workspace slug changes.
       pinId: section.path,
-      path: workspacePath(root, section.path),
+      path: churchPath(churchRoot, section.path),
       name: t(section.labelTransKey),
       icon: section.icon ?? app.appearance?.icon,
     })),
-  });
+  }));
 
-  const apps: [WorkspaceApp, ...WorkspaceApp[]] = [
-    translateApp({ ...platform, id: organizationsApp.id, appearance: organizationsApp.appearance }),
-    ...products.map(translateApp),
-  ];
+  const settings: SettingsArea = {
+    id: organizationsApp.id,
+    path: organizationPath(organizationRoot, organization.path),
+    name: t('DashboardLayout.settings_title'),
+    accent: organizationsApp.appearance.accent,
+    groups: [
+      {
+        id: usersApp.id,
+        name: t('DashboardLayout.account_group'),
+        accent: usersApp.appearance.accent,
+        sections: [
+          {
+            pinId: accountPath,
+            path: accountPath,
+            name: t('DashboardLayout.account_link'),
+            icon: usersApp.appearance.icon,
+          },
+        ],
+      },
+      {
+        id: organizationsApp.id,
+        name: organizationName ?? t(organizationsApp.nameTransKey),
+        accent: organizationsApp.appearance.accent,
+        sections: organization.sections.map((section) => ({
+          pinId: section.path,
+          path: organizationPath(organizationRoot, section.path),
+          name: t(section.labelTransKey),
+          icon: section.icon ?? organizationsApp.appearance.icon,
+        })),
+      },
+    ],
+  };
 
   // A landing page can have a different name in the sidebar. Both names should find one result.
   // The apps themselves are their own command group, so only their sections belong here.
@@ -88,28 +118,36 @@ export async function getDashboardMenu(context: DashboardContext) {
     name: group.name,
     churches: group.churches.map(({ id, name }) => ({ id, name })),
   }));
-  const current = activeChurch && churchGroups.get(activeChurch.organizationId);
+  const current = church && churchGroups.get(church.organizationId);
   const duplicateName =
-    activeChurch &&
+    church &&
     groups.some(
       (group) =>
-        group.id !== activeChurch.organizationId &&
-        group.churches.some((church) => church.name === activeChurch.name),
+        group.id !== church.organizationId &&
+        group.churches.some((item) => item.name === church.name),
     );
 
   return {
-    root,
+    churchRoot,
+    organizationRoot,
     organizationId,
-    activeChurchId: activeChurch?.id ?? null,
+    organizationName,
+    activeChurchId: church?.id ?? null,
     activeChurchName:
       current && duplicateName
         ? t('DashboardLayout.church_in_organization', {
-            church: activeChurch.name,
+            church: church.name,
             organization: current.name,
           })
-        : activeChurch?.name,
+        : church?.name,
     churchGroups: groups,
     apps,
+    settings,
+    churchSettingsPath:
+      church && churchSettings
+        ? organizationPath(organizationRoot, `${churchesSection.path}/${church.id}`)
+        : null,
+    churchesPath: organizationPath(organizationRoot, churchesSection.path),
     accountPath,
     destinations: Array.from(destinations, ([id, section]) => ({ id, ...section })),
   };

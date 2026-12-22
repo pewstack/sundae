@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { createFirstOrganization, signUp } from './Onboarding';
 
@@ -30,60 +30,26 @@ test.describe('App palette', () => {
     await expect(surface).toHaveCount(0);
   });
 
-  test('reveals the palette from the click and respects reduced motion', async ({ page }) => {
-    test.skip(
-      !(await page.evaluate(() =>
-        CSS.supports('selector(:active-view-transition-type(app-palette))'),
-      )),
-      'Requires typed view transitions',
-    );
+  test('switches the palette between account and organization settings', async ({ page }) => {
     await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await createFirstOrganization(page);
     await page.goto('/account');
 
-    // Hold the real animation so its origin can be inspected without racing a short transition.
-    await page.addStyleTag({
-      content: ':root::view-transition-new(root) { animation-play-state: paused !important; }',
-    });
-    const root = page.locator('html');
-    async function switchAtPointer(item: Locator) {
-      await expect(item).toBeVisible();
-      const { x, y } = await item.evaluate((element) => {
-        const bounds = element.getBoundingClientRect();
-        return { x: Math.round(bounds.left) + 10, y: Math.round(bounds.top) + 12 };
-      });
-      await page.mouse.click(x, y);
-      await expect
-        .poll(
-          async () =>
-            await root.evaluate(
-              (el) => getComputedStyle(el, '::view-transition-new(root)').maskImage,
-            ),
-        )
-        .toContain(`at ${x}px ${y}px`);
-      await page.evaluate(() => {
-        document.activeViewTransition?.skipTransition();
-      });
-      await expect(root).not.toHaveAttribute('style', /--palette-origin/u);
-    }
-
-    // Account and Organization share a shell even without any optional apps installed.
-    const organization = page.getByRole('button', { name: 'Organization', exact: true });
+    // Account and Organization are reached through the avatar menu, which
+    // crosses between their palettes without the sidebar's own reveal.
     const surface = page.locator('[data-slot="surface"][data-palette]');
-    await switchAtPointer(organization);
-    await openAccountFromOrganization(page);
-    await page.getByRole('button', { name: 'All apps' }).click();
-    await switchAtPointer(page.getByRole('menuitem', { name: 'Organization' }));
-    await openAccountFromOrganization(page);
-
-    await organization.press('Enter');
+    await expect(surface).toHaveAttribute('data-palette', 'slate');
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('button', { name: 'Organization settings' }).click();
     await expect(surface).toHaveAttribute('data-palette', 'blue');
-    await expect(root).not.toHaveAttribute('style', /--palette-origin/u);
+
     await openAccountFromOrganization(page);
+    await expect(surface).toHaveAttribute('data-palette', 'slate');
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await organization.click();
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('button', { name: 'Organization settings' }).click();
     await expect(surface).toHaveAttribute('data-palette', 'blue');
-    await expect(root).not.toHaveAttribute('style', /--palette-origin/u);
   });
 
   test('follows the host workspace through account settings and browser history', async ({
@@ -97,11 +63,9 @@ test.describe('App palette', () => {
     const slate = 'rgb(78, 96, 120)';
     const frame = page.locator('[data-slot="sidebar-wrapper"]');
     const wordmark = page.locator('[data-slot="wordmark"]');
-    const current = page.locator('[data-slot="app-navigation"] [aria-current="page"]');
     const sidebar = page.getByRole('navigation', { name: 'Workspace navigation' });
     const artwork = sidebar.locator('[data-slot="sidebar-illustration"]');
     const add = page.getByRole('button', { name: 'Add a church' });
-    await expect(current).toHaveCSS('color', blue);
     await expect(sidebar.getByRole('link', { name: 'Churches' })).toHaveCSS('color', blue);
     await expect(wordmark).toHaveCSS('color', blue);
     await expect(artwork).toHaveCSS('background-color', blue);
@@ -118,12 +82,9 @@ test.describe('App palette', () => {
     await expect(frame).not.toHaveCSS('background-color', blueFrame);
     await expect(sidebar).not.toHaveCSS('background-color', blueSidebar);
 
-    await page.getByRole('button', { name: 'All apps' }).click();
-    const menu = page.getByRole('menu');
-    await expect(menu).toHaveAttribute('data-palette', 'slate');
-    const organization = menu.getByRole('menuitem', { name: 'Organization' });
-    await expect(organization.locator('[data-palette]')).toHaveCSS('color', blue);
-    await organization.click();
+    // Organization settings are reached back through the avatar menu, not the sidebar.
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('button', { name: 'Organization settings' }).click();
     await expect(wordmark).toHaveCSS('color', blue);
     await expect(frame).toHaveCSS('background-color', blueFrame);
 

@@ -6,9 +6,19 @@ import { getChurches, getChurchInOrganization } from './ActiveChurch';
 import { churchesSection } from './AppMenus';
 import { churchAppPaths } from './Apps';
 import { auth, getSession } from './Auth';
-import { churchSegment, dashboardReturnTo, workspacePath, workspaceRoot } from './DashboardPaths';
+import {
+  churchSegment,
+  dashboardReturnTo,
+  organizationPath,
+  workspaceRoot,
+} from './DashboardPaths';
 import { redirect } from './I18nNavigation';
-import { getLandingPath, getOrganizations } from './WorkspaceSelection';
+import {
+  getDefaultOrganization,
+  getLandingPath,
+  getOrganizations,
+  getSavedChurch,
+} from './WorkspaceSelection';
 
 export function revalidateDashboard() {
   revalidatePath('/[locale]/(auth)/(dashboard)', 'layout');
@@ -43,8 +53,28 @@ export async function getDashboardInvitations(user: { emailVerified: boolean }) 
 const resolveWorkspace = cache(
   async (locale: string, organizationSlug?: string, churchSlug?: string) => {
     const { user } = await getDashboardSession(locale);
+    const empty = {
+      organizationRoot: null,
+      organizationName: null,
+      organizationId: null,
+      churchRoot: null,
+      church: null,
+    };
     if (!organizationSlug) {
-      return { root: null, organizationId: null, church: null };
+      // A sectionless page still belongs to the user's own organization, even
+      // though its URL names none.
+      const organization = await getDefaultOrganization(user.id);
+      if (!organization) {
+        return empty;
+      }
+      const saved = await getSavedChurch(user.id, organization.id);
+      return {
+        organizationRoot: workspaceRoot(organization.slug),
+        organizationName: organization.name,
+        organizationId: organization.id,
+        churchRoot: saved ? workspaceRoot(organization.slug, saved.slug) : null,
+        church: saved,
+      };
     }
     const organizations = await getOrganizations(user.id);
     const organization = organizations.find((item) => item.slug === organizationSlug);
@@ -53,9 +83,18 @@ const resolveWorkspace = cache(
     }
 
     const organizationId = organization.id;
-    const root = workspaceRoot(organization.slug);
+    const scope = {
+      organizationRoot: workspaceRoot(organization.slug),
+      organizationName: organization.name,
+      organizationId,
+    };
     if (!churchSlug) {
-      return { root, organizationId, church: null };
+      const saved = await getSavedChurch(user.id, organizationId);
+      return {
+        ...scope,
+        churchRoot: saved ? workspaceRoot(organization.slug, saved.slug) : null,
+        church: saved,
+      };
     }
     const churches = await getChurches(organizationId);
     const target = churches.find((item) => churchSegment(item.slug) === churchSlug);
@@ -63,12 +102,21 @@ const resolveWorkspace = cache(
     if (!church || churchSegment(church.slug) !== churchSlug) {
       const requestHeaders = await headers();
       const path = requestHeaders.get('x-dashboard-path')?.split('?')[0];
-      if (churchAppPaths.some((mount) => path === `${root}/${churchSlug}${mount}`)) {
-        return { root, organizationId, church: null };
+      if (
+        churchAppPaths.some((mount) => path === `${scope.organizationRoot}/${churchSlug}${mount}`)
+      ) {
+        return { ...scope, churchRoot: null, church: null };
       }
-      return redirect({ href: workspacePath(root, churchesSection.path), locale });
+      return redirect({
+        href: organizationPath(scope.organizationRoot, churchesSection.path),
+        locale,
+      });
     }
-    return { root: workspaceRoot(organization.slug, church.slug), organizationId, church };
+    return {
+      ...scope,
+      churchRoot: workspaceRoot(organization.slug, church.slug),
+      church,
+    };
   },
 );
 

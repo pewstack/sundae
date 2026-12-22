@@ -13,10 +13,8 @@ import {
 import { Button } from '@sundae/design-system/components/button';
 import { useTranslations } from 'next-intl';
 import { createContext, use, useState } from 'react';
-import { appMenus, churchesSection } from '@/libs/AppMenus';
 import { setActiveChurchAction } from '@/libs/ChurchActions';
-import { workspacePath } from '@/libs/DashboardPaths';
-import { usePathname, useRouter } from '@/libs/I18nNavigation';
+import { useRouter } from '@/libs/I18nNavigation';
 
 const ChurchSwitchContext = createContext<((churchId: string) => Promise<void>) | null>(null);
 
@@ -28,9 +26,8 @@ export function useChurchSwitch() {
   return changeChurch;
 }
 
-function useSwitchHandler(options: { root: string | null; appId?: string }) {
+function useSwitchHandler(options: { organizationRoot: string | null; appId?: string }) {
   const router = useRouter();
-  const pathname = usePathname();
   const [requested, setRequested] = useState<string>();
   const [switching, setSwitching] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -41,16 +38,15 @@ function useSwitchHandler(options: { root: string | null; appId?: string }) {
     }
     setSwitching(true);
     try {
-      const section = appMenus.organizations.sections.find(
-        (item) => workspacePath(options.root, item.path) === pathname,
-      );
-      const landing = await setActiveChurchAction({
-        churchId,
-        appId: options.appId,
-        section: section?.id,
-        details: pathname.startsWith(`${workspacePath(options.root, churchesSection.path)}/`),
-      });
-      router.push(landing);
+      const landing = await setActiveChurchAction({ churchId, appId: options.appId });
+      // Settings own their URL. A church in the same organization leaves it
+      // alone, so only the page's own notion of the active church changes.
+      const { organizationRoot } = options;
+      if (!options.appId && organizationRoot && landing.startsWith(`${organizationRoot}/`)) {
+        router.refresh();
+      } else {
+        router.push(landing);
+      }
     } catch {
       setFailed(true);
     }
@@ -68,7 +64,7 @@ function useSwitchHandler(options: { root: string | null; appId?: string }) {
 }
 
 export function ChurchSwitch(props: {
-  root: string | null;
+  organizationRoot: string | null;
   appId?: string;
   children: React.ReactNode;
 }) {

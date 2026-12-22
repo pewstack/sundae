@@ -1,6 +1,5 @@
 import type { AppDefinition, createNavigationResolver, PermissionSet } from '@sundae/libs/registry';
 import { allows, normalizeAppPath } from '@sundae/libs/registry';
-import { appMenus } from './AppMenus';
 
 /**
  * Resolves the dashboard menu before sending destinations to the client.
@@ -58,10 +57,24 @@ export type Destination = {
   icon?: string;
 };
 
+export type WorkspaceSection = Destination & { pinId: string };
+
 export type WorkspaceApp = Destination & {
   id: string;
   accent?: string;
-  sections: (Destination & { pinId: string })[];
+  sections: WorkspaceSection[];
+};
+
+/**
+ * Everything outside the active church: the personal account and the
+ * organization the church belongs to, grouped by the scope each one covers.
+ */
+export type SettingsArea = {
+  id: string;
+  path: string;
+  name: string;
+  accent?: string;
+  groups: { id: string; name: string; accent: string; sections: WorkspaceSection[] }[];
 };
 
 /**
@@ -84,22 +97,42 @@ export function activeDestination<T extends { path: string }>(
  * Leaves record IDs and filters in their original church.
  * @param apps Apps accessible in the new church.
  * @param appId App open in the previous church.
- * @returns The same app's landing page when available, otherwise Organization.
+ * @returns The same app's landing page, or nothing when the church does not run it.
  */
 export function churchLanding(apps: readonly { id: string; path: string }[], appId: string) {
-  return apps.find((app) => app.id === appId)?.path ?? appMenus.organizations.path;
+  return apps.find((app) => app.id === appId)?.path;
 }
 
-// A section can live outside the host's root. Prefer the app's own mount when paths tie.
-export function dashboardView(apps: readonly [WorkspaceApp, ...WorkspaceApp[]], pathname: string) {
+export function settingsSections(settings: SettingsArea) {
+  return settings.groups.flatMap((group) => group.sections);
+}
+
+/**
+ * Chooses the shell the current route belongs to.
+ *
+ * Every church sits inside its organization's path, so the organization root
+ * prefixes each app. The church's own mounts are the more specific match and
+ * decide first; everything else belongs to the settings area.
+ * @param options Apps the active church runs and where the reader is.
+ * @param options.apps Product apps in catalog order.
+ * @param options.pathname Current path relative to the locale root.
+ * @returns The active app with the tabs to show beside it, or the settings area.
+ */
+export function dashboardView(options: { apps: readonly WorkspaceApp[]; pathname: string }) {
+  const { apps, pathname } = options;
+  // A section can live outside the host's root. Prefer the app's own mount when paths tie.
   const mounts = [
     ...apps.map((app) => ({ ...app, host: app })),
     ...apps.flatMap((host) => host.sections.map((section) => ({ ...section, host }))),
   ];
-  const app = activeDestination(mounts, pathname)?.host ?? apps[0];
+  const app = activeDestination(mounts, pathname)?.host;
+  if (!app) {
+    return { mode: 'settings' as const };
+  }
+
   const shortcuts = apps.slice(0, 3);
   if (!shortcuts.includes(app)) {
     shortcuts.splice(-1, 1, app);
   }
-  return { app, shortcuts };
+  return { mode: 'workspace' as const, app, shortcuts };
 }

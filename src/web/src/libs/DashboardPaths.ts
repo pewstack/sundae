@@ -36,12 +36,22 @@ export function workspaceRoot(organizationSlug: string, churchSlug?: string) {
 }
 
 /**
- * Mounts a manifest destination under the current workspace, leaving setup links unscoped.
- * @param root Verified workspace path, or null before setup.
+ * Mounts an app destination inside the active church, leaving setup links unscoped.
+ * @param root Verified church path, or null before a church is selected.
  * @param path Destination from the app manifest.
- * @returns A locale-independent workspace URL.
+ * @returns A locale-independent church URL.
  */
-export function workspacePath(root: string | null, path: string) {
+export function churchPath(root: string | null, path: string) {
+  return root ? `${root}${path}` : path;
+}
+
+/**
+ * Mounts a settings destination on the organization, outside every church.
+ * @param root Verified organization path, or null before setup.
+ * @param path Destination from the organization menu.
+ * @returns A locale-independent settings URL.
+ */
+export function organizationPath(root: string | null, path: string) {
   if (!root || path === accountPath) {
     return path;
   }
@@ -54,7 +64,7 @@ export function workspacePath(root: string | null, path: string) {
  * @param options.organizationSlug Slug of the only organization.
  * @param options.churches Churches the user can open in that organization.
  * @param options.savedChurchId Last selected church in this organization.
- * @param options.section Destination selected from the setup or account menu.
+ * @param options.section Settings destination selected from the setup or account menu.
  * @returns The scoped path or the church list when the user has a choice to make.
  */
 export function singleOrganizationLanding(options: {
@@ -64,13 +74,17 @@ export function singleOrganizationLanding(options: {
   section?: string;
 }) {
   const { churches, organizationSlug, savedChurchId, section } = options;
+  const organization = workspaceRoot(organizationSlug);
+  // Settings never carry a church, so the section decides the destination on its own.
+  if (section) {
+    return organizationPath(organization, section);
+  }
   const church =
     churches.length === 1 ? churches[0] : churches.find((item) => item.id === savedChurchId);
-  const root = workspaceRoot(organizationSlug, church?.slug);
-  if (section) {
-    return workspacePath(root, section);
+  if (church) {
+    return workspaceRoot(organizationSlug, church.slug);
   }
-  return !church && churches.length > 1 ? workspacePath(root, churchesSection.path) : root;
+  return churches.length > 1 ? organizationPath(organization, churchesSection.path) : organization;
 }
 
 // Only the first segment can collide with public routes and locale prefixes.

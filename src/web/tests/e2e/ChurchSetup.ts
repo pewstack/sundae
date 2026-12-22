@@ -3,13 +3,16 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { createFirstOrganization, signUp } from './Onboarding';
 
-export const createOrganization = async (page: Page) => {
-  const name = `Acme ${faker.string.alphanumeric(6)}`;
-  await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByRole('button', { name: 'Create organization' }).click();
-
-  await expect(page.getByLabel('Organization name', { exact: true })).toHaveValue(name);
-  return name;
+// Creating another organization while already signed in goes through the
+// avatar menu and the onboarding flow, not an inline dialog.
+export const createOrganization = async (page: Page, name?: string) => {
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('button', { name: /^Switch organization/u }).click();
+  await page.getByRole('menuitem', { name: 'Create an organization' }).click();
+  // The soft navigation can still show the previous page for a moment, which
+  // carries a field of the same name the form below must not fill instead.
+  await expect(page.getByRole('heading', { name: 'Create your organization' })).toBeVisible();
+  return await createFirstOrganization(page, name);
 };
 
 export const signUpAndCreateOrganization = async (page: Page, email = faker.internet.email()) => {
@@ -17,9 +20,10 @@ export const signUpAndCreateOrganization = async (page: Page, email = faker.inte
   return await createFirstOrganization(page);
 };
 
+// Churches belong to the organization, so the list never carries a church slug.
 export const openChurches = async (page: Page) => {
   await page.getByRole('link', { name: 'Churches' }).click();
-  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+(?:\/[a-z0-9-]+)?\/churches$/u);
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+\/churches$/u);
 };
 
 export const addChurch = async (page: Page, name: string) => {

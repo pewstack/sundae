@@ -9,7 +9,7 @@ import { Input } from '@sundae/design-system/components/input';
 import { ArrowRightIcon } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState, useTransition } from 'react';
-import { selectJoinedOrganization } from '@/libs/AuthClient';
+import { authClient, selectJoinedOrganization } from '@/libs/AuthClient';
 import { createChurchAction } from '@/libs/ChurchActions';
 import { workspaceRoot } from '@/libs/DashboardPaths';
 import { Link, useRouter } from '@/libs/I18nNavigation';
@@ -21,6 +21,9 @@ export function OnboardingForm(props: {
   const t = useTranslations('OnboardingPage');
   const locale = useLocale();
   const router = useRouter();
+  // The dashboard this redirects to reads the client's own organization list,
+  // which a server action never updates on its own.
+  const { refetch: refetchOrganizations } = authClient.useListOrganizations();
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState(props.organization?.name ?? '');
   const [error, setError] = useState<{ name?: string; form?: string }>({});
@@ -51,7 +54,8 @@ export function OnboardingForm(props: {
           return;
         }
         await selectJoinedOrganization(result.id);
-        router.refresh();
+        await refetchOrganizations();
+        router.push(`/onboarding?organizationId=${result.id}`);
       } catch {
         setError({ form: t('create_error') });
       }

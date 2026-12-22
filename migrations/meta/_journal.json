@@ -15,6 +15,13 @@
       "when": 1797864220458,
       "tag": "0001_songs",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797938834610,
+      "tag": "0002_parallel_kate_bishop",
+      "breakpoints": true
     }
   ]
 }

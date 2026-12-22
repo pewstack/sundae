@@ -24,9 +24,40 @@ export type ChurchListItem = ChurchSummary & {
   members?: { count: number; portraits: { name: string; image: string | null }[] };
 };
 
-// A church role and an organization role carry a grant in the same shape, so
-// the editor and its contracts are shared rather than mirrored here.
-export type { RoleActions, RoleResource, RoleSummary } from '@sundae/app-organizations/contracts';
+/**
+ * One membership the church settings' Users tab lists, naming the
+ * organization membership its actions take effect on.
+ */
+export type ChurchMemberSummary = {
+  id: string;
+  userId: string;
+  role: string;
+  createdAt: Date;
+  isCurrentUser: boolean;
+  user: { name: string; email: string; image: string | null };
+};
+
+/** An organization member a church may still add, not yet one of its own. */
+export type AssignableChurchMember = {
+  id: string;
+  user: { name: string; email: string; image: string | null };
+};
+
+/** A church's own name and logo, as its Preferences tab edits them. */
+export type ChurchPreferences = { id: string; name: string; logo: string | null };
+
+export type ChurchPreferencesActions = {
+  update: (input: { name: string; logo: string | null }) => Promise<void>;
+};
+
+/**
+ * Member calls a client lends to the church settings' Users tab.
+ */
+export type ChurchMemberActions = {
+  add?: (memberId: string) => Promise<void>;
+  remove?: (memberId: string) => Promise<void>;
+  changeRole?: (input: { memberId: string; role: string }) => Promise<void>;
+};
 
 /**
  * Church calls a client lends to this app. The client owns the request

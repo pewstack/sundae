@@ -21,7 +21,6 @@ import {
   OrganizationSlugValidation,
 } from '../../validations/OrganizationCreateValidation';
 import { OrganizationLogo, OrganizationMark } from './OrganizationLogo';
-import { OrganizationSwitcher } from './OrganizationSwitcher';
 
 const settingsSchema = OrganizationCreateValidation.extend({
   slug: OrganizationSlugValidation,
@@ -31,7 +30,7 @@ const settingsSchema = OrganizationCreateValidation.extend({
 });
 const zones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 
-function CreateOrganization(props: {
+export function CreateOrganization(props: {
   create: OrganizationActions['create'];
   illustration?: string;
 }) {
@@ -91,7 +90,7 @@ export function OrganizationDashboard(props: {
   organizations: OrganizationSummary[];
   activeOrganizationId: string | null;
   settings?: z.infer<typeof settingsSchema>;
-  actions: Pick<OrganizationActions, 'create' | 'update' | 'setActive'>;
+  actions: Pick<OrganizationActions, 'create' | 'update'>;
 }) {
   const t = useTranslations('Organization');
   const [processing, setProcessing] = useState(false);
@@ -140,20 +139,7 @@ export function OrganizationDashboard(props: {
   }
   return (
     <SettingsPage>
-      <SettingsHeading
-        title={active ? t('general') : t('organizations_heading')}
-        actions={
-          <OrganizationSwitcher
-            organizations={props.organizations}
-            active={active}
-            dirty={dirty}
-            disabled={busy}
-            setActive={props.actions.setActive}
-          >
-            <CreateOrganization create={props.actions.create} />
-          </OrganizationSwitcher>
-        }
-      />
+      <SettingsHeading title={active ? t('general') : t('organizations_heading')} />
       {props.settings ? (
         <form
           className="grid max-w-lg grid-cols-1 gap-3"

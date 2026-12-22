@@ -11,11 +11,11 @@ test.describe('Dashboard workspace', () => {
     await page.goto('/organization');
   });
 
-  test('fits the full organization title on one line beside the sidebar toggle', async ({
+  test('fits the full settings title without clipping beside the sidebar toggle', async ({
     page,
   }) => {
     const header = page.locator('[data-slot="sidebar-header"]');
-    const title = header.getByText('Organization', { exact: true });
+    const title = header.getByText('Organization settings', { exact: true });
     await expect(title).toBeVisible();
     await page.evaluate(async () => {
       await document.fonts.ready;
@@ -23,20 +23,13 @@ test.describe('Dashboard workspace', () => {
 
     async function expectTitleToFit(width: number) {
       await page.setViewportSize({ width, height: 900 });
+      // A longer name wraps instead of clipping, so only overflow is checked.
       await expect
         .poll(
-          async () =>
-            await title.evaluate((element) => {
-              const text = document.createRange();
-              text.selectNodeContents(element);
-              return {
-                lines: text.getClientRects().length,
-                clipped: element.scrollWidth > element.clientWidth,
-              };
-            }),
+          async () => await title.evaluate((element) => element.scrollWidth > element.clientWidth),
           { message: `Sidebar title at ${width}px` },
         )
-        .toStrictEqual({ lines: 1, clipped: false });
+        .toBe(false);
       await expect(header.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible();
     }
 
@@ -46,20 +39,16 @@ test.describe('Dashboard workspace', () => {
     await expectTitleToFit(2000);
   });
 
-  test('keeps the active page in sync across shortcuts, search and the sidebar', async ({
-    page,
-  }) => {
-    const apps = page.getByRole('navigation', { name: 'All apps' });
+  test('keeps the active page in sync across the sidebar, search and pins', async ({ page }) => {
     const sidebar = page.getByRole('navigation', { name: 'Workspace navigation' });
-    const organization = apps.getByRole('button', { name: 'Organization' });
-    await expect(organization).toHaveAttribute('aria-current', 'page');
-    await expect(apps.getByRole('button', { name: /Dashboard|Churches|Users/u })).toHaveCount(0);
+    // Settings sit outside every church, so the church's app tabs stay away.
+    await expect(page.getByRole('navigation', { name: 'All apps' })).toHaveCount(0);
+    // The account group is reached through the avatar menu instead, not shown here.
+    await expect(sidebar.getByRole('list', { name: 'Your account' })).toHaveCount(0);
     const sections = sidebar.getByRole('list', { name: 'Organization' });
     await expect(sections.getByRole('link')).toHaveText(['Preferences', 'Churches', 'Users']);
-    await expect(sections.getByRole('link', { name: 'Preferences' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    const preferences = sections.getByRole('link', { name: 'Preferences' });
+    await expect(preferences).toHaveAttribute('aria-current', 'page');
     await sidebar.getByRole('button', { name: 'Edit pins' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Users' }).click();
     const pinned = sidebar.getByRole('list', { name: 'Pinned' });
@@ -70,7 +59,6 @@ test.describe('Dashboard workspace', () => {
       page.getByText('Choose or create an organization in', { exact: false }),
     ).toBeVisible();
     await expect(users).toHaveAttribute('aria-current', 'page');
-    await expect(organization).toHaveAttribute('aria-current', 'page');
     await page.reload();
     await expect(users).toHaveAttribute('aria-current', 'page');
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
@@ -79,17 +67,13 @@ test.describe('Dashboard workspace', () => {
     const search = page.getByRole('combobox');
     await search.fill('nowhere');
     await expect(page.getByText('No matching pages.')).toBeVisible();
-    const landing = page
-      .getByRole('dialog')
-      .getByRole('option', { name: 'Organization · Preferences' });
     await search.fill('preferences');
-    await expect(landing).toBeVisible();
-    await search.fill('organization');
-    await expect(landing).toBeVisible();
+    await expect(
+      page.getByRole('dialog').getByRole('option', { name: 'Preferences' }),
+    ).toBeVisible();
     await search.fill('church');
     await page.getByRole('dialog').getByRole('option', { name: 'Churches' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your churches');
-    await expect(organization).toHaveAttribute('aria-current', 'page');
     await expect(sidebar.getByRole('link', { name: 'Churches' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -99,7 +83,7 @@ test.describe('Dashboard workspace', () => {
     await expect(search).toHaveValue('church');
     await expect(search).toBeFocused();
     await page.keyboard.press('Escape');
-    await organization.click();
+    await preferences.click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create an organization');
     await users.click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Users');
@@ -144,11 +128,11 @@ test.describe('Dashboard workspace', () => {
     await drawer.getByRole('link', { name: 'Churches' }).click();
     await expect(drawer).not.toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your churches');
-    await page.getByRole('button', { name: 'All apps' }).click();
-    await expect(page.getByRole('menuitem')).toHaveCount(1);
-    await expect(page.getByRole('menuitem', { name: 'Organization' })).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'All apps' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Account menu' }).click();
+    // Neither scope exists before setup, so the menu offers only the account.
+    await expect(page.getByRole('button', { name: 'Organization settings' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Church settings' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Manage your account' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Manage your account');
     await page.getByRole('button', { name: 'Notifications' }).click();

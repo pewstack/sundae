@@ -12,6 +12,7 @@ export const churchTable = pgTable(
       .references(() => organizationTable.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     slug: text('slug').notNull(),
+    logo: text('logo'),
     // Service plans belong to a local date and time, so the church carries its own zone
     timezone: text('timezone').default('UTC').notNull(),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
