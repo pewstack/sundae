@@ -25,10 +25,6 @@ updates:
       # The name of the group (identifier)
       pnpm-deps:
         update-types: [minor, patch]
-    # Only allow minor and patch updates
-    ignore:
-      - dependency-name: '*'
-        update-types: ['version-update:semver-major']
 
   # Enable version updates for GitHub Actions
   - package-ecosystem: github-actions
