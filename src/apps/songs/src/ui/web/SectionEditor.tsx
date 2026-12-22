@@ -5,8 +5,8 @@ import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { lyrics } from '../../Chart';
 import type { Key } from '../../Chart';
-import { lyricRows } from '../../ChartStructure';
-import { palette, placeChord } from '../../Composition';
+import { createSection, lyricRows } from '../../ChartStructure';
+import { palette, placeChord, replaceLyrics } from '../../Composition';
 import { HistoryButtons } from './ChartEditor';
 import { ChordPicker, LyricLine } from './LyricLine';
 import { AddSections, SectionActions } from './SongStructure';
@@ -92,6 +92,8 @@ export function SectionEditor(
   const t = useTranslations('Songs');
   const panel = useRef<HTMLDivElement>(null);
   const cursor = useRef({ line: 0, at: 0 });
+  const column = useRef<number | undefined>(undefined);
+  const [selected, setSelected] = useState(false);
   const { active, sections } = props;
   const section = sections[active];
   if (!section) {
@@ -102,18 +104,81 @@ export function SectionEditor(
   const lines = source?.lines ?? [];
   const { rows, cues } = lyricRows(lines);
   const chords = palette(props.songKey);
+  const selection = selected ? rows.map((row) => lyrics(row.line)).join('\n') : undefined;
+
+  function fieldAt(line: number) {
+    return panel.current?.querySelector<HTMLInputElement>(`input[data-line="${line}"]`);
+  }
+
+  function moveTo(line: number, at: number) {
+    const field = fieldAt(line);
+    if (field) {
+      const offset = Math.min(at, field.value.length);
+      const caret = field.value.slice(0, offset).isWellFormed() ? offset : offset + 1;
+      field.focus();
+      field.setSelectionRange(caret, caret);
+    }
+  }
 
   function focus(line: number, at: number) {
     requestAnimationFrame(() => {
-      const field = panel.current?.querySelector<HTMLInputElement>(`input[data-line="${line}"]`);
-      field?.focus();
-      field?.setSelectionRange(at, at);
+      moveTo(line, at);
     });
   }
 
+  function reset() {
+    column.current = undefined;
+    setSelected(false);
+  }
+
   function change(next: string[]) {
+    reset();
     if (source) {
-      props.onChange(sections.with(sourceIndex, { ...source, lines: next }), active);
+      // An empty, unmarked verse would otherwise disappear before the next section.
+      const sectionStart =
+        !source.start && !next[0]?.trim() ? createSection('verse', source.title) : undefined;
+      const updated = { ...source, ...sectionStart, lines: next };
+      props.onChange(sections.with(sourceIndex, updated), active);
+    }
+  }
+
+  function replace(index: number, inserted: string[]) {
+    change(selected ? replaceLyrics(lines, inserted) : lines.toSpliced(index, 1, ...inserted));
+  }
+
+  function navigate(event: React.KeyboardEvent<HTMLInputElement>, index: number) {
+    const { key, currentTarget: field } = event;
+    const shortcut = event.ctrlKey || event.metaKey;
+    if (shortcut && !event.altKey && !event.shiftKey && key.toLowerCase() === 'a') {
+      event.preventDefault();
+      const first = fieldAt(0);
+      first?.focus();
+      first?.select();
+      setSelected(rows.length > 1);
+      return;
+    }
+    if (shortcut || event.altKey || event.shiftKey) {
+      column.current = undefined;
+      return;
+    }
+    const toStart = ['ArrowLeft', 'ArrowUp', 'Home', 'Escape'].includes(key);
+    const toEnd = ['ArrowRight', 'ArrowDown', 'End'].includes(key);
+    if (selected && (toStart || toEnd)) {
+      event.preventDefault();
+      reset();
+      if (toEnd) {
+        moveTo(rows.length - 1, Infinity);
+      } else {
+        moveTo(0, 0);
+      }
+    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+      event.preventDefault();
+      const preferred = column.current ?? field.selectionStart ?? 0;
+      moveTo(index + (key === 'ArrowUp' ? -1 : 1), preferred);
+      // Restore the preferred column after blur, even when a short row clamped it.
+      column.current = preferred;
+    } else {
+      column.current = undefined;
     }
   }
 
@@ -161,15 +226,20 @@ export function SectionEditor(
                   index={index}
                   line={row.line}
                   chords={chords}
+                  selection={selection}
+                  onReset={reset}
+                  onNavigate={(event) => {
+                    navigate(event, index);
+                  }}
                   onCursor={(at) => {
                     cursor.current = { line: index, at };
                   }}
                   onChange={(value) => {
-                    change(lines.toSpliced(row.index, 1, value));
+                    replace(row.index, [value]);
                   }}
                   onSplit={(inserted, caret) => {
-                    change(lines.toSpliced(row.index, 1, ...inserted));
-                    focus(index + inserted.length - 1, caret);
+                    replace(row.index, inserted);
+                    focus((selected ? 0 : index) + lyricRows(inserted).rows.length - 1, caret);
                   }}
                   onMerge={(direction) => {
                     merge(direction === -1 ? index - 1 : index);

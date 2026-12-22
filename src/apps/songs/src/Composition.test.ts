@@ -6,6 +6,7 @@ import {
   pasteLines,
   placeChord,
   readLine,
+  replaceLyrics,
   setTags,
   splitLine,
   writeLine,
@@ -86,5 +87,24 @@ describe(pasteLines, () => {
       inserted: ['[C]One [G]new', '[A]next [D]three'],
       caret: 5,
     });
+  });
+});
+
+describe(replaceLyrics, () => {
+  it('clears the words and empty rows without deleting chords or performance cues', () => {
+    const lines = ['[G]First', '', '{ci: Pause}', '[D]Last [A]word', '{c: End}'];
+    expect(replaceLyrics(lines, [''])).toStrictEqual(['[G]', '{ci: Pause}', '[D][A]', '{c: End}']);
+  });
+
+  it('uses pasted chords and places additional rows before trailing directives', () => {
+    const lines = ['[G]First', '{x_note: 1}', '[D]Last', '{c: End}'];
+    expect(replaceLyrics(lines, ['[C]One', '{c: Soft}', 'Two', 'Three'])).toStrictEqual([
+      '[C]One',
+      '{x_note: 1}',
+      '{c: Soft}',
+      '[D]Two',
+      'Three',
+      '{c: End}',
+    ]);
   });
 });

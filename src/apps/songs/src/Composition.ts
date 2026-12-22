@@ -1,5 +1,6 @@
 import { lyrics, syllables, transposeChart } from './Chart';
 import type { Key } from './Chart';
+import { lyricRows } from './ChartStructure';
 import { directive } from './ChordPro';
 
 export type Note = { at: number; symbol: string };
@@ -119,4 +120,35 @@ export function pasteLines(options: { line: string; start: number; end: number; 
   const caret = lyrics(inserted[last] ?? '').length;
   inserted[last] += after;
   return { inserted, caret };
+}
+
+/**
+ * Replaces the editable rows while retaining cues, directives and chord-only lines.
+ * @param lines Original section body.
+ * @param inserted Pasted or typed rows, including any new chord positions.
+ * @returns The updated section body.
+ */
+export function replaceLyrics(lines: string[], inserted: string[]) {
+  const { rows } = lyricRows(lines);
+  const replacements = lyricRows(inserted).rows;
+  const next: string[] = [];
+  let start = 0;
+  let pasteStart = 0;
+  for (const [index, row] of rows.entries()) {
+    next.push(...lines.slice(start, row.index));
+    start = row.index + 1;
+    const replacement = replacements[index];
+    if (replacement) {
+      next.push(...inserted.slice(pasteStart, replacement.index));
+      pasteStart = replacement.index + 1;
+    }
+    const value = replacement?.line ?? '';
+    // Explicit pasted chords take precedence over the existing anchors on that row.
+    const line =
+      lyrics(value) === value ? changeLyric({ line: row.line, value, caret: value.length }) : value;
+    if (line || replacement) {
+      next.push(line);
+    }
+  }
+  return [...next, ...inserted.slice(pasteStart), ...lines.slice(start)];
 }

@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { isChord, lyrics } from '../../Chart';
 import { changeLyric, pasteLines, placeChord, readLine } from '../../Composition';
+import { pastedLyrics } from './PastedLyrics';
 
 export function ChordPicker(props: {
   chords: string[];
@@ -108,6 +109,9 @@ type RowProps = {
   chords: string[];
   onUndo?: () => void;
   onRedo?: () => void;
+  selection?: string;
+  onReset: () => void;
+  onNavigate: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   onCursor: (at: number) => void;
   onChange: (line: string) => void;
   onSplit: (lines: string[], caret: number) => void;
@@ -247,6 +251,7 @@ function ChordLane(props: RowProps & { input: React.RefObject<HTMLInputElement |
 export function LyricLine(props: RowProps) {
   const t = useTranslations('Songs');
   const input = useRef<HTMLInputElement>(null);
+  const plainPaste = useRef(false);
   const text = lyrics(props.line);
 
   function insert(value: string) {
@@ -255,13 +260,58 @@ export function LyricLine(props: RowProps) {
       return;
     }
     const { inserted, caret } = pasteLines({
-      line: props.line,
+      line: props.selection ? '' : props.line,
       start: target.selectionStart ?? 0,
       end: target.selectionEnd ?? 0,
       paste: value,
     });
     props.onSplit(inserted, caret);
   }
+
+  function copy(event: React.ClipboardEvent<HTMLInputElement>) {
+    if (props.selection) {
+      event.preventDefault();
+      event.clipboardData.setData('text/plain', props.selection);
+      if (event.type === 'cut') {
+        insert('');
+      }
+    }
+  }
+
+  function keyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+    const field = event.currentTarget;
+    const shortcut = event.ctrlKey || event.metaKey;
+    plainPaste.current = shortcut && event.shiftKey && event.key.toLowerCase() === 'v';
+    props.onNavigate(event);
+    if (event.defaultPrevented) {
+      return;
+    }
+    if (shortcut && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      props.onReset();
+      const restore = event.shiftKey ? props.onRedo : props.onUndo;
+      restore?.();
+    } else if (props.selection && (event.key === 'Backspace' || event.key === 'Delete')) {
+      event.preventDefault();
+      insert('');
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      insert('\n');
+    } else if (field.selectionStart === field.selectionEnd) {
+      if (event.key === 'Backspace' && field.selectionStart === 0 && props.index) {
+        event.preventDefault();
+        props.onMerge(-1);
+      }
+      if (event.key === 'Delete' && field.selectionEnd === text.length) {
+        event.preventDefault();
+        props.onMerge(1);
+      }
+    }
+  }
+
   return (
     <div className="min-w-0 [scrollbar-width:thin] overflow-x-auto text-chart-lyric leading-snug @min-[30rem]/score:@max-[35rem]/score:text-base">
       <div className="w-max min-w-full">
@@ -273,12 +323,24 @@ export function LyricLine(props: RowProps) {
           <input
             ref={input}
             data-line={props.index}
-            className="absolute inset-0 w-full min-w-0 rounded-none bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground/65 focus-visible:ring-0"
+            className={cn(
+              'absolute inset-0 w-full min-w-0 rounded-none bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground/65 focus-visible:ring-0',
+              props.selection && 'bg-primary/20 selection:bg-transparent',
+            )}
             aria-label={t('lyric_line', { number: props.index + 1 })}
             placeholder={t('type_lyrics')}
             value={text}
+            onBlur={() => {
+              plainPaste.current = false;
+              props.onReset();
+            }}
+            onPointerDown={props.onReset}
             onSelect={(event) => {
-              props.onCursor(event.currentTarget.selectionStart ?? 0);
+              const field = event.currentTarget;
+              if (props.selection && (field.selectionStart || field.selectionEnd !== text.length)) {
+                props.onReset();
+              }
+              props.onCursor(field.selectionStart ?? 0);
             }}
             onFocus={(event) => {
               props.onCursor(event.currentTarget.selectionStart ?? 0);
@@ -293,8 +355,11 @@ export function LyricLine(props: RowProps) {
                 }),
               );
             }}
+            onCopy={copy}
+            onCut={copy}
             onPaste={(event) => {
-              const value = event.clipboardData.getData('text/plain');
+              const value = pastedLyrics(event.clipboardData, plainPaste.current);
+              plainPaste.current = false;
               if (!value) {
                 return;
               }
@@ -305,28 +370,9 @@ export function LyricLine(props: RowProps) {
                 insert(value);
               }
             }}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) {
-                return;
-              }
-              const field = event.currentTarget;
-              if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
-                event.preventDefault();
-                const restore = event.shiftKey ? props.onRedo : props.onUndo;
-                restore?.();
-              } else if (event.key === 'Enter') {
-                event.preventDefault();
-                insert('\n');
-              } else if (field.selectionStart === field.selectionEnd) {
-                if (event.key === 'Backspace' && field.selectionStart === 0 && props.index) {
-                  event.preventDefault();
-                  props.onMerge(-1);
-                }
-                if (event.key === 'Delete' && field.selectionEnd === text.length) {
-                  event.preventDefault();
-                  props.onMerge(1);
-                }
-              }
+            onKeyDown={keyDown}
+            onKeyUp={() => {
+              plainPaste.current = false;
             }}
           />
         </div>
