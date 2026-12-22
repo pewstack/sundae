@@ -2,12 +2,15 @@
 
 import { OrganizationDashboard } from '@sundae/app-organizations/ui/web';
 import hillside from '@sundae/first-light/hillside.svg';
-import * as z from 'zod';
 import { authClient } from '@/libs/AuthClient';
 import { useRouter } from '@/libs/I18nNavigation';
-import { createOrganizationAction, selectOrganizationAction } from '@/libs/OrganizationActions';
-
-const metadataSchema = z.record(z.string(), z.unknown());
+import {
+  createOrganizationAction,
+  selectOrganizationAction,
+  updateOrganizationAction,
+} from '@/libs/OrganizationActions';
+import { readOrganizationMetadata, readOrganizationPreferences } from '@/libs/OrganizationMetadata';
+import { imageSource, imageValue } from '@/libs/StoragePaths';
 
 export function OrganizationDashboardHost(props: {
   organizationId: string | null;
@@ -16,10 +19,13 @@ export function OrganizationDashboardHost(props: {
   const router = useRouter();
   const { data: organizations, refetch, isPending } = authClient.useListOrganizations();
   const active = organizations?.find((item) => item.id === props.organizationId);
-  const raw: unknown = active?.metadata;
-  const metadata = metadataSchema.parse(typeof raw === 'string' ? JSON.parse(raw) : (raw ?? {}));
-  const timeZone = typeof metadata.timeZone === 'string' ? metadata.timeZone : 'UTC';
-  const weekStart = metadata.weekStart === 'monday' ? 'monday' : 'sunday';
+  const { timeZone, weekStart } = readOrganizationPreferences(
+    readOrganizationMetadata(active?.metadata),
+  );
+
+  // A stored logo is a storage key; the form turns a newly chosen one into a
+  // data URL, which previews as it is and reaches the action unchanged.
+  const listed = (organizations ?? []).map((item) => ({ ...item, logo: imageSource(item.logo) }));
 
   async function select(organizationId: string) {
     router.push(await selectOrganizationAction(organizationId));
@@ -31,11 +37,17 @@ export function OrganizationDashboardHost(props: {
       key={props.organizationId}
       loading={isPending}
       illustration={hillside.src}
-      organizations={organizations ?? []}
+      organizations={listed}
       activeOrganizationId={props.organizationId}
       settings={
         active && props.canUpdate
-          ? { name: active.name, slug: active.slug, timeZone, weekStart, logo: active.logo ?? null }
+          ? {
+              name: active.name,
+              slug: active.slug,
+              timeZone,
+              weekStart,
+              logo: imageSource(active.logo),
+            }
           : undefined
       }
       actions={{
@@ -51,14 +63,9 @@ export function OrganizationDashboardHost(props: {
           if (!active) {
             return { error: {} };
           }
-          const result = await authClient.organization.update({
-            organizationId: active.id,
-            data: {
-              name: input.name,
-              slug: input.slug,
-              logo: input.logo,
-              metadata: { ...metadata, timeZone: input.timeZone, weekStart: input.weekStart },
-            },
+          const result = await updateOrganizationAction(active.id, {
+            ...input,
+            logo: imageValue(input.logo),
           });
           if (!result.error) {
             await refetch();

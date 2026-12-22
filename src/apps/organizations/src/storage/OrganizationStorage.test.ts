@@ -1,0 +1,23 @@
+import { parseObjectKey } from '@sundae/libs/storage/keys';
+import { describe, expect, it } from 'vitest';
+import { organizationLogoKey } from './OrganizationStorage';
+
+describe(organizationLogoKey, () => {
+  it('files the logo under the organization that owns it', () => {
+    expect(organizationLogoKey({ organizationId: 'org-1', name: 'abc123.webp' })).toBe(
+      'org/org-1/logo/abc123.webp',
+    );
+  });
+
+  it('builds a key the reader can trace back to its organization', () => {
+    const key = organizationLogoKey({ organizationId: 'org-1', name: 'abc123.webp' });
+
+    expect(parseObjectKey(key)?.owners).toStrictEqual([{ type: 'org', id: 'org-1' }]);
+  });
+
+  it('refuses an identifier that would reach another tenant', () => {
+    expect(() => organizationLogoKey({ organizationId: '../org-2', name: 'abc123.webp' })).toThrow(
+      'Unsafe object key',
+    );
+  });
+});

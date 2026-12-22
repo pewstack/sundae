@@ -1,0 +1,1 @@
+export { churchOwnerType } from './ChurchStorage';
