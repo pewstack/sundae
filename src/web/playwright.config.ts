@@ -1,5 +1,7 @@
 import { once } from 'node:events';
+import { mkdtempSync } from 'node:fs';
 import net from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { defineConfig, devices } from '@playwright/test';
@@ -37,6 +39,12 @@ const PATH = `${path.join(import.meta.dirname, '..', '..', 'node_modules/.bin')}
 
 // Set webServer.url and use.baseURL with the location of the WebServer respecting the correct set port
 const baseURL = `http://localhost:${PORT}`;
+
+// Uploads land in a directory rather than a bucket, so the suite needs no
+// storage service. Fall back to a scratch directory when nothing configured
+// one, which is how the suite runs on CI.
+const storageDirectory =
+  process.env.FILE_STORAGE_DIRECTORY ?? mkdtempSync(path.join(tmpdir(), 'sundae-storage-'));
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -79,6 +87,16 @@ export default defineConfig({
       BROWSER_TO_TERMINAL_DISABLED: 'true',
       NEXT_PUBLIC_SENTRY_DISABLED: 'true',
       NEXT_PUBLIC_APP_URL: baseURL,
+      // The suite uploads a logo, so it needs somewhere to put it. A directory
+      // of its own keeps the run free of a storage service, and keeps shards
+      // from reading each other's objects.
+      STORAGE_DRIVER: 'file',
+      FILE_STORAGE_DIRECTORY: storageDirectory,
+      // `next start` runs with NODE_ENV=production, where these are required
+      // whichever driver is in use, so they only have to parse.
+      S3_STORAGE_ENDPOINT: 'http://localhost:8333',
+      S3_STORAGE_ACCESS_KEY_ID: 'e2e-only-access-key',
+      S3_STORAGE_SECRET_ACCESS_KEY: 'e2e-only-secret-key',
       PORT,
       PATH,
     },

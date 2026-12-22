@@ -17,7 +17,7 @@ We start simple, with the core apps only. Because the platform is modular, the i
 
 See the [development roadmap](docs/roadmap.md) for the proposed path to v1. Getting started, architecture and contributing guides are in the [documentation](https://pewstack.github.io/sundae/), sourced from [`docs/`](docs). Explore the [First Light design system](https://pewstack.github.io/sundae/design-system/) in Storybook.
 
-Run `mise run dev` to start the web app at `http://localhost:3000` and [Storybook](docs/contributing/components.md) at `http://localhost:6006`.
+With [mise](https://mise.jdx.dev) and Docker installed, `mise run dev` starts the web app at `http://localhost:3000` together with PostgreSQL and S3-compatible storage. [Storybook](docs/contributing/components.md) runs on the host with `mise run dev:storybook`, at `http://localhost:6006`. See [local setup](docs/local-setup.md) for the Docker-free alternative.
 
 ## License
 

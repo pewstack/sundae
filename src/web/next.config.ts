@@ -21,6 +21,9 @@ const baseConfig: NextConfig = {
     '@sundae/app-users',
     '@sundae/design-system',
   ],
+  // Bundle a self-contained server for the production container. Gated so the
+  // local build, the CI build cache and `next start` keep their usual output.
+  output: process.env.NEXT_OUTPUT_STANDALONE === 'true' ? 'standalone' : undefined,
   // Let file tracing reach workspace packages outside this app directory
   outputFileTracingRoot: monorepoRoot,
   poweredByHeader: false,

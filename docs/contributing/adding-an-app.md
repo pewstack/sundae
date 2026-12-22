@@ -130,7 +130,7 @@ Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-peo
 | `./ui/web`      | `@sundae/design-system`, the DOM            | no — it is the renderer  |
 | `./api`         | the web `Request`/`Response` pair           | yes, as an HTTP handler  |
 
-Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db` and `logger` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
+Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db`, `logger` and `storage` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
 
 No app package depends on `next` or `next-intl`, and `src/apps/**` is linted against both. The same lint confines `@sundae/design-system` and `react-dom` to `src/ui/web/`, so the one web-bound export names its platform instead of hiding inside a portable one. Put providers, hooks and metadata builders in `src/ui/`; put anything that paints in `src/ui/web/`. An app with no portable UI ships only `./ui/web`, as `churches` does.
 

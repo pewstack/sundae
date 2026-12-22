@@ -1,5 +1,6 @@
 import type { Database } from '../db/DbConnection';
 import type { Logger } from '../logger/Logger';
+import type { ObjectStorage } from '../storage/ObjectStorage';
 
 /**
  * Platform services an app receives from its host. Apps never build these
@@ -8,4 +9,5 @@ import type { Logger } from '../logger/Logger';
 export type AppRuntime = {
   db: Database;
   logger: Logger;
+  storage: ObjectStorage;
 };

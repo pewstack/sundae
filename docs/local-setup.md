@@ -1,6 +1,6 @@
 # Locally
 
-Install [mise](https://mise.jdx.dev), then run:
+Install [mise](https://mise.jdx.dev) and [Docker](https://docs.docker.com/get-started/get-docker/), then run:
 
 ```shell
 mise install
@@ -8,7 +8,28 @@ pnpm install
 mise run dev
 ```
 
-Open the web app at `http://localhost:3000` and [Storybook](/contributing/components) at `http://localhost:6006`. The development task also starts Spotlight and creates a local PGlite database. To work on components alone, use `mise run dev:storybook`.
+That starts the whole stack in Docker and runs the database migrations on the way up:
+
+| Service | Address | What it is |
+| --- | --- | --- |
+| Web app | `http://localhost:3000` | Next.js in development mode, hot reloading from your working copy |
+| PostgreSQL | `localhost:5432` | `postgres` / `postgres` / `postgres` |
+| Object storage | `http://localhost:8333` | SeaweedFS S3 gateway, bucket `sundae` |
+| Storage cluster | `http://localhost:9333` | The SeaweedFS master's status page |
+
+The first `mise run dev` takes a few minutes: the container installs the workspace into its own dependency volume, so Linux-built binaries never meet the ones `pnpm install` put on your host. Later runs reuse that volume and start in seconds.
+
+The credentials in `docker-compose.yml` and `docker/seaweedfs/s3.json` are committed on purpose: they only ever reach a container on your machine. A deployment supplies its own, see [self-hosting](/self-hosting).
+
+Stop the stack with `mise run dev:down`, or `mise run dev:reset` to throw away the database and everything in storage.
+
+[Storybook](/contributing/components) runs on the host, where it needs no backing service: `mise run dev:storybook` serves it at `http://localhost:6006`.
+
+## Without Docker
+
+`mise run dev:pglite` runs the web app, Spotlight and Storybook on the host against a local [PGlite](https://pglite.dev) database in `local.db`. It is lighter and starts faster, which is why the tests and CI use it.
+
+Uploads still work: anything run from the host gets `STORAGE_DRIVER=file`, which keeps them in `.storage` rather than reaching for a bucket. Point `S3_STORAGE_*` at a service of your own and set `STORAGE_DRIVER=s3` to use one instead.
 
 Mise reinstalls dependencies when `package.json` or `pnpm-lock.yaml` changes.
 

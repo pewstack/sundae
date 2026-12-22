@@ -17,15 +17,43 @@ _.path = ["{{ config_root }}/node_modules/.bin"]
 DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
 NEXT_TELEMETRY_DISABLED = "1"
 NEXT_PUBLIC_LOGGING_LEVEL = "debug"
+# Anything run from the host keeps its uploads in a directory rather than
+# reaching for a bucket, so `mise run dev:pglite` and the test suites need no
+# storage service. The Docker stack sets `STORAGE_DRIVER=s3` for itself.
+STORAGE_DRIVER = "file"
+FILE_STORAGE_DIRECTORY = "{{ config_root }}/.storage"
+# Points at the SeaweedFS container from `mise run dev`, for a host-run Next.js
+S3_STORAGE_ENDPOINT = "http://localhost:8333"
+S3_STORAGE_REGION = "us-east-1"
+S3_STORAGE_BUCKET = "sundae"
+S3_STORAGE_ACCESS_KEY_ID = "sundae-local-access-key"
+S3_STORAGE_SECRET_ACCESS_KEY = "sundae-local-secret-key"
+S3_STORAGE_FORCE_PATH_STYLE = "true"
 
 # Values for checks that run with NODE_ENV=production (typegen, build); shared by local runs and CI.
 [vars]
 production_app_url = "http://localhost:3008"
 production_auth_secret = "ci-only-secret-not-used-outside-ci-0123456789"
+production_s3_endpoint = "http://localhost:8333"
+production_s3_access_key_id = "ci-only-access-key"
+production_s3_secret_access_key = "ci-only-secret-key"
 web = "{{ config_root }}/src/web"
 libs = "{{ config_root }}/src/libs"
 
 [tasks.dev]
+description = "Run the stack in Docker: the web app, PostgreSQL and SeaweedFS"
+run = "docker compose up --build"
+
+[tasks."dev:down"]
+description = "Stop the Docker stack, keeping its database and object storage"
+run = "docker compose down"
+
+[tasks."dev:reset"]
+description = "Stop the Docker stack and discard everything it stored"
+run = "docker compose down --volumes"
+
+[tasks."dev:pglite"]
+description = "Run everything on the host against a local PGlite database, without Docker"
 depends = ["db-server:file", "dev:next", "dev:spotlight", "dev:storybook"]
 
 [tasks."dev:next"]
@@ -56,7 +84,7 @@ run = "next build"
 
 [tasks."build:next"]
 dir = "{{vars.web}}"
-env = { NEXT_PUBLIC_APP_URL = "{{vars.production_app_url}}", BETTER_AUTH_SECRET = "{{vars.production_auth_secret}}" }
+env = { NEXT_PUBLIC_APP_URL = "{{vars.production_app_url}}", BETTER_AUTH_SECRET = "{{vars.production_auth_secret}}", S3_STORAGE_ENDPOINT = "{{vars.production_s3_endpoint}}", S3_STORAGE_ACCESS_KEY_ID = "{{vars.production_s3_access_key_id}}", S3_STORAGE_SECRET_ACCESS_KEY = "{{vars.production_s3_secret_access_key}}" }
 run = "next build"
 
 [tasks.build-local]
@@ -84,7 +112,7 @@ run = "rimraf src/web/.next src/web/out coverage storybook-static"
 [tasks.typegen]
 description = "Generate Next.js route types needed by type-aware linting"
 dir = "{{vars.web}}"
-env = { NEXT_PUBLIC_APP_URL = "{{vars.production_app_url}}", BETTER_AUTH_SECRET = "{{vars.production_auth_secret}}" }
+env = { NEXT_PUBLIC_APP_URL = "{{vars.production_app_url}}", BETTER_AUTH_SECRET = "{{vars.production_auth_secret}}", S3_STORAGE_ENDPOINT = "{{vars.production_s3_endpoint}}", S3_STORAGE_ACCESS_KEY_ID = "{{vars.production_s3_access_key_id}}", S3_STORAGE_SECRET_ACCESS_KEY = "{{vars.production_s3_secret_access_key}}" }
 run = "next typegen"
 
 [tasks.lint]

@@ -36,6 +36,11 @@ yarn-error.log*
 # local env files
 .env*.local
 
+# Deployment secrets: the committed files are the .example templates
+.env
+.env.production
+docker/seaweedfs/s3.prod.json
+
 # Sentry Config File
 .env.sentry-build-plugin
 
@@ -51,6 +56,9 @@ next-env.d.ts
 
 # Database
 *.db
+
+# Uploads kept by the `file` storage driver
+.storage
 
 # Generated migrations are source and must be committed, even when a global
 # gitignore excludes *.sql

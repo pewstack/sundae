@@ -1,0 +1,130 @@
+name: sundae
+
+# The development stack: the web app, PostgreSQL and a SeaweedFS S3 gateway.
+# Storybook and Spotlight stay on the host, where they need no backing service
+# and start faster (`mise run dev:storybook`).
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      # Published so host-side `mise run db:migrate` and `db:studio` keep working
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      # 18 keeps its cluster in `/var/lib/postgresql/18/docker` and declares its
+      # volume one level up; mounting the old `/data` path makes it refuse to start
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    # The all-in-one command: master, volume, filer and S3 gateway in one process
+    command: >
+      server
+      -dir=/data
+      -ip=storage
+      -s3
+      -s3.port=8333
+      -s3.config=/etc/seaweedfs/s3.json
+      -master.volumeSizeLimitMB=128
+      -volume.max=10
+    ports:
+      - '${S3_PORT:-8333}:8333'
+      - '${S3_MASTER_PORT:-9333}:9333'
+    volumes:
+      - seaweed-data:/data
+      - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ['CMD', 'curl', '--fail', 'http://localhost:9333/cluster/status']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Creates the bucket once the gateway answers, then exits. `weed shell` fails
+  # when the bucket is already there, so a restart checks the listing first and
+  # only creates what is missing.
+  storage-init:
+    image: chrislusf/seaweedfs:4.59
+    depends_on:
+      storage:
+        condition: service_healthy
+    entrypoint: ['sh', '-c']
+    command:
+      - >
+        echo 's3.bucket.list' | weed shell -master=storage:9333
+        | grep -q '^[[:space:]]*${S3_STORAGE_BUCKET:-sundae}[[:space:]]'
+        && echo 'bucket ${S3_STORAGE_BUCKET:-sundae} already exists'
+        || echo 's3.bucket.create -name ${S3_STORAGE_BUCKET:-sundae}' | weed shell -master=storage:9333
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+      target: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
+    ports:
+      - '${WEB_PORT:-3000}:3000'
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres
+      STORAGE_DRIVER: s3
+      S3_STORAGE_ENDPOINT: http://storage:8333
+      S3_STORAGE_REGION: ${S3_STORAGE_REGION:-us-east-1}
+      S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-sundae}
+      S3_STORAGE_ACCESS_KEY_ID: ${S3_STORAGE_ACCESS_KEY_ID:-sundae-local-access-key}
+      S3_STORAGE_SECRET_ACCESS_KEY: ${S3_STORAGE_SECRET_ACCESS_KEY:-sundae-local-secret-key}
+      S3_STORAGE_FORCE_PATH_STYLE: 'true'
+      NEXT_PUBLIC_APP_URL: http://localhost:${WEB_PORT:-3000}
+      # Local development only; a deployment generates its own
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-sundae-local-development-secret-0123456789}
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_LOGGING_LEVEL: ${NEXT_PUBLIC_LOGGING_LEVEL:-debug}
+      NEXT_PUBLIC_SENTRY_DISABLED: 'true'
+    volumes:
+      - .:/app
+      # Container-owned dependency trees, so Linux-built native binaries never
+      # meet the host's and the build cache survives a restart
+      - node-modules-root:/app/node_modules
+      - node-modules-web:/app/src/web/node_modules
+      - node-modules-libs:/app/src/libs/node_modules
+      - node-modules-design-system:/app/src/design-system/node_modules
+      - node-modules-churches:/app/src/apps/churches/node_modules
+      - node-modules-counter:/app/src/apps/counter/node_modules
+      - node-modules-organizations:/app/src/apps/organizations/node_modules
+      - node-modules-songs:/app/src/apps/songs/node_modules
+      - node-modules-users:/app/src/apps/users/node_modules
+      - next-cache:/app/src/web/.next
+    healthcheck:
+      test: ['CMD', 'curl', '--fail', 'http://localhost:3000/en']
+      interval: 10s
+      timeout: 5s
+      # A cold start installs the workspace and migrates before Next.js listens
+      start_period: 300s
+      retries: 10
+
+volumes:
+  postgres-data:
+  seaweed-data:
+  next-cache:
+  node-modules-root:
+  node-modules-web:
+  node-modules-libs:
+  node-modules-design-system:
+  node-modules-churches:
+  node-modules-counter:
+  node-modules-organizations:
+  node-modules-songs:
+  node-modules-users:

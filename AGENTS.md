@@ -3,11 +3,12 @@
 ## Layout
 pnpm workspaces monorepo. All source lives under `src/`; the root holds configuration, `migrations/`, `docs/` and `scripts/` only. Clients: `src/web/` (Next.js), `src/mobile/` (placeholder). Framework: `src/libs/` (pure TypeScript, no DOM, no React Native). Design system: `src/design-system/`. Apps: `src/apps/<name>/`, published as `@sundae/app-<name>`.
 - Every package ships from its own `src/` (`src/libs/src/…`, `src/apps/<name>/src/…`).
-- `src/libs` is the framework only: app registry, DB and logger factories, the navigation and `SundaeConfig` contracts. **No tables, no domain logic, no translations.** It imports nothing from an app.
-- Libs exposes subpaths (`@sundae/libs/registry`, `/db`, `/logger`, `/navigation`, `/config`); add new ones to its `exports` map.
+- `src/libs` is the framework only: app registry, DB, logger and object storage factories, the navigation and `SundaeConfig` contracts. **No tables, no domain logic, no translations.** It imports nothing from an app.
+- Libs exposes subpaths (`@sundae/libs/registry`, `/db`, `/logger`, `/navigation`, `/config`, `/storage`, `/storage/keys`); add new ones to its `exports` map.
+- `/storage` holds the drivers and is server-only; `/storage/keys` is the key convention alone, so a browser bundle may import it. Build and read keys only with `buildObjectKey` and `parseObjectKey`: an object is filed under what owns it, as `org/<id>/…` or `org/<id>/church/<id>/…`, so a bucket policy can scope a tenant to its prefix.
 - Libs may hold React contracts (providers, hooks) but never a component: its tsconfig omits `dom`, so a host element fails to compile.
 - Every domain is an app, including users, organizations and churches. Put code in an app package, not in libs.
-- Libs and app packages take configuration as arguments; clients own their `Env.ts` and inject the values. Apps receive `db` and `logger` as an `AppRuntime`.
+- Libs and app packages take configuration as arguments; clients own their `Env.ts` and inject the values. Apps receive `db`, `logger` and `storage` as an `AppRuntime`.
 - `@/` resolves inside the owning client only. Cross-workspace imports use `@sundae/…`.
 
 ## Configuration
