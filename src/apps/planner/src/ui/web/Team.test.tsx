@@ -301,6 +301,30 @@ describe(ServiceTeam, () => {
       .not.toBeInTheDocument();
   });
 
+  it('keeps the search and reviewed volunteer when switching between panel and dialog', async () => {
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue([
+      { ...grace, ...flags, overlap: true },
+      { ...ben, ...flags },
+    ]);
+    const schedule = vi.fn<ScheduleAction>();
+    await render(board({ candidates, schedule, view: linked }));
+    await page.getByRole('searchbox').fill('Grace');
+    const person = page.getByRole('radio', { name: /Grace Park/u });
+    await person.click();
+    const review = page.getByRole('checkbox', { name: 'I’ve reviewed these conflicts' });
+    await review.click();
+    await page.viewport(390, 844);
+    await expect.element(page.getByRole('dialog')).toBeVisible();
+    await expect.element(page.getByRole('searchbox')).toHaveValue('Grace');
+    await expect.element(person).toBeChecked();
+    await expect.element(review).toBeChecked();
+    await page.viewport(1440, 960);
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(person).toBeChecked();
+    await expect.element(page.getByRole('button', { name: 'Assign volunteer' })).toBeEnabled();
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
   it('resets the selection and warning review when candidate availability changes', async () => {
     const candidates = vi
       .fn<CandidateAction>()

@@ -435,9 +435,18 @@ export function BatchDialog(props: Options) {
         }}
       >
         <DialogTrigger asChild>
-          <Button variant={repeat ? 'default' : 'outline'}>
+          <Button
+            variant={repeat ? 'default' : 'outline'}
+            className={
+              repeat
+                ? '@max-xl:min-h-11 @max-xl:flex-1 @max-xl:px-1'
+                : '@max-xl:size-11 @max-xl:shrink-0 @max-xl:p-0'
+            }
+            aria-label={label}
+            title={repeat ? undefined : label}
+          >
             {repeat ? <CalendarPlusIcon aria-hidden="true" /> : <UsersIcon aria-hidden="true" />}
-            {label}
+            {repeat ? label : <span className="@max-xl:hidden">{label}</span>}
           </Button>
         </DialogTrigger>
         <DialogContent

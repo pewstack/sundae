@@ -60,15 +60,6 @@ function CandidateList(props: { heading: string; people: (Candidate | Volunteer)
   );
 }
 
-type PickerProps = {
-  people: (Candidate | Volunteer)[];
-  hasLookup: boolean;
-  current?: string;
-  role: string;
-  replace: boolean;
-  onAssign: (person: Volunteer | Candidate) => void;
-};
-
 function sameChoice(current: Volunteer | Candidate, previous: Volunteer | Candidate) {
   if (current.userId !== previous.userId) {
     return false;
@@ -79,92 +70,16 @@ function sameChoice(current: Volunteer | Candidate, previous: Volunteer | Candid
   return !('overlap' in current) && !('overlap' in previous);
 }
 
-export function VolunteerPicker(props: PickerProps) {
-  const t = useTranslations('Planner');
-  const locale = useLocale();
-  const [query, setQuery] = useState('');
-  const [choice, setChoice] = useState<Volunteer | Candidate>();
-  const [reviewed, setReviewed] = useState(false);
-  const search = query.trim().toLocaleLowerCase(locale);
-  const matches = props.people.filter(
-    (person) =>
-      person.userId !== props.current &&
-      (person.name || t('unnamed')).toLocaleLowerCase(locale).includes(search),
-  );
-  const selected = choice && matches.find((person) => sameChoice(person, choice));
-  if (choice && !selected) {
-    setChoice(undefined);
-    setReviewed(false);
-  }
-  const review = selected && hasConflict(selected);
-  return (
-    <>
-      <Field label={t('find_volunteer')}>
-        <SearchField
-          label={t('find_volunteer')}
-          value={query}
-          onChange={(value) => {
-            setQuery(value);
-            setChoice(undefined);
-            setReviewed(false);
-          }}
-        />
-      </Field>
-      {matches.length ? (
-        <RadioGroup
-          aria-label={t('volunteer_for', { name: props.role })}
-          className="min-w-0 gap-4"
-          value={selected?.userId ?? ''}
-          onValueChange={(id) => {
-            setChoice(matches.find((person) => person.userId === id));
-            setReviewed(false);
-          }}
-        >
-          <CandidateList
-            heading={t(props.hasLookup ? 'available_people' : 'team')}
-            people={matches.filter((person) => !hasConflict(person))}
-          />
-          <CandidateList heading={t('conflicts')} people={matches.filter(hasConflict)} />
-        </RadioGroup>
-      ) : (
-        <output>{t(search ? 'no_matches' : 'no_candidates')}</output>
-      )}
-      <div className="sticky bottom-0 grid gap-2 border-t border-border bg-card py-3">
-        {review && (
-          <Label>
-            <Checkbox
-              checked={reviewed}
-              onCheckedChange={(checked) => {
-                setReviewed(checked === true);
-              }}
-            />
-            {t('review_conflicts')}
-          </Label>
-        )}
-        <p className="text-caption text-subtle-foreground">{t('unsent_hint')}</p>
-        <Button
-          disabled={!selected || (review && !reviewed)}
-          onClick={() => {
-            if (selected) {
-              props.onAssign(selected);
-            }
-          }}
-        >
-          {t(props.replace ? 'replace' : 'assign')}
-        </Button>
-      </div>
-    </>
-  );
-}
-
-// The picker is keyed by position and version. Discard out-of-order replies
-// and recheck while open because availability can change without a draft save.
-export function useCandidates(props: {
+type CandidateOptions = {
   lookup?: CandidateAction;
   target: CandidateRequest;
   team: Team;
   onVerify: () => Promise<boolean>;
-}) {
+};
+
+// The picker is keyed by position and version. Discard out-of-order replies
+// and recheck while open because availability can change without a draft save.
+function useCandidates(props: CandidateOptions) {
   const { lookup, team } = props;
   const { id, version, positionId } = props.target;
   const [result, setResult] = useState<{
@@ -206,4 +121,104 @@ export function useCandidates(props: {
     return team.volunteers;
   }
   return result?.team === team && result.lookup === lookup ? result.people : undefined;
+}
+
+export function useVolunteerPicker(props: CandidateOptions & { current?: string }) {
+  const t = useTranslations('Planner');
+  const locale = useLocale();
+  const people = useCandidates(props);
+  const [query, setQuery] = useState('');
+  const [choice, setChoice] = useState<Volunteer | Candidate>();
+  const [reviewed, setReviewed] = useState(false);
+  const search = query.trim().toLocaleLowerCase(locale);
+  const matches = (Array.isArray(people) ? people : []).filter(
+    (person) =>
+      person.userId !== props.current &&
+      (person.name || t('unnamed')).toLocaleLowerCase(locale).includes(search),
+  );
+  const selected = choice && matches.find((person) => sameChoice(person, choice));
+  if (choice && !selected) {
+    setChoice(undefined);
+    setReviewed(false);
+  }
+  return {
+    people,
+    matches,
+    query,
+    selected,
+    reviewed,
+    setReviewed,
+    handleSearch: (value: string) => {
+      setQuery(value);
+      setChoice(undefined);
+      setReviewed(false);
+    },
+    handleSelect: (id: string) => {
+      setChoice(matches.find((person) => person.userId === id));
+      setReviewed(false);
+    },
+  };
+}
+
+export function VolunteerPicker(props: {
+  picker: ReturnType<typeof useVolunteerPicker>;
+  hasLookup: boolean;
+  role: string;
+  replace: boolean;
+  onAssign: (person: Volunteer | Candidate) => void;
+}) {
+  const t = useTranslations('Planner');
+  const { query, matches, selected, reviewed } = props.picker;
+  const review = selected && hasConflict(selected);
+  return (
+    <>
+      <Field label={t('find_volunteer')}>
+        <SearchField
+          label={t('find_volunteer')}
+          value={query}
+          onChange={props.picker.handleSearch}
+        />
+      </Field>
+      {matches.length ? (
+        <RadioGroup
+          aria-label={t('volunteer_for', { name: props.role })}
+          className="min-w-0 gap-4"
+          value={selected?.userId ?? ''}
+          onValueChange={props.picker.handleSelect}
+        >
+          <CandidateList
+            heading={t(props.hasLookup ? 'available_people' : 'team')}
+            people={matches.filter((person) => !hasConflict(person))}
+          />
+          <CandidateList heading={t('conflicts')} people={matches.filter(hasConflict)} />
+        </RadioGroup>
+      ) : (
+        <output>{t(query.trim() ? 'no_matches' : 'no_candidates')}</output>
+      )}
+      <div className="sticky bottom-0 grid gap-2 border-t border-border bg-card py-3">
+        {review && (
+          <Label>
+            <Checkbox
+              checked={reviewed}
+              onCheckedChange={(checked) => {
+                props.picker.setReviewed(checked === true);
+              }}
+            />
+            {t('review_conflicts')}
+          </Label>
+        )}
+        <p className="text-caption text-subtle-foreground">{t('unsent_hint')}</p>
+        <Button
+          disabled={!selected || (review && !reviewed)}
+          onClick={() => {
+            if (selected) {
+              props.onAssign(selected);
+            }
+          }}
+        >
+          {t(props.replace ? 'replace' : 'assign')}
+        </Button>
+      </div>
+    </>
+  );
 }
