@@ -40,8 +40,8 @@ All available tasks are defined in `mise.toml`; list them with `mise tasks`.
 
 ## Sample data
 
-`mise run dev` seeds two sample accounts, an organization and a church on every start where `NEXT_PUBLIC_DEMO_MODE` is `true` — the default for the Docker stack — so you can sign in and exercise both an editor and a read-only role without creating them by hand. Sign in as `editor@sundae.sample` or `reader@sundae.sample`, password `sundae-sample`.
+`mise run dev` seeds two sample accounts, an organization and a church on every start where `DEMO_MODE` is `true` — the default for the Docker stack — so you can sign in and exercise both an editor and a read-only role without creating them by hand. Sign in as `editor@sundae.sample` or `reader@sundae.sample`, password `sundae-sample`.
 
 Seeding is safe to repeat: it creates no duplicates and leaves any data you added yourself untouched, which is why the entrypoint reruns it on every container start rather than only the first. Run it by hand with `mise run db:seed`; it refuses to run when `NODE_ENV=production`.
 
-`mise run db:reset-demo` does the opposite: it wipes every table first, then reseeds the same scenario. It only runs with `NEXT_PUBLIC_DEMO_MODE=true` set, which also shows the sample accounts on the sign-in screen — see [self-hosting](/self-hosting#demo-mode) for running it on a schedule.
+`mise run db:reset-demo` does the opposite: it wipes every table first, then reseeds the same scenario. It only runs with `DEMO_MODE=true` set, which also shows the sample accounts on the sign-in screen — see [self-hosting](/self-hosting#demo-mode) for running it on a schedule.

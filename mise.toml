@@ -17,7 +17,7 @@ _.path = ["{{ config_root }}/node_modules/.bin"]
 DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
 NEXT_TELEMETRY_DISABLED = "1"
 NEXT_PUBLIC_LOGGING_LEVEL = "debug"
-NEXT_PUBLIC_DEMO_MODE = "true"
+DEMO_MODE = "true"
 # Anything run from the host keeps its uploads in a directory rather than
 # reaching for a bucket, so `mise run dev:pglite`, the builds and the test
 # suites need no storage service and no bucket credentials to stand in for one.
@@ -184,7 +184,7 @@ dir = "{{ config_root }}"
 run = "dotenv -c -- tsx scripts/seed.ts"
 
 [tasks."db:reset-demo"]
-description = "Wipe every table and reseed the sample scenario; only runs when NEXT_PUBLIC_DEMO_MODE=true"
+description = "Wipe every table and reseed the sample scenario; only runs when DEMO_MODE=true"
 dir = "{{ config_root }}"
 run = "dotenv -c -- tsx scripts/demo-reset.ts"
 

@@ -2,9 +2,9 @@
  * Wipes every app's tables and reseeds the same sample scenario `scripts/seed.ts`
  * creates, so a public demo deployment resets to a clean, known state daily.
  *
- * Only ever intended for a deployment with `NEXT_PUBLIC_DEMO_MODE=true` — the
- * check below is the guard against running this against real data. Nothing in
- * the stack schedules it; see docs/self-hosting.md for a cron example.
+ * Only ever intended for a deployment with `DEMO_MODE=true` — the check below
+ * is the guard against running this against real data. Nothing in the stack
+ * schedules it; see docs/self-hosting.md for a cron example.
  */
 import process from 'node:process';
 import * as churchesDb from '@sundae/app-churches/db';
@@ -19,8 +19,8 @@ import { getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { seedScenario } from './seed/Scenario';
 
-if (process.env.NEXT_PUBLIC_DEMO_MODE !== 'true') {
-  throw new Error('Refusing to reset: only safe on a deployment with NEXT_PUBLIC_DEMO_MODE=true.');
+if (process.env.DEMO_MODE !== 'true') {
+  throw new Error('Refusing to reset: only safe on a deployment with DEMO_MODE=true.');
 }
 
 const databaseUrl = process.env.DATABASE_URL;
