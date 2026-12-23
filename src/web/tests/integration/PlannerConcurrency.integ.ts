@@ -35,6 +35,50 @@ function pausedDispatch() {
   return { dispatch, started: started.promise, finish: result.resolve };
 }
 
+test.describe('Planner positions', () => {
+  test('commits only one of two concurrent changes to the same group', async () => {
+    await withPostgres(async (db) => {
+      const { id, positionId } = await assignReader(db);
+      const groups = ['Worship', 'Production'];
+      const recipients: string[] = [];
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute('SELECT id FROM planner_plan FOR UPDATE');
+        const writes = groups.map(
+          async (group) =>
+            await changeSchedule({
+              db,
+              churchId: 'north',
+              userId: 'editor',
+              locale: 'en',
+              change: { type: 'regroup', id, positionId, version: 1, group },
+              dispatch: async (message) => {
+                recipients.push(message.to);
+                return await Promise.resolve('sent' as const);
+              },
+            }),
+        );
+        await waitForBlockedQueries(db, 2);
+        return writes;
+      });
+      const results = await Promise.all(pending);
+      expect(results.toSorted()).toEqual(['conflict', 'ok']);
+      expect(recipients).toHaveLength(0);
+      const rows = await db.$client.query(`
+        SELECT version, group_label, user_id, status FROM planner_position
+        JOIN planner_plan ON planner_plan.id = planner_position.plan_id
+      `);
+      expect(rows.rows).toEqual([
+        {
+          version: 2,
+          group_label: groups[results.indexOf('ok')],
+          user_id: 'reader',
+          status: 'assigned',
+        },
+      ]);
+    });
+  });
+});
+
 test.describe('Planner dispatch', () => {
   test('releases the connection for edits and a volunteer response while email is pending', async () => {
     await withPostgres(async (db) => {

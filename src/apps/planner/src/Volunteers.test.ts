@@ -145,6 +145,30 @@ describe(validLeaders, () => {
     expect(validLeaders(order, copy.positions)).toBeFalsy();
   });
 
+  it('copies grouped and legacy requirements without assignment or request data', () => {
+    const assigned = {
+      ...position,
+      group: 'Worship',
+      userId: 'sam',
+      membership: 'member',
+      status: 'accepted',
+      requestId: 'request',
+      respondedAt: new Date(),
+    };
+    const legacy = { ...position, id: 'legacy', serviceId: null };
+    const copy = copySchedule({ times, order, positions: [assigned, legacy] });
+    expect(copy.positions).toStrictEqual([
+      {
+        id: copy.order.items[0]?.positionId,
+        name: 'Piano',
+        group: 'Worship',
+        serviceId: copy.times[2]?.id,
+      },
+      { id: expect.any(String), name: 'Piano', group: null, serviceId: null },
+    ]);
+    expect(copy.positions[1]?.id).not.toBe(legacy.id);
+  });
+
   it('rejects leaders who do not cover every chosen time', () => {
     expect(
       validLeaders({ ...order, items: [{ ...item, serviceIds: null }] }, [position]),

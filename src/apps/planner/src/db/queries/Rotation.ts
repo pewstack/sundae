@@ -2,7 +2,7 @@ import { and, between, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, Rotation } from '../../contracts';
 import { periodLength } from '../../MultiWeek';
 import { maxDayOffset } from '../../Schedule';
-import { overlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
+import { overlaps, positionGroup, remainingDuty, unavailableDuring } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
@@ -52,7 +52,11 @@ async function candidates(scope: Scope, input: Rotation) {
         eq(position.name, input.name),
       ),
     );
-  const byPlan = Map.groupBy(rows, (row) => row.planId);
+  const group = positionGroup(input.group);
+  const byPlan = Map.groupBy(
+    rows.filter((row) => positionGroup(row.group) === group),
+    (row) => row.planId,
+  );
   const now = Date.now();
   return records
     .flatMap((record) => {
@@ -166,7 +170,8 @@ async function reviewRotation(scope: Scope, input: Rotation, accounts: Accounts)
   const fingerprint = await digest(
     JSON.stringify([scope.churchId, input, versions, changes, dates]),
   );
-  return { changes, review: { fingerprint, dates } };
+  const { serviceTypeId, name, group, time } = input;
+  return { changes, review: { fingerprint, dates, role: { serviceTypeId, name, group, time } } };
 }
 
 export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview | PlannerResult> {

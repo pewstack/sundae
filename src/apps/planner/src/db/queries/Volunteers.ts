@@ -13,6 +13,7 @@ import { allows } from '@sundae/libs/registry';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { plannerApp } from '../../AppDefinition';
 import type { LeaderChoice, Position, ServiceOrder } from '../../contracts';
+import { positionGroup } from '../../Volunteers';
 import { plannerPositionTable as position } from '../index';
 
 export type ChurchScope = { db: DbExecutor; churchId: string };
@@ -147,14 +148,19 @@ export function assignee(row: PositionRow, accounts: Map<string, Account>) {
 }
 
 export function definition(row: Position): Position {
-  return { id: row.id, name: row.name, serviceId: row.serviceId };
+  return { id: row.id, name: row.name, group: positionGroup(row.group), serviceId: row.serviceId };
 }
 
-export async function positionsFor(scope: ChurchScope, planId: string) {
+export async function positionsFor(scope: ChurchScope, planId: string | string[]) {
   return await scope.db
     .select()
     .from(position)
-    .where(and(eq(position.churchId, scope.churchId), eq(position.planId, planId)))
+    .where(
+      and(
+        eq(position.churchId, scope.churchId),
+        Array.isArray(planId) ? inArray(position.planId, planId) : eq(position.planId, planId),
+      ),
+    )
     .orderBy(position.createdAt, position.id);
 }
 
@@ -165,28 +171,30 @@ function resolvedName(account: Account | undefined, fallback: string) {
   return fallback;
 }
 
-export async function resolveLeaders(
+export async function leaderAccounts(
   scope: ChurchScope & { coordinatorId?: string },
-  source: { id: string; order: ServiceOrder },
+  data: { positions: PositionRow[]; orders: ServiceOrder[] },
 ) {
-  const positions = await positionsFor(scope, source.id);
-  const linked = new Set(source.order.items.map((item) => item.positionId));
-  const ids = positions.flatMap((row) =>
-    row.userId && row.status === 'accepted' && (scope.coordinatorId || linked.has(row.id))
-      ? [row.userId]
-      : [],
-  );
-  ids.push(...source.order.items.flatMap((item) => (item.memberId ? [item.memberId] : [])));
-  const accounts = ids.length ? await roster(scope, ids) : new Map<string, Account>();
-  const choices: LeaderChoice[] = positions.map((row) => ({
-    ...definition(row),
-    leader:
-      scope.coordinatorId && row.status === 'accepted'
-        ? resolvedName(assignee(row, accounts), row.name)
-        : row.name,
-  }));
+  const items = data.orders.flatMap((order) => order.items);
+  const linked = new Set(items.map((item) => item.positionId));
+  const ids = new Set(items.flatMap((item) => (item.memberId ? [item.memberId] : [])));
+  for (const row of data.positions) {
+    if (row.userId && row.status === 'accepted' && (scope.coordinatorId || linked.has(row.id))) {
+      ids.add(row.userId);
+    }
+  }
+  return ids.size ? await roster(scope, [...ids]) : new Map<string, Account>();
+}
+
+export function resolveOrder(options: {
+  order: ServiceOrder;
+  positions: PositionRow[];
+  accounts: Map<string, Account>;
+}) {
+  const { order, positions, accounts } = options;
+  const byId = new Map(positions.map((row) => [row.id, row]));
   const leaders: Record<string, string> = {};
-  const items = source.order.items.map((item) => {
+  const items = order.items.map((item) => {
     if (item.memberId) {
       const account = accounts.get(item.memberId);
       if (account?.name) {
@@ -197,12 +205,28 @@ export async function resolveLeaders(
     if (!item.positionId) {
       return item;
     }
-    const row = positions.find((entry) => entry.id === item.positionId);
+    const row = byId.get(item.positionId);
     const account = row?.status === 'accepted' ? assignee(row, accounts) : undefined;
     if (account) {
       leaders[item.id] = account.userId;
     }
     return { ...item, leader: resolvedName(account, row?.name ?? '') };
   });
-  return { choices, leaders, order: { ...source.order, items } };
+  return { leaders, order: { ...order, items } };
+}
+
+export async function resolveLeaders(
+  scope: ChurchScope & { coordinatorId?: string },
+  source: { id: string; order: ServiceOrder },
+) {
+  const positions = await positionsFor(scope, source.id);
+  const accounts = await leaderAccounts(scope, { positions, orders: [source.order] });
+  const choices: LeaderChoice[] = positions.map((row) => ({
+    ...definition(row),
+    leader:
+      scope.coordinatorId && row.status === 'accepted'
+        ? resolvedName(assignee(row, accounts), row.name)
+        : row.name,
+  }));
+  return { choices, ...resolveOrder({ order: source.order, positions, accounts }) };
 }
