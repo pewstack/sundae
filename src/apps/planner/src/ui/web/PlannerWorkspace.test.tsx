@@ -5,6 +5,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type {
   MusicActions,
+  OverviewView,
   Plan,
   PlannerActions,
   PlannerSnapshot,
@@ -86,6 +87,7 @@ function workspace(
     canPublish?: boolean;
     publishedDraft?: boolean;
     plans?: PlannerSnapshot['plans'];
+    adjacent?: PlannerSnapshot['adjacent'];
     music?: PlannerActions['music'];
     locale?: 'en' | 'fr';
     requiresSongsToPublish?: boolean;
@@ -93,6 +95,7 @@ function workspace(
     hasNext?: boolean;
     view?: PlannerView;
     onNavigate?: (view: PlannerView) => void;
+    onOverview?: (view?: OverviewView) => void;
     change?: PlannerActions['change'];
     team?: Team;
     schedule?: ScheduleAction;
@@ -100,6 +103,7 @@ function workspace(
 ) {
   const workspaceKey = options.workspaceKey ?? 'north';
   const canEdit = options.canEdit ?? true;
+  const handleOverview = options.onOverview;
   return (
     <IntlProvider
       locale={options.locale ?? 'en'}
@@ -115,6 +119,7 @@ function workspace(
         snapshot={{
           active: options.plan ?? active,
           team: options.team,
+          adjacent: options.adjacent,
           pendingChanges: options.view?.published ? undefined : [{ kind: 'first' }],
           publication:
             options.view?.published || options.publishedDraft
@@ -140,6 +145,7 @@ function workspace(
         }}
         getMemberLink={() => ''}
         onNavigate={options.onNavigate ?? vi.fn<(view: PlannerView) => void>()}
+        onOverview={handleOverview}
         onRefresh={vi.fn<() => void>()}
         onTemplates={vi.fn<() => void>()}
       />
@@ -187,7 +193,7 @@ describe(PlannerWorkspace, () => {
     const row = page.getByRole('button', { name: /Living water/u });
     row.element().focus();
     await userEvent.keyboard('{Enter}');
-    const view = { ...list, plan: sunday.id, serviceId: undefined };
+    const view = { ...list, plan: sunday.id, groupId: service.id, focusPlanId: sunday.id };
     expect(onNavigate).toHaveBeenCalledWith(view);
 
     await screen.rerender(workspace(verify, { ...options, view }));
@@ -196,8 +202,8 @@ describe(PlannerWorkspace, () => {
     await userEvent.keyboard('{Enter}');
     expect(onNavigate).toHaveBeenLastCalledWith({
       ...list,
-      plan: undefined,
-      serviceId: undefined,
+      groupId: service.id,
+      focusPlanId: sunday.id,
       published: false,
     });
     await screen.rerender(workspace(verify, options));
@@ -208,7 +214,7 @@ describe(PlannerWorkspace, () => {
     await expect.element(page.getByText(sunday.title)).not.toBeInTheDocument();
   });
 
-  it('navigates only between dates for the same service type', async () => {
+  it('navigates across pages using the authorized adjacent dates', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const onNavigate = vi.fn<(view: PlannerView) => void>();
     const view = {
@@ -219,17 +225,91 @@ describe(PlannerWorkspace, () => {
       published: true,
     } as const;
     const summary = { ...sunday, services: ['09:00', '11:00'] };
-    const plans = [
-      { ...summary, id: 'next', date: '2027-05-16' },
-      { ...summary, id: 'other', date: '2027-05-10', serviceTypeId: 'other' },
-      summary,
-      { ...summary, id: 'previous', date: '2027-05-02' },
-    ];
-    await render(workspace(verify, { view, plan: sunday, plans, onNavigate }));
+    const plans = [{ ...summary, id: 'other', date: '2027-05-10' }];
+    const adjacent = {
+      previous: { ...summary, id: 'previous', date: '2027-05-02' },
+      next: { ...summary, id: 'next', date: '2027-05-16' },
+    };
+    await render(workspace(verify, { view, plan: sunday, plans, adjacent, onNavigate }));
     await page.getByRole('button', { name: /Previous plan/u }).click();
     expect(onNavigate).toHaveBeenCalledWith({ ...view, plan: 'previous', serviceId: undefined });
     await page.getByRole('button', { name: /Next plan/u }).click();
     expect(onNavigate).toHaveBeenLastCalledWith({ ...view, plan: 'next', serviceId: undefined });
+  });
+
+  it('keeps the deep-linked panel and selected service while clearing obsolete targets', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const onOverview = vi.fn<(period?: OverviewView) => void>();
+    const period = {
+      from: sunday.date,
+      to: '2027-05-30',
+      serviceTypeId: service.id,
+      series: 'Rivers',
+      compare: true,
+    };
+    const view: PlannerView = {
+      tab: 'upcoming',
+      page: 0,
+      plan: sunday.id,
+      serviceId: 'late',
+      panel: 'music',
+      itemId: 'song',
+      returnTo: { type: 'overview', ...period },
+    };
+    const adjacent = { next: { id: 'later', title: '', date: '2027-05-16' } };
+    const options = { view, plan: sunday, onNavigate, onOverview, adjacent };
+    const screen = await render(workspace(verify, options));
+    const picker = page
+      .getByRole('tabpanel', { name: 'Music' })
+      .getByRole('combobox', { name: 'Service time' });
+    await expect.element(picker).toHaveValue('late');
+    await picker.selectOptions('early');
+    const early = { ...view, serviceId: 'early', itemId: undefined };
+    expect(onNavigate).toHaveBeenLastCalledWith(early, { replace: true });
+    await screen.rerender(workspace(verify, { ...options, view: early }));
+    await expect.element(picker).toHaveValue('early');
+    await page.getByRole('button', { name: /Next plan/u }).click();
+    expect(onNavigate).toHaveBeenLastCalledWith({ ...early, plan: 'later', serviceId: undefined });
+    await page.getByRole('tab', { name: 'Order' }).click();
+    expect(onNavigate).toHaveBeenLastCalledWith({ ...early, panel: 'order' }, { replace: true });
+    await page.getByRole('button', { name: 'Back to overview' }).click();
+    expect(onOverview).toHaveBeenCalledExactlyOnceWith(period);
+  });
+
+  it('falls back to Order when a linked panel is unavailable and drops its position on navigation', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const view: PlannerView = {
+      tab: 'past',
+      page: 1,
+      plan: sunday.id,
+      panel: 'teams',
+      positionId: 'slides',
+      serviceId: 'removed',
+    };
+    const screen = await render(workspace(verify, { view, plan: sunday, onNavigate }));
+    const order = page.getByRole('tab', { name: 'Order' });
+    await expect.element(order).toHaveAttribute('aria-selected', 'true');
+    await expect.element(page.getByRole('tab', { name: 'Teams' })).not.toBeInTheDocument();
+    await page.getByRole('tab', { name: 'Music' }).click();
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith(
+      {
+        tab: 'past',
+        page: 1,
+        plan: sunday.id,
+        panel: 'music',
+      },
+      { replace: true },
+    );
+    await screen.rerender(
+      workspace(verify, {
+        view: { tab: 'past', page: 1, plan: active.id, panel: 'music', published: true },
+        canEdit: false,
+      }),
+    );
+    await expect.element(order).toHaveAttribute('aria-selected', 'true');
+    await expect.element(page.getByRole('tab', { name: 'Music' })).not.toBeInTheDocument();
   });
 
   it('aligns the shared order and changes only the later finish for a scoped baptism', async () => {
@@ -526,7 +606,8 @@ describe(PlannerWorkspace, () => {
     const music = page.getByRole('tabpanel', { name: 'Music' });
     await expect.element(music.getByRole('button', { name: /Light/u })).toHaveTextContent('11:30');
     await page.getByRole('button', { name: 'Open draft' }).click();
-    expect(onNavigate).toHaveBeenCalledExactlyOnceWith({ ...view, published: false });
+    expect(onNavigate).toHaveBeenNthCalledWith(1, { ...view, panel: 'music' }, { replace: true });
+    expect(onNavigate).toHaveBeenLastCalledWith({ ...view, panel: 'music', published: false });
 
     await screen.rerender(workspace(verify, { plan, view: { ...view, serviceId: 'removed' } }));
     await expect.element(second).toHaveAttribute('aria-pressed', 'false');

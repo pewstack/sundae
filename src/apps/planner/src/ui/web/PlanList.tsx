@@ -1,156 +1,207 @@
-import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { Field } from '@sundae/design-system/components/field';
+import { Input } from '@sundae/design-system/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
-import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
-import { useFormatter, useTranslations } from 'use-intl';
-import type { PlannerSnapshot, PlannerView } from '../../contracts';
+import { cn } from '@sundae/design-system/lib/utils';
+import {
+  CalendarDaysIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  SearchIcon,
+  XIcon,
+} from 'lucide-react';
+import { useTranslations } from 'use-intl';
+import type { PlannerActions, PlannerSnapshot, PlannerView } from '../../contracts';
+import { CalendarDialog, CalendarRail } from './PlanCalendar';
+import { PlanGroups } from './PlanGroups';
+import type { PlanNavigation } from './usePlanNavigation';
+import { useTabNavigation } from './useTabNavigation';
+
+function PlanSearch(props: { value?: string; onSearch: (value?: string) => void }) {
+  const t = useTranslations('Planner');
+  return (
+    <form
+      aria-label={t('search')}
+      className="flex min-w-0 flex-auto items-end gap-2 @xl:max-w-64"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = new FormData(event.currentTarget).get('search');
+        if (typeof value === 'string') {
+          props.onSearch(value.trim() || undefined);
+        }
+      }}
+    >
+      <Field label={t('search_plans')} className="flex-1">
+        <Input
+          id="planner-search"
+          type="search"
+          name="search"
+          maxLength={160}
+          defaultValue={props.value}
+        />
+      </Field>
+      <Button type="submit" variant="outline" size="icon" aria-label={t('search')}>
+        <SearchIcon aria-hidden="true" />
+      </Button>
+      {props.value && (
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={t('clear_search')}
+          onClick={() => {
+            props.onSearch();
+          }}
+        >
+          <XIcon aria-hidden="true" />
+        </Button>
+      )}
+    </form>
+  );
+}
+
+function Pagination(props: {
+  view: PlannerView;
+  hasNext: boolean;
+  onPage: (page: number) => void;
+}) {
+  const t = useTranslations('Planner');
+  const { page } = props.view;
+  return (
+    <div className="flex items-center justify-between">
+      <Button
+        id="planner-previous"
+        size="icon"
+        variant="ghost"
+        aria-label={t('previous')}
+        disabled={!page}
+        onClick={() => {
+          props.onPage(page - 1);
+        }}
+      >
+        <ChevronLeftIcon aria-hidden="true" />
+      </Button>
+      <output>{t('page', { page: page + 1 })}</output>
+      <Button
+        id="planner-next"
+        size="icon"
+        variant="ghost"
+        aria-label={t('next')}
+        disabled={!props.hasNext}
+        onClick={() => {
+          props.onPage(page + 1);
+        }}
+      >
+        <ChevronRightIcon aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
 
 export function PlanList(props: {
   snapshot: PlannerSnapshot;
   canEdit: boolean;
   view: PlannerView;
-  onNavigate: (view: PlannerView) => void;
+  scheduleLink?: string;
+  onSave: PlannerActions['change'];
+  navigation: PlanNavigation;
 }) {
   const t = useTranslations('Planner');
-  const format = useFormatter();
   const { view, snapshot } = props;
   const tabs: PlannerView['tab'][] = props.canEdit
     ? ['upcoming', 'past', 'archived']
     : ['upcoming', 'past'];
-  const types = new Map(snapshot.types.map((type) => [type.id, type.name]));
+  const filtered = Boolean(view.search ?? view.serviceTypeId);
+  const calendar = snapshot.calendar && {
+    calendar: snapshot.calendar,
+    timezone: snapshot.timezone,
+    scheduleLink: props.scheduleLink,
+    navigation: props.navigation,
+  };
+
+  const { filter } = props.navigation;
+  const handleTab = useTabNavigation(tabs, (tab) => {
+    filter({ tab });
+  });
   return (
-    <div className="grid min-w-0 gap-2 pt-2 print:hidden">
-      <Field label={t('service_type')}>
-        <NativeSelect
-          id="planner-type"
-          name="type"
-          value={view.serviceTypeId ?? ''}
-          onChange={(event) => {
-            props.onNavigate({
-              tab: view.tab,
-              published: view.published,
-              serviceTypeId: event.target.value || undefined,
-              page: 0,
-            });
-          }}
-        >
-          <NativeSelectOption value="">{t('all_types')}</NativeSelectOption>
-          {snapshot.types.map((type) => (
-            <NativeSelectOption key={type.id} value={type.id}>
-              {type.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </Field>
-      <Tabs
-        value={view.tab}
-        className="gap-1"
-        onValueChange={(value) => {
-          const tab = tabs.find((item) => item === value);
-          if (tab) {
-            props.onNavigate({
-              tab,
-              published: view.published,
-              serviceTypeId: view.serviceTypeId,
-              page: 0,
-            });
-          }
-        }}
+    <div className="@container/plans pt-4 pb-6 print:hidden">
+      <div
+        className={cn(
+          'grid min-w-0 gap-4',
+          calendar &&
+            '@4xl/plans:grid-cols-[max(24%,15rem)_1fr] @4xl/plans:pointer-coarse:grid-cols-[max(24%,20.5rem)_1fr]',
+        )}
       >
-        <TabsList aria-label={t('plans')}>
-          {tabs.map((tab) => (
-            <TabsTrigger key={tab} name={`planner-${tab}`} value={tab}>
-              {t(tab)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={view.tab}>
-          {snapshot.plans.length ? (
-            <ul className="divide-y divide-border border-y border-border">
-              {snapshot.plans.map((item) => {
-                const date = new Date(item.date);
-                const name = item.serviceName ?? types.get(item.serviceTypeId);
-                return (
-                  <li key={item.id}>
-                    <Button
-                      id={`plan-${item.id}`}
-                      variant="ghost"
-                      className="w-full justify-start gap-3 px-2 py-2 text-start"
-                      onClick={() => {
-                        props.onNavigate({ ...view, plan: item.id, serviceId: undefined });
-                      }}
-                    >
-                      <time
-                        className="grid min-w-12 justify-items-center text-primary"
-                        dateTime={item.date}
-                      >
-                        <span className="text-caption-bold">
-                          {format.dateTime(date, { month: 'short', timeZone: 'UTC' })}
-                        </span>
-                        <span className="text-heading-2" data-numeric>
-                          {format.dateTime(date, { day: 'numeric', timeZone: 'UTC' })}
-                        </span>
-                        <span className="text-caption font-normal">
-                          {format.dateTime(date, { year: 'numeric', timeZone: 'UTC' })}
-                        </span>
-                      </time>
-                      <span className="grid min-w-0 flex-1 gap-0.5 wrap-anywhere">
-                        <span className="line-clamp-2 text-heading-4 text-foreground">
-                          {item.title || name}
-                        </span>
-                        <span className="line-clamp-2 text-caption font-normal">
-                          {[item.title && name, item.theme].filter(Boolean).join(' · ')}
-                        </span>
-                        <span className="flex flex-wrap items-center gap-1.5 text-body-sm font-normal">
-                          <span data-numeric>{item.services.join(' · ')}</span>
-                          {item.cancelled && <Badge variant="destructive">{t('cancelled')}</Badge>}
-                        </span>
-                      </span>
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <Empty>
-              <CalendarDaysIcon aria-hidden="true" />
-              <h2 className="text-heading-3 text-heading">{t(`empty_${view.tab}`)}</h2>
-            </Empty>
+        {calendar && <CalendarRail {...calendar} />}
+        <Tabs value={view.tab} className="min-w-0 gap-3" onValueChange={handleTab}>
+          <div className="flex flex-wrap items-end gap-2">
+            {calendar && <CalendarDialog {...calendar} />}
+            <TabsList aria-label={t('plans')} className="me-auto">
+              {tabs.map((tab) => (
+                <TabsTrigger key={tab} name={`planner-${tab}`} value={tab}>
+                  {t(tab)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <PlanSearch
+              key={view.search}
+              value={view.search}
+              onSearch={(search) => {
+                filter({ search });
+              }}
+            />
+            <Field label={t('service_type')} className="w-full @md:w-44">
+              <NativeSelect
+                id="planner-type"
+                name="type"
+                value={view.serviceTypeId ?? ''}
+                onChange={(event) => {
+                  filter({ serviceTypeId: event.target.value || undefined });
+                }}
+              >
+                <NativeSelectOption value="">{t('all_types')}</NativeSelectOption>
+                {snapshot.types.map((type) => (
+                  <NativeSelectOption key={type.id} value={type.id}>
+                    {type.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+          </div>
+          <TabsContent value={view.tab}>
+            {snapshot.plans.length ? (
+              <PlanGroups {...props} />
+            ) : (
+              <Empty aria-live="polite">
+                <CalendarDaysIcon aria-hidden="true" />
+                <h2 className="text-heading-3 text-heading">
+                  {filtered ? t('no_results') : t(`empty_${view.tab}`)}
+                </h2>
+                {filtered && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      filter({ serviceTypeId: undefined, search: undefined });
+                    }}
+                  >
+                    {t('clear_filters')}
+                  </Button>
+                )}
+              </Empty>
+            )}
+          </TabsContent>
+          {(view.page > 0 || snapshot.hasNext) && (
+            <Pagination
+              view={view}
+              hasNext={snapshot.hasNext}
+              onPage={(page) => {
+                filter({ page });
+              }}
+            />
           )}
-        </TabsContent>
-      </Tabs>
-      {(view.page > 0 || snapshot.hasNext) && (
-        <div className="flex items-center justify-between">
-          <Button
-            id="planner-previous"
-            size="icon"
-            variant="ghost"
-            aria-label={t('previous')}
-            disabled={!view.page}
-            onClick={() => {
-              props.onNavigate({ ...view, plan: undefined, page: view.page - 1 });
-            }}
-          >
-            <ChevronLeftIcon aria-hidden="true" />
-          </Button>
-          <output>{t('page', { page: view.page + 1 })}</output>
-          <Button
-            id="planner-next"
-            size="icon"
-            variant="ghost"
-            aria-label={t('next')}
-            disabled={!snapshot.hasNext}
-            onClick={() => {
-              props.onNavigate({ ...view, plan: undefined, page: view.page + 1 });
-            }}
-          >
-            <ChevronRightIcon aria-hidden="true" />
-          </Button>
-        </div>
-      )}
+        </Tabs>
+      </div>
     </div>
   );
 }
