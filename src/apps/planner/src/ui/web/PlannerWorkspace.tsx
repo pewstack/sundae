@@ -185,31 +185,35 @@ type WorkspaceProps = {
   onTemplates: () => void;
 };
 
+type DetailSelection = Pick<PlannerView, 'panel' | 'serviceId' | 'positionId'>;
+
+function sameSelection(source?: PlannerView, view?: PlannerView) {
+  return (
+    source?.plan === view?.plan &&
+    source?.panel === view?.panel &&
+    source?.serviceId === view?.serviceId &&
+    source?.positionId === view?.positionId &&
+    source?.published === view?.published
+  );
+}
+
 // Update the visible panel immediately, including while the host replaces the URL.
 function useDetailSelection(props: WorkspaceProps) {
   const { view, snapshot, onNavigate } = props;
   const [source, setSource] = useState(view);
-  const [selection, setSelection] = useState<Pick<PlannerView, 'panel' | 'serviceId'>>({
-    panel: view?.panel,
-    serviceId: view?.serviceId,
-  });
-  if (
-    source?.plan !== view?.plan ||
-    source?.panel !== view?.panel ||
-    source?.serviceId !== view?.serviceId ||
-    source?.published !== view?.published
-  ) {
+  const [selection, setSelection] = useState<DetailSelection>(view ?? {});
+  if (!sameSelection(source, view)) {
     setSource(view);
-    setSelection({ panel: view?.panel, serviceId: view?.serviceId });
+    setSelection(view ?? {});
   }
   const selected = snapshot.active?.times.find(
     (time) => time.kind === 'service' && time.id === selection.serviceId,
   )?.id;
 
-  function select(next: Pick<PlannerView, 'panel' | 'serviceId'>) {
+  function select(next: DetailSelection) {
     if (view?.plan) {
       setSelection(next);
-      onNavigate({ ...view, ...next, itemId: undefined, positionId: undefined }, { replace: true });
+      onNavigate({ ...view, positionId: undefined, ...next, itemId: undefined }, { replace: true });
     }
   }
 
@@ -217,12 +221,17 @@ function useDetailSelection(props: WorkspaceProps) {
     service: {
       selected,
       onSelect: (serviceId: string) => {
-        select({ panel: selection.panel, serviceId });
+        select({ panel: selection.panel, serviceId: serviceId || undefined });
       },
     },
     panel: selection.panel,
-    onPanel: (panel: PlannerPanel) => {
-      select({ panel, serviceId: selected });
+    positionId: selection.panel === 'teams' ? selection.positionId : undefined,
+    invalidService: Boolean(selection.serviceId && !selected),
+    onPosition: (positionId?: string) => {
+      select({ panel: 'teams', serviceId: selected, positionId });
+    },
+    onPanel: (panel: PlannerPanel, options?: { allTimes: boolean }) => {
+      select({ panel, serviceId: options?.allTimes ? undefined : selected });
     },
   };
 }
@@ -290,7 +299,8 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
   const { view, snapshot } = props;
   const canEdit = props.canEdit && !view?.published;
   const { types, active, templates } = snapshot;
-  const { service, panel, onPanel } = useDetailSelection(props);
+  const selection = useDetailSelection(props);
+  const { service, panel } = selection;
   const returnTo = view?.returnTo;
 
   function back() {
@@ -387,14 +397,23 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
         <PlanDetail
           key={active.id}
           plan={active}
-          service={service}
-          panel={panel}
-          onPanel={onPanel}
+          {...selection}
+          candidates={props.actions.candidates}
+          onRefresh={props.onRefresh}
           backToOverview={backToOverview}
           music={music}
           snapshot={snapshot}
           completion={completion}
-          onSchedule={handleSchedule}
+          onSchedule={
+            handleSchedule &&
+            (async (change) => {
+              const result = await handleSchedule(change);
+              if (result === 'unavailable') {
+                revoke();
+              }
+              return result;
+            })
+          }
           canEdit={props.canEdit}
           canPublish={props.canPublish}
           changed={changed}

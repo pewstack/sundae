@@ -402,7 +402,9 @@ describe(PlannerWorkspace, () => {
     await expect.element(coverage).toHaveTextContent('1 open');
     await coverage.click();
     await expect.element(teams).toHaveFocus();
-    await expect.element(page.getByRole('button', { name: 'Add position' })).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Add position', exact: true }))
+      .toBeVisible();
     const preview = page.getByRole('button', { name: 'Member preview' });
     await preview.click();
     await expect.element(page.getByRole('region', { name: 'Review changes' })).toHaveFocus();
@@ -639,12 +641,15 @@ describe(PlannerWorkspace, () => {
     };
     await render(workspace(verify, { plan, team, schedule }));
     await page.getByRole('tab', { name: 'Teams' }).click();
+    await page.getByRole('button', { name: 'Add position', exact: true }).click();
     const select = page
-      .getByRole('tabpanel', { name: 'Teams' })
+      .getByRole('dialog', { name: 'Add position' })
       .getByRole('combobox', { name: 'Service time', exact: true });
     await expect.element(select).toHaveTextContent('10:00');
     await expect.element(select).not.toHaveTextContent('08:00');
-    const volunteer = page.getByRole('combobox', { name: 'Volunteer for Piano' });
+    await userEvent.keyboard('{Escape}');
+    await page.getByRole('button', { name: /Piano/u }).click();
+    const volunteer = page.getByRole('searchbox', { name: 'Find a volunteer' });
     await expect.element(volunteer).not.toBeInTheDocument();
     await page.getByRole('button', { name: 'Clear assignment' }).click();
     expect(schedule).toHaveBeenCalledExactlyOnceWith({
@@ -681,6 +686,7 @@ describe(PlannerWorkspace, () => {
     });
     const view = await render(workspace(verify, { team: team(false), schedule }));
     await page.getByRole('tab', { name: 'Teams' }).click();
+    await page.getByRole('button', { name: /Piano/u }).click();
     const send = page.getByRole('button', { name: 'Send request' });
     await send.click();
     const warning = page.getByText(messages.Planner.schedule_changed);
@@ -692,7 +698,7 @@ describe(PlannerWorkspace, () => {
     await view.rerender(workspace(verify, { team: team(true), schedule }));
     await expect.element(changed).not.toBeInTheDocument();
     await expect.element(warning).not.toBeInTheDocument();
-    await expect.element(page.getByText(messages.Planner.date_conflict)).toBeVisible();
+    await expect.element(page.getByText(messages.Planner.date_conflict).first()).toBeVisible();
     expect(schedule).toHaveBeenCalledOnce();
     await send.click();
     expect(schedule).toHaveBeenCalledTimes(2);
@@ -719,10 +725,12 @@ describe(PlannerWorkspace, () => {
     };
     const view = await render(workspace(verify, { team, schedule }));
     await page.getByRole('tab', { name: 'Teams' }).click();
+    await page.getByRole('button', { name: /Piano/u }).click();
     const retry = page.getByRole('button', { name: 'Retry email' });
-    const select = page.getByRole('combobox', { name: 'Volunteer for Piano' });
+    const select = page.getByRole('searchbox', { name: 'Find a volunteer' });
     await expect.element(retry).toBeVisible();
-    await expect.element(select).toHaveValue(volunteer.userId);
+    await expect.element(select).toBeVisible();
+    await expect.element(page.getByText('Max').first()).toBeVisible();
 
     await view.rerender(
       workspace(verify, {
@@ -733,7 +741,7 @@ describe(PlannerWorkspace, () => {
     );
     await expect.element(select).not.toBeInTheDocument();
     await expect.element(retry).not.toBeInTheDocument();
-    const add = page.getByRole('button', { name: 'Add position' });
+    const add = page.getByRole('button', { name: 'Add position', exact: true });
     await expect.element(add).not.toBeInTheDocument();
     await page.getByRole('button', { name: 'Clear assignment' }).click();
     expect(schedule).toHaveBeenCalledExactlyOnceWith({

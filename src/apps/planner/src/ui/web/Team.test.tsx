@@ -1,0 +1,469 @@
+import { IntlProvider } from 'use-intl';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page, userEvent } from 'vitest/browser';
+import type {
+  Candidate,
+  CandidateAction,
+  Plan,
+  PlannerActions,
+  PlannerView,
+  ScheduleAction,
+  Team,
+  TeamPosition,
+} from '../../contracts';
+import messages from '../../locales/en.json';
+import french from '../../locales/fr.json';
+import { newPlan } from './PlanFields';
+import { PlannerWorkspace } from './PlannerWorkspace';
+import { ServiceTeam } from './Team';
+import type { Navigate } from './usePlanNavigation';
+
+const service = {
+  id: 'sun',
+  name: 'Sunday',
+  version: 1,
+  venue: '',
+  timezone: 'UTC',
+  time: '09:00',
+};
+const early = { id: 'early', kind: 'service', time: '09:00', dayOffset: 0, label: '' } as const;
+const plan: Plan = {
+  ...newPlan(service),
+  title: 'Living water',
+  date: '2027-05-09',
+  version: 3,
+  cancelled: false,
+  archived: false,
+  times: [early, { ...early, id: 'late', time: '11:00' }],
+  starts: {},
+  order: { items: [], targetMinutes: null },
+};
+const flags = { overlap: false, unavailable: false };
+const grace = { userId: 'grace', name: 'Grace Park' };
+const ben = { userId: 'ben', name: 'Ben Hall' };
+const slides: TeamPosition = {
+  ...flags,
+  id: 'slides',
+  name: 'Slides',
+  group: 'Production',
+  status: 'open',
+  serviceId: null,
+};
+const target = { id: plan.id, version: plan.version, positionId: slides.id };
+const verified = { music: false, changed: false };
+const view: PlannerView = { plan: plan.id, tab: 'upcoming', page: 0, panel: 'teams' };
+const linked = { ...view, positionId: slides.id };
+
+function board(
+  options: {
+    team?: Team;
+    positions?: TeamPosition[];
+    version?: number;
+    view?: PlannerView;
+    candidates?: CandidateAction;
+    schedule?: ScheduleAction;
+    verify?: PlannerActions['verify'];
+    onNavigate?: Navigate;
+    restricted?: boolean;
+    locale?: 'en' | 'fr';
+  } = {},
+) {
+  const active = { ...plan, version: options.version ?? plan.version };
+  return (
+    <IntlProvider
+      locale={options.locale ?? 'en'}
+      messages={options.locale === 'fr' ? french : messages}
+      timeZone="UTC"
+    >
+      <PlannerWorkspace
+        workspaceKey="north"
+        churchName="North"
+        canEdit
+        canPublish={false}
+        snapshot={{
+          active,
+          team: options.team ?? { positions: options.positions ?? [slides], volunteers: [] },
+          pendingChanges: [{ kind: 'first' }],
+          types: [service],
+          timezone: 'UTC',
+          plans: [],
+          hasNext: false,
+        }}
+        view={options.view ?? view}
+        actions={{
+          verify: options.verify ?? vi.fn<PlannerActions['verify']>().mockResolvedValue(verified),
+          schedule: options.restricted ? undefined : (options.schedule ?? vi.fn<ScheduleAction>()),
+          candidates: options.candidates,
+          change: vi.fn<PlannerActions['change']>(),
+        }}
+        onNavigate={options.onNavigate ?? vi.fn<Navigate>()}
+        onRefresh={vi.fn<() => void>()}
+        getMemberLink={() => ''}
+        onTemplates={vi.fn<() => void>()}
+      />
+    </IntlProvider>
+  );
+}
+
+describe(ServiceTeam, () => {
+  beforeEach(async () => {
+    await page.viewport(1440, 960);
+  });
+
+  it('counts shared positions once and distinguishes responses from open positions', async () => {
+    const positions: TeamPosition[] = [
+      slides,
+      {
+        ...slides,
+        id: 'keys',
+        group: undefined,
+        name: 'Keys',
+        status: 'accepted',
+        volunteer: grace,
+      },
+      { ...slides, id: 'host', group: null, name: 'Host', status: 'assigned', volunteer: ben },
+      { ...slides, id: 'bass', name: 'Bass', status: 'pending', serviceId: 'late' },
+      { ...slides, id: 'sound', name: 'Sound', status: 'declined', serviceId: 'early' },
+      { ...slides, id: 'door', name: 'Door', status: 'revoked', serviceId: 'early' },
+    ];
+    const onNavigate = vi.fn<Navigate>();
+    const screen = await render(board({ positions, onNavigate }));
+    const panel = page.getByRole('tabpanel', { name: 'Teams' });
+    await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 6 confirmed');
+    await expect.element(panel.getByText('1 open')).toBeVisible();
+    await expect.element(panel.getByRole('region', { name: 'Ungrouped' })).toHaveTextContent('1/2');
+    for (const label of [
+      'Open',
+      'Assigned · unsent',
+      'Pending',
+      'Confirmed',
+      'Declined',
+      'Access lost',
+    ]) {
+      const badge = panel.getByText(label, { exact: true });
+      expect(badge.element().querySelector('svg')).toBeTruthy();
+    }
+    await expect.element(panel.getByText('GP')).toBeVisible();
+    const filter = page.getByRole('combobox', { name: 'Filter by service time' });
+    await filter.selectOptions('late');
+    await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 4 confirmed');
+    await expect.element(panel.getByText('Declined')).not.toBeInTheDocument();
+    expect(onNavigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ serviceId: 'late', panel: 'teams' }),
+      { replace: true },
+    );
+    await filter.selectOptions('');
+    await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 6 confirmed');
+    await screen.rerender(board({ positions: [] }));
+    await expect.element(panel.getByText('No positions required')).toBeVisible();
+    await expect.element(panel.getByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('opens the requested group by keyboard and restores the rail and row on Escape', async () => {
+    const schedule = vi.fn<ScheduleAction>();
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue([]);
+    await render(board({ view: { ...view, panel: 'order' }, schedule, candidates }));
+    const rail = page.getByRole('complementary', { name: 'Plan information' });
+    const production = rail.getByRole('button', { name: /Production/u });
+    production.element().focus();
+    await userEvent.keyboard('{Enter}');
+    const panel = page.getByRole('tabpanel', { name: 'Teams' });
+    await expect.element(panel.getByRole('button', { name: /^Production/u })).toHaveFocus();
+    expect(candidates).not.toHaveBeenCalled();
+    const row = panel.getByRole('button', { name: /Slides/u });
+    row.element().focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByRole('heading', { name: 'Assign Slides' })).toHaveFocus();
+    await expect.element(page.getByText('Production · 09:00, 11:00')).toBeVisible();
+    const toggle = page.getByRole('button', { name: 'Plan information' });
+    await expect.element(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(row).toHaveFocus();
+    await expect.element(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(candidates).toHaveBeenCalledExactlyOnceWith(target);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('opens a phone dialog for only the exact authorized position and service', async () => {
+    await page.viewport(320, 720);
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue([]);
+    const schedule = vi.fn<ScheduleAction>();
+    const positions = [{ ...slides, serviceId: 'late' }];
+    const options = { candidates, schedule, positions, locale: 'fr' } as const;
+    const screen = await render(board({ ...options, view: linked, restricted: true }));
+    await expect.element(page.getByRole('tab', { name: 'Équipes' })).not.toBeInTheDocument();
+    async function missing(invalid: Partial<PlannerView>) {
+      await screen.rerender(board({ ...options, view: { ...linked, ...invalid } }));
+      await expect.element(page.getByText(french.Planner.position_missing)).toBeVisible();
+      await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    }
+    await missing({ positionId: 'gone' });
+    await missing({ serviceId: 'early' });
+    await missing({ serviceId: 'gone' });
+    expect(candidates).not.toHaveBeenCalled();
+    await screen.rerender(board({ ...options, view: { ...linked, serviceId: 'late' } }));
+    const dialog = page.getByRole('dialog', { name: /Slides/u });
+    await expect.element(dialog.getByText('Production · 11:00')).toBeVisible();
+    await expect.element(dialog.getByText(french.Planner.no_candidates)).toBeVisible();
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(dialog.element().contains(document.activeElement)).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByRole('button', { name: /Slides/u })).toHaveFocus();
+    expect(candidates).toHaveBeenCalledExactlyOnceWith(target);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('assigns without sending and waits for a new snapshot for every request', async () => {
+    const lookup = Promise.withResolvers<Candidate[]>();
+    const candidates = vi.fn<CandidateAction>().mockReturnValue(lookup.promise);
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const options = { candidates, schedule, view: linked };
+    const screen = await render(board(options));
+    await expect.element(page.getByText('Loading volunteers…')).toBeVisible();
+    lookup.resolve([
+      { ...ben, ...flags, overlap: true },
+      { ...grace, ...flags, lastScheduled: '2027-04-11' },
+    ]);
+    await expect
+      .element(page.getByRole('radio').first())
+      .toHaveAccessibleName(/Grace Park.*Last scheduled Apr 11, 2027/u);
+    await expect
+      .element(page.getByRole('radio').last())
+      .toHaveAccessibleName('Ben Hall Overlapping assignment');
+    const search = page.getByRole('searchbox');
+    await search.fill('Maya');
+    await expect.element(page.getByText('No matching volunteers.')).toBeVisible();
+    await search.fill('PARK');
+    await expect.element(page.getByRole('radio', { name: /Ben/u })).not.toBeInTheDocument();
+    await page.getByRole('radio', { name: /Grace/u }).click();
+    await expect.element(page.getByText('No request will be sent yet.')).toBeVisible();
+    const assign = page.getByRole('button', { name: 'Assign volunteer' });
+    await assign.click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      ...target,
+      type: 'assign',
+      userId: grace.userId,
+      reviewedWarnings: flags,
+    });
+    await expect.element(assign).toBeDisabled();
+    const send = page.getByRole('button', { name: 'Send request' });
+    await expect.element(send).not.toBeInTheDocument();
+    const current = { ...slides, volunteer: grace };
+    const next = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    await screen.rerender(
+      board({
+        ...options,
+        schedule: next,
+        positions: [{ ...current, status: 'assigned' }],
+        version: 4,
+      }),
+    );
+    await expect.element(page.getByRole('progressbar')).toHaveAccessibleName('0 of 1 confirmed');
+    await expect
+      .element(page.getByRole('button', { name: /Slides.*Assigned · unsent/u }))
+      .toBeVisible();
+    await send.click();
+    expect(next).toHaveBeenCalledExactlyOnceWith({ ...target, type: 'request', version: 4 });
+    await expect.element(send).toBeDisabled();
+    const pending: TeamPosition = {
+      ...current,
+      status: 'pending',
+      lastSent: '2027-04-11T00:00:00Z',
+    };
+    await screen.rerender(
+      board({
+        ...options,
+        positions: [{ ...pending, canRetry: true, delivery: 'failed' }],
+        version: 5,
+      }),
+    );
+    await expect.element(page.getByRole('progressbar')).toHaveAccessibleName('0 of 1 confirmed');
+    await expect.element(page.getByText(/Email failed/u)).toBeVisible();
+    await page.getByRole('button', { name: 'Retry email' }).click();
+    expect(schedule).toHaveBeenLastCalledWith({ ...target, type: 'retry', version: 5 });
+    await screen.rerender(
+      board({
+        ...options,
+        positions: [{ ...pending, canRemind: true, delivery: 'sent' }],
+        version: 6,
+      }),
+    );
+    await expect.element(page.getByRole('button', { name: 'Retry email' })).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Send reminder' }).click();
+    expect(schedule).toHaveBeenLastCalledWith({ ...target, type: 'remind', version: 6 });
+    await screen.rerender(
+      board({ ...options, positions: [{ ...current, status: 'accepted' }], version: 7 }),
+    );
+    await expect.element(page.getByRole('progressbar')).toHaveAccessibleName('1 of 1 confirmed');
+    await expect
+      .element(page.getByRole('button', { name: 'Send reminder' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('resets the selection and warning review when candidate availability changes', async () => {
+    const candidates = vi
+      .fn<CandidateAction>()
+      .mockResolvedValueOnce([{ ...grace, ...flags, overlap: true }])
+      .mockResolvedValue([{ ...grace, ...flags, unavailable: true }]);
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('conflict');
+    await render(board({ candidates, schedule, view: linked }));
+    const person = page.getByRole('radio', { name: /Grace Park/u });
+    await person.click();
+    const assign = page.getByRole('button', { name: 'Assign volunteer' });
+    const review = page.getByRole('checkbox', { name: 'I’ve reviewed these conflicts' });
+    await expect.element(assign).toBeDisabled();
+    await review.click();
+    await expect.element(assign).toBeEnabled();
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(person).toHaveAccessibleName(/Availability conflict/u);
+    await expect.element(person).not.toBeChecked();
+    await expect.element(assign).toBeDisabled();
+    await person.click();
+    await expect.element(review).not.toBeChecked();
+    await review.click();
+    await assign.click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      ...target,
+      type: 'assign',
+      userId: grace.userId,
+      reviewedWarnings: { overlap: false, unavailable: true },
+    });
+    await expect.element(page.getByText(messages.Planner.schedule_changed)).toBeVisible();
+    await expect.element(person).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Remove Slides' })).toBeDisabled();
+  });
+
+  it('keeps the legacy roster usable without inferring candidate availability', async () => {
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const team: Team = {
+      positions: [{ ...slides, status: 'accepted', volunteer: ben }],
+      volunteers: [ben, grace],
+    };
+    await render(board({ team, schedule, view: linked }));
+    await expect.element(page.getByRole('radio', { name: 'Ben Hall' })).not.toBeInTheDocument();
+    await expect.element(page.getByText('Available', { exact: true })).not.toBeInTheDocument();
+    await page.getByRole('radio', { name: 'Grace Park' }).click();
+    await page.getByRole('button', { name: 'Replace volunteer' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      ...target,
+      type: 'assign',
+      userId: grace.userId,
+    });
+  });
+
+  it('ignores a late roster and refuses to fall back after a stale lookup', async () => {
+    const lateLookup = Promise.withResolvers<Candidate[]>();
+    const candidates = vi
+      .fn<CandidateAction>()
+      .mockReturnValueOnce(lateLookup.promise)
+      .mockResolvedValueOnce(null);
+    const team: Team = {
+      positions: [slides, { ...slides, id: 'other', name: 'Sound' }],
+      volunteers: [ben],
+    };
+    await render(board({ team, candidates, view: linked }));
+    await expect.element(page.getByText('Loading volunteers…')).toBeVisible();
+    await page.getByRole('button', { name: /Sound/u }).click();
+    lateLookup.resolve([{ ...grace, ...flags }]);
+    await expect.element(page.getByText(messages.Planner.schedule_changed)).toBeVisible();
+    await expect.element(page.getByRole('radio')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Remove Sound' })).toBeDisabled();
+    expect(candidates).toHaveBeenLastCalledWith({ ...target, positionId: 'other' });
+  });
+
+  it('hides private choices offline and removes the board after loss of access', async () => {
+    await page.viewport(390, 720);
+    const verify = vi
+      .fn<PlannerActions['verify']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(verified)
+      .mockResolvedValueOnce(null);
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue([{ ...grace, ...flags }]);
+    await render(board({ verify, candidates, view: linked }));
+    const dialog = page.getByRole('dialog');
+    await expect.element(dialog.getByText('Grace Park')).toBeVisible();
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
+    await expect.element(dialog).not.toBeInTheDocument();
+    window.dispatchEvent(new Event('online'));
+    await expect.element(dialog.getByText('Grace Park')).toBeVisible();
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    await expect.element(page.getByText('Grace Park')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Slides')).not.toBeInTheDocument();
+  });
+
+  it('withdraws a revoked assignment without a warning payload and clears access on denial', async () => {
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('unavailable');
+    const positions: TeamPosition[] = [{ ...slides, status: 'revoked' }];
+    await render(board({ view: linked, positions, schedule }));
+    await page.getByRole('button', { name: 'Clear assignment' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({ ...target, type: 'assign', userId: null });
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    await expect.element(page.getByRole('tab', { name: 'Teams' })).not.toBeInTheDocument();
+  });
+
+  it('adds a position in the selected team and time and regroups by ID only', async () => {
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const screen = await render(board({ schedule, view: { ...view, serviceId: 'late' } }));
+    await page.getByRole('button', { name: 'Add position in Production' }).click();
+    const dialog = page.getByRole('dialog');
+    const group = dialog.getByLabelText('Team', { exact: true });
+    await expect.element(group).toHaveValue('Production');
+    await expect.element(group).toHaveAttribute('maxlength', '100');
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Service time' }))
+      .toHaveValue('late');
+    await dialog.getByRole('textbox', { name: 'Position', exact: true }).fill('Camera');
+    await dialog.getByRole('button', { name: 'Add position' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      id: plan.id,
+      version: 3,
+      type: 'position',
+      name: 'Camera',
+      group: 'Production',
+      serviceId: 'late',
+    });
+    const assigned: TeamPosition = { ...slides, volunteer: grace, status: 'pending' };
+    await screen.rerender(board({ schedule, view: linked, positions: [assigned], version: 4 }));
+    await page.getByRole('button', { name: 'Change team' }).click();
+    const input = page.getByLabelText('Team', { exact: true });
+    await input.fill('   ');
+    await page.getByRole('button', { name: 'Save team' }).click();
+    expect(schedule).toHaveBeenLastCalledWith({
+      ...target,
+      version: 4,
+      type: 'regroup',
+      group: null,
+    });
+    await screen.rerender(
+      board({ schedule, view: linked, positions: [{ ...assigned, group: null }], version: 5 }),
+    );
+    await expect
+      .element(page.getByRole('region', { name: 'Ungrouped' }))
+      .toHaveTextContent('Grace Park');
+    await page.getByRole('button', { name: 'Change team' }).click();
+    await input.fill(' Worship ');
+    await page.getByRole('button', { name: 'Save team' }).click();
+    expect(schedule).toHaveBeenLastCalledWith({
+      ...target,
+      version: 5,
+      type: 'regroup',
+      group: 'Worship',
+    });
+  });
+
+  it('limits a rejected removal to the affected position', async () => {
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('position_in_use');
+    const positions = [slides, { ...slides, id: 'camera', name: 'Camera' }];
+    await render(board({ schedule, positions, view: linked }));
+    await page.getByRole('button', { name: 'Remove Slides' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({ ...target, type: 'remove' });
+    await expect.element(page.getByText(messages.Planner.position_in_use)).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByRole('button', { name: /Slides/u })).toHaveFocus();
+    await page.getByRole('button', { name: /Camera/u }).click();
+    await expect.element(page.getByText(messages.Planner.position_in_use)).not.toBeInTheDocument();
+  });
+});

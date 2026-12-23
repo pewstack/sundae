@@ -1,0 +1,312 @@
+import { Alert } from '@sundae/design-system/components/alert';
+import { Button } from '@sundae/design-system/components/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@sundae/design-system/components/dialog';
+import { BellIcon, SendIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { useState } from 'react';
+import { useFormatter, useTranslations } from 'use-intl';
+import type { CandidateAction, Plan, TeamPosition } from '../../contracts';
+import { chronological } from '../../Schedule';
+import { positionGroup } from '../../Volunteers';
+import type { TeamProps } from './Team';
+import { GroupField, Initials, PositionStatus, TeamError } from './TeamControls';
+import { useCandidates, VolunteerPicker } from './VolunteerPicker';
+
+type PickerProps = TeamProps & {
+  entry: TeamPosition;
+  lookup?: CandidateAction;
+  modal: boolean;
+  onClose: () => void;
+  onVerify: () => Promise<boolean>;
+};
+
+function DeliveryStatus(props: { entry: TeamPosition; plan: Plan }) {
+  const { entry, plan } = props;
+  const t = useTranslations('Planner');
+  const format = useFormatter();
+  if (!entry.delivery || !entry.lastSent) {
+    return null;
+  }
+  return (
+    <output className="text-caption text-subtle-foreground">
+      {t(entry.reminder ? 'reminder' : 'request')} ·{' '}
+      {format.dateTime(new Date(entry.lastSent), {
+        timeZone: plan.timezone,
+        dateStyle: 'short',
+        timeStyle: 'short',
+      })}{' '}
+      · {t(`delivery_${entry.delivery}`)}
+    </output>
+  );
+}
+
+function Assignment(props: PickerProps & { locked: boolean }) {
+  const { entry, plan, save } = props;
+  const t = useTranslations('Planner');
+  const target = { id: plan.id, version: plan.version, positionId: entry.id };
+  const name = entry.volunteer && (entry.volunteer.name || t('unnamed'));
+  return (
+    <div className="grid min-w-0 gap-2">
+      <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+        {name && (
+          <>
+            <Initials name={name} />
+            <strong className="text-heading-4">{name}</strong>
+          </>
+        )}
+        <PositionStatus entry={entry} />
+      </div>
+      <DeliveryStatus entry={entry} plan={plan} />
+      <div className="flex flex-wrap gap-2">
+        {!props.locked && entry.status === 'assigned' && (
+          <Button
+            onClick={() => {
+              void save.submit({ ...target, type: 'request' });
+            }}
+          >
+            <SendIcon aria-hidden="true" />
+            {t('send_request')}
+          </Button>
+        )}
+        {!props.locked && entry.status === 'pending' && entry.canRemind && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              void save.submit({ ...target, type: 'remind' });
+            }}
+          >
+            <BellIcon aria-hidden="true" />
+            {t('remind')}
+          </Button>
+        )}
+        {!props.locked && entry.status === 'pending' && entry.canRetry && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              void save.submit({ ...target, type: 'retry' });
+            }}
+          >
+            {t('retry')}
+          </Button>
+        )}
+        {(!props.locked ||
+          entry.status === 'pending' ||
+          entry.status === 'accepted' ||
+          entry.status === 'revoked') && (
+          <Button
+            variant="destructive-ghost"
+            onClick={() => {
+              void save.submit({ ...target, type: 'assign', userId: null });
+            }}
+          >
+            {t('withdraw')}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PositionSettings(props: PickerProps) {
+  const t = useTranslations('Planner');
+  const { entry, team, plan, save } = props;
+  const [moving, setMoving] = useState(false);
+  const [group, setGroup] = useState(positionGroup(entry.group) ?? '');
+  const target = { id: plan.id, version: plan.version, positionId: entry.id };
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          aria-expanded={moving}
+          onClick={() => {
+            setMoving(!moving);
+          }}
+        >
+          {t('move_group')}
+        </Button>
+        {entry.status === 'open' && (
+          <Button
+            variant="destructive-ghost"
+            size="icon"
+            aria-label={t('remove_position', { name: entry.name })}
+            onClick={async () => {
+              if (await save.submit({ ...target, type: 'remove' })) {
+                props.onClose();
+              }
+            }}
+          >
+            <Trash2Icon aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+      {moving && (
+        <form
+          className="grid min-w-0 gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save.submit({ ...target, type: 'regroup', group: positionGroup(group) });
+          }}
+        >
+          <GroupField team={team} value={group} onChange={setGroup} />
+          <Button type="submit" disabled={positionGroup(group) === positionGroup(entry.group)}>
+            {t('save_group')}
+          </Button>
+        </form>
+      )}
+    </>
+  );
+}
+
+function dutyRestriction(props: PickerProps) {
+  const { entry, team, plan } = props;
+  if (entry.serviceId && team.endedServiceIds?.includes(entry.serviceId)) {
+    return 'duty_ended';
+  }
+  return plan.cancelled || team.withdrawOnly ? 'schedule_locked' : undefined;
+}
+
+function PositionActions(props: PickerProps) {
+  const t = useTranslations('Planner');
+  const { entry, team, plan, save } = props;
+  const target = { id: plan.id, version: plan.version, positionId: entry.id };
+  const restriction = dutyRestriction(props);
+  const locked = Boolean(restriction);
+  const people = useCandidates({
+    lookup: locked || save.stale ? undefined : props.lookup,
+    target,
+    team,
+    onVerify: props.onVerify,
+  });
+  const error = people === null ? 'conflict' : save.errorFor(entry.id);
+  return (
+    <>
+      {restriction && <Alert variant="warning">{t(restriction)}</Alert>}
+      {error && <TeamError error={error} onRefresh={props.onRefresh} />}
+      {people === 'failed' && (
+        <Alert variant="destructive">
+          {t('lookup_failed')}
+          <Button variant="outline" onClick={props.onRefresh}>
+            {t('refresh')}
+          </Button>
+        </Alert>
+      )}
+      {save.pending && <output>{t('saving_team')}</output>}
+      <fieldset
+        disabled={save.disabled || people === null || people === 'failed'}
+        className="grid min-w-0 gap-3"
+      >
+        {entry.status !== 'open' && <Assignment {...props} locked={locked} />}
+        {!locked && (
+          <>
+            <PositionSettings {...props} />
+            {people === undefined && <output>{t('loading_people')}</output>}
+            {!save.stale && Array.isArray(people) && (
+              <VolunteerPicker
+                people={people}
+                role={entry.name}
+                replace={entry.status !== 'open'}
+                current={entry.status === 'declined' ? undefined : entry.volunteer?.userId}
+                hasLookup={Boolean(props.lookup)}
+                onAssign={(person) => {
+                  void save.submit({
+                    ...target,
+                    type: 'assign',
+                    userId: person.userId,
+                    ...('overlap' in person && {
+                      reviewedWarnings: {
+                        overlap: person.overlap,
+                        unavailable: person.unavailable,
+                      },
+                    }),
+                  });
+                }}
+              />
+            )}
+          </>
+        )}
+      </fieldset>
+    </>
+  );
+}
+
+function focusHeading(element: HTMLHeadingElement | null) {
+  element?.focus();
+}
+
+export function TeamPicker(props: PickerProps) {
+  const t = useTranslations('Planner');
+  const { entry, plan } = props;
+  const title = entry.status === 'open' ? t('assign_position', { name: entry.name }) : entry.name;
+  const times = chronological(plan.times)
+    .filter((slot) => slot.kind === 'service' && (!entry.serviceId || entry.serviceId === slot.id))
+    .map((slot) => slot.time);
+  const scope = [positionGroup(entry.group) ?? t('ungrouped'), times.join(', ')].join(' · ');
+  const close = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      props.onClose();
+    }
+  };
+  const content = (
+    <>
+      <div className="sticky top-0 z-10 flex min-w-0 items-start justify-between gap-2 bg-card py-2">
+        <div className="grid max-h-[30dvh] min-w-0 gap-1 overflow-y-auto">
+          {props.modal ? (
+            <>
+              <DialogTitle>{title}</DialogTitle>
+              <DialogDescription>{scope}</DialogDescription>
+            </>
+          ) : (
+            <>
+              <h3 ref={focusHeading} tabIndex={-1} className="text-heading-3 text-heading">
+                {title}
+              </h3>
+              <p>{scope}</p>
+            </>
+          )}
+        </div>
+        <Button size="icon" variant="ghost" aria-label={t('close')} onClick={props.onClose}>
+          <XIcon aria-hidden="true" />
+        </Button>
+      </div>
+      <PositionActions {...props} />
+    </>
+  );
+  if (props.modal) {
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) {
+            props.onClose();
+          }
+        }}
+      >
+        <DialogContent
+          data-private=""
+          className="h-dvh max-h-dvh scroll-py-32 content-start rounded-none pt-0 sm:max-w-none sm:rounded-none"
+        >
+          {content}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  return (
+    <aside
+      aria-label={title}
+      className="sticky top-0 grid max-h-[85dvh] w-1/3 min-w-72 scroll-py-32 content-start gap-3 self-start overflow-y-auto border-s border-border px-4 text-body-sm print:hidden"
+      ref={(panel: HTMLElement) => {
+        panel.addEventListener('keydown', close);
+        return () => {
+          panel.removeEventListener('keydown', close);
+        };
+      }}
+    >
+      {content}
+    </aside>
+  );
+}

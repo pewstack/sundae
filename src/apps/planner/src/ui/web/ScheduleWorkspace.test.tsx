@@ -3,7 +3,13 @@ import { IntlProvider } from 'use-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
-import type { CalendarAction, CalendarLink, PlannerView, ScheduleAction } from '../../contracts';
+import type {
+  CalendarAction,
+  CalendarLink,
+  Duty,
+  PlannerView,
+  ScheduleAction,
+} from '../../contracts';
 import messages from '../../locales/en.json';
 import { ScheduleWorkspace } from './ScheduleWorkspace';
 
@@ -32,6 +38,62 @@ function schedule(
 describe(ScheduleWorkspace, () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('names the team on personal duties and links an opening to its position', async () => {
+    const onPlan = vi.fn<(view: PlannerView) => void>();
+    const duty: Duty = {
+      id: 'sun',
+      serviceId: 'early',
+      name: 'Sound',
+      group: 'Production',
+      requestId: 'request',
+      status: 'pending',
+      date: '2027-05-09',
+      timezone: 'UTC',
+      venue: 'North',
+      times: [],
+      cancelled: false,
+      published: false,
+      unavailable: false,
+      overlap: false,
+    };
+    const props = { churchName: 'North', onRefresh: vi.fn<() => void>(), onPlan };
+    const screen = await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <ScheduleWorkspace
+          {...props}
+          personal={{ calendarGeneration: null, dates: [], duties: [duty] }}
+          onChange={vi.fn<ScheduleAction>()}
+        />
+      </IntlProvider>,
+    );
+    await expect.element(page.getByRole('heading', { name: 'Production · Sound' })).toBeVisible();
+    await screen.rerender(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <ScheduleWorkspace
+          {...props}
+          openings={[
+            {
+              planId: duty.id,
+              date: duty.date,
+              time: '09:00',
+              service: 'Sunday',
+              position: { ...duty, id: 'sound', status: 'open' },
+            },
+          ]}
+        />
+      </IntlProvider>,
+    );
+    await page.getByRole('button', { name: /Production · Sound/u }).click();
+    expect(onPlan).toHaveBeenCalledExactlyOnceWith({
+      plan: 'sun',
+      panel: 'teams',
+      positionId: 'sound',
+      serviceId: 'early',
+      tab: 'upcoming',
+      page: 0,
+    });
   });
 
   it('offers verification only when available and reports the result after a click', async () => {

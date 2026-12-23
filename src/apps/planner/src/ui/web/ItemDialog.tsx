@@ -27,6 +27,7 @@ import {
   withoutChartDetails,
   sections,
 } from '../../Order';
+import { positionGroup } from '../../Volunteers';
 import { SongFields } from './LibrarySong';
 import { KeyRecall, MemberSelect, ResourceFields } from './MusicFields';
 import { useNestedPortalKey } from './useNestedPortalKey';
@@ -111,6 +112,7 @@ function LeaderAndNotes(props: {
             {leaders.map((choice) => (
               <NativeSelectOption key={choice.id} value={choice.id}>
                 {[
+                  positionGroup(choice.group),
                   choice.name,
                   props.services.find((slot) => slot.id === choice.serviceId)?.time,
                   choice.name === choice.leader ? undefined : choice.leader,

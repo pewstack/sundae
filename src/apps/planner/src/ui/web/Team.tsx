@@ -1,299 +1,365 @@
 import { Alert } from '@sundae/design-system/components/alert';
 import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@sundae/design-system/components/dialog';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
-import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
-import { BellIcon, PlusIcon, SendIcon, Trash2Icon } from 'lucide-react';
-import { useState } from 'react';
-import { useFormatter, useTranslations } from 'use-intl';
-import type {
-  Plan,
-  PlannerResult,
-  ScheduleAction,
-  ScheduleChange,
-  Team,
-  TeamPosition,
-} from '../../contracts';
+import { Progress } from '@sundae/design-system/components/progress';
+import { cn } from '@sundae/design-system/lib/utils';
+import { ChevronDownIcon, PlusIcon } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useTranslations } from 'use-intl';
+import type { Plan, Team, TeamPosition } from '../../contracts';
+import { positionGroup } from '../../Volunteers';
+import type { useTeamChange } from './TeamControls';
+import {
+  GroupField,
+  Initials,
+  PositionStatus,
+  staffing,
+  TeamError,
+  teamGroups,
+  TeamTime,
+} from './TeamControls';
 
-export function useScheduleChange(onChange: ScheduleAction) {
-  const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
-  const [busy, setBusy] = useState(false);
-  async function submit(change: ScheduleChange) {
-    if (busy) {
-      return false;
-    }
-    setBusy(true);
-    setError(undefined);
-    const result = await onChange(change).catch(() => 'failed' as const);
-    setBusy(false);
-    if (result !== 'ok') {
-      setError(result);
-    }
-    return result === 'ok';
-  }
-  return { error, busy, submit };
-}
+export type TeamProps = {
+  plan: Plan;
+  team: Team;
+  save: ReturnType<typeof useTeamChange>;
+  onRefresh: () => void;
+};
 
-export function PositionStatus(props: {
-  entry: Pick<TeamPosition, 'status' | 'overlap' | 'unavailable'>;
-}) {
+function AddPosition(
+  props: TeamProps & {
+    group: string | null;
+    version: number;
+    serviceId?: string;
+    onClose: () => void;
+  },
+) {
   const t = useTranslations('Planner');
-  const { status, overlap, unavailable } = props.entry;
-  const variant = {
-    open: 'outline',
-    assigned: 'secondary',
-    pending: 'info',
-    accepted: 'published',
-    declined: 'destructive',
-    revoked: 'warning',
-  } as const;
+  const [name, setName] = useState('');
+  const [group, setGroup] = useState(props.group ?? '');
+  const [serviceId, setServiceId] = useState(props.serviceId ?? '');
+  const { version, save } = props;
+  const stale = version !== props.plan.version;
+  const error = stale ? 'conflict' : save.errorFor();
   return (
-    <>
-      <Badge variant={variant[status]}>{t(`status_${status}`)}</Badge>
-      {overlap && <Badge variant="warning">{t('overlap')}</Badge>}
-      {unavailable && <Badge variant="warning">{t('date_conflict')}</Badge>}
-    </>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !save.pending) {
+          props.onClose();
+        }
+      }}
+    >
+      <DialogContent data-private="">
+        <DialogHeader>
+          <DialogTitle>{t('add_position')}</DialogTitle>
+          <DialogDescription>{t('team_hint')}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid min-w-0 gap-3"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (
+              !stale &&
+              (await save.submit({
+                type: 'position',
+                id: props.plan.id,
+                version,
+                name: name.trim(),
+                serviceId: serviceId || null,
+                group: positionGroup(group),
+              }))
+            ) {
+              props.onClose();
+            }
+          }}
+        >
+          <fieldset className="grid min-w-0 gap-3" disabled={save.disabled || stale}>
+            <Field label={t('position')}>
+              <Input
+                required
+                maxLength={100}
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                }}
+              />
+            </Field>
+            <GroupField team={props.team} value={group} onChange={setGroup} />
+            <TeamTime
+              plan={props.plan}
+              value={serviceId}
+              exclude={props.team.endedServiceIds}
+              onChange={setServiceId}
+            />
+          </fieldset>
+          {error && <TeamError error={error} onRefresh={props.onRefresh} />}
+          <DialogFooter>
+            <Button variant="outline" disabled={save.pending} onClick={props.onClose}>
+              {t('close')}
+            </Button>
+            <Button
+              type="submit"
+              loading={save.pending}
+              disabled={!name.trim() || stale || save.disabled}
+            >
+              {t('add_position')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-type TeamProps = { plan: Plan; team: Team; onChange: ScheduleAction };
-
-function DeliveryStatus(props: { entry: TeamPosition; plan: Plan }) {
-  const { entry, plan } = props;
+function BoardCoverage(props: { positions: TeamPosition[] }) {
   const t = useTranslations('Planner');
-  const format = useFormatter();
-  if (!entry.delivery || !entry.lastSent) {
-    return null;
-  }
+  const { count, total, open } = staffing(props.positions);
+  const label = total ? t('confirmed', { count, total }) : t('no_positions');
   return (
-    <output className="text-caption text-subtle-foreground">
-      {t(entry.reminder ? 'reminder' : 'request')} ·{' '}
-      {format.dateTime(new Date(entry.lastSent), {
-        timeZone: plan.timezone,
-        dateStyle: 'short',
-        timeStyle: 'short',
-      })}{' '}
-      · {t(`delivery_${entry.delivery}`)}
-    </output>
-  );
-}
-
-function PositionHeading(props: { plan: Plan; entry: TeamPosition }) {
-  const { plan, entry } = props;
-  const t = useTranslations('Planner');
-  const time = plan.times.find((slot) => slot.id === entry.serviceId);
-  return (
-    <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-      <h4 className="text-heading-4">{entry.name}</h4>
-      <span className="text-caption text-subtle-foreground">{time?.time ?? t('all_services')}</span>
-      <PositionStatus entry={entry} />
-      {entry.volunteer && (
-        <span className="text-body-sm">{entry.volunteer.name || t('unnamed')}</span>
+    <div className="flex min-w-0 flex-wrap items-center gap-3 py-3" aria-live="polite">
+      <h3 className="text-heading-3 text-heading">{label}</h3>
+      {total > 0 && (
+        <>
+          <Progress className="h-2 min-w-16 flex-1" value={count} max={total} aria-label={label} />
+          <Badge variant={open ? 'warning' : 'success'}>{t('open_count', { count: open })}</Badge>
+        </>
       )}
     </div>
   );
 }
 
-function withdrawOnlyFor(team: Team, entry: TeamPosition) {
-  return (
-    Boolean(team.withdrawOnly) ||
-    (entry.serviceId && team.endedServiceIds?.includes(entry.serviceId))
-  );
-}
-
-function PositionRow(props: TeamProps & { entry: TeamPosition }) {
-  const { plan, entry, team } = props;
+function PositionRow(props: {
+  plan: Plan;
+  entry: TeamPosition;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}) {
   const t = useTranslations('Planner');
-
-  const { busy, error, submit } = useScheduleChange(props.onChange);
-  const current = entry.volunteer?.userId ?? '';
-  const [choice, setChoice] = useState(current);
-  const withdrawOnly = withdrawOnlyFor(team, entry);
-  const selected = withdrawOnly ? '' : choice;
-  const target = { id: plan.id, version: plan.version, positionId: entry.id };
-  const assign = entry.status === 'open' ? 'assign' : 'replace';
-  const action = selected ? assign : 'withdraw';
+  const { entry, plan } = props;
+  const slot = plan.times.find((time) => time.id === entry.serviceId);
+  const name = entry.volunteer && (entry.volunteer.name || t('unnamed'));
   return (
-    <li className="grid min-w-0 gap-2 py-3">
-      <PositionHeading plan={plan} entry={entry} />
-      <fieldset disabled={busy} className="grid min-w-0 gap-2" aria-label={entry.name}>
-        <div className="flex flex-wrap items-center gap-2">
-          {!withdrawOnly && (
-            <NativeSelect
-              aria-label={t('volunteer_for', { name: entry.name })}
-              value={selected}
-              onChange={(event) => {
-                setChoice(event.target.value);
-              }}
-              className="max-w-full"
-            >
-              <NativeSelectOption value="">{t('unassigned')}</NativeSelectOption>
-              {team.volunteers.map((user) => (
-                <NativeSelectOption key={user.userId} value={user.userId}>
-                  {user.name || t('unnamed')}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          )}
-          {withdrawOnly || selected !== current || entry.status === 'revoked' ? (
-            <Button
-              variant="outline"
-              onClick={() => {
-                void submit({
-                  ...target,
-                  type: 'assign',
-                  userId: selected || null,
-                });
-              }}
-            >
-              {t(action)}
-            </Button>
-          ) : (
-            <>
-              {entry.status === 'assigned' && (
-                <Button
-                  onClick={() => {
-                    void submit({ ...target, type: 'request' });
-                  }}
-                >
-                  <SendIcon aria-hidden="true" />
-                  {t('send_request')}
-                </Button>
-              )}
-              {entry.status === 'pending' && entry.canRemind && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    void submit({ ...target, type: 'remind' });
-                  }}
-                >
-                  <BellIcon aria-hidden="true" />
-                  {t('remind')}
-                </Button>
-              )}
-              {entry.status === 'pending' && entry.canRetry && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    void submit({ ...target, type: 'retry' });
-                  }}
-                >
-                  {t('retry')}
-                </Button>
-              )}
-              {entry.status === 'open' && (
-                <Button
-                  variant="destructive-ghost"
-                  size="icon"
-                  aria-label={t('remove_position', { name: entry.name })}
-                  onClick={() => {
-                    void submit({ ...target, type: 'remove' });
-                  }}
-                >
-                  <Trash2Icon aria-hidden="true" />
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-      </fieldset>
-      <DeliveryStatus entry={entry} plan={plan} />
-      {error && (
-        <Alert variant="destructive">{t(error === 'conflict' ? 'schedule_changed' : error)}</Alert>
-      )}
+    <li className="min-w-0 py-1">
+      <Button
+        id={`planner-position-${entry.id}`}
+        variant="ghost"
+        className={cn(
+          'w-full justify-start gap-3 px-2 py-2 text-start text-foreground aria-pressed:bg-accent',
+          entry.status === 'open' &&
+            'border border-dashed border-warning aria-pressed:bg-warning-soft',
+        )}
+        aria-pressed={props.selected}
+        onClick={() => {
+          props.onSelect(entry.id);
+        }}
+      >
+        {name && <Initials name={name} />}
+        <span className="grid min-w-0 gap-1">
+          <span className="flex flex-wrap items-baseline gap-x-2 text-body-sm">
+            {entry.name}
+            <span className="text-caption text-subtle-foreground">
+              {slot ? [slot.time, slot.label].filter(Boolean).join(' · ') : t('all_services')}
+            </span>
+          </span>
+          {name && <strong className="text-heading-4 text-heading">{name}</strong>}
+          <span className="flex flex-wrap gap-1">
+            <PositionStatus entry={entry} />
+          </span>
+        </span>
+      </Button>
     </li>
   );
 }
 
-export function ServiceTeam(props: TeamProps) {
+export type TeamFocus = { group: string | null };
+
+function PositionGroup(props: {
+  plan: Plan;
+  group: string | null;
+  entries: TeamPosition[];
+  selected?: TeamPosition;
+  locked: boolean;
+  disabled: boolean;
+  focus?: TeamFocus;
+  onAdd?: (button: HTMLButtonElement) => void;
+  onSelect: (id: string) => void;
+}) {
   const t = useTranslations('Planner');
-  const { plan, team } = props;
-  const { error, busy, submit } = useScheduleChange(props.onChange);
-  const [name, setName] = useState('');
-  const [serviceId, setServiceId] = useState('');
-  const count = team.positions.filter((row) => row.status === 'accepted').length;
+  const { count, total } = staffing(props.entries);
+  const group = props.group ?? t('ungrouped');
+  const id = useId();
+  const heading = useRef<HTMLButtonElement>(null);
+  const { focus } = props;
+  const [collapsed, setCollapsed] = useState<{ focus?: TeamFocus }>();
+  const active = props.entries.some((entry) => entry.id === props.selected?.id);
+  const expanded = active || !collapsed || collapsed.focus !== focus;
+  useLayoutEffect(() => {
+    if (focus) {
+      heading.current?.focus();
+    }
+  }, [focus]);
   return (
-    <section className="grid min-w-0 gap-2 print:hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-heading-3 text-heading">{t('team')}</h3>
-        {!team.withdrawOnly && (
-          <Badge>{t('confirmed', { count, total: team.positions.length })}</Badge>
+    <section className="min-w-0" aria-label={group}>
+      <div className="flex items-center rounded-sm bg-accent px-1 py-1">
+        <h3 className="min-w-0 flex-1">
+          <Button
+            ref={heading}
+            variant="ghost"
+            className="w-full flex-wrap justify-start gap-2 px-1 text-start text-heading-3 text-heading"
+            aria-expanded={expanded}
+            aria-controls={id}
+            aria-disabled={active}
+            onClick={() => {
+              if (!active) {
+                setCollapsed(expanded ? { focus } : undefined);
+              }
+            }}
+          >
+            <ChevronDownIcon className={expanded ? undefined : '-rotate-90'} aria-hidden="true" />
+            {group}
+            {!props.locked && (
+              <span className="text-body-sm" data-numeric>
+                <span aria-hidden="true">
+                  {count}/{total}
+                </span>
+                <span className="sr-only">{t('confirmed', { count, total })}</span>
+              </span>
+            )}
+          </Button>
+        </h3>
+        {props.onAdd && (
+          <Button
+            size="icon"
+            variant="ghost"
+            disabled={props.disabled}
+            aria-label={t('add_in_group', { group })}
+            onClick={(event) => {
+              props.onAdd?.(event.currentTarget);
+            }}
+          >
+            <PlusIcon aria-hidden="true" />
+          </Button>
         )}
       </div>
-      <p className="text-body-sm text-subtle-foreground">
-        {t(team.withdrawOnly ? 'schedule_locked' : 'team_hint')}
-      </p>
-      <ul className="min-w-0 divide-y divide-border">
-        {team.positions.map((entry) => (
+      <ul id={id} hidden={!expanded} className="min-w-0 divide-y divide-border">
+        {props.entries.map((entry) => (
           <PositionRow
-            key={JSON.stringify([
-              entry.id,
-              entry.volunteer?.userId,
-              entry.overlap,
-              entry.unavailable,
-            ])}
-            {...props}
+            key={entry.id}
+            plan={props.plan}
             entry={entry}
+            selected={entry.id === props.selected?.id}
+            onSelect={props.onSelect}
           />
         ))}
       </ul>
-      {!team.withdrawOnly && team.positions.length < 100 && (
-        <form
-          className="flex min-w-0 flex-wrap items-end gap-2"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (
-              await submit({
-                type: 'position',
-                id: plan.id,
-                version: plan.version,
-                name,
-                serviceId: serviceId || null,
-              })
-            ) {
-              setName('');
-              document.querySelector<HTMLElement>('#planner-position')?.focus();
+    </section>
+  );
+}
+
+export function ServiceTeam(
+  props: TeamProps & {
+    selected?: TeamPosition;
+    serviceId?: string;
+    missing: boolean;
+    focus?: TeamFocus;
+    onSelect: (id: string) => void;
+  },
+) {
+  const t = useTranslations('Planner');
+  const { plan, team, serviceId } = props;
+  const board = useRef<HTMLElement>(null);
+  const [add, setAdd] = useState<{
+    group: string | null;
+    button: HTMLButtonElement;
+    version: number;
+  }>();
+  const locked = plan.cancelled || Boolean(team.withdrawOnly);
+  const ended = serviceId && team.endedServiceIds?.includes(serviceId);
+  const positions = team.positions.filter(
+    (row) => !serviceId || !row.serviceId || row.serviceId === serviceId,
+  );
+  const groups = teamGroups(positions);
+  const canAdd = !locked && !ended && team.positions.length < 100;
+  return (
+    <section
+      className="@container/teams grid min-w-0 gap-2 border-t border-border print:hidden"
+      ref={board}
+      tabIndex={-1}
+      aria-label={t('team')}
+    >
+      {!props.selected && !add && props.save.stale && (
+        <TeamError error="conflict" onRefresh={props.onRefresh} />
+      )}
+      {props.missing && <Alert variant="warning">{t('position_missing')}</Alert>}
+      {locked ? (
+        <Alert variant="warning">{t('schedule_locked')}</Alert>
+      ) : (
+        <BoardCoverage positions={positions} />
+      )}
+      {ended && <Alert variant="warning">{t('duty_ended')}</Alert>}
+      <div className="grid min-w-0 gap-3 @md/teams:grid-cols-2 @2xl/teams:grid-cols-3">
+        {[...groups].map(([group, entries]) => (
+          <PositionGroup
+            key={group ?? ''}
+            plan={plan}
+            group={group}
+            entries={entries}
+            selected={props.selected}
+            locked={locked}
+            disabled={props.save.disabled}
+            focus={props.focus?.group === group ? props.focus : undefined}
+            onSelect={props.onSelect}
+            onAdd={
+              canAdd
+                ? (button) => {
+                    setAdd({ group, button, version: plan.version });
+                  }
+                : undefined
             }
+          />
+        ))}
+      </div>
+      {canAdd && (
+        <Button
+          className="justify-self-start"
+          variant="outline"
+          disabled={props.save.disabled}
+          onClick={(event) => {
+            setAdd({ group: null, button: event.currentTarget, version: plan.version });
           }}
         >
-          <Field label={t('position')} className="min-w-0 flex-auto">
-            <Input
-              id="planner-position"
-              required
-              maxLength={100}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-            />
-          </Field>
-          <Field label={t('service')} className="min-w-0">
-            <NativeSelect
-              value={serviceId}
-              onChange={(event) => {
-                setServiceId(event.target.value);
-              }}
-            >
-              <NativeSelectOption value="">{t('all_services')}</NativeSelectOption>
-              {plan.times
-                .filter(
-                  (slot) => slot.kind === 'service' && !team.endedServiceIds?.includes(slot.id),
-                )
-                .map((slot) => (
-                  <NativeSelectOption key={slot.id} value={slot.id}>
-                    {slot.time}
-                  </NativeSelectOption>
-                ))}
-            </NativeSelect>
-          </Field>
-          <Button type="submit" variant="outline" loading={busy} disabled={!name.trim()}>
-            <PlusIcon aria-hidden="true" />
-            {t('add_position')}
-          </Button>
-        </form>
+          <PlusIcon aria-hidden="true" />
+          {t('add_position')}
+        </Button>
       )}
-      {error && <Alert variant="destructive">{t(error)}</Alert>}
+      {add && canAdd && (
+        <AddPosition
+          {...props}
+          group={add.group}
+          version={add.version}
+          onClose={() => {
+            setAdd(undefined);
+            requestAnimationFrame(() => {
+              if (add.button.isConnected && !add.button.disabled) {
+                add.button.focus();
+              } else {
+                board.current?.focus();
+              }
+            });
+          }}
+        />
+      )}
     </section>
   );
 }
