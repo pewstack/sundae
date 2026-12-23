@@ -184,14 +184,13 @@ export async function readSnapshot(
     return null;
   }
   const published = !canEdit || Boolean(view?.published);
-  const types =
-    published && view
-      ? await publishedTypes(db, churchId)
-      : await db
-          .select(typeFields)
-          .from(serviceType)
-          .where(eq(serviceType.churchId, churchId))
-          .orderBy(serviceType.name);
+  const types = published
+    ? await publishedTypes(db, churchId)
+    : await db
+        .select(typeFields)
+        .from(serviceType)
+        .where(eq(serviceType.churchId, churchId))
+        .orderBy(serviceType.name);
   const base = { ...church, types, plans: [], hasNext: false };
   if (templates) {
     const rows = await db

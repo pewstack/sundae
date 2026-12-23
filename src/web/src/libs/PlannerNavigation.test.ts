@@ -5,7 +5,14 @@ import { createAppCatalog, resolveEnabledApps } from '@sundae/libs/registry';
 import { describe, expect, it } from 'vitest';
 import { navigationFor } from './Apps';
 import { resolveDashboardApps } from './DashboardNavigation';
-import { plannerPath, plannerReturnPath, plannerView } from './PlannerNavigation';
+import {
+  overviewLinks,
+  overviewPath,
+  overviewView,
+  plannerPath,
+  plannerReturnPath,
+  plannerView,
+} from './PlannerNavigation';
 
 function params(url: string) {
   return Object.fromEntries(new URL(url, 'https://example.test').searchParams);
@@ -100,6 +107,14 @@ describe(plannerPath, () => {
     expect(plannerViewSchema.safeParse(plannerView({ plan: 'unknown' })).success).toBeFalsy();
   });
 
+  it('discards item and position targets when their service is malformed', () => {
+    const item = plannerView({ plan, panel: 'order', item: itemId, service: 'bad' });
+    const team = { plan, panel: 'teams', position: positionId };
+    const position = plannerView({ ...team, service: [serviceId] });
+    expect(item.itemId).toBeUndefined();
+    expect(position.positionId).toBeUndefined();
+  });
+
   it('trims title searches and accepts leap days', () => {
     const view = plannerView({ q: '  Eau vive ', day: '2028-02-29', month: '2028-02' });
     expect(view).toMatchObject({ search: 'Eau vive', day: '2028-02-29', month: '2028-02' });
@@ -175,6 +190,60 @@ describe(plannerPath, () => {
 
   it('opens the first upcoming page for unknown tabs and negative pages', () => {
     expect(plannerPath(path, plannerView({ tab: 'unknown', page: '-1' }))).toBe(path);
+  });
+});
+
+describe(overviewLinks, () => {
+  const root = '/fr/acme/~users/planner';
+  const period = { from: '2027-05-01', to: '2027-05-28', serviceTypeId: crypto.randomUUID() };
+  const overview = { period, compare: true };
+  const view = { ...period, compare: true, series: 'Living water', season: 'Pâques & Pentecôte' };
+  const links = overviewLinks(root, { overview, view });
+
+  it('keeps display filters when paging and clears them on explicit reset', () => {
+    const next = { from: '2027-05-29', to: '2027-06-25' };
+    const path = links.periodPath(next, false);
+    expect(path.split('?')[0]).toBe(`${root}/overview`);
+    expect(params(path)).toStrictEqual({ ...next, series: view.series, season: view.season });
+    expect(params(links.periodPath(next, false, {}))).toStrictEqual(next);
+    expect(params(links.periodPath(next, true, { season: 'Advent' }))).toStrictEqual({
+      ...next,
+      compare: '1',
+      season: 'Advent',
+    });
+  });
+
+  it('returns to the resolved period from an item and honors a supplied position return', () => {
+    const target = {
+      tab: 'past',
+      page: 0,
+      plan: crypto.randomUUID(),
+      serviceId: crypto.randomUUID(),
+    } as const;
+    const item = { ...target, panel: 'order', itemId: crypto.randomUUID() } as const;
+    const detail = plannerView(params(links.planLink(item)));
+    expect(detail).toStrictEqual({ ...item, returnTo: { type: 'overview', ...view } });
+    const back = plannerReturnPath(root, detail);
+    expect(back).toBe(overviewPath(root, view));
+    expect(overviewView(params(back))).toStrictEqual(view);
+    const position = {
+      ...target,
+      panel: 'teams',
+      positionId: crypto.randomUUID(),
+      returnTo: { type: 'overview', ...period, season: 'Easter' },
+    } as const;
+    expect(plannerView(params(links.planLink(position)))).toStrictEqual(position);
+  });
+
+  it('discards repeated, malformed and private fields when restoring filters', () => {
+    const decoded = overviewView({
+      series: ['a', 'b'],
+      season: 'two\nlines',
+      returnTo: '//example.test',
+      notes: 'private',
+    });
+    expect(overviewPath(root, decoded)).toBe(`${root}/overview`);
+    expect(overviewView({ series: '  Hope  ' }).series).toBe('Hope');
   });
 });
 
