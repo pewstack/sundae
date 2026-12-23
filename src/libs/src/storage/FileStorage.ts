@@ -3,8 +3,8 @@ import path from 'node:path';
 import { isObjectKeySegment } from './ObjectKey';
 import type { ObjectStorage, StoredObject } from './ObjectStorage';
 
-const toPath = (directory: string, folder: string, key: string) => {
-  const segments = key.split('/');
+const toPath = (options: { directory: string; folder: string; key: string }) => {
+  const segments = options.key.split('/');
   if (segments.length === 0 || !segments.every(isObjectKeySegment)) {
     throw new Error('Unsafe object key');
   }
@@ -13,7 +13,7 @@ const toPath = (directory: string, folder: string, key: string) => {
   // the path anyway and confirm where it landed, so the driver is safe on its
   // own terms rather than on its caller's, and so a reader of this file sees
   // the guarantee rather than having to follow the key convention to find it.
-  const root = path.resolve(directory, folder);
+  const root = path.resolve(options.directory, options.folder);
   const file = path.resolve(root, ...segments);
   if (!file.startsWith(`${root}${path.sep}`)) {
     throw new Error('Unsafe object key');
@@ -49,8 +49,10 @@ const readContentType = (metadata: unknown) => {
  * @returns Storage over that directory.
  */
 export const createFileStorage = (options: { directory: string }): ObjectStorage => {
-  const objectPath = (key: string) => toPath(options.directory, 'objects', key);
-  const metadataPath = (key: string) => `${toPath(options.directory, 'metadata', key)}.json`;
+  const objectPath = (key: string) =>
+    toPath({ directory: options.directory, folder: 'objects', key });
+  const metadataPath = (key: string) =>
+    `${toPath({ directory: options.directory, folder: 'metadata', key })}.json`;
 
   return {
     put: async (write) => {
