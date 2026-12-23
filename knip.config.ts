@@ -12,6 +12,9 @@ const config: KnipConfig = {
       entry: [
         // Imported from docs/changelog.md, which Knip does not parse
         'docs/.vitepress/loaders/*.data.ts',
+        // Run directly by docker/web/entrypoint.prod.sh inside the production
+        // image, not imported from anywhere Knip traces
+        'docker/web/migrate.mjs',
       ],
     },
     'src/web': {
