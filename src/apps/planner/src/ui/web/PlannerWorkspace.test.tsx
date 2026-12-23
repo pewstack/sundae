@@ -1,3 +1,4 @@
+import type { Song } from '@sundae/app-songs/contracts';
 import { loadMessages } from '@sundae/app-songs/locales';
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
@@ -89,6 +90,9 @@ function workspace(
     plans?: PlannerSnapshot['plans'];
     adjacent?: PlannerSnapshot['adjacent'];
     music?: PlannerActions['music'];
+    songLink?: (arrangementId: string) => string;
+    leaders?: PlannerSnapshot['leaders'];
+    onRefresh?: () => void;
     locale?: 'en' | 'fr';
     requiresSongsToPublish?: boolean;
     plan?: Plan;
@@ -119,6 +123,7 @@ function workspace(
         snapshot={{
           active: options.plan ?? active,
           team: options.team,
+          leaders: options.leaders,
           adjacent: options.adjacent,
           pendingChanges: options.view?.published ? undefined : [{ kind: 'first' }],
           publication:
@@ -143,10 +148,11 @@ function workspace(
           schedule: options.schedule,
           music: options.music,
         }}
+        songLink={options.songLink}
         getMemberLink={() => ''}
         onNavigate={options.onNavigate ?? vi.fn<(view: PlannerView) => void>()}
         onOverview={handleOverview}
-        onRefresh={vi.fn<() => void>()}
+        onRefresh={options.onRefresh ?? vi.fn<() => void>()}
         onTemplates={vi.fn<() => void>()}
       />
     </IntlProvider>
@@ -410,7 +416,7 @@ describe(PlannerWorkspace, () => {
     await expect.element(page.getByRole('region', { name: 'Review changes' })).toHaveFocus();
     await expect.element(teams).not.toBeInTheDocument();
     await expect.element(coverage).not.toBeInTheDocument();
-    await expect.element(page.getByRole('button', { name: 'Edit order' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Add item' })).not.toBeInTheDocument();
     await expect
       .element(page.getByRole('button', { name: 'Publish plan' }))
       .not.toBeInTheDocument();
@@ -774,10 +780,10 @@ describe(PlannerWorkspace, () => {
     const saved = { ...plan, version: plan.version + 1, notes: 'Updated notes' };
     await screen.rerender(workspace(verify, { ...options, plan: saved }));
     await expect.element(page.getByRole('button', { name: 'Edit plan' })).not.toBeInTheDocument();
-    await page.getByRole('button', { name: 'Edit order' }).click();
+    await page.getByRole('button', { name: 'Edit target length' }).click();
     const second = page.getByRole('button', { name: /11:30 –/u });
     await expect.element(second).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('button', { name: 'Save order' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
     expect(change).toHaveBeenLastCalledWith({
       type: 'order',
       id: saved.id,
@@ -790,9 +796,9 @@ describe(PlannerWorkspace, () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
     const screen = await render(workspace(verify, { change }));
-    await page.getByRole('button', { name: 'Edit order' }).click();
+    await page.getByRole('button', { name: 'Edit target length' }).click();
     await page.getByRole('spinbutton', { name: /Target length/u }).fill('45');
-    const save = page.getByRole('button', { name: 'Save order' });
+    const save = page.getByRole('button', { name: 'Save changes' });
     await save.click();
     const order = { ...active.order, targetMinutes: 45 };
     expect(change).toHaveBeenCalledExactlyOnceWith({
@@ -824,15 +830,15 @@ describe(PlannerWorkspace, () => {
     const confirmation = Promise.withResolvers<'ok'>();
     const change = vi.fn<PlannerActions['change']>().mockReturnValue(confirmation.promise);
     const screen = await render(workspace(verify, { change }));
-    await page.getByRole('button', { name: 'Edit order' }).click();
-    const save = page.getByRole('button', { name: 'Save order' });
+    await page.getByRole('button', { name: 'Edit target length' }).click();
+    const save = page.getByRole('button', { name: 'Save changes' });
     await save.click();
 
     const plan = { ...active, version: active.version + 1 };
     await screen.rerender(workspace(verify, { change, plan }));
     await expect.element(save).toBeDisabled();
     confirmation.resolve('ok');
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(save).not.toBeInTheDocument();
   });
 
   it('keeps unsaved changes and the original version on a failed order retry', async () => {
@@ -842,19 +848,20 @@ describe(PlannerWorkspace, () => {
       .mockRejectedValueOnce(new Error('Offline'))
       .mockResolvedValue('conflict');
     const screen = await render(workspace(verify, { change }));
-    await page.getByRole('button', { name: 'Edit order' }).click();
+    await page.getByRole('button', { name: 'Edit target length' }).click();
     const target = page.getByRole('spinbutton', { name: /Target length/u });
     await target.fill('45');
-    const save = page.getByRole('button', { name: 'Save order' });
+    const save = page.getByRole('button', { name: 'Save changes' });
     await save.click();
     await expect.element(page.getByText(messages.Planner.failed)).toBeVisible();
 
+    await save.click();
+    await expect.element(page.getByText(messages.Planner.draft_conflict)).toBeVisible();
+    await expect.element(target).toHaveValue(45);
+    await expect.element(save).toBeDisabled();
     const plan = { ...active, version: active.version + 1 };
     await screen.rerender(workspace(verify, { change, plan }));
-    await save.click();
-    await expect.element(page.getByText(messages.Planner.conflict)).toBeVisible();
     await expect.element(target).toHaveValue(45);
-    await expect.element(save).toBeEnabled();
     expect(change).toHaveBeenCalledTimes(2);
     expect(change).toHaveBeenLastCalledWith({
       type: 'order',
@@ -893,33 +900,46 @@ describe(PlannerWorkspace, () => {
       { ...newItem(), kind: 'placeholder' as const },
     ];
     const plan = { ...active, times: [...active.times, late], order: { ...active.order, items } };
-    await render(workspace(verify, { plan }));
-    await page.getByRole('button', { name: 'Edit order' }).click();
-    const editor = page.getByRole('dialog', { name: 'Edit order' });
+    await page.viewport(1440, 960);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const screen = await render(workspace(verify, { plan, change }));
+    const editor = page.getByRole('table', { name: 'Order of service' });
     const button = (name: string) => editor.getByRole('button', { name, exact: true });
     const first = 'All service times · Key G · Sam · Occurrence 1 of 3';
     const second = 'Only 11:30 · Key D · Occurrence 2 of 3';
     const third = 'Only 11:30 · Key D · Occurrence 3 of 3';
     await expect.element(button(`Edit item Light · ${first}`)).toBeVisible();
-    await expect.element(button(`Move Light down · ${second}`)).toBeEnabled();
+
     await expect.element(button(`Options for Light · ${third}`)).toBeVisible();
     await expect
       .element(button('Edit item Unfilled song slot · All service times · Occurrence 2 of 2'))
       .toBeVisible();
-    await button(`Move Light up · ${second}`).click();
+    await button(`Options for Light · ${second}`).click();
+    await page.getByRole('menuitem', { name: `Move Light up · ${second}` }).click();
+    const order = { ...plan.order, items: [items[0], items[2], items[1], items[3], items[4]] };
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: plan.version,
+      order,
+    });
+    const saved = change.mock.calls[0]?.[0];
+    if (saved?.type !== 'order') {
+      throw new Error('Expected order change');
+    }
+    await screen.rerender(
+      workspace(verify, { change, plan: { ...plan, version: 4, order: saved.order } }),
+    );
     await expect
       .element(button('Edit item Light · Only 11:30 · Key D · Occurrence 1 of 3'))
       .toHaveFocus();
   });
 
-  it('restores hidden edits in nested dialogs after access is verified', async () => {
+  it('restores hidden edits in the panel after access is verified', async () => {
     const retry = Promise.withResolvers<typeof verified>();
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     await render(workspace(verify));
-    await page.getByRole('button', { name: 'Edit order' }).click();
-    const length = page.getByRole('spinbutton', { name: /Target length/u });
-    await length.fill('45');
-    const order = length.element();
+    await page.viewport(1440, 960);
     await page.getByRole('button', { name: 'Add item' }).click();
     const title = page.getByRole('textbox', { name: 'Title' });
     await title.fill('Unsaved welcome');
@@ -932,7 +952,6 @@ describe(PlannerWorkspace, () => {
     window.dispatchEvent(new Event('focus'));
     await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
     await expect.element(page.getByText(active.title)).not.toBeVisible();
-    await expect.element(order).not.toBeVisible();
     await expect.element(item).not.toBeVisible();
     window.dispatchEvent(new Event('pageshow'));
     expect(verify).toHaveBeenCalledTimes(2);
@@ -940,10 +959,8 @@ describe(PlannerWorkspace, () => {
 
     retry.resolve({ music: false, changed: true });
     await expect.element(title).toHaveValue('Unsaved welcome');
-    await page.getByRole('button', { name: 'Add item' }).click();
-    await expect.element(length).toHaveValue(45);
-    await expect.element(page.getByText('Unsaved welcome')).toBeVisible();
-    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('button', { name: 'Discard changes' }).click();
     await expect.element(page.getByText(messages.Planner.version_changed)).toBeVisible();
   });
 
@@ -982,5 +999,556 @@ describe(PlannerWorkspace, () => {
     window.dispatchEvent(new Event('focus'));
     expect(verify).toHaveBeenCalledTimes(2);
     await expect.element(page.getByText(active.title)).not.toBeInTheDocument();
+  });
+});
+
+function library(current: Song): MusicActions {
+  const next = { ...current, revision: 2, revisionId: 'second' };
+  return {
+    lookup: async (query) => {
+      await Promise.resolve();
+      if (query.type === 'versions') {
+        return { type: 'versions', versions: [current, next] };
+      }
+      if (query.type === 'revision') {
+        return {
+          type: 'revision',
+          song: query.revisionId === current.revisionId ? current : next,
+        };
+      }
+      return null;
+    },
+    rehearse: vi.fn<MusicActions['rehearse']>(),
+    preferences: vi.fn<MusicActions['preferences']>(),
+    collections: vi.fn<MusicActions['collections']>(),
+  };
+}
+
+const button = (name: string) => page.getByRole('button', { name, exact: true });
+const songLink = (id: string) => `/songs/${id}`;
+
+describe('Order editing', () => {
+  const song = { ...newItem(), kind: 'song' as const, title: 'Light', key: 'D', duration: 300 };
+  const reprise = { ...song, id: crypto.randomUUID(), serviceIds: ['late'] };
+  const plan = { ...sunday, order: { items: [song, reprise], targetMinutes: null } };
+  const view = { tab: 'upcoming' as const, page: 0, plan: plan.id, panel: 'order' as const };
+  const first = page.getByRole('button', { name: /Edit item Light .*Occurrence 1/u });
+  const second = page.getByRole('button', { name: /Edit item Light .*Occurrence 2/u });
+  const key = page.getByRole('textbox', { name: 'Key' });
+  const save = button('Save changes');
+
+  it('saves one appearance once and waits for a new version before restoring the row', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const screen = await render(workspace(verify, { plan, change, publishedDraft: true }));
+    const rail = button('Plan information');
+    await expect.element(rail).toHaveAttribute('aria-expanded', 'true');
+    await first.click();
+    await expect.element(rail).toHaveAttribute('aria-expanded', 'false');
+    await expect.element(first).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(page.getByRole('heading', { name: 'Edit song' })).toHaveFocus();
+    await key.fill('E');
+    await page.getByRole('textbox', { name: /Duration/u }).fill('6:30');
+    await expect
+      .element(page.getByRole('row', { name: /End of service/u }).first())
+      .toHaveTextContent(/09:06:30.*11:11:30/u);
+    expect(plan.order.items[0]?.key).toBe('D');
+    expect(change).not.toHaveBeenCalled();
+    await save.click();
+    const order = { ...plan.order, items: [{ ...song, key: 'E', duration: 390 }, reprise] };
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: 3,
+      order,
+    });
+    await expect.element(save).toBeDisabled();
+    await expect.element(button('Add item')).toBeDisabled();
+    await button('Member preview').click();
+    await expect
+      .element(page.getByRole('region', { name: 'Review changes' }))
+      .not.toBeInTheDocument();
+    await screen.rerender(workspace(verify, { plan: { ...plan, version: 4, order }, change }));
+    await expect.element(first).toHaveFocus();
+    await expect.element(rail).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(page.getByText('Changes saved to draft')).toBeVisible();
+    expect(change).toHaveBeenCalledOnce();
+  });
+
+  it('keeps unsaved input through failed and conflicting saves and merges only reviewed edits', async () => {
+    await page.viewport(1100, 760);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi
+      .fn<PlannerActions['change']>()
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce('conflict')
+      .mockResolvedValue('ok');
+    const onRefresh = vi.fn<() => void>();
+    const screen = await render(workspace(verify, { plan, change, onRefresh }));
+    await first.click();
+    await key.fill('E');
+    await save.click();
+    await expect.element(page.getByText(messages.Planner.failed)).toBeVisible();
+    await expect.element(key).toHaveValue('E');
+    await save.click();
+    await button('Review latest draft').click();
+    expect(onRefresh).toHaveBeenCalledOnce();
+    const newest = { ...song, key: 'F', leader: 'Jo', cue: 'Wait' };
+    const order = { items: [reprise, newest], targetMinutes: 45 };
+    await screen.rerender(workspace(verify, { plan: { ...plan, version: 5, order }, change }));
+    await expect.element(key).toHaveValue('E');
+    await expect.element(save).toBeDisabled();
+    await expect.element(page.getByText(/F · Jo/u)).toBeVisible();
+    await button('Reapply changes').click();
+    await expect.element(page.getByRole('textbox', { name: 'Entrance cue' })).toHaveValue('Wait');
+    await expect.element(key).toHaveValue('E');
+    expect(change).toHaveBeenCalledTimes(2);
+    await save.click();
+    expect(change).toHaveBeenLastCalledWith({
+      type: 'order',
+      id: plan.id,
+      version: 5,
+      order: { ...order, items: [reprise, { ...newest, key: 'E' }] },
+    });
+  });
+
+  it('requires review after a remote deletion and never edits a replacement by index', async () => {
+    await page.viewport(1100, 760);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const screen = await render(workspace(verify, { plan, change }));
+    await first.click();
+    await key.fill('E');
+    const fresh = { ...plan, version: 4, order: { ...plan.order, items: [reprise] } };
+    await screen.rerender(workspace(verify, { plan: fresh, change }));
+    await expect.element(save).toBeDisabled();
+    await button('Review latest draft').click();
+    await button('Add as a new item').click();
+    await expect.element(key).toHaveValue('E');
+    expect(change).not.toHaveBeenCalled();
+    await save.click();
+    const saved = change.mock.calls[0]?.[0];
+    expect(saved).toMatchObject({
+      type: 'order',
+      version: 4,
+      order: { items: [reprise, { key: 'E' }] },
+    });
+    expect(saved?.type === 'order' && saved.order.items[1]?.id).not.toBe(song.id);
+  });
+
+  it('guards another row, tabs, preview, navigation and escape before discarding', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>();
+    const onNavigate = vi.fn<(target: PlannerView) => void>();
+    await render(workspace(verify, { plan, change, onNavigate }));
+    await first.click();
+    await key.fill('E');
+    await expect.element(page.getByRole('article')).toHaveAttribute('data-unsaved', 'true');
+    const unload = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(unload)).toBeFalsy();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(button('Keep editing')).toHaveFocus();
+    await button('Keep editing').click();
+    async function keep(action: typeof second) {
+      await action.click();
+      await button('Keep editing').click();
+      await expect.element(key).toHaveValue('E');
+    }
+    await keep(second);
+    await keep(page.getByRole('tab', { name: 'Music' }));
+    await keep(button('Member preview'));
+    await keep(button('Back to plans'));
+    await keep(button('More actions'));
+    await second.click();
+    await button('Discard changes').click();
+    await expect.element(key).toHaveValue('D');
+    await expect.element(second).toHaveAttribute('aria-expanded', 'true');
+    await button('Cancel').click();
+    await expect.element(second).toHaveFocus();
+    expect(change).not.toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('resumes shell navigation once after explicit discard', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const proceed = vi.fn<() => void>();
+    const navigate = () =>
+      document.dispatchEvent(
+        new CustomEvent('sundae:before-navigate', { cancelable: true, detail: { proceed } }),
+      );
+    await render(workspace(verify, { plan }));
+    await first.click();
+    await key.fill('E');
+    expect(navigate()).toBeFalsy();
+    await button('Keep editing').click();
+    expect(proceed).not.toHaveBeenCalled();
+    expect(navigate()).toBeFalsy();
+    await button('Discard changes').click();
+    await expect.poll(() => proceed.mock.calls.length).toBe(1);
+    expect(navigate()).toBeTruthy();
+    await expect.element(key).not.toBeInTheDocument();
+  });
+
+  it('keeps the active history entry until discard and resumes Back once', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const original = window.location.href;
+    window.history.pushState(null, '', '#planner-order');
+    await render(workspace(verify, { plan }));
+    await first.click();
+    await key.fill('E');
+    window.history.back();
+    await button('Keep editing').click();
+    await expect.element(key).toHaveValue('E');
+    expect(window.location.hash).toBe('#planner-order');
+    window.history.back();
+    await button('Discard changes').click();
+    await expect.poll(() => window.location.href).toBe(original);
+    await expect.element(key).not.toBeInTheDocument();
+  });
+
+  it('restores phone focus after validation, a dirty close and dismissal', async () => {
+    await page.viewport(320, 720);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>();
+    await render(workspace(verify, { plan: sunday, change, locale: 'fr' }));
+    const add = button(french.Planner.add_item);
+    await add.click();
+    const dialog = page.getByRole('dialog', { name: french.Planner.add_item });
+    const title = dialog.getByRole('textbox', { name: french.Planner.item_title });
+    const submit = dialog.getByRole('button', { name: french.Planner.save_changes });
+    await submit.click();
+    await expect.element(title).toHaveFocus();
+    await title.fill('Accueil');
+    const duration = dialog.getByRole('textbox', { name: french.Planner.duration });
+    await duration.fill('1:90');
+    await submit.click();
+    await expect.element(duration).toHaveFocus();
+    await expect.element(duration).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.keyboard('{Escape}');
+    await button(french.Planner.keep_editing).click();
+    await expect.element(title).toHaveValue('Accueil');
+    await button(french.Planner.close).click();
+    await button(french.Planner.discard_changes).click();
+    await expect.element(add).toHaveFocus();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('fills a scoped slot, reports overlaps and preserves explicit selections', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const slot = {
+      ...newItem(),
+      kind: 'placeholder' as const,
+      placement: 'response' as const,
+      serviceIds: ['early'],
+    };
+    const closing = { ...reprise, placement: 'closing' as const };
+    const order = { ...plan.order, items: [slot, closing] };
+    await render(
+      workspace(verify, {
+        plan: { ...plan, order },
+        view: { ...view, itemId: slot.id },
+        change,
+      }),
+    );
+    await page.getByRole('combobox', { name: 'Item type' }).selectOptions('song');
+    await page.getByRole('textbox', { name: 'Title' }).fill('Morning');
+    await page.getByRole('checkbox', { name: '11:00' }).click();
+    await expect
+      .element(page.getByRole('checkbox', { name: /including future/u }))
+      .not.toBeChecked();
+    await page.getByText('More options', { exact: true }).click();
+    const placement = page.getByRole('combobox', { name: 'Placement in Overview' });
+    await expect.element(placement).toHaveValue('response');
+    await placement.selectOptions('closing');
+    await expect.element(page.getByText('Another item uses Closing at 11:00.')).toBeVisible();
+    await save.click();
+    await expect.element(placement).toHaveFocus();
+    expect(change).not.toHaveBeenCalled();
+    await placement.selectOptions('response');
+    await save.click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      version: 3,
+      id: plan.id,
+      order: {
+        ...order,
+        items: [
+          { ...slot, kind: 'song', title: 'Morning', serviceIds: ['early', 'late'] },
+          closing,
+        ],
+      },
+    });
+  });
+
+  it('links leaders by position and group and unlinks on a broader scope', async () => {
+    await page.viewport(1024, 800);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const leaders = [
+      { id: 'one', name: 'Sound', group: 'Production', serviceId: 'late', leader: 'Jo' },
+      { id: 'two', name: 'Sound', group: 'Welcome', serviceId: null, leader: 'Eli' },
+    ];
+    await render(workspace(verify, { plan, change, leaders }));
+    await first.click();
+    const position = page.getByRole('combobox', { name: 'Leader position' });
+    await expect.element(position).toHaveTextContent('Production · Sound · 11:00 · Jo');
+    await expect.element(position).toHaveTextContent('Welcome · Sound · Eli');
+    await position.selectOptions('one');
+    await expect.element(page.getByRole('checkbox', { name: '09:00' })).not.toBeChecked();
+    await page.getByRole('checkbox', { name: /including future/u }).click();
+    await expect.element(position).toHaveValue('');
+    await position.selectOptions('two');
+    await save.click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: 3,
+      order: { ...plan.order, items: [{ ...song, positionId: 'two', leader: 'Eli' }, reprise] },
+    });
+  });
+
+  it('opens the exact linked item once and focuses published rows without editing', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>();
+    const linked = { ...view, itemId: reprise.id, serviceId: 'late' };
+    const screen = await render(workspace(verify, { plan, change, view: linked }));
+    await expect.element(second).toHaveAttribute('aria-expanded', 'true');
+    await button('Close').click();
+    await screen.rerender(
+      workspace(verify, { plan: { ...plan, version: 4 }, change, view: { ...linked } }),
+    );
+    await expect.element(save).not.toBeInTheDocument();
+    await screen.rerender(workspace(verify, { plan, change, view: { ...linked, itemId: 'gone' } }));
+    await expect.element(page.getByText(messages.Planner.missing_item)).toBeVisible();
+    await expect.element(save).not.toBeInTheDocument();
+    await screen.rerender(
+      workspace(verify, {
+        plan,
+        change,
+        view: { ...linked, published: true },
+        canEdit: false,
+      }),
+    );
+    await expect.element(page.getByRole('row', { name: /Not included at 09:00/u })).toHaveFocus();
+    await expect.element(button('Add item')).not.toBeInTheDocument();
+    await expect.element(save).not.toBeInTheDocument();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('moves a dragged item using saved values after discarding an unrelated change', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    await render(workspace(verify, { plan, change }));
+    await first.click();
+    await key.fill('E');
+    await userEvent.dragAndDrop(second, first);
+    expect(change).not.toHaveBeenCalled();
+    await button('Discard changes').click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: plan.version,
+      order: { ...plan.order, items: [reprise, song] },
+    });
+  });
+
+  it('requires a valid time and title before adding a reading to every service', async () => {
+    await page.viewport(390, 740);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    await render(workspace(verify, { plan, change }));
+    await button('Add item').click();
+    await page.getByRole('combobox', { name: 'Item type' }).selectOptions('reading');
+    await page.getByRole('textbox', { name: 'Scripture reference' }).fill('John 1');
+    await page.getByRole('checkbox', { name: '09:00' }).click();
+    await page.getByRole('checkbox', { name: '11:00' }).click();
+    await save.click();
+    await expect.element(page.getByText(messages.Planner.select_service)).toBeVisible();
+    expect(change).not.toHaveBeenCalled();
+    await page.getByRole('checkbox', { name: /including future/u }).click();
+    await save.click();
+    const saved = change.mock.calls[0]?.[0];
+    expect(saved).toMatchObject({
+      type: 'order',
+      id: plan.id,
+      version: 3,
+      order: { items: [song, reprise, { kind: 'reading', title: 'John 1', serviceIds: null }] },
+    });
+  });
+
+  it('defers same-tab links outside Planner until changes are discarded', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const visit = vi.fn<(event: React.MouseEvent) => void>((event) => {
+      event.preventDefault();
+    });
+    await render(
+      <>
+        <a href={new URL('/schedule', window.location.origin).href} onClick={visit}>
+          Schedule link
+        </a>
+        {workspace(verify, { plan })}
+      </>,
+    );
+    const link = page.getByRole('link', { name: 'Schedule link' });
+    await first.click();
+    await key.fill('E');
+    await link.click();
+    await button('Keep editing').click();
+    expect(visit).not.toHaveBeenCalled();
+    await link.click();
+    await button('Discard changes').click();
+    await expect.poll(() => visit.mock.calls.length).toBe(1);
+    await expect.element(save).not.toBeInTheDocument();
+  });
+
+  it('saves keyboard moves, repeats and confirmed removals independently', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const closing = { ...reprise, placement: 'closing' as const };
+    const original = { ...plan, order: { ...plan.order, items: [song, closing] } };
+    const screen = await render(workspace(verify, { plan: original, change }));
+    second.element().focus();
+    await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    const moved = { ...plan.order, items: [closing, song] };
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      version: 3,
+      id: plan.id,
+      order: moved,
+    });
+    await screen.rerender(
+      workspace(verify, { plan: { ...plan, version: 4, order: moved }, change }),
+    );
+    await expect.element(first).toHaveFocus();
+    await expect.element(page.getByText('Light moved to position 1')).toBeVisible();
+    const options = page.getByRole('button', { name: /Options for Light .*Occurrence 1/u });
+    await options.click();
+    await page.getByRole('menuitem', { name: 'Repeat item' }).click();
+    const repeated = change.mock.calls[1]?.[0];
+    if (repeated?.type !== 'order') {
+      throw new Error('Expected repeat');
+    }
+    const [, copy] = repeated.order.items;
+    expect(copy?.id).not.toBe(closing.id);
+
+    expect(repeated).toMatchObject({
+      version: 4,
+      order: { items: [closing, { serviceIds: ['late'], placement: undefined }, song] },
+    });
+    await screen.rerender(
+      workspace(verify, { plan: { ...plan, version: 5, order: repeated.order }, change }),
+    );
+    await options.click();
+    await page.getByRole('menuitem', { name: 'Remove item' }).click();
+    await expect.element(page.getByRole('alertdialog')).toBeVisible();
+    expect(change).toHaveBeenCalledTimes(2);
+    await button('Remove item').click();
+    expect(change).toHaveBeenLastCalledWith({
+      type: 'order',
+      version: 5,
+      id: plan.id,
+      order: { ...plan.order, items: [copy, song] },
+    });
+  });
+
+  const chart: Song = {
+    id: 'acoustic',
+    songId: 'light',
+    title: 'Light',
+    arrangement: 'Acoustic',
+    revisionId: 'first',
+    revision: 1,
+    version: 2,
+    key: 'D',
+    tempo: 90,
+    meter: '4/4',
+    chart:
+      '{start_of_verse}\n[D]Morning\n{end_of_verse}\n{start_of_chorus}\nLight\n{end_of_chorus}',
+    artist: '',
+    writer: '',
+    language: '',
+    credits: '',
+    source: '',
+    publishedAt: '2026-01-01T12:00:00Z',
+    publishedBy: 'Sam',
+    archived: false,
+  };
+  const pinned = {
+    ...song,
+    revisionId: chart.revisionId,
+    sequence: [0, 1],
+    resource: 'https://example.org/notes',
+  };
+  const musicPlan = { ...plan, order: { ...plan.order, items: [pinned, reprise] } };
+
+  it('reviews another revision without changing the pin, sequence or links', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    await render(workspace(verify, { plan: musicPlan, music: library(chart), change, songLink }));
+    await first.click();
+    await expect
+      .element(page.getByRole('link', { name: /Open in Songs/u }))
+      .toHaveAttribute('href', '/songs/acoustic');
+    await page.getByText('Review versions and chart').click();
+    await page.getByRole('combobox', { name: /Arrangement/u }).selectOptions('second');
+    await expect.element(button('Use this version')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Key' }).selectOptions('E');
+    await save.click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: 3,
+      order: { ...plan.order, items: [{ ...pinned, key: 'E' }, reprise] },
+    });
+  });
+
+  it('removes protected fields on revocation and saves remaining edits with the hidden marker', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi
+      .fn<PlannerActions['verify']>()
+      .mockResolvedValue({ ...verified, music: false });
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('unavailable');
+    const archivedLink = vi.fn<(id: string) => string>();
+    await render(
+      workspace(verify, {
+        plan: musicPlan,
+        music: library({ ...chart, archived: true }),
+        change,
+        songLink: archivedLink,
+      }),
+    );
+    await first.click();
+    await expect.element(page.getByText('Pinned · Acoustic · v1')).toBeVisible();
+    expect(archivedLink).not.toHaveBeenCalled();
+    await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText('Pinned · Acoustic · v1')).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('textbox', { name: 'Entrance cue' }))
+      .toHaveValue('Start now');
+    await save.click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: 3,
+      order: {
+        ...plan.order,
+        chartDetailsHidden: true,
+        items: [{ ...song, revisionId: 'first', cue: 'Start now' }, reprise],
+      },
+    });
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    await expect.element(page.getByRole('article')).not.toBeInTheDocument();
   });
 });

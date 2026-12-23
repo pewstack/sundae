@@ -102,29 +102,7 @@ function ItemTools(props: {
   const { item, editing } = props;
   const portalKey = useNestedPortalKey();
   return (
-    <div className="flex flex-wrap items-center">
-      {(['up', 'down'] as const).map((direction) => {
-        const to = direction === 'up' ? props.previous : props.next;
-        const Icon = direction === 'up' ? ArrowUpIcon : ArrowDownIcon;
-        const label = props.labels.action(`move_${direction}`);
-        return (
-          <Button
-            key={direction}
-            variant="ghost"
-            size="icon"
-            disabled={!to}
-            title={label}
-            aria-label={label}
-            onClick={() => {
-              if (to) {
-                editing.onMove(item.id, to.id);
-              }
-            }}
-          >
-            <Icon aria-hidden="true" />
-          </Button>
-        );
-      })}
+    <div className="print:hidden">
       <DropdownMenu key={portalKey}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" aria-label={props.labels.action('item_options')}>
@@ -140,6 +118,26 @@ function ItemTools(props: {
             <PencilIcon aria-hidden="true" />
             {t('edit_item')}
           </DropdownMenuItem>
+          {(['up', 'down'] as const).map((direction) => {
+            const to = direction === 'up' ? props.previous : props.next;
+            const Icon = direction === 'up' ? ArrowUpIcon : ArrowDownIcon;
+            const label = props.labels.action(`move_${direction}`);
+            return (
+              <DropdownMenuItem
+                key={direction}
+                disabled={!to}
+                aria-label={label}
+                onSelect={() => {
+                  if (to) {
+                    editing.onMove(item.id, to.id);
+                  }
+                }}
+              >
+                <Icon aria-hidden="true" />
+                {label}
+              </DropdownMenuItem>
+            );
+          })}
           <DropdownMenuItem
             disabled={props.full}
             onSelect={() => {
@@ -170,6 +168,9 @@ function ItemTitle(props: {
   editing?: Editing;
   showKey: boolean;
   scopeClass?: string;
+  previous?: OrderItem;
+  next?: OrderItem;
+  selected?: boolean;
 }) {
   const t = useTranslations('Planner');
   const { item, editing } = props;
@@ -208,10 +209,22 @@ function ItemTitle(props: {
       variant="ghost"
       id={`edit-${item.id}`}
       className={cn(
-        'w-full min-w-0 justify-start px-0 text-start',
+        'min-w-0 flex-1 basis-24 scroll-mt-14 justify-start px-0 text-start font-normal print:py-0',
         over && 'bg-accent ring-1 ring-primary',
       )}
       aria-label={props.labels.action('edit_named_item')}
+      aria-expanded={props.selected}
+      aria-controls={props.selected ? 'order-editor' : undefined}
+      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+      onKeyDown={(event) => {
+        if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+          event.preventDefault();
+          const neighbor = event.key === 'ArrowUp' ? props.previous : props.next;
+          if (neighbor) {
+            editing.onMove(item.id, neighbor.id);
+          }
+        }
+      }}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.setData(dragType, item.id);
@@ -235,7 +248,7 @@ function ItemTitle(props: {
         editing.onEdit(item);
       }}
     >
-      <GripVerticalIcon aria-hidden="true" className="cursor-grab" />
+      <GripVerticalIcon aria-hidden="true" className="cursor-grab print:hidden" />
       {content}
     </Button>
   );
@@ -345,6 +358,7 @@ export function OrderView(props: {
   columns?: typeof defaultColumns;
   editing?: Editing;
   music: boolean;
+  selected?: string;
 }) {
   const t = useTranslations('Planner');
   const { times, editing, columns = defaultColumns } = props;
@@ -368,6 +382,7 @@ export function OrderView(props: {
   }
   return (
     <div className="@container/order min-w-0 text-body-sm">
+      {editing && <p className="sr-only">{t('order_hint')}</p>}
       <ServicePicker times={times} className={times.pickerClass} />
       {!items.length && <p className="py-3 text-subtle-foreground">{t('empty_order')}</p>}
       {(items.length > 0 || times.target !== null || editing) && (
@@ -404,7 +419,15 @@ export function OrderView(props: {
                   return (
                     <TableRow
                       key={item.id}
-                      className={heading ? 'print:break-after-avoid' : undefined}
+                      id={`order-row-${item.id}`}
+                      tabIndex={-1}
+                      data-state={props.selected === item.id ? 'selected' : undefined}
+                      className={cn(
+                        'scroll-mt-14',
+                        heading && 'print:break-after-avoid',
+                        props.selected === item.id &&
+                          'bg-accent! [&>:first-child]:shadow-[inset_4px_0_var(--color-primary)]',
+                      )}
                     >
                       {!heading && (
                         <>
@@ -427,8 +450,11 @@ export function OrderView(props: {
                             item={item}
                             labels={labels}
                             editing={editing}
+                            selected={props.selected === item.id}
+                            previous={rows[index - 1]}
+                            next={rows[index + 1]}
                             showKey={columns.song_key}
-                            scopeClass={editing || heading ? undefined : times.pickerClass}
+                            scopeClass={heading ? undefined : times.pickerClass}
                           />
                           {editing && (
                             <ItemTools

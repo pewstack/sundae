@@ -167,7 +167,7 @@ export function usePlanNavigation(props: {
       return;
     }
     if (view.plan) {
-      if (from && from.plan !== view.plan) {
+      if (from && from.plan !== view.plan && !view.itemId) {
         document.querySelector<HTMLElement>('#planner-back')?.focus();
       }
       return;
