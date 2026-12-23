@@ -16,7 +16,7 @@ cp .env.production.example .env.production
 
 - `NEXT_PUBLIC_APP_URL` is the public URL the deployment serves on. It is inlined into the browser bundle at build time, so changing it later needs a rebuild.
 - `BETTER_AUTH_SECRET` signs sessions and must be at least 32 characters: `openssl rand -base64 32`.
-- `POSTGRES_PASSWORD`, `S3_STORAGE_ACCESS_KEY_ID` and `S3_STORAGE_SECRET_ACCESS_KEY` are yours to generate: `openssl rand -hex 16`.
+- `POSTGRES_PASSWORD`, `S3_STORAGE_ACCESS_KEY_ID` and `S3_STORAGE_SECRET_ACCESS_KEY` are yours to generate: `openssl rand -hex 16`. The two storage keys are read only when `STORAGE_DRIVER=s3`, which is the default.
 
 Then write the storage identity file with the same key pair:
 
@@ -36,13 +36,26 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 The `migrate` service brings the schema up to date and `storage-init` creates the bucket; the web app only starts once both have finished. Repeat the same command to deploy a new revision.
 
+`COMPOSE_PROFILES=s3` in the template is what starts the bundled object store. Leaving it set is right for the default stack; the two sections below are the cases for clearing it.
+
 Only the web app publishes a port, and by default only on `127.0.0.1:3000`. Put a reverse proxy such as Caddy, nginx or Traefik in front of it to terminate TLS and forward to that address. The database and the object store are reachable on the compose network alone. Keep rate limiting enabled, and protect access to server logs, which can include invitation links.
 
 ## Bring your own services
 
-Nothing ties the app to the bundled containers. Point `S3_STORAGE_ENDPOINT`, `S3_STORAGE_REGION`, `S3_STORAGE_BUCKET` and the two keys at AWS S3, Cloudflare R2, MinIO or any other S3-compatible service, set `S3_STORAGE_FORCE_PATH_STYLE=false` for AWS and R2, and drop the `storage` and `storage-init` services. The same holds for `DATABASE_URL` and a managed PostgreSQL.
+Nothing ties the app to the bundled containers. Point `S3_STORAGE_ENDPOINT`, `S3_STORAGE_REGION`, `S3_STORAGE_BUCKET` and the two keys at AWS S3, Cloudflare R2, MinIO or any other S3-compatible service, set `S3_STORAGE_FORCE_PATH_STYLE=false` for AWS and R2, and clear `COMPOSE_PROFILES` so the bundled `storage` and `storage-init` services are left out. The same holds for `DATABASE_URL` and a managed PostgreSQL. The [backend comparison](/architecture#choosing-a-backend) weighs the usual candidates.
 
-A small deployment can skip object storage entirely: set `STORAGE_DRIVER=file` and uploads go to `FILE_STORAGE_DIRECTORY` inside the web container. Mount that path onto a volume, or the files disappear with the container.
+### Skip object storage entirely
+
+A single-machine deployment can drop the storage service and keep uploads on the web container's own filesystem. In `.env.production`:
+
+```shell
+STORAGE_DRIVER=file
+COMPOSE_PROFILES=
+```
+
+`FILE_STORAGE_DIRECTORY` defaults to `/data/storage`, which the compose file mounts from the `sundae-prod_storage-data` volume, so the files survive a redeploy. Back that volume up alongside the database. The `S3_STORAGE_*` values are not read in this mode and may be left empty.
+
+This works on one machine only: a second web container would not see the first's uploads. Move to a bucket before scaling out.
 
 ## Restricting a tenant to its own files
 
@@ -54,6 +67,8 @@ org/<organizationId>/church/<churchId>/logo/<digest>.webp
 ```
 
 A bucket policy can therefore scope a credential to `org/<id>/*` and reach nothing else. On AWS or R2 that is an IAM policy on the `s3:prefix` condition; SeaweedFS grants per identity in the file at `S3_CONFIG_FILE`. The application does not rely on the policy to keep tenants apart — it derives every key from the organization it is saving and checks the prefix again on every read — so this is a second line rather than the first.
+
+Within a tenant, access is decided per kind of object rather than per tenant: see [who may read an object](/architecture#who-may-read-an-object).
 
 ## Set up a Songs pilot
 
@@ -78,7 +93,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 Back up the **whole Sundae database**. Songs relies on accounts, organization and church memberships, app settings, roles and grants in addition to its own tables. A single chart export cannot recover these relationships.
 
-Uploaded files sit outside the database, in the object store. Under the compose file, two Docker volumes hold everything that cannot be rebuilt — `sundae-prod_postgres-data` and `sundae-prod_seaweed-data` — but take the logical dump below alongside them, since a volume copy of a running cluster is not consistent.
+Uploaded files sit outside the database, in the object store. Under the compose file, two Docker volumes hold everything that cannot be rebuilt — `sundae-prod_postgres-data` and `sundae-prod_seaweed-data`, or `sundae-prod_storage-data` when `STORAGE_DRIVER=file` — but take the logical dump below alongside them, since a volume copy of a running cluster is not consistent.
 
 Use a protected directory and PostgreSQL client credentials supplied securely by the operator. In this example, `PGHOST`, `PGPORT` and `PGUSER` identify the server and operator, and `PGDATABASE` names the source database. Verify them before starting. Use a fresh archive name for each backup.
 
