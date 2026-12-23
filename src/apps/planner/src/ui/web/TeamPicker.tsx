@@ -12,9 +12,10 @@ import { useFormatter, useTranslations } from 'use-intl';
 import type { CandidateAction, Plan, TeamPosition } from '../../contracts';
 import { chronological } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
+import { fitPanel } from './PanelLayout';
 import type { TeamProps } from './Team';
 import { GroupField, Initials, PositionStatus, TeamError } from './TeamControls';
-import { useVolunteerPicker, VolunteerPicker } from './VolunteerPicker';
+import { useVolunteerPicker, VolunteerAssignment, VolunteerPicker } from './VolunteerPicker';
 
 type PickerProps = TeamProps & {
   entry: TeamPosition;
@@ -177,53 +178,62 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
   const restriction = dutyRestriction(props);
   const locked = Boolean(restriction);
   const { people } = props.picker;
+  const canAssign = !locked && !save.stale && Array.isArray(people);
   const error = people === null ? 'conflict' : save.errorFor(entry.id);
   return (
     <>
-      {restriction && <Alert variant="warning">{t(restriction)}</Alert>}
-      {error && <TeamError error={error} onRefresh={props.onRefresh} />}
-      {people === 'failed' && (
-        <Alert variant="destructive">
-          {t('lookup_failed')}
-          <Button variant="outline" onClick={props.onRefresh}>
-            {t('refresh')}
-          </Button>
-        </Alert>
-      )}
-      {save.pending && <output>{t('saving_team')}</output>}
-      <fieldset
-        disabled={save.disabled || people === null || people === 'failed'}
-        className="grid min-w-0 gap-3"
-      >
-        {entry.status !== 'open' && <Assignment {...props} locked={locked} />}
-        {!locked && (
-          <>
-            <PositionSettings {...props} />
-            {people === undefined && <output>{t('loading_people')}</output>}
-            {!save.stale && Array.isArray(people) && (
-              <VolunteerPicker
-                picker={props.picker}
-                role={entry.name}
-                replace={entry.status !== 'open'}
-                hasLookup={Boolean(props.lookup)}
-                onAssign={(person) => {
-                  void save.submit({
-                    ...target,
-                    type: 'assign',
-                    userId: person.userId,
-                    ...('overlap' in person && {
-                      reviewedWarnings: {
-                        overlap: person.overlap,
-                        unavailable: person.unavailable,
-                      },
-                    }),
-                  });
-                }}
-              />
-            )}
-          </>
+      <div className="grid min-h-0 min-w-0 scroll-py-3 content-start gap-3 overflow-y-auto overscroll-contain px-1 py-1">
+        {restriction && <Alert variant="warning">{t(restriction)}</Alert>}
+        {error && <TeamError error={error} onRefresh={props.onRefresh} />}
+        {people === 'failed' && (
+          <Alert variant="destructive">
+            {t('lookup_failed')}
+            <Button variant="outline" onClick={props.onRefresh}>
+              {t('refresh')}
+            </Button>
+          </Alert>
         )}
-      </fieldset>
+        {save.pending && <output>{t('saving_team')}</output>}
+        <fieldset
+          disabled={save.disabled || people === null || people === 'failed'}
+          className="grid min-w-0 gap-3"
+        >
+          {entry.status !== 'open' && <Assignment {...props} locked={locked} />}
+          {!locked && (
+            <>
+              <PositionSettings {...props} />
+              {people === undefined && <output>{t('loading_people')}</output>}
+              {canAssign && (
+                <VolunteerPicker
+                  picker={props.picker}
+                  role={entry.name}
+                  hasLookup={Boolean(props.lookup)}
+                />
+              )}
+            </>
+          )}
+        </fieldset>
+      </div>
+      {canAssign && (
+        <VolunteerAssignment
+          picker={props.picker}
+          disabled={save.disabled}
+          replace={entry.status !== 'open'}
+          onAssign={(person) => {
+            void save.submit({
+              ...target,
+              type: 'assign',
+              userId: person.userId,
+              ...('overlap' in person && {
+                reviewedWarnings: {
+                  overlap: person.overlap,
+                  unavailable: person.unavailable,
+                },
+              }),
+            });
+          }}
+        />
+      )}
     </>
   );
 }
@@ -255,7 +265,7 @@ export function TeamPicker(props: PickerProps) {
   };
   const content = (
     <>
-      <div className="sticky top-0 z-10 flex min-w-0 items-start justify-between gap-2 bg-card py-2">
+      <div className="flex min-w-0 items-start justify-between gap-2 py-2">
         <div className="grid max-h-[30dvh] min-w-0 gap-1 overflow-y-auto">
           {props.modal ? (
             <>
@@ -290,7 +300,7 @@ export function TeamPicker(props: PickerProps) {
       >
         <DialogContent
           data-private=""
-          className="h-dvh max-h-dvh scroll-py-32 content-start rounded-none pt-0 sm:max-w-none sm:rounded-none"
+          className="h-dvh max-h-dvh grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-none py-0 sm:max-w-none sm:rounded-none"
         >
           {content}
         </DialogContent>
@@ -300,10 +310,12 @@ export function TeamPicker(props: PickerProps) {
   return (
     <aside
       aria-label={title}
-      className="sticky top-0 grid max-h-[85dvh] w-1/3 min-w-72 scroll-py-32 content-start gap-3 self-start overflow-y-auto border-s border-border px-4 text-body-sm print:hidden"
+      className="sticky top-0 grid w-1/3 min-w-72 grid-rows-[auto_minmax(0,1fr)_auto] gap-3 self-start border-s border-border px-4 text-body-sm print:hidden"
       ref={(panel: HTMLElement) => {
+        const stopFitting = fitPanel(panel);
         panel.addEventListener('keydown', close);
         return () => {
+          stopFitting();
           panel.removeEventListener('keydown', close);
         };
       }}

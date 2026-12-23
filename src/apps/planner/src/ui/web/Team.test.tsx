@@ -325,6 +325,23 @@ describe(ServiceTeam, () => {
     expect(schedule).not.toHaveBeenCalled();
   });
 
+  it('reaches the last volunteer and the assignment action by keyboard in a long list', async () => {
+    const volunteers = Array.from({ length: 30 }, (_, index) => ({
+      name: `Volunteer ${index + 1}`,
+      userId: String(index),
+    }));
+    await page.viewport(320, 450);
+    await render(board({ team: { positions: [slides], volunteers }, view: linked }));
+    await page.getByRole('searchbox').click();
+    await userEvent.keyboard('{Tab}{End}');
+    const last = page.getByRole('radio', { name: /Volunteer 30/u });
+    await expect.element(last).toHaveFocus();
+    await userEvent.keyboard('{Space}');
+    await expect.element(last).toBeChecked();
+    await userEvent.keyboard('{Tab}');
+    await expect.element(page.getByRole('button', { name: 'Assign volunteer' })).toHaveFocus();
+  });
+
   it('resets the selection and warning review when candidate availability changes', async () => {
     const candidates = vi
       .fn<CandidateAction>()
