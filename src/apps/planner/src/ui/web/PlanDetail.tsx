@@ -20,11 +20,15 @@ import { defaultColumns, OrderColumns, OrderView } from './OrderView';
 import { PlanHeader } from './PlanHeader';
 import { PlanRail } from './PlanRail';
 import { MemberTools, Review } from './PublicationTools';
+import type { TeamFocus } from './Team';
 import { ServiceTeam } from './Team';
+import { TeamTime, useTeamChange } from './TeamControls';
+import { TeamPicker } from './TeamPicker';
 import { useTabNavigation } from './useTabNavigation';
 
 function useInformationRail() {
   const [wide, setWide] = useState(false);
+  const [modal, setModal] = useState<boolean>();
   const [desktop, setDesktop] = useState(true);
   const [compact, setCompact] = useState(false);
   const expanded = wide ? desktop : compact;
@@ -34,6 +38,7 @@ function useInformationRail() {
       if (entry) {
         const rem = Number(getComputedStyle(document.documentElement).fontSize.replace('px', ''));
         setWide(entry.contentRect.width >= 64 * rem);
+        setModal(entry.contentRect.width < 48 * rem);
       }
     });
     observer.observe(element);
@@ -44,6 +49,7 @@ function useInformationRail() {
 
   return {
     measure,
+    modal,
     expanded,
     handleToggle: () => {
       if (wide) {
@@ -59,7 +65,12 @@ type DetailProps = {
   plan: Plan;
   service: ServiceSelection;
   panel?: PlannerPanel;
-  onPanel: (panel: PlannerPanel) => void;
+  onPanel: (panel: PlannerPanel, options?: { allTimes: boolean }) => void;
+  positionId?: string;
+  invalidService: boolean;
+  onPosition: (positionId?: string) => void;
+  onRefresh: () => void;
+  candidates?: PlannerActions['candidates'];
   backToOverview: boolean;
   snapshot: PlannerSnapshot;
   music?: MusicActions;
@@ -77,14 +88,55 @@ type DetailProps = {
   onBack: () => void;
 };
 
-function PlanPanels(props: DetailProps & { editing: boolean; expanded: boolean }) {
-  const t = useTranslations('Planner');
-  const { editing, plan } = props;
+function teamSelection(props: DetailProps, editing: boolean) {
+  const { plan, service, positionId } = props;
   const team = editing && props.onSchedule && !plan.archived ? props.snapshot.team : undefined;
-  const music =
-    !plan.cancelled && !plan.archived && plan.order.items.some((item) => item.kind === 'song');
+  const entry =
+    props.panel === 'teams' && !props.invalidService
+      ? team?.positions.find(
+          (row) =>
+            row.id === positionId &&
+            (!service.selected || !row.serviceId || row.serviceId === service.selected),
+        )
+      : undefined;
+  return { team, entry };
+}
+
+function hasMusic(plan: Plan) {
+  return !plan.cancelled && !plan.archived && plan.order.items.some((item) => item.kind === 'song');
+}
+
+function pickerKey(props: DetailProps & ReturnType<typeof teamSelection>) {
+  const { entry, plan } = props;
+  return (
+    entry &&
+    JSON.stringify([
+      entry.id,
+      plan.version,
+      entry.volunteer?.userId,
+      entry.overlap,
+      entry.unavailable,
+    ])
+  );
+}
+
+function PlanPanels(
+  props: DetailProps &
+    ReturnType<typeof teamSelection> & {
+      editing: boolean;
+      expanded: boolean;
+      modal?: boolean;
+    },
+) {
+  const t = useTranslations('Planner');
+  const { editing, plan, team, entry } = props;
+  const [focus, setFocus] = useState<TeamFocus>();
+  const save = useTeamChange(props);
+  const staffing = team && { plan, team, save, onRefresh: props.onRefresh };
+  const music = hasMusic(plan);
   const times = useOrderTimes(plan, props.service);
   const { current } = times;
+  const { onSelect: handleService } = props.service;
   const selected = props.panel;
   const handlePanel = useTabNavigation(['order', 'teams', 'music'], props.onPanel);
   const [columns, setColumns] = useState(defaultColumns);
@@ -92,15 +144,23 @@ function PlanPanels(props: DetailProps & { editing: boolean; expanded: boolean }
   const panel =
     (selected === 'teams' && team) || (selected === 'music' && music) ? selected : 'order';
   return (
-    <div className="flex min-w-0 flex-col gap-4 @5xl/plan:flex-row print:block">
+    <div
+      className="flex min-w-0 flex-col gap-4 data-[picker=true]:flex-row @5xl/plan:flex-row print:block"
+      data-picker={Boolean(entry)}
+    >
       <PlanRail
         plan={plan}
         expanded={props.expanded}
         team={team}
         music={Boolean(props.music)}
-        onTeams={() => {
-          handlePanel('teams');
-          teamsTab.current?.focus();
+        onTeams={(group) => {
+          if (group === undefined) {
+            handlePanel('teams');
+            teamsTab.current?.focus();
+          } else {
+            setFocus({ group });
+            props.onPanel('teams', { allTimes: true });
+          }
         }}
       />
       <Tabs className="min-w-0 flex-1 gap-1 print:block" value={panel} onValueChange={handlePanel}>
@@ -114,6 +174,16 @@ function PlanPanels(props: DetailProps & { editing: boolean; expanded: boolean }
             )}
             {music && <TabsTrigger value="music">{t('music_tab')}</TabsTrigger>}
           </TabsList>
+          {panel === 'teams' && (
+            <div className="ms-auto min-w-0">
+              <TeamTime
+                filter
+                plan={plan}
+                value={props.service.selected}
+                onChange={handleService}
+              />
+            </div>
+          )}
           {panel === 'order' && (
             <div className="ms-auto flex min-w-0 flex-wrap gap-2">
               <OrderColumns columns={columns} onChange={setColumns} />
@@ -138,9 +208,16 @@ function PlanPanels(props: DetailProps & { editing: boolean; expanded: boolean }
         <TabsContent forceMount value="order" className="data-[state=inactive]:hidden print:block!">
           <OrderView times={times} columns={columns} music={Boolean(props.music)} />
         </TabsContent>
-        {team && props.onSchedule && (
+        {staffing && (
           <TabsContent value="teams" className="print:hidden">
-            <ServiceTeam plan={plan} team={team} onChange={props.onSchedule} />
+            <ServiceTeam
+              {...staffing}
+              serviceId={props.service.selected}
+              selected={entry}
+              missing={Boolean(props.positionId && !entry)}
+              focus={focus}
+              onSelect={props.onPosition}
+            />
           </TabsContent>
         )}
         {music && current && (
@@ -161,6 +238,25 @@ function PlanPanels(props: DetailProps & { editing: boolean; expanded: boolean }
           </TabsContent>
         )}
       </Tabs>
+      {staffing && entry && props.modal !== undefined && (
+        <TeamPicker
+          key={pickerKey(props)}
+          {...staffing}
+          entry={entry}
+          modal={props.modal}
+          lookup={props.candidates}
+          onVerify={props.onVerify}
+          onClose={() => {
+            props.onPosition();
+            requestAnimationFrame(() => {
+              const row = document.querySelector<HTMLElement>(
+                `#planner-position-${CSS.escape(entry.id)}`,
+              );
+              (row ?? teamsTab.current)?.focus();
+            });
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -173,6 +269,9 @@ export function PlanDetail(props: DetailProps) {
   const type = types.find((entry) => entry.id === plan.serviceTypeId);
   const draft = Boolean(pendingChanges);
   const rail = useInformationRail();
+  const editing = draft && props.canEdit && !preview;
+  const selection = teamSelection(props, editing);
+  const expanded = rail.expanded && !selection.entry;
   return (
     <article
       ref={rail.measure}
@@ -194,7 +293,8 @@ export function PlanDetail(props: DetailProps) {
             <Button
               size="icon"
               variant="ghost"
-              aria-expanded={rail.expanded}
+              disabled={Boolean(selection.entry)}
+              aria-expanded={expanded}
               aria-label={t('plan_information')}
               title={t('plan_information')}
               aria-controls="plan-information"
@@ -265,8 +365,10 @@ export function PlanDetail(props: DetailProps) {
       )}
       <PlanPanels
         {...props}
-        editing={draft && props.canEdit && !preview}
-        expanded={rail.expanded}
+        {...selection}
+        modal={rail.modal}
+        editing={editing}
+        expanded={expanded}
       />
     </article>
   );

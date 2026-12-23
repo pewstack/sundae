@@ -9,6 +9,7 @@ import type { Plan, Team } from '../../contracts';
 import { safeResource } from '../../Order';
 import { chronological, dateAtOffset } from '../../Schedule';
 import { Resources } from './MusicFields';
+import { staffing, teamGroups } from './TeamControls';
 
 function RailSection(props: {
   title: string;
@@ -82,22 +83,46 @@ function Schedule(props: { plan: Plan }) {
   );
 }
 
-function Coverage(props: { team: Team; onTeams: () => void }) {
+function Coverage(props: { team: Team; onTeams: (group?: string | null) => void }) {
   const t = useTranslations('Planner');
   const { positions } = props.team;
-  const count = positions.filter((row) => row.status === 'accepted').length;
-  const open = positions.filter((row) => row.status === 'open').length;
+  const { count, total, open } = staffing(positions);
   return (
     <RailSection title={t('teams_tab')} screenOnly>
       <Button
         className="w-full flex-wrap justify-start gap-2 px-1 text-start"
         variant="ghost"
-        onClick={props.onTeams}
+        onClick={() => {
+          props.onTeams();
+        }}
       >
         <UsersIcon aria-hidden="true" />
-        {positions.length ? t('confirmed', { count, total: positions.length }) : t('no_positions')}
+        {total ? t('confirmed', { count, total }) : t('no_positions')}
         {open > 0 && <Badge variant="warning">{t('open_count', { count: open })}</Badge>}
       </Button>
+      {[...teamGroups(positions)].map(([group, entries]) => {
+        const coverage = staffing(entries);
+        return (
+          <Button
+            key={group ?? ''}
+            className="w-full flex-wrap justify-start gap-2 px-1 text-start"
+            variant="ghost"
+            onClick={() => {
+              props.onTeams(group);
+            }}
+          >
+            <UsersIcon aria-hidden="true" />
+            <span className="min-w-0 flex-1">{group ?? t('ungrouped')}</span>
+            <span aria-hidden="true" data-numeric>
+              {coverage.count}/{coverage.total}
+            </span>
+            <span className="sr-only">{t('coverage_count', coverage)}</span>
+            {coverage.open > 0 && (
+              <Badge variant="warning">{t('open_count', { count: coverage.open })}</Badge>
+            )}
+          </Button>
+        );
+      })}
     </RailSection>
   );
 }
@@ -106,7 +131,7 @@ export function PlanRail(props: {
   plan: Plan;
   expanded: boolean;
   team?: Team;
-  onTeams: () => void;
+  onTeams: (group?: string | null) => void;
   music: boolean;
 }) {
   const { plan, team } = props;

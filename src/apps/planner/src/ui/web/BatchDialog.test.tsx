@@ -14,6 +14,59 @@ const overview: Overview = {
 };
 
 describe(BatchDialog, () => {
+  it('retains the selected team for matching roles through review and assignment', async () => {
+    const role = { name: 'Sound', time: '10:00', serviceTypeId: 'sun' };
+    const people = [
+      { userId: 'grace', name: 'Grace', dates: [], assigned: 0, pending: 0, accepted: 0 },
+    ];
+    const team = {
+      roles: [{ ...role, group: 'Worship' }, { ...role, group: 'Production' }, role],
+      people,
+    };
+    const batch = vi
+      .fn<OverviewActions['batch']>()
+      .mockResolvedValueOnce({
+        fingerprint: 'review',
+        dates: [{ date: overview.period.from, userId: 'grace' }],
+      })
+      .mockResolvedValueOnce('ok');
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <BatchDialog
+          mode="rotate"
+          overview={{ ...overview, team }}
+          onBatch={batch}
+          onPeriod={vi.fn<() => void>()}
+        />
+      </IntlProvider>,
+    );
+    await page.getByRole('button', { name: 'Rotate volunteers' }).click();
+    const position = page.getByRole('combobox', { name: 'Position' });
+    await expect.element(position).toHaveTextContent('Production · Sound · 10:00');
+    await position.selectOptions('2');
+    await expect.element(position).toHaveValue('2');
+    await position.selectOptions('1');
+    await page.getByRole('checkbox', { name: 'Grace' }).click();
+    await expect.element(position).toHaveValue('1');
+    await page.getByRole('button', { name: 'Review dates' }).click();
+    await expect
+      .element(page.getByText('Production · Sound · 10:00', { exact: true }))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Assign volunteers' }).click();
+    const rotation = {
+      ...overview.period,
+      ...role,
+      group: 'Production',
+      type: 'rotate',
+      every: 1,
+      users: ['grace'],
+    };
+    expect(batch.mock.calls).toStrictEqual([
+      [rotation, undefined],
+      [rotation, 'review'],
+    ]);
+  });
+
   it('disables reviewed theme and scripture while creating drafts', async () => {
     const creation = Promise.withResolvers<PlannerResult>();
     const batch = vi

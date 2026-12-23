@@ -29,6 +29,7 @@ import type {
   Rotation,
 } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
+import { positionGroup } from '../../Volunteers';
 
 type Options = {
   overview: Overview;
@@ -47,6 +48,7 @@ function initialRule(options: Options): Batch {
       name: '',
       time: null,
       ...team?.roles[0],
+      group: positionGroup(team?.roles[0]?.group),
       from: period.from,
       to: period.to,
       every: 1,
@@ -197,7 +199,10 @@ function RotationFields(props: {
   }
   const index = team.roles.findIndex(
     (row) =>
-      row.name === rule.name && row.time === rule.time && row.serviceTypeId === rule.serviceTypeId,
+      row.name === rule.name &&
+      positionGroup(row.group) === positionGroup(rule.group) &&
+      row.time === rule.time &&
+      row.serviceTypeId === rule.serviceTypeId,
   );
   return (
     <>
@@ -209,12 +214,16 @@ function RotationFields(props: {
           required
           value={index}
           onChange={(event) => {
-            update({ ...rule, ...team.roles[Number(event.target.value)] });
+            const role = team.roles[Number(event.target.value)];
+            if (role) {
+              update({ ...rule, ...role, group: positionGroup(role.group) });
+            }
           }}
         >
           {team.roles.map((row, i) => (
             <NativeSelectOption value={i} key={JSON.stringify(row)}>
-              {types.find((type) => type.id === row.serviceTypeId)?.name} · {row.name} ·{' '}
+              {types.find((type) => type.id === row.serviceTypeId)?.name} ·{' '}
+              {positionGroup(row.group) ?? t('ungrouped')} · {row.name} ·{' '}
               {row.time ?? t('all_services')}
             </NativeSelectOption>
           ))}
@@ -292,7 +301,8 @@ function ReviewDates(props: {
       )}
       {rule.type === 'rotate' && (
         <p className="text-heading-4">
-          {rule.name} · {rule.time ?? t('all_services')}
+          {positionGroup(rule.group) ?? t('ungrouped')} · {rule.name} ·{' '}
+          {rule.time ?? t('all_services')}
         </p>
       )}
       {schedule && (
