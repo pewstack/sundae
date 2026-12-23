@@ -84,6 +84,27 @@ export function CreateOrganization(props: {
   );
 }
 
+/**
+ * Which alert a refused save raises, once the slug field has had its say.
+ * @param code Error code the save came back with.
+ * @returns The status the form shows.
+ */
+const settingsStatus = (code: string | undefined) =>
+  code === 'LOGO_UNSUPPORTED' ? 'logo_unsupported' : 'error';
+
+/**
+ * What the slug field shows: a message the server sent back about this
+ * particular slug, or the format rule the resolver caught.
+ * @param options Field state.
+ * @param options.error The field's error, if it has one.
+ * @param options.format Translated message for a slug that breaks the format rule.
+ * @returns The message to show, or nothing when the field is fine.
+ */
+const slugMessage = (options: {
+  error?: { type: string | number; message?: string };
+  format: string;
+}) => (options.error?.type === 'server' ? options.error.message : options.error && options.format);
+
 export function OrganizationDashboard(props: {
   illustration: string;
   loading: boolean;
@@ -97,7 +118,7 @@ export function OrganizationDashboard(props: {
   const timeZoneId = useId();
   const weekStartId = useId();
   const active = props.organizations.find((item) => item.id === props.activeOrganizationId);
-  const [status, setStatus] = useState<'saved' | 'error'>();
+  const [status, setStatus] = useState<'saved' | 'error' | 'logo_unsupported'>();
   const form = useForm({
     resolver: zodResolver(settingsSchema),
     values: props.settings,
@@ -114,7 +135,7 @@ export function OrganizationDashboard(props: {
       return;
     }
     if (error) {
-      setStatus('error');
+      setStatus(settingsStatus(error.code));
       return;
     }
     form.reset(data, { keepFieldsRef: true });
@@ -171,7 +192,7 @@ export function OrganizationDashboard(props: {
           </Field>
           <Field
             label={t('slug_label')}
-            error={slugError?.type === 'server' ? slugError.message : slugError && t('slug_error')}
+            error={slugMessage({ error: slugError, format: t('slug_error') })}
           >
             <Input readOnly {...form.register('slug')} />
           </Field>
@@ -218,6 +239,9 @@ export function OrganizationDashboard(props: {
             </Field>
           </fieldset>
           {status === 'error' && <Alert variant="destructive">{t('generic_error')}</Alert>}
+          {status === 'logo_unsupported' && (
+            <Alert variant="destructive">{t('logo_unsupported')}</Alert>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="submit"

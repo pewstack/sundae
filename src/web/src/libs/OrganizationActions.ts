@@ -2,10 +2,12 @@
 
 import { setChurchMembership } from '@sundae/app-churches/queries';
 import type { OrganizationResult } from '@sundae/app-organizations/contracts';
-import { findPendingInvitation } from '@sundae/app-organizations/queries';
+import { findOrganizationSettings, findPendingInvitation } from '@sundae/app-organizations/queries';
+import { organizationLogoKey } from '@sundae/app-organizations/storage';
 import {
   InviteMemberValidation,
   OrganizationCreateValidation,
+  OrganizationSlugValidation,
   RoleValidation,
 } from '@sundae/app-organizations/validations';
 import { APIError } from 'better-auth/api';
@@ -15,6 +17,8 @@ import { auth, getSession } from '@/libs/Auth';
 import { revalidateDashboard } from '@/libs/DashboardContext';
 import { isReservedOrganizationSlug } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
+import { discardLogo, storeLogo } from '@/libs/LogoStorage';
+import { readOrganizationMetadata } from '@/libs/OrganizationMetadata';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
 import { slugify } from '@/libs/Slug';
 import { rememberWorkspace } from '@/libs/WorkspaceSelection';
@@ -55,6 +59,89 @@ export async function createOrganizationAction(input: {
   }
 
   return await attempt(isReservedOrganizationSlug(base) ? 2 : 1);
+}
+
+/**
+ * Saves the organization settings form.
+ *
+ * This runs on the server because a chosen logo has to reach storage before
+ * the row can point at it: the browser sends the picture, never a key, so the
+ * object can only land under the organization it belongs to. The object the
+ * save replaces is dropped once the row no longer points at it, and a newly
+ * written one is dropped again if the save itself fails.
+ * @param organizationId Organization being edited.
+ * @param input The settings as the form holds them.
+ * @param input.name Organization display name.
+ * @param input.slug Organization URL slug.
+ * @param input.timeZone Zone the organization's dates are read in.
+ * @param input.weekStart Day its weeks begin on.
+ * @param input.logo A newly chosen image as a data URL, the key of the one already stored, or `null`.
+ * @returns Nothing on success, or the error code the UI reacts to.
+ * @throws {Error} When nobody is signed in or the caller may not update this organization.
+ */
+export async function updateOrganizationAction(
+  organizationId: string,
+  input: { name: string; slug: string; timeZone: string; weekStart: string; logo: string | null },
+): Promise<OrganizationResult> {
+  const session = await getSession();
+  if (!session) {
+    throw new Error('Not signed in');
+  }
+  if (!(await organizationPermissions(organizationId).can('organization', 'update'))) {
+    throw new Error('Not allowed to update this organization');
+  }
+
+  const { name } = OrganizationCreateValidation.parse(input);
+  const slug = OrganizationSlugValidation.parse(input.slug);
+  const stored = await findOrganizationSettings({ db, organizationId });
+  if (!stored) {
+    return { error: {} };
+  }
+  if (isReservedOrganizationSlug(slug)) {
+    return { error: { code: 'ORGANIZATION_SLUG_RESERVED' } };
+  }
+
+  const uploaded = await storeLogo({
+    buildKey: (fileName) => organizationLogoKey({ organizationId, name: fileName }),
+    value: input.logo,
+  });
+  if (uploaded.error) {
+    return { error: { code: uploaded.error } };
+  }
+  const logo = uploaded.key;
+  const replaced = logo === stored.logo ? null : stored.logo;
+
+  try {
+    await auth.api.updateOrganization({
+      headers: await headers(),
+      body: {
+        organizationId,
+        data: {
+          name,
+          slug,
+          logo,
+          metadata: {
+            ...readOrganizationMetadata(stored.metadata),
+            timeZone: input.timeZone,
+            weekStart: input.weekStart,
+          },
+        },
+      },
+    });
+  } catch (error) {
+    // Nothing points at what was just written, so leave no object behind.
+    if (logo !== stored.logo) {
+      await discardLogo(logo);
+    }
+    if (error instanceof APIError) {
+      return { error: { code: error.body?.code } };
+    }
+    throw error;
+  }
+
+  await discardLogo(replaced);
+  revalidateDashboard();
+  return {};
 }
 
 export async function selectOrganizationAction(organizationId: string) {

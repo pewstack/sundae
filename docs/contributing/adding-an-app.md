@@ -130,7 +130,7 @@ Model `src/apps/people` on `src/apps/counter`. Name the package `@sundae/app-peo
 | `./ui/web`      | `@sundae/design-system`, the DOM            | no — it is the renderer  |
 | `./api`         | the web `Request`/`Response` pair           | yes, as an HTTP handler  |
 
-Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db` and `logger` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
+Extend `../../../tsconfig.base.json`, keeping `dom` and `jsx` for web UI only. The app receives `db`, `logger` and `storage` through `AppRuntime`, and never imports from `src/web/` or reads `process.env`.
 
 No app package depends on `next` or `next-intl`, and `src/apps/**` is linted against both. The same lint confines `@sundae/design-system` and `react-dom` to `src/ui/web/`, so the one web-bound export names its platform instead of hiding inside a portable one. Put providers, hooks and metadata builders in `src/ui/`; put anything that paints in `src/ui/web/`. An app with no portable UI ships only `./ui/web`, as `churches` does.
 
@@ -173,6 +173,18 @@ Keep search and filters in the URL, and give links and fields stable destination
 
 For web UI, follow the [component setup](/contributing/components#import-a-component) and check the [responsive workspace layout](https://pewstack.github.io/sundae/design-system/?path=/story/foundations-first-light--layout). Keep the app’s copy and data in its own package.
 
+#### Storing a private file
+
+An app that uploads something — an attachment, an export, a photo — reaches storage through `AppRuntime.storage`, and never writes a key by hand. Five steps give you one private upload and download flow, and `logo` is the worked example of each:
+
+1. **Name the key.** Add `src/storage/PeopleStorage.ts` to the app and build keys there with `buildObjectKey` from `@sundae/libs/storage/keys`, exported as `./storage`. Put the ownership chain first and the resource second: `buildObjectKey({ owners: [{ type: organizationOwnerType, id }, { type: churchOwnerType, id }], resource: 'attachment', name })`. Name the file after a digest of its contents, as `readImageDataUrl` does, so a replacement never lands on the key the old one held. See `src/apps/churches/src/storage/ChurchStorage.ts`.
+2. **Take the bytes, not the key.** The browser sends the file; a server action in the client builds the key from the church it is saving and calls `storage.put`. Never accept a key from the browser: that is what confines an upload to its own prefix. If a form round-trips an unchanged file, rebuild its key from the file name and compare before trusting it, as `storeLogo` in `src/web/src/libs/LogoStorage.ts` does.
+3. **Record it.** Save the key in your own table. The object and the row are two writes, so drop a newly written object if the row fails to save, and drop the one you replaced once the row no longer points at it.
+4. **Say who may read it.** Add the resource to `resourceRules` in `src/web/src/libs/StorageAccess.ts`. The reader has already been shown to belong to the organization and to reach the church; your rule is handed `{ userId, organizationId, churchId }` and the parsed key, and decides the object itself — read your permission with `allows`, or look up a grant of your own. **A resource with no rule is refused**, so this step is not optional.
+5. **Serve it.** Link to `imageSource(key)` from `src/web/src/libs/StoragePaths.ts`, which resolves to `/api/storage/<key>`. The route checks `canReadObject` and streams the bytes; it answers `404` both for a key that may not be read and for one that holds nothing, so it never reveals what exists. Do not add a download route of your own.
+
+Keep uploads out of the database and out of the repository: a file in a column cannot be cached, and a file in the repository ships to every deployment.
+
 #### History and focus
 
 The Songs library search accepts private lyrics. Send the text to the authenticated Songs action in the request body and keep it in memory per history entry for the current user and church. Never put it in URLs, browser history state, logs or telemetry. Keep the key, archive filter, tab, sort order and page in the URL so links can reproduce them.
@@ -182,7 +194,11 @@ The Songs library search accepts private lyrics. Send the text to the authentica
 - `check:types`: add `tsc -p src/apps/people --pretty`.
 - `check:i18n`: add `i18n-check -l src/apps/people/src/locales -s en -u src/apps/people/src -f next-intl`. Ignore with `-i` any key the checker cannot see: `People.name` and `People.description` are named in the `AppDefinition` rather than called through `t(...)`, and a page title resolved through an `AppTranslator` carries no namespace the checker can follow back to a catalogue.
 
-### 6. Offer it to churches
+### 6. Add it to `docker-compose.yml`
+
+The `web` service masks every package's `node_modules` with a container-owned volume, so Linux-built native binaries never meet the host's. Add `node-modules-people:/app/src/apps/people/node_modules` to the `web` service's `volumes` and `node-modules-people:` to the top-level `volumes:` list. A package missing here gets the host's `node_modules` bind-mounted in, which breaks native dependencies and loses the build cache.
+
+### 7. Offer it to churches
 
 ```ts
 // sundae.config.ts

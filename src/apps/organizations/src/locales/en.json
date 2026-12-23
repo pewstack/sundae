@@ -19,6 +19,7 @@
     "invite_button": "Send invitation",
     "invite_sent": "Invitation sent.",
     "generic_error": "Couldn’t complete this action.",
+    "logo_unsupported": "Choose a PNG, JPEG or WebP image under 1 MB.",
     "name_error": "Enter an organization name.",
     "slug_error": "Use lowercase letters, numbers or hyphens.",
     "slug_reserved": "This slug is reserved.",

@@ -14,6 +14,7 @@ import * as z from 'zod';
 import type {
   ChurchPreferences as ChurchPreferencesSummary,
   ChurchPreferencesActions,
+  ChurchResult,
 } from '../../contracts';
 import { ChurchCreateValidation } from '../../validations/ChurchCreateValidation';
 import { ChurchLogo, ChurchMark } from './ChurchLogo';
@@ -26,7 +27,7 @@ export function ChurchPreferences(props: {
 }) {
   const t = useTranslations('Churches');
   const [processing, setProcessing] = useState(false);
-  const [status, setStatus] = useState<'saved' | 'error'>();
+  const [status, setStatus] = useState<'saved' | 'error' | 'logo_unsupported'>();
   const form = useForm({
     resolver: zodResolver(settingsSchema),
     values: props.church,
@@ -36,10 +37,9 @@ export function ChurchPreferences(props: {
       return;
     }
     setStatus(undefined);
-    try {
-      await props.actions.update(data);
-    } catch {
-      setStatus('error');
+    const result: ChurchResult = await props.actions.update(data).catch(() => ({ error: {} }));
+    if (result.error) {
+      setStatus(result.error.code === 'LOGO_UNSUPPORTED' ? 'logo_unsupported' : 'error');
       return;
     }
     form.reset(data, { keepFieldsRef: true });
@@ -98,6 +98,9 @@ export function ChurchPreferences(props: {
           <Input required {...form.register('name')} />
         </Field>
         {status === 'error' && <Alert variant="destructive">{t('generic_error')}</Alert>}
+        {status === 'logo_unsupported' && (
+          <Alert variant="destructive">{t('logo_unsupported')}</Alert>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="submit"

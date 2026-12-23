@@ -18,6 +18,7 @@
     "app_enabled": "Active",
     "app_disabled": "Inactive",
     "generic_error": "Une erreur est survenue.",
+    "logo_unsupported": "Choisissez une image PNG, JPEG ou WebP de moins de 1 Mo.",
     "permissions": {
       "settings": "Paramètres de l’église",
       "settings_description": "Renommer l’église et modifier sa configuration.",

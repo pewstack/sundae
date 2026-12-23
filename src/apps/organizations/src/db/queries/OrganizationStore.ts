@@ -31,6 +31,28 @@ export const findOrganizationMembership = async (options: {
 };
 
 /**
+ * Reads what a settings save needs to know about the stored organization: the
+ * logo it is about to replace, and the metadata it must merge into rather than
+ * overwrite.
+ * @param options Lookup settings.
+ * @param options.db Connection to the platform schema.
+ * @param options.organizationId Organization being saved.
+ * @returns The stored logo and metadata, or `null` when no such organization exists.
+ */
+export const findOrganizationSettings = async (options: {
+  db: Database;
+  organizationId: string;
+}) => {
+  const [organization] = await options.db
+    .select({ logo: organizationTable.logo, metadata: organizationTable.metadata })
+    .from(organizationTable)
+    .where(eq(organizationTable.id, options.organizationId))
+    .limit(1);
+
+  return organization ?? null;
+};
+
+/**
  * Hands an organization on to another of its members.
  *
  * An organization has exactly one owner, enforced by the database, so the

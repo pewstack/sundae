@@ -19,6 +19,7 @@
     "invite_button": "Skicka inbjudan",
     "invite_sent": "Inbjudan skickad.",
     "generic_error": "Kunde inte slutföra åtgärden.",
+    "logo_unsupported": "Välj en PNG-, JPEG- eller WebP-bild under 1 MB.",
     "name_error": "Ange ett organisationsnamn.",
     "slug_error": "Använd gemener, siffror eller bindestreck.",
     "slug_reserved": "Denna slug är reserverad.",

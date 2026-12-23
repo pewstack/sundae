@@ -7,5 +7,6 @@ export {
 export {
   listOrganizationSlugs,
   findOrganizationMembership,
+  findOrganizationSettings,
   transferOrganizationOwnership,
 } from './OrganizationStore';

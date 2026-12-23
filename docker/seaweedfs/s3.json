@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "sundae",
+      "credentials": [
+        {
+          "accessKey": "sundae-local-access-key",
+          "secretKey": "sundae-local-secret-key"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

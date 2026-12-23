@@ -14,7 +14,7 @@ src/
     organizations/   # platform app: @sundae/app-organizations
     churches/        # platform app: @sundae/app-churches
     counter/         # product app:  @sundae/app-counter
-  libs/              # framework: app registry, db and logger factories, navigation and config contracts
+  libs/              # framework: app registry, db, logger and storage factories, navigation and config contracts
   design-system/     # First Light theme, web components and Storybook examples
 ```
 
@@ -26,14 +26,14 @@ Four layers sit behind that tree. The outermost one owns the environment it runs
 | --- | --- | --- |
 | Deployment configuration | `sundae.config.ts` | Product name, locales and the settings a deployment chooses, read at build time |
 | Clients | `src/web/`, `src/mobile/` | Routes, server actions, shell chrome and translations, environment variables and auth wiring |
-| Libs | `src/libs/` | App registry, database and logger factories, the navigation contract, the configuration contract. **No tables, no domain logic** |
+| Libs | `src/libs/` | App registry, database, logger and object storage factories, the navigation contract, the configuration contract. **No tables, no domain logic** |
 | Apps | `src/apps/<name>/` | Their own tables, stores, validations, translations and UI; never import from a client |
 
 For web UI, see the [component guide](/contributing/components) and the [First Light Storybook](https://pewstack.github.io/sundae/design-system/).
 
 ## Libs
 
-`src/libs` holds the framework any client can reuse: the app registry, the database and logger factories, the navigation contract and the `SundaeConfig` contract. It is imported through subpaths such as `@sundae/libs/registry`, and it owns no tables and no domain logic, so nothing in it knows what a church or a user is.
+`src/libs` holds the framework any client can reuse: the app registry, the database, logger and object storage factories, the navigation contract and the `SundaeConfig` contract. It is imported through subpaths such as `@sundae/libs/registry`, and it owns no tables and no domain logic, so nothing in it knows what a church or a user is.
 
 The React it holds is contracts only — `@sundae/libs/navigation` is a provider and a hook that render their children and paint nothing. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile, and so does a stray `<div>`: libs cannot grow a component.
 
@@ -65,7 +65,7 @@ src/apps/<name>/
 | `SundaeConfig` | The deployment offers installed apps to its churches in `sundae.config.ts`. |
 | `AppCatalog` | Libs checks IDs, dependencies and permissions once, over the apps a deployment offers. |
 | `church_app` | Each church records which offered apps it runs; `resolveEnabledApps` drops any whose dependency is off. |
-| `AppRuntime` | The host supplies `db` and `logger` to the app. |
+| `AppRuntime` | The host supplies `db`, `logger` and `storage` to the app. |
 | `PageMetadata` | The app describes a page's head; the host decides what to do with it. |
 
 ### Platform apps
@@ -82,7 +82,7 @@ An app package never imports a router, an auth library, a transport or a server 
 
 | Need | How it arrives |
 | --- | --- |
-| Database and logger | `AppRuntime`, built in `src/web/src/libs/AppRuntime.ts` |
+| Database, logger and object storage | `AppRuntime`, built in `src/web/src/libs/AppRuntime.ts` |
 | Localized links and redirects | `NavigationProvider` from `@sundae/libs/navigation`, mounted once by `ShellNavigation` |
 | Sign-in, sign-up and sign-out | `UsersAuthProvider` from `@sundae/app-users/ui`, mounted once by `ShellAuth` |
 | Reactive auth state | Props from a client host, as in `OrganizationDashboardHost` |
@@ -164,7 +164,7 @@ The web server builds its catalog in `instrumentation.ts`, so it refuses to boot
 
 An invitation is the exception, since accepting one needs an account. An invitation link carries its identifier through the authentication pages: `/accept-invitation/<id>` sends a visitor without a session to `/sign-up?invitation=<id>` when the invited address has no account yet and to `/sign-in?invitation=<id>` when it has one, whatever the setting says. The invited address decides, not the deployment, so a first-time guest never lands on a password prompt it cannot answer, and the sign-up endpoint admits the request when that invitation is still open and was sent to the address being registered. Everything else stays closed, and the invited address is the only one the form will create.
 
-Environment variables are validated in `src/web/src/libs/Env.ts`, with local defaults in the `[env]` section of `mise.toml`. In production set `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_SECRET` (32+ characters, for example `openssl rand -base64 32`).
+Environment variables are validated in `src/web/src/libs/Env.ts`, with local defaults in the `[env]` section of `mise.toml`. In production set `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_SECRET` (32+ characters, for example `openssl rand -base64 32`), plus `S3_STORAGE_ENDPOINT`, `S3_STORAGE_ACCESS_KEY_ID` and `S3_STORAGE_SECRET_ACCESS_KEY` when `STORAGE_DRIVER` is `s3`.
 
 ## Database
 
@@ -173,3 +173,58 @@ Environment variables are validated in `src/web/src/libs/Env.ts`, with local def
 Every table belongs to an app package, one file per table under `src/apps/<name>/src/db/schema/`. The repository-level `drizzle.config.ts` globs them all and writes one migration history in `migrations/`: edit a schema file, then run `mise run db:generate` and `mise run db:migrate`.
 
 No schema is bound to the connection, so the relational query API (`db.query.<table>`) is unavailable everywhere. Stores pass the tables they own to `db.select()` and the rest of the query builder.
+
+## Object storage
+
+Files live outside the database, behind the `ObjectStorage` contract in `@sundae/libs/storage`. It names three operations — `put`, `get` and `remove` — and nothing else, so an app that stores a logo or an attachment never learns which service holds it.
+
+Two drivers satisfy it. `createS3Storage` speaks plain S3, so the same code runs against the SeaweedFS container the development stack starts, a MinIO instance, AWS S3 or Cloudflare R2. `createFileStorage` keeps the objects in a directory instead, which is what the test suites and a host-run `mise run dev:pglite` use, and what a small single-node deployment can use to drop the storage service altogether. `STORAGE_DRIVER` chooses, `FILE_STORAGE_DIRECTORY` configures the second, and `S3_STORAGE_ENDPOINT`, `S3_STORAGE_REGION`, `S3_STORAGE_BUCKET`, `S3_STORAGE_ACCESS_KEY_ID` and `S3_STORAGE_SECRET_ACCESS_KEY` configure the first — required only when the driver is `s3`. `S3_STORAGE_FORCE_PATH_STYLE` stays on for gateways, which address a bucket as a URL path, and goes off for AWS and R2, which address it as a subdomain.
+
+As with the database, libs never reads those variables: `src/web/src/libs/Storage.ts` validates them through `Env` and hands the client to apps as `AppRuntime.storage`.
+
+### Choosing a backend
+
+The contract is deliberately the S3 API's smallest useful subset, which is what makes the choice below a deployment's rather than the code's. Prices are list prices checked in December 2026 and move; treat the ranking, not the figures, as the finding.
+
+| | Where it runs | Storage | Egress | What it costs you besides money |
+| --- | --- | --- | --- | --- |
+| **SeaweedFS** | A container beside the app | Your disk | Your bandwidth | One more process to run, back up and upgrade. Small binary, no JVM, S3 gateway built in. |
+| **MinIO** | A container beside the app | Your disk | Your bandwidth | Same, with a larger operational surface and a console. AGPL, like Sundae. |
+| **Cloudflare R2** | Cloudflare | $0.015/GB-month, rising to $0.0185 in 2027 | **Free** | An account and a second vendor. No versioning, Object Lock or object tags. |
+| **AWS S3** | AWS | $0.023/GB-month | $0.09/GB after the first 100 GB a month | An account and a second vendor. Versioning, Object Lock, replication, IAM. |
+| **`file` driver** | The app's own filesystem | Your disk | Your bandwidth | Nothing to run, but one machine only: two web containers would not see each other's uploads. |
+
+**The recommendation is SeaweedFS for the bundled stack, R2 for a hosted one.** Sundae is self-hosted first, and a reference deployment that asks for no cloud account at all is worth more than a few cents a month. SeaweedFS over MinIO because the stack already needs PostgreSQL and a web container: the third process should be the small one. For a hosted deployment, R2's free egress decides it — churches serve the same logos, song charts and attachments to the same congregation week after week, so reads dwarf writes, and egress is the line item that grows. At 1 TB stored and 5 TB served a month, R2 is roughly $15 against S3's roughly $473, almost all of it transfer. S3 earns its price only where versioning, Object Lock or existing AWS infrastructure matter, none of which Sundae asks for.
+
+The `file` driver is not a fourth option so much as the floor: it exists so the tests, a host-run build and a single-machine deployment need no storage service, and it stops being viable the moment the app runs on more than one machine.
+
+Because every driver is reached through the same three operations, a deployment moves between them by copying the bucket and changing `STORAGE_DRIVER` and the `S3_STORAGE_*` values. Nothing in an app package changes.
+
+### What a key looks like
+
+Every object is filed under what owns it, outermost first, and the convention is the whole of it:
+
+```
+org/<organizationId>/logo/<digest>.webp
+org/<organizationId>/church/<churchId>/logo/<digest>.webp
+```
+
+`buildObjectKey` and `parseObjectKey` in `@sundae/libs/storage/keys` are the only way keys are written and read. That subpath carries no driver, so a browser bundle can import it; `@sundae/libs/storage` reaches for the filesystem and is server-only.
+
+An ownership chain in front buys three things. A bucket policy can grant a tenant `org/<id>/*` and nothing beside it, which is the point of putting the organization first and never anywhere else. A reader can authorize an object from its key alone, without knowing which app wrote it. And a chain it does not recognise is refused, so a new kind of owner opts in rather than leaking by default.
+
+The file name is a digest of the contents. Saving the same picture twice reuses one object, a replacement never lands on the key the old one held, and the object can be cached indefinitely because it can never change.
+
+### Who may read an object
+
+`canReadObject` in `src/web/src/libs/StorageAccess.ts` answers in two halves.
+
+The ownership chain comes first and is the same for every object: the reader must be a member of the organization the key names, and must be able to reach the church when the chain names one. That half needs no knowledge of what the object is.
+
+The `resource` segment then decides the object itself, through the `resourceRules` map in the same file. `logo` returns `true` — a logo is shown to everyone who can reach the organization or church wearing it. Anything private adds its own rule and is handed the reader (`userId`, `organizationId` and `churchId`) along with the parsed key, so it can read a permission, a role grant or a row of its own. **A resource with no rule is refused**, so a new kind of object opts in rather than inheriting the most generous answer in the file.
+
+### Reading an object back
+
+`/api/storage/<key>` serves objects, and `imageSource` in `src/web/src/libs/StoragePaths.ts` turns a stored key into that path. Reads go through the application rather than straight at the bucket: a self-hosted deployment keeps its storage off the public network, and a signed link would hand out access that outlives the session it came from — which is why `ObjectStorage` offers no way to mint one. A key that may not be read and a key that holds nothing both answer `404`, so the route never reveals what exists.
+
+Keys are never accepted from a browser. The settings forms send the picture itself, and the action builds the key from what it is saving, so an upload can only land inside its own prefix. An unchanged logo does arrive as the key it already has; `storeLogo` in `src/web/src/libs/LogoStorage.ts` rebuilds that key from its file name and compares, which proves the owner chain, the resource and the name all belong to what is being saved. The object a save replaces is dropped once the row no longer points at it, and a newly written one is dropped again if the save itself fails.

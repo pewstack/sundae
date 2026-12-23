@@ -17,6 +17,19 @@ _.path = ["{{ config_root }}/node_modules/.bin"]
 DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
 NEXT_TELEMETRY_DISABLED = "1"
 NEXT_PUBLIC_LOGGING_LEVEL = "debug"
+# Anything run from the host keeps its uploads in a directory rather than
+# reaching for a bucket, so `mise run dev:pglite`, the builds and the test
+# suites need no storage service and no bucket credentials to stand in for one.
+# The Docker stack sets `STORAGE_DRIVER=s3` for itself.
+STORAGE_DRIVER = "file"
+FILE_STORAGE_DIRECTORY = "{{ config_root }}/.storage"
+# Points at the SeaweedFS container from `mise run dev`, for a host-run Next.js
+S3_STORAGE_ENDPOINT = "http://localhost:8333"
+S3_STORAGE_REGION = "us-east-1"
+S3_STORAGE_BUCKET = "sundae"
+S3_STORAGE_ACCESS_KEY_ID = "sundae-local-access-key"
+S3_STORAGE_SECRET_ACCESS_KEY = "sundae-local-secret-key"
+S3_STORAGE_FORCE_PATH_STYLE = "true"
 
 # Values for checks that run with NODE_ENV=production (typegen, build); shared by local runs and CI.
 [vars]
@@ -26,6 +39,19 @@ web = "{{ config_root }}/src/web"
 libs = "{{ config_root }}/src/libs"
 
 [tasks.dev]
+description = "Run the stack in Docker: the web app, PostgreSQL and SeaweedFS"
+run = "docker compose up --build"
+
+[tasks."dev:down"]
+description = "Stop the Docker stack, keeping its database and object storage"
+run = "docker compose down"
+
+[tasks."dev:reset"]
+description = "Stop the Docker stack and discard everything it stored"
+run = "docker compose down --volumes"
+
+[tasks."dev:pglite"]
+description = "Run everything on the host against a local PGlite database, without Docker"
 depends = ["db-server:file", "dev:next", "dev:spotlight", "dev:storybook"]
 
 [tasks."dev:next"]

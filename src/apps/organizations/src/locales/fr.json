@@ -19,6 +19,7 @@
     "invite_button": "Envoyer l'invitation",
     "invite_sent": "Invitation envoyée.",
     "generic_error": "Impossible d’effectuer cette action.",
+    "logo_unsupported": "Choisissez une image PNG, JPEG ou WebP de moins de 1 Mo.",
     "name_error": "Saisissez le nom de l’organisation.",
     "slug_error": "Utilisez des lettres minuscules, des chiffres ou des traits d’union.",
     "slug_reserved": "Cet identifiant est réservé.",
