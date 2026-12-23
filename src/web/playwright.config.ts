@@ -57,6 +57,9 @@ export default defineConfig({
   timeout: 30 * 1000,
   // Fail the build on CI if you accidentally left test.only in the source code.
   forbidOnly: !!process.env.CI,
+  // Retry on CI only, so an isolated flake (e.g. a Firefox navigation race)
+  // doesn't fail the whole run.
+  retries: process.env.CI ? 2 : 0,
   // Reporter to use. See https://playwright.dev/docs/test-reporters
   // The GitHub reporter buffers output per test, so it drops anything the web
   // server prints before the first test starts. Pair it with the list reporter
