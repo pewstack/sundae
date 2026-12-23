@@ -17,7 +17,7 @@ See the [Planner handbook](./index.md) for setup, use, limitations and recovery.
 
 ## M1. Services and plans
 
-Create and edit service types and dated plans. Browse upcoming, past and archived services by type. Record a theme, scripture, venue, notes, church time zone, multiple service times, rehearsals and arrival times. Copy a plan to a new date, cancel it or archive it.
+Create service types and dated plans. Search by title or series, filter by service type and open a service from the calendar agenda. Record the service time zone, venue, theme, scripture, notes, service times, rehearsals and arrivals. Copy, cancel, archive or restore a plan.
 
 **Ready when** a leader can prepare two Sunday services and a midweek rehearsal, open the saved draft on another device and copy it across a daylight saving change. A reader cannot see drafts. A different church cannot open the plan.
 
@@ -25,7 +25,7 @@ Create and edit service types and dated plans. Browse upcoming, past and archive
 
 Add headings, general items, readings, manual songs and placeholders. Edit leaders, durations, transition cues, music and technical notes. Reorder by pointer or keyboard, repeat and remove items, and recalculate start and finish times for each service. Save a reusable template and use it to start a new plan.
 
-**Ready when** a leader can insert a baptism for the second time only, see the effect on the finish time and reuse the order next week without modifying the original.
+**Ready when** a leader can add a baptism to the second service in one draft save, compare both finishes and reuse the order next week without modifying the original.
 
 ## M3. Songs and rehearsal
 
@@ -48,9 +48,9 @@ Exercise the complete workflow with and without Songs, multiple churches, revoke
 Use a disposable local database for these checks. Keep pilot records separate.
 
 1. Run `mise run check:types`, `mise run lint`, `mise run check:deps` and `mise run check:i18n`. Build with `mise run build-local` and `mise run docs:build`.
-2. Run `mise run test --project=unit --maxWorkers=1 src/apps/planner src/web/src/libs/PlannerNavigation.test.ts` for schedule, order, validation, publication differences and navigation.
-3. With Playwright Chromium installed, run `mise run test:e2e --workers=1 Planner.integ.ts Planner.e2e.ts`. Integration tests use migrated, in-memory databases. Browser tests use the dashboard, real accounts and church grants. For the production server use the CI environment and build first.
-4. Check a populated desktop and a 320 px screen. Navigate by keyboard, review the four locales and print a multi-page order from Music on A4 and Letter. Confirm every service-specific row appears once with the right times. Repeat the access checks with a second church, a revoked role and Songs disabled.
+2. Run `mise run test --project=unit --maxWorkers=1 src/apps/planner src/web/src/libs/PlannerNavigation.test.ts`. With Playwright Chromium installed, run `mise run test --project=ui --maxWorkers=1 src/apps/planner` for component checks.
+3. Run `mise run test:e2e --workers=1 Planner.integ.ts PlannerConcurrency.integ.ts Planner.e2e.ts`. The main integration suite uses in-memory databases. The concurrency suite needs local PostgreSQL server tools and an unprivileged user. Check for skipped tests. For the production server use the CI environment and build first.
+4. Check a populated desktop and a 320 px screen in all four locales. Use the keyboard to open a date, save an item, recover a conflicting edit and return to the same row. Print a multi-page publication from both Order and Music on A4 and Letter. Check all service times, one row per item, cues and publication details. Verify that private scheduling information stays off the page. Repeat the access checks with a second church, a revoked role and Songs disabled.
 
 Passing these checks demonstrates the tested software behavior. It gives no evidence about preparation time or missed changes in a live service.
 
@@ -82,7 +82,7 @@ Review all eight weekly plans and their individual service times with both churc
 
 Implemented for church accounts in the dashboard. [Schedule volunteers](./index.md#scheduling) explains permissions, requests, conflicts and recovery.
 
-**Release check.** With Songs disabled, give a reader an unavailable date, assign them to one service with an overlapping rehearsal and send a request before publishing. Check the reader’s phone for the correct times and no private draft text. Remind the reader, decline, replace, accept and link the accepted position to an item. Verify that a later replacement leaves the approved leader unchanged. Copy the plan and use a template. Confirm that both start with open positions and no messages. Repeat after withdrawing access and in another church. Test provider acceptance and failed delivery with a test transport.
+**Release check.** With Songs disabled, have a reader mark a rehearsal date unavailable. Review the warning in Teams. Assign them to one service and change the team. Verify that the assignment stays unsent. Send a request before publication and check the reader’s phone for the correct times and no private draft text. Remind, decline, replace and send again. Check that coverage rises only after acceptance. Link the position to an item and publish. Verify that a later replacement leaves the approved leader unchanged. Check that copies and templates keep groups and start with open positions and no messages. Repeat after withdrawing access and in another church. Test provider acceptance and failed delivery with a test transport.
 
 The automated tests use local accounts and disposable databases. Live delivery and volunteer experience still need field verification.
 
@@ -95,8 +95,8 @@ Implemented in the web dashboard with the existing Planner roles. [Plan several 
 Use disposable accounts and a private test installation. Never record the subscription URL. Use a calendar client approved by the church. Field verification remains pending.
 
 1. With Songs disabled, make a template with two Sunday services, a Wednesday rehearsal, a service-specific position, one manual song and one unfilled opening slot. Plan four weeks around a clock change, including an existing date. Check each local start, skip and theme before creating drafts.
-2. Compare with the prior period. Filter by series and season on a phone. Complete the first song and key, copy one reading between plans and confirm the source is unchanged. Enable Songs, copy a pinned chart and verify its version after a library edit. Publish one week and confirm that a reader sees only that week and no staffing information.
-3. Rotate two volunteers twice. Include an unavailable rehearsal, an overlap and an accepted position. Check that the warning keeps the private date hidden and the acceptance survives. Compare workload with prior weeks. Confirm that volunteers receive nothing until the coordinator sends each request.
+2. Compare with the prior period. Filter by series and season on a phone. Follow **Add song** to fill the opening, give each time a different closing song and return to the same cell. Copy one reading and confirm the source is unchanged. Enable Songs, copy a pinned chart and verify its version after a library edit. Publish one week and confirm that a reader sees only that week and no staffing information.
+3. Open a position from Overview and return to its cell. Rotate two volunteers twice. Include an unavailable rehearsal, an overlap and an accepted position. Check that the warning keeps the private date hidden and the acceptance survives. Verify that workload, copying and rotations include weeks hidden by series or season and exclude comparison dates. Confirm that volunteers receive nothing until the coordinator sends each request.
 4. Accept a request and subscribe. Check local display times, service scope and rehearsal grouping. Replace the link, then revoke the replacement. Confirm that old subscriptions cannot refresh. Repeat after withdrawing a role, disabling Planner and removing membership. Check another church for isolation.
 5. Record the build, locale, viewport, count of changes, discrepancies and recovery steps. Stop the pilot for any unexpected disclosure, lost confirmation or schedule drift. A passing local test cannot establish how quickly a third-party calendar refreshes or removes cached events.
 

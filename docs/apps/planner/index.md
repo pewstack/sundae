@@ -1,6 +1,6 @@
 # Planner
 
-Use **Planner** to prepare a service, schedule volunteers, rehearse it and share the approved order with your church. One plan can cover several service times on the same day. Members can follow the order on a phone or print a copy for the lectern or sound desk.
+Use **Plans** to [find a service](#find-a-plan) and **Overview** to [compare weeks](#multi-week). Open a plan to [prepare the order](#prepare-sunday), [schedule volunteers](#scheduling), [rehearse](#rehearse-with-or-without-songs) or [publish and print](#approve-share-and-print). Volunteers [answer requests in My schedule](#answer-a-request-and-set-availability).
 
 ::: info Pilot status
 The web app is ready for the [four-service pilot](./roadmap.md#pilot). Field testing and the Planner 1.0 release are pending.
@@ -8,194 +8,282 @@ The web app is ready for the [four-service pilot](./roadmap.md#pilot). Field tes
 
 ## Set up your church
 
-Ask the operator to [offer Planner](../../self-hosting.md) in this deployment. An administrator can then open **Organization → Churches**, select the church and choose **Enable Planner**. Under **Users**, give each participant access to that church. Return to the church settings, select the appropriate role, expand **Planner** and save the role after changing its permissions.
+Ask the operator to [offer Planner](../../self-hosting.md). An administrator can then enable **Planner** under **Organization → Churches** and give people church access under **Users**. In the church’s **Roles & permissions**, select a role, expand **Planner**, set permissions and choose **Save role**.
 
-Under **Organization → Churches**, open your church, choose **Church time zone** and select **Save time zone**. This requires **Church settings → Write**. New churches start with the organization’s time zone, or UTC if none is set. Check this setting for existing churches. It sets today’s date for Overview and Music history and the default for new service types. Changing it leaves existing service types and schedules intact.
+| Person | Church permissions | What they can do |
+| --- | --- | --- |
+| Reader or volunteer | **Service plans → Read** | Browse service types and published plans, print orders, answer requests and set availability. Drafts and staffing details stay private. |
+| Editor | **Service plans → Read** and **Write** | Edit drafts, preview changes, manage service types and templates, create multiple plans and copy items. |
+| Coordinator | Editor plus **Volunteer scheduling → Write** | See Teams, coverage, conflicts, openings and workload. Assign volunteers, rotate them and send requests. |
+| Publisher | Editor plus **Plan publishing → Write** | Publish, republish, change the status of published plans and report performances. |
+| Musician | Reader plus **Song library → Read** with [Songs](../songs/index.md) enabled | Open charts, section sequences and rehearsal links. Editors with this access can also pin charts and see Music history. |
 
-| Person | Church permissions |
-| --- | --- |
-| Reader | **Service plans → Read** opens service types and published plans. |
-| Volunteer | **Service plans → Read** also opens **My schedule** for personal requests and unavailable dates. |
-| Coordinator | Add **Volunteer scheduling → Write** to an editor to manage positions, assign members, send requests and see responses and conflicts. |
-| Editor | **Service plans → Read and write** also opens drafts, service type editing and templates. |
-| Publisher | Give an editor **Plan publishing → Write** to approve orders and change the status of published plans. |
-| Musician | To open charts, also enable [Songs](../songs/index.md) and grant **Song library → Read**. Only people maintaining the library need write access there. |
+Check the church in the header before editing or sharing. Permissions can differ by church. Member links require sign-in. Keep your [private calendar URL](#calendar) secret.
 
-Check the church in the header before editing or sharing. The same person can have different permissions in another church. Plan links require sign-in. Treat the [private calendar URL](#calendar) as a secret.
+Under **Organization → Churches**, check **Church time zone** and choose **Save time zone** (requires **Church settings → Write**). New churches start with the organization’s time zone or UTC. This sets today in Overview and Music history and the default for new service types. Existing schedules keep their time zones.
+
+## Find a plan
+
+1. In **Plans**, choose **Upcoming**, **Past** or, for editors, **Archived**. Filter by **Service type** or search **Title or series** with Enter. Expand a service type to see its plans. If nothing matches, choose **Clear filters**.
+2. Select a marked day for an agenda of arrivals, rehearsals and services across all results. Each event appears on its local date. An empty day leaves the list available. On a phone, use the date button, then choose an event or **Show plans**.
+3. Open a row or choose an agenda service to select its start time. The date arrows move between plans of the same type. Toggle **Plan information** for times, notes, details, resources and, for coordinators, team counts.
+
+**By keyboard**, Tab to the calendar. Left and Right move by day, Up and Down by week. Home and End jump to the first and last day of the week. Page Up and Page Down move by month, or by year with Shift.
+
+On desktop, press Enter on a marked day to focus the first matching plan, even on a later page. Press Enter again to open it. Focus moves to **Plans** (**Back to plans**). Use it to restore your filters, month, groups, scroll position and row focus. On a tab, Left and Right move between tabs. With unsaved edits, press Enter to switch.
 
 ## Prepare Sunday
 
-1. Open **Planner → Plans**. Choose **New service type** and enter a name such as Sunday worship, the usual start time and venue. Confirm the **Service time zone**. You can edit these defaults under **Service types**. Existing schedules keep their times and venues.
-2. Choose **New plan**, select the date and add a title, theme, scripture and notes. Confirm the venue and time zone. Add service times, rehearsals and arrivals. Give each a label if helpful. For a Sunday service, a Wednesday rehearsal goes on the preceding Wednesday.
-3. Choose **Save draft**. Other editors can now open it. Find a plan by service type under **Upcoming**, **Past** or **Archived**. On a phone, choose a plan and use **Back to plans** to return.
-4. Choose **Edit order → Add item**. Use headings for sections of worship, a general item for a welcome or baptism, a scripture reading for a passage, or a song or unfilled song slot. Enter a person or role, duration in minutes or minutes and seconds, transition cue and any notes.
-5. For a baptism at 11:30 only, clear 10:00 under **Include at**. Select each service time to check the start and finish. Only items in **Service** count toward the target length. **Before the service** counts back from the start. **After the service** begins at the finish.
-6. Drag a title within its section or focus a move arrow and press Enter. Use the item’s options to repeat or remove it. Choose **Save order** when done. Applying an item edit alone leaves the order unsaved.
+1. In **Plans**, choose **New service type** for your first service. Enter the name, usual start, venue and **Service time zone**. Change defaults later under **Service types**.
+2. Choose **New plan** or the plus beside a service type. Check the date, venue and time zone. Add service times, rehearsals and arrivals with lengths and optional labels. Services share the plan date. Give a midweek rehearsal its own date.
+3. Add the title, series, season, theme, scripture, speaker, worship leader and notes you want at every time. Typing a name sends no request. Choose **Save draft** to share with other editors. Use **More actions → Edit plan** for later changes.
 
-Times use the plan’s time zone even on a device elsewhere. To remove a service time, first reassign or remove items that occur only then. An item set to all times also appears at times you add later.
+### Build the order
 
-## Plan several weeks {#multi-week}
+On **Order**, select a title or choose **Add item** for a heading, general item, scripture reading, song or unfilled song slot. Set the section, duration in minutes or minutes and seconds (such as `3:30`), leader and entrance cue. **More options** holds notes, [music placement](#place-songs-and-find-gaps) and rehearsal links. Expand **Notes** on a row for cues and details.
 
-Open **Planner → Overview**. Choose **From**, **Through** and a service type, then **Apply filters**. The first visit shows four weeks from today in the church time zone. You can include past services and select up to 366 calendar days. The arrows move one whole period. **Compare with previous period** adds the preceding period of equal length with a label on each earlier service. Select a date and time to open its plan. On small screens the columns stack in date order.
+Under **Include at**, keep **All service times, including future times** for shared items. Choosing individual times limits the item to those starts, even if you select every current time.
 
-![Planner Overview shows three Sundays with music ready and one volunteer still to confirm for each service.](./overview.png)
+Choose **Save changes** once. Wait for **Changes saved to draft** before the next edit. A key change affects only that appearance in the draft. Repeats and the approved order keep their keys.
 
-Readers see the latest publication for each visible plan. Editors see current drafts, including changes awaiting review. Archived plans are absent. A cancellation is marked on its own column. **Sermon series** and **Season** narrow the visible columns within these dates. The date and service filters determine the scope for workload, rotations and copying. All service times stay together on the plan’s local date, even if the church and service are in different time zones.
+- Drag a title within its section or focus it and press Alt+Up or Alt+Down. Planner announces the new position and returns focus to the moved item. To cross sections, edit **Section**.
+- The row’s options also offer moves, **Repeat item** and **Remove item**. Each move, repeat or confirmed removal saves immediately to the draft. Focus follows the repeat or moves to a neighboring item after removal.
+- Use **Order columns** to show or hide length, key and leader. Use **Edit target length** to set a goal in minutes, or clear the field to remove it. Choose **Save changes**.
 
-In **Edit plan**, enter a series, season, speaker and worship leader. These are text fields shared by all times on the plan. Use consistent names to group dates, including existing plans. Names entered here will appear on publication. Use volunteer positions to request and track a commitment separately.
+### Compare service times
 
-- **Opening song** shows the first song slot in the service itself. An unfilled first slot stays missing even when the next song has a title. The scripture row shows the readings for that time, falling back to the plan’s scripture.
-- **Music** counts selected songs, keys and unfilled slots across all sections for this time. **Incomplete** means no songs or at least one unfilled slot. **Draft** means every slot is filled but a key is missing. **Ready** means all selections have keys. This says nothing about rehearsal or publication. Manual songs count too. Chart counts appear only with Songs access.
-- Only a coordinator sees coverage. Each required position counts once at each applicable service. Only a current member’s acceptance fills it. An assignment or outstanding request still needs confirmation.
+Each item appears once. Read down a start-time column or use **Service time** when only one column fits or there are more than four times. A dash means the item is excluded at that time. Select a column heading to carry that time into Music.
 
-### Create a series or season
+For example, start with two 50-minute services at 09:00 and 11:00. Add an eight-minute baptism after 42 minutes and clear **09:00** under **Include at**. Check **Estimated finish** before saving.
 
-1. Choose **Plan multiple services**. Start with service type defaults for a single time or choose a saved template for multiple times, rehearsals, an order and open positions.
-2. Enter the first date, interval in weeks, and either the number of dates or an inclusive end date. Add the series and season. For a fortnightly series enter 2. A batch supports up to 52 dates within a year.
-3. Choose **Review dates**. Check local times, venue and the time zone, then add a separate theme and scripture to each new week. An existing date of this service type is skipped, including cancelled and archived plans. Skips count toward the chosen number. If a scheduled local time falls in a daylight saving gap, adjust the source schedule or split the range. Repeated clock times follow PostgreSQL’s time zone rules.
-4. Choose **Create drafts**. Review any template charts that became manual songs. Plans are independent after creation. Editing a week has no effect on the others. If the review is stale, review again before saving. Creation and rotation never publish orders or send requests.
+| Order | 09:00 | 11:00 |
+| --- | --- | --- |
+| Baptism | — | 11:42 |
+| Closing song | 09:42 | 11:50 |
+| End of service | 09:50 | 11:58 |
 
-### Copy part of an order
+**Before the service** counts back from the start. Only **Service** contributes to the total and time over or under target. **After the service** starts at the finish. Times use the plan’s time zone, with dates shown when the order crosses midnight.
 
-Include both dates in Overview, then choose **Copy selected items**. Select the source and destination, check the items you want and append them. The destination keeps its existing items and target length. Copies appear at the end of their respective sections in source order. The original, publications and assignments stay unchanged.
+### Close an edit or recover a conflict
 
-An all-times item stays all-times. Specific times require matching local clocks in the same time zone. A linked leader requires one matching position by name and service scope at the destination. Create that position first if necessary. A pinned item keeps the exact revision and key. If a pin is unavailable for reuse, a link is ambiguous, a version has changed or the order would exceed 200 items, nothing is appended. Resolve the mismatch or select fewer items.
+Tab to a title and press Enter. On desktop, focus moves to the editor heading. Shift+Tab leads back to the order. On a phone, focus stays inside the full-screen editor. Saving or closing restores the information panel and returns focus to the title or starting control.
 
-### Rotate volunteers and review workload
-
-As a coordinator, filter the dates and service type in Overview. **Volunteer workload** includes prior services in that range and lists active assignments, pending requests and acceptances separately. A person serving twice on one date has two assignments and one service day. Frequency is distinct service days divided by the number of weeks in the inclusive range, including partial weeks. Declines, lost access, archived plans and cancellations are excluded.
-
-Choose **Rotate volunteers** after adding positions or creating plans from a staffed template. Pick the position and service time. An interval of 1 uses every matching upcoming plan, 2 uses every other one. Select people in turn order. The sequence repeats until the end of the range. Review each proposed date. Occupied or ambiguous positions keep their turn and are skipped, including declines and lost access. Reassign them individually if needed.
-
-**Availability conflict** can refer to an arrival or rehearsal on a different day. Coordinators see the warning without the member’s list of dates. Overlaps include existing duties and proposed assignments in this church. Review the warnings with the volunteers. **Assign volunteers** saves unsent assignments only. Open each plan for any corrections and choose **Send request** when ready. Each rotation is a one-time batch. Later dates need a new review.
-
-## Schedule volunteers {#scheduling}
-
-A coordinator can staff an upcoming draft without publishing the order. The picker lists current church members with **Service plans → Read**, including administrators with inherited access. It shows account names only. Check with an administrator if a name is missing or ambiguous. People and Songs are optional.
-
-1. Open a draft. Under **Volunteers**, enter a position such as *Keys*, choose all services or one start time and select **Add position**. Add one position per person needed. A position includes every rehearsal and arrival on this plan. Requests stay active until the last applicable duty ends, even if a rehearsal falls after the service date.
-2. Select a member and choose **Assign**. Check any conflicts before choosing **Send request**. Assignment alone leaves the request unsent. Sending puts it in the volunteer’s **My schedule** immediately, even when email is unavailable.
-3. Refresh the plan to see replies. Use **Send reminder** on a pending request. A reminder updates the volunteer’s inbox. After a reminder, wait 24 hours before sending another. There are no automatic reminders.
-4. Open **Unfilled positions** to review upcoming services in this church. This includes unsent, pending, declined and lost-access assignments until someone accepts. Select a row to open the plan. To cover a decline, select another member, choose **Replace volunteer**, then send a new request. The old request disappears and can no longer be answered.
-5. To release someone, choose **No volunteer → Clear assignment**. Clear pending and accepted assignments before changing dates, times, lengths or venue. Once all duties for the position end or the service is cancelled, choose **Clear assignment** directly in the draft. Clearing a request does not reinstate a cancelled service. Tell volunteers directly about withdrawals or cancellations. Reassign and request fresh replies after a change. Cancelled services remain marked in **My schedule** and cannot receive replies. Archiving hides requests. Restoring or reinstating a plan can reopen requests.
-
-### Answer on a phone
-
-Open **Planner → My schedule** in the right church. Read the position, local times, venue and any warnings. Choose **Accept** or **Decline** once. If your answer changes, contact the coordinator. Only the assigned account can answer. A request leaves the unpublished title, theme, labels, order, notes, charts and other volunteers private. **View published plan** opens the latest approved copy, which may have different times. Check with the coordinator if they disagree.
-
-Under **Unavailable dates**, add each full day you cannot serve. Use the remove button beside a date when you become available again. Dates apply in each plan’s time zone. Coordinators see conflict flags on assigned positions. Your list of dates stays private. Adding a date does not decline an assignment.
-
-Conflicts are warnings. Planner compares assignments in the same church, including rehearsals and arrivals on other dates. Coordinators see conflicts before sending. If a warning changes while the plan is open, refresh the plan and review the current warnings before sending. Volunteers see conflicts between requests they have received. Declined, cancelled and archived assignments do not count. An event ending as the next starts is fine. Set **Length (min)** on each time in **Edit plan**. The defaults are 60 minutes for services and rehearsals and 15 for arrivals. The order’s target and item durations are separate.
-
-### Subscribe to your private calendar {#calendar}
-
-1. In **My schedule** choose **Create private link** and copy the URL immediately. In a trusted calendar client choose the option to subscribe by URL. Importing a downloaded file gives a single snapshot. Refresh timing depends on the client.
-2. Check the calendar for your accepted services and rehearsals in **this church**. Events include the position, venue, time and length. A shared rehearsal appears once for multiple accepted positions. Events use UTC and display in the calendar’s time zone. The feed omits arrivals, unconfirmed requests, other people, unavailable dates, plan titles, labels, orders, notes and charts. Ended, withdrawn, cancelled and archived events disappear on refresh.
-3. Treat the URL like a password. Anyone who has it, including a calendar provider, can read this limited feed without signing in. Keep it out of group calendars, chat, logs, screenshots and reports. The server stores only a hash and cannot display a lost link again.
-4. **Replace private link** immediately disables the old URL. Update every subscribed device. **Revoke link** disables the feed. Also remove the subscription from each client, which may retain cached events. Loss of access suspends refreshes. Removing and recreating membership invalidates the old subscription. If the URL may have leaked, revoke it even if Planner will be temporarily disabled.
-
-**Operator setup.** Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS origin at build and runtime. Allow calendar clients to reach `GET /api/planner/calendar.ics` with its query string intact through the reverse proxy. Exclude this route from caching, redirects to sign-in, access logs, request recording and analytics. Never log query strings. The app checks the deployment offer, church activation, original membership and current read permission on every refresh. Invalid and revoked links return 404. A valid subscription with no current commitments returns an empty calendar. Both responses are private and non-cacheable. No email integration, People installation or scheduled job is required.
-
-### Email and recovery
-
-You can always respond in **My schedule** without verifying an email address. When email is configured and your address is unverified, choose **Send verification email** in **My schedule** and open the link in your inbox. The link expires in one hour. If it expires, reload **My schedule** to request a new one. Signing up and signing in do not send verification emails.
-
-Planner checks the current account address before each request, retry and reminder. Verification enables future email notifications across your account. Earlier requests stay in the app. If you change your address, verify the new one to receive email again.
-
-[Configure email](../../self-hosting.md#email) for optional delivery. The message uses the coordinator’s interface language and links to **My schedule**. It contains no plan details or sign-in token. The member must sign in and still have access. Removing membership closes access to old requests, even after rejoining. Disabling Planner also closes the pages and actions.
-
-| Latest delivery | What to do |
-| --- | --- |
-| In app only · Email address unverified | Ask the volunteer to check **My schedule**. If email is configured, they can verify their address there. |
-| In app only · Email not configured | Ask volunteers to check **My schedule**. |
-| Accepted by email provider | The provider accepted the message. Only a reply confirms participation. |
-| Email failed | The request is still in the app. **Retry email** reuses the same delivery key for up to 23 hours. For an interrupted send, refresh after two minutes. After 24 hours you can send a separate reminder if the request is still pending. Check the provider log first when delivery is uncertain. |
-
-### Link an order item to a position
-
-Under **Edit order**, edit the item and select **Leader position**. Choosing a position for one service limits the item to that time. A linked item shows the position until someone accepts, then shows the accepted leader’s name. Review the name before publication. Later replacements change the draft only. Republish to update the member copy. Switch back to **Enter a person or role** to unlink before removing a position.
-
-**Copy plan** and **Save as template** preserve required positions, their service times and item links. Each new draft starts with open positions. Assignments, responses and delivery records stay behind. No requests are sent. Review any manually typed names in free text.
-
-## Rehearse with or without Songs
-
-Without Songs, enter the song title and key yourself. **Music** and **Stage mode** still show the order, keys and cues. A manual entry has no chart.
-
-With Songs access, choose **Edit order → Add from library**. Search by title or lyrics and choose an arrangement. You can also use **Add to plan** in Songs for one of the next 20 available plans. **Import collection** appends a copy to every service time. Import once, since importing again appends another set. Later collection edits leave this plan alone.
-
-- Edit each appearance separately. Repeat a song to play it first in G and later in D. Check the preview and choose **Apply changes → Save order**.
-- A library edit leaves the rehearsed version in place. To adopt a revision, select it under **Arrangement and version**, review the preview, choose **Use this version**, apply and save the order. Republish to update members.
-- Select your service time and open **Music**. Check the arrangement, revision and sounding key. Capo is personal to that appearance. Chord visibility and text size follow your account in this church. They do not change another player’s part.
-- In **Stage mode**, use Left and Right for items, including spoken cues. Up and Down move between chart sections. Page Up and Page Down scroll. Escape returns to Music.
-- Archiving a library song keeps its chosen revision playable in the existing plan for musicians with access. Losing Songs access hides charts while retaining titles, keys and the order. A copy or template can turn unavailable charts into manual songs. Check them before rehearsal.
-
-## Prepare a song for this service {#sequence}
-
-In **Edit order**, open one appearance of a library song. Under **Section order**, select the chart sections in performance order. For example, choose verse, chorus, verse and chorus twice. The first selection starts a custom sequence. **Undo last section** removes one entry and **Restore chart order** returns to the source. Check the preview and save both the item and the order.
-
-- **Transition to next song** is a cue on the outgoing song. It follows that appearance through moves and repeats. Review it when changing the order or limiting the next item to one service. Use the existing **Transition cue** for an entrance. Both cues work for manual songs.
-- **Reference recording** and **Rehearsal resource** each take one HTTPS link for this appearance. Open them from the order or Music. Check the displayed host and the provider’s sharing permissions. Sundae never fetches or embeds the content. A link may itself grant access. Avoid secret URLs and check the printed copy before distributing it.
-- Rehearsal and Stage follow the saved sequence, including repeats. The printed order shows section numbers from the original chart. A custom sequence can have up to 64 entries and 200,000 characters of rendered section text. Changing the pinned revision in the editor resets the sequence and links. Review them before republishing.
-- The library and other appearances keep their own arrangements. Copies and templates preserve sequence and links when the chart remains available. A manual fallback omits both. Readers need Songs access to see the sequence, links and chart. The title, key and transition remain in the order.
-
-### Recall a leader’s key
-
-Coordinators can pick a church account under **Song leader**. This credits the leader without sending a volunteer request. An accepted **Leader position** also identifies a leader. For an exact match to the same member and arrangement, Planner shows the last confirmed key and date when that key differs and the mode still matches. Choose **Use** to change this appearance or **Keep** to dismiss the suggestion. Save the order and publish when ready.
-
-A new revision of the same arrangement retains its history. A different arrangement, free-text name, unaccepted position or skipped song provides no match. Copies and templates clear account links and their names. Recheck manually typed names, which carry over as text. Personal capo settings and changes in Songs never confirm a performance.
-
-## Mark a service completed {#completion}
-
-Completion is optional. An editor with **Plan publishing → Write** opens **View published plan** once a service time has started. Refresh if the plan was already open. The publisher also needs Songs access if the published order or the saved report for that time contains library songs. A manual order can be confirmed without Songs.
-
-1. Choose **Mark service completed** beside the correct time. Check the published songs for that time, including repeats. Mark each omitted appearance **Skipped**.
-2. Correct keys and leaders. Coordinators can select current accounts. Use **Add from library** for any extra songs or **Add unlisted song** for a manual entry. A typed title or name never links to a library song or member by spelling alone.
-3. Choose **Confirm performances**. All unskipped rows on this report are confirmed. Repeat separately for any other service times. Until confirmation, passing a start time only moves an appearance from upcoming to scheduled.
-4. To fix a report, choose **Correct completed service**. Save the corrected list, or use **Undo completion** and confirm removal to withdraw the whole report for that time. A stale correction is rejected. Refresh and review the latest report before editing again.
-
-The report replaces the previous confirmation for that time. The published order, drafts and source charts stay unchanged. A later publication leaves the report as recorded. Undo completion before publishing a change to the completed date, time or time zone. Restore an archived plan or reinstate a cancellation to correct the report. Copies and templates never include confirmations.
-
-## Read music history {#music-history}
-
-Enable both apps and grant **Service plans → Read and write** and **Song library → Read**. Open **Planner → Music history**, the **Music history** button on a library chart in Songs, or the same button while editing a pinned song. Review published appearances across revisions and arrangements in this church. When there is more than one arrangement, use **Arrangement** to narrow the counts and dates to one arrangement across its revisions. Expand **Past appearances, keys and leaders** for the date, service time, arrangement, key, leader and evidence. Use the service link in Planner to open the approved order.
-
-| Measure | Evidence |
-| --- | --- |
-| Last scheduled and scheduled count | Each appearance in the latest approved order after its start, including skipped songs. Each repeat and service time counts separately. |
-| Last performed and performed count | Only confirmed, unskipped appearances, including songs added on the day. Planned and actual keys can differ. |
-| Upcoming | Published appearances whose service starts are still ahead. |
-| Newly introduced | First recorded performance falls in the displayed 90 days. |
-| Out of rotation | At least one confirmed performance, all before the displayed 90 days. |
-
-Counts use the service date and the displayed inclusive range ending today in the church time zone. Last dates cover the available history. Missing confirmations can make rotation incomplete. Drafts, cancelled plans, unlisted songs and archived library songs are excluded. Archiving a completed plan keeps the evidence for confirmed times without linking to the archived plan. This view does not measure licensing, streaming or recording usage.
-
-Music history reads published plans and confirmed performances directly. There is no background job, media storage or external music API to configure.
+- If you press Escape, choose **Cancel**, switch items or leave with unsaved edits, choose **Keep editing** or **Discard changes**. Earlier saves stay intact.
+- If saving fails, keep the editor open to preserve your entries. Validation moves focus to the first invalid field. Reconnect if needed. Reloading can lose unsaved work.
+- If someone saved first, choose **Review latest draft**. Compare their values with yours. **Reapply changes** keeps your values where edits conflict. If they removed the item, use **Add as a new item** to recreate it. Neither action saves yet. Review the result, including chart version, key and times, then choose **Save changes**.
 
 ## Approve, share and print
 
-**All plan and item notes become visible to readers when published**, including technical and music notes. Keep confidential information elsewhere.
+Editors see **Draft** before first publication, **Published** when the draft matches the approved copy and **Unpublished changes** when they differ. Readers always see the latest publication. Cancellation and staffing counts are separate.
 
-If a draft adds, changes or removes a song’s section order, reference recording or rehearsal resource, a publisher with Songs access must review and publish it. Other changes can still be published without Songs access.
+::: warning Review every note
+Publishing makes plan and item notes visible to readers, including music and technical notes. Check names and links, and keep confidential information elsewhere.
+:::
 
-1. Choose **Member preview**. Review the changes, all times and the order for each service. Choose **Back to draft** to correct it, or **Publish plan** and confirm. Check the publisher and time.
-2. Choose **Share plan** and copy the link or the summary and link. If clipboard access is unavailable, copy the selected text manually. Share it yourself with authorized members. Publishing alone sends no notifications.
-3. Choose **Print full order** from the published view. Check the date, status, time zone and page breaks in print preview. The printout includes all service times, even from the Music tab. For each item the time before the arrow identifies the service and the time after it gives the item start. Print individual charts in [Songs](../songs/index.md#read-or-print-your-part).
-4. After rehearsal choose **Open draft**, change the key and save. **View published plan** still shows the previous order. Review the change under **Member preview** and choose **Republish plan**. The same member link now opens the new version. Tell players to refresh, check **Latest changes** and replace outdated paper copies. An open Stage chart stays on the rehearsed version until refreshed.
+1. Choose **Member preview**. Focus moves to **Review changes**. Check all times, cues, linked leaders and keys. Preview and the member copy omit Teams. Choose **Back to draft** to correct anything.
+2. A publisher chooses **Publish plan** and confirms. Adding, changing or removing a section sequence or rehearsal link requires Songs access to publish. If the plan or a leader changed during review, refresh and review again.
+3. Check the publisher and time. Select a service time, then **Share plan → Copy link** or **Copy summary and link**. If needed, copy the selected text manually. Share only with authorized members. Publishing sends no notifications.
+4. After rehearsal, choose **Open draft**, change a song from D to E and save. **More actions → View published plan** still shows D. Return to the draft, review **Member preview**, then confirm **Republish plan**. The same link now shows E. Ask players to refresh open charts, read **Latest changes** and replace old printouts.
+
+For an approved paper copy, open the published plan. From **Order** or **Music**, choose **Print full order**. Check the date, time zone, publication details and page breaks in A4 or Letter preview.
+
+Every time prints, with one row per item, leaders, keys, cues and notes, even with columns hidden. For more than four times, read each line as service start → item start. Controls and private scheduling details stay off the page. Print individual charts in [Songs](../songs/index.md#read-or-print-your-part).
+
+## Schedule volunteers {#scheduling}
+
+A coordinator can staff a draft before publication. Open **Teams**, or select a team in **Plan information** to focus that group across all times. **Filter by service time** narrows the board and counts. An all-times position counts once across the plan and once in each applicable service.
+
+### Fill an opening
+
+1. Choose **Add position** or the plus beside a team. Add one role per person needed. For example, enter *Slides* under **Position** and *Production* under **Team**. A blank team means **Ungrouped**. Choose **All service times** or one start. Every position includes rehearsals and arrivals.
+2. Open the position. **Find a volunteer** searches current church accounts with Planner read access, including administrators. **Last scheduled** shows the most recent past date with an accepted assignment here. Check ambiguous names with an administrator.
+3. Select someone under **Available** or **Conflicts**. Discuss warnings with them and tick **I’ve reviewed these conflicts** if prompted. If availability or the assignment changes, **Refresh** and review again.
+4. Choose **Assign volunteer** to save without contacting anyone. **Send request** puts it in **My schedule** immediately, even if email fails.
+
+Press Enter on a position, then Tab to search and into the list. Use arrows to move among people and Space to select or acknowledge a warning. Escape in the picker returns focus to the position.
+
+| Status | What to do |
+| --- | --- |
+| **Open** | Choose a volunteer. Only vacant positions count as open. |
+| **Assigned · unsent** | Review the assignment and send when ready. |
+| **Pending** | Wait for a reply or use **Send reminder** when available. |
+| **Confirmed** | A current member accepted. Only this counts toward coverage. |
+| **Declined** | The volunteer said no. Find a replacement. |
+| **Access lost** | The assignment no longer has an eligible account. Clear it or replace the volunteer. |
+
+For example, assign Grace to the last opening and the open count drops to zero. Coverage stays at 8 of 9 after **Send request** and reaches 9 of 9 when she accepts. **Refresh** to see replies. **Unfilled positions** includes every upcoming position without confirmation. Select a row to open it in Teams.
+
+### Change a team, leader or schedule
+
+- **Change team → Save team** moves the position with its times, assignment, reply and order links intact.
+- In **Order**, select **Leader position** on an item. A position for one service limits the item to that time. Changing the scope breaks that link. After acceptance, the draft shows the leader’s name when available. Republish to update members.
+- **Replace volunteer** starts a new unsent assignment. **Clear assignment** reopens the position. Both withdraw the old request and prevent replies. Tell affected volunteers directly.
+- Pending and accepted assignments lock dates, times, lengths, time zone and venue. Use **Clear assignment** in **Teams** for each, even after cancellation, access loss or the end of duty. [Restore an archived plan](#cancel-archive-or-restore) first. Use **More actions → Edit plan**, then reassign and send fresh requests.
+- Before removing a service time, move or remove items that use only that time. For a position tied to it, unlink its items with **Enter a person or role**, clear the assignment and remove the open position. See also [completed services](#completion).
+
+### Answer a request and set availability
+
+In **Planner → My schedule**, check the team, position, venue, local times and warnings. Only the assigned account can **Accept** or **Decline**, once per request. Contact the coordinator to change a reply. Requests stay visible through the last duty, even a rehearsal after the service.
+
+Requests keep draft titles, labels, orders, notes, charts and other volunteers private. **View published plan** opens the latest approved copy. Check with the coordinator if its times differ.
+
+Under **Unavailable dates**, enter a whole day and choose **Add date**. Remove the date when free. Dates apply in each plan’s time zone. Coordinators see **Availability conflict** without your list of dates. Adding a date leaves existing replies unchanged.
+
+**Overlapping assignment** compares duties in this church, including arrivals and rehearsals on other days. Coordinators see unsent assignments too. Volunteers see only requests they received. Declines, cancellations, archived plans, shared arrivals or rehearsals on the same plan and back-to-back times cause no overlap.
+
+Set **Length (min)** in **Edit plan** for each duty. Defaults are 60 minutes for services and rehearsals and 15 for arrivals. Order durations and targets are separate.
+
+### Subscribe to your private calendar {#calendar}
+
+1. In **My schedule**, choose **Create private link** and copy the URL immediately. It appears once. Subscribe by URL in a trusted calendar app. Importing a file gives a single snapshot.
+2. Check your accepted services and rehearsals in this church. Events include the position, venue, time and length. A shared rehearsal appears once. Your calendar displays times in its own zone and controls refresh timing. Arrivals, unconfirmed requests, other people, unavailable dates and plan content stay private. Ended, withdrawn, cancelled and archived events disappear on refresh.
+3. Treat the URL like a password. Anyone with it can read the feed without signing in. Keep it out of shared calendars, chat, logs and screenshots. **Replace private link** disables the old URL immediately. Update every device.
+4. If the link leaks, choose **Revoke link**. Remove the subscription from each device to clear cached events. Loss of access suspends refreshes. Removing and recreating membership invalidates the old subscription.
+
+::: details Calendar setup for operators
+Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS origin at build and runtime. Forward `GET /api/planner/calendar.ics` with its query string intact. Exclude the route from sign-in redirects, caching, access logs, request recording and analytics. Never log query strings.
+
+Verify that revoked and invalid links return 404 and a valid subscription without commitments returns an empty calendar. Both responses must remain private and uncached. Check [backup and recovery](../../self-hosting.md#restore) before restoring subscriptions.
+:::
+
+### Email and recovery
+
+You can reply in **My schedule** without email. If [email is configured](../../self-hosting.md#email), choose **Send verification email** there and open the link within an hour. Reload to request another. Verify a changed address for future notifications. Earlier requests stay in the app.
+
+Requests and reminders use the coordinator’s language and link to **My schedule** without plan details. Volunteers must sign in and retain access. Rejoining after removal does not recover old requests.
+
+- **In app only** means email is unconfigured or the address is unverified. An email provider can accept a message while the volunteer’s reply is still pending.
+- For a failed or skipped message, use **Retry email** when offered within 23 hours. For an interrupted send, refresh after two minutes. Check with the operator if delivery is uncertain.
+- For a pending request, **Send reminder** updates My schedule. Wait 24 hours after a reminder or failed delivery before sending another reminder. Planner sends no automatic reminders.
+
+## Plan several weeks {#multi-week}
+
+**Overview** starts with four weeks from today in the church time zone. Editors see drafts and readers see approved plans. Each plan has its own column with its local date and all service times. Cancelled plans carry a label. Archived plans are absent.
+
+![Overview compares four Sundays. Slides is open on May 9 and May 30. The May 23 response and May 30 closing song slots are unfilled.](./overview.png)
+
+### Choose dates and rows
+
+- Select **Service type**. In **Filters**, set **From** and **Through** (up to 366 days inclusive), then **Apply filters**. The arrows beside the range move a whole period. **Compare with previous period** adds the preceding period of equal length.
+- Scroll within the table for more dates. Long ranges have page buttons. On a phone, use **Previous plan** and **Next plan** to see one column at a time.
+- Collapse **Plan**, **Music** or **Teams** independently. Use **Rows** to show series, season, theme or worship leader, or hide readiness or positions. Use consistent series and season names in **Edit plan** to make filtering easier.
+
+**Check the dates before a batch.** Workload, copying and rotations use the selected dates and service type across all pages. They include plans hidden by **Sermon series** or **Season** and exclude the comparison period. **Plan multiple services** uses the dates you enter in its own form.
+
+### Follow a cell to its plan
+
+Tab to a link and press Enter. Where times differ, choose the line for your service. Opening a cell saves nothing. **Overview** (**Back to overview**) above the plan title restores your filters, rows and scroll position and focuses the same link when available.
+
+| Select | Destination |
+| --- | --- |
+| Date, speaker or scripture | The plan. A start time or service-specific reading opens Order at that time. |
+| Song or empty slot | The item editor for that appearance, or the published row for readers. Editors see **Add song** on empty slots. |
+| **Music readiness** | Music for that time, or Order if there are no songs or the plan is cancelled. |
+| Position or **Open** | That position in Teams for coordinators. Identically named positions have separate links. |
+| **Confirmed across the plan** | Teams for the whole plan, even when position rows are hidden. Choose a time-specific count to narrow it. |
+
+A dash means there is no corresponding item or position. If a linked item or position has disappeared, check the plan before selecting another.
+
+### Place songs and find gaps
+
+**Opening song** is the first song or unfilled slot in **Service** at each time. Other unmarked songs appear under **Additional songs**, including those before or after the service.
+
+- In **Order**, edit a song or unfilled slot in **Service**. Under **More options → Placement in Overview**, choose **Response** or **Closing**. Each placement can occur once per service time. For different closing songs, give each its own time under **Include at**.
+- **Add song** opens an existing slot. Change **Item type** to **Song** and enter a title and key, or use **Add from library**. Choose **Save changes**. Filling the slot keeps its placement. Repeating an item clears placement on the repeat.
+- **Music readiness** counts manual and library songs across all sections at that time. **Incomplete** means no songs or an unfilled slot. **Draft** means every slot is filled but a key is missing. **Ready** means all slots are filled and keyed. Chart counts require Songs access.
+
+### Create a series or season
+
+1. Choose **Plan multiple services**. Use **Service type defaults** for a single time or choose a template to include multiple times, rehearsals, an order and open positions.
+2. Set the first date, interval in weeks and number of dates or inclusive end date. Add the series and season. Choose up to 52 future dates within a year.
+3. Choose **Review dates**. Check times, time zone, venue and any charts that will become manual songs. Add a theme and scripture per new date. Existing dates of the same type count toward the total but are skipped, including cancelled and archived plans. If a clock change skips a time, adjust the schedule or split the range.
+4. Choose **Create drafts**. Each plan is independent. No orders are published or requests sent. If the review is stale, review again.
+
+### Copy part of an order
+
+Include both dates in the selected range. Choose **Copy selected items**, select **Copy from** and **Append to**, check the items and choose **Append items**. Copies go to the end of each section in source order. The destination keeps its target and existing items. Publications and assignments stay unchanged.
+
+Shared items stay shared. Specific times need matching local clocks and time zones. Linked leaders need exactly one matching team, position name and service scope. Pinned songs keep their revision and key. If a chart is unavailable, a match fails, placements overlap, a plan changed or the order would exceed 200 items, nothing is appended. Resolve the issue and repeat the selection.
+
+### Rotate volunteers and review workload
+
+**Volunteer workload** below the table counts unsent assignments, pending requests and acceptances separately. Two positions on one date count as one service day. Frequency divides distinct service days by weeks in the range, including partial weeks. Past dates count. Declines, lost access, archived plans and cancellations are excluded.
+
+1. Choose **Rotate volunteers**. Match the service type, team, position and time. Set the interval to 1 for every matching plan with duties remaining or 2 for every other one. Select people in turn order.
+2. Choose **Review dates**. Occupied or ambiguous positions keep their turn but are skipped, including declines and lost access. Check availability and overlaps with existing and proposed duties.
+3. **Assign volunteers** saves unsent assignments for this batch only. Open each position to make corrections and choose **Send request** when ready.
+
+## Rehearse with or without Songs
+
+For a manual song, choose **Order → Add item**, set **Item type** to **Song**, enter a title and key and choose **Save changes**. **Music** appears on active plans containing a song. Choose **Service time** to follow that order, keys and cues. Manual songs have no chart.
+
+With Songs access, choose **Add item → Add from library**. Search by title or lyrics and choose an arrangement. Check the key and **Save changes**. From Songs, **Add to plan** offers the next 20 eligible plans. **Import collection** in Order appends a copy to every service time. Import once to avoid duplicates. Later collection edits leave the plan unchanged.
+
+- In Music, check the arrangement, pinned version and sounding key. Capo is personal to the appearance. Chord visibility and text size follow your account in this church.
+- In **Stage mode**, Left and Right move between items, including spoken cues. Up and Down move between chart sections. Page Up and Page Down scroll. Escape returns to Music.
+- Library edits and archival leave pinned versions playable with Songs access. Losing access hides charts, sequences and rehearsal links while retaining titles, keys and cues. Copies and templates keep sequences and links for available charts. Check for manual songs where a chart was unavailable.
+
+## Prepare a song for this service {#sequence}
+
+Open one appearance in **Order**. **Review versions and chart** lets you preview another revision without adopting it. To switch, choose **Use this version**. Changing the chart resets the section sequence and links. Review them before **Save changes** and republish when ready.
+
+- Under **Section order**, select sections in performance order. Select again to repeat. **Undo last section** removes one entry and **Restore chart order** resets the sequence. Music and Stage follow it. Print shows the original section numbers. A sequence allows 64 entries and 200,000 characters of chart text.
+- Use **Entrance cue** for the start and **Transition to next song** on the outgoing song. Both work on manual songs. Review transitions after moving, repeating or restricting items to one service.
+- Under **More options**, add one trusted HTTPS link each for **Reference recording** and **Rehearsal resource**. Open them from **Resources**, the item’s **Notes** or Music. Check external sharing permissions. Full URLs can appear in print. Avoid secret links.
+
+### Recall a leader’s key
+
+Coordinators with Songs access can select a **Song leader** without sending a request. A confirmed **Leader position** can also identify the musician. When the same member last performed this arrangement in a different key of the same mode, review the suggested key and date. Choose **Use** or **Keep** with the displayed key, then **Save changes**.
+
+A new revision keeps the arrangement’s history. Another arrangement, a typed name, an unconfirmed position or a skipped song supplies no match. Personal capo settings never confirm a performance.
+
+## Mark a service completed {#completion}
+
+Once a service starts, a publisher can choose **More actions → View published plan**. Refresh if it was already open. Reporting is optional. It requires Songs access if the approved order or existing report for that time includes a library song.
+
+1. Choose **Mark service completed** for the right time. Mark each omitted appearance **Skipped**, including individual repeats.
+2. Correct keys and leaders. Publishers with scheduling access can select current accounts. Choose **Add from library** or **Add unlisted song** for extras. Typed titles and names stay unlinked.
+3. Choose **Confirm performances** to record all unskipped rows. Repeat for each service time. Reports leave drafts, publications and charts unchanged.
+4. Choose **Correct completed service** to replace a report, or **Undo completion → Remove performance record** to withdraw it. Refresh and review if someone else changed it first.
+
+Republishing preserves reports. Undo completion before publishing a different date, time or time zone or removing that service time. Restore an archived plan or reinstate a cancelled one before correcting its report.
+
+## Read music history {#music-history}
+
+Editors with Songs access can open **Music history** from Planner, a chart in Songs or **Review versions and chart** on a pinned item. Search by title or filter by **Repertoire** in Planner. Choose **Arrangement** to narrow a song’s history across revisions. Expand **Past appearances, keys and leaders** to compare scheduled and actual keys. Service links in Planner open the approved order.
+
+| Measure | What counts |
+| --- | --- |
+| Scheduled | Each appearance in the latest approved order once the service starts, including skips. Repeats and service times count separately. |
+| Performed | Confirmed, unskipped appearances, including additions on the day. |
+| Upcoming | Published appearances with a future start. |
+| Newly introduced | First recorded performance in the displayed 90 days. |
+| Out of rotation | At least one confirmed performance, all before those 90 days. |
+
+Recent counts cover 90 days through today in the church time zone. Last dates cover available history. Missing confirmations can affect rotation. Drafts, cancelled plans, unlisted songs and archived library songs are excluded. Archived plans retain evidence for confirmed times without a plan link.
 
 ## Reuse or withdraw a plan
 
-Use **More actions** beside the plan title.
+Open **More actions** on the draft.
 
-- **Copy plan** makes a separate draft, including plan notes, on a different date. Rehearsals and arrivals move with it. Local times stay the same across daylight saving changes. If a clock change skips a time, choose a valid time or date.
-- **Save as template** keeps the service type, venue, time zone, schedule, order and item notes. It omits the date, title, series, season, theme, speaker, worship leader, scripture and plan notes. Under **Templates**, choose **Use template** and a date. Editing the new draft leaves the original and the template intact.
-- **Cancel service** marks the member copy cancelled immediately while keeping pending edits private. **Reinstate service** reverses this. **Archive plan** disables the member link. Under **Archived**, choose **Restore plan** to reopen the last publication. Review the status before directing members back.
+- **Copy plan** creates a separate draft on a different date, including plan notes. Rehearsals and arrivals move with it. Local times stay the same across daylight saving changes. Adjust any time a clock change skips.
+- **Save as template** keeps the service type, venue, time zone, schedule, order and item notes. It omits date, title, series, season, theme, speaker, worship leader, scripture and plan notes. Under **Templates**, choose **Use template** and a date.
+
+Both preserve team names, positions, service times, leader position links and song placements. New drafts start with open positions and no requests, replies or performance reports. Direct song leader credits are cleared. Check names entered as text.
+
+### Cancel, archive or restore
+
+Published plans require a publisher for these actions. Tell volunteers directly about changes.
+
+- **Cancel service** immediately marks the member copy and personal requests cancelled. Pending draft edits stay private and volunteers cannot reply. **Reinstate service** removes the cancellation.
+- **Archive plan** disables the member link and hides requests. Under **Plans → Archived**, open the plan and choose **More actions → Restore plan** to reopen its last publication, if any. Restoration preserves cancellation. Check the status and remaining requests before sharing again. Restoring or reinstating can reopen requests.
 
 ## Recover work and understand limits
 
-- **Newer version or failed save.** Keep the editor open. Copy out your changes, then check the saved plan in another tab. Close the editor, refresh and reapply only missing changes. Planner has no automatic draft recovery for unsaved edits.
-- **Wrong publication.** Correct the draft, review it and republish. Planner keeps the current draft and latest publication. It has no publication history to roll back. Ask the operator about [database recovery](../../self-hosting.md#restore) for lost records.
-- **Unavailable plan or chart.** Check the account, church, membership, enabled apps and role permissions. Ask the publisher whether the plan is published or archived. Refresh after access changes. An open tab rechecks access periodically and on focus. A printed copy cannot be revoked.
-- **Connection problems.** Saving, loading charts and verifying access require a connection. Bring an up-to-date authorized printout if connectivity is uncertain.
-- **Scope.** A plan supports 48 schedule entries, 100 positions and 200 order items. Scheduling covers accounts in this church. Cross-church conflict detection and contacts without logins are outside this release.
+- **Connection lost** — Keep the tab open. Planner hides the workspace if it cannot verify access and rechecks on reconnect, on focus and periodically. Unsaved edits depend on continued access. Bring an up-to-date authorized printout if connectivity is uncertain.
+- **Newer version** — [Review and reapply order edits](#close-an-edit-or-recover-a-conflict). In other dialogs, keep a copy of your changes, close, refresh and re-enter only missing changes.
+- **Wrong publication** — Correct the draft, review and republish. Planner keeps the latest publication only. Ask the operator about [database recovery](../../self-hosting.md#restore) for lost records.
+- **Missing plan or chart** — Check your account, church, permissions, enabled apps and publication or archive status. Refresh after access changes. Printed copies cannot be revoked.
+- **Plan limits** — Allow up to 48 schedule entries, 100 positions and 200 items. Scheduling covers accounts and conflicts within this church.
 
 See the [Planner roadmap and release checks](./roadmap.md) for what remains before release.
