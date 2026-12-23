@@ -164,12 +164,9 @@ export function VolunteerPicker(props: {
   picker: ReturnType<typeof useVolunteerPicker>;
   hasLookup: boolean;
   role: string;
-  replace: boolean;
-  onAssign: (person: Volunteer | Candidate) => void;
 }) {
   const t = useTranslations('Planner');
-  const { query, matches, selected, reviewed } = props.picker;
-  const review = selected && hasConflict(selected);
+  const { query, matches, selected } = props.picker;
   return (
     <>
       <Field label={t('find_volunteer')}>
@@ -195,30 +192,43 @@ export function VolunteerPicker(props: {
       ) : (
         <output>{t(query.trim() ? 'no_matches' : 'no_candidates')}</output>
       )}
-      <div className="sticky bottom-0 grid gap-2 border-t border-border bg-card py-3">
-        {review && (
-          <Label>
-            <Checkbox
-              checked={reviewed}
-              onCheckedChange={(checked) => {
-                props.picker.setReviewed(checked === true);
-              }}
-            />
-            {t('review_conflicts')}
-          </Label>
-        )}
-        <p className="text-caption text-subtle-foreground">{t('unsent_hint')}</p>
-        <Button
-          disabled={!selected || (review && !reviewed)}
-          onClick={() => {
-            if (selected) {
-              props.onAssign(selected);
-            }
-          }}
-        >
-          {t(props.replace ? 'replace' : 'assign')}
-        </Button>
-      </div>
     </>
+  );
+}
+
+export function VolunteerAssignment(props: {
+  picker: ReturnType<typeof useVolunteerPicker>;
+  disabled: boolean;
+  replace: boolean;
+  onAssign: (person: Volunteer | Candidate) => void;
+}) {
+  const t = useTranslations('Planner');
+  const { selected, reviewed } = props.picker;
+  const review = selected && hasConflict(selected);
+  return (
+    <fieldset disabled={props.disabled} className="grid min-w-0 gap-2 border-t border-border py-3">
+      {review && (
+        <Label>
+          <Checkbox
+            checked={reviewed}
+            onCheckedChange={(checked) => {
+              props.picker.setReviewed(checked === true);
+            }}
+          />
+          {t('review_conflicts')}
+        </Label>
+      )}
+      <p className="text-caption text-subtle-foreground">{t('unsent_hint')}</p>
+      <Button
+        disabled={!selected || (review && !reviewed)}
+        onClick={() => {
+          if (selected) {
+            props.onAssign(selected);
+          }
+        }}
+      >
+        {t(props.replace ? 'replace' : 'assign')}
+      </Button>
+    </fieldset>
   );
 }

@@ -13,6 +13,7 @@ import { ImportCollection } from './MusicDialog';
 import type { OrderDraft, Proposal } from './OrderDraft';
 import { OrderConfirmation } from './OrderGuard';
 import type { OrderTimes } from './OrderTimes';
+import { fitPanel } from './PanelLayout';
 import type { Editor } from './useOrderEditor';
 
 export function OrderTools(props: { plan: Plan; editor: Editor; music?: MusicActions }) {
@@ -365,31 +366,6 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
       </div>
     </form>
   );
-}
-
-// The header scrolls with the workspace. Size the sticky panel to the
-// remaining space so its footer stays reachable before and after that scroll.
-function fitPanel(panel: HTMLElement) {
-  const workspace = panel.closest('[data-slot="workspace-content"]');
-  function fit() {
-    const bottom = workspace?.getBoundingClientRect().bottom ?? window.innerHeight;
-    const available = Math.min(bottom, window.innerHeight) - panel.getBoundingClientRect().top;
-    panel.style.height = `${Math.max(available - 12, window.innerHeight / 2)}px`;
-  }
-  const observer = new ResizeObserver(fit);
-  if (workspace) {
-    observer.observe(workspace);
-    workspace.addEventListener('scroll', fit);
-  }
-  window.addEventListener('resize', fit);
-  window.addEventListener('scroll', fit);
-  fit();
-  return () => {
-    observer.disconnect();
-    workspace?.removeEventListener('scroll', fit);
-    window.removeEventListener('resize', fit);
-    window.removeEventListener('scroll', fit);
-  };
 }
 
 export function OrderEditor(props: PanelProps) {
