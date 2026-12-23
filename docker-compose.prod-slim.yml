@@ -1,16 +1,8 @@
 name: sundae-demo
 
-# The Coolify-managed demo deployment at sundae-demo.gingernest.com, built and
-# deployed by Coolify as a Docker Compose Application sourced from this repo.
 # Postgres and S3-compatible object storage are both external to this stack
 # (see POSTGRES_* and S3_STORAGE_* below) — nothing here is a database or
-# storage container. Coolify's proxy handles routing and TLS from its own
-# Domains configuration, so `web` publishes no port and carries no labels.
-#
-# The nightly demo-reset runs out of this stack: it's a separate Coolify
-# Dockerfile Application (docker/web/Dockerfile, target `builder`), kept
-# outside Compose because Coolify's Build Servers aren't available to
-# Docker Compose applications, only to standalone ones.
+# storage container
 
 services:
   web:
