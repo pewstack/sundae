@@ -24,6 +24,7 @@ import type {
   SongPlanActions,
 } from '../../contracts';
 import { maxItems } from '../../Order';
+import type { LeaveEditor } from './OrderGuard';
 
 type Choice = {
   id: string;
@@ -39,6 +40,8 @@ function MusicDialog(props: {
   empty: string;
   success?: string;
   refreshWhileOpen?: boolean;
+  leave?: LeaveEditor;
+  disabled?: boolean;
   load: () => Promise<Choice[] | undefined>;
 }) {
   const t = useTranslations('Planner');
@@ -119,9 +122,24 @@ function MusicDialog(props: {
   }
 
   return (
-    <Dialog open={open} onOpenChange={show}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next && props.leave) {
+          props.leave(() => {
+            show(true);
+          });
+        } else {
+          show(next);
+        }
+      }}
+    >
       <DialogTrigger asChild>
-        <Button variant="outline" className="w-fit max-w-full print:hidden">
+        <Button
+          disabled={props.disabled}
+          variant="outline"
+          className="w-fit max-w-full print:hidden"
+        >
           <ListPlusIcon aria-hidden="true" />
           {props.title}
         </Button>
@@ -172,6 +190,8 @@ function MusicDialog(props: {
 }
 
 export function ImportCollection(props: {
+  leave: LeaveEditor;
+  disabled: boolean;
   plan: Plan;
   music: MusicActions;
   onSave: PlannerActions['change'];
@@ -180,6 +200,8 @@ export function ImportCollection(props: {
   const { plan } = props;
   return (
     <MusicDialog
+      leave={props.leave}
+      disabled={props.disabled}
       title={t('import_collection')}
       hint={t('import_hint')}
       label={t('collection')}

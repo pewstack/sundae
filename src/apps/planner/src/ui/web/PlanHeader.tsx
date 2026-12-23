@@ -18,12 +18,14 @@ import { useFormatter, useTranslations } from 'use-intl';
 import type { Plan, PlannerActions, PlannerSnapshot } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
+import type { LeaveEditor } from './OrderGuard';
 import { PrintOrder, PublicationInfo } from './PublicationTools';
 import { SeriesArt } from './SeriesArt';
 import { useChangeDialog } from './useChangeDialog';
 
 function PlanMenu(props: {
   plan: Plan;
+  leave: LeaveEditor;
   onSave: PlannerActions['change'];
   canChangeStatus: boolean;
   onPublished?: () => void;
@@ -41,7 +43,18 @@ function PlanMenu(props: {
   const archive = t(archived ? 'restore' : 'archive');
   const cancel = t(cancelled ? 'reinstate' : 'cancel');
   return (
-    <Popover open={Boolean(value)} onOpenChange={setValue}>
+    <Popover
+      open={Boolean(value)}
+      onOpenChange={(open) => {
+        if (open) {
+          props.leave(() => {
+            setValue(true);
+          });
+        } else {
+          setValue(false);
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           className="print:hidden"
@@ -207,6 +220,7 @@ export function PlanHeader(props: {
   preview: boolean;
   canPublish: boolean;
   controls: React.ReactNode;
+  leave: LeaveEditor;
   onSave: PlannerActions['change'];
   backToOverview: boolean;
   onBack: () => void;
@@ -278,6 +292,7 @@ export function PlanHeader(props: {
         )}
         {editing && (
           <PlanMenu
+            leave={props.leave}
             plan={plan}
             types={types}
             onSave={props.onSave}

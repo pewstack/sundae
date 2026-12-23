@@ -1,7 +1,6 @@
 import { parseKey, revisionKey } from '@sundae/app-songs/contracts';
 import type { Song, SongSummary } from '@sundae/app-songs/contracts';
 import {
-  KeySelect,
   PerformanceChart,
   SongLookupContext,
   SongPicker,
@@ -11,8 +10,7 @@ import {
 } from '@sundae/app-songs/ui/web';
 import { Button } from '@sundae/design-system/components/button';
 import { Dialog, DialogContent, DialogTrigger } from '@sundae/design-system/components/dialog';
-import { Label } from '@sundae/design-system/components/label';
-import { ListMusicIcon, UnlinkIcon } from 'lucide-react';
+import { ArrowUpRightIcon, ListMusicIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { MusicActions, OrderItem } from '../../contracts';
@@ -66,9 +64,6 @@ function VersionPreview(props: {
           </Button>
         )}
       </div>
-      {!pending && (
-        <SequenceEditor item={props.item} chart={selected.chart} onChange={props.onChange} />
-      )}
       <section
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard users scroll the preview.
         tabIndex={0}
@@ -86,38 +81,93 @@ function VersionPreview(props: {
   );
 }
 
-function Preview(props: {
-  history?: MusicActions['history'];
+type ArrangementProps = {
+  music: MusicActions;
   item: OrderItem;
   revisionId: string;
+  songLink?: (arrangementId: string) => string;
   onChange: (item: OrderItem) => void;
-}) {
+  children: React.ReactNode;
+};
+
+function Arrangement(props: ArrangementProps) {
   const t = useTranslations('Planner');
   const [revisionId, setRevisionId] = useState(props.revisionId);
   const result = useSongLookup({ type: 'revision', revisionId: props.revisionId });
-  const current = result?.type === 'revision' ? result.song : undefined;
-  if (!current) {
-    return (
-      <output className="basis-full">
-        {result === undefined ? t('loading') : t('preview_unavailable')}
-      </output>
-    );
-  }
+  const current =
+    result?.type === 'revision' && result.song?.revisionId === props.revisionId
+      ? result.song
+      : undefined;
   return (
-    <div className="grid min-w-0 basis-full gap-2 border-y border-border py-3">
-      {!current.archived && (
-        <VersionSelect songId={current.songId} revisionId={revisionId} onChange={setRevisionId} />
+    <>
+      {current ? (
+        <div className="grid min-w-0 gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-label text-primary">
+              {t('pinned_revision', { name: current.arrangement, revision: current.revision })}
+            </span>
+            {!current.archived && props.songLink && (
+              <Button asChild variant="link" className="px-0">
+                <a href={props.songLink(current.id)} target="_blank" rel="noopener noreferrer">
+                  {t('open_song')}
+                  <ArrowUpRightIcon aria-hidden="true" />
+                  <span className="sr-only">{t('external_link')}</span>
+                </a>
+              </Button>
+            )}
+          </div>
+          <details className="min-w-0">
+            <summary className="min-h-control cursor-pointer content-center text-label text-primary">
+              {t('review_chart')}
+            </summary>
+            <div className="grid min-w-0 gap-2 py-2">
+              {!current.archived && (
+                <VersionSelect
+                  songId={current.songId}
+                  revisionId={revisionId}
+                  onChange={setRevisionId}
+                />
+              )}
+              <VersionPreview
+                item={props.item}
+                current={current}
+                revisionId={revisionId}
+                onChange={props.onChange}
+              />
+              {props.music.history && (
+                <SongHistoryPanel
+                  key={current.songId}
+                  songId={current.songId}
+                  load={props.music.history}
+                />
+              )}
+            </div>
+          </details>
+        </div>
+      ) : (
+        <output>{result === undefined ? t('loading') : t('preview_unavailable')}</output>
       )}
-      {props.history && (
-        <SongHistoryPanel key={current.songId} songId={current.songId} load={props.history} />
+      {props.children}
+      {current && (
+        <SequenceEditor item={props.item} chart={current.chart} onChange={props.onChange} />
       )}
-      <VersionPreview
-        item={props.item}
-        current={current}
-        revisionId={revisionId}
-        onChange={props.onChange}
-      />
-    </div>
+    </>
+  );
+}
+
+function Lookup(props: { music: MusicActions; children: React.ReactNode }) {
+  return (
+    <SongLookupContext value={async (query) => await props.music.lookup(query).catch(() => null)}>
+      {props.children}
+    </SongLookupContext>
+  );
+}
+
+export function SongArrangement(props: ArrangementProps) {
+  return (
+    <Lookup music={props.music}>
+      <Arrangement key={props.revisionId} {...props} />
+    </Lookup>
   );
 }
 
@@ -130,15 +180,7 @@ export function LibrarySong(props: {
   const [open, setOpen] = useState(false);
   const portalKey = useNestedPortalKey();
   return (
-    <SongLookupContext
-      value={async (query) => {
-        try {
-          return await props.music.lookup(query);
-        } catch {
-          return null;
-        }
-      }}
-    >
+    <Lookup music={props.music}>
       <Dialog key={portalKey} open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <Button variant="outline">
@@ -156,56 +198,6 @@ export function LibrarySong(props: {
           />
         </DialogContent>
       </Dialog>
-      {props.item?.revisionId && (
-        <Preview
-          history={props.music.history}
-          key={props.item.revisionId}
-          item={props.item}
-          revisionId={props.item.revisionId}
-          onChange={props.onChange}
-        />
-      )}
-    </SongLookupContext>
-  );
-}
-
-export function SongFields(props: {
-  item: OrderItem;
-  music?: MusicActions;
-  onChange: (item: OrderItem) => void;
-}) {
-  const t = useTranslations('Planner');
-  const { item } = props;
-  const key = item.revisionId && parseKey(item.key);
-  return (
-    <div className="flex min-w-0 flex-wrap items-end gap-2 wrap-anywhere">
-      {key && (
-        <>
-          <Label className="grid gap-1">
-            {t('song_key')}
-            <KeySelect
-              label={t('song_key')}
-              value={key}
-              onChange={(value) => {
-                props.onChange({ ...item, key: value });
-              }}
-            />
-          </Label>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              props.onChange({
-                ...withoutChartDetails(item),
-                revisionId: undefined,
-              });
-            }}
-          >
-            <UnlinkIcon aria-hidden="true" />
-            {t('make_manual')}
-          </Button>
-        </>
-      )}
-      {props.music && <LibrarySong music={props.music} item={item} onChange={props.onChange} />}
-    </div>
+    </Lookup>
   );
 }

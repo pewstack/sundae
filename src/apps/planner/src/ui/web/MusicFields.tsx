@@ -42,8 +42,14 @@ export function SequenceEditor(props: Edit & { chart: string }) {
           </Button>
         ))}
       </div>
-      <output className="text-body-sm font-semibold text-primary">
-        {sequence.length ? sequence.map(name).join(' → ') : t('chart_order')}
+      <output className="flex flex-wrap gap-1 text-body-sm font-semibold text-primary">
+        {sequence.length
+          ? sequence.map((position, index) => (
+              <span key={`${index}.${position}`} className="rounded-sm bg-accent px-2 py-1">
+                {name(position)}
+              </span>
+            ))
+          : t('chart_order')}
       </output>
       {sequence.length > 0 && (
         <div className="flex flex-wrap gap-2">

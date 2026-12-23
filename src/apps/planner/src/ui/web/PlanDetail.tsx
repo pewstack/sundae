@@ -1,7 +1,7 @@
 import { Button } from '@sundae/design-system/components/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
 import { PanelLeftIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
   MusicActions,
@@ -11,9 +11,9 @@ import type {
   PlannerSnapshot,
 } from '../../contracts';
 import { CompletionDialog } from './CompletionDialog';
-import { ImportCollection } from './MusicDialog';
 import { MusicView } from './MusicView';
-import { OrderEditor } from './OrderEditor';
+import { hideCharts } from './OrderDraft';
+import { OrderEditor, OrderTools, OrderStatus } from './OrderEditor';
 import type { ServiceSelection } from './OrderTimes';
 import { ServicePicker, useOrderTimes } from './OrderTimes';
 import { defaultColumns, OrderColumns, OrderView } from './OrderView';
@@ -24,6 +24,8 @@ import type { TeamFocus } from './Team';
 import { ServiceTeam } from './Team';
 import { TeamTime, useTeamChange } from './TeamControls';
 import { TeamPicker } from './TeamPicker';
+import { useOrderEditor } from './useOrderEditor';
+import type { Editor } from './useOrderEditor';
 import { useTabNavigation } from './useTabNavigation';
 
 function useInformationRail() {
@@ -67,6 +69,8 @@ type DetailProps = {
   panel?: PlannerPanel;
   onPanel: (panel: PlannerPanel, options?: { allTimes: boolean }) => void;
   positionId?: string;
+  itemId?: string;
+  songLink?: (arrangementId: string) => string;
   invalidService: boolean;
   onPosition: (positionId?: string) => void;
   onRefresh: () => void;
@@ -120,33 +124,89 @@ function pickerKey(props: DetailProps & ReturnType<typeof teamSelection>) {
   );
 }
 
-function PlanPanels(
-  props: DetailProps &
-    ReturnType<typeof teamSelection> & {
-      editing: boolean;
-      expanded: boolean;
-      modal?: boolean;
-    },
+// A print shortcut can arrive while a local timing preview is visible.
+function subscribeToPrint(notify: () => void) {
+  const media = window.matchMedia('print');
+  media.addEventListener('change', notify);
+  return () => {
+    media.removeEventListener('change', notify);
+  };
+}
+
+type Panels = DetailProps &
+  ReturnType<typeof teamSelection> & {
+    editing: boolean;
+    editor: Editor;
+    expanded: boolean;
+    modal?: boolean;
+  };
+
+function OrderPanel(
+  props: Panels & {
+    times: ReturnType<typeof useOrderTimes>;
+    printing: boolean;
+    columns: typeof defaultColumns;
+  },
 ) {
+  const { editor, times } = props;
+  return (
+    <TabsContent forceMount value="order" className="data-[state=inactive]:hidden print:block!">
+      <OrderStatus editor={editor} onRefresh={props.onRefresh} />
+      <OrderView
+        times={times}
+        columns={props.columns}
+        music={Boolean(props.music)}
+        editing={props.printing ? undefined : editor.editing}
+        selected={
+          !props.printing && editor.draft?.type === 'item' ? editor.draft.item.id : undefined
+        }
+      />
+    </TabsContent>
+  );
+}
+
+function activePanel(props: Panels) {
+  if (props.panel === 'teams' && props.team) {
+    return 'teams';
+  }
+  return props.panel === 'music' && hasMusic(props.plan) ? 'music' : 'order';
+}
+
+function PlanPanels(props: Panels) {
   const t = useTranslations('Planner');
-  const { editing, plan, team, entry } = props;
+  const { editor, plan, team, entry } = props;
   const [focus, setFocus] = useState<TeamFocus>();
   const save = useTeamChange(props);
   const staffing = team && { plan, team, save, onRefresh: props.onRefresh };
   const music = hasMusic(plan);
-  const times = useOrderTimes(plan, props.service);
+  const printing = useSyncExternalStore(
+    subscribeToPrint,
+    () => window.matchMedia('print').matches,
+    () => false,
+  );
+  const times = useOrderTimes(printing ? plan : editor.preview, {
+    selected: props.service.selected,
+    onSelect: (serviceId) => {
+      editor.leave(() => {
+        props.service.onSelect(serviceId);
+      });
+    },
+  });
   const { current } = times;
   const { onSelect: handleService } = props.service;
-  const selected = props.panel;
-  const handlePanel = useTabNavigation(['order', 'teams', 'music'], props.onPanel);
+
+  const handlePanel = useTabNavigation(['order', 'teams', 'music'] as const, (next) => {
+    editor.leave(() => {
+      props.onPanel(next);
+    });
+  });
   const [columns, setColumns] = useState(defaultColumns);
   const teamsTab = useRef<HTMLButtonElement>(null);
-  const panel =
-    (selected === 'teams' && team) || (selected === 'music' && music) ? selected : 'order';
+  const panel = activePanel(props);
   return (
     <div
       className="flex min-w-0 flex-col gap-4 data-[picker=true]:flex-row @5xl/plan:flex-row print:block"
-      data-picker={Boolean(entry)}
+      data-picker={Boolean(entry ?? editor.draft)}
     >
       <PlanRail
         plan={plan}
@@ -158,12 +218,19 @@ function PlanPanels(
             handlePanel('teams');
             teamsTab.current?.focus();
           } else {
-            setFocus({ group });
-            props.onPanel('teams', { allTimes: true });
+            editor.leave(() => {
+              setFocus({ group });
+              props.onPanel('teams', { allTimes: true });
+            });
           }
         }}
       />
-      <Tabs className="min-w-0 flex-1 gap-1 print:block" value={panel} onValueChange={handlePanel}>
+      <Tabs
+        className="min-w-0 flex-1 gap-1 print:block"
+        value={panel}
+        onValueChange={handlePanel}
+        activationMode={editor.dirty ? 'manual' : 'automatic'}
+      >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 print:hidden">
           <TabsList aria-label={t('plan_panels')}>
             <TabsTrigger value="order">{t('order_tab')}</TabsTrigger>
@@ -187,27 +254,13 @@ function PlanPanels(
           {panel === 'order' && (
             <div className="ms-auto flex min-w-0 flex-wrap gap-2">
               <OrderColumns columns={columns} onChange={setColumns} />
-              {editing && !plan.archived && (
-                <>
-                  {props.music && (
-                    <ImportCollection plan={plan} music={props.music} onSave={props.onSave} />
-                  )}
-                  <OrderEditor
-                    members={props.snapshot.musicians}
-                    leaders={props.snapshot.leaders}
-                    service={props.service}
-                    plan={plan}
-                    music={props.music}
-                    onSave={props.onSave}
-                  />
-                </>
+              {props.editing && !plan.archived && (
+                <OrderTools editor={editor} plan={plan} music={props.music} />
               )}
             </div>
           )}
         </div>
-        <TabsContent forceMount value="order" className="data-[state=inactive]:hidden print:block!">
-          <OrderView times={times} columns={columns} music={Boolean(props.music)} />
-        </TabsContent>
+        <OrderPanel {...props} columns={columns} times={times} printing={printing} />
         {staffing && (
           <TabsContent value="teams" className="print:hidden">
             <ServiceTeam
@@ -238,6 +291,19 @@ function PlanPanels(
           </TabsContent>
         )}
       </Tabs>
+      {props.modal !== undefined && (
+        <OrderEditor
+          editor={editor}
+          plan={plan}
+          times={times}
+          music={props.music}
+          songLink={props.songLink}
+          members={props.snapshot.musicians}
+          leaders={props.snapshot.leaders}
+          modal={props.modal}
+          onRefresh={props.onRefresh}
+        />
+      )}
       {staffing && entry && props.modal !== undefined && (
         <TeamPicker
           key={pickerKey(props)}
@@ -261,9 +327,18 @@ function PlanPanels(
   );
 }
 
+function visiblePlan(props: DetailProps) {
+  const music =
+    props.plan.cancelled || props.plan.archived || props.plan.order.chartDetailsHidden
+      ? undefined
+      : props.music;
+  const plan = music ? props.plan : { ...props.plan, order: hideCharts(props.plan.order) };
+  return { plan, music };
+}
+
 export function PlanDetail(props: DetailProps) {
   const t = useTranslations('Planner');
-  const { plan } = props;
+  const { plan, music } = visiblePlan(props);
   const [preview, setPreview] = useState(false);
   const { types, publication, pendingChanges } = props.snapshot;
   const type = types.find((entry) => entry.id === plan.serviceTypeId);
@@ -271,10 +346,23 @@ export function PlanDetail(props: DetailProps) {
   const rail = useInformationRail();
   const editing = draft && props.canEdit && !preview;
   const selection = teamSelection(props, editing);
-  const expanded = rail.expanded && !selection.entry;
+  const editor = useOrderEditor({
+    plan,
+    enabled: editing && !plan.archived,
+    music: Boolean(music),
+    members: Boolean(props.snapshot.musicians),
+    modal: rail.modal,
+    itemId: props.itemId,
+    invalidService: props.invalidService,
+    serviceId: props.service.selected,
+    onSave: props.onSave,
+  });
+  const expanded = rail.expanded && !selection.entry && !editor.draft;
   return (
     <article
       ref={rail.measure}
+      data-order-editor=""
+      data-unsaved={editor.dirty || editor.pending}
       className="@container/plan grid min-w-0 gap-3 pb-6 print:block print:space-y-2 print:pb-0 print:text-black"
     >
       <style>{`@media print {
@@ -293,7 +381,7 @@ export function PlanDetail(props: DetailProps) {
             <Button
               size="icon"
               variant="ghost"
-              disabled={Boolean(selection.entry)}
+              disabled={Boolean(selection.entry ?? editor.draft)}
               aria-expanded={expanded}
               aria-label={t('plan_information')}
               title={t('plan_information')}
@@ -307,14 +395,23 @@ export function PlanDetail(props: DetailProps) {
         }
         onSave={props.onSave}
         backToOverview={props.backToOverview}
-        onBack={props.onBack}
-        onPlan={props.onPlan}
+        leave={editor.leave}
+        onBack={() => {
+          editor.leave(props.onBack);
+        }}
+        onPlan={(id) => {
+          editor.leave(() => {
+            props.onPlan(id);
+          });
+        }}
         onSwitch={props.onSwitch}
         onVerify={props.onVerify}
         onPreview={() => {
-          setPreview(true);
-          requestAnimationFrame(() => {
-            document.querySelector<HTMLElement>('#planner-review')?.focus();
+          editor.leave(() => {
+            setPreview(true);
+            requestAnimationFrame(() => {
+              document.querySelector<HTMLElement>('#planner-review')?.focus();
+            });
           });
         }}
       />
@@ -366,6 +463,9 @@ export function PlanDetail(props: DetailProps) {
       <PlanPanels
         {...props}
         {...selection}
+        editor={editor}
+        plan={plan}
+        music={music}
         modal={rail.modal}
         editing={editing}
         expanded={expanded}

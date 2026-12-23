@@ -181,11 +181,12 @@ type WorkspaceProps = {
   onNavigate: Navigate;
   onOverview?: (view?: OverviewView) => void;
   scheduleLink?: string;
+  songLink?: (arrangementId: string) => string;
   onRefresh: () => void;
   onTemplates: () => void;
 };
 
-type DetailSelection = Pick<PlannerView, 'panel' | 'serviceId' | 'positionId'>;
+type DetailSelection = Pick<PlannerView, 'panel' | 'serviceId' | 'positionId' | 'itemId'>;
 
 function sameSelection(source?: PlannerView, view?: PlannerView) {
   return (
@@ -193,6 +194,7 @@ function sameSelection(source?: PlannerView, view?: PlannerView) {
     source?.panel === view?.panel &&
     source?.serviceId === view?.serviceId &&
     source?.positionId === view?.positionId &&
+    source?.itemId === view?.itemId &&
     source?.published === view?.published
   );
 }
@@ -225,6 +227,7 @@ function useDetailSelection(props: WorkspaceProps) {
       },
     },
     panel: selection.panel,
+    itemId: !selection.panel || selection.panel === 'order' ? selection.itemId : undefined,
     positionId: selection.panel === 'teams' ? selection.positionId : undefined,
     invalidService: Boolean(selection.serviceId && !selected),
     onPosition: (positionId?: string) => {
@@ -402,6 +405,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           onRefresh={props.onRefresh}
           backToOverview={backToOverview}
           music={music}
+          songLink={props.songLink}
           snapshot={snapshot}
           completion={completion}
           onSchedule={
@@ -486,6 +490,18 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
 function Workspace(props: ContentProps) {
   const t = useTranslations('Planner');
   const access = useAccess(props.actions, props.snapshot);
+  // Keep the unload guard mounted while Activity hides an offline draft.
+  useEffect(() => {
+    function beforeUnload(event: BeforeUnloadEvent) {
+      if (document.querySelector('[data-order-editor][data-unsaved="true"]')) {
+        event.preventDefault();
+      }
+    }
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload);
+    };
+  }, []);
   if (access.status === 'unavailable') {
     return <PlannerUnavailable />;
   }
