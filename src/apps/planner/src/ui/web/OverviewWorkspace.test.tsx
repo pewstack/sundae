@@ -1,0 +1,466 @@
+import { IntlProvider } from 'use-intl';
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page, userEvent } from 'vitest/browser';
+import type {
+  OrderItem,
+  Overview,
+  OverviewActions,
+  OverviewPlan,
+  OverviewRole,
+  OverviewView,
+  PlannerView,
+  PlanTime,
+} from '../../contracts';
+import english from '../../locales/en.json';
+import french from '../../locales/fr.json';
+import russian from '../../locales/ru.json';
+import swedish from '../../locales/sv.json';
+import { roleCoverage, serviceSummary } from '../../MultiWeek';
+import { newItem } from '../../Order';
+import { dateAtOffset } from '../../Schedule';
+import type { OverviewFilters } from './OverviewControls';
+import { OverviewWorkspace } from './OverviewWorkspace';
+
+const locales = { en: english, fr: french, ru: russian, sv: swedish };
+const early: PlanTime = { id: 'early', kind: 'service', time: '09:00', dayOffset: 0, label: '' };
+const late = { ...early, id: 'late', time: '11:00' };
+const sunday = {
+  name: 'Sunday worship',
+  id: 'sun',
+  venue: '',
+  timezone: 'UTC',
+  version: 1,
+  time: early.time,
+};
+const period = { from: '2027-05-09', to: '2027-06-05', serviceTypeId: sunday.id };
+const music: OrderItem[] = [
+  { ...newItem(), kind: 'song', title: 'Light', key: 'G', id: 'shared' },
+  {
+    ...newItem(),
+    kind: 'song',
+    title: 'Living hope',
+    key: 'D',
+    id: 'response',
+    placement: 'response',
+    serviceIds: [late.id],
+  },
+  {
+    ...newItem(),
+    kind: 'placeholder',
+    title: 'Final hymn',
+    id: 'vacancy',
+    placement: 'closing',
+    serviceIds: [early.id],
+  },
+  {
+    ...newItem(),
+    kind: 'song',
+    title: 'Reprise',
+    section: 'after',
+    id: 'extra',
+    serviceIds: [late.id],
+  },
+];
+const sound = { name: 'Sound', group: 'Production', serviceId: null };
+const roles: OverviewRole[] = [
+  { ...sound, id: 'first', status: 'accepted', volunteerName: 'Eli' },
+  { ...sound, id: 'second', status: 'open' },
+  { ...sound, id: 'third', status: 'open', serviceId: late.id },
+  { ...sound, id: 'fourth', status: 'assigned', volunteerName: 'Ben', group: 'Worship' },
+];
+
+function summary(slot: PlanTime) {
+  return serviceSummary({
+    slot,
+    items: music,
+    scripture: 'John 4',
+    music: false,
+    positions: roles,
+  });
+}
+
+const plan: OverviewPlan = {
+  id: 'water',
+  date: period.from,
+  title: 'Living water',
+  service: sunday.name,
+  serviceTypeId: sunday.id,
+  series: 'Rivers',
+  season: 'Spring',
+  speaker: 'Anna',
+  scripture: 'John 4',
+  theme: 'Water',
+  timezone: sunday.timezone,
+  services: [summary(late), summary(early)],
+  cancelled: false,
+  coverage: roleCoverage(roles),
+  draft: { version: 1, items: music },
+};
+const prior = {
+  ...plan,
+  id: 'prior',
+  date: '2027-05-02',
+  title: 'Prior service',
+  cancelled: true,
+  coverage: undefined,
+};
+const next = { ...plan, id: 'next', date: '2027-05-16', title: 'Good soil', series: 'Harvest' };
+const overview: Overview = {
+  period,
+  compare: false,
+  types: [sunday],
+  plans: [plan],
+  team: {
+    roles: [{ ...sound, time: null, serviceTypeId: sunday.id }],
+    people: [
+      {
+        userId: 'private-id',
+        name: 'Eli',
+        dates: [period.from],
+        assigned: 0,
+        accepted: 1,
+        pending: 0,
+      },
+    ],
+  },
+};
+
+function link(view: PlannerView) {
+  return `#${[view.plan, view.panel, view.serviceId, view.itemId, view.positionId].filter(Boolean).join('/')}`;
+}
+
+function matrix(options: {
+  overview?: Overview;
+  view?: OverviewView;
+  reader?: boolean;
+  onPeriod?: OverviewFilters['onPeriod'];
+  actions?: OverviewActions;
+  planLink?: typeof link;
+  locale?: keyof typeof locales;
+}) {
+  const locale = options.locale ?? 'en';
+  const actions = options.actions ?? {
+    batch: vi.fn<OverviewActions['batch']>(),
+    copy: vi.fn<OverviewActions['copy']>(),
+  };
+  return (
+    <IntlProvider locale={locale} messages={locales[locale]} timeZone="UTC">
+      <OverviewWorkspace
+        overview={options.overview ?? overview}
+        actions={options.reader ? undefined : actions}
+        view={options.view}
+        churchName="North"
+        planLink={options.planLink ?? link}
+        onPeriod={options.onPeriod ?? vi.fn<OverviewFilters['onPeriod']>()}
+      />
+    </IntlProvider>
+  );
+}
+
+describe(OverviewWorkspace, () => {
+  it('aligns chronological dates and keeps same-day plans and service links distinct', async () => {
+    await page.viewport(1440, 960);
+    const evening = {
+      ...plan,
+      title: '',
+      id: 'prayer',
+      service: 'Evening prayer',
+      serviceTypeId: 'prayer',
+    };
+    const planLink = vi.fn<typeof link>(link);
+    const filters = { series: plan.series, season: plan.season };
+    await render(
+      matrix({
+        overview: { ...overview, plans: [plan, evening, prior], compare: true },
+        view: filters,
+        planLink,
+      }),
+    );
+    const table = page.getByRole('table', { name: 'Overview' });
+    const dates = table.getByRole('columnheader');
+    await expect.element(dates.nth(1)).toHaveTextContent('May 2');
+    await expect.element(dates.nth(2)).toHaveTextContent('May 9');
+    await expect.element(dates.nth(3)).toHaveTextContent('May 9');
+    await expect.element(table.getByText('Previous period')).toBeVisible();
+    await expect.element(table.getByText('Cancelled')).toBeVisible();
+    await expect
+      .element(table.getByRole('link', { name: /Evening prayer/u }))
+      .toHaveAttribute('href', '#prayer');
+    await expect
+      .element(table.getByRole('link', { name: '11:00' }).first())
+      .toHaveAttribute('href', '#prior/late');
+    expect(planLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        plan: prior.id,
+        serviceId: late.id,
+        published: false,
+        returnTo: { type: 'overview', ...period, compare: true, ...filters },
+      }),
+    );
+  });
+
+  it('merges shared songs and preserves a later response, extra song and an earlier placeholder', async () => {
+    await render(matrix({}));
+    await expect
+      .element(page.getByRole('link', { name: /Light/u }))
+      .toHaveAttribute('href', '#water/order/early/shared');
+    const response = page.getByRole('row', { name: /^Response/u });
+    await expect.element(response).toHaveTextContent(/09:00.*—.*11:00.*Living hope.*D/u);
+    await expect
+      .element(response.getByRole('link'))
+      .toHaveAttribute('href', '#water/order/late/response');
+    const closing = page.getByRole('row', { name: /^Closing/u });
+    await expect.element(closing).toHaveTextContent(/09:00.*Add song.*Final hymn.*11:00.*—/u);
+    await expect
+      .element(closing.getByRole('link'))
+      .toHaveAttribute('href', '#water/order/early/vacancy');
+    await expect
+      .element(page.getByRole('link', { name: /Reprise/u }))
+      .toHaveAttribute('href', '#water/order/late/extra');
+    await expect
+      .element(page.getByRole('row', { name: /^Music readiness/u }))
+      .toHaveTextContent(/09:00.*1\/1.*11:00.*2\/3/u);
+    await expect.element(page.getByText(/Charts pinned/u)).not.toBeInTheDocument();
+  });
+
+  it('keeps duplicate positions actionable and distinguishes an absent role from an opening', async () => {
+    const vacant = {
+      ...next,
+      coverage: { required: 0, accepted: 0 },
+      services: [{ ...summary(early), roles: [], coverage: { required: 0, accepted: 0 } }],
+    };
+    await render(matrix({ overview: { ...overview, plans: [plan, vacant] } }));
+    const production = page.getByRole('row', { name: /Sound.*Production/u });
+    await expect.element(production.getByRole('cell').last()).toHaveTextContent('—');
+    await expect
+      .element(production.getByRole('link', { name: /Eli.*Confirmed/u }))
+      .toHaveAttribute('href', '#water/teams/early/first');
+    const open = production.getByRole('link', { name: 'Open' });
+    await expect.element(open.first()).toHaveAttribute('href', '#water/teams/early/second');
+    await expect.element(open.last()).toHaveAttribute('href', '#water/teams/late/third');
+    await expect
+      .element(open.first())
+      .toHaveAccessibleDescription('Production · Sound · All service times · Occurrence 2 of 2');
+    await expect.element(open.last()).toHaveAccessibleDescription('Production · Sound · 11:00');
+    await expect.element(production).toHaveTextContent(/09:00.*—.*11:00.*Open/u);
+    await expect
+      .element(page.getByRole('link', { name: /Ben.*Assigned · unsent/u }))
+      .toHaveAttribute('href', '#water/teams/early/fourth');
+    await expect.element(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '4');
+    await expect.element(page.getByText('1 of 4 confirmed')).toBeVisible();
+    await expect.element(page.getByText('No positions required')).toBeVisible();
+    await page.getByRole('button', { name: 'Rows', exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Positions' }).click();
+    await expect.element(production).not.toBeInTheDocument();
+    await expect.element(page.getByText('1 of 4 confirmed')).toBeVisible();
+  });
+
+  it('restores a phone column, folded rows and focus after opening a position without writing', async () => {
+    await page.viewport(320, 740);
+    const actions = {
+      batch: vi.fn<OverviewActions['batch']>(),
+      copy: vi.fn<OverviewActions['copy']>(),
+    };
+    const options = { overview: { ...overview, plans: [plan, next] }, actions };
+    const screen = await render(matrix(options));
+    const forward = page.getByRole('button', { name: 'Next plan', exact: true });
+    await expect.element(forward).toBeVisible();
+    await expect.element(page.getByText(next.title)).not.toBeInTheDocument();
+    await forward.click();
+    await expect.element(page.getByText(plan.title)).not.toBeInTheDocument();
+    const section = page.getByRole('button', { name: 'Music', exact: true });
+    await section.click();
+    await expect.element(page.getByRole('rowheader', { name: 'Response' })).not.toBeInTheDocument();
+    const position = page.getByRole('link', { name: /Ben.*Assigned/u });
+    position.element().addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+      },
+      { once: true },
+    );
+    position.element().focus();
+    await userEvent.keyboard('{Enter}');
+    expect(actions.batch).not.toHaveBeenCalled();
+    expect(actions.copy).not.toHaveBeenCalled();
+    const saved = sessionStorage.getItem('planner.overviewPosition');
+    expect(saved).toBeTruthy();
+    expect(saved).not.toMatch(/Ben|Worship|fourth|Sound|private-id|Good soil|Harvest/u);
+    await screen.rerender(<div />);
+    await screen.rerender(matrix(options));
+    await expect.element(position).toHaveFocus();
+    await expect.element(position).toHaveAttribute('href', '#next/teams/early/fourth');
+    await expect.element(section).toHaveAttribute('aria-expanded', 'false');
+    await expect.element(page.getByText('Good soil', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Previous plan', exact: true }).click();
+    await expect.element(page.getByText('Living water', { exact: true })).toBeVisible();
+  });
+
+  it('restores both scroll offsets to the same song in a wide comparison', async () => {
+    await page.viewport(1200, 800);
+    const plans = Array.from({ length: 7 }, (_, index) => ({
+      ...plan,
+      id: String(index),
+      date: dateAtOffset(period.from, index),
+    }));
+    // Component tests run without the shell stylesheet. Supply a bounded scroll area.
+    const content = (
+      <div>
+        <style>
+          {
+            'section[aria-label="Overview"] { width: 650px; height: 280px; overflow: auto } thead svg { max-height: 32px }'
+          }
+        </style>
+        {matrix({ overview: { ...overview, plans } })}
+      </div>
+    );
+    const screen = await render(content);
+    const region = page.getByRole('region', { name: 'Overview' });
+    const target = page.getByRole('link', { name: /Reprise/u }).last();
+    const anchor = target.element();
+    anchor.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+      },
+      { once: true },
+    );
+    anchor.scrollIntoView({ block: 'center', inline: 'center' });
+    const { scrollLeft, scrollTop } = region.element();
+    expect(scrollLeft).toBeGreaterThan(0);
+    expect(scrollTop).toBeGreaterThan(0);
+    anchor.focus({ preventScroll: true });
+    await userEvent.keyboard('{Enter}');
+    await screen.rerender(<div />);
+    await screen.rerender(content);
+    await expect.element(target).toHaveFocus();
+    expect(region.element().scrollLeft).toBe(scrollLeft);
+    expect(region.element().scrollTop).toBe(scrollTop);
+  });
+
+  it('retains the active period for copy, workload and rotation when comparing a filtered subset', async () => {
+    await page.viewport(1440, 960);
+    const options = {
+      ...overview,
+      plans: [{ ...prior, cancelled: false }, plan, next],
+      compare: true,
+    };
+    const actions = {
+      batch: vi.fn<OverviewActions['batch']>().mockResolvedValue('failed'),
+      copy: vi.fn<OverviewActions['copy']>(),
+    };
+    await render(matrix({ overview: options, view: { series: plan.series }, actions }));
+    await expect.element(page.getByText(next.title)).not.toBeInTheDocument();
+    await expect.element(page.getByText(/Accepted 1/u)).toBeVisible();
+    await page.getByRole('button', { name: 'Copy selected items' }).click();
+    const from = page.getByRole('combobox', { name: 'Copy from' });
+    await expect.element(from).not.toHaveTextContent(prior.title);
+    await expect.element(from).toHaveTextContent(next.title);
+    await from.selectOptions(plan.id);
+    await expect
+      .element(page.getByRole('combobox', { name: 'Append to' }))
+      .not.toHaveTextContent(prior.title);
+    await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Rotate volunteers' }).click();
+    await page.getByRole('checkbox', { name: 'Eli' }).click();
+    await page.getByRole('button', { name: 'Review dates' }).click();
+    expect(actions.batch.mock.calls).toStrictEqual([
+      [expect.objectContaining({ type: 'rotate', ...period }), undefined],
+    ]);
+  });
+
+  it('preserves filters on period changes and clears a series-only empty result once', async () => {
+    const onPeriod = vi.fn<OverviewFilters['onPeriod']>();
+    await render(matrix({ view: { series: 'Unknown' }, onPeriod }));
+    await expect.element(page.getByText('No matching plans')).toBeVisible();
+    await page.getByRole('button', { name: 'Next period' }).click();
+    expect(onPeriod).toHaveBeenLastCalledWith(
+      { ...period, from: '2027-06-06', to: '2027-07-03' },
+      false,
+    );
+    await page.getByRole('button', { name: 'Compare with previous period' }).click();
+    expect(onPeriod).toHaveBeenLastCalledWith(period, true);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    expect(onPeriod).toHaveBeenLastCalledWith(period, false, {});
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await page.getByLabelText('Sermon series').selectOptions('Rivers');
+    await page.getByLabelText('Season', { exact: true }).selectOptions('Spring');
+    await page.getByLabelText('Through').fill('2027-06-01');
+    await page.getByRole('button', { name: 'Apply filters' }).click();
+    expect(onPeriod).toHaveBeenLastCalledWith({ ...period, to: '2027-06-01' }, false, {
+      series: 'Rivers',
+      season: 'Spring',
+    });
+  });
+
+  it('omits staffing and write actions from published links and labels empty slots for readers', async () => {
+    const planLink = vi.fn<typeof link>(link);
+    await render(matrix({ reader: true, planLink }));
+    await expect.element(page.getByText('Published')).toBeVisible();
+    await expect.element(page.getByText('Unfilled song slot', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('Add song')).not.toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          /Teams|Eli|Ben|confirmed|workload|Rotate volunteers|Plan multiple services/iu,
+        ),
+      )
+      .not.toBeInTheDocument();
+    expect(
+      planLink.mock.calls.every(
+        ([view]) => view.published && !view.positionId && view.panel !== 'teams',
+      ),
+    ).toBeTruthy();
+    await page.getByRole('button', { name: 'Rows', exact: true }).click();
+    await expect
+      .element(page.getByRole('menuitemcheckbox', { name: 'Positions' }))
+      .not.toBeInTheDocument();
+    await page.getByRole('menuitemcheckbox', { name: 'Theme' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByRole('link', { name: 'Water', exact: true })).toBeVisible();
+  });
+
+  it('bounds long comparisons and keeps the remaining columns reachable', async () => {
+    await page.viewport(1440, 960);
+    const plans = Array.from({ length: 13 }, (_, index) => ({
+      ...plan,
+      id: String(index),
+      date: dateAtOffset(period.from, index),
+      title: `Plan ${index}`,
+    }));
+    await render(matrix({ overview: { ...overview, plans } }));
+    await expect.element(page.getByText('Plan 12', { exact: true })).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(page.getByText('Plan 12', { exact: true })).toBeVisible();
+  });
+
+  it.each(['fr', 'ru', 'sv'] as const)(
+    'keeps the full %s title, time links and collapsed sections accessible on a short screen',
+    async (locale) => {
+      await page.viewport(320, 360);
+      const title = 'Lorem ipsum '.repeat(24).trim();
+      const services = Array.from({ length: 48 }, (_, index) => ({
+        ...summary(early),
+        serviceId: String(index),
+        time: `${String(Math.floor(index / 2)).padStart(2, '0')}:${index % 2 ? '30' : '00'}`,
+      }));
+      await render(
+        matrix({ locale, overview: { ...overview, plans: [{ ...plan, title, services }] } }),
+      );
+      await expect.element(page.getByText(title)).toBeVisible();
+      const region = page.getByRole('region', { name: locales[locale].Planner.overview });
+      region.element().style.maxHeight = '250px';
+      await expect.element(page.getByRole('rowgroup').first()).toHaveAttribute('data-pin-dates');
+      await expect
+        .element(page.getByRole('link', { name: '23:30', exact: true }))
+        .toHaveAttribute('href', '#water/47');
+      const labels = locales[locale].Planner;
+      await page.getByRole('button', { name: labels.plan_column, exact: true }).click();
+      await expect.element(page.getByText('Anna')).not.toBeInTheDocument();
+      await expect
+        .element(page.getByRole('button', { name: labels.teams_tab }))
+        .toHaveAttribute('aria-expanded', 'true');
+    },
+  );
+});

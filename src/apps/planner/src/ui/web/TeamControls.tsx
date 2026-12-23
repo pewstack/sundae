@@ -109,7 +109,7 @@ export function TeamError(props: { error: Exclude<PlannerResult, 'ok'>; onRefres
   );
 }
 
-export function Initials(props: { name: string }) {
+export function Initials(props: { name: string; compact?: boolean }) {
   const initials = props.name
     .trim()
     .split(/\s+/u)
@@ -117,7 +117,7 @@ export function Initials(props: { name: string }) {
     .map((part) => part.charAt(0))
     .join('');
   return (
-    <Avatar aria-hidden="true" className="size-10">
+    <Avatar aria-hidden="true" className={props.compact ? undefined : 'size-10'}>
       <AvatarFallback>{initials.toUpperCase()}</AvatarFallback>
     </Avatar>
   );
@@ -152,18 +152,23 @@ const statuses = {
   revoked: { variant: 'warning', icon: UserXIcon },
 } as const;
 
+export function ResponseBadge(props: { status: TeamPosition['status'] }) {
+  const t = useTranslations('Planner');
+  const { icon: Icon, variant } = statuses[props.status];
+  return (
+    <Badge variant={variant}>
+      <Icon aria-hidden="true" />
+      {t(`status_${props.status}`)}
+    </Badge>
+  );
+}
+
 export function PositionStatus(props: {
   entry: Pick<TeamPosition, 'status' | 'overlap' | 'unavailable'>;
 }) {
-  const t = useTranslations('Planner');
-  const { status } = props.entry;
-  const { icon: Icon, variant } = statuses[status];
   return (
     <>
-      <Badge variant={variant}>
-        <Icon aria-hidden="true" />
-        {t(`status_${status}`)}
-      </Badge>
+      <ResponseBadge status={props.entry.status} />
       <WarningLabels warnings={props.entry} />
     </>
   );
