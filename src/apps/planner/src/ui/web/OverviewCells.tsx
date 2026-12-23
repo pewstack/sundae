@@ -1,0 +1,442 @@
+import { Badge } from '@sundae/design-system/components/badge';
+import { Progress } from '@sundae/design-system/components/progress';
+import { TableCell, TableHead } from '@sundae/design-system/components/table';
+import { ArrowUpRightIcon, PlusIcon } from 'lucide-react';
+import { useId } from 'react';
+import { useFormatter, useTranslations } from 'use-intl';
+import type {
+  MusicPlacement,
+  OverviewPlan,
+  OverviewReturn,
+  OverviewRole,
+  OverviewService,
+  OverviewSong,
+  PlannerView,
+} from '../../contracts';
+import { musicReadiness } from '../../MultiWeek';
+import { localDate } from '../../Schedule';
+import { positionGroup } from '../../Volunteers';
+import { SeriesArt } from './SeriesArt';
+import { Initials, ResponseBadge } from './TeamControls';
+
+export type MatrixLinks = {
+  planLink: (view: PlannerView) => string;
+  published: boolean;
+  returnTo: OverviewReturn;
+};
+
+type Target = Pick<PlannerView, 'panel' | 'serviceId' | 'itemId' | 'positionId'>;
+
+function roleKey(role: OverviewRole) {
+  return JSON.stringify([positionGroup(role.group), role.name]);
+}
+
+export function overviewColumn(plan: OverviewPlan, links: MatrixLinks) {
+  const view: PlannerView = {
+    tab: plan.date < localDate(plan.timezone) ? 'past' : 'upcoming',
+    page: 0,
+    plan: plan.id,
+    published: links.published,
+    returnTo: links.returnTo,
+  };
+  const services = plan.services.toSorted((a, b) => a.time.localeCompare(b.time));
+  return {
+    plan,
+    services,
+    previous: plan.date < links.returnTo.from,
+    published: links.published,
+    link: (target: Target = {}) => links.planLink({ ...view, ...target }),
+  };
+}
+
+export type OverviewColumn = ReturnType<typeof overviewColumn>;
+
+export function PlanHeading(props: { column: OverviewColumn }) {
+  const format = useFormatter();
+  const { plan, link } = props.column;
+  const date = format.dateTime(new Date(plan.date), {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  return (
+    <TableHead data-plan={plan.id} className="border-s border-border bg-sheet pb-0 align-bottom">
+      <SeriesArt
+        series={plan.series}
+        className="mb-1.5 aspect-[7/2] max-h-16 w-full max-w-72 rounded-sm [@media(height<36rem)]:hidden"
+      />
+      <a
+        href={link()}
+        aria-label={[date, plan.title, plan.service].filter(Boolean).join(' · ')}
+        className="flex min-h-target items-center gap-1 rounded-sm text-heading-3 text-primary hover:underline"
+      >
+        <time dateTime={plan.date}>{date}</time>
+        <ArrowUpRightIcon className="size-4 shrink-0" aria-hidden="true" />
+      </a>
+    </TableHead>
+  );
+}
+
+export function PlanTimes(props: { column: OverviewColumn }) {
+  const t = useTranslations('Planner');
+  const { plan, services, previous, link } = props.column;
+  return (
+    <TableCell data-plan={plan.id} className="border-s border-border bg-sheet pt-0 align-top">
+      <p className="text-heading-2 text-heading">{plan.title || plan.service}</p>
+      {plan.title && <p className="text-caption text-subtle-foreground">{plan.service}</p>}
+      <div className="flex flex-wrap items-center gap-x-1.5 text-subtle-foreground" data-numeric>
+        {services.map((service) => (
+          <a
+            key={service.serviceId}
+            className="inline-flex min-h-target min-w-target items-center rounded-sm hover:text-primary hover:underline"
+            href={link({ serviceId: service.serviceId })}
+          >
+            {service.time}
+          </a>
+        ))}
+        <span className="text-caption">{plan.timezone.replaceAll('_', ' ')}</span>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {previous && <Badge variant="secondary">{t('previous_period')}</Badge>}
+        {plan.cancelled && <Badge variant="destructive">{t('cancelled')}</Badge>}
+      </div>
+    </TableCell>
+  );
+}
+
+function Absent(props: { time?: string }) {
+  const t = useTranslations('Planner');
+  return (
+    <span className="text-subtle-foreground">
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">
+        {props.time ? t('not_included', { time: props.time }) : t('not_planned')}
+      </span>
+    </span>
+  );
+}
+
+// Only merge services when they lead to the same value and the same underlying records.
+function ByService(props: {
+  column: OverviewColumn;
+  identity: (service: OverviewService) => string | undefined;
+  children: (service: OverviewService, timeLabel?: string) => React.ReactNode;
+}): React.ReactNode {
+  const id = useId();
+  const { services } = props.column;
+  const [first] = services;
+  if (!first) {
+    return <Absent />;
+  }
+  const value = props.identity(first);
+  if (services.every((service) => props.identity(service) === value)) {
+    return props.children(first) ?? <Absent />;
+  }
+  return (
+    <div className="grid gap-1">
+      {services.map((service) => (
+        <div key={service.serviceId} className="grid grid-cols-[auto_1fr] items-baseline gap-2">
+          <span
+            id={`${id}-${service.serviceId}`}
+            className="text-caption-bold text-subtle-foreground"
+            data-numeric
+          >
+            {service.time}
+          </span>
+          <div className="min-w-0">
+            {props.children(service, `${id}-${service.serviceId}`) ?? (
+              <Absent time={service.time} />
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const cellLink =
+  'flex min-h-target flex-wrap items-center gap-x-1.5 gap-y-1 rounded-sm hover:text-primary hover:underline';
+
+export function Reading(props: { column: OverviewColumn }) {
+  return (
+    <ByService column={props.column} identity={(service) => service.reading}>
+      {(service, timeLabel) =>
+        service.reading ? (
+          <a
+            className={cellLink}
+            aria-describedby={timeLabel}
+            href={props.column.link({ panel: 'order', serviceId: service.serviceId })}
+          >
+            {service.reading}
+          </a>
+        ) : null
+      }
+    </ByService>
+  );
+}
+
+type Slot = 'opening' | MusicPlacement | 'additional_songs';
+
+export function slotSongs(service: OverviewService, slot: Slot) {
+  return (
+    service.music?.filter((item) => {
+      if (slot === 'opening') {
+        return item.id === service.openingId;
+      }
+      if (slot === 'additional_songs') {
+        return !item.placement && item.id !== service.openingId;
+      }
+      return item.placement === slot;
+    }) ?? []
+  );
+}
+
+function SongLink(props: {
+  timeLabel?: string;
+  item: OverviewSong;
+  column: OverviewColumn;
+  serviceId: string;
+}) {
+  const t = useTranslations('Planner');
+  const { item, column } = props;
+  return (
+    <a
+      className={cellLink}
+      aria-describedby={props.timeLabel}
+      href={column.link({ panel: 'order', serviceId: props.serviceId, itemId: item.id })}
+    >
+      {item.kind === 'placeholder' &&
+        (column.published ? (
+          <Badge variant="warning">{t('placeholder')}</Badge>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-label text-primary">
+            <PlusIcon aria-hidden="true" className="size-4 shrink-0" />
+            {t('fill_slot')}
+          </span>
+        ))}
+      {item.title}
+      {item.key && <Badge className="rounded-sm">{item.key}</Badge>}
+      {item.section !== 'during' && (
+        <span className="text-caption text-subtle-foreground">{t(item.section)}</span>
+      )}
+    </a>
+  );
+}
+
+export function Songs(props: { column: OverviewColumn; slot: Slot }) {
+  const { column, slot } = props;
+  return (
+    <ByService
+      column={column}
+      identity={(service) =>
+        JSON.stringify([
+          slotSongs(service, slot).map((song) => song.id),
+          slot === 'opening' && service.openingId,
+          slot === 'opening' && service.opening,
+        ])
+      }
+    >
+      {(service, timeLabel) => {
+        const items = slotSongs(service, slot);
+        if (items.length) {
+          return items.map((item) => (
+            <SongLink
+              key={item.id}
+              item={item}
+              serviceId={service.serviceId}
+              timeLabel={timeLabel}
+              column={column}
+            />
+          ));
+        }
+        if (slot === 'opening' && service.opening) {
+          return (
+            <a
+              className={cellLink}
+              href={column.link({
+                panel: 'order',
+                serviceId: service.serviceId,
+                itemId: service.openingId,
+              })}
+            >
+              {service.opening}
+            </a>
+          );
+        }
+        return null;
+      }}
+    </ByService>
+  );
+}
+
+export function Readiness(props: { column: OverviewColumn }) {
+  const t = useTranslations('Planner');
+  const { column } = props;
+  return (
+    <ByService
+      column={column}
+      identity={({ songs, missing, keyed, pinned }) =>
+        JSON.stringify([songs, missing, keyed, pinned])
+      }
+    >
+      {(service, timeLabel) => {
+        const { songs, missing, keyed, pinned, serviceId } = service;
+        const readiness = musicReadiness(service);
+        return (
+          <a
+            aria-describedby={timeLabel}
+            className="grid gap-0.5 rounded-sm text-caption hover:underline"
+            href={column.link({
+              panel: songs && !column.plan.cancelled ? 'music' : 'order',
+              serviceId,
+            })}
+          >
+            <Badge variant={readiness === 'ready' ? 'success' : 'warning'}>{t(readiness)}</Badge>
+            <span>{songs ? t('key_count', { keyed, songs }) : t('no_music')}</span>
+            {pinned !== undefined && songs > 0 && (
+              <span>{t('chart_count', { pinned, songs })}</span>
+            )}
+            {missing > 0 && (
+              <span className="text-warning">{t('song_gaps', { count: missing })}</span>
+            )}
+          </a>
+        );
+      }}
+    </ByService>
+  );
+}
+
+export function roleRows(columns: OverviewColumn[]) {
+  // Index once, even when a plan has many services or several identical role names.
+  const rows = new Map<string, { role: OverviewRole; byPlan: Map<string, OverviewRole[]> }>();
+  for (const { plan, services } of columns) {
+    if (plan.cancelled) {
+      continue;
+    }
+    const positions = new Map<string, OverviewRole>();
+    for (const service of services) {
+      for (const role of service.roles ?? []) {
+        positions.set(role.id, role);
+      }
+    }
+    for (const [key, roles] of Map.groupBy(positions.values(), roleKey)) {
+      const [role] = roles;
+      if (role) {
+        const row = rows.get(key) ?? { role, byPlan: new Map<string, OverviewRole[]>() };
+        row.byPlan.set(plan.id, roles);
+        rows.set(key, row);
+      }
+    }
+  }
+  return [...rows];
+}
+
+function PositionLinks(props: {
+  column: OverviewColumn;
+  roles: OverviewRole[];
+  service: OverviewService;
+}) {
+  const t = useTranslations('Planner');
+  const id = useId();
+  const { roles, column, service } = props;
+  return roles.map((role, index) => {
+    const named = role.status !== 'open' && role.status !== 'revoked';
+    const details = [
+      role.group ?? t('ungrouped'),
+      role.name,
+      role.serviceId ? service.time : t('all_services'),
+      roles.length > 1 && t('item_occurrence', { current: index + 1, total: roles.length }),
+    ];
+    return (
+      <a
+        key={role.id}
+        className={cellLink}
+        aria-describedby={`${id}-${role.id}`}
+        href={column.link({ panel: 'teams', positionId: role.id, serviceId: service.serviceId })}
+      >
+        {named && role.volunteerName && <Initials name={role.volunteerName} compact />}
+        {named && (role.volunteerName ?? t('unnamed'))}
+        <ResponseBadge status={role.status} />
+        <span id={`${id}-${role.id}`} hidden>
+          {details.filter(Boolean).join(' · ')}
+        </span>
+      </a>
+    );
+  });
+}
+
+export function Positions(props: { column: OverviewColumn; roles?: OverviewRole[] }) {
+  const t = useTranslations('Planner');
+  const { column, roles } = props;
+  const [first] = column.services;
+  if (!first || !roles?.length) {
+    return <Absent />;
+  }
+  const groups = Map.groupBy(roles, (role) => role.serviceId);
+  const shared = groups.get(null) ?? [];
+  const hasScoped = roles.length > shared.length;
+  return (
+    <div className="grid gap-1">
+      {shared.length > 0 && hasScoped && (
+        <span className="text-caption-bold text-subtle-foreground">{t('all_services')}</span>
+      )}
+      <PositionLinks column={column} roles={shared} service={first} />
+      {hasScoped && (
+        <ByService column={column} identity={(service) => service.serviceId}>
+          {(service) => {
+            const scoped = groups.get(service.serviceId);
+            return scoped ? (
+              <PositionLinks column={column} roles={scoped} service={service} />
+            ) : null;
+          }}
+        </ByService>
+      )}
+    </div>
+  );
+}
+
+export function Confirmed(props: { column: OverviewColumn }) {
+  const t = useTranslations('Planner');
+  const { plan, link, services } = props.column;
+  const { coverage } = plan;
+  if (!coverage) {
+    return <Absent />;
+  }
+  const { required, accepted } = coverage;
+  const label = required ? t('confirmed', { count: accepted, total: required }) : t('no_positions');
+  const split = services.some(
+    (service) => service.coverage && service.coverage.required !== required,
+  );
+  return (
+    <div className="grid gap-1" data-numeric>
+      <a
+        className="grid min-h-target content-center gap-1.5 rounded-sm text-label hover:underline"
+        href={link({ panel: 'teams' })}
+      >
+        {label}
+        {required > 0 && <Progress value={accepted} max={required} aria-label={label} />}
+      </a>
+      {split &&
+        services.map(
+          (service) =>
+            service.coverage && (
+              <a
+                key={service.serviceId}
+                className="flex min-h-target items-center rounded-sm text-caption text-subtle-foreground hover:underline"
+                href={link({ panel: 'teams', serviceId: service.serviceId })}
+              >
+                {service.time} ·{' '}
+                {service.coverage.required
+                  ? t('coverage_count', {
+                      count: service.coverage.accepted,
+                      total: service.coverage.required,
+                    })
+                  : t('no_positions')}
+              </a>
+            ),
+        )}
+    </div>
+  );
+}
