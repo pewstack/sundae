@@ -6,6 +6,7 @@
 </h1>
 
 [![Coverage](https://raw.githubusercontent.com/pewstack/sundae/badges/coverage.svg)](https://github.com/pewstack/sundae/actions/workflows/CI.yml)
+[![Try the online demo](https://img.shields.io/badge/demo-try_it_online-6366f1)](https://sundae-demo.gingernest.com/)
 
 Sundae is an open source alternative to Planning Center, built for churches. It covers the church management work a church does every week: scheduling, people and volunteers, services, check-ins and calendars.
 
