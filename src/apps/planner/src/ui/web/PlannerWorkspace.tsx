@@ -3,7 +3,7 @@
 import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
-import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
+import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { CalendarDaysIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
 import {
   Activity,
@@ -192,6 +192,10 @@ function workspaceSection(options: {
   if (!view) {
     return 'service_types';
   }
+  if (view.plan) {
+    const allowed = snapshot.pendingChanges ? canEdit : Boolean(snapshot.publication);
+    return allowed && snapshot.active?.id === view.plan ? 'detail' : 'unavailable';
+  }
   if (!snapshot.types.length) {
     return canEdit ? 'service_types' : 'no_published';
   }
@@ -266,39 +270,84 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
   const heading = view ? 'plans' : 'service_types';
   const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
   const section = workspaceSection({ snapshot, view, canEdit });
+  const refresh = (
+    <Button
+      size="icon"
+      variant="ghost"
+      aria-label={t('refresh')}
+      title={t('refresh')}
+      loading={pending}
+      onClick={() => {
+        startTransition(() => {
+          void verify();
+          props.onRefresh();
+        });
+      }}
+    >
+      <RefreshCwIcon aria-hidden="true" />
+    </Button>
+  );
+  const warning = changed && (
+    <Alert variant="warning" className="mt-2 print:hidden">
+      {t('version_changed')}
+    </Alert>
+  );
+
+  if (section === 'unavailable') {
+    return <PlannerUnavailable />;
+  }
+  if (section === 'detail' && active && view) {
+    return (
+      <div data-private="" className="wrap-anywhere">
+        {warning}
+        <PlanDetail
+          key={active.id}
+          plan={active}
+          service={service}
+          music={music}
+          snapshot={snapshot}
+          completion={completion}
+          onSchedule={handleSchedule}
+          canEdit={props.canEdit}
+          canPublish={props.canPublish}
+          changed={changed}
+          refresh={refresh}
+          onVerify={verify}
+          getLink={() => props.getMemberLink({ plan: active.id, serviceId: service.selected })}
+          onSwitch={() => {
+            props.onNavigate({ ...view, serviceId: service.selected, published: canEdit });
+          }}
+          onPlan={(plan) => {
+            props.onNavigate({ ...view, plan, serviceId: undefined });
+          }}
+          onSave={save}
+          onBack={() => {
+            props.onNavigate({
+              ...view,
+              plan: undefined,
+              serviceId: undefined,
+              published: props.canEdit ? false : view.published,
+            });
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <div data-private="" className="wrap-anywhere">
       <WorkspacePageHeader
-        className={active ? 'print:py-1 print:[&_h1]:hidden' : undefined}
         heading={t(templates ? 'templates' : heading)}
         metadata={props.churchName}
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={t('refresh')}
-              loading={pending}
-              onClick={() => {
-                startTransition(() => {
-                  void verify();
-                  props.onRefresh();
-                });
-              }}
-            >
-              <RefreshCwIcon aria-hidden="true" />
-            </Button>
+            {refresh}
             {canEdit && !templates && (
               <CreatePlan initial={view ? initial : undefined} snapshot={snapshot} onSave={save} />
             )}
           </div>
         }
       />
-      {changed && (
-        <Alert variant="warning" className="mt-2">
-          {t('version_changed')}
-        </Alert>
-      )}
+      {warning}
       {section === 'no_published' && (
         <Empty className="py-12">
           <CalendarDaysIcon aria-hidden="true" />
@@ -306,49 +355,7 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
         </Empty>
       )}
       {view && section === 'plans' && (
-        <WorkspaceColumns className="@2xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.2fr)] print:block print:pt-0">
-          <PlanList
-            canEdit={canEdit}
-            view={view}
-            snapshot={snapshot}
-            onNavigate={props.onNavigate}
-          />
-          {active && (
-            <PlanDetail
-              key={active.id}
-              plan={active}
-              service={service}
-              music={music}
-              snapshot={snapshot}
-              completion={completion}
-              onSchedule={handleSchedule}
-              canEdit={props.canEdit}
-              canPublish={props.canPublish}
-              changed={changed}
-              onVerify={verify}
-              getLink={() => props.getMemberLink({ plan: active.id, serviceId: service.selected })}
-              onSwitch={() => {
-                props.onNavigate({
-                  tab: view.tab,
-                  page: 0,
-                  plan: active.id,
-                  serviceId: service.selected,
-                  published: canEdit,
-                });
-              }}
-              selected={Boolean(view.plan)}
-              onSave={save}
-              onBack={() => {
-                props.onNavigate({
-                  ...view,
-                  plan: undefined,
-                  serviceId: undefined,
-                  published: props.canEdit ? false : view.published,
-                });
-              }}
-            />
-          )}
-        </WorkspaceColumns>
+        <PlanList canEdit={canEdit} view={view} snapshot={snapshot} onNavigate={props.onNavigate} />
       )}
       {templates && <Templates templates={templates} types={types} onSave={save} />}
       {section === 'service_types' && (
@@ -396,9 +403,19 @@ function focusPagination(from: number, to: number) {
   (button ?? document.querySelector<HTMLSelectElement>('#planner-type'))?.focus();
 }
 
-// Filtering and paging can remount the workspace by changing the implicit first plan.
+function focusPlan(position: { id: string; top: number } | undefined, id?: string) {
+  const row = document.querySelector<HTMLButtonElement>(`#plan-${position?.id ?? id}`);
+  const content = row?.closest('[data-slot="workspace-content"]');
+  if (position && content) {
+    content.scrollTop = position.top;
+  }
+  (row ?? document.querySelector<HTMLSelectElement>('#planner-type'))?.focus();
+}
+
+// Keep list focus across workspace remounts and detail navigation.
 export function PlannerWorkspace(props: WorkspaceProps & { workspaceKey: string }) {
   const previous = useRef(props.view);
+  const listPosition = useRef<{ id: string; top: number }>(undefined);
   useLayoutEffect(() => {
     const from = previous.current;
     const to = props.view;
@@ -413,12 +430,27 @@ export function PlannerWorkspace(props: WorkspaceProps & { workspaceKey: string 
     } else if (from.page !== to.page && !to.plan) {
       focusPagination(from.page, to.page);
     } else if (from.plan !== to.plan) {
-      // On small screens the list and detail replace each other.
-      const back = document.querySelector<HTMLButtonElement>('#planner-back');
-      const row = document.querySelector<HTMLButtonElement>(`#plan-${to.plan ?? from.plan}`);
-      (to.plan && back?.offsetWidth ? back : row)?.focus();
+      if (to.plan) {
+        document.querySelector<HTMLButtonElement>('#planner-back')?.focus();
+        return;
+      }
+      focusPlan(listPosition.current, from.plan);
+      listPosition.current = undefined;
     }
   }, [props.view]);
 
-  return <Workspace key={props.workspaceKey} {...props} />;
+  return (
+    <Workspace
+      key={props.workspaceKey}
+      {...props}
+      onNavigate={(next) => {
+        if (!props.view?.plan && next.plan) {
+          const row = document.querySelector(`#plan-${next.plan}`);
+          const content = row?.closest('[data-slot="workspace-content"]');
+          listPosition.current = { id: next.plan, top: content?.scrollTop ?? 0 };
+        }
+        props.onNavigate(next);
+      }}
+    />
+  );
 }

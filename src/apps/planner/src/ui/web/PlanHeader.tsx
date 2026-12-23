@@ -1,0 +1,293 @@
+import { Badge } from '@sundae/design-system/components/badge';
+import { Button } from '@sundae/design-system/components/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@sundae/design-system/components/popover';
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  BanIcon,
+  ClipboardPlusIcon,
+  CopyIcon,
+  EllipsisIcon,
+  EyeIcon,
+  PencilIcon,
+  Undo2Icon,
+} from 'lucide-react';
+import { useFormatter, useTranslations } from 'use-intl';
+import type { Plan, PlannerActions, PlannerSnapshot } from '../../contracts';
+import { dateAtOffset } from '../../Schedule';
+import { ChangeDialog } from './ChangeDialog';
+import { PrintOrder, PublicationInfo } from './PublicationTools';
+import { SeriesArt } from './SeriesArt';
+import { useChangeDialog } from './useChangeDialog';
+
+function PlanMenu(props: {
+  plan: Plan;
+  onSave: PlannerActions['change'];
+  canChangeStatus: boolean;
+  onPublished?: () => void;
+  types: PlannerSnapshot['types'];
+}) {
+  const t = useTranslations('Planner');
+  const { plan } = props;
+  const { archived, cancelled, order: _order, starts: _starts, ...details } = plan;
+  // Keep the menu mounted until the nested editor has received its saved version.
+  const { value, setValue, save } = useChangeDialog<boolean>({
+    onSave: props.onSave,
+    planVersion: plan.version,
+  });
+  const target = { id: plan.id, version: plan.version };
+  const archive = t(archived ? 'restore' : 'archive');
+  const cancel = t(cancelled ? 'reinstate' : 'cancel');
+  return (
+    <Popover open={Boolean(value)} onOpenChange={setValue}>
+      <PopoverTrigger asChild>
+        <Button
+          className="print:hidden"
+          size="icon"
+          variant="outline"
+          aria-label={t('more')}
+          title={t('more')}
+        >
+          <EllipsisIcon aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-fit gap-0 p-1" aria-label={t('more')}>
+        {!archived && (
+          <ChangeDialog
+            title={t('edit_plan')}
+            hint={t('plan_hint')}
+            submit={t('save_plan')}
+            types={props.types}
+            planVersion={plan.version}
+            create={() => ({ type: 'plan', plan: details })}
+            onSave={save}
+          >
+            <Button variant="ghost" className="justify-start">
+              <PencilIcon aria-hidden="true" />
+              {t('edit_plan')}
+            </Button>
+          </ChangeDialog>
+        )}
+        {props.onPublished && (
+          <Button variant="ghost" className="justify-start" onClick={props.onPublished}>
+            <EyeIcon aria-hidden="true" />
+            {t('view_published')}
+          </Button>
+        )}
+        <ChangeDialog
+          title={t('copy')}
+          hint={t('copy_hint')}
+          sourceDate={plan.date}
+          create={() => ({
+            type: 'copy',
+            ...target,
+            date: dateAtOffset(plan.date, 7),
+            newId: crypto.randomUUID(),
+          })}
+          onSave={save}
+        >
+          <Button variant="ghost" className="justify-start">
+            <CopyIcon aria-hidden="true" />
+            {t('copy')}
+          </Button>
+        </ChangeDialog>
+        <ChangeDialog
+          title={t('save_template')}
+          hint={t('template_hint')}
+          create={() => ({ type: 'saveTemplate', ...target, name: '' })}
+          onSave={save}
+        >
+          <Button variant="ghost" className="justify-start">
+            <ClipboardPlusIcon aria-hidden="true" />
+            {t('save_template')}
+          </Button>
+        </ChangeDialog>
+        {props.canChangeStatus && !archived && (
+          <ChangeDialog
+            title={cancel}
+            hint={t(cancelled ? 'reinstate_hint' : 'cancel_hint')}
+            destructive={!cancelled}
+            create={() => ({ type: 'cancel', ...target, cancelled: !cancelled })}
+            onSave={save}
+          >
+            <Button variant="ghost" className="justify-start">
+              {cancelled ? <Undo2Icon aria-hidden="true" /> : <BanIcon aria-hidden="true" />}
+              {cancel}
+            </Button>
+          </ChangeDialog>
+        )}
+        {props.canChangeStatus && (
+          <ChangeDialog
+            title={archive}
+            hint={t(archived ? 'restore_hint' : 'archive_hint')}
+            create={() => ({ type: 'archive', ...target, archived: !archived })}
+            onSave={save}
+          >
+            <Button variant="ghost" className="justify-start">
+              {archived ? (
+                <ArchiveRestoreIcon aria-hidden="true" />
+              ) : (
+                <ArchiveIcon aria-hidden="true" />
+              )}
+              {archive}
+            </Button>
+          </ChangeDialog>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function PlanDate(props: {
+  plan: Plan;
+  plans: PlannerSnapshot['plans'];
+  onPlan: (id: string) => void;
+}) {
+  const format = useFormatter();
+  const t = useTranslations('Planner');
+  const { plan } = props;
+  const dates = props.plans
+    .filter((entry) => entry.serviceTypeId === plan.serviceTypeId && entry.id !== plan.id)
+    .toSorted((left, right) => left.date.localeCompare(right.date));
+  const previous = dates.findLast((entry) => entry.date < plan.date);
+  const next = dates.find((entry) => entry.date > plan.date);
+  return (
+    <div className="flex items-center gap-1 text-heading-4">
+      {previous && (
+        <Button
+          className="-ms-2 print:hidden"
+          size="icon"
+          variant="ghost"
+          aria-label={t('previous_plan')}
+          title={t('previous_plan')}
+          onClick={() => {
+            props.onPlan(previous.id);
+          }}
+        >
+          <ChevronLeftIcon aria-hidden="true" />
+        </Button>
+      )}
+      <time dateTime={plan.date}>
+        {format.dateTime(new Date(plan.date), { dateStyle: 'full', timeZone: 'UTC' })}
+      </time>
+      {next && (
+        <Button
+          className="print:hidden"
+          size="icon"
+          variant="ghost"
+          aria-label={t('next_plan')}
+          title={t('next_plan')}
+          onClick={() => {
+            props.onPlan(next.id);
+          }}
+        >
+          <ChevronRightIcon aria-hidden="true" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function PublicationStatus(props: { snapshot: PlannerSnapshot; preview: boolean }) {
+  const t = useTranslations('Planner');
+  const { publication, pendingChanges } = props.snapshot;
+  if (props.preview) {
+    return <Badge variant="secondary">{t('preview')}</Badge>;
+  }
+  if (!publication) {
+    return <Badge variant="secondary">{t('draft')}</Badge>;
+  }
+  if (pendingChanges?.length) {
+    return <Badge variant="warning">{t('unpublished_changes')}</Badge>;
+  }
+  return <Badge variant="published">{t('published')}</Badge>;
+}
+
+export function PlanHeader(props: {
+  plan: Plan;
+  snapshot: PlannerSnapshot;
+  preview: boolean;
+  canPublish: boolean;
+  controls: React.ReactNode;
+  onSave: PlannerActions['change'];
+  onBack: () => void;
+  onPlan: (id: string) => void;
+  onPreview: () => void;
+  onSwitch: () => void;
+  onVerify: () => Promise<boolean>;
+}) {
+  const t = useTranslations('Planner');
+  const { plan, snapshot, preview } = props;
+  const { types, publication, pendingChanges } = snapshot;
+  const name = pendingChanges
+    ? types.find((entry) => entry.id === plan.serviceTypeId)?.name
+    : publication?.serviceName;
+  const editing = pendingChanges && !preview;
+  return (
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-3 print:break-after-avoid print:py-1">
+      {plan.series?.trim() && (
+        <SeriesArt className="hidden w-40 shrink-0 rounded-md @3xl/plan:block print:hidden!" />
+      )}
+      <div className="grid min-w-0 flex-[1_1_16rem] gap-1">
+        <div className="flex flex-wrap items-center gap-x-2 text-body-sm text-subtle-foreground">
+          <Button
+            id="planner-back"
+            className="-my-1 -ms-1 px-1 print:hidden"
+            variant="link"
+            aria-label={t('back')}
+            onClick={props.onBack}
+          >
+            {t('plans')}
+          </Button>
+          <span aria-hidden="true" className="print:hidden">
+            /
+          </span>
+          {name}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="min-w-0 text-heading-1 text-heading">{plan.title || name}</h1>
+          <PublicationStatus snapshot={snapshot} preview={preview} />
+          {plan.cancelled && (
+            <Badge variant="destructive">
+              <BanIcon aria-hidden="true" />
+              {t('cancelled')}
+            </Badge>
+          )}
+          {plan.archived && <Badge variant="outline">{t('archived')}</Badge>}
+        </div>
+        <PlanDate plan={plan} plans={snapshot.plans} onPlan={props.onPlan} />
+        {publication && !preview && (
+          <PublicationInfo publication={publication} timezone={plan.timezone} />
+        )}
+      </div>
+      <div className="flex max-w-full flex-wrap items-center gap-2 print:hidden">
+        {props.controls}
+        <PrintOrder onVerify={props.onVerify} />
+        {editing && !plan.archived && !plan.cancelled && (
+          <Button
+            id="planner-preview"
+            variant="outline"
+            className="max-w-full @max-sm/plan:size-control @max-sm/plan:px-0"
+            aria-label={t('preview')}
+            title={t('preview')}
+            onClick={props.onPreview}
+          >
+            <EyeIcon aria-hidden="true" />
+            <span className="hidden @sm/plan:inline">{t('preview')}</span>
+          </Button>
+        )}
+        {editing && (
+          <PlanMenu
+            plan={plan}
+            types={types}
+            onSave={props.onSave}
+            canChangeStatus={!publication || props.canPublish}
+            onPublished={publication && !plan.archived ? props.onSwitch : undefined}
+          />
+        )}
+      </div>
+    </header>
+  );
+}
