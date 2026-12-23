@@ -1,4 +1,5 @@
 import type {
+  CandidateAction,
   CompletionActions,
   HistoryAction,
   OverviewActions,
@@ -9,6 +10,7 @@ import type {
   PlanSource,
   PositionWarnings,
   PlannerActions,
+  PlannerSnapshot,
   PlannerView,
   SongPlanActions,
 } from '@sundae/app-planner/contracts';
@@ -24,6 +26,7 @@ import {
   calendarGeneration,
   changeCalendar,
   changeSchedule,
+  readCandidates,
   readOpenings,
   readPersonalSchedule,
   planStatus,
@@ -72,6 +75,7 @@ async function resolveAccess(target: Target) {
   ) {
     return null;
   }
+  const canEdit = allows(settings.permissions, { [resource]: ['write'] });
   const library = songsApp.permissions[0].key;
   const songs =
     appCatalog.offers(songsApp.id) &&
@@ -81,18 +85,17 @@ async function resolveAccess(target: Target) {
       : undefined;
   return {
     songs,
-    coordinatorId: allows(settings.permissions, {
-      [resource]: ['write'],
-      [plannerApp.permissions[2].key]: ['write'],
-    })
-      ? target.userId
-      : undefined,
+    coordinatorId:
+      canEdit && allows(settings.permissions, { [plannerApp.permissions[2].key]: ['write'] })
+        ? target.userId
+        : undefined,
     db: appRuntime.db,
     churchId: church.id,
-    publisher: allows(settings.permissions, { [plannerApp.permissions[1].key]: ['write'] })
-      ? { id: session.user.id, name: session.user.name }
-      : undefined,
-    canEdit: allows(settings.permissions, { [resource]: ['write'] }),
+    publisher:
+      canEdit && allows(settings.permissions, { [plannerApp.permissions[1].key]: ['write'] })
+        ? { id: session.user.id, name: session.user.name }
+        : undefined,
+    canEdit,
   };
 }
 
@@ -353,7 +356,7 @@ function completionActions(target: Target, source: PlanSource): CompletionAction
     save: async (input) => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current) {
+      if (!current?.publisher) {
         return 'unavailable';
       }
       const result = await saveCompletion({ ...current, target: source, input });
@@ -365,6 +368,61 @@ function completionActions(target: Target, source: PlanSource): CompletionAction
   };
 }
 
+function candidateAction(target: Target, draft: PlanSource): CandidateAction {
+  return async (request) => {
+    'use server';
+    const current = await resolveAccess(target);
+    if (!current?.coordinatorId || request?.id !== draft.id || request.version !== draft.version) {
+      return null;
+    }
+    try {
+      return await readCandidates({
+        db: current.db,
+        churchId: current.churchId,
+        userId: current.coordinatorId,
+        request,
+      });
+    } catch {
+      // Database errors can include the private roster in their query parameters.
+      throw new Error('Planner candidate lookup failed');
+    }
+  };
+}
+
+function workspaceView(
+  view: PlannerView | 'templates' | undefined,
+  snapshot: PlannerSnapshot,
+): PlannerView | undefined {
+  if (!view || view === 'templates') {
+    return undefined;
+  }
+  // Keep stale item and position IDs for the authorized panel to report a missing target.
+  if (view.panel === 'teams' && !snapshot.team) {
+    const { panel: _panel, positionId: _position, ...order } = view;
+    return order;
+  }
+  const { active } = snapshot;
+  if (
+    view.panel === 'music' &&
+    (!active ||
+      active.cancelled ||
+      active.archived ||
+      !active.order.items.some((item) => item.kind === 'song'))
+  ) {
+    return { ...view, panel: 'order' };
+  }
+  return view;
+}
+
+// A filtered index can show coverage without loading a plan or its roster.
+function showsStaffing(snapshot: PlannerSnapshot) {
+  return (
+    Boolean(snapshot.team ?? snapshot.musicians) ||
+    snapshot.plans.some((row) => row.coverage) ||
+    Boolean(snapshot.leaders?.some((choice) => choice.leader !== choice.name))
+  );
+}
+
 export async function getPlannerAccess(params: DashboardParams, view?: PlannerView | 'templates') {
   const { churchName, target, access } = await workspace(params);
   const snapshot = await readPlanner({ ...access, view });
@@ -372,7 +430,8 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     notFound();
   }
   const { canEdit } = access;
-  const published = !canEdit || (view !== 'templates' && view?.published);
+  const selected = workspaceView(view, snapshot);
+  const published = !canEdit || Boolean(selected?.published);
   const { active } = snapshot;
   const source: PlanSource | undefined = active && {
     id: active.id,
@@ -382,9 +441,13 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
   const reviewedWarnings = snapshot.team?.positions
     .filter((entry) => entry.volunteer && !snapshot.team?.withdrawOnly)
     .map(({ id, overlap, unavailable }) => ({ id, overlap, unavailable }));
-  const coordinator = Boolean(snapshot.team ?? snapshot.musicians);
+  const coordinator = showsStaffing(snapshot);
   const reporting = Boolean(snapshot.completions?.length);
   const actions: PlannerActions = {
+    candidates:
+      source?.source === 'draft' && snapshot.team && !snapshot.team.withdrawOnly
+        ? candidateAction(target, source)
+        : undefined,
     completion: reporting && source ? completionActions(target, source) : undefined,
     schedule:
       reviewedWarnings && active
@@ -416,7 +479,7 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
         !current ||
         (!published && !current.canEdit) ||
         (coordinator && !current.coordinatorId) ||
-        (reporting && (!current.canEdit || !current.publisher))
+        (reporting && !current.publisher)
       ) {
         return null;
       }
@@ -431,7 +494,8 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
   return {
     actions,
     canEdit,
-    canPublish: Boolean(access.publisher) && canEdit,
+    canPublish: Boolean(access.publisher),
+    view: selected,
     snapshot,
     churchName,
     workspaceKey: `${target.userId}.${target.churchId}.${active?.id ?? ''}.${published ? 'published' : 'draft'}`,
@@ -448,7 +512,7 @@ export async function getOverviewAccess(params: DashboardParams, view: OverviewV
     batch: async (input, fingerprint) => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current?.canEdit) {
+      if (!current?.canEdit || (input?.type === 'rotate' && !current.coordinatorId)) {
         return 'unavailable';
       }
       const result = await planBatch({ ...current, input, fingerprint });
@@ -480,7 +544,7 @@ export async function getOverviewAccess(params: DashboardParams, view: OverviewV
       overview.period,
       overview.compare,
       access.canEdit,
-      access.coordinatorId,
+      Boolean(overview.team),
     ]),
   };
 }

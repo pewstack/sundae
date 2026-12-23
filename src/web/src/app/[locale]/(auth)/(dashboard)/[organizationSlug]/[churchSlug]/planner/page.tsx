@@ -12,5 +12,5 @@ export default async function PlansPage(props: {
   setRequestLocale(params.locale);
   const view = plannerView(await props.searchParams);
   const access = await getPlannerAccess(params, view);
-  return <PlannerDashboardHost {...access} view={view} />;
+  return <PlannerDashboardHost {...access} />;
 }
