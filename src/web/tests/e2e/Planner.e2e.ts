@@ -1,3 +1,4 @@
+import { faker } from '@faker-js/faker';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import {
@@ -22,7 +23,10 @@ async function enablePlanner(page: Page, name: string) {
 }
 
 async function startPlanning(page: Page) {
-  await signUpAndCreateOrganization(page);
+  const { testId, project } = test.info();
+  // Reproduce the organization slug and guest account in the shared onboarding helpers.
+  faker.seed([...new TextEncoder().encode(testId)]);
+  await signUpAndCreateOrganization(page, `planner-${project.name}-${testId}@example.com`);
   await openChurches(page);
   await enablePlanner(page, 'North');
   const root = page.url().replace(/\/churches$/u, '');
@@ -33,7 +37,7 @@ async function startPlanning(page: Page) {
   await expect(dialog.getByLabel('Service time zone')).toHaveValue('America/New_York');
   await dialog.getByLabel('Venue').fill('Main hall');
   await dialog.getByRole('button', { name: 'Save service type' }).click();
-  await page.getByRole('button', { name: 'New plan' }).click();
+  await page.getByRole('button', { name: 'New plan', exact: true }).click();
   await dialog.getByLabel('Service date').fill('2030-03-03');
   await dialog.getByLabel('Theme').fill('Grace');
   await dialog.getByLabel('Notes').fill('Private rehearsal notes');
@@ -44,6 +48,77 @@ async function saveDraft(page: Page) {
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page).toHaveURL(/[?&]plan=/u);
+}
+
+async function editPlan(page: Page) {
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'Edit plan' }).click();
+}
+
+function orderEditor(page: Page) {
+  return page.locator('#order-editor');
+}
+
+async function saveChanges(page: Page) {
+  const editor = orderEditor(page);
+  await editor.getByRole('button', { name: 'Save changes' }).press('Enter');
+  await expect(editor).toBeHidden();
+  await expect(page.getByText('Changes saved to draft')).toBeVisible();
+}
+
+async function selectService(page: Page, time: string) {
+  await page
+    .getByRole('combobox', { name: 'Service time', exact: true })
+    .selectOption({ label: time });
+}
+
+async function addPosition(page: Page, options: { name: string; group?: string; time?: string }) {
+  const add = page.getByRole('button', { name: 'Add position', exact: true });
+  await expect(add).toBeEnabled();
+  await add.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Add position' });
+  await dialog.getByLabel('Position', { exact: true }).fill(options.name);
+  if (options.group) {
+    await dialog.getByLabel('Team', { exact: true }).fill(options.group);
+  }
+  if (options.time) {
+    await dialog.getByLabel('Service time', { exact: true }).selectOption({ label: options.time });
+  }
+  await dialog.getByRole('button', { name: 'Add position' }).press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeEnabled();
+}
+
+async function addItem(
+  page: Page,
+  options: {
+    title: string;
+    duration: string;
+    key?: string;
+    leader?: string;
+    placement?: 'response' | 'closing';
+    laterOnly?: boolean;
+  },
+) {
+  await page.getByRole('button', { name: 'Add item' }).press('Enter');
+  const item = orderEditor(page);
+  if (options.key) {
+    await item.getByLabel('Item type').selectOption('song');
+    await item.getByLabel('Key', { exact: true }).fill(options.key);
+  }
+  await item.getByLabel('Title', { exact: true }).fill(options.title);
+  await item.getByLabel(/Duration/u).fill(options.duration);
+  if (options.leader) {
+    await item.getByLabel('Person or role').fill(options.leader);
+  }
+  if (options.laterOnly) {
+    await item.getByRole('checkbox', { name: '09:00' }).press('Space');
+  }
+  if (options.placement) {
+    await item.getByText('More options').press('Enter');
+    await item.getByLabel('Placement in Overview').selectOption(options.placement);
+  }
+  await saveChanges(page);
 }
 
 async function publishSong(page: Page, root: string, chart = '[G]Rehearsed words') {
@@ -97,6 +172,132 @@ async function readTranslations(page: Page, link: string) {
 }
 
 test.describe('Planner', () => {
+  test('restores filtered plans and guards browser history and app switches', async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const root = await startPlanning(page);
+    await page.getByLabel('Title (optional)').fill('Living water');
+    await saveDraft(page);
+    await page.getByRole('button', { name: 'Back to plans' }).press('Enter');
+    await page.getByRole('button', { name: 'New plan', exact: true }).press('Enter');
+    await page.getByLabel('Title (optional)').fill('The sower');
+    await page.getByLabel('Service date').fill('2029-10-07');
+    await saveDraft(page);
+    // Twenty earlier matches put Living water on page two, outside the initial list.
+    await page.goto(`${root}/planner/overview`);
+    await page.getByRole('button', { name: 'Plan multiple services' }).press('Enter');
+    const series = page.getByRole('dialog');
+    await series.getByLabel('First service date').fill('2029-10-14');
+    await series.getByLabel('Dates to review').fill('20');
+    await series.getByLabel('Sermon series').fill('Living streams');
+    await series.getByRole('button', { name: 'Review dates' }).press('Enter');
+    await series.getByRole('button', { name: 'Create drafts' }).press('Enter');
+    await expect(series).toBeHidden();
+    await page.goto(`${root}/planner?month=2030-03`);
+    const search = page.getByRole('searchbox', { name: 'Title or series' });
+    const type = page.getByLabel('Service type', { exact: true });
+    const row = page.getByRole('button', { name: /10:00.*Living water.*Draft/u });
+    const other = page.getByRole('button', { name: /10:00.*The sower.*Draft/u });
+    await expect(other).toBeVisible();
+    await type.selectOption({ label: 'Sunday worship' });
+    await expect(page).toHaveURL(/type=/u);
+    await search.fill('Living');
+    await search.press('Enter');
+    await expect(other).toHaveCount(0);
+    await expect(page.getByText('Page 1', { exact: true })).toBeVisible();
+    await expect(row).toHaveCount(0);
+    const day = page.getByRole('button', { name: /Sunday, March 3, 2030, scheduled events/u });
+    await day.press('Enter');
+    await expect(row).toBeFocused();
+    await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /^10:00 Sunday worship/u }).press('Enter');
+    await expect(page).toHaveURL(/service=/u);
+    await page.reload();
+    const back = page.getByRole('button', { name: 'Back to plans' });
+    await back.press('Enter');
+    await expect(row).toBeFocused();
+    await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+    await expect(day).toHaveAttribute('aria-pressed', 'true');
+    await expect(type.locator('option:checked')).toHaveText('Sunday worship');
+    await expect(search).toHaveValue('Living');
+    await expect(other).toHaveCount(0);
+    const list = page.url();
+    await row.press('Enter');
+    await expect(back).toBeFocused();
+    const detail = page.url();
+    const add = page.getByRole('button', { name: 'Add item', exact: true });
+    await add.press('Enter');
+    const title = orderEditor(page).getByLabel('Title', { exact: true });
+    await title.fill('Unsaved welcome');
+    const guard = page.getByRole('alertdialog');
+    const keep = guard.getByRole('button', { name: 'Keep editing' });
+    const discard = guard.getByRole('button', { name: 'Discard changes' });
+    // A cancelled Back never commits, so Playwright waits until a traversal is allowed.
+    const firstBack = page.goBack();
+    await expect(keep).toBeFocused();
+    await keep.press('Enter');
+    await expect(guard).toBeHidden();
+    await expect(page).toHaveURL(detail);
+    await expect(title).toHaveValue('Unsaved welcome');
+    await Promise.all([firstBack, page.goBack(), discard.press('Enter')]);
+    await expect(page).toHaveURL(list);
+    await expect(row).toBeFocused();
+    await page.goForward();
+    await expect(page).toHaveURL(detail);
+    await expect(add).toBeVisible();
+    await expect(orderEditor(page)).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(list);
+    await expect(row).toBeFocused();
+    await page.goForward();
+    await expect(page).toHaveURL(detail);
+    await add.press('Enter');
+    await title.fill('New introduction');
+    await title.press('Escape');
+    await keep.press('Enter');
+    await expect(title).toHaveValue('New introduction');
+
+    // Observe the real shell callback, preserving its router push.
+    const calls = await page.evaluateHandle(() => {
+      const counts = { proceeds: 0 };
+      document.addEventListener(
+        'sundae:before-navigate',
+        (event) => {
+          if (event instanceof CustomEvent) {
+            const navigation: { proceed: () => void } = event.detail;
+            const { proceed } = navigation;
+            navigation.proceed = () => {
+              counts.proceeds += 1;
+              proceed();
+            };
+          }
+        },
+        true,
+      );
+      return counts;
+    });
+    const apps = page.getByRole('button', { name: 'All apps' });
+    const organization = page.getByRole('menuitem', { name: 'Organization' });
+    await apps.click();
+    await organization.click();
+    await keep.press('Enter');
+    await expect(guard).toBeHidden();
+    await expect(page).toHaveURL(detail);
+    await expect(title).toHaveValue('New introduction');
+    expect(await calls.jsonValue()).toEqual({ proceeds: 0 });
+    await apps.click();
+    await organization.click();
+    await expect(discard).toBeVisible();
+    expect(await calls.jsonValue()).toEqual({ proceeds: 0 });
+    await discard.press('Enter');
+    await expect(page.getByLabel('Organization name', { exact: true })).toBeVisible();
+    expect(await calls.jsonValue()).toEqual({ proceeds: 1 });
+    await page.goBack();
+    await expect(page).toHaveURL(detail);
+    await expect(orderEditor(page)).toBeHidden();
+    await expect(page.getByText('No items yet')).toBeVisible();
+  });
+
   test('confirms, corrects and recalls a performance without changing the order or chart', async ({
     page,
   }) => {
@@ -111,24 +312,24 @@ test.describe('Planner', () => {
       '# Verse\n[G]Rehearsed words\n# Chorus\n[G]Finish together',
     );
     await page.goto(draft);
-    await page.getByRole('button', { name: 'Edit order' }).click();
-    const order = page.getByRole('dialog', { name: 'Edit order' });
-    await order.getByRole('button', { name: 'Add from library' }).click();
+    const order = page.getByRole('tabpanel', { name: 'Order' });
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await orderEditor(page).getByRole('button', { name: 'Add from library' }).click();
     const library = page.getByRole('dialog', { name: 'Add from library' });
     await library.getByRole('button', { name: /Daybreak/u }).click();
-    await order.getByRole('button', { name: 'Edit item Daybreak' }).click();
-    const editor = page.getByRole('dialog', { name: 'Edit item' });
+    const editor = orderEditor(page);
     await editor.getByRole('button', { name: '2 · Chorus' }).press('Enter');
     await editor.getByRole('button', { name: '2 · Chorus' }).press('Enter');
     await editor.getByLabel('Song leader').selectOption({ label: 'Owner' });
     await editor.getByLabel('Transition to next song').fill('Hold the last chord');
+    await editor.getByText('More options').click();
     await editor.getByLabel('Reference recording').fill('http://example.org/song');
-    await expect(editor.getByRole('button', { name: 'Apply changes' })).toBeDisabled();
+    await editor.getByRole('button', { name: 'Save changes' }).click();
+    await expect(editor.getByLabel('Reference recording')).toBeFocused();
+    await expect(editor.getByLabel('Reference recording')).toHaveAttribute('aria-invalid', 'true');
     await editor.getByLabel('Reference recording').fill('https://example.org/song');
     await editor.getByLabel('Rehearsal resource').fill('https://example.org/part');
-    await editor.getByRole('button', { name: 'Apply changes' }).click();
-    await order.getByRole('button', { name: 'Save order' }).click();
-    await expect(order).toBeHidden();
+    await saveChanges(page);
     await page.getByRole('button', { name: 'Member preview' }).click();
     await approve(page, 'Publish plan');
     const published = page.url();
@@ -176,15 +377,12 @@ test.describe('Planner', () => {
     await expect(page.getByText(/· E · Owner/u)).toBeVisible();
     await expect(page.getByText('[G]Rehearsed words')).toBeAttached();
     await page.goto(draft);
-    await page.getByRole('button', { name: 'Edit order' }).click();
     await order.getByRole('button', { name: 'Edit item Daybreak' }).click();
     await expect(editor.getByText(/last performed this arrangement in E/u)).toBeVisible();
     await expect(editor.getByLabel('Key', { exact: true })).toHaveValue('G');
     await editor.getByRole('button', { name: 'Use E', exact: true }).press('Enter');
     await expect(editor.getByLabel('Key', { exact: true })).toHaveValue('E');
-    await editor.getByRole('button', { name: 'Apply changes' }).click();
-    await order.getByRole('button', { name: 'Save order' }).click();
-    await expect(order).toBeHidden();
+    await saveChanges(page);
     await page.goto(published);
     await expect(page.getByRole('article').getByText('G', { exact: true })).toBeVisible();
     await settings.getByRole('button', { name: 'Disable Songs' }).click();
@@ -228,6 +426,8 @@ test.describe('Planner', () => {
     await phone.setViewportSize({ width: 320, height: 720 });
     await phone.goto(original);
     await expect(phone.getByRole('heading', { name: 'Family Sunday' })).toBeVisible();
+    await phone.getByRole('button', { name: 'Plan information' }).click();
+    await phone.getByRole('button', { name: 'Plan details' }).click();
     await expect(phone.getByText('Private rehearsal notes')).toBeVisible();
     await expect(phone.getByText('Romans 5')).toBeVisible();
     await phone.getByRole('button', { name: 'More actions' }).click();
@@ -243,13 +443,14 @@ test.describe('Planner', () => {
       '2030-03-10T10:00',
       '2030-03-10T11:30',
     ];
+    await phone.getByRole('button', { name: 'Plan information' }).click();
     await Promise.all(
       expectedTimes.map(async (value) => {
         await expect(article.locator(`time[datetime="${value}"]`)).toBeVisible();
       }),
     );
-    await phone.getByRole('button', { name: 'Edit plan' }).click();
-    const editor = phone.getByRole('dialog');
+    await editPlan(phone);
+    const editor = phone.getByRole('dialog', { name: 'Edit plan' });
     expect(
       await editor.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();
@@ -258,18 +459,24 @@ test.describe('Planner', () => {
     await expect(article.getByRole('heading', { name: 'Sunday worship' })).toBeVisible();
     await phone.getByRole('button', { name: 'More actions' }).click();
     await phone.getByRole('button', { name: 'Cancel service' }).click();
-    await editor.getByRole('button', { name: 'Cancel service' }).click();
+    await phone
+      .getByRole('dialog', { name: 'Cancel service' })
+      .getByRole('button', { name: 'Cancel service' })
+      .click();
     await expect(article.getByText('Cancelled')).toBeVisible();
     await phone.getByRole('button', { name: 'More actions' }).click();
     await phone.getByRole('button', { name: 'Archive plan' }).click();
-    await editor.getByRole('button', { name: 'Archive plan' }).click();
+    await phone
+      .getByRole('dialog', { name: 'Archive plan' })
+      .getByRole('button', { name: 'Archive plan' })
+      .click();
     await expect(phone).toHaveURL(/tab=archived/u);
     await phone.getByRole('button', { name: 'Back to plans' }).click();
     await expect(phone.getByRole('tab', { name: 'Archived' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    await expect(phone.getByRole('button', { name: /Sunday worship/u })).toBeVisible();
+    await expect(phone.getByRole('button', { name: /Sunday worship.*Cancelled/u })).toBeVisible();
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
@@ -288,20 +495,27 @@ test.describe('Planner', () => {
     const original = page.url();
     const other = await page.context().newPage();
     await other.goto(original);
-    await other.getByRole('button', { name: 'Edit plan' }).click();
+    await editPlan(other);
     await other.getByLabel('Theme').fill('Still writing');
-    await page.getByRole('button', { name: 'Edit plan' }).click();
+    await editPlan(page);
     await page.getByLabel('Theme').fill('A new theme');
     await saveDraft(page);
     await other.getByRole('button', { name: 'Save draft' }).click();
     await expect(other.getByRole('alert')).toContainText('Someone saved a newer version');
     await expect(other.getByLabel('Theme')).toHaveValue('Still writing');
     await other.getByRole('button', { name: 'Close', exact: true }).click();
-    await other.getByRole('button', { name: 'Edit order' }).click();
+    await expect(other.getByRole('dialog', { name: 'Edit plan' })).toBeHidden();
+    await other.keyboard.press('Escape');
+    await other.getByRole('button', { name: 'Edit target length' }).click();
     await other.getByLabel(/Target length/u).fill('60');
-    await other.getByRole('button', { name: 'Save order' }).click();
-    await expect(other.getByRole('alert')).toContainText('Someone saved a newer version');
+    await other.getByRole('button', { name: 'Save changes' }).click();
+    await expect(orderEditor(other)).toContainText('Your edits are still here');
     await expect(other.getByLabel(/Target length/u)).toHaveValue('60');
+    await other.getByRole('button', { name: 'Review latest draft' }).click();
+    await expect(orderEditor(other)).toContainText('No target length');
+    await other.getByRole('button', { name: 'Reapply changes' }).click();
+    await expect(other.getByLabel(/Target length/u)).toHaveValue('60');
+    await saveChanges(other);
     await other.close();
     await page.getByRole('link', { name: 'Service types' }).click();
     await page.getByRole('button', { name: 'Edit Sunday worship' }).click();
@@ -309,7 +523,7 @@ test.describe('Planner', () => {
     await page.getByRole('button', { name: 'Save service type' }).click();
     await expect(page.getByText(/Chapel/u)).toBeVisible();
     await page.getByRole('link', { name: 'Plans', exact: true }).click();
-    await page.getByRole('button', { name: 'New plan' }).click();
+    await page.getByRole('button', { name: 'New plan', exact: true }).click();
     await expect(page.getByLabel('Venue')).toHaveValue('Chapel');
     await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Upcoming' }).press('ArrowRight');
@@ -320,14 +534,19 @@ test.describe('Planner', () => {
       .getByLabel('Service type', { exact: true })
       .selectOption({ label: 'Sunday worship' });
     await expect(page).toHaveURL(/type=/u);
+    await expect(page.getByRole('article')).toHaveCount(0);
+    const row = page.getByRole('button', { name: /Sunday worship.*A new theme/u });
+    await row.press('Enter');
+    await page.getByRole('button', { name: 'Plan details' }).click();
     await expect(page.getByRole('article')).toContainText('Main hall');
     await expect(page.getByRole('article')).toContainText('A new theme');
     await page.setViewportSize({ width: 320, height: 720 });
     const localized = new URL(original);
     localized.pathname = `/fr${localized.pathname}`;
     await page.goto(localized.href);
+    await page.getByRole('button', { name: 'Autres actions' }).click();
     await page.getByRole('button', { name: 'Modifier le plan' }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog', { name: 'Modifier le plan' });
     await expect(dialog.getByLabel('Fuseau horaire du culte')).toHaveValue('America/New_York');
     expect(
       await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
@@ -362,7 +581,7 @@ test.describe('Planner', () => {
     await expect(member.getByText('Saved', { exact: true })).toBeVisible();
     await reader.goto(`${root}/planner`);
     await expect(reader.getByText('No published plans yet')).toBeVisible();
-    await expect(reader.getByRole('button', { name: 'New plan' })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'New plan', exact: true })).toHaveCount(0);
     await expect(reader.getByRole('link', { name: 'Templates' })).toHaveCount(0);
     const templates = await reader.request.get(`${root}/planner/templates`);
     expect(templates.status()).toBe(404);
@@ -392,13 +611,23 @@ test.describe('Planner', () => {
     await expect(reader.getByText('Planner or this plan is unavailable.')).toBeVisible();
     const unpublished = await reader.request.get(`${link}&published=1`);
     expect(unpublished.status()).toBe(404);
+
+    await reader.goto(link);
+    await reader.getByRole('button', { name: 'Add item' }).press('Enter');
+    await orderEditor(reader).getByLabel('Title', { exact: true }).fill('Unfinished reading');
+    await member.getByRole('checkbox', { name: 'Write Service plans' }).uncheck();
+    await saveRole();
+    await reader.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(reader.getByText('Planner or this plan is unavailable.')).toBeVisible();
+    await expect(orderEditor(reader)).toHaveCount(0);
+    await expect(reader.getByText('Private rehearsal notes')).toHaveCount(0);
     await reader.close();
     await settings.getByRole('link', { name: 'Back to churches' }).click();
     await enablePlanner(settings, 'South');
     const south = link.replace('/north/', '/south/');
     const otherChurch = await settings.request.get(south);
     expect(otherChurch.status()).toBe(404);
-    await page.getByRole('button', { name: 'Edit plan' }).click();
+    await editPlan(page);
     await settings.goto(`${root}/churches`);
     await settings.getByRole('link', { name: 'North', exact: true }).click();
     await settings.getByRole('button', { name: 'Disable Planner' }).click();
@@ -426,23 +655,22 @@ test.describe('Planner', () => {
     await dialog.getByRole('button', { name: 'Add to plan' }).click();
     await expect(page.getByText('Song added to the plan')).toBeVisible();
     await page.goto(draft);
-    await page.getByRole('button', { name: 'Edit order' }).click();
-    const order = page.getByRole('dialog', { name: 'Edit order' });
-    const edit = page.getByRole('dialog', { name: 'Edit item' });
+    const order = page.getByRole('tabpanel', { name: 'Order' });
+    const edit = orderEditor(page);
     await order.getByRole('button', { name: 'Edit item Daybreak' }).click();
     await edit.getByLabel(/Duration/u).fill('4:30');
-    await edit.getByRole('button', { name: 'Apply changes' }).click();
-    await order.getByRole('button', { name: 'Add item' }).click();
-    const item = page.getByRole('dialog', { name: 'Add item' });
+    await saveChanges(page);
+    await page.getByRole('button', { name: 'Add item' }).click();
+    const item = orderEditor(page);
     await item.getByLabel('Title', { exact: true }).fill('Second welcome');
     await item.getByLabel(/Duration/u).fill('2');
+    await item.getByText('More options').click();
     await item.getByLabel('Technical notes').fill('Mic on');
     await item.getByRole('checkbox', { name: '10:00' }).uncheck();
-    await item.getByRole('button', { name: 'Add item' }).click();
-    await order.getByRole('button', { name: 'Save order' }).click();
-    await expect(order).toBeHidden();
+    await saveChanges(page);
     await page.getByRole('button', { name: 'Member preview' }).click();
-    await expect(page.getByRole('button', { name: 'Edit order' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add item' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Teams' })).toHaveCount(0);
     await expect(page.getByText('First publication')).toBeVisible();
     await approve(page, 'Publish plan');
     await page.getByRole('button', { name: 'Share plan' }).click();
@@ -472,25 +700,28 @@ test.describe('Planner', () => {
     await expect(member.getByText('Saved', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Open draft' }).click();
-    await page.getByRole('button', { name: 'Edit plan' }).click();
+    await editPlan(page);
     await dialog.getByLabel('Notes').fill('Unpublished note');
     await saveDraft(page);
-    await page.getByRole('button', { name: 'Edit order' }).click();
     await order.getByRole('button', { name: 'Edit item Daybreak' }).click();
     await edit.getByLabel('Key', { exact: true }).selectOption('D');
-    await edit.getByLabel('Transition cue').fill('Begin after the reading');
-    await edit.getByRole('button', { name: 'Apply changes' }).click();
-    await order.getByRole('button', { name: 'Save order' }).click();
-    await expect(order).toBeHidden();
+    await edit.getByLabel('Entrance cue').fill('Begin after the reading');
+    await saveChanges(page);
     await page.getByRole('button', { name: 'Member preview' }).click();
     await expect(page.getByText(/Key changed from G to D/u)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Review changes' })).toBeFocused();
 
     await Promise.all(
       [link, draft, `${root}/planner`].map(async (url) => {
         const response = await reader.request.get(url);
         expect(response.status()).toBe(200);
         const html = await response.text();
-        expect(html).toContain('Private rehearsal notes');
+        if (url === link || url === draft) {
+          expect(html).toContain('Private rehearsal notes');
+        } else {
+          expect(html).toContain('Sunday worship');
+          expect(html).not.toContain('Private rehearsal notes');
+        }
         expect(html).not.toContain('Unpublished note');
         expect(html).not.toContain('Begin after the reading');
       }),
@@ -498,6 +729,9 @@ test.describe('Planner', () => {
     await reader.goto(link);
     const article = reader.getByRole('article');
     await expect(article).toContainText('Private rehearsal notes');
+    await expect(article.getByRole('tab', { name: 'Teams' })).toHaveCount(0);
+    await expect(article.getByText('G', { exact: true })).toBeVisible();
+    await expect(article.getByText('D', { exact: true })).toHaveCount(0);
     await expect(article.getByRole('button', { name: 'Open draft' })).toHaveCount(0);
     await article.getByRole('tab', { name: 'Music' }).click();
     await expect(article).toContainText('[G]Rehearsed words');
@@ -584,12 +818,15 @@ test.describe('Planner', () => {
     await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
     await saveDraft(page);
     const original = page.url();
-    await page.getByRole('button', { name: 'Edit order' }).click();
-    const order = page.getByRole('dialog', { name: 'Edit order' });
-    await order.getByLabel(/Target length/u).fill('10');
-    const item = page.getByRole('dialog', { name: 'Add item' });
+    const order = page.getByRole('tabpanel', { name: 'Order' });
+    await page.getByRole('button', { name: 'Edit target length' }).click();
+    await orderEditor(page)
+      .getByLabel(/Target length/u)
+      .fill('10');
+    await saveChanges(page);
+    const item = orderEditor(page);
     async function add(kind: string, title: string) {
-      await order.getByRole('button', { name: 'Add item' }).click();
+      await page.getByRole('button', { name: 'Add item' }).click();
       await item.getByLabel('Item type').selectOption(kind);
       if (title) {
         await item
@@ -597,26 +834,26 @@ test.describe('Planner', () => {
           .fill(title);
       }
     }
-    const apply = item.getByRole('button', { name: 'Add item' });
     await add('general', 'Sound check');
     await item.getByLabel('Section').selectOption('before');
     await item.getByLabel(/Duration/u).fill('5');
-    await apply.click();
+    await saveChanges(page);
     await add('heading', 'Gathering');
-    await apply.click();
+    await saveChanges(page);
     await add('reading', 'John 3');
     await item.getByLabel(/Duration/u).fill('2');
-    await apply.click();
+    await saveChanges(page);
     await add('song', 'Amazing Grace');
     await item.getByLabel('Key').fill('G');
     await item.getByLabel(/Duration/u).fill('3:30');
     await item.getByLabel('Person or role').fill('Worship leader');
+    await item.getByText('More options').click();
     await item.getByLabel('Music notes').fill('Piano intro');
-    await item.getByLabel('Transition cue').fill('Lights up');
+    await item.getByLabel('Entrance cue').fill('Lights up');
     await item.getByLabel('Technical notes').fill('Mic 1');
-    await apply.click();
+    await saveChanges(page);
     const song = order.getByRole('button', { name: 'Edit item Amazing Grace' });
-    await order.getByRole('button', { name: 'Move Amazing Grace up' }).press('Enter');
+    await song.press('Alt+ArrowUp');
     await expect(song).toBeFocused();
     const rows = order.getByRole('button', { name: /^Edit item /u });
     await expect(rows.nth(2)).toHaveAccessibleName('Edit item Amazing Grace');
@@ -627,28 +864,29 @@ test.describe('Planner', () => {
     await expect(song).toHaveCount(2);
     await order.getByRole('button', { name: 'Options for Amazing Grace' }).last().click();
     await page.getByRole('menuitem', { name: 'Remove item' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove item' }).click();
     await expect(song).toHaveCount(1);
     await add('placeholder', '');
     await item.getByLabel('Section').selectOption('after');
     await item.getByLabel(/Duration/u).fill('1');
-    await apply.click();
+    await saveChanges(page);
     await add('general', 'Baptism');
     await item.getByLabel(/Duration/u).fill('8');
     await item.getByRole('checkbox', { name: '10:00' }).uncheck();
-    await apply.click();
+    await saveChanges(page);
     await expect(order.getByText('10:00 – 10:05:30')).toBeVisible();
     await expect(order.getByText('11:30 – 11:43:30')).toBeVisible();
     await expect(order.getByText('3:30 over target')).toBeVisible();
-    await order.getByRole('button', { name: 'Save order' }).click();
-    await expect(dialog).toBeHidden();
     const detail = page.getByRole('article');
-    await expect(detail.getByRole('heading', { name: 'Gathering' })).toBeVisible();
+    await expect(detail.getByRole('button', { name: 'Edit item Gathering' })).toBeVisible();
     await expect(detail.getByText('09:55').filter({ visible: true })).toBeVisible();
-    await expect(detail.getByText('Baptism')).toBeHidden();
+    const baptism = detail.getByRole('row').filter({ hasText: 'Baptism' });
+    await expect(baptism.getByText('Not included at 10:00')).toBeAttached();
+    await expect(baptism.getByText('11:35:30')).toBeVisible();
     await detail.getByRole('button', { name: /11:30/u }).click();
     await expect(detail.getByText('Baptism')).toBeVisible();
     await expect(
-      detail.getByText('11:43:30', { exact: true }).filter({ visible: true }),
+      detail.getByRole('row').filter({ hasText: 'End of service' }).getByText('11:43:30'),
     ).toBeVisible();
     await detail.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('button', { name: 'Save as template' }).click();
@@ -661,55 +899,54 @@ test.describe('Planner', () => {
     await expect(page).not.toHaveURL(original);
     await expect(detail.getByText('Private rehearsal notes')).toHaveCount(0);
     await page.setViewportSize({ width: 320, height: 720 });
-    await detail.getByRole('button', { name: /11:30/u }).click();
+    await selectService(page, '11:30');
     await expect(detail.getByText('Baptism')).toBeVisible();
-    await detail.getByRole('button', { name: 'Edit order' }).click();
-    await expect(order.getByRole('button', { name: /11:30/u })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect(order.getByRole('combobox').locator('option:checked')).toHaveText('11:30');
+    await expect(order.getByText('11:35:30', { exact: true })).toBeVisible();
     expect(
       await order.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();
     await song.click();
-    const editor = page.getByRole('dialog', { name: 'Edit item' });
+    const editor = orderEditor(page);
     expect(
       await editor.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();
     await editor.getByLabel('Key').fill('D');
     await editor.getByLabel(/Duration/u).fill('4');
-    await editor.getByRole('button', { name: 'Apply changes' }).click();
-    await order.getByRole('button', { name: 'Save order' }).click();
+    await saveChanges(page);
     await expect(detail.getByText('D', { exact: true })).toBeVisible();
     await expect(detail.getByText('10:00 – 10:06')).toBeVisible();
-    await detail.getByRole('button', { name: 'Edit plan' }).click();
-    await dialog.getByRole('button', { name: 'Remove Service time 11:30' }).click();
+    await editPlan(page);
+    const planDialog = page.getByRole('dialog', { name: 'Edit plan' });
+    await planDialog.getByRole('button', { name: 'Remove Service time 11:30' }).click();
     await dialog.getByRole('button', { name: 'Save draft' }).click();
-    await expect(dialog.getByRole('alert')).toContainText('Assign it to another service');
+    await expect(planDialog.getByRole('alert')).toContainText('Assign it to another service');
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-    await detail.getByRole('button', { name: 'Edit plan' }).click();
+    await expect(planDialog).toBeHidden();
+    await page.keyboard.press('Escape');
+    await editPlan(page);
     await dialog.getByLabel('Service time', { exact: true }).last().fill('08:00');
     await saveDraft(page);
-    await detail.getByRole('button', { name: /08:00/u }).click();
+    await selectService(page, '08:00');
     await expect(detail.getByText('Only 08:00')).toBeVisible();
     await expect(detail.getByText('08:00 – 08:14')).toBeVisible();
     await page.goto(original);
     await expect(detail.getByText('G', { exact: true })).toBeVisible();
+    await detail.getByRole('button', { name: 'Notes for Amazing Grace' }).click();
     await expect(detail.getByText('Piano intro')).toBeVisible();
-    await expect(detail.getByText('Worship leader')).toBeVisible();
+    await expect(detail.getByText('Worship leader').filter({ visible: true })).toHaveCount(1);
     await expect(detail.getByText('Lights up')).toBeVisible();
     await expect(detail.getByText('Mic 1')).toBeVisible();
     await expect(detail.getByText('10:00 – 10:05:30')).toBeVisible();
     const localized = new URL(original);
     localized.pathname = `/fr${localized.pathname}`;
     await page.goto(localized.href);
-    await detail.getByRole('button', { name: 'Modifier le déroulement' }).click();
-    await expect(dialog.getByText('Dépassement de 3:30')).toBeVisible();
+    await expect(detail.getByText('Dépassement de 3:30')).toBeVisible();
     expect(
-      await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
+      await detail.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();
-    await dialog.getByRole('button', { name: /Modifier l’élément Amazing Grace/u }).click();
-    const french = page.getByRole('dialog', { name: 'Modifier l’élément' });
+    await detail.getByRole('button', { name: /Modifier l’élément Amazing Grace/u }).click();
+    const french = page.getByRole('dialog', { name: 'Modifier le chant' });
     await expect(french.getByLabel('Tonalité')).toHaveValue('G');
     expect(
       await french.evaluate((element) => element.scrollWidth <= element.clientWidth),
@@ -728,37 +965,39 @@ test.describe('Planner', () => {
     const draft = page.url();
     const settings = await publishSong(page, root);
     await page.goto(draft);
-    await page.getByRole('button', { name: 'Edit order' }).click();
-    const order = page.getByRole('dialog', { name: 'Edit order' });
-    await order.getByRole('button', { name: 'Add from library' }).click();
+    const order = page.getByRole('tabpanel', { name: 'Order' });
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await orderEditor(page).getByRole('button', { name: 'Add from library' }).click();
     const library = page.getByRole('dialog', { name: 'Add from library' });
     await library.getByRole('searchbox').fill('Rehearsed');
     await library.getByRole('button', { name: /Daybreak/u }).click();
+    await saveChanges(page);
     await order.getByRole('button', { name: 'Options for Daybreak' }).click();
     await page.getByRole('menuitem', { name: 'Repeat item' }).click();
+    await expect(order.getByRole('button', { name: 'Edit item Daybreak' })).toHaveCount(2);
     await order.getByRole('button', { name: 'Edit item Daybreak' }).last().click();
-    const editor = page.getByRole('dialog', { name: 'Edit item' });
+    const editor = orderEditor(page);
     await editor.getByLabel('Key', { exact: true }).selectOption('D');
+    await editor.getByText('Review versions and chart').click();
     await expect(editor.getByRole('region', { name: 'Preview' })).toContainText(
       '[D]Rehearsed words',
     );
-    await editor.getByRole('button', { name: 'Apply changes' }).click();
-    await order.getByRole('button', { name: 'Add item' }).click();
-    const item = page.getByRole('dialog', { name: 'Add item' });
+    await saveChanges(page);
+    await page.getByRole('button', { name: 'Add item' }).click();
+    const item = orderEditor(page);
     await item.getByLabel('Title', { exact: true }).fill('Baptism');
-    await item.getByLabel('Transition cue').fill('Lower lights');
+    await item.getByLabel('Entrance cue').fill('Lower lights');
     await item.getByRole('checkbox', { name: '10:00' }).uncheck();
-    await item.getByRole('button', { name: 'Add item' }).click();
-    await order.getByRole('button', { name: 'Move Baptism up' }).click();
-    await order.getByRole('button', { name: 'Save order' }).click();
-    await expect(order).toBeHidden();
+    await saveChanges(page);
+    await order.getByRole('button', { name: 'Edit item Baptism' }).press('Alt+ArrowUp');
+    await expect(order.getByRole('button', { name: 'Edit item Baptism' })).toBeFocused();
 
     await page.setViewportSize({ width: 320, height: 720 });
     await page.getByRole('tab', { name: 'Music' }).click();
     const music = page.getByRole('tabpanel', { name: 'Music' });
     await expect(music).toContainText('Rehearsed words');
     await expect(music).not.toContainText('Baptism');
-    await page.getByRole('article').getByRole('button', { name: /11:30/u }).click();
+    await selectService(page, '11:30');
     await expect(music).toContainText('Baptism');
     await music.getByLabel('Capo', { exact: true }).selectOption('2');
     await music.getByRole('button', { name: 'Stage mode' }).click();
@@ -782,6 +1021,7 @@ test.describe('Planner', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(music).not.toContainText('Rehearsed words');
     await page.reload();
+    await page.getByRole('tab', { name: 'Order' }).click();
     const detail = page.getByRole('article');
     await expect(detail.getByText('Daybreak', { exact: true })).toHaveCount(2);
     await expect(detail.getByText('G', { exact: true })).toBeVisible();
@@ -833,18 +1073,25 @@ test.describe('Planner', () => {
     await page.goto(draft);
     await expect(page.getByRole('article').getByText('Daybreak', { exact: true })).toHaveCount(2);
     await page.setViewportSize({ width: 320, height: 720 });
-    await page.getByRole('button', { name: 'Edit order' }).click();
-    await dialog.getByRole('button', { name: 'Edit item Daybreak' }).first().click();
-    const item = page.getByRole('dialog', { name: 'Edit item' });
+    await page.getByRole('button', { name: 'Edit item Daybreak' }).first().click();
+    const item = orderEditor(page);
+    await item.getByText('Review versions and chart').click();
     await expect(item).toContainText('Rehearsed words');
     await item.getByLabel('Arrangement and version').selectOption({ label: 'Acoustic · v2 · G' });
     await expect(item).toContainText('Updated lyrics');
+    await expect(item.getByText('Pinned · Acoustic · v1')).toBeVisible();
+    await item.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+    await expect(item).toBeHidden();
+    await page.getByRole('button', { name: 'Edit item Daybreak' }).first().press('Enter');
+    await item.getByText('Review versions and chart').press('Enter');
+    await expect(item.getByRole('region', { name: 'Preview' })).toContainText('Rehearsed words');
+    await item.getByLabel('Arrangement and version').selectOption({ label: 'Acoustic · v2 · G' });
     expect(
       await item.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();
     await item.getByRole('button', { name: 'Use this version' }).click();
-    await item.getByRole('button', { name: 'Apply changes' }).click();
-    await page.getByRole('button', { name: 'Save order' }).click();
+    await expect(item.getByText('Pinned · Acoustic · v2')).toBeVisible();
+    await saveChanges(page);
     await page.getByRole('tab', { name: 'Music' }).click();
     const music = page.getByRole('tabpanel', { name: 'Music' });
     await expect(music).toContainText('Updated lyrics');
@@ -859,36 +1106,133 @@ test.describe('Planner', () => {
 test.describe('Planner without Songs', () => {
   test.use({ hasTouch: true });
 
-  test('follows a manual order by keyboard and prints every service from Music', async ({
+  test('compares both finishes and reapplies one manual key change after a concurrent save', async ({
+    page,
+  }) => {
+    test.slow();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await startPlanning(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Title (optional)').fill('Living water');
+    await dialog.getByLabel('Service time', { exact: true }).fill('09:00');
+    await dialog.getByRole('button', { name: 'Add service time' }).press('Enter');
+    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:00');
+    await saveDraft(page);
+    const draft = page.url();
+    await addItem(page, { title: 'Living hope', key: 'D', duration: '5', leader: 'Maya' });
+    await addItem(page, { title: 'Message', duration: '37' });
+    await addItem(page, { title: 'Baptism', duration: '8', laterOnly: true });
+    await addItem(page, { title: 'Living hope', key: 'D', duration: '8', placement: 'closing' });
+    const baptism = page.getByRole('row').filter({ hasText: 'Baptism' });
+    await expect(baptism.getByText('—')).toBeVisible();
+    await expect(baptism.getByText('Not included at 09:00')).toBeAttached();
+    await expect(baptism.getByText('11:42')).toBeVisible();
+    const songs = page.getByRole('row').filter({ hasText: 'Living hope' });
+    await expect(songs.last()).toContainText('09:42');
+    await expect(songs.last()).toContainText('11:50');
+    const end = page.getByRole('row').filter({ hasText: 'End of service' });
+    await expect(end.getByText('09:50')).toBeVisible();
+    await expect(end.getByText('11:58')).toBeVisible();
+    await page.getByRole('button', { name: 'Member preview' }).press('Enter');
+    await approve(page, 'Publish plan');
+    const publication = page.url();
+    const other = await page.context().newPage();
+    await other.goto(draft);
+    await page.getByRole('button', { name: 'Open draft' }).press('Enter');
+    const first = page.getByRole('button', { name: /Edit item Living hope/u }).first();
+    const editor = orderEditor(page);
+    const key = editor.getByLabel('Key', { exact: true });
+    // 720 × 450 is the layout viewport of a 1440 × 900 display at 200% zoom.
+    /* oxlint-disable no-await-in-loop */
+    for (const width of [1440, 1024, 720, 390, 320]) {
+      await page.setViewportSize({ width, height: width === 720 ? 450 : 800 });
+      await first.press('Enter');
+      await expect(key).toHaveValue('D');
+      const save = editor.getByRole('button', { name: 'Save changes' });
+      await expect(save).toBeInViewport();
+      expect(
+        await save.evaluate((button) => button.getBoundingClientRect().height),
+      ).toBeGreaterThanOrEqual(44);
+      expect(await editor.evaluate((form) => form.scrollWidth <= form.clientWidth)).toBeTruthy();
+      await key.press('Escape');
+      await expect(first).toBeFocused();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+    }
+    /* oxlint-enable no-await-in-loop */
+    await selectService(page, '11:00');
+    await expect(end.getByText('11:58')).toBeVisible();
+    await selectService(page, '09:00');
+    await expect(end.getByText('09:50')).toBeVisible();
+    await first.press('Enter');
+    await key.fill('E');
+    await other
+      .getByRole('button', { name: /Edit item Living hope/u })
+      .first()
+      .press('Enter');
+    await orderEditor(other).getByLabel('Entrance cue').fill('Piano first');
+    await saveChanges(other);
+    await editor.getByRole('button', { name: 'Save changes' }).press('Enter');
+    await expect(key).toHaveValue('E');
+    await editor.getByRole('button', { name: 'Review latest draft' }).press('Enter');
+    await expect(editor.getByRole('status')).toContainText('Piano first');
+    await editor.getByRole('button', { name: 'Reapply changes' }).press('Enter');
+    await expect(key).toHaveValue('E');
+    await expect(editor.getByLabel('Entrance cue')).toHaveValue('Piano first');
+    await saveChanges(page);
+    await expect(first).toBeFocused();
+    await expect(songs.first().getByText('E', { exact: true })).toBeVisible();
+    await expect(songs.last().getByText('D', { exact: true })).toBeVisible();
+    await expect(page.getByText('Unpublished changes')).toBeVisible();
+    await other.goto(publication);
+    const approved = other.getByRole('table');
+    await expect(approved.getByText('D', { exact: true })).toHaveCount(2);
+    await expect(approved.getByText('Piano first')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Member preview' }).press('Enter');
+    await expect(page.getByText(/Key changed from D to E/u)).toBeVisible();
+    await approve(page, 'Republish plan');
+    await other.reload();
+    await expect(approved.getByText('E', { exact: true })).toHaveCount(1);
+    await expect(approved.getByText('D', { exact: true })).toHaveCount(1);
+    await other.close();
+    await page.getByRole('button', { name: 'Open draft' }).press('Enter');
+    await page.getByRole('button', { name: 'Options for Baptism' }).click();
+    await page.getByRole('menuitem', { name: 'Remove item' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove item' }).click();
+    await expect(page.getByText('09:00 – 09:50')).toBeVisible();
+    await expect(page.getByText('11:00 – 11:50')).toBeVisible();
+  });
+
+  test('follows a manual service by keyboard and prints all times from Music and Order', async ({
     page,
   }) => {
     test.slow();
     const root = await startPlanning(page);
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Title (optional)').fill('A new beginning');
+    await dialog.getByLabel('Notes').fill('Gather by the lectern');
     await dialog.getByRole('button', { name: 'Add service time' }).click();
     await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
     await saveDraft(page);
     const article = page.getByRole('article');
     await expect(page.locator('[data-palette="pine"] [data-private] article')).toBeVisible();
     await expect(article.getByRole('button', { name: 'Import collection' })).toHaveCount(0);
-    await article.getByRole('button', { name: 'Edit order' }).press('Enter');
-    const order = page.getByRole('dialog', { name: 'Edit order' });
-    const add = order.getByRole('button', { name: 'Add item' });
-    await expect(order.getByRole('button', { name: 'Add from library' })).toHaveCount(0);
+    const add = page.getByRole('button', { name: 'Add item' });
+
     await add.press('Enter');
-    const item = page.getByRole('dialog', { name: 'Add item' });
+    const item = orderEditor(page);
     const title = 'Sing together in the morning light and give thanks for another day';
     const cue = 'Wait for the reading to finish, then bring in the choir and the full band.';
     await item.getByLabel('Item type').selectOption('song');
+    await expect(item.getByRole('button', { name: 'Add from library' })).toHaveCount(0);
     await item.getByLabel('Title', { exact: true }).fill(title);
-    await item.getByLabel('Transition cue').fill(cue);
+    await item.getByLabel('Entrance cue').fill(cue);
     await item.getByLabel('Key').fill('F♯');
     await item.getByLabel(/Duration/u).fill('4:30');
-    const apply = item.getByRole('button', { name: 'Add item' });
-    await apply.press('Enter');
+    await saveChanges(page);
     const readings = ['Psalm 23', 'Psalm 24', 'John 10', 'John 11', 'Romans 8', 'Romans 9'];
-    // Each item is added through the same dialog to the preceding order.
+    // Each save advances the draft version for the next reading.
     /* oxlint-disable no-await-in-loop */
     for (const reading of readings) {
       await add.click();
@@ -896,18 +1240,20 @@ test.describe('Planner without Songs', () => {
       await item.getByLabel('Scripture reference').fill(reading);
       await item.getByLabel('Person or role').fill('Reader');
       await item.getByLabel(/Duration/u).fill('3');
-      await item.getByLabel('Transition cue').fill('Pause for reflection before the response.');
+      await item.getByLabel('Entrance cue').fill('Pause for reflection before the response.');
+      await item.getByText('More options').click();
       await item
         .getByLabel('Technical notes')
         .fill('Open the lectern microphone and show the passage.');
       if (reading === 'Romans 9') {
         await item.getByRole('checkbox', { name: '10:00' }).uncheck();
       }
-      await apply.click();
+      await saveChanges(page);
     }
     /* oxlint-enable no-await-in-loop */
-    await order.getByRole('button', { name: 'Save order' }).click();
-    await expect(order).toBeHidden();
+    await page.getByRole('tab', { name: 'Teams' }).press('Enter');
+    await addPosition(page, { name: 'Livestream operator', group: 'Production' });
+    await expect(page.getByRole('button', { name: /Livestream operator.*Open/u })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto(`${root}/planner`);
     const row = page.getByRole('button', { name: /A new beginning/u });
@@ -933,22 +1279,72 @@ test.describe('Planner without Songs', () => {
     await page.keyboard.press('ArrowRight');
     await expect(dialog.getByRole('heading', { name: 'Psalm 23' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await page.setViewportSize({ width: 794, height: 1123 });
-    await page.emulateMedia({ media: 'print' });
-    await expect(music).toBeHidden();
-    await Promise.all(
-      readings.map(async (reading) => {
+    await expect(dialog).toBeHidden();
+    // A4 and US Letter in portrait at 96 CSS pixels per inch.
+    const a4 = { width: 794, height: 1123 };
+    const letter = { width: 816, height: 1056 };
+    /* oxlint-disable no-await-in-loop */
+    for (const panel of ['Music', 'Order']) {
+      await page.getByRole('tab', { name: panel, exact: true }).press('Enter');
+      await expect(page.getByRole('tabpanel', { name: panel })).toBeVisible();
+      await page.emulateMedia({ media: 'print' });
+      for (const paper of [a4, letter]) {
+        await page.setViewportSize(paper);
+        await expect(music).toBeHidden();
+        await expect(page.getByRole('button')).toHaveCount(0);
+        await expect(page.getByRole('combobox')).toHaveCount(0);
+        await expect(page.getByRole('navigation')).toHaveCount(0);
+        await expect(article.getByText('Published by Owner', { exact: false })).toBeVisible();
+        await expect(article.getByText('Sunday, March 3, 2030')).toBeVisible();
+        await expect(article.getByText('America/New York')).toBeVisible();
+        await expect(article.getByText('Gather by the lectern')).toBeVisible();
+        await expect(page.getByText(/Livestream operator|Production|of 1 confirmed/u)).toBeHidden();
+        const opening = article.getByRole('row').filter({ hasText: title });
+        await expect(opening.getByText('10:00', { exact: true })).toBeVisible();
+        await expect(opening.getByText('11:30', { exact: true })).toBeVisible();
+        await Promise.all(
+          [
+            ...readings,
+            title,
+            cue,
+            'F♯',
+            'Only 11:30',
+            '10:04:30',
+            '11:34:30',
+            '10:07:30',
+            '11:37:30',
+            '10:10:30',
+            '11:40:30',
+            '10:13:30',
+            '11:43:30',
+            '10:16:30',
+            '11:46:30',
+            '11:49:30',
+            '10:19:30',
+            '11:52:30',
+            '11:30 – 11:52:30',
+            '10:00 – 10:19:30',
+          ].map(async (text) => {
+            await expect(
+              article.getByText(text, { exact: true }).filter({ visible: true }),
+            ).toHaveCount(1);
+          }),
+        );
         await expect(
-          article.getByText(reading, { exact: true }).filter({ visible: true }),
-        ).toHaveCount(1);
-      }),
-    );
-    await expect(article.getByText('Only 11:30')).toBeVisible();
-    await expect(article.getByText('11:49:30', { exact: true })).toBeVisible();
-    await expect(article.getByText('11:30 – 11:52:30')).toBeVisible();
-    await expect(article.getByText('10:00 – 10:19:30')).toBeVisible();
-    await expect(article.getByText(cue, { exact: true }).filter({ visible: true })).toHaveCount(1);
-    await expect(page.getByRole('button', { name: 'Open draft' })).toBeHidden();
+          article.getByText('Pause for reflection before the response.').filter({ visible: true }),
+        ).toHaveCount(readings.length);
+        await expect(
+          article
+            .getByText('Open the lectern microphone and show the passage.')
+            .filter({ visible: true }),
+        ).toHaveCount(readings.length);
+        expect(
+          await article.evaluate((element) => element.scrollWidth <= element.clientWidth),
+        ).toBeTruthy();
+      }
+      await page.emulateMedia({ media: 'screen' });
+    }
+    /* oxlint-enable no-await-in-loop */
   });
 });
 
@@ -1004,13 +1400,47 @@ test.describe('Volunteer scheduling', () => {
     await expect(reader.getByRole('button', { name: 'Remove 2030-02-27' })).toBeVisible();
     await page.goto(draft);
     await page.setViewportSize({ width: 320, height: 740 });
-    await page.getByLabel('Position', { exact: true }).fill('Keys');
-    await page.getByLabel('Service time', { exact: true }).selectOption({ label: '11:30' });
-    await page.getByRole('button', { name: 'Add position' }).press('Enter');
-    const picker = page.getByLabel('Volunteer for Keys');
-    await picker.selectOption({ label: 'Guest' });
-    await page.getByRole('button', { name: 'Assign', exact: true }).press('Enter');
-    await expect(page.getByText('Availability conflict')).toBeVisible();
+    await page.getByRole('tab', { name: 'Teams' }).press('Enter');
+    await addPosition(page, { name: 'Keys', group: 'Worship', time: '11:30' });
+    await page.getByRole('button', { name: /Keys.*Open/u }).press('Enter');
+    const picker = page.getByRole('dialog');
+    const assign = picker.getByRole('button', { name: 'Assign volunteer' });
+    await expect(assign).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 320, height: 420 });
+    await expect(assign).toBeInViewport({ ratio: 1 });
+    await picker.getByLabel('Find a volunteer').press('Tab');
+    await page.keyboard.press('End');
+    const last = picker.getByRole('radio').last();
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(assign).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 320, height: 740 });
+    await picker.getByLabel('Find a volunteer').fill('Missing');
+    await expect(picker.getByText('No matching volunteers.')).toBeVisible();
+    await picker.getByLabel('Find a volunteer').fill('Guest');
+    await picker.getByRole('radio', { name: /Guest/u }).press('Space');
+    await expect(picker.getByText('Availability conflict')).toBeVisible();
+    await expect(assign).toBeDisabled();
+    await picker.getByRole('checkbox', { name: /reviewed these conflicts/u }).press('Space');
+    await expect(picker.getByText('No request will be sent yet.')).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const panel = page.getByRole('complementary', { name: /Keys/u });
+    await expect(panel.getByLabel('Find a volunteer')).toHaveValue('Guest');
+    await expect(panel.getByRole('radio', { name: /Guest/u })).toBeChecked();
+    const desktopAssign = panel.getByRole('button', { name: 'Assign volunteer' });
+    await expect(desktopAssign).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1440, height: 500 });
+    await expect(desktopAssign).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 320, height: 740 });
+    await expect(picker.getByRole('checkbox', { name: /reviewed these conflicts/u })).toBeChecked();
+    await expect(assign).toBeEnabled();
+    await assign.press('Enter');
+    await expect(picker.getByText('Assigned · unsent')).toBeVisible();
+    await picker.getByRole('button', { name: 'Close', exact: true }).press('Enter');
+    await expect(
+      page.getByRole('heading', { name: '0 of 1 confirmed', exact: true }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: /Keys.*Guest.*Assigned/u }).press('Enter');
     await reader.reload();
     await expect(reader.getByText('No upcoming requests')).toBeVisible();
     await page.getByRole('button', { name: 'Send request' }).press('Enter');
@@ -1054,16 +1484,21 @@ test.describe('Volunteer scheduling', () => {
     await expect(reader.getByText('Declined', { exact: true })).toBeVisible();
     await page.goto(`${root}/planner/openings`);
     await page.getByRole('button', { name: /Keys.*Declined/u }).click();
-    await picker.selectOption({ label: 'Owner' });
+    await picker.getByRole('radio', { name: /Owner/u }).press('Space');
     await page.getByRole('button', { name: 'Replace volunteer' }).click();
     await page.getByRole('button', { name: 'Send request' }).click();
-    await expect(page.getByText('Awaiting response', { exact: true })).toBeVisible();
+    await expect(picker.getByText('Pending', { exact: true })).toBeVisible();
+    await picker.getByRole('button', { name: 'Close', exact: true }).press('Enter');
+    await expect(
+      page.getByRole('heading', { name: '0 of 1 confirmed', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /Keys.*Owner.*Pending/u })).toBeVisible();
     await reader.reload();
     await expect(reader.getByText('No upcoming requests')).toBeVisible();
     await reader.close();
     await page.goto(inbox);
     await page.getByRole('button', { name: 'Accept', exact: true }).press('Enter');
-    await expect(page.getByText('Accepted', { exact: true })).toBeVisible();
+    await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Create private link' }).press('Enter');
     const field = page.getByLabel('Private subscription URL');
     await expect(field).toBeVisible();
@@ -1089,28 +1524,39 @@ test.describe('Volunteer scheduling', () => {
     const revoked = await request.get(replacement);
     expect(revoked.status()).toBe(404);
     expect(revoked.headers()['cache-control']).toContain('no-store');
+    await page.goto(`${root}/planner/overview?from=2030-03-01&to=2030-03-30`);
+    const matrix = page.getByRole('table');
+    await expect(matrix.getByText('1 of 1 confirmed', { exact: true })).toBeVisible();
+    await expect(matrix.getByRole('link', { name: /Owner.*Confirmed/u })).toBeVisible();
     await page.goto(draft);
-    await expect(page.getByText('1 of 1 confirmed')).toBeVisible();
-    await page.getByRole('button', { name: 'Edit order' }).click();
-    await dialog.getByRole('button', { name: 'Add item', exact: true }).click();
-    const add = page.getByRole('dialog', { name: 'Add item' });
+    await page.getByRole('button', { name: 'Plan information' }).click();
+    await expect(page.getByRole('button', { name: '1 of 1 confirmed', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
+    const add = orderEditor(page);
     await add.getByLabel('Title', { exact: true }).fill('Prelude');
-    await add.getByLabel('Leader position').selectOption({ label: 'Keys · 11:30 · Owner' });
-    await expect(add.getByLabel('Person or role')).toHaveValue('Owner');
-    await add.getByRole('button', { name: 'Add item' }).click();
-    await page.getByRole('button', { name: 'Save order' }).click();
-    await expect(dialog).toBeHidden();
+    await add
+      .getByLabel('Leader position')
+      .selectOption({ label: 'Worship · Keys · 11:30 · Owner' });
+    await expect(add.getByLabel('Leader position').locator('option:checked')).toContainText(
+      'Owner',
+    );
+    await saveChanges(page);
     await page.getByRole('button', { name: 'Member preview' }).click();
     await approve(page, 'Publish plan');
-    await page.getByRole('button', { name: /^11:30 –/u }).click();
-    await expect(page.getByRole('article').getByText('Owner', { exact: true })).toBeVisible();
+    await selectService(page, '11:30');
+    await expect(
+      page.getByRole('article').getByText('Owner', { exact: true }).filter({ visible: true }),
+    ).toHaveCount(1);
     await expect(page.getByLabel('Volunteer for Keys')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Teams' })).toHaveCount(0);
     await page.goto(`${root}/planner/openings`);
     await expect(page.getByText('No unfilled positions')).toBeVisible();
   });
 });
 
 test.describe('Multi-week planning', () => {
+  test.use({ hasTouch: true });
+
   test('reviews a series, copies one item and rotates volunteers by keyboard on a phone', async ({
     page,
   }) => {
@@ -1120,19 +1566,16 @@ test.describe('Multi-week planning', () => {
     await dialog.getByLabel('Speaker').fill('Anna');
     await dialog.getByLabel('Worship leader').fill('Eli');
     await saveDraft(page);
-    await page.getByLabel('Position', { exact: true }).fill('Piano');
-    await page.getByRole('button', { name: 'Add position' }).press('Enter');
-    await expect(page.getByLabel('Volunteer for Piano')).toBeVisible();
-    await page.getByRole('button', { name: 'Edit order' }).press('Enter');
-    const order = page.getByRole('dialog', { name: 'Edit order' });
-    await order.getByRole('button', { name: 'Add item', exact: true }).press('Enter');
-    const item = page.getByRole('dialog', { name: 'Add item' });
+    await page.getByRole('tab', { name: 'Teams' }).press('Enter');
+    await addPosition(page, { name: 'Piano' });
+    await expect(page.getByRole('button', { name: /Piano.*Open/u })).toBeVisible();
+    await page.getByRole('tab', { name: 'Order' }).press('Enter');
+    await page.getByRole('button', { name: 'Add item', exact: true }).press('Enter');
+    const item = orderEditor(page);
     await item.getByLabel('Item type').selectOption('song');
     await item.getByLabel('Title', { exact: true }).fill('Dawn');
     await item.getByLabel('Key').fill('G');
-    await item.getByRole('button', { name: 'Add item' }).press('Enter');
-    await order.getByRole('button', { name: 'Save order' }).press('Enter');
-    await expect(dialog).toBeHidden();
+    await saveChanges(page);
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('button', { name: 'Save as template' }).click();
     await dialog.getByLabel('Template name').fill('Early');
@@ -1153,19 +1596,44 @@ test.describe('Multi-week planning', () => {
     await dialog.getByLabel('Scripture').last().fill('Exodus 12');
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
     await dialog.getByRole('button', { name: 'Create drafts' }).press('Enter');
-    const cards = page.getByRole('article');
-    await expect(cards).toHaveCount(3);
-    await expect(cards.first()).toContainText('Anna');
-    await expect(cards.first()).toContainText('Eli');
-    await expect(cards.nth(1)).toContainText('Exodus');
-    await expect(cards.last()).toContainText('Exodus 12');
-    await expect(cards.last()).toContainText('Music · Ready');
+    const matrix = page.getByRole('table');
+    const dates = matrix.getByRole('columnheader').getByRole('link');
+    await expect(dates).toHaveCount(1);
+    await expect(matrix.getByText('Anna')).toBeVisible();
+    const header = page.locator('[data-slot="workspace-page-header"]');
+    await expect(header.getByText('North')).toBeHidden();
+    const primary = header.getByRole('button', { name: 'Plan multiple services' });
+    const copy = header.getByRole('button', { name: 'Copy selected items' });
+    const rotate = header.getByRole('button', { name: 'Rotate volunteers' });
+    await expect(copy).toHaveAttribute('title', 'Copy selected items');
+    await expect(rotate).toHaveAttribute('title', 'Rotate volunteers');
+    const controls = await Promise.all([
+      copy.boundingBox(),
+      rotate.boundingBox(),
+      primary.boundingBox(),
+    ]);
+    for (const box of controls) {
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+      expect(box?.y).toBe(controls[0]?.y);
+    }
+    await page.getByRole('button', { name: 'Rows' }).press('Enter');
+    await page.getByRole('menuitemcheckbox', { name: 'Worship leader' }).press('Enter');
+    await page.getByRole('menuitemcheckbox', { name: 'Theme' }).press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(matrix.getByText('Eli')).toBeVisible();
+    const next = page.getByRole('button', { name: 'Next plan', exact: true });
+    await next.press('Enter');
+    await expect(matrix.getByText('Exodus', { exact: true })).toBeVisible();
+    await next.press('Enter');
+    await expect(matrix.getByText('Exodus 12')).toBeVisible();
+    await expect(matrix.getByText('Ready', { exact: true })).toBeVisible();
     const currentPeriod = new URL(page.url());
     const titles = [
-      ['fr', 'Musique · Prête'],
-      ['ru', 'Музыка · Готово'],
-      ['sv', 'Musik · Klar'],
-      ['en', 'Music · Ready'],
+      ['fr', 'Prête'],
+      ['ru', 'Готово'],
+      ['sv', 'Klar'],
+      ['en', 'Ready'],
     ] as const;
     // Keep the period and authenticated editor while navigating between locales.
     /* oxlint-disable no-await-in-loop */
@@ -1173,40 +1641,84 @@ test.describe('Multi-week planning', () => {
       const localized = new URL(currentPeriod);
       localized.pathname = `/${locale}${currentPeriod.pathname}`;
       await page.goto(localized.href);
-      await expect(cards.last()).toContainText(status);
+      await expect(dates).toHaveCount(1);
+      await expect(matrix.getByText(status, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         320,
       );
     }
     /* oxlint-enable no-await-in-loop */
-    await page.getByRole('button', { name: 'Rotate volunteers' }).press('Enter');
+    await rotate.press('Enter');
     await dialog.getByRole('checkbox', { name: 'Owner' }).press('Space');
     await dialog.getByRole('button', { name: 'Review dates' }).press('Enter');
     await expect(dialog.getByText('Planned changes · 3')).toBeVisible();
     await dialog.getByRole('button', { name: 'Assign volunteers' }).press('Enter');
     await expect(page.getByText('Volunteers assigned · No requests sent')).toBeVisible();
     await expect(page.getByText(/Assigned 3 · Pending 0/u)).toBeVisible();
-    await page.getByRole('button', { name: 'Copy selected items' }).press('Enter');
+    await copy.press('Enter');
     await dialog.getByLabel('Copy from').selectOption({ index: 1 });
     await dialog.getByLabel('Append to').selectOption({ index: 1 });
     await dialog.getByRole('checkbox', { name: /Dawn/u }).press('Space');
     await dialog.getByRole('button', { name: 'Append items · 1' }).press('Enter');
-    await expect(cards.nth(1)).toContainText('Keys set · 2/2');
+    await next.press('Enter');
+    await expect(matrix).toContainText('Keys set · 2/2');
     await page.getByRole('button', { name: 'Next period' }).press('Enter');
-    await expect(cards).toHaveCount(0);
+    await expect(matrix).toHaveCount(0);
     await page.getByRole('button', { name: 'Compare with previous period' }).press('Enter');
-    await expect(cards).toHaveCount(3);
+    await expect(matrix).toContainText('1 / 3');
+    await page.getByRole('button', { name: 'Filters' }).click();
     await page.getByLabel('Sermon series').selectOption({ label: 'Freedom' });
-    await expect(cards).toHaveCount(2);
+    await page.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(matrix).toContainText('1 / 2');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
     await page.setViewportSize({ width: 1200, height: 800 });
-    const left = await cards.first().boundingBox();
-    const right = await cards.last().boundingBox();
+    await expect(dates).toHaveCount(2);
+    const left = await dates.first().boundingBox();
+    const right = await dates.last().boundingBox();
     expect(left?.y).toBe(right?.y);
-    await cards.first().getByRole('link').press('Enter');
-    await expect(page.getByLabel('Volunteer for Piano')).toBeVisible();
-    await expect(page.getByText('Not requested')).toBeVisible();
+    const filtered = page.url();
+    const piano = matrix.getByRole('row', { name: /Piano/u }).getByRole('link').first();
+    await piano.press('Enter');
+    await expect(page).toHaveURL(/position=/u);
+    const assignment = page.getByRole('complementary', { name: 'Piano' });
+    await expect(assignment.getByLabel('Find a volunteer')).toBeVisible();
+    await expect(assignment).toContainText('Assigned · unsent');
+    await page.getByRole('button', { name: 'Back to overview' }).click();
+    await expect(page).toHaveURL(filtered);
+    await expect(piano).toBeFocused();
+    const song = matrix
+      .getByRole('row', { name: /Opening song/u })
+      .getByRole('link')
+      .first();
+    await song.press('Enter');
+    await expect(page).toHaveURL(/item=/u);
+    await expect(orderEditor(page).getByLabel('Title', { exact: true })).toHaveValue('Dawn');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Back to overview' }).press('Enter');
+    await expect(page).toHaveURL(filtered);
+    await expect(song).toBeFocused();
+    await dates.first().press('Enter');
+    await expect(page.getByRole('button', { name: 'Edit item Dawn' })).toHaveCount(2);
+    await page.getByRole('button', { name: 'Add item' }).press('Enter');
+    await item.getByLabel('Item type').selectOption('placeholder');
+    await item.getByText('More options').press('Enter');
+    await item.getByLabel('Placement in Overview').selectOption('response');
+    await saveChanges(page);
+    await page.getByRole('button', { name: 'Back to overview' }).press('Enter');
+    const slot = matrix.getByRole('link', { name: 'Add song' });
+    await slot.press('Enter');
+    await expect(page).toHaveURL(/item=/u);
+    await expect(item.getByLabel('Item type')).toHaveValue('placeholder');
+    const target = page.url();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Options for Unfilled song slot' }).click();
+    await page.getByRole('menuitem', { name: 'Remove item' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove item' }).click();
+    await expect(page.getByText(/Removed .* from the draft/u)).toBeVisible();
+    await page.goto(target);
+    await expect(page.getByText('This item is no longer available.')).toBeVisible();
+    await expect(item).toBeHidden();
   });
 });
