@@ -14,6 +14,10 @@
     "submit_button": "Se connecter",
     "sign_up_button": "Créer un compte",
     "invited_hint": "{organization} vous a invité. Connectez-vous pour accepter l’invitation.",
+    "demo_notice_intro": "Essayez avec un compte exemple. Mot de passe : {password}",
+    "demo_notice_editor": "{email} (édition)",
+    "demo_notice_reader": "{email} (lecture seule)",
+    "demo_notice_prefill": "Pré-remplir",
     "invalid_credentials": "Adresse e-mail ou mot de passe incorrect.",
     "generic_error": "Connexion impossible."
   },

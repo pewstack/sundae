@@ -14,6 +14,10 @@
     "submit_button": "Войти",
     "sign_up_button": "Создать учётную запись",
     "invited_hint": "{organization} приглашает вас. Войдите, чтобы принять приглашение.",
+    "demo_notice_intro": "Попробуйте с тестовым аккаунтом. Пароль: {password}",
+    "demo_notice_editor": "{email} (редактор)",
+    "demo_notice_reader": "{email} (только чтение)",
+    "demo_notice_prefill": "Заполнить",
     "invalid_credentials": "Неверный адрес электронной почты или пароль.",
     "generic_error": "Не удалось войти."
   },

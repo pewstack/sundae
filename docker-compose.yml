@@ -113,6 +113,7 @@ services:
       NEXT_TELEMETRY_DISABLED: '1'
       NEXT_PUBLIC_LOGGING_LEVEL: ${NEXT_PUBLIC_LOGGING_LEVEL:-debug}
       NEXT_PUBLIC_SENTRY_DISABLED: 'true'
+      NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-true}
     volumes:
       - .:/app
       # Container-owned dependency trees, so Linux-built native binaries never

@@ -90,6 +90,9 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-sundae}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-sundae}
+      # Read by `scripts/demo-reset.ts`, which reuses this service's image to
+      # run on a schedule you set up yourself; see docs/self-hosting.md.
+      NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-false}
     command: ['pnpm', 'exec', 'drizzle-kit', 'migrate']
     restart: 'no'
 
@@ -105,6 +108,10 @@ services:
         # same image works whether it's built here or pulled pre-built from the registry.
         NEXT_PUBLIC_LOGGING_LEVEL: ${NEXT_PUBLIC_LOGGING_LEVEL:-info}
         NEXT_PUBLIC_SENTRY_DISABLED: ${NEXT_PUBLIC_SENTRY_DISABLED:-true}
+        # Shows the sample accounts on the sign-in screen. Also required by
+        # `scripts/demo-reset.ts`, which the `migrate` service below runs on a
+        # schedule you set up yourself; see docs/self-hosting.md.
+        NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-false}
     restart: unless-stopped
     depends_on:
       migrate:
@@ -126,6 +133,7 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env.production}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL in .env.production}
       NEXT_PUBLIC_LOGGING_LEVEL: ${NEXT_PUBLIC_LOGGING_LEVEL:-info}
+      NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-false}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
       FILE_STORAGE_DIRECTORY: ${FILE_STORAGE_DIRECTORY:-/data/storage}
       # Required by `Env.ts` when the driver is `s3`, ignored when it is `file`

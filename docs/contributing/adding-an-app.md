@@ -209,6 +209,14 @@ Rebuild after changing `sundae.config.ts`; duplicate installed IDs, unknown iden
 
 Listing an app here only lets a church run it. An existing church does not pick it up: its settings show the app as available and switched off.
 
+### 8. Seed sample data
+
+`scripts/seed/AppSeedCoverage.test.ts` fails the build for any package that declares no `./seed` export, so every app either seeds something or says it doesn't need to.
+
+Add `src/seed/index.ts`, export a `Seeder<TOutput>` named `seeder` (see `@sundae/libs/registry`), and add `"./seed": "./src/seed/index.ts"` to the package's `exports`. Insert rows under fixed IDs with `onConflictDoNothing` so running the seed again never creates duplicates. Read another app's seed output with `requireSeed<ThatSeed>(ids, 'thatApp')`, which throws rather than guess if that seeder has not run yet — register yours in `scripts/seed.ts`'s `seeders` array after anything you read this way. `runSeeders` skips a seeder whose app the catalog does not offer, so `run` only needs to check what other apps produced, not whether its own app is active.
+
+An app with nothing to seed exports `seeder: null` from the same `./seed` path instead; the coverage check accepts either.
+
 ## Enabling an app for a church
 
 Two gates decide whether an app runs, and both have to pass:

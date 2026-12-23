@@ -8,7 +8,7 @@ pnpm install
 mise run dev
 ```
 
-That starts the whole stack in Docker and runs the database migrations on the way up:
+That starts the whole stack in Docker, runs the database migrations on the way up, and seeds the sample scenario below on a fresh database:
 
 | Service | Address | What it is |
 | --- | --- | --- |
@@ -37,3 +37,11 @@ Mise reinstalls dependencies when `package.json` or `pnpm-lock.yaml` changes.
 ::: tip
 All available tasks are defined in `mise.toml`; list them with `mise tasks`.
 :::
+
+## Sample data
+
+`mise run dev` seeds two sample accounts, an organization and a church on every start where `NEXT_PUBLIC_DEMO_MODE` is `true` — the default for the Docker stack — so you can sign in and exercise both an editor and a read-only role without creating them by hand. Sign in as `editor@sundae.sample` or `reader@sundae.sample`, password `sundae-sample`.
+
+Seeding is safe to repeat: it creates no duplicates and leaves any data you added yourself untouched, which is why the entrypoint reruns it on every container start rather than only the first. Run it by hand with `mise run db:seed`; it refuses to run when `NODE_ENV=production`.
+
+`mise run db:reset-demo` does the opposite: it wipes every table first, then reseeds the same scenario. It only runs with `NEXT_PUBLIC_DEMO_MODE=true` set, which also shows the sample accounts on the sign-in screen — see [self-hosting](/self-hosting#demo-mode) for running it on a schedule.

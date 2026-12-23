@@ -13,3 +13,5 @@ export { createNavigationResolver, normalizeAppPath } from './AppMenu';
 export type { AppRuntime } from './AppRuntime';
 export { allows, fullPermissionSet, limitToApps, permissionStatements } from './Permissions';
 export type { AppTranslator, PageMetadata } from './PageMetadata';
+export type { SeedContext, Seeder } from './Seeder';
+export { requireSeed, runSeeders } from './Seeder';

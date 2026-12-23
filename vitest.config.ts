@@ -45,7 +45,10 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'unit',
-          include: ['{src/web,src/libs,src/design-system,src/apps/*}/src/**/*.test.{js,ts}'],
+          include: [
+            '{src/web,src/libs,src/design-system,src/apps/*}/src/**/*.test.{js,ts}',
+            'scripts/**/*.test.ts',
+          ],
           exclude: ['src/web/src/hooks/**/*.test.ts'],
           environment: 'node',
         },

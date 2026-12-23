@@ -14,6 +14,10 @@
     "submit_button": "Sign in",
     "sign_up_button": "Create an account",
     "invited_hint": "{organization} invited you. Sign in to accept the invitation.",
+    "demo_notice_intro": "Try it out with a sample account. Password: {password}",
+    "demo_notice_editor": "{email} (editor)",
+    "demo_notice_reader": "{email} (read-only)",
+    "demo_notice_prefill": "Prefill",
     "invalid_credentials": "Incorrect email address or password.",
     "generic_error": "Couldn’t sign in."
   },
