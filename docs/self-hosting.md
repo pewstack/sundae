@@ -40,6 +40,16 @@ The `migrate` service brings the schema up to date and `storage-init` creates th
 
 Only the web app publishes a port, and by default only on `127.0.0.1:3000`. Put a reverse proxy such as Caddy, nginx or Traefik in front of it to terminate TLS and forward to that address. The database and the object store are reachable on the compose network alone. Keep rate limiting enabled, and protect access to server logs, which can include invitation links.
 
+## Demo mode
+
+Setting `NEXT_PUBLIC_DEMO_MODE=true` and rebuilding does two things: the sign-in screen shows the two sample accounts and their password, and `scripts/demo-reset.ts` is allowed to run. That script wipes every table and reseeds the same scenario `mise run db:seed` creates, so only turn this on for a public demo deployment, never one with real data.
+
+Nothing in the stack schedules the reset. Add a daily cron entry on the host, reusing the `migrate` service's image, which already carries the source tree and dependencies the `production` web image does not:
+
+```shell
+0 3 * * * cd /path/to/sundae && docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate pnpm exec tsx scripts/demo-reset.ts
+```
+
 ## Bring your own services
 
 Nothing ties the app to the bundled containers. Point `S3_STORAGE_ENDPOINT`, `S3_STORAGE_REGION`, `S3_STORAGE_BUCKET` and the two keys at AWS S3, Cloudflare R2, MinIO or any other S3-compatible service, set `S3_STORAGE_FORCE_PATH_STYLE=false` for AWS and R2, and clear `COMPOSE_PROFILES` so the bundled `storage` and `storage-init` services are left out. The same holds for `DATABASE_URL` and a managed PostgreSQL. The [backend comparison](/architecture#choosing-a-backend) weighs the usual candidates.

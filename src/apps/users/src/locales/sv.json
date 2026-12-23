@@ -14,6 +14,10 @@
     "submit_button": "Logga in",
     "sign_up_button": "Skapa ett konto",
     "invited_hint": "{organization} har bjudit in dig. Logga in för att acceptera inbjudan.",
+    "demo_notice_intro": "Prova med ett exempelkonto. Lösenord: {password}",
+    "demo_notice_editor": "{email} (redigerare)",
+    "demo_notice_reader": "{email} (skrivskyddad)",
+    "demo_notice_prefill": "Förifyll",
     "invalid_credentials": "Felaktig e-postadress eller lösenord.",
     "generic_error": "Det gick inte att logga in."
   },

@@ -34,6 +34,9 @@ export const Env = createEnv({
   },
   client: {
     NEXT_PUBLIC_APP_URL: isProduction ? z.url() : z.string().optional(),
+    // Shows the sample accounts on the sign-in screen and allows
+    // `scripts/demo-reset.ts` to wipe and reseed the database. Off by default.
+    NEXT_PUBLIC_DEMO_MODE: z.stringbool().default(false),
     NEXT_PUBLIC_LOGGING_LEVEL: z
       .enum(['error', 'info', 'debug', 'warning', 'trace', 'fatal'])
       .default('info'),
@@ -56,6 +59,7 @@ export const Env = createEnv({
     S3_STORAGE_SECRET_ACCESS_KEY: process.env.S3_STORAGE_SECRET_ACCESS_KEY,
     S3_STORAGE_FORCE_PATH_STYLE: process.env.S3_STORAGE_FORCE_PATH_STYLE,
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+    NEXT_PUBLIC_DEMO_MODE: process.env.NEXT_PUBLIC_DEMO_MODE,
     NEXT_PUBLIC_LOGGING_LEVEL: process.env.NEXT_PUBLIC_LOGGING_LEVEL,
     NODE_ENV: process.env.NODE_ENV,
   },

@@ -4,6 +4,7 @@ import { sundaeConfig } from '@sundae/config';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { dashboardReturnTo } from '@/libs/DashboardPaths';
+import { Env } from '@/libs/Env';
 import { findAuthInvitation, invitationNeedsSignUp } from '@/libs/Invitations';
 
 type SignInPageProps = {
@@ -33,6 +34,7 @@ export default async function SignInPage(props: SignInPageProps) {
       allowSignup={allowSignup}
       returnTo={dashboardReturnTo(returnTo)}
       invitation={invitation ?? undefined}
+      showSampleCredentials={Env.NEXT_PUBLIC_DEMO_MODE}
     />
   );
 }

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import type { AuthInvitation } from '../../contracts';
+import { sampleAccountPassword, sampleAccounts } from '../../SampleAccounts';
 import { SignInValidation } from '../../validations/SignInValidation';
 import { useUsersAuth } from '../AuthActions';
 import { AuthField } from './AuthField';
@@ -18,12 +19,14 @@ import { AuthField } from './AuthField';
  * @param props.allowSignup Whether this visitor may create an account.
  * @param props.returnTo Dashboard link to open after authentication.
  * @param props.invitation The invitation the visitor arrived with, when there is one.
+ * @param props.showSampleCredentials Shows the demo accounts and their password, for a public demo deployment.
  * @returns The sign-in form, with a link to sign up when the visitor may create an account.
  */
 export const SignInForm = (props: {
   allowSignup: boolean;
   invitation?: AuthInvitation;
   returnTo?: string;
+  showSampleCredentials?: boolean;
 }) => {
   const t = useTranslations('SignIn');
   const { Link, router } = useAppNavigation();
@@ -44,6 +47,11 @@ export const SignInForm = (props: {
       password: '',
     },
   });
+
+  const prefill = (account: keyof typeof sampleAccounts) => {
+    form.setValue('email', sampleAccounts[account].email);
+    form.setValue('password', sampleAccountPassword);
+  };
 
   const handleSignIn = form.handleSubmit(async (formData) => {
     setFormError(null);
@@ -69,6 +77,35 @@ export const SignInForm = (props: {
         <p className="text-body-md text-subtle-foreground">
           {t('invited_hint', { organization: props.invitation.organizationName })}
         </p>
+      )}
+      {props.showSampleCredentials && (
+        <Alert>
+          <p>{t('demo_notice_intro', { password: sampleAccountPassword })}</p>
+          <p className="flex flex-wrap items-center gap-x-1.5">
+            <span>{t('demo_notice_editor', { email: sampleAccounts.editor.email })}</span>
+            <button
+              type="button"
+              className="inline-link"
+              onClick={() => {
+                prefill('editor');
+              }}
+            >
+              {t('demo_notice_prefill')}
+            </button>
+          </p>
+          <p className="flex flex-wrap items-center gap-x-1.5">
+            <span>{t('demo_notice_reader', { email: sampleAccounts.reader.email })}</span>
+            <button
+              type="button"
+              className="inline-link"
+              onClick={() => {
+                prefill('reader');
+              }}
+            >
+              {t('demo_notice_prefill')}
+            </button>
+          </p>
+        </Alert>
       )}
       <AuthField
         registration={form.register('email')}
