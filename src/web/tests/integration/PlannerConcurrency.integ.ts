@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { setChurchMembership } from '@sundae/app-churches/queries';
 import type { DeliveryOutcome, Dispatch } from '@sundae/app-planner/contracts';
-import { changeSchedule, readPersonalSchedule } from '@sundae/app-planner/queries';
+import { changeSchedule, readCandidates, readPersonalSchedule } from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
 import { waitForBlockedQueries, withPostgres } from './PostgresFixture';
 import { initializeSongs } from './SongsFixture';
@@ -34,6 +34,138 @@ function pausedDispatch() {
   };
   return { dispatch, started: started.promise, finish: result.resolve };
 }
+
+async function anotherOpening(db: Database) {
+  const id = crypto.randomUUID();
+  const positionId = crypto.randomUUID();
+  await db.$client.query(`
+    INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+      SELECT church_id, '${id}', service_type_id, date, timezone, title, theme, scripture, venue, notes, times
+      FROM planner_plan;
+    INSERT INTO planner_position (church_id, plan_id, id, name)
+      VALUES ('north', '${id}', '${positionId}', 'Slides');
+  `);
+  return { id, positionId, version: 1 };
+}
+
+test.describe('Planner candidate review', () => {
+  const clear = { overlap: false, unavailable: false };
+  const coordinator = { churchId: 'north', userId: 'editor', locale: 'en' };
+  const recipients: string[] = [];
+  const dispatch: Dispatch = async (message) => {
+    recipients.push(message.to);
+    return await Promise.resolve('sent');
+  };
+
+  test.afterEach(() => {
+    expect(recipients).toHaveLength(0);
+  });
+
+  test('serializes competing assignments for the same person on overlapping plans', async () => {
+    await withPostgres(async (db) => {
+      const first = await assignReader(db);
+      await db.$client.query(
+        'UPDATE planner_position SET user_id=NULL, membership=NULL, status=NULL',
+      );
+      const second = await anotherOpening(db);
+      const scope = { ...coordinator, db, dispatch };
+      const requests = [{ ...first, version: 1 }, second];
+      const before = await Promise.all(
+        requests.map(async (request) => await readCandidates({ ...scope, request })),
+      );
+      const reader = { userId: 'reader', name: 'Jo', ...clear };
+      expect(before.map((rows) => rows?.[0])).toStrictEqual([reader, reader]);
+      const assign = { type: 'assign', userId: 'reader', reviewedWarnings: clear };
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute(`SELECT id FROM "user" WHERE id='reader' FOR NO KEY UPDATE`);
+        const writes = requests.map(
+          async (request) => await changeSchedule({ ...scope, change: { ...request, ...assign } }),
+        );
+        await waitForBlockedQueries(db, 2);
+        return writes;
+      });
+      const results = await Promise.all(pending);
+      expect(results.toSorted()).toEqual(['conflict', 'ok']);
+      const request = requests[results.indexOf('conflict')];
+      const refreshed = await readCandidates({ ...scope, request });
+      expect(refreshed?.at(-1)).toStrictEqual({ ...reader, overlap: true });
+      const rows = await db.$client.query(`
+        SELECT version, user_id, status, request_id FROM planner_position
+        JOIN planner_plan ON planner_plan.id = planner_position.plan_id ORDER BY version
+      `);
+      expect(rows.rows).toStrictEqual([
+        { version: 1, user_id: null, status: null, request_id: null },
+        { version: 2, user_id: 'reader', status: 'assigned', request_id: null },
+      ]);
+    });
+  });
+
+  test('sees a concurrent availability change only once it commits', async () => {
+    await withPostgres(async (db) => {
+      await assignReader(db);
+      const request = await anotherOpening(db);
+      const scope = { ...coordinator, db, dispatch };
+      const candidates = async () => await readCandidates({ ...scope, request });
+      const reviewedWarnings = { overlap: true, unavailable: false };
+      const change = { ...request, type: 'assign', userId: 'reader', reviewedWarnings };
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute(`SELECT id FROM "user" WHERE id='reader' FOR NO KEY UPDATE`);
+        await tx.execute(`
+          INSERT INTO planner_unavailable (church_id, user_id, date)
+          VALUES ('north', 'reader', CURRENT_DATE + 7)
+        `);
+        const before = await candidates();
+        expect(before?.at(-1)).toMatchObject(reviewedWarnings);
+        const assignment = changeSchedule({ ...scope, change });
+        await waitForBlockedQueries(db, 1);
+        return { assignment };
+      });
+      expect(await pending.assignment).toBe('conflict');
+      const after = await candidates();
+      expect(after?.at(-1)).toMatchObject({ overlap: true, unavailable: true });
+    });
+  });
+
+  test('rechecks membership on removal and excludes old duties on rejoining', async () => {
+    await withPostgres(async (db) => {
+      await assignReader(db);
+      const request = await anotherOpening(db);
+      const scope = { ...coordinator, db, dispatch };
+      const candidates = async () => await readCandidates({ ...scope, request });
+      const reader = { userId: 'reader', name: 'Jo', ...clear };
+      expect(await candidates()).toContainEqual({ ...reader, overlap: true });
+      const membership = { db, churchId: 'north', organizationId: 'org', memberId: 'two' };
+      const change = {
+        ...request,
+        type: 'assign',
+        userId: 'reader',
+        reviewedWarnings: { ...clear, overlap: true },
+      };
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute("SELECT id FROM organization_member WHERE id = 'two' FOR UPDATE");
+        const removal = setChurchMembership({ ...membership, assigned: false });
+        await waitForBlockedQueries(db, 1);
+        const assignment = changeSchedule({ ...scope, change });
+        await waitForBlockedQueries(db, 2);
+        return { removal, assignment };
+      });
+      await pending.removal;
+      expect(await pending.assignment).toBe('invalid');
+      expect(await candidates()).toStrictEqual([{ userId: 'editor', name: 'Sam', ...clear }]);
+      await setChurchMembership({ ...membership, assigned: true });
+      expect(await candidates()).toContainEqual(reader);
+      expect(await changeSchedule({ ...scope, change })).toBe('conflict');
+      const reviewed = { ...change, reviewedWarnings: clear };
+      expect(await changeSchedule({ ...scope, change: reviewed })).toBe('ok');
+      const rows = await db.$client.query(
+        `SELECT membership, church_member.id FROM planner_position
+         JOIN church_member USING (church_id, user_id) WHERE planner_position.id=$1`,
+        [request.positionId],
+      );
+      expect(rows.rows[0]?.membership).toBe(JSON.stringify(['two', rows.rows[0]?.id]));
+    });
+  });
+});
 
 test.describe('Planner positions', () => {
   test('commits only one of two concurrent changes to the same group', async () => {

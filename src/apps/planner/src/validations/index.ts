@@ -1,7 +1,7 @@
 import { TimezoneValidation as timezone } from '@sundae/app-churches/validations';
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
-import type { PlannerChange, ScheduleChange } from '../contracts';
+import type { CandidateRequest, PlannerChange, ScheduleChange } from '../contracts';
 import { kinds, maxItems, safeResource, sections } from '../Order';
 import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
 import { positionGroup } from '../Volunteers';
@@ -134,6 +134,11 @@ export const plannerChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('archive'), ...target, archived: z.boolean() }),
 ]) satisfies z.ZodType<PlannerChange>;
 
+export const candidateRequestSchema = z.strictObject({
+  ...target,
+  positionId: id,
+}) satisfies z.ZodType<CandidateRequest>;
+
 export const scheduleChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('availability'),
@@ -161,9 +166,9 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('assign'),
-    ...target,
-    positionId: id,
+    ...candidateRequestSchema.shape,
     userId: text(255).min(1).nullable(),
+    reviewedWarnings: z.strictObject({ overlap: z.boolean(), unavailable: z.boolean() }).optional(),
   }),
   z.strictObject({
     type: z.enum(['remove', 'request', 'remind', 'retry']),

@@ -26,6 +26,7 @@ import {
   copyItems,
   changePlanner,
   changeSchedule,
+  readCandidates,
   readPersonalSchedule,
   readOpenings,
   planStatus,
@@ -1382,6 +1383,8 @@ test.describe('Volunteer scheduling', () => {
   };
   const openings = async (userId = 'editor') =>
     await readOpenings({ db: store.db, churchId: 'north', userId });
+  const candidates = async (request: unknown, userId = 'editor') =>
+    await readCandidates({ db: store.db, churchId: 'north', userId, request });
   const serviceId = plan.times[0]?.id ?? '';
   const create = async (date: string, times = plan.times) => {
     const id = crypto.randomUUID();
@@ -1630,6 +1633,183 @@ test.describe('Volunteer scheduling', () => {
     expect(await change({ type: 'cancel', id, version: 5, cancelled: true })).toBe('ok');
     expect(await history()).toEqual([]);
     expect(await save(input)).toBe('conflict');
+  });
+
+  test.describe('Candidate review', () => {
+    const clear = { overlap: false, unavailable: false };
+
+    test('requires both grants and an exact active position in the enabled church', async () => {
+      const { db } = store;
+      const target = await create('2031-03-02');
+      const other = await create('2031-03-09');
+      const request = { ...target, version: 3 };
+      expect(await candidates(request)).toHaveLength(2);
+      expect(await candidates(request, 'outsider')).toBeNull();
+      expect(await candidates(request, 'musician')).toBeNull();
+      expect(await candidates({ ...request, version: 2 })).toBeNull();
+      expect(await candidates({ ...request, positionId: other.positionId })).toBeNull();
+      expect(await candidates({ ...request, churchId: 'south' })).toBeNull();
+      expect(await readCandidates({ db, churchId: 'south', userId: 'editor', request })).toBeNull();
+
+      const permissions = async (permission: object) =>
+        await db.$client.query("UPDATE church_role SET permission=$1 WHERE id='read'", [
+          JSON.stringify(permission),
+        ]);
+      const edit = { 'planner.plans': ['read', 'write'] };
+      const read = { 'planner.plans': ['read'] };
+      const coordinate = { 'planner.scheduling': ['write'] };
+      await permissions(edit);
+      expect(await candidates(request, 'musician')).toBeNull();
+      await permissions({ ...read, ...coordinate });
+      expect(await candidates(request, 'musician')).toBeNull();
+      await permissions({ ...edit, ...coordinate });
+      expect(await candidates(request, 'musician')).toHaveLength(2);
+      await permissions(read);
+      expect(await candidates(request, 'musician')).toBeNull();
+      await db.$client.query("UPDATE church_app SET enabled=false WHERE id='enabled'");
+      expect(await candidates(request)).toBeNull();
+      await db.$client.query("UPDATE church_app SET enabled=true WHERE id='enabled'");
+
+      const cancel = { type: 'cancel', id: target.id, version: 3, cancelled: true } as const;
+      expect(await store.save(cancel)).toBe('ok');
+      expect(await candidates({ ...target, version: 4 })).toBeNull();
+      expect(await store.save({ ...cancel, version: 4, cancelled: false })).toBe('ok');
+      expect(await candidates({ ...target, version: 5 })).toHaveLength(2);
+      const archive = { type: 'archive', id: target.id, version: 5, archived: true } as const;
+      expect(await store.save(archive)).toBe('ok');
+      expect(await candidates({ ...target, version: 6 })).toBeNull();
+      await db.$client.query("UPDATE planner_plan SET date='2021-01-01' WHERE id=$1", [other.id]);
+      expect(await candidates({ ...other, version: 3 })).toBeNull();
+    });
+
+    test('returns only current identities and the latest eligible past acceptance', async () => {
+      const { db } = store;
+      const target = await create('2031-03-02');
+      const request = { ...target, version: 3 };
+      await db.$client.query(`
+        UPDATE "user" SET name='Max' WHERE id='editor';
+        INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
+          VALUES ('south', 'other', 'Sunday', '', 'UTC', '09:00');
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme,
+          scripture, venue, notes, times, cancelled, archived)
+          SELECT CASE WHEN n = 8 THEN 'south' ELSE 'north' END, 'past-' || n,
+            CASE WHEN n = 8 THEN 'other' ELSE service_type_id END,
+            CASE WHEN n = 9 THEN date + 30 ELSE '2021-01-01'::date + n END,
+            timezone, title, theme, scripture, venue, notes, times, n = 3, n = 4
+          FROM planner_plan CROSS JOIN generate_series(1, 9) n;
+        INSERT INTO planner_position (church_id, plan_id, id, name, user_id, membership, status)
+          SELECT church_id, id, id, 'Private role', 'musician',
+            CASE WHEN id = 'past-5' THEN 'former' ELSE '["b","direct"]' END,
+            CASE id WHEN 'past-6' THEN 'pending' WHEN 'past-7' THEN 'declined' ELSE 'accepted' END
+          FROM planner_plan WHERE id LIKE 'past-%';
+        INSERT INTO planner_unavailable (church_id, user_id, date)
+          VALUES ('south', 'musician', '2031-03-02'), ('north', 'editor', '2031-02-26');
+      `);
+      expect(await candidates(request)).toStrictEqual([
+        { userId: 'musician', name: 'Max', ...clear, lastScheduled: '2021-01-03' },
+        { userId: 'editor', name: 'Max', overlap: false, unavailable: true },
+      ]);
+      await db.$client.query(`
+        UPDATE "user" SET name='Sam' WHERE id='editor';
+        UPDATE church_member SET id='rejoined' WHERE id='direct';
+      `);
+      expect(await candidates(request)).toStrictEqual([
+        { userId: 'musician', name: 'Max', ...clear },
+        { userId: 'editor', name: 'Sam', overlap: false, unavailable: true },
+      ]);
+      await db.$client.query(`
+        UPDATE church_member SET id='direct' WHERE id='rejoined';
+        DELETE FROM planner_service_type WHERE church_id='south' AND id='other';
+      `);
+    });
+
+    test('excludes the position itself and shared slots from overlap warnings', async () => {
+      const target = await create('2031-03-02');
+      const { id } = target;
+      const person = { userId: 'musician', name: 'Max', ...clear };
+      expect(await candidates({ ...target, version: 3 })).toContainEqual(person);
+      const early = plan.times.find((time) => time.time === '09:00');
+      const add = { id, type: 'position', name: 'Sound', serviceId: early?.id ?? '' } as const;
+      expect(await schedule({ ...add, version: 3 })).toBe('ok');
+      const first = await detail(id);
+      const earlyId = first?.team?.positions.find((row) => row.name === 'Sound')?.id;
+      const request = { id, positionId: earlyId, version: 4 };
+      expect(await candidates(request)).toContainEqual(person);
+      expect(await schedule({ ...add, version: 4, serviceId: null })).toBe('ok');
+      const second = await detail(id);
+      const all = second?.team?.positions.find((row) => row.serviceId === null);
+      const everyone = await candidates({ id, positionId: all?.id, version: 5 });
+      expect(everyone?.[1]).toStrictEqual({ ...person, overlap: true });
+
+      const times = plan.times.map((slot) =>
+        slot.kind === 'rehearsal' ? { ...slot, dayOffset: -11, time: '20:15' } : slot,
+      );
+      const other = await create('2031-03-09', times);
+      const reviewed = { ...request, version: 5 };
+      expect(await candidates(reviewed)).toContainEqual({ ...person, overlap: true });
+      const cancel = { type: 'cancel', id: other.id, version: 3, cancelled: true } as const;
+      expect(await store.save(cancel)).toBe('ok');
+      expect(await candidates(reviewed)).toContainEqual(person);
+    });
+
+    test('rechecks overnight availability and arrival overlaps on assign and send', async () => {
+      const times = plan.times.map((slot) =>
+        slot.kind === 'rehearsal' ? { ...slot, time: '23:30', minutes: 60 } : slot,
+      );
+      const target = await create('2031-03-02', times);
+      const assign = { ...target, type: 'assign', userId: 'musician' } as const;
+      expect(await schedule({ ...assign, version: 3, userId: null })).toBe('ok');
+      const request = { ...target, version: 4 };
+      const person = { userId: 'musician', name: 'Max' };
+      expect(await candidates(request)).toContainEqual({ ...person, ...clear });
+      const day = { type: 'availability', date: '2031-02-27' } as const;
+      expect(await schedule({ ...day, unavailable: true }, 'musician')).toBe('ok');
+      const save = async (reviewedWarnings: typeof clear) =>
+        await schedule({ ...assign, version: 4, reviewedWarnings });
+      expect(await save(clear)).toBe('conflict');
+      const unavailable = { unavailable: true, overlap: false };
+      expect(await candidates(request)).toContainEqual({ ...person, ...unavailable });
+      const arrival = plan.times.map((slot) =>
+        slot.kind === 'arrival' ? { ...slot, dayOffset: -7, time: '08:29' } : slot,
+      );
+      await create('2031-03-09', arrival);
+      expect(await save(unavailable)).toBe('conflict');
+      const both = { unavailable: true, overlap: true };
+      expect(await candidates(request)).toContainEqual({ ...person, ...both });
+      expect(await save(both)).toBe('ok');
+      expect(await candidates(request)).toBeNull();
+      const replace = { ...assign, userId: 'editor', reviewedWarnings: clear };
+      expect(await schedule({ ...replace, version: 4 })).toBe('conflict');
+      expect(await personal()).toMatchObject({ duties: [] });
+      const assigned = await detail(target.id);
+      expect(assigned?.team?.positions).toMatchObject([
+        { status: 'assigned', volunteer: person, ...both },
+      ]);
+      const initial = await reviewWarnings(target.id);
+      expect(await schedule({ ...day, unavailable: false }, 'musician')).toBe('ok');
+      const send = { ...target, type: 'request', version: 5 } as const;
+      expect(await initial.send(send)).toBe('conflict');
+      expect(deliveries).toHaveLength(0);
+      const refreshed = await reviewWarnings(target.id);
+      expect(await refreshed.send(send)).toBe('ok');
+      expect(deliveries).toHaveLength(1);
+      const inbox = await personal();
+      const pending = inbox?.duties[0];
+      expect(pending?.status).toBe('pending');
+      expect(await schedule({ ...replace, version: 6 })).toBe('ok');
+      const reply = {
+        type: 'respond',
+        id: target.id,
+        requestId: pending?.requestId ?? '',
+        response: 'accepted',
+      } as const;
+      expect(await schedule(reply, 'musician')).toBe('conflict');
+      const replaced = await detail(target.id);
+      expect(replaced?.team?.positions).toMatchObject([
+        { status: 'assigned', volunteer: { userId: 'editor' } },
+      ]);
+      expect(deliveries).toHaveLength(1);
+    });
   });
 
   test('refreshes changed warnings before requests, retries and reminders', async () => {
