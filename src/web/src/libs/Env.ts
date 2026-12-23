@@ -3,6 +3,11 @@ import * as z from 'zod';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
+// A deployment that keeps its uploads in a directory has no bucket to name, so
+// only the `s3` driver makes the connection settings below mandatory. The
+// default matches `STORAGE_DRIVER` below: unset means `s3`.
+const needsBucket = isProduction && process.env.STORAGE_DRIVER !== 'file';
+
 export const Env = createEnv({
   server: {
     BETTER_AUTH_SECRET: isProduction ? z.string().min(32) : z.string().min(32).optional(),
@@ -15,13 +20,13 @@ export const Env = createEnv({
     // Only read by the `file` driver, and relative to the working directory
     FILE_STORAGE_DIRECTORY: z.string().min(1).default('.storage'),
     // Any S3-compatible service: SeaweedFS locally, AWS S3, MinIO or R2 when hosted
-    S3_STORAGE_ENDPOINT: isProduction ? z.url() : z.url().default('http://localhost:8333'),
+    S3_STORAGE_ENDPOINT: needsBucket ? z.url() : z.url().default('http://localhost:8333'),
     S3_STORAGE_REGION: z.string().min(1).default('us-east-1'),
     S3_STORAGE_BUCKET: z.string().min(1).default('sundae'),
-    S3_STORAGE_ACCESS_KEY_ID: isProduction
+    S3_STORAGE_ACCESS_KEY_ID: needsBucket
       ? z.string().min(1)
       : z.string().min(1).default('sundae-local-access-key'),
-    S3_STORAGE_SECRET_ACCESS_KEY: isProduction
+    S3_STORAGE_SECRET_ACCESS_KEY: needsBucket
       ? z.string().min(1)
       : z.string().min(1).default('sundae-local-secret-key'),
     // Gateways address a bucket as a URL path; AWS and R2 as a subdomain

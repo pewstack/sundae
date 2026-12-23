@@ -12,8 +12,16 @@ name: sundae-prod
 # Only the web app is published, and by default on the loopback interface, so
 # a reverse proxy in front of it terminates TLS.
 
-# Every secret below is written `${VAR:?…}`, so compose refuses to start when
-# one is missing rather than booting with a guessable default.
+# Every secret compose itself needs is written `${VAR:?…}`, so it refuses to
+# start when one is missing rather than booting with a guessable default. The
+# storage credentials are the exception: whether they are required at all
+# depends on `STORAGE_DRIVER`, so `Env.ts` enforces them as the app boots.
+
+# `storage` and `storage-init` belong to the `s3` profile, which
+# `.env.production.example` turns on with `COMPOSE_PROFILES=s3`. Clearing it,
+# or dropping `--profile s3` from the command, leaves them out — which is what
+# `STORAGE_DRIVER=file` wants, and what pointing the app at AWS S3 or R2 wants
+# too.
 
 services:
   postgres:
@@ -34,6 +42,7 @@ services:
 
   storage:
     image: chrislusf/seaweedfs:4.59
+    profiles: ['s3']
     restart: unless-stopped
     command: >
       server
@@ -58,6 +67,7 @@ services:
   # checks the listing first and only creates what is missing.
   storage-init:
     image: chrislusf/seaweedfs:4.59
+    profiles: ['s3']
     depends_on:
       storage:
         condition: service_healthy
@@ -89,27 +99,38 @@ services:
       dockerfile: docker/web/Dockerfile
       target: production
       args:
-        # Inlined into the client bundle at build time, so a change here needs a rebuild
-        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL in .env.production}
+        # Inlined into the client bundle at build time, so a change here needs a rebuild.
+        # NEXT_PUBLIC_APP_URL stays out of this list: the image bakes a placeholder and
+        # entrypoint.prod.sh substitutes the real value below at container start, so the
+        # same image works whether it's built here or pulled pre-built from the registry.
         NEXT_PUBLIC_LOGGING_LEVEL: ${NEXT_PUBLIC_LOGGING_LEVEL:-info}
         NEXT_PUBLIC_SENTRY_DISABLED: ${NEXT_PUBLIC_SENTRY_DISABLED:-true}
     restart: unless-stopped
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # Absent whenever the `s3` profile is off, and then nothing to wait for
       storage-init:
         condition: service_completed_successfully
+        required: false
     # Bound to loopback by default; put a TLS-terminating proxy in front
     ports:
       - '${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000'
+    volumes:
+      # Where `STORAGE_DRIVER=file` keeps uploads. Mounted either way: an empty
+      # volume costs nothing, and a deployment that switches drivers later
+      # finds its files where they were.
+      - storage-data:${FILE_STORAGE_DIRECTORY:-/data/storage}
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-sundae}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-sundae}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env.production}
-      S3_STORAGE_ACCESS_KEY_ID: ${S3_STORAGE_ACCESS_KEY_ID:?set S3_STORAGE_ACCESS_KEY_ID in .env.production}
-      S3_STORAGE_SECRET_ACCESS_KEY: ${S3_STORAGE_SECRET_ACCESS_KEY:?set S3_STORAGE_SECRET_ACCESS_KEY in .env.production}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL in .env.production}
       NEXT_PUBLIC_LOGGING_LEVEL: ${NEXT_PUBLIC_LOGGING_LEVEL:-info}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
+      FILE_STORAGE_DIRECTORY: ${FILE_STORAGE_DIRECTORY:-/data/storage}
+      # Required by `Env.ts` when the driver is `s3`, ignored when it is `file`
+      S3_STORAGE_ACCESS_KEY_ID: ${S3_STORAGE_ACCESS_KEY_ID:-}
+      S3_STORAGE_SECRET_ACCESS_KEY: ${S3_STORAGE_SECRET_ACCESS_KEY:-}
       S3_STORAGE_ENDPOINT: ${S3_STORAGE_ENDPOINT:-http://storage:8333}
       S3_STORAGE_REGION: ${S3_STORAGE_REGION:-us-east-1}
       S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-sundae}
@@ -118,3 +139,4 @@ services:
 volumes:
   postgres-data:
   seaweed-data:
+  storage-data:

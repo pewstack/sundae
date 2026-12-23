@@ -92,11 +92,6 @@ export default defineConfig({
       // from reading each other's objects.
       STORAGE_DRIVER: 'file',
       FILE_STORAGE_DIRECTORY: storageDirectory,
-      // `next start` runs with NODE_ENV=production, where these are required
-      // whichever driver is in use, so they only have to parse.
-      S3_STORAGE_ENDPOINT: 'http://localhost:8333',
-      S3_STORAGE_ACCESS_KEY_ID: 'e2e-only-access-key',
-      S3_STORAGE_SECRET_ACCESS_KEY: 'e2e-only-secret-key',
       PORT,
       PATH,
     },

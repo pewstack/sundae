@@ -50,12 +50,16 @@ COPY . .
 ENV NEXT_OUTPUT_STANDALONE=true
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
 ENV BETTER_AUTH_SECRET=build-only-secret-replaced-at-runtime-0123456789
-ENV S3_STORAGE_ENDPOINT=http://localhost:8333
-ENV S3_STORAGE_ACCESS_KEY_ID=build-only-access-key
-ENV S3_STORAGE_SECRET_ACCESS_KEY=build-only-secret-key
-# `NEXT_PUBLIC_*` values are inlined into the client bundle, so these are build
-# inputs rather than runtime settings and the deployment must pass its own URL.
-ARG NEXT_PUBLIC_APP_URL=http://localhost:3000
+# Nothing is uploaded during a build, and the `file` driver asks for no bucket
+# credentials to stand in for. The deployment sets the driver it wants at run time.
+ENV STORAGE_DRIVER=file
+# `NEXT_PUBLIC_*` values are inlined everywhere they're referenced, including
+# server-side code, so a published image cannot carry a real domain: every
+# self-hosted deployment needs its own. The placeholder below stands in for
+# NEXT_PUBLIC_APP_URL instead, and entrypoint.prod.sh swaps it for the real
+# value the deployment sets at container start, so one built image works for
+# any domain.
+ARG NEXT_PUBLIC_APP_URL=http://app-url-placeholder.invalid
 ARG NEXT_PUBLIC_LOGGING_LEVEL=info
 ARG NEXT_PUBLIC_SENTRY_DISABLED=true
 ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
@@ -70,8 +74,14 @@ ENV HOSTNAME=0.0.0.0
 COPY --from=builder --chown=node:node /app/src/web/.next/standalone ./
 COPY --from=builder --chown=node:node /app/src/web/.next/static ./src/web/.next/static
 COPY --from=builder --chown=node:node /app/src/web/public ./src/web/public
+COPY docker/web/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
+RUN chmod +x /usr/local/bin/entrypoint.prod.sh
+# Where `STORAGE_DRIVER=file` writes. Created here and owned by the user the
+# server runs as, so a named volume mounted over it inherits that ownership
+# instead of arriving as root's.
+RUN mkdir -p /data/storage && chown node:node /data/storage
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
   CMD curl --fail http://localhost:3000/ || exit 1
-CMD ["node", "src/web/server.js"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.prod.sh"]
