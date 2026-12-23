@@ -6,6 +6,11 @@ name: sundae-demo
 # (see POSTGRES_* and S3_STORAGE_* below) — nothing here is a database or
 # storage container. Coolify's proxy handles routing and TLS from its own
 # Domains configuration, so `web` publishes no port and carries no labels.
+#
+# The nightly demo-reset runs out of this stack: it's a separate Coolify
+# Dockerfile Application (docker/web/Dockerfile, target `builder`), kept
+# outside Compose because Coolify's Build Servers aren't available to
+# Docker Compose applications, only to standalone ones.
 
 services:
   web:
@@ -24,20 +29,3 @@ services:
       S3_STORAGE_REGION: ${S3_STORAGE_REGION:-us-east-1}
       S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-sundae}
       S3_STORAGE_FORCE_PATH_STYLE: ${S3_STORAGE_FORCE_PATH_STYLE:-true}
-
-  # Idle container Coolify's Scheduled Tasks execs into: carries the source
-  # tree and dependencies `scripts/demo-reset.ts` needs, which `web`'s
-  # production image drops once it migrates itself (see docker/web/Dockerfile,
-  # `production` stage). Always running, never serving traffic — only a
-  # Scheduled Task's own cron, configured in Coolify against this service,
-  # triggers the reset command inside it.
-  tools:
-    build:
-      context: .
-      dockerfile: docker/web/Dockerfile
-      target: builder
-    restart: unless-stopped
-    command: ['sleep', 'infinity']
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@${POSTGRES_HOST:?set POSTGRES_HOST}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?set POSTGRES_DB}
-      DEMO_MODE: 'true'
