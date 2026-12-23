@@ -19,6 +19,7 @@ export const plannerPositionTable = pgTable(
     status: text('status').$type<ResponseStatus>(),
     respondedAt: timestamp('responded_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    group: text('group_label'),
   },
   (table) => [
     primaryKey({ columns: [table.churchId, table.id] }),

@@ -1,6 +1,11 @@
 import type { PlanTime, Position, ServiceOrder } from './contracts';
 import { localDate } from './Schedule';
 
+export function positionGroup(group: Position['group']) {
+  const label = group?.trim() ?? '';
+  return label.length ? label : null;
+}
+
 export function slotMinutes(slot: Pick<PlanTime, 'kind' | 'minutes'>) {
   return slot.minutes ?? (slot.kind === 'arrival' ? 15 : 60);
 }

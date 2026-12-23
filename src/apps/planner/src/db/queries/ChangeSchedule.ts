@@ -131,6 +131,7 @@ async function addPosition(options: {
     id: crypto.randomUUID(),
     planId: draft.id,
     name: change.name,
+    group: change.group,
     serviceId: change.serviceId,
   });
   return 'ok';
@@ -168,6 +169,19 @@ function withdrawsRequest(change: Target, target: PositionRow) {
   return change.type === 'assign' && change.userId === null && locksSchedule(target);
 }
 
+function scheduleParticipants(options: {
+  userId: string;
+  change: Target;
+  target: PositionRow | undefined;
+}) {
+  const { userId, change, target } = options;
+  if (change.type === 'regroup' || change.type === 'remove') {
+    return [userId];
+  }
+  const recipient = change.type === 'assign' ? change.userId : target?.userId;
+  return recipient ? [userId, recipient] : [userId];
+}
+
 async function apply(
   scope: Scope,
   change: Target,
@@ -184,8 +198,7 @@ async function apply(
   if (target && !activeSchedule(draft, target.serviceId) && !withdrawsRequest(change, target)) {
     return 'conflict';
   }
-  const recipient = change.type === 'assign' ? change.userId : target?.userId;
-  const accounts = await roster(scope, recipient ? [userId, recipient] : [userId]);
+  const accounts = await roster(scope, scheduleParticipants({ userId, change, target }));
   const actor = accounts.get(userId);
   if (!actor) {
     return 'unavailable';
@@ -208,6 +221,13 @@ async function apply(
   }
   if (!target) {
     return 'conflict';
+  }
+  if (change.type === 'regroup') {
+    await db
+      .update(position)
+      .set({ group: change.group ?? null })
+      .where(positionTarget(scope, target));
+    return 'ok';
   }
   if (change.type === 'remove') {
     if (draft.order.items.some((item) => item.positionId === target.id)) {

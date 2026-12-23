@@ -13,6 +13,7 @@ import { allows } from '@sundae/libs/registry';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { plannerApp } from '../../AppDefinition';
 import type { LeaderChoice, Position, ServiceOrder } from '../../contracts';
+import { positionGroup } from '../../Volunteers';
 import { plannerPositionTable as position } from '../index';
 
 export type ChurchScope = { db: DbExecutor; churchId: string };
@@ -147,7 +148,7 @@ export function assignee(row: PositionRow, accounts: Map<string, Account>) {
 }
 
 export function definition(row: Position): Position {
-  return { id: row.id, name: row.name, serviceId: row.serviceId };
+  return { id: row.id, name: row.name, group: positionGroup(row.group), serviceId: row.serviceId };
 }
 
 export async function positionsFor(scope: ChurchScope, planId: string | string[]) {

@@ -2032,6 +2032,47 @@ test.describe('Volunteer scheduling', () => {
     ).toBe('ok');
   };
 
+  test('preserves the linked request when a coordinator regroups a position', async () => {
+    const target = await create('2031-03-02');
+    const { id, positionId } = target;
+    const item = { ...baptism(serviceId), positionId };
+    const order = { items: [item], targetMinutes: null };
+    expect(await store.save({ type: 'order', id, version: 3, order })).toBe('ok');
+    expect(await schedule({ ...target, type: 'request', version: 4 })).toBe('ok');
+    const inbox = await personal();
+    const requestId = inbox?.duties[0]?.requestId ?? '';
+    const change = { ...target, type: 'regroup', group: '  Worship  ', version: 5 } as const;
+    const plans = { 'planner.plans': ['read', 'write'] };
+    await grant(plans);
+    expect(await schedule(change, 'musician')).toBe('unavailable');
+    await grant({ ...plans, 'planner.scheduling': ['write'] });
+    expect(await schedule({ ...change, positionId: crypto.randomUUID() })).toBe('conflict');
+    expect(await schedule(change, 'musician')).toBe('ok');
+    await grant({ 'planner.plans': ['read'] });
+    expect(await schedule({ ...change, group: 'Other' })).toBe('conflict');
+    const pending = { id: positionId, name: 'Piano', serviceId, group: 'Worship' };
+    const draft = await detail(id);
+    expect(draft?.active?.version).toBe(6);
+    expect(draft?.leaders).toEqual([{ ...pending, leader: 'Piano' }]);
+    expect(draft?.team?.positions).toMatchObject([
+      { ...pending, status: 'pending', volunteer: { userId: 'musician' }, delivery: 'failed' },
+    ]);
+    expect(await openings()).toMatchObject([{ position: pending }]);
+    expect(await personal()).toMatchObject({ duties: [{ requestId, group: 'Worship' }] });
+    const reply = { type: 'respond', id, requestId, response: 'accepted' } as const;
+    expect(await schedule(reply, 'musician')).toBe('ok');
+    expect(await schedule({ ...target, type: 'regroup', version: 7, group: ' ' })).toBe('ok');
+    const accepted = await detail(id);
+    expect(accepted?.active?.order.items).toMatchObject([
+      { id: item.id, positionId, serviceIds: [serviceId], leader: 'Max' },
+    ]);
+    expect(accepted?.team?.positions).toMatchObject([
+      { id: positionId, group: null, status: 'accepted', volunteer: { userId: 'musician' } },
+    ]);
+    expect(await personal()).toMatchObject({ duties: [{ requestId, status: 'accepted' }] });
+    expect(deliveries).toHaveLength(1);
+  });
+
   test('keeps requests, reminders and replies in app for an unverified address', async () => {
     await store.db.$client.query(`UPDATE "user" SET email_verified = false WHERE id = 'musician'`);
     const target = await create('2031-03-02');
@@ -2142,6 +2183,9 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...clear, version: 4 })).toBe('conflict');
     expect(await schedule({ ...clear, userId: 'editor' })).toBe('conflict');
     expect(await schedule({ ...target, type: 'remove', version: 5 })).toBe('conflict');
+    expect(await schedule({ ...target, type: 'regroup', version: 5, group: 'Choir' })).toBe(
+      'conflict',
+    );
     expect(await schedule({ ...target, type: 'retry', version: 5 })).toBe('conflict');
     expect(await schedule(clear)).toBe('ok');
     expect(await personal()).toMatchObject({ duties: [] });
@@ -2192,7 +2236,7 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
     await accept(target.id);
 
-    const position = { id: target.positionId, name: 'Piano', serviceId };
+    const position = { id: target.positionId, name: 'Piano', serviceId, group: null };
     const coordinator = await detail(target.id);
     expect(coordinator?.leaders).toEqual([{ ...position, leader: 'Max' }]);
     const editor = await store.read({ ...upcoming, plan: target.id });
@@ -2457,6 +2501,168 @@ test.describe('Volunteer scheduling', () => {
     }
     return result;
   };
+
+  test('keeps grouped leader links in copies, templates and recurring drafts', async () => {
+    const target = await create(period.from);
+    const { id, positionId } = target;
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    await accept(id);
+    expect(await schedule({ ...target, type: 'regroup', version: 5, group: 'Worship' })).toBe('ok');
+    const item = { ...baptism(serviceId), positionId };
+    const order = { items: [item], targetMinutes: null };
+    expect(await store.save({ type: 'order', id, version: 6, order })).toBe('ok');
+    const copy = crypto.randomUUID();
+    const reused = crypto.randomUUID();
+    expect(
+      await store.save({ type: 'copy', id, version: 7, newId: copy, date: '2031-03-09' }),
+    ).toBe('ok');
+    const name = 'Grouped roles';
+    expect(await store.save({ type: 'saveTemplate', name, id, version: 7 })).toBe('ok');
+    const templates = await store.read('templates');
+    const templateId = templates?.templates?.find((row) => row.name === name)?.id ?? '';
+    const use = { type: 'useTemplate', id: templateId, newId: reused, date: '2031-03-16' } as const;
+    expect(await store.save(use)).toBe('ok');
+    const rule = { ...recurrence, templateId };
+    const review = await preview(rule);
+    expect(await batch(rule, review.fingerprint)).toBe('ok');
+    const result = await overview();
+    const drafts = result?.plans.filter((row) => row.id !== id) ?? [];
+    expect(drafts).toHaveLength(4);
+    const positions = await Promise.all(
+      drafts.map(async (row) => {
+        const draft = await detail(row.id);
+        const slot = draft?.team?.positions[0];
+        expect(slot).toMatchObject({ name: 'Piano', group: 'Worship', status: 'open' });
+        expect(slot?.serviceId).not.toBe(serviceId);
+        expect(draft?.active?.order.items[0]).toMatchObject({
+          positionId: slot?.id,
+          serviceIds: [slot?.serviceId],
+          leader: 'Piano',
+        });
+        return slot?.id;
+      }),
+    );
+    expect(new Set([positionId, ...positions]).size).toBe(5);
+    const assigned = await store.db.$client.query(`
+      SELECT id FROM planner_position
+      WHERE user_id IS NOT NULL OR membership IS NOT NULL OR request_id IS NOT NULL
+        OR status IS NOT NULL OR responded_at IS NOT NULL
+    `);
+    expect(assigned.rows).toEqual([{ id: positionId }]);
+    expect(deliveries).toHaveLength(1);
+  });
+
+  test('reuses legacy template JSON in individual and recurring drafts', async () => {
+    const { id } = await create(period.from);
+    const name = 'Legacy roles';
+    expect(await store.save({ type: 'saveTemplate', name, id, version: 3 })).toBe('ok');
+    const templates = await store.read('templates');
+    const templateId = templates?.templates?.find((row) => row.name === name)?.id ?? '';
+    await store.db.$client.query(
+      "UPDATE planner_template SET positions = positions #- '{0,group}' WHERE id=$1",
+      [templateId],
+    );
+    const newId = crypto.randomUUID();
+    expect(
+      await store.save({ type: 'useTemplate', id: templateId, newId, date: '2031-03-09' }),
+    ).toBe('ok');
+    const rule = { ...recurrence, templateId, end: { count: 3 } };
+    const review = await preview(rule);
+    expect(await batch(rule, review.fingerprint)).toBe('ok');
+    const result = await overview();
+    const drafts = result?.plans.filter((row) => row.id !== id) ?? [];
+    expect(drafts).toHaveLength(2);
+    const plans = await Promise.all(drafts.map(async (row) => await detail(row.id)));
+    for (const draft of plans) {
+      expect(draft?.team?.positions).toMatchObject([
+        { name: 'Piano', group: null, status: 'open' },
+      ]);
+    }
+  });
+
+  test('reviews and rotates one group and time while skipping duplicate positions', async () => {
+    const { id } = await create(period.from);
+    const role = { name: 'Piano', time: '11:00', serviceTypeId: serviceType.id };
+    const add = { type: 'position', name: role.name, id, serviceId } as const;
+    expect(await schedule({ ...add, version: 3, group: '  Worship  ' })).toBe('ok');
+    expect(await schedule({ ...add, version: 4, group: 'Production' })).toBe('ok');
+    expect(await schedule({ ...add, version: 5, serviceId: null, group: 'Worship' })).toBe('ok');
+    const other = await create(period.to);
+    const duplicate = { ...add, id: other.id, group: 'Worship' };
+    expect(await schedule({ ...duplicate, version: 3 })).toBe('ok');
+    expect(await schedule({ ...duplicate, version: 4 })).toBe('ok');
+    const result = await overview(north, 'editor');
+    const roles = result?.team?.roles;
+    expect(roles).toHaveLength(4);
+    expect(roles).toEqual(
+      expect.arrayContaining([
+        { ...role, group: null },
+        { ...role, group: 'Worship' },
+        { ...role, group: 'Production' },
+        { ...role, group: 'Worship', time: null },
+      ]),
+    );
+    const restricted = await overview(north, 'musician');
+    expect(restricted?.team).toBeUndefined();
+    const rotation = { type: 'rotate', ...period, ...role, every: 1, users: ['editor'] };
+    const ungrouped = await preview(rotation);
+    expect(ungrouped.dates).toEqual([
+      { date: period.from, skip: 'occupied' },
+      { date: period.to, skip: 'occupied' },
+    ]);
+    const blank = await preview({ ...rotation, group: ' ' });
+    expect(blank.fingerprint).toBe(ungrouped.fingerprint);
+    const input = { ...rotation, group: 'Worship' };
+    const review = await preview(input);
+    expect(review.role).toEqual({ ...role, group: 'Worship' });
+    expect(review.dates).toMatchObject([
+      { date: period.from, userId: 'editor' },
+      { date: period.to, skip: 'ambiguous' },
+    ]);
+    expect(await batch({ ...input, group: 'Production' }, review.fingerprint)).toBe('conflict');
+    expect(await batch(input, review.fingerprint)).toBe('ok');
+    const assigned = await store.db.$client.query(`
+      SELECT plan_id, group_label, service_id, status FROM planner_position WHERE user_id='editor'
+    `);
+    expect(assigned.rows).toEqual([
+      { plan_id: id, group_label: 'Worship', service_id: serviceId, status: 'assigned' },
+    ]);
+    expect(deliveries).toHaveLength(0);
+  });
+
+  test('copies a leader only to a unique destination in the same group', async () => {
+    const first = await create(period.from);
+    const second = await create(period.to);
+    expect(await schedule({ ...first, type: 'regroup', version: 3, group: 'Worship' })).toBe('ok');
+    const item = { ...baptism(serviceId), positionId: first.positionId };
+    const order = { items: [item], targetMinutes: null };
+    expect(await store.save({ type: 'order', id: first.id, version: 4, order })).toBe('ok');
+    const source = { id: first.id, version: 5 };
+    const copy = async (version: number) =>
+      await copyItems({
+        db: store.db,
+        ...north,
+        input: { source, destination: { id: second.id, version }, items: [item.id] },
+      });
+    expect(await copy(3)).toBe('copy_mismatch');
+    const add = {
+      type: 'position',
+      name: 'Piano',
+      group: 'Worship',
+      id: second.id,
+      serviceId,
+    } as const;
+    expect(await schedule({ ...add, version: 3 })).toBe('ok');
+    expect(await copy(4)).toBe('ok');
+    const destination = await detail(second.id);
+    const match = destination?.team?.positions.find((row) => row.group === 'Worship');
+    expect(match?.id).toBeTruthy();
+    expect(destination?.active?.order.items[0]?.positionId).toBe(match?.id);
+    expect(await schedule({ ...add, version: 5 })).toBe('ok');
+    expect(await copy(6)).toBe('copy_mismatch');
+    const unchanged = await detail(second.id);
+    expect(unchanged?.active?.order.items).toHaveLength(1);
+  });
 
   test('shares rehearsal and arrival times across consecutive services without overlap warnings', async () => {
     const times = plan.times.map((slot) =>
