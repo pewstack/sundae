@@ -60,7 +60,7 @@ export async function readMusicHistory(scope: MusicScope & { songId?: string; no
     SELECT s.id AS "planId", s.service_id AS "serviceId", s.archived, coalesce(item->>'added' = 'true', false) AS added,
       s.date::text AS date, s.clock AS time, s.service_name AS service,
       song.id AS "songId", song.title, r.arrangement_id AS "arrangementId", r.revision, r.fields->>'arrangement' AS arrangement,
-      item->>'leader' AS leader, item->>'key' AS key, evidence
+      item->>'leader' AS leader, item->>'key' AS key, item->>'placement' AS placement, evidence
     FROM appearances s
     JOIN ${revision} r ON r.church_id = s.church_id AND r.id = item->>'revisionId'
     JOIN ${arrangement} a ON a.church_id = r.church_id AND a.id = r.arrangement_id

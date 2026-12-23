@@ -2,7 +2,7 @@ import { TimezoneValidation as timezone } from '@sundae/app-churches/validations
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
 import type { CandidateRequest, PlannerChange, ScheduleChange } from '../contracts';
-import { kinds, maxItems, safeResource, sections } from '../Order';
+import { kinds, maxItems, placements, safeResource, sections, validPlacement } from '../Order';
 import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
 import { positionGroup } from '../Volunteers';
 
@@ -63,6 +63,7 @@ const item = z
     id,
     kind: z.enum(kinds),
     section: z.enum(sections),
+    placement: z.enum(placements).optional(),
     title: text(300),
     revisionId: id.optional(),
     key: text(20),
@@ -85,6 +86,7 @@ const item = z
       .refine((ids) => new Set(ids).size === ids.length)
       .nullable(),
   })
+  .refine(validPlacement)
   .refine(
     (entry) =>
       (entry.kind === 'placeholder' || entry.title.length > 0) &&

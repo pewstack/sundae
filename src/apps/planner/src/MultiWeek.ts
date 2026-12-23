@@ -1,13 +1,15 @@
 import type {
   OrderItem,
+  OverviewRole,
   OverviewService,
+  OverviewSong,
   Period,
   PlanTime,
   Position,
   Recurrence,
   ServiceOrder,
 } from './contracts';
-import { includesService, maxItems, orderedItems } from './Order';
+import { includesService, maxItems, orderedItems, validOrderScope } from './Order';
 import { dateAtOffset, dayOffset } from './Schedule';
 import { positionGroup } from './Volunteers';
 
@@ -46,24 +48,37 @@ export function musicReadiness(service: Pick<OverviewService, 'songs' | 'missing
   return service.keyed === service.songs ? 'ready' : 'draft';
 }
 
+export function roleCoverage(roles: OverviewRole[]) {
+  return {
+    required: roles.length,
+    accepted: roles.filter((role) => role.status === 'accepted').length,
+  };
+}
+
 export function serviceSummary(options: {
   slot: PlanTime;
   items: OrderItem[];
   scripture: string;
   music: boolean;
-  positions?: { serviceId: string | null; accepted: boolean }[];
+  positions?: OverviewRole[];
 }): OverviewService {
   const { slot, items, scripture, music, positions } = options;
   const included = items.filter((item) => includesService(item, slot.id));
-  const opening = included.find(
-    (item) => item.section === 'during' && (item.kind === 'song' || item.kind === 'placeholder'),
+  const appearances = included.flatMap<OverviewSong>(
+    ({ id, kind, title, section, key, placement }) =>
+      kind === 'song' || kind === 'placeholder'
+        ? [{ id, kind, title, section, key, ...(placement && { placement }) }]
+        : [],
   );
+  const opening = appearances.find((item) => item.section === 'during');
   const songs = included.filter((item) => item.kind === 'song');
-  const required = positions?.filter((row) => !row.serviceId || row.serviceId === slot.id);
+  const roles = positions?.filter((row) => row.serviceId === null || row.serviceId === slot.id);
   return {
     serviceId: slot.id,
     time: slot.time,
     opening: opening?.kind === 'song' ? opening.title : '',
+    openingId: opening?.id,
+    music: appearances,
     reading:
       included
         .filter((item) => item.kind === 'reading')
@@ -72,11 +87,8 @@ export function serviceSummary(options: {
     songs: songs.length,
     keyed: songs.filter((song) => song.key).length,
     missing: included.filter((item) => item.kind === 'placeholder').length,
-    pinned: music ? songs.filter((song) => song.revisionId).length : undefined,
-    coverage: required && {
-      required: required.length,
-      accepted: required.filter((row) => row.accepted).length,
-    },
+    ...(music && { pinned: songs.filter((song) => song.revisionId).length }),
+    ...(roles && { roles, coverage: roleCoverage(roles) }),
   };
 }
 
@@ -133,5 +145,6 @@ export function appendSelection(source: Schedule, destination: Schedule) {
       serviceIds: item.serviceIds ? serviceIds : null,
     });
   }
-  return { ...destination.order, items: orderedItems(items) };
+  const order = { ...destination.order, items: orderedItems(items) };
+  return validOrderScope(order, destination.times) ? order : null;
 }

@@ -8,7 +8,7 @@ import type {
   ServiceOrder,
   ServiceType,
 } from '../../contracts';
-import { copySchedule, reconcileOrder } from '../../Order';
+import { copySchedule, reconcileOrder, validOrderScope } from '../../Order';
 import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { chronological } from '../../Schedule';
 import { plannerChangeSchema } from '../../validations';
@@ -75,6 +75,9 @@ async function savePlan(
   }
   fields.times = chronological(fields.times);
   if (version === 0) {
+    if (fields.order && !validOrderScope(fields.order, fields.times)) {
+      return 'invalid_order';
+    }
     await db.insert(plan).values({ ...fields, churchId, id });
     if (positions?.length) {
       await db.insert(position).values(positions.map((row) => ({ ...row, churchId, planId: id })));
@@ -118,6 +121,9 @@ async function savePlan(
   const order = reconcileOrder(current.order, fields.times);
   if (!order) {
     return 'service_in_use';
+  }
+  if (!validOrderScope(order, fields.times)) {
+    return 'invalid_order';
   }
   const [updated] = await db
     .update(plan)
@@ -198,10 +204,7 @@ async function saveOrder(
     }
     order = appended;
   }
-  const services = new Set(
-    current.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id),
-  );
-  if (order.items.some((item) => item.serviceIds?.some((id) => !services.has(id)))) {
+  if (!validOrderScope(order, current.times)) {
     return 'invalid_order';
   }
   if (!(await validMembers(scope, { order, previousOrder: current.order }))) {
@@ -248,6 +251,9 @@ async function reusePlan(
     }),
   };
   if (change.type === 'saveTemplate') {
+    if (!validOrderScope(defaults.order, defaults.times)) {
+      return 'invalid_order';
+    }
     await db
       .insert(template)
       .values({ ...defaults, churchId, id: crypto.randomUUID(), name: change.name });
@@ -332,6 +338,9 @@ async function publishPlan(
     }
   }
   const { order, leaders } = await resolveLeaders(scope, draft);
+  if (!validOrderScope(order, draft.times)) {
+    return 'invalid_order';
+  }
   // Account names and church access can change outside the draft version.
   const linked = order.items.filter((item) => item.positionId ?? item.memberId);
   if (linked.some((item, index) => item.leader !== change.reviewedLeaders?.[index])) {

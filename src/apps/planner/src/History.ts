@@ -1,8 +1,12 @@
-import type { Appearance, MusicHistory, SongHistory } from './contracts';
+import type { Appearance, MusicHistory, MusicPlacement, SongHistory } from './contracts';
 import { dateAtOffset } from './Schedule';
 
 type SongEvents = Pick<SongHistory, 'songId' | 'title' | 'appearances'>;
-export type Evidence = Appearance & { songId: string; title: string };
+export type Evidence = Omit<Appearance, 'placement'> & {
+  songId: string;
+  title: string;
+  placement?: MusicPlacement | null;
+};
 
 // Input is chronological by instant, with service order breaking ties.
 export function summarizeSong(
@@ -44,13 +48,13 @@ export function summarizeSong(
 export function summarizeHistory(rows: Evidence[], through: string): MusicHistory {
   const period = { from: dateAtOffset(through, -89), through };
   const songs = new Map<string, SongEvents>();
-  for (const { songId, title, ...event } of rows) {
+  for (const { songId, title, placement, ...event } of rows) {
     const song: SongEvents = songs.get(songId) ?? {
       songId,
       title,
       appearances: [],
     };
-    song.appearances.push(event);
+    song.appearances.push(placement ? { ...event, placement } : event);
     songs.set(songId, song);
   }
   return {
