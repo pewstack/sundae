@@ -95,9 +95,15 @@ export function CopySelection(props: { plans: OverviewPlan[]; onCopy: OverviewAc
         }}
       >
         <DialogTrigger asChild>
-          <Button variant="outline" disabled={!sources.length}>
+          <Button
+            variant="outline"
+            className="@max-xl:size-11 @max-xl:shrink-0 @max-xl:p-0"
+            aria-label={t('copy_items')}
+            title={t('copy_items')}
+            disabled={!sources.length}
+          >
             <CopyIcon aria-hidden="true" />
-            {t('copy_items')}
+            <span className="@max-xl:hidden">{t('copy_items')}</span>
           </Button>
         </DialogTrigger>
         <DialogContent data-private="">

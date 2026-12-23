@@ -72,7 +72,7 @@ function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
       (!period.serviceTypeId || period.serviceTypeId === plan.serviceTypeId),
   );
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2 @max-xl:[&>output]:order-last @max-xl:[&>output]:basis-full">
       {current.length > 1 && <CopySelection plans={current} onCopy={handleCopy} />}
       {team && team.roles.length > 0 && (
         <BatchDialog
@@ -109,14 +109,18 @@ export function OverviewWorkspace(props: Props) {
     <div className="@container grid min-w-0 grid-cols-1 gap-2 pb-6 wrap-anywhere" data-private="">
       <WorkspacePageHeader
         heading={t('overview')}
-        metadata={props.churchName}
+        className="@max-xl:flex-col @max-xl:items-stretch"
         badge={
           <Badge variant={actions ? 'secondary' : 'published'}>
             {t(actions ? 'drafts' : 'published')}
           </Badge>
         }
         actions={actions && types.length > 0 && <OverviewActionsBar {...props} actions={actions} />}
-      />
+      >
+        <span className="order-last w-full text-body-sm text-subtle-foreground @max-xl:hidden @4xl:order-none @4xl:w-auto @4xl:border-s @4xl:border-border @4xl:ps-4">
+          {props.churchName}
+        </span>
+      </WorkspacePageHeader>
       <OverviewControls
         {...props}
         coordinator={Boolean(team)}

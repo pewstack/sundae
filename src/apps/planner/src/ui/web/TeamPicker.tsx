@@ -14,7 +14,7 @@ import { chronological } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
 import type { TeamProps } from './Team';
 import { GroupField, Initials, PositionStatus, TeamError } from './TeamControls';
-import { useCandidates, VolunteerPicker } from './VolunteerPicker';
+import { useVolunteerPicker, VolunteerPicker } from './VolunteerPicker';
 
 type PickerProps = TeamProps & {
   entry: TeamPosition;
@@ -170,18 +170,13 @@ function dutyRestriction(props: PickerProps) {
   return plan.cancelled || team.withdrawOnly ? 'schedule_locked' : undefined;
 }
 
-function PositionActions(props: PickerProps) {
+function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVolunteerPicker> }) {
   const t = useTranslations('Planner');
-  const { entry, team, plan, save } = props;
+  const { entry, plan, save } = props;
   const target = { id: plan.id, version: plan.version, positionId: entry.id };
   const restriction = dutyRestriction(props);
   const locked = Boolean(restriction);
-  const people = useCandidates({
-    lookup: locked || save.stale ? undefined : props.lookup,
-    target,
-    team,
-    onVerify: props.onVerify,
-  });
+  const { people } = props.picker;
   const error = people === null ? 'conflict' : save.errorFor(entry.id);
   return (
     <>
@@ -207,10 +202,9 @@ function PositionActions(props: PickerProps) {
             {people === undefined && <output>{t('loading_people')}</output>}
             {!save.stale && Array.isArray(people) && (
               <VolunteerPicker
-                people={people}
+                picker={props.picker}
                 role={entry.name}
                 replace={entry.status !== 'open'}
-                current={entry.status === 'declined' ? undefined : entry.volunteer?.userId}
                 hasLookup={Boolean(props.lookup)}
                 onAssign={(person) => {
                   void save.submit({
@@ -241,6 +235,14 @@ function focusHeading(element: HTMLHeadingElement | null) {
 export function TeamPicker(props: PickerProps) {
   const t = useTranslations('Planner');
   const { entry, plan } = props;
+  // Keep the search and choice when a resize replaces the panel with a dialog.
+  const picker = useVolunteerPicker({
+    lookup: dutyRestriction(props) || props.save.stale ? undefined : props.lookup,
+    target: { id: plan.id, version: plan.version, positionId: entry.id },
+    team: props.team,
+    onVerify: props.onVerify,
+    current: entry.status === 'declined' ? undefined : entry.volunteer?.userId,
+  });
   const title = entry.status === 'open' ? t('assign_position', { name: entry.name }) : entry.name;
   const times = chronological(plan.times)
     .filter((slot) => slot.kind === 'service' && (!entry.serviceId || entry.serviceId === slot.id))
@@ -273,7 +275,7 @@ export function TeamPicker(props: PickerProps) {
           <XIcon aria-hidden="true" />
         </Button>
       </div>
-      <PositionActions {...props} />
+      <PositionActions {...props} picker={picker} />
     </>
   );
   if (props.modal) {
