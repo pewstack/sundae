@@ -1,13 +1,143 @@
 import { plannerApp } from '@sundae/app-planner/definition';
+import { plannerViewSchema } from '@sundae/app-planner/validations/view';
 import { songsApp } from '@sundae/app-songs/definition';
 import { createAppCatalog, resolveEnabledApps } from '@sundae/libs/registry';
 import { describe, expect, it } from 'vitest';
 import { navigationFor } from './Apps';
 import { resolveDashboardApps } from './DashboardNavigation';
-import { plannerPath, plannerView } from './PlannerNavigation';
+import { plannerPath, plannerReturnPath, plannerView } from './PlannerNavigation';
+
+function params(url: string) {
+  return Object.fromEntries(new URL(url, 'https://example.test').searchParams);
+}
 
 describe(plannerPath, () => {
   const path = '/fr/acme/north/planner';
+  const plan = crypto.randomUUID();
+  const serviceId = crypto.randomUUID();
+  const itemId = crypto.randomUUID();
+  const positionId = crypto.randomUUID();
+  const serviceTypeId = crypto.randomUUID();
+  const index = {
+    tab: 'past',
+    page: 3,
+    serviceTypeId,
+    search: 'Eau & lumière',
+    month: '2027-05',
+    day: '2027-05-09',
+    groupId: serviceTypeId,
+    focusPlanId: plan,
+  } as const;
+
+  it('restores a filtered index without selecting the focused plan', () => {
+    const url = plannerPath(path, index);
+    const restored = plannerView(params(url));
+    expect(restored).toStrictEqual(index);
+    expect(restored.plan).toBeUndefined();
+    expect(plannerViewSchema.parse(restored)).toStrictEqual(index);
+    const detail = { ...index, plan, serviceId, panel: 'order', itemId } as const;
+    const selected = plannerView(params(plannerPath(path, detail)));
+    expect(plannerViewSchema.parse(selected)).toStrictEqual(detail);
+    expect(plannerReturnPath(path, selected)).toBe(url);
+  });
+
+  it('retains the approved Music panel and service without staffing targets', () => {
+    const view = { ...index, plan, serviceId, panel: 'music', itemId, published: true } as const;
+    const url = plannerPath(path, { ...view, positionId });
+    expect(plannerViewSchema.parse(plannerView(params(url)))).toStrictEqual(view);
+    expect(plannerPath(path, { ...view, panel: 'teams', positionId })).not.toMatch(
+      /teams|position|item/u,
+    );
+    const published = plannerView({ plan, panel: 'teams', position: positionId, published: '1' });
+    expect(published).toStrictEqual({
+      tab: 'upcoming',
+      page: 0,
+      plan,
+      published: true,
+    });
+  });
+
+  it('returns from a specific position to the same localized Overview filters', () => {
+    const returnTo = {
+      type: 'overview',
+      from: '2027-05-01',
+      to: '2027-05-28',
+      compare: true,
+      serviceTypeId,
+      series: 'Living water',
+      season: 'Pâques & Pentecôte',
+    } as const;
+    const view = {
+      tab: 'upcoming',
+      page: 0,
+      plan,
+      panel: 'teams',
+      serviceId,
+      positionId,
+      returnTo,
+    } as const;
+    const url = plannerPath(path, { ...view, itemId });
+    const restored = plannerView(params(url));
+    expect(plannerViewSchema.parse(restored)).toStrictEqual(view);
+    const back = plannerReturnPath(path, restored);
+    expect(back.split('?')[0]).toBe(`${path}/overview`);
+    expect(params(back)).toStrictEqual({
+      from: returnTo.from,
+      to: returnTo.to,
+      compare: '1',
+      type: serviceTypeId,
+      series: returnTo.series,
+      season: returnTo.season,
+    });
+  });
+
+  it('drops detail parameters on the index and ignores invalid selections on a plan', () => {
+    const detail = { panel: 'teams', service: serviceId, position: positionId, item: itemId };
+    expect(plannerPath(path, plannerView(detail))).toBe(path);
+    const invalid = { plan, service: 'bad', panel: 'bad', item: [itemId], position: positionId };
+    expect(plannerPath(path, plannerView(invalid))).toBe(`${path}?plan=${plan}`);
+    expect(plannerViewSchema.safeParse(plannerView({ plan: [plan, plan] })).success).toBeFalsy();
+    expect(plannerViewSchema.safeParse(plannerView({ plan: 'unknown' })).success).toBeFalsy();
+  });
+
+  it('trims title searches and accepts leap days', () => {
+    const view = plannerView({ q: '  Eau vive ', day: '2028-02-29', month: '2028-02' });
+    expect(view).toMatchObject({ search: 'Eau vive', day: '2028-02-29', month: '2028-02' });
+  });
+
+  it.each([
+    { panel: 'order', itemId },
+    { plan, panel: 'teams', positionId, published: true },
+    { plan, panel: 'music', positionId },
+    { plan, panel: 'teams', itemId },
+    { plan, returnTo: 'https://example.test' },
+    {
+      plan,
+      returnTo: { type: 'overview', from: '2027-05-01', to: '2027-05-28', userId: 'private' },
+    },
+  ])('rejects invalid detail state at the query boundary in case %#', (input) => {
+    expect(plannerViewSchema.safeParse({ ...index, ...input }).success).toBeFalsy();
+  });
+
+  it.each([
+    { q: '   ', day: '2027-02-29', month: '2027-13' },
+    { q: 'a'.repeat(161), day: '0000-01-01', month: '2027-1' },
+    { q: 'two\nlines', day: ['2027-05-09'], page: '1000002' },
+    { q: ['one', 'two'], group: 'Production', focus: 'private' },
+  ])('ignores malformed index parameters in case %#', (input) => {
+    expect(plannerPath(path, plannerView(input))).toBe(path);
+  });
+
+  it.each([
+    { returnTo: 'https://example.test', from: '2027-05-01', to: '2027-05-28' },
+    { returnTo: 'overview', from: '2027-05-01', to: '2027-04-30' },
+    { returnTo: 'overview', from: '2027-05-01', to: '2028-05-01' },
+    { returnTo: 'overview', from: '2027-05-01', to: '2027-05-28', series: ['a', 'b'] },
+  ])('discards unsafe return state and private parameters in case %#', (input) => {
+    const view = plannerView({ ...input, plan, notes: 'private', userId: 'private' });
+    expect(plannerReturnPath(path, view)).toBe(path);
+    expect(plannerPath(path, view)).toBe(`${path}?plan=${plan}`);
+  });
 
   it('restores a localized, filtered view without exposing plan details', () => {
     const view = {
@@ -19,9 +149,7 @@ describe(plannerPath, () => {
     } as const;
     const url = plannerPath(path, view);
     expect(url).toBe(`${path}?tab=archived&type=choir&page=3&plan=sunday`);
-    expect(
-      plannerView(Object.fromEntries(new URL(url, 'https://example.test').searchParams)),
-    ).toStrictEqual({
+    expect(plannerView(params(url))).toStrictEqual({
       tab: 'archived',
       page: 2,
       serviceTypeId: 'choir',

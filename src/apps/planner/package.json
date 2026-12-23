@@ -10,7 +10,8 @@
     "./locales": "./src/locales/index.ts",
     "./permissions": "./src/permissions/index.ts",
     "./queries": "./src/db/queries/index.ts",
-    "./ui/web": "./src/ui/web/index.ts"
+    "./ui/web": "./src/ui/web/index.ts",
+    "./validations/view": "./src/validations/View.ts"
   },
   "dependencies": {
     "@sundae/app-churches": "workspace:*",

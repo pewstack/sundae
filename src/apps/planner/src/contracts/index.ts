@@ -42,10 +42,13 @@ export type PlanEdit = {
   times: PlanTime[];
 };
 
+export type MusicPlacement = 'response' | 'closing';
+
 export type OrderItem = {
   id: string;
   section: 'before' | 'during' | 'after';
   kind: 'heading' | 'general' | 'reading' | 'song' | 'placeholder';
+  placement?: MusicPlacement;
   title: string;
   key: string;
   /** An immutable Songs revision identifies both song and arrangement. */
@@ -127,19 +130,54 @@ export type TemplateSummary = {
   count: number;
 };
 
+export type Coverage = { accepted: number; required: number };
+export type PublicationState = 'draft' | 'published' | 'unpublished_changes';
+
 export type PlanSummary = Pick<
   Plan,
-  'id' | 'date' | 'serviceTypeId' | 'title' | 'theme' | 'cancelled'
+  'id' | 'date' | 'serviceTypeId' | 'title' | 'theme' | 'series' | 'cancelled'
 > & {
   services: string[];
   serviceName?: string;
+  publication?: PublicationState;
+  coverage?: Coverage;
 };
+
+export type AgendaEntry = Pick<PlanTime, 'id' | 'kind' | 'time' | 'label' | 'minutes'> &
+  Pick<Plan, 'serviceTypeId' | 'title' | 'venue' | 'timezone' | 'cancelled'> & {
+    planId: string;
+    serviceName: string;
+    /** Local date of the schedule entry, including its day offset. */
+    date: string;
+    /** Zero-based page of the plan under the current filters. */
+    page: number;
+  };
+
+export type PlanCalendar = {
+  month: string;
+  day: string;
+  markers: string[];
+  agenda: AgendaEntry[];
+};
+
+export type AdjacentPlan = Pick<Plan, 'id' | 'date' | 'title'>;
+export type PlannerPanel = 'order' | 'teams' | 'music';
 
 export type PlannerView = {
   tab: 'upcoming' | 'past' | 'archived';
   serviceTypeId?: string;
+  search?: string;
+  month?: string;
+  day?: string;
+  groupId?: string;
+  focusPlanId?: string;
+  /** Omit the plan to show the Plans index. */
   plan?: string;
   serviceId?: string;
+  panel?: PlannerPanel;
+  itemId?: string;
+  positionId?: string;
+  returnTo?: OverviewReturn;
   published?: boolean;
   page: number;
 };
@@ -148,6 +186,8 @@ export type PlannerSnapshot = {
   types: ServiceType[];
   timezone: string;
   plans: PlanSummary[];
+  calendar?: PlanCalendar;
+  adjacent?: { previous?: AdjacentPlan; next?: AdjacentPlan };
   active?: Plan;
   leaders?: LeaderChoice[];
   team?: Team;
@@ -225,12 +265,18 @@ export type MusicActions = {
 export type PlannerActions = {
   completion?: CompletionActions;
   schedule?: ScheduleAction;
+  candidates?: CandidateAction;
   music?: MusicActions;
   change: (change: PlannerChange) => Promise<PlannerResult>;
   verify: () => Promise<{ music: boolean; changed: boolean } | null>;
 };
 
-export type Position = { id: string; name: string; serviceId: string | null };
+export type Position = {
+  id: string;
+  name: string;
+  serviceId: string | null;
+  group?: string | null;
+};
 export type Volunteer = { userId: string; name: string };
 export type ResponseStatus = 'assigned' | 'pending' | 'accepted' | 'declined';
 export type DeliveryOutcome = 'sent' | 'unconfigured' | 'failed';
@@ -242,7 +288,11 @@ export type Dispatch = (message: {
   idempotencyKey: string;
 }) => Promise<DeliveryOutcome>;
 
-type Warnings = { overlap: boolean; unavailable: boolean };
+export type Warnings = { overlap: boolean; unavailable: boolean };
+
+export type Candidate = Volunteer & Warnings & { lastScheduled?: string };
+export type CandidateRequest = Target & { positionId: string };
+export type CandidateAction = (request: CandidateRequest) => Promise<Candidate[] | null>;
 
 export type PositionWarnings = Pick<Position, 'id'> & Warnings;
 
@@ -273,14 +323,24 @@ export type ScheduleChange =
       requestId: string;
       response: 'accepted' | 'declined';
     }
-  | (Target & { type: 'position'; name: string; serviceId: string | null })
-  | (Target & { type: 'assign'; positionId: string; userId: string | null })
+  | (Target & { type: 'position' } & Omit<Position, 'id'>)
+  | (Target & {
+      type: 'assign';
+      positionId: string;
+      userId: string | null;
+      reviewedWarnings?: Warnings;
+    })
   | (Target & {
       type: 'remove' | 'request' | 'remind' | 'retry';
       positionId: string;
     });
 
-export type ScheduleAction = (change: ScheduleChange) => Promise<PlannerResult>;
+export type RegroupPosition = Target & {
+  type: 'regroup';
+  positionId: string;
+  group: string | null;
+};
+export type ScheduleAction = (change: ScheduleChange | RegroupPosition) => Promise<PlannerResult>;
 export type Duty = Warnings & {
   id: string;
   serviceId: string | null;
@@ -315,18 +375,35 @@ export type CalendarAction = (
 ) => Promise<CalendarLink | 'revoked' | null>;
 
 export type Period = { from: string; to: string; serviceTypeId?: string };
-export type OverviewView = Partial<Period> & { compare?: boolean };
+export type OverviewView = Partial<Period> & {
+  compare?: boolean;
+  series?: string;
+  season?: string;
+};
+export type OverviewReturn = OverviewView & Period & { type: 'overview' };
+
+export type OverviewSong = Pick<OrderItem, 'id' | 'title' | 'key' | 'section' | 'placement'> & {
+  kind: 'song' | 'placeholder';
+};
+
+export type OverviewRole = Position & {
+  status: TeamPosition['status'];
+  volunteerName?: string;
+};
 
 export type OverviewService = {
   serviceId: string;
   time: string;
   opening: string;
+  openingId?: string;
+  music?: OverviewSong[];
+  roles?: OverviewRole[];
   reading: string;
   songs: number;
   keyed: number;
   pinned?: number;
   missing: number;
-  coverage?: { accepted: number; required: number };
+  coverage?: Coverage;
 };
 
 export type OverviewPlan = Pick<
@@ -344,6 +421,8 @@ export type OverviewPlan = Pick<
   | 'serviceTypeId'
 > & {
   service: string;
+  scripture?: string;
+  coverage?: Coverage;
   services: OverviewService[];
   draft?: {
     version: number;
@@ -351,7 +430,10 @@ export type OverviewPlan = Pick<
   };
 };
 
-export type RotationRole = { serviceTypeId: string; name: string; time: string | null };
+export type RotationRole = Pick<Position, 'name' | 'group'> & {
+  serviceTypeId: string;
+  time: string | null;
+};
 export type Workload = Volunteer & {
   dates: string[];
   assigned: number;

@@ -1,9 +1,11 @@
 import { TimezoneValidation as timezone } from '@sundae/app-churches/validations';
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
-import type { PlannerChange, PlannerView, ScheduleChange } from '../contracts';
+import type { PlannerChange, ScheduleChange } from '../contracts';
 import { kinds, maxItems, safeResource, sections } from '../Order';
 import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
+
+export { overviewSchema, plannerViewSchema } from './View';
 
 const text = (length: number) =>
   z
@@ -130,18 +132,6 @@ export const plannerChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('archive'), ...target, archived: z.boolean() }),
 ]) satisfies z.ZodType<PlannerChange>;
 
-export const plannerViewSchema = z.strictObject({
-  tab: z.enum(['upcoming', 'past', 'archived']),
-  serviceTypeId: id.optional(),
-  plan: id.optional(),
-  serviceId: z
-    .string()
-    .transform((value) => id.safeParse(value).data)
-    .optional(),
-  published: z.boolean().optional(),
-  page: z.int().min(0).max(1_000_000),
-}) satisfies z.ZodType<PlannerView>;
-
 export const scheduleChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('availability'),
@@ -172,13 +162,6 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
     positionId: id,
   }),
 ]) satisfies z.ZodType<ScheduleChange>;
-
-export const overviewSchema = z.strictObject({
-  from: date.optional(),
-  to: date.optional(),
-  serviceTypeId: id.optional(),
-  compare: z.boolean().optional(),
-});
 
 const weeks = z.int().min(1).max(12);
 const unique = (values: string[]) => new Set(values).size === values.length;
