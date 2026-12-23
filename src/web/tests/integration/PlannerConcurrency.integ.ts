@@ -1,15 +1,26 @@
 import { expect, test } from '@playwright/test';
 import { setChurchMembership } from '@sundae/app-churches/queries';
-import type { DeliveryOutcome, Dispatch } from '@sundae/app-planner/contracts';
-import { changeSchedule, readCandidates, readPersonalSchedule } from '@sundae/app-planner/queries';
+import type {
+  DeliveryOutcome,
+  Dispatch,
+  OrderItem,
+  ServiceOrder,
+} from '@sundae/app-planner/contracts';
+import {
+  changePlanner,
+  changeSchedule,
+  readCandidates,
+  readPersonalSchedule,
+  readPlanner,
+} from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
 import { waitForBlockedQueries, withPostgres } from './PostgresFixture';
 import { initializeSongs } from './SongsFixture';
 
-async function assignReader(db: Database) {
+async function createPlan(db: Database) {
   await initializeSongs(async (sql) => await db.$client.query(sql));
   const id = crypto.randomUUID();
-  const positionId = crypto.randomUUID();
+  const serviceId = crypto.randomUUID();
   await db.$client.query(`
     UPDATE "user" SET email_verified = true WHERE id = 'reader';
     INSERT INTO church_app (id, church_id, app_id, enabled) VALUES ('planner-north', 'north', 'planner', true);
@@ -18,7 +29,15 @@ async function assignReader(db: Database) {
       VALUES ('north', 'sunday', 'Sunday', '', 'UTC', '09:00');
     INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
       VALUES ('north', '${id}', 'sunday', CURRENT_DATE + 7, 'UTC', 'Sunday', '', '', '', '',
-        '[{"id":"service","dayOffset":0,"kind":"service","time":"09:00","label":""}]');
+        '[{"id":"${serviceId}","dayOffset":0,"kind":"service","time":"09:00","label":""}]');
+  `);
+  return { id, serviceId };
+}
+
+async function assignReader(db: Database) {
+  const { id } = await createPlan(db);
+  const positionId = crypto.randomUUID();
+  await db.$client.query(`
     INSERT INTO planner_position (church_id, plan_id, id, name, user_id, membership, status)
       VALUES ('north', '${id}', '${positionId}', 'Piano', 'reader', '["two","north-reader"]', 'assigned');
   `);
@@ -47,6 +66,91 @@ async function anotherOpening(db: Database) {
   `);
   return { id, positionId, version: 1 };
 }
+
+test.describe('Planner order', () => {
+  test('recovers competing key edits before republishing to the same member link', async () => {
+    await withPostgres(async (db) => {
+      const { id, serviceId } = await createPlan(db);
+      const scope = { db, churchId: 'north', canEdit: true };
+      const view = { tab: 'upcoming', page: 0, plan: id, serviceId } as const;
+      const memberLink = { ...view, published: true };
+      const readMember = async () => {
+        const snapshot = await readPlanner({ ...scope, canEdit: false, view: memberLink });
+        return { active: snapshot?.active, publication: snapshot?.publication };
+      };
+      const readDraft = async () => {
+        const draft = await readPlanner({ ...scope, view });
+        if (!draft?.active) {
+          throw new Error('Missing draft');
+        }
+        return draft.active;
+      };
+      const save = async (version: number, order: ServiceOrder) =>
+        await changePlanner({ ...scope, change: { type: 'order', id, version, order } });
+      const publish = async (version: number) =>
+        await changePlanner({
+          ...scope,
+          publisher: { id: 'editor', name: 'Sam' },
+          change: { type: 'publish', id, version, serviceTypeVersion: 1 },
+        });
+      const song: OrderItem = {
+        id: crypto.randomUUID(),
+        kind: 'song',
+        section: 'during',
+        title: 'Living hope',
+        key: 'D',
+        leader: 'Maya',
+        duration: 240,
+        serviceIds: null,
+        cue: '',
+        notes: '',
+        music: '',
+        technical: '',
+      };
+      const repeat = { ...song, id: crypto.randomUUID(), key: 'G' };
+      const order = { targetMinutes: 50, items: [song, repeat] };
+      expect(await save(1, order)).toBe('ok');
+      expect(await publish(2)).toBe('ok');
+      const approved = await readMember();
+      expect(approved.active).toMatchObject({ version: 3, order });
+
+      const original = await readDraft();
+      const firstEdit = { ...song, key: 'E' };
+      const secondEdit = { ...repeat, key: 'A' };
+      const proposals = [
+        { ...original.order, items: [firstEdit, repeat] },
+        { ...original.order, items: [song, secondEdit] },
+      ];
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute('SELECT id FROM planner_plan FOR UPDATE');
+        const writes = proposals.map(async (proposal) => await save(original.version, proposal));
+        await waitForBlockedQueries(db, 2);
+        return writes;
+      });
+      const results = await Promise.all(pending);
+      expect(results.toSorted()).toEqual(['conflict', 'ok']);
+      const latest = await readDraft();
+      expect(latest.version).toBe(original.version + 1);
+      expect(latest.order).toEqual(proposals[results.indexOf('ok')]);
+      expect(await readMember()).toEqual(approved);
+
+      const unsaved = results[0] === 'conflict' ? firstEdit : secondEdit;
+      const items = latest.order.items.map((item) => (item.id === unsaved.id ? unsaved : item));
+      expect(await save(latest.version, { ...latest.order, items })).toBe('ok');
+      const reviewed = await readDraft();
+      const merged = { ...order, items: [firstEdit, secondEdit] };
+      expect(reviewed.order).toEqual(merged);
+      expect(await readMember()).toEqual(approved);
+      expect(await publish(reviewed.version)).toBe('ok');
+      const updated = await readMember();
+      expect(updated.active?.order).toEqual(merged);
+      expect(updated.publication?.changes).toEqual([
+        { kind: 'key_changed', position: 1, title: song.title, from: 'D', to: 'E' },
+        { kind: 'key_changed', position: 2, title: song.title, from: 'G', to: 'A' },
+      ]);
+    });
+  });
+});
 
 test.describe('Planner candidate review', () => {
   const clear = { overlap: false, unavailable: false };

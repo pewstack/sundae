@@ -318,6 +318,30 @@ test.describe('Planner storage', () => {
     expect(await store.read({ ...past, plan: newId })).toBeNull();
   });
 
+  test('keeps all 48 schedule entries when a 49th is rejected', async () => {
+    const id = crypto.randomUUID();
+    const times = Array.from({ length: 48 }, (_, index) => ({
+      id: crypto.randomUUID(),
+      kind: index === 47 ? 'service' : 'rehearsal',
+      dayOffset: index - 47,
+      time: '09:00',
+      label: '',
+    })) satisfies PlanEdit['times'];
+    expect(await store.save({ type: 'plan', plan: { ...plan, id, times } })).toBe('ok');
+    const arrival = {
+      id: crypto.randomUUID(),
+      kind: 'arrival',
+      dayOffset: 0,
+      time: '08:00',
+      label: '',
+    } as const;
+    const edit = { ...plan, id, version: 1, times: [...times, arrival] };
+    expect(await store.save({ type: 'plan', plan: edit })).toBe('invalid');
+    const saved = await store.read({ ...past, plan: id });
+    expect(saved?.active).toMatchObject({ version: 1, times });
+    expect(Object.keys(saved?.active?.starts ?? {})).toHaveLength(48);
+  });
+
   test('guards order versions, service selections and archived plans', async () => {
     const id = crypto.randomUUID();
     const view = { ...past, plan: id };
@@ -1522,6 +1546,32 @@ test.describe('Volunteer scheduling', () => {
       DELETE FROM planner_plan; DELETE FROM planner_unavailable; DELETE FROM planner_calendar;
       UPDATE "user" SET email = 'max@example.com', email_verified = true WHERE id = 'musician';
     `);
+  });
+
+  test('counts 100 positions and rejects a 101st without advancing the draft', async () => {
+    const { id } = plan;
+    expect(await store.save({ type: 'plan', plan: { ...plan, date: '2099-03-01' } })).toBe('ok');
+    await store.db.$client.query(
+      `INSERT INTO planner_position (church_id, plan_id, id, name)
+       SELECT 'north', $1, gen_random_uuid(), 'Role ' || n FROM generate_series(1, 99) n`,
+      [id],
+    );
+    const position = {
+      type: 'position',
+      id,
+      name: 'Slides',
+      group: 'Production',
+      serviceId,
+    } as const;
+    expect(await schedule({ ...position, version: 1 })).toBe('ok');
+    expect(await schedule({ ...position, name: 'Sound', version: 2 })).toBe('invalid');
+    const saved = await detail(id);
+    expect(saved?.active?.version).toBe(2);
+    expect(saved?.team?.positions).toHaveLength(100);
+    expect(saved?.team?.positions).toContainEqual(
+      expect.objectContaining({ name: 'Slides', group: 'Production', serviceId }),
+    );
+    expect(saved?.plans[0]?.coverage).toEqual({ accepted: 0, required: 100 });
   });
 
   test('keeps confirmations per service, corrects recall across revisions and retains archived evidence', async () => {
@@ -3441,6 +3491,11 @@ test.describe('Volunteer scheduling', () => {
     expect(
       await store.save({ type: 'order', id: destination.id, version: 2, order: combined }),
     ).toBe('ok');
+    const extra = { ...baptism(''), serviceIds: null };
+    const oversized = { ...combined, items: [...combined.items, extra] };
+    expect(
+      await store.save({ type: 'order', id: destination.id, version: 3, order: oversized }),
+    ).toBe('invalid');
     expect(
       await copyItems({
         db: store.db,
@@ -3452,6 +3507,9 @@ test.describe('Volunteer scheduling', () => {
         },
       }),
     ).toBe('copy_mismatch');
+    const saved = await detail(destination.id);
+    expect(saved?.active?.version).toBe(3);
+    expect(saved?.active?.order).toEqual(combined);
   });
 
   test('appends only selected items with exact pins and remapped links without changing either publication', async () => {
