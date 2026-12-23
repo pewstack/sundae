@@ -5,11 +5,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { SignedObjectStorage } from './ObjectStorage';
-
-/** Long enough for a browser to follow the link, short enough that sharing it is useless */
-const defaultExpiresInSeconds = 15 * 60;
+import type { ObjectStorage } from './ObjectStorage';
 
 /**
  * Opens a store backed by any S3-compatible service: SeaweedFS and MinIO
@@ -30,7 +26,7 @@ export const createS3Storage = (options: {
   accessKeyId: string;
   secretAccessKey: string;
   forcePathStyle?: boolean;
-}): SignedObjectStorage => {
+}): ObjectStorage => {
   const client = new S3Client({
     endpoint: options.endpoint,
     region: options.region,
@@ -76,17 +72,6 @@ export const createS3Storage = (options: {
 
     async remove(key) {
       await client.send(new DeleteObjectCommand({ Bucket: options.bucket, Key: key }));
-    },
-
-    async signedUrl(signOptions) {
-      const command =
-        signOptions.method === 'put'
-          ? new PutObjectCommand({ Bucket: options.bucket, Key: signOptions.key })
-          : new GetObjectCommand({ Bucket: options.bucket, Key: signOptions.key });
-
-      return await getSignedUrl(client, command, {
-        expiresIn: signOptions.expiresInSeconds ?? defaultExpiresInSeconds,
-      });
     },
   };
 };

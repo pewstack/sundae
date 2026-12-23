@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1194.0",
-    "@aws-sdk/s3-request-presigner": "3.1194.0",
     "@logtape/logtape": "2.4.3",
     "@logtape/otel": "2.4.3",
     "drizzle-orm": "0.45.4",
