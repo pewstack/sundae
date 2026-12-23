@@ -1,11 +1,19 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, between, eq, inArray } from 'drizzle-orm';
-import type { Overview, OverviewPlan, Period, RotationRole, Workload } from '../../contracts';
-import { movePeriod, periodLength, serviceSummary } from '../../MultiWeek';
+import type {
+  OrderItem,
+  Overview,
+  OverviewPlan,
+  OverviewRole,
+  Period,
+  PlanTime,
+  RotationRole,
+  Workload,
+} from '../../contracts';
+import { movePeriod, periodLength, roleCoverage, serviceSummary } from '../../MultiWeek';
 import { orderedItems } from '../../Order';
 import { dateAtOffset } from '../../Schedule';
 import { overviewSchema } from '../../validations';
-import { positionGroup } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
@@ -14,8 +22,8 @@ import {
 import { churchCalendar } from './ChurchCalendar';
 import type { Scope } from './Music';
 import { publishedTypes, readSnapshot } from './ReadPlanner';
-import type { ChurchScope } from './Volunteers';
-import { assignee, roster } from './Volunteers';
+import type { ChurchScope, PositionRow } from './Volunteers';
+import { assignee, definition, roster } from './Volunteers';
 
 async function overviewRows(options: {
   db: DbExecutor;
@@ -58,6 +66,30 @@ async function overviewRows(options: {
 
 type Records = Awaited<ReturnType<typeof overviewRows>>;
 
+function copyChoices(items: OrderItem[], times: PlanTime[]) {
+  const clocks = new Map(times.map((slot) => [slot.id, slot.time]));
+  return items.map(({ id, title, section, kind, key, placement, serviceIds }) => ({
+    times: serviceIds?.map((serviceId) => clocks.get(serviceId) ?? ''),
+    id,
+    title,
+    kind,
+    section,
+    key,
+    ...(placement && { placement }),
+  }));
+}
+
+function overviewRole(row: PositionRow, member?: { name: string }): OverviewRole {
+  const slot = definition(row);
+  if (!row.status) {
+    return { ...slot, status: 'open' };
+  }
+  if (!member) {
+    return { ...slot, status: 'revoked' };
+  }
+  return { ...slot, status: row.status, ...(member.name && { volunteerName: member.name }) };
+}
+
 async function teamStats(
   options: ChurchScope & { coordinatorId: string; period: Period; records: Records },
 ) {
@@ -77,19 +109,17 @@ async function teamStats(
     .where(and(eq(position.churchId, churchId), inArray(position.planId, [...plans.keys()])))
     .orderBy(position.name, position.id);
   const roles = new Map<string, RotationRole>();
-  const coverage = new Map<string, { serviceId: string | null; accepted: boolean }[]>();
+  const byPlan = new Map<string, OverviewRole[]>();
   for (const row of positions) {
     const record = plans.get(row.planId);
     if (!record) {
       continue;
     }
     const member = assignee(row, accounts);
-    const slots = coverage.get(record.id) ?? [];
-    slots.push({
-      serviceId: row.serviceId,
-      accepted: Boolean(member && row.status === 'accepted'),
-    });
-    coverage.set(record.id, slots);
+    const slot = overviewRole(row, member);
+    const slots = byPlan.get(record.id) ?? [];
+    slots.push(slot);
+    byPlan.set(record.id, slots);
     if (record.date < period.from) {
       continue;
     }
@@ -100,17 +130,17 @@ async function teamStats(
         person.dates.push(record.date);
       }
     }
-    const time = record.times.find((slot) => slot.id === row.serviceId)?.time ?? null;
+    const time = record.times.find((entry) => entry.id === row.serviceId)?.time ?? null;
     const role = {
       serviceTypeId: record.serviceTypeId,
       name: row.name,
-      group: positionGroup(row.group),
+      group: slot.group,
       time,
     };
     roles.set(JSON.stringify(role), role);
   }
   return {
-    coverage,
+    byPlan,
     team: {
       roles: [...roles.values()],
       people: [...people.values()].map((person) => ({ ...person, dates: person.dates.toSorted() })),
@@ -152,6 +182,7 @@ export async function readOverview(options: {
       }
       const setup = canEdit ? await readSnapshot({ ...scope, canEdit, view: 'templates' }) : null;
       const types = setup?.types ?? (await publishedTypes(db, churchId));
+      const names = new Map(types.map((type) => [type.id, type.name]));
       const records = await overviewRows({ ...scope, period: range, canEdit });
       const stats =
         canEdit && coordinatorId
@@ -160,11 +191,12 @@ export async function readOverview(options: {
       const plans = records.map(
         ({ order, times, scripture, version, service, ...row }): OverviewPlan => {
           const items = orderedItems(order.items);
-          const positions =
-            stats && !row.cancelled ? (stats.coverage.get(row.id) ?? []) : undefined;
+          const positions = stats && !row.cancelled ? (stats.byPlan.get(row.id) ?? []) : undefined;
           return {
             ...row,
-            service: service ?? types.find((type) => type.id === row.serviceTypeId)?.name ?? '',
+            scripture,
+            ...(positions && { coverage: roleCoverage(positions) }),
+            service: service ?? names.get(row.serviceTypeId) ?? '',
             services: times
               .filter((slot) => slot.kind === 'service')
               .map((slot) =>
@@ -176,25 +208,18 @@ export async function readOverview(options: {
                   music: Boolean(options.songs),
                 }),
               ),
-            draft: canEdit
-              ? {
-                  version,
-                  items: items.map(({ id, title, section, kind, key, serviceIds }) => ({
-                    times: serviceIds?.map(
-                      (serviceId) => times.find((slot) => slot.id === serviceId)?.time ?? '',
-                    ),
-                    id,
-                    title,
-                    kind,
-                    section,
-                    key,
-                  })),
-                }
-              : undefined,
+            ...(canEdit && { draft: { version, items: copyChoices(items, times) } }),
           };
         },
       );
-      return { period, compare, types, plans, templates: setup?.templates, team: stats?.team };
+      return {
+        period,
+        compare,
+        types,
+        plans,
+        ...(setup && { templates: setup.templates }),
+        ...(stats && { team: stats.team }),
+      };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Recurrence, PlanTime } from './contracts';
+import type { OrderItem, OverviewRole, Recurrence, PlanTime } from './contracts';
 import {
   musicReadiness,
   movePeriod,
   recurrenceDates,
+  roleCoverage,
   serviceSummary,
   appendSelection,
 } from './MultiWeek';
@@ -77,6 +78,72 @@ describe(musicReadiness, () => {
   });
 });
 
+describe(serviceSummary, () => {
+  const late = { ...slot, id: 'late', time: '11:00' };
+  const vacancy: OrderItem = { ...newItem(), kind: 'placeholder', serviceIds: [late.id] };
+  const items: OrderItem[] = [
+    { ...song, section: 'before', id: 'prelude' },
+    vacancy,
+    { ...song, title: 'Closing', memberId: 'private', sequence: [0] },
+    { ...song, id: 'second', serviceIds: [late.id], placement: 'response', key: 'D' },
+    { ...newItem(), id: 'closing', kind: 'placeholder', placement: 'closing' },
+    { ...song, id: 'exit', section: 'after', key: '' },
+  ];
+  const options = { items, scripture: 'John 12', music: true };
+
+  it('projects only applicable appearances without guessing a placement from the title', () => {
+    const first = serviceSummary({ ...options, slot });
+    expect(first).toMatchObject({
+      opening: 'Closing',
+      openingId: song.id,
+      songs: 3,
+      keyed: 2,
+      pinned: 3,
+      missing: 1,
+      reading: options.scripture,
+    });
+    expect(first.music).toStrictEqual([
+      { id: 'prelude', title: 'Light', section: 'before', kind: 'song', key: 'G' },
+      { id: song.id, title: 'Closing', section: 'during', kind: 'song', key: 'G' },
+      {
+        id: 'closing',
+        title: '',
+        section: 'during',
+        kind: 'placeholder',
+        key: '',
+        placement: 'closing',
+      },
+      { id: 'exit', title: 'Light', section: 'after', kind: 'song', key: '' },
+    ]);
+    expect(first).not.toHaveProperty('coverage');
+    expect(first).not.toHaveProperty('roles');
+  });
+
+  it('keeps an unfilled opening and an additional response at the later time', () => {
+    const second = serviceSummary({ ...options, slot: late });
+    expect(second).toMatchObject({ opening: '', openingId: vacancy.id, songs: 4, missing: 2 });
+    expect(second.music?.[3]).toMatchObject({ id: 'second', key: 'D', placement: 'response' });
+  });
+
+  it('counts shared roles once per plan and once per applicable service', () => {
+    const shared = { name: 'Sound', group: 'Production', serviceId: null };
+    const positions: OverviewRole[] = [
+      { ...shared, id: 'a', status: 'accepted' },
+      { ...shared, id: 'b', status: 'open' },
+      { ...shared, id: 'c', serviceId: late.id, status: 'revoked' },
+    ];
+    expect(roleCoverage(positions)).toStrictEqual({ required: 3, accepted: 1 });
+    expect(serviceSummary({ ...options, slot, positions })).toMatchObject({
+      roles: positions.slice(0, 2),
+      coverage: { required: 2, accepted: 1 },
+    });
+    expect(serviceSummary({ ...options, slot: late, positions })).toMatchObject({
+      roles: positions,
+      coverage: { required: 3, accepted: 1 },
+    });
+  });
+});
+
 describe(appendSelection, () => {
   const role = { id: 'piano', name: 'Piano', serviceId: 'early' };
   const source = {
@@ -98,12 +165,34 @@ describe(appendSelection, () => {
       { ...match, id: 'production', group: 'Production' },
       { ...match, id: 'all', serviceId: null },
     ];
-    const to = { ...source, times: [{ ...slot, id: 'morning' }], positions: other };
+    const to = {
+      ...source,
+      times: [{ ...slot, id: 'morning' }],
+      positions: other,
+      order: { targetMinutes: null, items: [] },
+    };
     expect(appendSelection(from, to)).toBeNull();
     const copy = appendSelection(from, { ...to, positions: [...other, match] });
     expect(copy?.items.at(-1)).toMatchObject({ positionId: match.id, serviceIds: ['morning'] });
     const duplicates = [match, { ...match, id: 'duplicate' }];
     expect(appendSelection(from, { ...to, positions: duplicates })).toBeNull();
+  });
+
+  it('rejects a placement collision after remapping matching clocks', () => {
+    const closing: OrderItem = { ...song, placement: 'closing', serviceIds: [slot.id] };
+    const from = { ...source, order: { ...source.order, items: [closing] } };
+    const morning = { ...slot, id: 'morning' };
+    const late = { ...slot, id: 'late', time: '11:00' };
+    const other = { ...closing, id: 'other', serviceIds: [late.id] };
+    const to = {
+      ...source,
+      times: [morning, late],
+      order: { ...source.order, items: [other] },
+    };
+    const copy = appendSelection(from, to);
+    expect(copy?.items.at(-1)).toMatchObject({ placement: 'closing', serviceIds: [morning.id] });
+    const items = [{ ...other, serviceIds: [morning.id] }];
+    expect(appendSelection(from, { ...to, order: { ...to.order, items } })).toBeNull();
   });
 
   it('matches a legacy position only to an ungrouped role', () => {

@@ -28,6 +28,18 @@ const previous = {
 };
 
 describe(planChanges, () => {
+  it('reports adding, changing and clearing a placement on one appearance', () => {
+    const placed = (placement: 'response' | 'closing') => ({
+      ...previous,
+      order: { ...previous.order, items: [welcome, song, { ...repeat, placement }] },
+    });
+    const updated = [{ kind: 'updated', title: repeat.title, position: 3 }];
+    expect(planChanges(placed('response'), previous)).toStrictEqual(updated);
+    expect(planChanges(placed('closing'), placed('response'))).toStrictEqual(updated);
+    expect(planChanges(previous, placed('closing'))).toStrictEqual(updated);
+    expect(requiresSongsToPublish(placed('closing').order, previous.order)).toBeFalsy();
+  });
+
   it('distinguishes a first publication from an unchanged draft with a later version', () => {
     expect(planChanges(previous)).toStrictEqual([{ kind: 'first' }]);
     expect(planChanges({ ...previous, version: 5 }, previous)).toStrictEqual([]);

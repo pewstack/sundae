@@ -6,9 +6,11 @@ import {
   moveItem,
   orderedItems,
   parseDuration,
+  placementConflict,
   reconcileOrder,
   timeOrder,
 } from './Order';
+import { localDate } from './Schedule';
 import { plannerChangeSchema } from './validations';
 
 const early: PlanTime = {
@@ -54,6 +56,51 @@ const order: ServiceOrder = {
 };
 
 describe(timeOrder, () => {
+  const zone = 'America/New_York';
+  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeStyle: 'medium' });
+
+  it('moves only the second closing song and finish for the eight-minute baptism', () => {
+    const shared = { ...song, duration: 42 * 60 };
+    const closing = { ...song, id: 'closing', duration: 8 * 60 };
+    const extra = { ...baptism, duration: 8 * 60 };
+    const schedule = { targetMinutes: 50, items: [shared, extra, closing] };
+    const without = { ...schedule, items: [shared, closing] };
+    const starts = (source: ServiceOrder, service: PlanTime) => {
+      const { offsets, total } = timeOrder(source, service.id);
+      const start = Date.parse(`2027-05-09T${service.time}:00-04:00`);
+      const at = (seconds?: number) =>
+        seconds === undefined ? undefined : clock.format(start + seconds * 1000);
+      return [
+        at(offsets.get(shared.id)),
+        at(offsets.get(extra.id)),
+        at(offsets.get(closing.id)),
+        at(total),
+      ];
+    };
+    const first = ['09:00:00', undefined, '09:42:00', '09:50:00'];
+    expect(starts(schedule, early)).toStrictEqual(first);
+    expect(starts(schedule, late)).toStrictEqual(['11:00:00', '11:42:00', '11:50:00', '11:58:00']);
+    expect(starts(without, early)).toStrictEqual(first);
+    expect(starts(without, late)).toStrictEqual(['11:00:00', undefined, '11:42:00', '11:50:00']);
+  });
+
+  it.each([
+    ['2027-05-09T23:59:00-04:00', '2027-05-10', '00:00:17'],
+    ['2027-03-14T01:59:00-05:00', '2027-03-14', '03:00:17'],
+    ['2027-11-07T01:59:00-04:00', '2027-11-07', '01:00:17'],
+  ])('keeps elapsed seconds across a clock or date change at %s', (start, date, time) => {
+    const items: OrderItem[] = [
+      { ...song, duration: 77 },
+      { ...song, id: 'exit', section: 'after' },
+    ];
+    const run = timeOrder({ items, targetMinutes: 1 }, early.id);
+    expect(run.overrun).toBe(17);
+    expect(run.offsets.get('exit')).toBe(run.total);
+    const finish = new Date(Date.parse(start) + run.total * 1000);
+    expect(localDate(zone, finish)).toBe(date);
+    expect(clock.format(finish)).toBe(time);
+  });
+
   it('counts only the selected service and anchors the surrounding sections to its edges', () => {
     const first = timeOrder(order, early.id);
     expect(first.total).toBe(210);
@@ -82,6 +129,47 @@ describe(timeOrder, () => {
     expect(order.items[2]).toBe(song);
     expect(moveItem(items, { from: 'missing', to: song.id })).toBe(items);
     expect(moveItem(items, { from: song.id, to: 'prelude' })).toBe(items);
+  });
+});
+
+describe(placementConflict, () => {
+  const times = [early, { ...early, id: 'choir', kind: 'rehearsal' as const }, late];
+  const response: OrderItem = { ...song, placement: 'response' };
+  const closing: OrderItem = { ...song, id: 'last', placement: 'closing' };
+  const slot: OrderItem = {
+    ...closing,
+    id: 'slot',
+    kind: 'placeholder',
+    title: '',
+    key: '',
+    serviceIds: [late.id],
+  };
+
+  it('allows different placements and disjoint services alongside unmarked songs', () => {
+    const items = [song, response, { ...closing, serviceIds: [early.id] }, slot];
+    expect(placementConflict(items, times)).toBeUndefined();
+  });
+
+  it('reports the first conflict with all overlapping services in schedule order', () => {
+    const items = [response, slot, closing, { ...response, id: 'another' }];
+    expect(placementConflict(items, times)).toStrictEqual({
+      placement: 'closing',
+      serviceIds: [late.id],
+    });
+    const first = { ...slot, id: 'first', serviceIds: [early.id] };
+    expect(placementConflict([...items, first], times)).toStrictEqual({
+      placement: 'closing',
+      serviceIds: [early.id, late.id],
+    });
+  });
+
+  it('includes future services for all-times placements and ignores rehearsals', () => {
+    const extra = { ...late, id: 'future', time: '13:00' };
+    const items = [response, { ...response, id: 'repeat' }];
+    expect(placementConflict(items, [...times, extra])).toStrictEqual({
+      placement: 'response',
+      serviceIds: [early.id, late.id, extra.id],
+    });
   });
 });
 
@@ -144,6 +232,23 @@ describe('Order validation', () => {
     ).toBeTruthy();
   });
 
+  it('round-trips optional placements on during-service songs and empty slots', () => {
+    const items = [
+      song,
+      { ...song, id: crypto.randomUUID(), placement: 'response' },
+      {
+        ...song,
+        id: crypto.randomUUID(),
+        kind: 'placeholder',
+        title: '',
+        key: '',
+        placement: 'closing',
+      },
+    ];
+    const input = { ...change, order: { ...order, items } };
+    expect(plannerChangeSchema.parse(input)).toStrictEqual(input);
+  });
+
   it.each(
     [
       [song, song],
@@ -153,6 +258,13 @@ describe('Order validation', () => {
       [{ ...song, kind: 'reading', key: '', title: '  ' }],
       [{ ...song, serviceIds: [] }],
       [{ ...song, serviceIds: [late.id, late.id] }],
+      [{ ...song, placement: 'opening' }],
+      [{ ...song, placement: null }],
+      [{ ...song, placement: 'response', section: 'before' }],
+      [{ ...song, placement: 'closing', section: 'after', kind: 'placeholder', key: '' }],
+      [{ ...baptism, placement: 'closing' }],
+      [{ ...baptism, placement: 'response', kind: 'reading' }],
+      [{ ...baptism, placement: 'closing', kind: 'heading', duration: 0 }],
       [{ ...song, churchId: 'other' }],
       [{ ...song, libraryId: crypto.randomUUID() }],
       [{ ...song, revisionId: 'unknown' }],
