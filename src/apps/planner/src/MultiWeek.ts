@@ -9,6 +9,7 @@ import type {
 } from './contracts';
 import { includesService, maxItems, orderedItems } from './Order';
 import { dateAtOffset, dayOffset } from './Schedule';
+import { positionGroup } from './Volunteers';
 
 export function periodLength(period: Period) {
   return dayOffset(period.from, period.to) + 1;
@@ -95,8 +96,12 @@ function matchPosition(source: Schedule, destination: Schedule, id: string): str
     return undefined;
   }
   const serviceId = row.serviceId ? matchService(source, destination, row.serviceId) : null;
+  const group = positionGroup(row.group);
   const matches = destination.positions.filter(
-    (entry) => entry.name === row.name && entry.serviceId === serviceId,
+    (entry) =>
+      entry.name === row.name &&
+      positionGroup(entry.group) === group &&
+      entry.serviceId === serviceId,
   );
   return matches.length === 1 ? matches[0]?.id : undefined;
 }

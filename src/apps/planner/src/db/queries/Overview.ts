@@ -5,6 +5,7 @@ import { movePeriod, periodLength, serviceSummary } from '../../MultiWeek';
 import { orderedItems } from '../../Order';
 import { dateAtOffset } from '../../Schedule';
 import { overviewSchema } from '../../validations';
+import { positionGroup } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
@@ -100,7 +101,12 @@ async function teamStats(
       }
     }
     const time = record.times.find((slot) => slot.id === row.serviceId)?.time ?? null;
-    const role = { serviceTypeId: record.serviceTypeId, name: row.name, time };
+    const role = {
+      serviceTypeId: record.serviceTypeId,
+      name: row.name,
+      group: positionGroup(row.group),
+      time,
+    };
     roles.set(JSON.stringify(role), role);
   }
   return {

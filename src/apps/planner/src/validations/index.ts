@@ -4,6 +4,7 @@ import * as z from 'zod';
 import type { PlannerChange, ScheduleChange } from '../contracts';
 import { kinds, maxItems, safeResource, sections } from '../Order';
 import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
+import { positionGroup } from '../Volunteers';
 
 export { overviewSchema, plannerViewSchema } from './View';
 
@@ -19,6 +20,7 @@ const target = { id, version: version.positive() };
 const date = z.iso.date().refine((value) => !value.startsWith('0000'));
 const time = z.iso.time({ precision: -1 });
 const venue = text(200);
+const group = text(100).nullish().transform(positionGroup);
 const serviceType = z.strictObject({
   id,
   version,
@@ -148,7 +150,14 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
     type: z.literal('position'),
     ...target,
     name: text(100).min(1),
+    group,
     serviceId: id.nullable(),
+  }),
+  z.strictObject({
+    type: z.literal('regroup'),
+    ...target,
+    positionId: id,
+    group,
   }),
   z.strictObject({
     type: z.literal('assign'),
@@ -188,6 +197,7 @@ export const batchSchema = z.discriminatedUnion('type', [
     type: z.literal('rotate'),
     serviceTypeId: id,
     name: text(100).min(1),
+    group,
     time: time.nullable(),
     from: date,
     to: date,

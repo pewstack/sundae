@@ -89,6 +89,31 @@ describe(appendSelection, () => {
     },
   };
 
+  it('links only the matching group, role and service in the destination', () => {
+    const piano = { ...role, group: 'Worship' };
+    const from = { ...source, positions: [piano] };
+    const match = { ...piano, id: 'target', serviceId: 'morning' };
+    const other = [
+      { ...match, id: 'sound', name: 'Sound' },
+      { ...match, id: 'production', group: 'Production' },
+      { ...match, id: 'all', serviceId: null },
+    ];
+    const to = { ...source, times: [{ ...slot, id: 'morning' }], positions: other };
+    expect(appendSelection(from, to)).toBeNull();
+    const copy = appendSelection(from, { ...to, positions: [...other, match] });
+    expect(copy?.items.at(-1)).toMatchObject({ positionId: match.id, serviceIds: ['morning'] });
+    const duplicates = [match, { ...match, id: 'duplicate' }];
+    expect(appendSelection(from, { ...to, positions: duplicates })).toBeNull();
+  });
+
+  it('matches a legacy position only to an ungrouped role', () => {
+    const grouped = { ...role, id: 'grouped', group: 'Worship' };
+    const ungrouped = { ...role, id: 'ungrouped', group: null };
+    expect(appendSelection(source, { ...source, positions: [grouped] })).toBeNull();
+    const copy = appendSelection(source, { ...source, positions: [grouped, ungrouped] });
+    expect(copy?.items.at(-1)?.positionId).toBe(ungrouped.id);
+  });
+
   it('rejects ambiguous positions, missing clocks and different zones', () => {
     expect(
       appendSelection(source, { ...source, positions: [role, { ...role, id: 'other' }] }),

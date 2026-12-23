@@ -315,6 +315,12 @@ export type Team = {
 };
 export type LeaderChoice = Position & { leader: string };
 
+export type RegroupPosition = Target & {
+  type: 'regroup';
+  positionId: string;
+  group?: string | null;
+};
+
 export type ScheduleChange =
   | { type: 'availability'; date: string; unavailable: boolean }
   | {
@@ -324,6 +330,7 @@ export type ScheduleChange =
       response: 'accepted' | 'declined';
     }
   | (Target & { type: 'position' } & Omit<Position, 'id'>)
+  | RegroupPosition
   | (Target & {
       type: 'assign';
       positionId: string;
@@ -335,18 +342,14 @@ export type ScheduleChange =
       positionId: string;
     });
 
-export type RegroupPosition = Target & {
-  type: 'regroup';
-  positionId: string;
-  group: string | null;
-};
-export type ScheduleAction = (change: ScheduleChange | RegroupPosition) => Promise<PlannerResult>;
+export type ScheduleAction = (change: ScheduleChange) => Promise<PlannerResult>;
 export type Duty = Warnings & {
   id: string;
   serviceId: string | null;
   requestId: string;
   status: Exclude<ResponseStatus, 'assigned'>;
   name: string;
+  group?: string | null;
   date: string;
   timezone: string;
   venue: string;
@@ -473,6 +476,7 @@ export type Rotation = RotationRole & {
 export type Batch = Recurrence | Rotation;
 export type BatchReview = {
   fingerprint: string;
+  role?: RotationRole;
   dates: {
     date: string;
     skip?: 'duplicate_date' | 'occupied' | 'ambiguous';

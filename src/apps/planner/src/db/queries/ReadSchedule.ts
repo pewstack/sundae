@@ -346,6 +346,7 @@ export async function readPersonalSchedule(options: ReadScope): Promise<Personal
           serviceId: row.position.serviceId,
           requestId,
           name,
+          group: entry.group,
           status,
           ...warnings,
           date: row.date,
