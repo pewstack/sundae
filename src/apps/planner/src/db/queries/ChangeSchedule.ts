@@ -16,6 +16,7 @@ import {
   plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
 } from '../index';
+import { candidateWarnings } from './ReadCandidates';
 import {
   dispatchOptions,
   lockLatestDelivery,
@@ -137,13 +138,23 @@ async function addPosition(options: {
   return 'ok';
 }
 
+// Serialize bookings across plans with availability changes. Dispatch takes a share lock.
+async function lockVolunteer(db: DbExecutor, userId: string) {
+  await db
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.id, userId))
+    .for('no key update');
+}
+
 async function assign(options: {
   scope: Scope;
+  draft: typeof plan.$inferSelect & Schedule;
   change: Extract<Target, { type: 'assign' }>;
   target: PositionRow;
   accounts: Awaited<ReturnType<typeof roster>>;
 }): Promise<PlannerResult> {
-  const { scope, change, target, accounts } = options;
+  const { scope, draft, change, target, accounts } = options;
   const { db } = scope;
   const member = change.userId ? accounts.get(change.userId) : undefined;
   if (change.userId && !member) {
@@ -151,6 +162,30 @@ async function assign(options: {
   }
   if (member && assignee(target, accounts) === member && target.status !== 'declined') {
     return 'conflict';
+  }
+  if (member) {
+    await lockVolunteer(db, member.userId);
+    if (!activeSchedule(draft, target.serviceId)) {
+      return 'conflict';
+    }
+    // Older clients review warnings on the assigned position before sending.
+    const reviewed = change.reviewedWarnings;
+    if (reviewed) {
+      const warnings = await candidateWarnings(scope, {
+        draft,
+        target,
+        accounts,
+        userId: member.userId,
+      });
+      const flags = warnings?.(member.userId);
+      if (
+        !flags ||
+        flags.overlap !== reviewed.overlap ||
+        flags.unavailable !== reviewed.unavailable
+      ) {
+        return 'conflict';
+      }
+    }
   }
   await db
     .update(position)
@@ -169,17 +204,18 @@ function withdrawsRequest(change: Target, target: PositionRow) {
   return change.type === 'assign' && change.userId === null && locksSchedule(target);
 }
 
-function scheduleParticipants(options: {
-  userId: string;
-  change: Target;
-  target: PositionRow | undefined;
-}) {
-  const { userId, change, target } = options;
+async function scheduleAccounts(
+  scope: Scope,
+  options: { change: Target; target: PositionRow | undefined },
+) {
+  const { userId } = scope;
+  const { change, target } = options;
   if (change.type === 'regroup' || change.type === 'remove') {
-    return [userId];
+    return await roster(scope, [userId]);
   }
   const recipient = change.type === 'assign' ? change.userId : target?.userId;
-  return recipient ? [userId, recipient] : [userId];
+  const lock = change.type === 'assign' && recipient ? 'assignment' : undefined;
+  return await roster({ ...scope, lock }, recipient ? [userId, recipient] : [userId]);
 }
 
 async function apply(
@@ -198,7 +234,7 @@ async function apply(
   if (target && !activeSchedule(draft, target.serviceId) && !withdrawsRequest(change, target)) {
     return 'conflict';
   }
-  const accounts = await roster(scope, scheduleParticipants({ userId, change, target }));
+  const accounts = await scheduleAccounts(scope, { change, target });
   const actor = accounts.get(userId);
   if (!actor) {
     return 'unavailable';
@@ -237,7 +273,7 @@ async function apply(
     return 'ok';
   }
   if (change.type === 'assign') {
-    return await assign({ scope, change, target, accounts });
+    return await assign({ scope, draft, change, target, accounts });
   }
   if (!assignee(target, accounts) || (await staleWarnings(scope, { row: target, accounts }))) {
     return 'conflict';
@@ -256,12 +292,7 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
     if (!accounts.has(userId)) {
       return 'unavailable';
     }
-    // Dispatch holds a share lock on this user through the final warning check.
-    await db
-      .select({ id: userTable.id })
-      .from(userTable)
-      .where(eq(userTable.id, userId))
-      .for('no key update');
+    await lockVolunteer(db, userId);
     if (change.unavailable) {
       await db
         .insert(unavailable)
@@ -351,7 +382,7 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
       await finishDelivery({ db, message, outcome: 'superseded' });
       return 'conflict';
     }
-    const accounts = await roster({ ...scope, dispatch: true }, [userId, row.userId]);
+    const accounts = await roster({ ...scope, lock: 'dispatch' }, [userId, row.userId]);
     const recipient = assignee(row, accounts);
     const allowed = accounts.get(userId)?.coordinator && recipient;
     if (!allowed || (await staleWarnings(scope, { row, accounts }))) {

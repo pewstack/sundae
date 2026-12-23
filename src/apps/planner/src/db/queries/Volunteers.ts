@@ -25,7 +25,7 @@ type Account = {
   coordinator: boolean;
 };
 
-async function lockDispatchRoster(scope: ChurchScope, ids?: string[]) {
+async function lockRoster(scope: ChurchScope, ids?: string[]) {
   const { db, churchId } = scope;
   // Match setChurchMembership: lock organization memberships before church memberships.
   const members = await db
@@ -58,14 +58,18 @@ async function lockDispatchRoster(scope: ChurchScope, ids?: string[]) {
 }
 
 // Match dashboard roles. A removed and re-added member gets no old requests.
-export async function roster(scope: ChurchScope & { dispatch?: boolean }, ids?: string[]) {
+export async function roster(
+  scope: ChurchScope & { lock?: 'assignment' | 'dispatch' },
+  ids?: string[],
+) {
   const { db, churchId } = scope;
-  const userIds = scope.dispatch ? await lockDispatchRoster(scope, ids) : ids;
+  const userIds = scope.lock ? await lockRoster(scope, ids) : ids;
+  const dispatch = scope.lock === 'dispatch';
   const query = db
     .select({
       userId: userTable.id,
       name: userTable.name,
-      verifiedEmail: scope.dispatch
+      verifiedEmail: dispatch
         ? sql<string | null>`case when ${userTable.emailVerified} then ${userTable.email} end`
         : sql<null>`null`,
       orgMember: organizationMemberTable.id,
@@ -104,8 +108,8 @@ export async function roster(scope: ChurchScope & { dispatch?: boolean }, ids?: 
     )
     .where(and(eq(churchTable.id, churchId), userIds ? inArray(userTable.id, userIds) : undefined))
     .orderBy(userTable.name, userTable.id);
-  const rows = scope.dispatch
-    ? await query.for('share', { of: [churchAppTable, userTable] })
+  const rows = scope.lock
+    ? await query.for('share', { of: dispatch ? [churchAppTable, userTable] : churchAppTable })
     : await query;
   const accounts = new Map<string, Account>();
   for (const row of rows) {
@@ -142,7 +146,10 @@ export function locksSchedule(
   return row.status === 'pending' || row.status === 'accepted';
 }
 
-export function assignee(row: PositionRow, accounts: Map<string, Account>) {
+export function assignee(
+  row: Pick<PositionRow, 'userId' | 'membership'>,
+  accounts: Map<string, Account>,
+) {
   const user = row.userId ? accounts.get(row.userId) : undefined;
   return user && user.membership === row.membership ? user : undefined;
 }
