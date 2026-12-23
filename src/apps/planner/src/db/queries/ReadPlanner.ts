@@ -1,6 +1,6 @@
 import { churchTable } from '@sundae/app-churches/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, asc, desc, eq, getTableColumns, gte, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { Plan, PlannerSnapshot, PlannerView } from '../../contracts';
 import { withoutChartDetails } from '../../Order';
 import { planChanges, requiresSongsToPublish } from '../../Publication';
@@ -13,15 +13,13 @@ import {
 } from '../index';
 import { reportsFor } from './Completion';
 import type { Scope } from './Music';
+import { adjacentPlans, dateFilter, firstService, pageSize, readPlanIndex } from './PlanIndex';
 import { readTeam, scheduleStarts } from './ReadSchedule';
 import { starts } from './Starts';
 import { resolveLeaders, roster } from './Volunteers';
 
-const pageSize = 20;
 const { churchId: _church, ...typeFields } = getTableColumns(serviceType);
 const { churchId: _owner, ...planFields } = getTableColumns(plan);
-
-type Source = typeof plan | typeof publication;
 
 async function detail(
   db: DbExecutor,
@@ -105,17 +103,6 @@ async function detail(
   };
 }
 
-function dateFilter(tab: PlannerView['tab'], source: Source) {
-  const today = sql`(CURRENT_TIMESTAMP AT TIME ZONE ${source.timezone})::date`;
-  if (tab === 'archived') {
-    return eq(source.archived, true);
-  }
-  return and(
-    eq(source.archived, false),
-    tab === 'past' ? lt(source.date, today) : gte(source.date, today),
-  );
-}
-
 // Build the filter from approved names, even when a service type has since been renamed.
 export async function publishedTypes(db: DbExecutor, churchId: string) {
   return await db
@@ -125,79 +112,21 @@ export async function publishedTypes(db: DbExecutor, churchId: string) {
       venue: publication.venue,
       timezone: publication.timezone,
       version: publication.version,
-      time: sql<string>`jsonb_path_query_first(${publication.times}, '$[*] ? (@.kind == "service").time') #>> '{}'`,
+      time: firstService(publication),
     })
     .from(publication)
     .where(and(eq(publication.churchId, churchId), eq(publication.archived, false)))
-    .orderBy(publication.serviceTypeId, desc(publication.publishedAt));
-}
-
-async function listPlans(options: {
-  db: DbExecutor;
-  churchId: string;
-  view: PlannerView;
-  source: Source;
-}) {
-  const { db, churchId, view, source } = options;
-  const scope = eq(source.churchId, churchId);
-  const order = view.tab === 'upcoming' ? asc : desc;
-  // Schedules are chronological, including when a rehearsal precedes the service.
-  const firstService = sql`jsonb_path_query_first(${source.times}, '$[*] ? (@.kind == "service").time')`;
-  return await db
-    .select({
-      id: source.id,
-      ...(source === publication ? { serviceName: publication.serviceName } : {}),
-      date: source.date,
-      serviceTypeId: source.serviceTypeId,
-      title: source.title,
-      theme: source.theme,
-      cancelled: source.cancelled,
-      times: source.times,
-    })
-    .from(source)
-    .where(
-      and(
-        scope,
-        dateFilter(view.tab, source),
-        source === publication ? eq(source.archived, false) : undefined,
-        view.serviceTypeId ? eq(source.serviceTypeId, view.serviceTypeId) : undefined,
-      ),
-    )
-    .orderBy(order(source.date), order(firstService), order(source.id))
-    .limit(pageSize + 1)
-    .offset(view.page * pageSize);
-}
-
-async function teamForDraft(scope: {
-  db: DbExecutor;
-  churchId: string;
-  userId: string;
-  active: PlannerSnapshot['active'];
-  published: boolean;
-}): Promise<PlannerSnapshot['team']> {
-  const { active, published } = scope;
-  if (!active || published || active.archived) {
-    return undefined;
-  }
-  return await readTeam({
-    db: scope.db,
-    churchId: scope.churchId,
-    userId: scope.userId,
-    active,
-  });
+    .orderBy(publication.serviceTypeId, desc(publication.publishedAt), publication.id);
 }
 
 async function prepareMusic(
   scope: Scope & { canEdit: boolean },
   selection: {
-    selected: Awaited<ReturnType<typeof detail>> | undefined;
+    selected: NonNullable<Awaited<ReturnType<typeof detail>>>;
     team?: PlannerSnapshot['team'];
   },
 ): Promise<PlannerSnapshot['musicians']> {
   const { selected, team } = selection;
-  if (!selected) {
-    return undefined;
-  }
   const active: Plan = selected.active;
   if (!scope.songs || active.cancelled || active.archived) {
     active.order = { ...active.order, items: active.order.items.map(withoutChartDetails) };
@@ -223,15 +152,23 @@ async function prepareMusic(
     .map(({ userId, name }) => ({ userId, name }));
 }
 
-export async function readSnapshot(options: {
-  db: DbExecutor;
-  churchId: string;
-  canEdit: boolean;
-  songs?: Scope['songs'];
-  publisher?: { id: string };
-  coordinatorId?: string;
-  view?: PlannerView | 'templates';
-}): Promise<PlannerSnapshot | null> {
+type ReadScope = Scope & { canEdit: boolean; publisher?: { id: string } };
+
+async function verifiedCoordinator(
+  scope: ReadScope,
+  view: PlannerView,
+): Promise<string | undefined> {
+  const { canEdit, coordinatorId, publisher } = scope;
+  if (!canEdit || !coordinatorId || (view.published && !(view.plan && publisher))) {
+    return undefined;
+  }
+  const accounts = await roster(scope, [coordinatorId]);
+  return accounts.get(coordinatorId)?.coordinator ? coordinatorId : undefined;
+}
+
+export async function readSnapshot(
+  options: ReadScope & { view?: PlannerView | 'templates' },
+): Promise<PlannerSnapshot | null> {
   const { db, churchId, canEdit } = options;
   const templates = options.view === 'templates';
   const parsed = plannerViewSchema.optional().safeParse(templates ? undefined : options.view);
@@ -282,15 +219,15 @@ export async function readSnapshot(options: {
     return base;
   }
   const source = published ? publication : plan;
-  const rows = await listPlans({ db, churchId, view, source });
-  const id = view.plan ?? rows.at(0)?.id;
-  const selected = id
+  const coordinatorId = await verifiedCoordinator(options, view);
+  const scope = { db, churchId, source, coordinatorId };
+  const selected = view.plan
     ? await detail(db, {
         churchId,
-        id,
+        id: view.plan,
         published,
         types,
-        coordinatorId: options.coordinatorId,
+        coordinatorId,
         songs: options.songs,
         canPublish: Boolean(canEdit && options.publisher),
       })
@@ -298,28 +235,22 @@ export async function readSnapshot(options: {
   if (selected === null) {
     return null;
   }
+  const index = await readPlanIndex({
+    ...scope,
+    view,
+    timezone: church.timezone,
+    names: new Map(types.map((type) => [type.id, type.name])),
+  });
+  if (!selected) {
+    return { ...base, ...index };
+  }
+  const adjacent = await adjacentPlans({ ...scope, active: selected.active });
   const team =
-    selected && options.coordinatorId
-      ? await teamForDraft({
-          db,
-          churchId,
-          userId: options.coordinatorId,
-          active: selected.active,
-          published,
-        })
+    coordinatorId && !published && !selected.active.archived
+      ? await readTeam({ db, churchId, userId: coordinatorId, active: selected.active })
       : undefined;
-  const musicians = await prepareMusic(options, { selected, team });
-  return {
-    ...base,
-    ...selected,
-    musicians,
-    team,
-    plans: rows.slice(0, pageSize).map(({ times, ...row }) => ({
-      ...row,
-      services: times.filter((item) => item.kind === 'service').map((item) => item.time),
-    })),
-    hasNext: rows.length > pageSize,
-  };
+  const musicians = await prepareMusic({ ...options, coordinatorId }, { selected, team });
+  return { ...base, ...index, ...selected, adjacent, musicians, team };
 }
 
 /**
@@ -355,7 +286,7 @@ export async function readSongDestinations(options: {
   if (!options.canEdit) {
     return [];
   }
-  const time = sql<string>`jsonb_path_query_first(${plan.times}, '$[*] ? (@.kind == "service").time') #>> '{}'`;
+  const time = firstService(plan);
   return await options.db
     .select({
       id: plan.id,
