@@ -4,7 +4,7 @@ name: sundae-prod
 # pre-v1. Copy `.env.production.example` to `.env.production`, fill it in, then
 # run:
 #
-#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+#   docker compose --env-file .env.production -f docker-compose.prod-full.yml up -d --build
 #
 # The file is kept out of the default `.env` so the local development tooling,
 # which does read `.env`, never picks up production values.

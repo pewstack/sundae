@@ -4,7 +4,7 @@
 Sundae is pre-v1. What follows is a reference deployment that works, not a supported product: there is no upgrade path between versions yet, and no backup tooling beyond the dumps and volumes below.
 :::
 
-`docker-compose.prod.yml` runs the three pieces a deployment needs — the web app, PostgreSQL and an S3-compatible object store — on a single host. It builds the image locally, so the machine needs Docker and a checkout of the repository.
+`docker-compose.prod-full.yml` runs the three pieces a deployment needs — the web app, PostgreSQL and an S3-compatible object store — on a single host. It builds the image locally, so the machine needs Docker and a checkout of the repository.
 
 ## Set it up
 
@@ -31,7 +31,7 @@ Decide which apps the deployment offers in `settings.apps` in `sundae.config.ts`
 ## Run it
 
 ```shell
-docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.production -f docker-compose.prod-full.yml up -d --build
 ```
 
 The web container brings its own schema up to date before it starts serving, and `storage-init` creates the bucket first; the web app waits on the latter. Repeat the same command to deploy a new revision.
@@ -47,7 +47,7 @@ Setting `DEMO_MODE=true` and restarting does two things: the sign-in screen show
 Nothing in the stack schedules the reset. Add a daily cron entry on the host, reusing the `tools` service's image, which carries the source tree and dependencies the `production` web image does not:
 
 ```shell
-0 3 * * * cd /path/to/sundae && docker compose --env-file .env.production -f docker-compose.prod.yml --profile tools run --rm tools pnpm exec tsx scripts/demo-reset.ts
+0 3 * * * cd /path/to/sundae && docker compose --env-file .env.production -f docker-compose.prod-full.yml --profile tools run --rm tools pnpm exec tsx scripts/demo-reset.ts
 ```
 
 ## Bring your own services
