@@ -3,7 +3,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/
 import { PanelLeftIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { MusicActions, Plan, PlannerActions, PlannerSnapshot } from '../../contracts';
+import type {
+  MusicActions,
+  Plan,
+  PlannerActions,
+  PlannerPanel,
+  PlannerSnapshot,
+} from '../../contracts';
 import { CompletionDialog } from './CompletionDialog';
 import { ImportCollection } from './MusicDialog';
 import { MusicView } from './MusicView';
@@ -15,6 +21,7 @@ import { PlanHeader } from './PlanHeader';
 import { PlanRail } from './PlanRail';
 import { MemberTools, Review } from './PublicationTools';
 import { ServiceTeam } from './Team';
+import { useTabNavigation } from './useTabNavigation';
 
 function useInformationRail() {
   const [wide, setWide] = useState(false);
@@ -51,6 +58,9 @@ function useInformationRail() {
 type DetailProps = {
   plan: Plan;
   service: ServiceSelection;
+  panel?: PlannerPanel;
+  onPanel: (panel: PlannerPanel) => void;
+  backToOverview: boolean;
   snapshot: PlannerSnapshot;
   music?: MusicActions;
   canEdit: boolean;
@@ -75,7 +85,8 @@ function PlanPanels(props: DetailProps & { editing: boolean; expanded: boolean }
     !plan.cancelled && !plan.archived && plan.order.items.some((item) => item.kind === 'song');
   const times = useOrderTimes(plan, props.service);
   const { current } = times;
-  const [selected, setSelected] = useState('order');
+  const selected = props.panel;
+  const handlePanel = useTabNavigation(['order', 'teams', 'music'], props.onPanel);
   const [columns, setColumns] = useState(defaultColumns);
   const teamsTab = useRef<HTMLButtonElement>(null);
   const panel =
@@ -88,11 +99,11 @@ function PlanPanels(props: DetailProps & { editing: boolean; expanded: boolean }
         team={team}
         music={Boolean(props.music)}
         onTeams={() => {
-          setSelected('teams');
+          handlePanel('teams');
           teamsTab.current?.focus();
         }}
       />
-      <Tabs className="min-w-0 flex-1 gap-1 print:block" value={panel} onValueChange={setSelected}>
+      <Tabs className="min-w-0 flex-1 gap-1 print:block" value={panel} onValueChange={handlePanel}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 print:hidden">
           <TabsList aria-label={t('plan_panels')}>
             <TabsTrigger value="order">{t('order_tab')}</TabsTrigger>
@@ -195,6 +206,7 @@ export function PlanDetail(props: DetailProps) {
           </>
         }
         onSave={props.onSave}
+        backToOverview={props.backToOverview}
         onBack={props.onBack}
         onPlan={props.onPlan}
         onSwitch={props.onSwitch}

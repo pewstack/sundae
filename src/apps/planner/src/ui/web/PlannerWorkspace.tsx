@@ -1,35 +1,30 @@
 'use client';
 
 import { Alert } from '@sundae/design-system/components/alert';
+import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
-import { CalendarDaysIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
-import {
-  Activity,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useTransition,
-} from 'react';
+import { CalendarDaysIcon, LayoutGridIcon, RefreshCwIcon } from 'lucide-react';
+import { Activity, useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
+  OverviewView,
   PlannerActions,
+  PlannerPanel,
   PlannerChange,
   PlannerResult,
   PlannerSnapshot,
   PlannerView,
-  ServiceType,
 } from '../../contracts';
 import { localDate } from '../../Schedule';
-import { ChangeDialog } from './ChangeDialog';
+import { NewPlan } from './NewPlan';
 import { PlanDetail } from './PlanDetail';
-import { newPlan } from './PlanFields';
 import { PlanList } from './PlanList';
 import { ServiceTypes, TypeEditor } from './ServiceTypes';
 import { Templates } from './Templates';
+import { usePlanNavigation } from './usePlanNavigation';
+import type { Navigate, PlanNavigation } from './usePlanNavigation';
 
 export function PlannerUnavailable() {
   const t = useTranslations('Planner');
@@ -153,33 +148,6 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
   };
 }
 
-function CreatePlan(props: {
-  initial?: ServiceType;
-  snapshot: PlannerSnapshot;
-  onSave: PlannerActions['change'];
-}) {
-  const t = useTranslations('Planner');
-  const { initial } = props;
-  if (!initial) {
-    return <TypeEditor timezone={props.snapshot.timezone} onSave={props.onSave} />;
-  }
-  return (
-    <ChangeDialog
-      title={t('new_plan')}
-      hint={t('plan_hint')}
-      submit={t('save_plan')}
-      create={() => ({ type: 'plan', plan: newPlan(initial) })}
-      types={props.snapshot.types}
-      onSave={props.onSave}
-    >
-      <Button>
-        <PlusIcon aria-hidden="true" />
-        {t('new_plan')}
-      </Button>
-    </ChangeDialog>
-  );
-}
-
 function workspaceSection(options: {
   snapshot: PlannerSnapshot;
   view?: PlannerView;
@@ -210,25 +178,129 @@ type WorkspaceProps = {
   snapshot: PlannerSnapshot;
   actions: PlannerActions;
   view?: PlannerView;
-  onNavigate: (view: PlannerView) => void;
+  onNavigate: Navigate;
+  onOverview?: (view?: OverviewView) => void;
+  scheduleLink?: string;
   onRefresh: () => void;
   onTemplates: () => void;
 };
 
-function useServiceSelection(props: WorkspaceProps) {
-  const [selected, setSelected] = useState(props.view?.serviceId);
-  const slot = props.snapshot.active?.times.find(
-    (time) => time.kind === 'service' && time.id === selected,
-  );
-  return { selected: slot?.id, onSelect: setSelected };
+// Update the visible panel immediately, including while the host replaces the URL.
+function useDetailSelection(props: WorkspaceProps) {
+  const { view, snapshot, onNavigate } = props;
+  const [source, setSource] = useState(view);
+  const [selection, setSelection] = useState<Pick<PlannerView, 'panel' | 'serviceId'>>({
+    panel: view?.panel,
+    serviceId: view?.serviceId,
+  });
+  if (
+    source?.plan !== view?.plan ||
+    source?.panel !== view?.panel ||
+    source?.serviceId !== view?.serviceId ||
+    source?.published !== view?.published
+  ) {
+    setSource(view);
+    setSelection({ panel: view?.panel, serviceId: view?.serviceId });
+  }
+  const selected = snapshot.active?.times.find(
+    (time) => time.kind === 'service' && time.id === selection.serviceId,
+  )?.id;
+
+  function select(next: Pick<PlannerView, 'panel' | 'serviceId'>) {
+    if (view?.plan) {
+      setSelection(next);
+      onNavigate({ ...view, ...next, itemId: undefined, positionId: undefined }, { replace: true });
+    }
+  }
+
+  return {
+    service: {
+      selected,
+      onSelect: (serviceId: string) => {
+        select({ panel: selection.panel, serviceId });
+      },
+    },
+    panel: selection.panel,
+    onPanel: (panel: PlannerPanel) => {
+      select({ panel, serviceId: selected });
+    },
+  };
 }
 
-function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof useAccess> }) {
+function listView(view: PlannerView, canEdit: boolean): PlannerView {
+  const {
+    plan: _plan,
+    serviceId: _service,
+    panel: _panel,
+    itemId: _item,
+    positionId: _position,
+    returnTo: _return,
+    ...list
+  } = view;
+  return { ...list, published: canEdit ? false : view.published };
+}
+
+type ContentProps = WorkspaceProps & { navigation: PlanNavigation };
+
+function IndexHeader(
+  props: Pick<WorkspaceProps, 'view' | 'snapshot' | 'churchName' | 'canEdit' | 'onOverview'> & {
+    refresh: React.ReactNode;
+    onSave: PlannerActions['change'];
+  },
+) {
+  const t = useTranslations('Planner');
+  const { snapshot, view } = props;
+  const { templates, types } = snapshot;
+  const heading = view ? 'plans' : 'service_types';
+  const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
+  return (
+    <WorkspacePageHeader
+      heading={t(templates ? 'templates' : heading)}
+      badge={view && !templates && <Badge variant="secondary">{props.churchName}</Badge>}
+      metadata={(!view || templates) && props.churchName}
+      actions={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {props.refresh}
+          {view && !templates && props.onOverview && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                props.onOverview?.();
+              }}
+            >
+              <LayoutGridIcon aria-hidden="true" />
+              {t('overview')}
+            </Button>
+          )}
+          {props.canEdit &&
+            !templates &&
+            (view && initial ? (
+              <NewPlan initial={initial} types={types} day={view.day} onSave={props.onSave} />
+            ) : (
+              <TypeEditor timezone={snapshot.timezone} onSave={props.onSave} />
+            ))}
+        </div>
+      }
+    />
+  );
+}
+
+function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useAccess> }) {
   const t = useTranslations('Planner');
   const { view, snapshot } = props;
   const canEdit = props.canEdit && !view?.published;
   const { types, active, templates } = snapshot;
-  const service = useServiceSelection(props);
+  const { service, panel, onPanel } = useDetailSelection(props);
+  const returnTo = view?.returnTo;
+
+  function back() {
+    if (returnTo && props.onOverview) {
+      const { type: _type, ...overview } = returnTo;
+      props.onOverview(overview);
+    } else if (view) {
+      props.onNavigate(listView(view, props.canEdit));
+    }
+  }
   const handleSchedule = props.actions.schedule;
   const [pending, startTransition] = useTransition();
   const { music, completion, revoke, changed, verify } = props.access;
@@ -257,6 +329,12 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
         if (next) {
           props.onNavigate({
             ...next,
+            itemId: undefined,
+            positionId: undefined,
+            panel:
+              next.plan === active?.id && !(next.published && panel === 'teams')
+                ? panel
+                : undefined,
             serviceId: next.plan === active?.id ? service.selected : undefined,
           });
         }
@@ -267,8 +345,6 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
     }
   }
 
-  const heading = view ? 'plans' : 'service_types';
-  const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
   const section = workspaceSection({ snapshot, view, canEdit });
   const refresh = (
     <Button
@@ -293,8 +369,16 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
     </Alert>
   );
 
+  const backToOverview = Boolean(returnTo && props.onOverview);
   if (section === 'unavailable') {
-    return <PlannerUnavailable />;
+    return (
+      <>
+        <Button id="planner-back" variant="link" onClick={back}>
+          {t(backToOverview ? 'back_overview' : 'back')}
+        </Button>
+        <PlannerUnavailable />
+      </>
+    );
   }
   if (section === 'detail' && active && view) {
     return (
@@ -304,6 +388,9 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
           key={active.id}
           plan={active}
           service={service}
+          panel={panel}
+          onPanel={onPanel}
+          backToOverview={backToOverview}
           music={music}
           snapshot={snapshot}
           completion={completion}
@@ -315,47 +402,59 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
           onVerify={verify}
           getLink={() => props.getMemberLink({ plan: active.id, serviceId: service.selected })}
           onSwitch={() => {
-            props.onNavigate({ ...view, serviceId: service.selected, published: canEdit });
-          }}
-          onPlan={(plan) => {
-            props.onNavigate({ ...view, plan, serviceId: undefined });
-          }}
-          onSave={save}
-          onBack={() => {
             props.onNavigate({
               ...view,
-              plan: undefined,
-              serviceId: undefined,
-              published: props.canEdit ? false : view.published,
+              serviceId: service.selected,
+              published: canEdit,
+              panel: panel === 'teams' ? undefined : panel,
+              itemId: undefined,
+              positionId: undefined,
             });
           }}
+          onPlan={(plan) => {
+            props.onNavigate({
+              ...view,
+              plan,
+              panel,
+              serviceId: undefined,
+              itemId: undefined,
+              positionId: undefined,
+            });
+          }}
+          onSave={save}
+          onBack={back}
         />
       </div>
     );
   }
   return (
     <div data-private="" className="wrap-anywhere">
-      <WorkspacePageHeader
-        heading={t(templates ? 'templates' : heading)}
-        metadata={props.churchName}
-        actions={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {refresh}
-            {canEdit && !templates && (
-              <CreatePlan initial={view ? initial : undefined} snapshot={snapshot} onSave={save} />
-            )}
-          </div>
-        }
+      <IndexHeader
+        view={view}
+        snapshot={snapshot}
+        churchName={props.churchName}
+        canEdit={canEdit}
+        refresh={refresh}
+        onOverview={props.onOverview}
+        onSave={save}
       />
       {warning}
       {section === 'no_published' && (
         <Empty className="py-12">
           <CalendarDaysIcon aria-hidden="true" />
           <h2 className="text-heading-3 text-heading">{t('no_published')}</h2>
+          <p>{t('no_published_hint')}</p>
         </Empty>
       )}
       {view && section === 'plans' && (
-        <PlanList canEdit={canEdit} view={view} snapshot={snapshot} onNavigate={props.onNavigate} />
+        <PlanList
+          canEdit={canEdit}
+          view={view}
+          snapshot={snapshot}
+          onSave={save}
+          scheduleLink={props.scheduleLink}
+          navigation={props.navigation}
+        />
       )}
       {templates && <Templates templates={templates} types={types} onSave={save} />}
       {section === 'service_types' && (
@@ -365,7 +464,7 @@ function WorkspaceContent(props: WorkspaceProps & { access: ReturnType<typeof us
   );
 }
 
-function Workspace(props: WorkspaceProps) {
+function Workspace(props: ContentProps) {
   const t = useTranslations('Planner');
   const access = useAccess(props.actions, props.snapshot);
   if (access.status === 'unavailable') {
@@ -390,67 +489,13 @@ function Workspace(props: WorkspaceProps) {
         </Alert>
       )}
       <Activity mode={disconnected ? 'hidden' : 'visible'}>
-        <WorkspaceContent key={props.view?.serviceId} {...props} access={access} />
+        <WorkspaceContent {...props} access={access} />
       </Activity>
     </>
   );
 }
 
-function focusPagination(from: number, to: number) {
-  const next = document.querySelector<HTMLButtonElement>('#planner-next:enabled');
-  const previous = document.querySelector<HTMLButtonElement>('#planner-previous:enabled');
-  const button = to > from ? (next ?? previous) : (previous ?? next);
-  (button ?? document.querySelector<HTMLSelectElement>('#planner-type'))?.focus();
-}
-
-function focusPlan(position: { id: string; top: number } | undefined, id?: string) {
-  const row = document.querySelector<HTMLButtonElement>(`#plan-${position?.id ?? id}`);
-  const content = row?.closest('[data-slot="workspace-content"]');
-  if (position && content) {
-    content.scrollTop = position.top;
-  }
-  (row ?? document.querySelector<HTMLSelectElement>('#planner-type'))?.focus();
-}
-
-// Keep list focus across workspace remounts and detail navigation.
 export function PlannerWorkspace(props: WorkspaceProps & { workspaceKey: string }) {
-  const previous = useRef(props.view);
-  const listPosition = useRef<{ id: string; top: number }>(undefined);
-  useLayoutEffect(() => {
-    const from = previous.current;
-    const to = props.view;
-    previous.current = to;
-    if (!from || !to) {
-      return;
-    }
-    if (from.tab !== to.tab && !to.plan) {
-      document.querySelector<HTMLButtonElement>(`[name="planner-${to.tab}"]`)?.focus();
-    } else if (from.serviceTypeId !== to.serviceTypeId && !to.plan) {
-      document.querySelector<HTMLSelectElement>('#planner-type')?.focus();
-    } else if (from.page !== to.page && !to.plan) {
-      focusPagination(from.page, to.page);
-    } else if (from.plan !== to.plan) {
-      if (to.plan) {
-        document.querySelector<HTMLButtonElement>('#planner-back')?.focus();
-        return;
-      }
-      focusPlan(listPosition.current, from.plan);
-      listPosition.current = undefined;
-    }
-  }, [props.view]);
-
-  return (
-    <Workspace
-      key={props.workspaceKey}
-      {...props}
-      onNavigate={(next) => {
-        if (!props.view?.plan && next.plan) {
-          const row = document.querySelector(`#plan-${next.plan}`);
-          const content = row?.closest('[data-slot="workspace-content"]');
-          listPosition.current = { id: next.plan, top: content?.scrollTop ?? 0 };
-        }
-        props.onNavigate(next);
-      }}
-    />
-  );
+  const navigation = usePlanNavigation(props);
+  return <Workspace key={props.workspaceKey} {...props} navigation={navigation} />;
 }

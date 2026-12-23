@@ -142,17 +142,13 @@ function PlanMenu(props: {
 
 function PlanDate(props: {
   plan: Plan;
-  plans: PlannerSnapshot['plans'];
+  adjacent: PlannerSnapshot['adjacent'];
   onPlan: (id: string) => void;
 }) {
   const format = useFormatter();
   const t = useTranslations('Planner');
   const { plan } = props;
-  const dates = props.plans
-    .filter((entry) => entry.serviceTypeId === plan.serviceTypeId && entry.id !== plan.id)
-    .toSorted((left, right) => left.date.localeCompare(right.date));
-  const previous = dates.findLast((entry) => entry.date < plan.date);
-  const next = dates.find((entry) => entry.date > plan.date);
+  const { previous, next } = props.adjacent ?? {};
   return (
     <div className="flex items-center gap-1 text-heading-4">
       {previous && (
@@ -212,6 +208,7 @@ export function PlanHeader(props: {
   canPublish: boolean;
   controls: React.ReactNode;
   onSave: PlannerActions['change'];
+  backToOverview: boolean;
   onBack: () => void;
   onPlan: (id: string) => void;
   onPreview: () => void;
@@ -227,24 +224,25 @@ export function PlanHeader(props: {
   const editing = pendingChanges && !preview;
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-3 print:break-after-avoid print:py-1">
-      {plan.series?.trim() && (
-        <SeriesArt className="hidden w-40 shrink-0 rounded-md @3xl/plan:block print:hidden!" />
-      )}
+      <SeriesArt
+        series={plan.series}
+        className="hidden w-40 shrink-0 rounded-md @3xl/plan:block print:hidden!"
+      />
       <div className="grid min-w-0 flex-[1_1_16rem] gap-1">
         <div className="flex flex-wrap items-center gap-x-2 text-body-sm text-subtle-foreground">
           <Button
             id="planner-back"
             className="-my-1 -ms-1 px-1 print:hidden"
             variant="link"
-            aria-label={t('back')}
+            aria-label={t(props.backToOverview ? 'back_overview' : 'back')}
             onClick={props.onBack}
           >
-            {t('plans')}
+            {t(props.backToOverview ? 'overview' : 'plans')}
           </Button>
           <span aria-hidden="true" className="print:hidden">
             /
           </span>
-          {name}
+          {[name, plan.series?.trim()].filter(Boolean).join(' · ')}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="min-w-0 text-heading-1 text-heading">{plan.title || name}</h1>
@@ -257,7 +255,7 @@ export function PlanHeader(props: {
           )}
           {plan.archived && <Badge variant="outline">{t('archived')}</Badge>}
         </div>
-        <PlanDate plan={plan} plans={snapshot.plans} onPlan={props.onPlan} />
+        <PlanDate plan={plan} adjacent={snapshot.adjacent} onPlan={props.onPlan} />
         {publication && !preview && (
           <PublicationInfo publication={publication} timezone={plan.timezone} />
         )}
