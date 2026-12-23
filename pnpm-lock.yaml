@@ -54,6 +54,21 @@ importers:
       '@storybook/react-vite':
         specifier: 11.0.7
         version: 11.0.7(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@11.0.7(@types/react@19.3.4)(react@19.3.1))(typescript@7.0.2)(vite@8.4.4(@types/node@25.9.13)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@sundae/app-churches':
+        specifier: workspace:*
+        version: link:src/apps/churches
+      '@sundae/app-counter':
+        specifier: workspace:*
+        version: link:src/apps/counter
+      '@sundae/app-organizations':
+        specifier: workspace:*
+        version: link:src/apps/organizations
+      '@sundae/app-songs':
+        specifier: workspace:*
+        version: link:src/apps/songs
+      '@sundae/app-users':
+        specifier: workspace:*
+        version: link:src/apps/users
       '@sundae/design-system':
         specifier: workspace:*
         version: link:src/design-system
@@ -90,6 +105,9 @@ importers:
       drizzle-kit:
         specifier: 0.31.11
         version: 0.31.11
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
       knip:
         specifier: 6.56.0
         version: 6.56.0(@clack/prompts@1.9.0)
@@ -123,6 +141,9 @@ importers:
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -298,6 +319,9 @@ importers:
       '@sundae/libs':
         specifier: workspace:*
         version: link:../../libs
+      better-auth:
+        specifier: 1.7.31
+        version: 1.7.31(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1))(next@16.5.3(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@25.9.13)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12)(vue@3.5.48(typescript@7.0.2))
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
