@@ -16,10 +16,11 @@ That starts the whole stack in Docker and runs the database migrations on the wa
 | PostgreSQL | `localhost:5432` | `postgres` / `postgres` / `postgres` |
 | Object storage | `http://localhost:8333` | SeaweedFS S3 gateway, bucket `sundae` |
 | Storage cluster | `http://localhost:9333` | The SeaweedFS master's status page |
+| Storage admin | `http://localhost:23646` | The SeaweedFS admin dashboard: file browser, buckets and users |
 
 The first `mise run dev` takes a few minutes: the container installs the workspace into its own dependency volume, so Linux-built binaries never meet the ones `pnpm install` put on your host. Later runs reuse that volume and start in seconds.
 
-The credentials in `docker-compose.yml` and `docker/seaweedfs/s3.json` are committed on purpose: they only ever reach a container on your machine. A deployment supplies its own, see [self-hosting](/self-hosting).
+The credentials in `docker-compose.yml` and `docker/seaweedfs/s3.json` are committed on purpose: they only ever reach a container on your machine. That includes the admin dashboard's `admin` / `sundae-local-admin-password`, which it needs before it will listen beyond loopback at all; override them with `S3_ADMIN_USER` and `S3_ADMIN_PASSWORD`. A deployment supplies its own, see [self-hosting](/self-hosting).
 
 Stop the stack with `mise run dev:down`, or `mise run dev:reset` to throw away the database and everything in storage.
 
