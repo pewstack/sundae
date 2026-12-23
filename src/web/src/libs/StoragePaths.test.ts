@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imageSource, imageValue } from './StoragePaths';
+import { imageSource, toStorageKey } from './StoragePaths';
 
 const key = 'org/org-1/logo/abc123.webp';
 const dataUrl = 'data:image/webp;base64,UklGRg==';
@@ -19,20 +19,20 @@ describe(imageSource, () => {
   });
 });
 
-describe(imageValue, () => {
+describe(toStorageKey, () => {
   it('stores the key behind a served path', () => {
-    expect(imageValue(imageSource(key))).toBe(key);
+    expect(toStorageKey(imageSource(key))).toBe(key);
   });
 
   it('passes a newly chosen image through to be uploaded', () => {
-    expect(imageValue(dataUrl)).toBe(dataUrl);
+    expect(toStorageKey(dataUrl)).toBe(dataUrl);
   });
 
   it('keeps a path that names no valid key as it is', () => {
-    expect(imageValue('/api/storage/../secret')).toBe('/api/storage/../secret');
+    expect(toStorageKey('/api/storage/../secret')).toBe('/api/storage/../secret');
   });
 
   it('reports a removed logo as nothing', () => {
-    expect(imageValue(null)).toBeNull();
+    expect(toStorageKey(null)).toBeNull();
   });
 });

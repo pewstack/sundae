@@ -3,6 +3,7 @@
 import { setChurchMembership } from '@sundae/app-churches/queries';
 import type { OrganizationResult } from '@sundae/app-organizations/contracts';
 import { findOrganizationSettings, findPendingInvitation } from '@sundae/app-organizations/queries';
+import { organizationLogoKey } from '@sundae/app-organizations/storage';
 import {
   InviteMemberValidation,
   OrganizationCreateValidation,
@@ -16,7 +17,7 @@ import { auth, getSession } from '@/libs/Auth';
 import { revalidateDashboard } from '@/libs/DashboardContext';
 import { isReservedOrganizationSlug } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
-import { discardOrganizationLogo, storeOrganizationLogo } from '@/libs/OrganizationLogoStorage';
+import { discardLogo, storeLogo } from '@/libs/LogoStorage';
 import { readOrganizationMetadata } from '@/libs/OrganizationMetadata';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
 import { slugify } from '@/libs/Slug';
@@ -76,7 +77,7 @@ export async function createOrganizationAction(input: {
  * @param input.weekStart Day its weeks begin on.
  * @param input.logo A newly chosen image as a data URL, the key of the one already stored, or `null`.
  * @returns Nothing on success, or the error code the UI reacts to.
- * @throws {Error} When nobody is signed in, the caller may not update this organization, or the image is unusable.
+ * @throws {Error} When nobody is signed in or the caller may not update this organization.
  */
 export async function updateOrganizationAction(
   organizationId: string,
@@ -100,7 +101,14 @@ export async function updateOrganizationAction(
     return { error: { code: 'ORGANIZATION_SLUG_RESERVED' } };
   }
 
-  const logo = await storeOrganizationLogo({ organizationId, value: input.logo });
+  const uploaded = await storeLogo({
+    buildKey: (fileName) => organizationLogoKey({ organizationId, name: fileName }),
+    value: input.logo,
+  });
+  if (uploaded.error) {
+    return { error: { code: uploaded.error } };
+  }
+  const logo = uploaded.key;
   const replaced = logo === stored.logo ? null : stored.logo;
 
   try {
@@ -123,7 +131,7 @@ export async function updateOrganizationAction(
   } catch (error) {
     // Nothing points at what was just written, so leave no object behind.
     if (logo !== stored.logo) {
-      await discardOrganizationLogo(logo);
+      await discardLogo(logo);
     }
     if (error instanceof APIError) {
       return { error: { code: error.body?.code } };
@@ -131,7 +139,7 @@ export async function updateOrganizationAction(
     throw error;
   }
 
-  await discardOrganizationLogo(replaced);
+  await discardLogo(replaced);
   revalidateDashboard();
   return {};
 }

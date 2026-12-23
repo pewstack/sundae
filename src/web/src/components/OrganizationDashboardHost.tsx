@@ -10,7 +10,7 @@ import {
   updateOrganizationAction,
 } from '@/libs/OrganizationActions';
 import { readOrganizationMetadata, readOrganizationPreferences } from '@/libs/OrganizationMetadata';
-import { imageSource, imageValue } from '@/libs/StoragePaths';
+import { imageSource, toStorageKey } from '@/libs/StoragePaths';
 
 export function OrganizationDashboardHost(props: {
   organizationId: string | null;
@@ -65,7 +65,7 @@ export function OrganizationDashboardHost(props: {
           }
           const result = await updateOrganizationAction(active.id, {
             ...input,
-            logo: imageValue(input.logo),
+            logo: toStorageKey(input.logo),
           });
           if (!result.error) {
             await refetch();

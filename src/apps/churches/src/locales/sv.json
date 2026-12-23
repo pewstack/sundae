@@ -18,6 +18,7 @@
     "app_enabled": "Körs",
     "app_disabled": "Körs inte",
     "generic_error": "Något gick fel.",
+    "logo_unsupported": "Välj en PNG-, JPEG- eller WebP-bild under 1 MB.",
     "permissions": {
       "settings": "Församlingsinställningar",
       "settings_description": "Byt namn på församlingen och ändra hur den är konfigurerad.",

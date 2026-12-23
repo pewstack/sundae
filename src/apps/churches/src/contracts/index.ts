@@ -46,8 +46,11 @@ export type AssignableChurchMember = {
 /** A church's own name and logo, as its Preferences tab edits them. */
 export type ChurchPreferences = { id: string; name: string; logo: string | null };
 
+/** What a church call reports back, narrowed to what the UI reacts to. */
+export type ChurchResult = { error?: { code?: string } | null };
+
 export type ChurchPreferencesActions = {
-  update: (input: { name: string; logo: string | null }) => Promise<void>;
+  update: (input: { name: string; logo: string | null }) => Promise<ChurchResult>;
 };
 
 /**

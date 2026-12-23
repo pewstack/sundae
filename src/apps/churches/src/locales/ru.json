@@ -18,6 +18,7 @@
     "app_enabled": "Включено",
     "app_disabled": "Отключено",
     "generic_error": "Что-то пошло не так.",
+    "logo_unsupported": "Выберите изображение PNG, JPEG или WebP размером до 1 МБ.",
     "permissions": {
       "settings": "Настройки церкви",
       "settings_description": "Переименовать церковь и изменить её настройки.",

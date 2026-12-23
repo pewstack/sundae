@@ -1,10 +1,7 @@
 import { parseObjectKey } from '@sundae/libs/storage/keys';
 import { NextResponse } from 'next/server';
-import { storage } from '@/libs/Storage';
+import { immutableCacheControl, storage } from '@/libs/Storage';
 import { canReadObject } from '@/libs/StorageAccess';
-
-/** A key names its own contents, so what it holds never changes under a reader. */
-const immutable = 'private, max-age=31536000, immutable';
 
 /**
  * Serves one stored object to whoever the key says may read it.
@@ -36,7 +33,7 @@ export const GET = async (_request: Request, props: { params: Promise<{ key: str
   return new NextResponse(object.body, {
     headers: {
       'Content-Type': object.contentType ?? 'application/octet-stream',
-      'Cache-Control': immutable,
+      'Cache-Control': immutableCacheControl,
       // The bytes are an image whatever the type says, and are never a page.
       'Content-Disposition': 'inline',
       'X-Content-Type-Options': 'nosniff',

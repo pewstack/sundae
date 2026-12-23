@@ -18,6 +18,7 @@
     "app_enabled": "Running",
     "app_disabled": "Not running",
     "generic_error": "Something went wrong.",
+    "logo_unsupported": "Choose a PNG, JPEG or WebP image under 1 MB.",
     "permissions": {
       "settings": "Church settings",
       "settings_description": "Rename the church and change how it is set up.",

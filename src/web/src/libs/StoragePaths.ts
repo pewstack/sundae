@@ -34,9 +34,9 @@ export const imageSource = (value: string | null | undefined) => {
  * Turns an image source back into the value to store for it, undoing
  * `imageSource` so an untouched image saves as the key it already has.
  * @param source What the form holds: a path into this application, a newly chosen image, or nothing.
- * @returns The value to save.
+ * @returns The key behind a served path, or the source itself when it names none.
  */
-export const imageValue = (source: string | null | undefined) => {
+export const toStorageKey = (source: string | null | undefined) => {
   if (!source) {
     return null;
   }

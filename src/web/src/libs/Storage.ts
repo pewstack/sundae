@@ -6,6 +6,13 @@ declare global {
   var cachedStorage: ObjectStorage | undefined;
 }
 
+/**
+ * A key names a digest of its own contents, so what it holds can never change
+ * under a reader and the object may be cached for as long as it is kept.
+ * Written with the object and sent again when the route serves it.
+ */
+export const immutableCacheControl = 'private, max-age=31536000, immutable';
+
 // A deployment picks its backend here and nothing downstream notices which one
 // it got: an app and a route both see the same `ObjectStorage`.
 const createStorage = () =>
