@@ -236,6 +236,8 @@ jobs:
     timeout-minutes: 5
     needs: [e2e]
     if: always()
+    permissions:
+      contents: read
 
     steps:
       - name: Fail when a shard failed
