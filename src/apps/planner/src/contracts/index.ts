@@ -429,7 +429,9 @@ export type OverviewPlan = Pick<
   services: OverviewService[];
   draft?: {
     version: number;
-    items: (Pick<OrderItem, 'id' | 'title' | 'kind' | 'section' | 'key'> & { times?: string[] })[];
+    items: (Pick<OrderItem, 'id' | 'title' | 'kind' | 'section' | 'key' | 'placement'> & {
+      times?: string[];
+    })[];
   };
 };
 
@@ -522,6 +524,7 @@ export type Appearance = {
   revision: number;
   arrangement: string;
   key: string;
+  placement?: MusicPlacement;
   leader: string;
   evidence: 'scheduled' | 'upcoming' | 'performed' | 'skipped';
 };

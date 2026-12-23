@@ -1,12 +1,62 @@
-import type { OrderItem, PlanTime, Position, ServiceOrder } from './contracts';
+import type { MusicPlacement, OrderItem, PlanTime, Position, ServiceOrder } from './contracts';
 import { positionGroup } from './Volunteers';
 
 export const sections = ['before', 'during', 'after'] as const;
 export const kinds = ['heading', 'general', 'reading', 'song', 'placeholder'] as const;
+export const placements = ['response', 'closing'] as const;
 export const maxItems = 200;
 
 export function includesService(item: OrderItem, id: string) {
   return item.serviceIds === null || item.serviceIds.includes(id);
+}
+
+export function validPlacement(item: OrderItem) {
+  return (
+    item.placement === undefined ||
+    (placements.includes(item.placement) &&
+      item.section === 'during' &&
+      (item.kind === 'song' || item.kind === 'placeholder'))
+  );
+}
+
+// Report every affected service for the first placement to collide, in schedule order.
+export function placementConflict(
+  items: OrderItem[],
+  times: PlanTime[],
+): { placement: MusicPlacement; serviceIds: string[] } | undefined {
+  const services = times.filter((slot) => slot.kind === 'service').map((slot) => slot.id);
+  const used = { response: new Set<string>(), closing: new Set<string>() };
+  const overlaps = new Set<string>();
+  let first: MusicPlacement | undefined;
+  for (const item of items) {
+    const { placement } = item;
+    if (!placement || (first && placement !== first)) {
+      continue;
+    }
+    for (const id of services) {
+      if (!includesService(item, id)) {
+        continue;
+      }
+      if (used[placement].has(id)) {
+        first = placement;
+        overlaps.add(id);
+      }
+      used[placement].add(id);
+    }
+  }
+  return first && { placement: first, serviceIds: services.filter((id) => overlaps.has(id)) };
+}
+
+export function validOrderScope(order: ServiceOrder, times: PlanTime[]) {
+  const services = new Set(times.filter((slot) => slot.kind === 'service').map((slot) => slot.id));
+  return (
+    order.items.every(
+      (item) =>
+        validPlacement(item) &&
+        (item.serviceIds === null ||
+          (item.serviceIds.length > 0 && item.serviceIds.every((id) => services.has(id)))),
+    ) && !placementConflict(order.items, times)
+  );
 }
 
 // Keep explicit selections narrow when a service is removed. Never turn a baptism

@@ -1,17 +1,13 @@
 import { and, between, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, Rotation } from '../../contracts';
 import { periodLength } from '../../MultiWeek';
-import { maxDayOffset } from '../../Schedule';
-import { overlaps, positionGroup, remainingDuty, unavailableDuring } from '../../Volunteers';
-import {
-  plannerPlanTable as plan,
-  plannerPositionTable as position,
-  plannerUnavailableTable as unavailable,
-} from '../index';
+import { positionGroup, remainingDuty } from '../../Volunteers';
+import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { digest } from './Digest';
+import { dutyWarnings } from './DutyWarnings';
 import { scheduleStarts } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
-import { assignee, roster } from './Volunteers';
+import { roster } from './Volunteers';
 
 type Scope = ChurchScope & { coordinatorId: string; fingerprint?: string };
 type Accounts = Awaited<ReturnType<typeof roster>>;
@@ -79,47 +75,6 @@ async function candidates(scope: Scope, input: Rotation) {
     .filter((_, index) => index % input.every === 0);
 }
 
-async function constraints(scope: Scope, input: Rotation, accounts: Accounts) {
-  const { db, churchId } = scope;
-  const margin = 2 * maxDayOffset + 3;
-  const bookings = await db
-    .select({
-      slot: position,
-      times: plan.times,
-      starts: scheduleStarts,
-    })
-    .from(position)
-    .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
-    .where(
-      and(
-        eq(plan.churchId, churchId),
-        eq(plan.archived, false),
-        eq(plan.cancelled, false),
-        sql`${plan.date} BETWEEN ${input.from}::date - ${margin}::int AND ${input.to}::date + ${margin}::int`,
-        inArray(position.userId, input.users),
-        inArray(position.status, ['assigned', 'pending', 'accepted']),
-      ),
-    );
-  const now = Date.now();
-  const busy = bookings.flatMap((row) => {
-    const user = assignee(row.slot, accounts);
-    return user
-      ? [
-          {
-            userId: user.userId,
-            planId: row.slot.planId,
-            intervals: remainingDuty({ ...row, serviceId: row.slot.serviceId, now }).intervals,
-          },
-        ]
-      : [];
-  });
-  const dates = await db
-    .select()
-    .from(unavailable)
-    .where(and(eq(unavailable.churchId, churchId), inArray(unavailable.userId, input.users)));
-  return { busy, dates: Map.groupBy(dates, (row) => row.userId) };
-}
-
 type Proposal = {
   userId: string;
   membership: string;
@@ -151,19 +106,14 @@ async function reviewRotation(scope: Scope, input: Rotation, accounts: Accounts)
       intervals: row.intervals,
     });
   }
-  const existing = await constraints(scope, input, accounts);
-  const all = Map.groupBy([...existing.busy, ...changes], (row) => row.userId);
+  const warnings = await dutyWarnings(scope, {
+    ...input,
+    accounts,
+    proposals: changes,
+    now: Date.now(),
+  });
   for (const change of changes) {
-    const { userId, date, timezone, intervals } = change;
-    const warnings = {
-      overlap: (all.get(userId) ?? []).some((other) => other !== change && overlaps(other, change)),
-      unavailable: unavailableDuring({
-        timezone,
-        intervals,
-        dates: existing.dates.get(userId)?.map((day) => day.date) ?? [],
-      }),
-    };
-    dates.push({ date, userId, warnings });
+    dates.push({ date: change.date, userId: change.userId, warnings: warnings(change) });
   }
   dates.sort((a, b) => a.date.localeCompare(b.date));
   const versions = rows.map((row) => [row.id, row.version]);

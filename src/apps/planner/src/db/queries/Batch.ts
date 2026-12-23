@@ -2,7 +2,7 @@ import type { Database } from '@sundae/libs/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, PlanTime, Recurrence } from '../../contracts';
 import { recurrenceDates } from '../../MultiWeek';
-import { copySchedule, revisionIds } from '../../Order';
+import { copySchedule, revisionIds, validOrderScope } from '../../Order';
 import { batchSchema } from '../../validations';
 import {
   plannerPlanTable as plan,
@@ -94,6 +94,10 @@ async function repeat(
     return error;
   }
   const order = base ? await reusableOrder(scope, base.order) : { items: [], targetMinutes: null };
+  // Every date receives the same order with a one-to-one remapping of service IDs.
+  if (!validOrderScope(order, times)) {
+    return 'invalid_order';
+  }
   const manual = base ? revisionIds(base.order).length - revisionIds(order).length : 0;
   const { lessons, ...rule } = input;
   if (

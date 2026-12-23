@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanEdit, PlanTime } from '../contracts';
-import { batchSchema, plannerChangeSchema, scheduleChangeSchema } from './index';
+import {
+  batchSchema,
+  candidateRequestSchema,
+  plannerChangeSchema,
+  scheduleChangeSchema,
+} from './index';
 
 const service: PlanTime = {
   id: crypto.randomUUID(),
@@ -46,6 +51,45 @@ describe('Planner change validation', () => {
     expect(
       plannerChangeSchema.safeParse({ type: 'plan', plan: { ...plan, ...fields } }).success,
     ).toBeFalsy();
+  });
+});
+
+describe('Candidate review', () => {
+  const request = { id: plan.id, positionId: crypto.randomUUID(), version: 1 };
+  const assign = { ...request, type: 'assign', userId: 'sam' };
+
+  it('accepts a versioned position and optional assignment warnings', () => {
+    expect(candidateRequestSchema.parse(request)).toStrictEqual(request);
+    expect(scheduleChangeSchema.parse(assign)).toStrictEqual(assign);
+    const change = { ...assign, reviewedWarnings: { unavailable: true, overlap: false } };
+    expect(scheduleChangeSchema.parse(change)).toStrictEqual(change);
+  });
+
+  it.each([
+    { version: 0 },
+    { version: 1.5 },
+    { version: '1' },
+    { id: 'Sunday' },
+    { positionId: undefined },
+    { positionId: 'Slides' },
+    { userId: 'sam' },
+    { churchId: 'south' },
+    { published: true },
+    { search: 'Jo' },
+  ])('rejects invalid candidate requests in case %#', (fields) => {
+    expect(candidateRequestSchema.safeParse({ ...request, ...fields }).success).toBeFalsy();
+  });
+
+  it.each([
+    null,
+    [],
+    { overlap: true },
+    { unavailable: false },
+    { overlap: 1, unavailable: false },
+    { overlap: false, unavailable: 'false' },
+    { overlap: true, unavailable: true, userId: 'sam' },
+  ])('rejects malformed or extra warning fields in case %#', (reviewedWarnings) => {
+    expect(scheduleChangeSchema.safeParse({ ...assign, reviewedWarnings }).success).toBeFalsy();
   });
 });
 

@@ -49,6 +49,7 @@ function itemChanges(options: {
   const fields = [
     'kind',
     'section',
+    'placement',
     'title',
     'leader',
     'duration',
