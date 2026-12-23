@@ -40,8 +40,9 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 EXPOSE 3000
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
-# Builds the standalone server, and carries drizzle-kit and the migration
-# history so the production stack's `migrate` service can reuse this stage.
+# Builds the standalone server. The production image below copies its
+# migration tooling from this stage, and the compose file's `tools` service
+# runs ad-hoc scripts against it directly.
 FROM manifests AS builder
 RUN pnpm install --frozen-lockfile
 COPY . .
@@ -75,6 +76,20 @@ ENV HOSTNAME=0.0.0.0
 COPY --from=builder --chown=node:node /app/src/web/.next/standalone ./
 COPY --from=builder --chown=node:node /app/src/web/.next/static ./src/web/.next/static
 COPY --from=builder --chown=node:node /app/src/web/public ./src/web/public
+# Lets the entrypoint bring the schema up to date itself, so a redeploy never
+# depends on a separate step being run alongside it. Installed into its own
+# prefix rather than `/app`: an `npm install` run against the app's own
+# node_modules, which Next's standalone output already populated, prunes it
+# back down to what a plain install would produce and drops dependencies the
+# server needs, like `pg`. `drizzle.config.ts` imports `drizzle-kit`, and
+# `drizzle-kit migrate` in turn requires `drizzle-orm` and a Postgres driver
+# alongside it; keep all three versions in sync with the root package.json's
+# devDependencies.
+RUN npm install --prefix /app/.migrate drizzle-kit@0.31.11 drizzle-orm@0.45.4 pg@8.23.1 --no-save \
+  && chown -R node:node /app/.migrate
+COPY --from=builder --chown=node:node /app/migrations ./.migrate/migrations
+COPY --from=builder --chown=node:node /app/drizzle.config.ts ./.migrate/drizzle.config.ts
+COPY --chown=node:node docker/web/migrate.mjs ./.migrate/migrate.mjs
 COPY docker/web/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
 RUN chmod +x /usr/local/bin/entrypoint.prod.sh
 # Where `STORAGE_DRIVER=file` writes. Created here and owned by the user the

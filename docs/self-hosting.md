@@ -34,7 +34,7 @@ Decide which apps the deployment offers in `settings.apps` in `sundae.config.ts`
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 
-The `migrate` service brings the schema up to date and `storage-init` creates the bucket; the web app only starts once both have finished. Repeat the same command to deploy a new revision.
+The web container brings its own schema up to date before it starts serving, and `storage-init` creates the bucket first; the web app waits on the latter. Repeat the same command to deploy a new revision.
 
 `COMPOSE_PROFILES=s3` in the template is what starts the bundled object store. Leaving it set is right for the default stack; the two sections below are the cases for clearing it.
 
@@ -44,10 +44,10 @@ Only the web app publishes a port, and by default only on `127.0.0.1:3000`. Put 
 
 Setting `DEMO_MODE=true` and restarting does two things: the sign-in screen shows the two sample accounts and their password, and `scripts/demo-reset.ts` is allowed to run. That script wipes every table and reseeds the same scenario `mise run db:seed` creates, so only turn this on for a public demo deployment, never one with real data.
 
-Nothing in the stack schedules the reset. Add a daily cron entry on the host, reusing the `migrate` service's image, which already carries the source tree and dependencies the `production` web image does not:
+Nothing in the stack schedules the reset. Add a daily cron entry on the host, reusing the `tools` service's image, which carries the source tree and dependencies the `production` web image does not:
 
 ```shell
-0 3 * * * cd /path/to/sundae && docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate pnpm exec tsx scripts/demo-reset.ts
+0 3 * * * cd /path/to/sundae && docker compose --env-file .env.production -f docker-compose.prod.yml --profile tools run --rm tools pnpm exec tsx scripts/demo-reset.ts
 ```
 
 ## Bring your own services

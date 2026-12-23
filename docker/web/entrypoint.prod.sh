@@ -11,4 +11,10 @@ if [ -n "${NEXT_PUBLIC_APP_URL:-}" ]; then
     | xargs -0 -r sed -i "s#http://app-url-placeholder.invalid#${NEXT_PUBLIC_APP_URL}#g"
 fi
 
+# Brings the schema up to date before serving a single request. Idempotent and
+# safe on every restart, including two containers starting at once: migrate.mjs
+# holds a Postgres advisory lock around drizzle-kit so they serialize instead
+# of racing each other.
+(cd .migrate && node migrate.mjs)
+
 exec node src/web/server.js

@@ -79,8 +79,12 @@ services:
         && echo 'bucket ${S3_STORAGE_BUCKET:-sundae} already exists'
         || echo 's3.bucket.create -name ${S3_STORAGE_BUCKET:-sundae}' | weed shell -master=storage:9333
 
-  # Brings the schema up to date before the app serves a single request.
-  migrate:
+  # Ad-hoc tooling image: the source tree and its full dependencies, which the
+  # production web image no longer carries now that it migrates itself. Never
+  # started by `up`; run it explicitly, e.g. for the demo-reset cron job in
+  # docs/self-hosting.md.
+  tools:
+    profiles: ['tools']
     build:
       context: .
       dockerfile: docker/web/Dockerfile
@@ -90,11 +94,9 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-sundae}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-sundae}
-      # Read by `scripts/demo-reset.ts`, which reuses this service's image to
-      # run on a schedule you set up yourself; see docs/self-hosting.md.
+      # Read by `scripts/demo-reset.ts`, run against this service on a
+      # schedule you set up yourself; see docs/self-hosting.md.
       DEMO_MODE: ${DEMO_MODE:-false}
-    command: ['pnpm', 'exec', 'drizzle-kit', 'migrate']
-    restart: 'no'
 
   web:
     build:
@@ -110,8 +112,8 @@ services:
         NEXT_PUBLIC_SENTRY_DISABLED: ${NEXT_PUBLIC_SENTRY_DISABLED:-true}
     restart: unless-stopped
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
       # Absent whenever the `s3` profile is off, and then nothing to wait for
       storage-init:
         condition: service_completed_successfully
