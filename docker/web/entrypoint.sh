@@ -11,7 +11,7 @@ pnpm exec drizzle-kit migrate
 
 # Fixed sample-account IDs make the seed idempotent, so this is safe on every
 # restart: it only ever fills in what a fresh volume is still missing.
-if [ "${NEXT_PUBLIC_DEMO_MODE:-false}" = "true" ]; then
+if [ "${DEMO_MODE:-false}" = "true" ]; then
   pnpm exec tsx scripts/seed.ts
 fi
 

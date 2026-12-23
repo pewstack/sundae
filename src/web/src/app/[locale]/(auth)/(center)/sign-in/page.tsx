@@ -34,7 +34,7 @@ export default async function SignInPage(props: SignInPageProps) {
       allowSignup={allowSignup}
       returnTo={dashboardReturnTo(returnTo)}
       invitation={invitation ?? undefined}
-      showSampleCredentials={Env.NEXT_PUBLIC_DEMO_MODE}
+      showSampleCredentials={Env.DEMO_MODE}
     />
   );
 }

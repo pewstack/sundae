@@ -42,7 +42,7 @@ Only the web app publishes a port, and by default only on `127.0.0.1:3000`. Put 
 
 ## Demo mode
 
-Setting `NEXT_PUBLIC_DEMO_MODE=true` and rebuilding does two things: the sign-in screen shows the two sample accounts and their password, and `scripts/demo-reset.ts` is allowed to run. That script wipes every table and reseeds the same scenario `mise run db:seed` creates, so only turn this on for a public demo deployment, never one with real data.
+Setting `DEMO_MODE=true` and restarting does two things: the sign-in screen shows the two sample accounts and their password, and `scripts/demo-reset.ts` is allowed to run. That script wipes every table and reseeds the same scenario `mise run db:seed` creates, so only turn this on for a public demo deployment, never one with real data.
 
 Nothing in the stack schedules the reset. Add a daily cron entry on the host, reusing the `migrate` service's image, which already carries the source tree and dependencies the `production` web image does not:
 
