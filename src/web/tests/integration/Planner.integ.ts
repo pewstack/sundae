@@ -782,6 +782,8 @@ test.describe('Plans index', () => {
       plans: [],
       calendar: { day: today, month: today.slice(0, 7), markers: [], agenda: [] },
     });
+    const setup = await readPlanner({ db: store.db, ...reader });
+    expect(setup?.types).toEqual([]);
     const result = await store.read({ ...view, search: 'missing', day: newYear.date });
     expect(result).toMatchObject({ plans: [], calendar: { markers: [], agenda: [] } });
   });
@@ -1233,8 +1235,19 @@ test.describe('Planner publication', () => {
     expect(await store.save({ type: 'plan', plan: hidden })).toBe('ok');
     const changed = { ...plan, version: 3, series: 'Unapproved', times: plan.times.slice(0, 1) };
     expect(await store.save({ type: 'plan', plan: changed })).toBe('ok');
-    const renamed = { ...serviceType, name: 'Unapproved', version: 1 };
+    const renamed = {
+      ...serviceType,
+      version: 1,
+      name: 'Unapproved',
+      time: '15:00',
+      venue: 'Private venue',
+      timezone: 'UTC',
+    };
     expect(await store.save({ type: 'serviceType', serviceType: renamed })).toBe('ok');
+    const serviceTypes = await readPlanner({ db: store.db, ...reader });
+    expect(serviceTypes?.types).toEqual([{ ...serviceType, version: 2 }]);
+    const setup = await readPlanner({ db: store.db, ...north });
+    expect(setup?.types).toEqual([{ ...renamed, version: 2 }]);
 
     const filters = { ...view, day: '2025-02-26', search: 'leNT' };
     const member = await store.read(filters, reader);
@@ -1393,6 +1406,8 @@ test.describe('Planner publication', () => {
     expect(await save(archive)).toBe('ok');
     expect(await planStatus(access)).toBeNull();
     expect(await store.read(view, reader)).toBeNull();
+    const setup = await readPlanner({ db, ...reader });
+    expect(setup?.types).toEqual([]);
     const archived = await store.read({ tab: 'archived', page: 0 }, reader);
     expect(archived?.plans).toEqual([]);
     expect(await save({ ...approve, version: 5 })).toBe('conflict');

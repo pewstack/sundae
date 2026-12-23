@@ -1,0 +1,290 @@
+import type { OrderItem, Plan, PlannerSnapshot, Rotation } from '@sundae/app-planner/contracts';
+import { plannerApp } from '@sundae/app-planner/definition';
+import {
+  changePlanner,
+  copyItems,
+  planBatch,
+  planStatus,
+  readCandidates,
+  readOverview,
+  readPlanner,
+  readPlannerMusic,
+  saveCompletion,
+} from '@sundae/app-planner/queries';
+import { songsApp } from '@sundae/app-songs/definition';
+import type { PermissionSet } from '@sundae/libs/registry';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getSession } from './Auth';
+import { getChurchSettings } from './ChurchApps';
+import { getDashboardSession, getWorkspace } from './DashboardContext';
+import { getOverviewAccess, getPlannerAccess } from './PlannerAccess';
+
+vi.mock(import('./Auth'), () => ({ getSession: vi.fn<typeof getSession>() }));
+vi.mock(import('./DashboardContext'), () => ({
+  getDashboardSession: vi.fn<typeof getDashboardSession>(),
+  getWorkspace: vi.fn<typeof getWorkspace>(),
+}));
+vi.mock(import('./ChurchApps'), () => ({ getChurchSettings: vi.fn<typeof getChurchSettings>() }));
+vi.mock(import('@sundae/app-planner/queries'));
+vi.mock(import('@sundae/app-songs/queries'));
+
+const partial = { partial: true, deep: true } as const;
+const params = { locale: 'en', organizationSlug: 'acme', churchSlug: 'north' };
+const church = { id: 'north', name: 'North', organizationId: 'org' };
+const reader = { 'planner.plans': ['read'] } as const;
+const editor = { 'planner.plans': ['read', 'write'] } as const;
+const coordinator = { ...editor, 'planner.scheduling': ['write'] } as const;
+const publisher = { ...editor, 'planner.publication': ['write'] } as const;
+const list = { tab: 'upcoming', page: 1, search: 'Water', day: '2027-05-09' } as const;
+const summary = {
+  id: crypto.randomUUID(),
+  serviceTypeId: crypto.randomUUID(),
+  date: list.day,
+  title: 'Water',
+  theme: '',
+  cancelled: false,
+};
+const base: PlannerSnapshot = { types: [], plans: [], timezone: 'UTC', hasNext: false };
+const active: Plan = {
+  ...summary,
+  archived: false,
+  timezone: base.timezone,
+  venue: '',
+  scripture: '',
+  notes: '',
+  version: 3,
+  times: [],
+  starts: {},
+  order: { targetMinutes: null, items: [] },
+};
+const positionId = crypto.randomUUID();
+const teams = { ...list, plan: active.id, panel: 'teams', positionId } as const;
+const team = { positions: [], volunteers: [] };
+const member = { ...list, plan: active.id, published: true };
+
+function grant(permissions: PermissionSet) {
+  vi.mocked(getChurchSettings, { partial: true }).mockResolvedValue({
+    apps: [plannerApp, songsApp],
+    permissions,
+  });
+}
+
+function openWorkspace() {
+  vi.clearAllMocks();
+  const session = { user: { id: 'planner', name: 'Sam' } };
+  vi.mocked(getSession, partial).mockResolvedValue(session);
+  vi.mocked(getDashboardSession, partial).mockResolvedValue(session);
+  vi.mocked(getWorkspace, partial).mockResolvedValue({ church });
+  grant(coordinator);
+  vi.mocked(readPlanner).mockResolvedValue(base);
+  vi.mocked(planStatus).mockResolvedValue({ music: false, changed: false });
+}
+
+describe(getPlannerAccess, () => {
+  beforeEach(openWorkspace);
+
+  it('revokes a filtered index with only coverage when an editor loses scheduling', async () => {
+    const coverage = { required: 9, accepted: 8 };
+    vi.mocked(readPlanner).mockResolvedValue({
+      ...base,
+      plans: [{ ...summary, services: ['09:00'], coverage }],
+    });
+    const { actions, view } = await getPlannerAccess(params, list);
+    expect(view).toStrictEqual(list);
+    expect(actions.schedule).toBeUndefined();
+    expect(actions.candidates).toBeUndefined();
+    await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+    grant(editor);
+    await expect(actions.verify()).resolves.toBeNull();
+  });
+
+  it('keeps a calendar after scheduling loss and revokes it on edit loss', async () => {
+    const calendar = { month: '2027-05', day: list.day, markers: [list.day], agenda: [] };
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, calendar });
+    const { actions } = await getPlannerAccess(params, list);
+    grant(editor);
+    await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+    grant(reader);
+    await expect(actions.verify()).resolves.toBeNull();
+    const change = { type: 'cancel', id: active.id, version: 3, cancelled: true } as const;
+    await expect(actions.change(change)).resolves.toBe('unavailable');
+    expect(changePlanner).not.toHaveBeenCalled();
+  });
+
+  it('binds candidate reads to the displayed draft and rechecks the coordinator', async () => {
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    vi.mocked(readCandidates).mockResolvedValue([]);
+    const { actions } = await getPlannerAccess(params, teams);
+    const request = { id: active.id, version: active.version, positionId };
+    await expect(actions.candidates?.(request)).resolves.toStrictEqual([]);
+    const other = { ...request, id: crypto.randomUUID() };
+    await expect(actions.candidates?.(other)).resolves.toBeNull();
+    await expect(actions.candidates?.({ ...request, version: 4 })).resolves.toBeNull();
+    grant(editor);
+    await expect(actions.candidates?.(request)).resolves.toBeNull();
+    expect(readCandidates).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ userId: 'planner', churchId: church.id, request }),
+    );
+  });
+
+  it('keeps a stale target and preserves workspace identity across panels', async () => {
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const first = await getPlannerAccess(params, teams);
+    expect(first.view).toStrictEqual(teams);
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active: { ...active, version: 4 }, team });
+    const refreshed = await getPlannerAccess(params, { ...list, plan: active.id, panel: 'order' });
+    expect(refreshed.workspaceKey).toBe(first.workspaceKey);
+    grant(editor);
+    await expect(first.actions.verify()).resolves.toBeNull();
+  });
+
+  it('rejects candidate reads after account, church or installation changes', async () => {
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const { actions } = await getPlannerAccess(params, teams);
+    const request = { id: active.id, version: active.version, positionId };
+    vi.mocked(getSession, partial).mockResolvedValueOnce({ user: { id: 'other' } });
+    await expect(actions.candidates?.(request)).resolves.toBeNull();
+    vi.mocked(getWorkspace, partial).mockResolvedValueOnce({ church: { ...church, id: 'south' } });
+    await expect(actions.candidates?.(request)).resolves.toBeNull();
+    vi.mocked(getChurchSettings, { partial: true }).mockResolvedValue({
+      apps: [songsApp],
+      permissions: coordinator,
+    });
+    await expect(actions.candidates?.(request)).resolves.toBeNull();
+    await expect(actions.verify()).resolves.toBeNull();
+    expect(readCandidates).not.toHaveBeenCalled();
+  });
+
+  it('keeps roster parameters out of candidate lookup errors', async () => {
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    vi.mocked(readCandidates).mockRejectedValueOnce(new Error('Private roster'));
+    const { actions } = await getPlannerAccess(params, teams);
+    const request = { id: active.id, version: active.version, positionId };
+    await expect(actions.candidates?.(request)).rejects.toThrow('Planner candidate lookup failed');
+  });
+
+  it('keeps withdrawal controls without opening candidate lookup', async () => {
+    vi.mocked(readPlanner).mockResolvedValue({
+      ...base,
+      active: { ...active, cancelled: true },
+      team: { ...team, withdrawOnly: true },
+    });
+    const { actions } = await getPlannerAccess(params, teams);
+    expect(actions.schedule).toBeDefined();
+    expect(actions.candidates).toBeUndefined();
+  });
+
+  it('drops staffing targets for readers without granting publisher controls', async () => {
+    grant({ ...reader, 'planner.publication': ['write'] });
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
+    const { actions, view, canPublish } = await getPlannerAccess(params, teams);
+    expect(view).toStrictEqual({ ...list, plan: active.id });
+    expect(canPublish).toBeFalsy();
+    expect(actions.schedule).toBeUndefined();
+    expect(actions.candidates).toBeUndefined();
+    expect(actions.completion).toBeUndefined();
+  });
+
+  it('binds music to the member copy and drops library access separately', async () => {
+    grant({ ...reader, 'songs.library': ['read'] });
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
+    const { actions } = await getPlannerAccess(params, { ...list, plan: active.id });
+    await actions.music?.rehearse();
+    expect(readPlannerMusic).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { source: 'published', id: active.id, version: 3 },
+        songs: { userId: 'planner', canEdit: false },
+      }),
+    );
+    grant(reader);
+    await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+    expect(planStatus).toHaveBeenCalledWith(expect.objectContaining({ songs: undefined }));
+    const query = { type: 'revision', revisionId: crypto.randomUUID() } as const;
+    await expect(actions.music?.lookup(query)).resolves.toBeNull();
+  });
+
+  it('keeps manual songs available in Music without library access', async () => {
+    const song: OrderItem = {
+      id: crypto.randomUUID(),
+      kind: 'song',
+      section: 'during',
+      title: 'Light',
+      key: 'G',
+      leader: '',
+      duration: 120,
+      cue: '',
+      notes: '',
+      music: '',
+      technical: '',
+      serviceIds: null,
+    };
+    const plan = { ...active, order: { ...active.order, items: [song] } };
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active: plan });
+    const view = { ...member, panel: 'music' } as const;
+    const access = await getPlannerAccess(params, view);
+    expect(access.view).toStrictEqual(view);
+    expect(access.actions.music).toBeUndefined();
+    grant(reader);
+    await expect(access.actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
+    const empty = await getPlannerAccess(params, view);
+    expect(empty.view?.panel).toBe('order');
+  });
+
+  it.each([
+    { lost: 'publication', remaining: editor },
+    { lost: 'edit', remaining: { ...reader, 'planner.publication': ['write'] } as const },
+  ])('closes completion reporting after loss of the $lost grant', async ({ remaining }) => {
+    grant(publisher);
+    const report = { serviceId: crypto.randomUUID(), token: null, songs: [] };
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions: [report] });
+    const { actions } = await getPlannerAccess(params, member);
+    expect(actions.candidates).toBeUndefined();
+    await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+    grant(remaining);
+    await expect(actions.verify()).resolves.toBeNull();
+    await expect(actions.completion?.save(report)).resolves.toBe('unavailable');
+    expect(saveCompletion).not.toHaveBeenCalled();
+  });
+});
+
+describe(getOverviewAccess, () => {
+  const period = { from: list.day, to: '2027-05-30', serviceTypeId: summary.serviceTypeId };
+  const overview = { period, compare: false, types: [], plans: [] };
+  const rotation: Rotation = {
+    ...period,
+    type: 'rotate',
+    name: 'Sound',
+    time: null,
+    every: 1,
+    users: ['sam'],
+  };
+
+  beforeEach(openWorkspace);
+
+  it('removes rotations and roster state while retaining editor access', async () => {
+    vi.mocked(readOverview).mockResolvedValueOnce({ ...overview, team: { people: [], roles: [] } });
+    const first = await getOverviewAccess(params, period);
+    grant(editor);
+    await expect(first.actions?.batch(rotation)).resolves.toBe('unavailable');
+    expect(planBatch).not.toHaveBeenCalled();
+    vi.mocked(readOverview).mockResolvedValueOnce(overview);
+    const refreshed = await getOverviewAccess(params, period);
+    expect(refreshed.workspaceKey).not.toBe(first.workspaceKey);
+    expect(refreshed.actions?.copy).toBeDefined();
+  });
+
+  it('refuses batch and copy actions after edit loss', async () => {
+    vi.mocked(readOverview).mockResolvedValue(overview);
+    const { actions } = await getOverviewAccess(params, period);
+    const source = { id: active.id, version: 3 };
+    const destination = { id: crypto.randomUUID(), version: 1 };
+    const copy = { source, destination, items: [crypto.randomUUID()] };
+    grant(reader);
+    await expect(actions?.batch(rotation)).resolves.toBe('unavailable');
+    await expect(actions?.copy(copy)).resolves.toBe('unavailable');
+    expect(copyItems).not.toHaveBeenCalled();
+    const refreshed = await getOverviewAccess(params, period);
+    expect(refreshed.actions).toBeUndefined();
+  });
+});

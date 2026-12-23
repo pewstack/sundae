@@ -46,6 +46,7 @@ import { useTranslations } from 'next-intl';
 import type { DashboardMenu } from '@/libs/DashboardMenu';
 import type { Destination, WorkspaceApp, WorkspaceSection } from '@/libs/DashboardNavigation';
 import { activeDestination, dashboardView, settingsSections } from '@/libs/DashboardNavigation';
+import { requestNavigation } from '@/libs/GuardedNavigation';
 import { Link, usePathname, useRouter } from '@/libs/I18nNavigation';
 import { ChurchSwitch, useChurchSwitch } from './ChurchSwitch';
 import { LocaleSwitcher } from './LocaleSwitcher';
@@ -137,7 +138,9 @@ function DashboardAccount(props: { user: DashboardUser; menu: DashboardMenu }) {
           variant="ghost"
           className="justify-start px-2"
           onClick={() => {
-            router.push(path);
+            requestNavigation(() => {
+              router.push(path);
+            });
           }}
         >
           {icon}
@@ -631,7 +634,9 @@ function Workspace(
                 onAppChange={(id) => {
                   const next = apps.find((item) => item.id === id);
                   if (next) {
-                    router.push(next.path);
+                    requestNavigation(() => {
+                      router.push(next.path);
+                    });
                   }
                 }}
               />
@@ -644,8 +649,10 @@ function Workspace(
                 menu={props.menu}
                 initialQuery={history.query}
                 onNavigate={(path, query) => {
-                  history.saveSearch(query);
-                  router.push(path);
+                  requestNavigation(() => {
+                    history.saveSearch(query);
+                    router.push(path);
+                  });
                 }}
               />
               <DashboardNotifications invitations={props.invitations} />

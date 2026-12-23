@@ -1,5 +1,9 @@
-import type { OverviewReturn, PlannerView } from '@sundae/app-planner/contracts';
-import { overviewReturnSchema, plannerViewSchema } from '@sundae/app-planner/validations/view';
+import type { Overview, OverviewView, Period, PlannerView } from '@sundae/app-planner/contracts';
+import {
+  overviewReturnSchema,
+  overviewSchema,
+  plannerViewSchema,
+} from '@sundae/app-planner/validations/view';
 
 type Params = Record<string, string | string[] | undefined>;
 const fields = plannerViewSchema.shape;
@@ -23,8 +27,10 @@ function selection(params: Params) {
   const requested = fields.panel.safeParse(params.panel).data;
   const panel = requested === 'teams' && params.published === '1' ? undefined : requested;
   const serviceId = fields.serviceId.safeParse(params.service).data;
-  const itemId = requested !== 'teams' && fields.itemId.safeParse(params.item).data;
-  const positionId = panel === 'teams' && fields.positionId.safeParse(params.position).data;
+  const scoped = params.service === undefined || serviceId;
+  const itemId = scoped && requested !== 'teams' && fields.itemId.safeParse(params.item).data;
+  const positionId =
+    scoped && panel === 'teams' && fields.positionId.safeParse(params.position).data;
   return {
     ...(panel && { panel }),
     ...(serviceId && { serviceId }),
@@ -62,13 +68,25 @@ export function plannerView(params: Params): PlannerView {
   };
 }
 
-function overviewFilters(view: OverviewReturn) {
+export function overviewView(params: Params): OverviewView {
+  const { from, to, type, compare, series, season } = params;
+  return {
+    from: typeof from === 'string' ? from : undefined,
+    to: typeof to === 'string' ? to : undefined,
+    serviceTypeId: typeof type === 'string' ? type : undefined,
+    compare: compare === '1',
+    series: overviewSchema.shape.series.safeParse(series).data,
+    season: overviewSchema.shape.season.safeParse(season).data,
+  };
+}
+
+function overviewFilters(view: OverviewView) {
   return {
     from: view.from,
     to: view.to,
     compare: view.compare ? '1' : undefined,
-    series: view.series,
-    season: view.season,
+    series: overviewSchema.shape.series.safeParse(view.series).data,
+    season: overviewSchema.shape.season.safeParse(view.season).data,
   };
 }
 
@@ -80,6 +98,10 @@ function withParams(path: string, values: Record<string, string | undefined>) {
     }
   }
   return params.size ? `${path}?${params.toString()}` : path;
+}
+
+export function overviewPath(path: string, view: OverviewView = {}) {
+  return withParams(`${path}/overview`, { ...overviewFilters(view), type: view.serviceTypeId });
 }
 
 export function plannerPath(path: string, view: PlannerView) {
@@ -120,7 +142,31 @@ export function plannerPath(path: string, view: PlannerView) {
 // The host supplies the localized Planner root. A link can only return within that workspace.
 export function plannerReturnPath(path: string, view: PlannerView) {
   const back = view.plan && fields.returnTo.safeParse(view.returnTo).data;
-  return back
-    ? withParams(`${path}/overview`, { ...overviewFilters(back), type: back.serviceTypeId })
-    : plannerPath(path, { ...view, plan: undefined });
+  return back ? overviewPath(path, back) : plannerPath(path, { ...view, plan: undefined });
+}
+
+export function overviewLinks(
+  path: string,
+  options: { overview: Pick<Overview, 'period' | 'compare'>; view?: OverviewView },
+) {
+  const { period, compare } = options.overview;
+  const { series, season } = options.view ?? {};
+  return {
+    planLink: (view: PlannerView) =>
+      plannerPath(path, {
+        ...view,
+        returnTo: view.returnTo ?? { type: 'overview', ...period, compare, series, season },
+      }),
+    periodPath: (
+      next: Period,
+      comparing: boolean,
+      filters: Pick<OverviewView, 'series' | 'season'> | undefined = options.view,
+    ) =>
+      overviewPath(path, {
+        ...next,
+        compare: comparing,
+        series: filters?.series,
+        season: filters?.season,
+      }),
+  };
 }

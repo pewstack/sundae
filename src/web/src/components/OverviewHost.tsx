@@ -1,9 +1,9 @@
 'use client';
 
-import type { Overview, OverviewActions } from '@sundae/app-planner/contracts';
+import type { Overview, OverviewActions, OverviewView } from '@sundae/app-planner/contracts';
 import { OverviewWorkspace } from '@sundae/app-planner/ui/web';
 import { usePathname, useRouter } from 'next/navigation';
-import { plannerPath } from '@/libs/PlannerNavigation';
+import { overviewLinks } from '@/libs/PlannerNavigation';
 import { usePlannerRefresh } from './usePlannerRefresh';
 
 export function OverviewHost(props: {
@@ -11,25 +11,20 @@ export function OverviewHost(props: {
   workspaceKey: string;
   overview: Overview;
   actions?: OverviewActions;
+  view?: OverviewView;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
+  const root = usePathname().replace(/\/overview$/u, '');
   usePlannerRefresh();
+  const { planLink, periodPath } = overviewLinks(root, props);
   return (
     <OverviewWorkspace
       key={props.workspaceKey}
       {...props}
-      onPeriod={(period, compare) => {
-        const params = new URLSearchParams({ from: period.from, to: period.to });
-        if (period.serviceTypeId) {
-          params.set('type', period.serviceTypeId);
-        }
-        if (compare) {
-          params.set('compare', '1');
-        }
-        router.push(`${pathname}?${params.toString()}`);
+      onPeriod={(period, compare, filters?: Pick<OverviewView, 'series' | 'season'>) => {
+        router.push(periodPath(period, compare, filters), { scroll: false });
       }}
-      planLink={(view) => plannerPath(pathname.replace(/\/overview$/u, ''), view)}
+      planLink={planLink}
     />
   );
 }
