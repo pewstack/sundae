@@ -3,6 +3,14 @@ name: Docker release
 on:
   release:
     types: [published]
+  # Releases created with GITHUB_TOKEN (see release.yml) do not trigger the
+  # `release` event above, so release.yml dispatches this workflow directly.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build (e.g. v1.2.3)
+        required: true
+        type: string
 
 jobs:
   build:
@@ -13,10 +21,13 @@ jobs:
       contents: read
       packages: write
 
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ env.RELEASE_TAG }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -34,7 +45,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=${{ github.event.release.tag_name }}
+            type=raw,value=${{ env.RELEASE_TAG }}
             type=raw,value=latest
 
       - name: Build and push

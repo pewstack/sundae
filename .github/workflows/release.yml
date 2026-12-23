@@ -36,3 +36,9 @@ jobs:
         run: gh workflow run docs.yml
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Same limitation applies to the `release: published` trigger, so build the release image explicitly
+      - name: Build release image
+        run: gh workflow run docker-release.yml --field tag="$(git describe --tags --abbrev=0)"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
