@@ -4,7 +4,6 @@ import { Empty } from '@sundae/design-system/components/empty';
 import { Field } from '@sundae/design-system/components/field';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
-import { cn } from '@sundae/design-system/lib/utils';
 import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { PlannerSnapshot, PlannerView } from '../../contracts';
@@ -23,12 +22,7 @@ export function PlanList(props: {
     : ['upcoming', 'past'];
   const types = new Map(snapshot.types.map((type) => [type.id, type.name]));
   return (
-    <div
-      className={cn(
-        'grid min-w-0 gap-2 pt-2 print:hidden! @2xl:border-e @2xl:border-border @2xl:pe-4',
-        view.plan && 'hidden @2xl:grid',
-      )}
-    >
+    <div className="grid min-w-0 gap-2 pt-2 print:hidden">
       <Field label={t('service_type')}>
         <NativeSelect
           id="planner-type"
@@ -84,8 +78,7 @@ export function PlanList(props: {
                     <Button
                       id={`plan-${item.id}`}
                       variant="ghost"
-                      className="w-full justify-start gap-3 px-2 py-2 text-start aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-                      aria-pressed={snapshot.active?.id === item.id}
+                      className="w-full justify-start gap-3 px-2 py-2 text-start"
                       onClick={() => {
                         props.onNavigate({ ...view, plan: item.id, serviceId: undefined });
                       }}

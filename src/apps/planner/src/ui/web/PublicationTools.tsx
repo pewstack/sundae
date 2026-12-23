@@ -92,7 +92,12 @@ export function Review(props: {
   const canPublish =
     props.canPublish && !props.needsSongsAccess && !cancelled && !archived && lines.length > 0;
   return (
-    <div className="grid gap-3 print:hidden">
+    <section
+      id="planner-review"
+      tabIndex={-1}
+      aria-label={t('review')}
+      className="grid gap-3 print:hidden"
+    >
       <Summary lines={lines.length ? lines : [t('unchanged')]} heading={t('review')} />
       {props.needsSongsAccess ? (
         <Alert variant="warning">{t('songs_review_required')}</Alert>
@@ -125,7 +130,7 @@ export function Review(props: {
           </ChangeDialog>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -217,6 +222,27 @@ function SharePlan(props: { message: string; getLink: () => string; onVerify: Ve
   );
 }
 
+export function PrintOrder(props: { onVerify: Verify }) {
+  const t = useTranslations('Planner');
+  const print = useRef<HTMLButtonElement>(null);
+  return (
+    <Button
+      variant="outline"
+      size="icon"
+      ref={print}
+      title={t('print')}
+      aria-label={t('print')}
+      onClick={async () => {
+        if ((await props.onVerify()) && print.current) {
+          window.print();
+        }
+      }}
+    >
+      <PrinterIcon aria-hidden="true" />
+    </Button>
+  );
+}
+
 export function MemberTools(props: {
   plan: Plan;
   publication: Publication;
@@ -242,23 +268,10 @@ export function MemberTools(props: {
       .join(' · '),
     ...lines,
   ].join('\n');
-  const print = useRef<HTMLButtonElement>(null);
   return (
     <>
       <div className="flex flex-wrap gap-2 print:hidden">
         <SharePlan getLink={props.getLink} onVerify={props.onVerify} message={message} />
-        <Button
-          variant="outline"
-          ref={print}
-          onClick={async () => {
-            if ((await props.onVerify()) && print.current) {
-              window.print();
-            }
-          }}
-        >
-          <PrinterIcon aria-hidden="true" />
-          {t('print')}
-        </Button>
         {props.onEdit && (
           <Button variant="ghost" onClick={props.onEdit}>
             {t('open_draft')}

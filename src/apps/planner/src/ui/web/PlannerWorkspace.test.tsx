@@ -3,8 +3,17 @@ import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import type { Plan, PlannerActions, PlannerView, ScheduleAction, Team } from '../../contracts';
+import type {
+  MusicActions,
+  Plan,
+  PlannerActions,
+  PlannerSnapshot,
+  PlannerView,
+  ScheduleAction,
+  Team,
+} from '../../contracts';
 import plannerMessages from '../../locales/en.json';
+import french from '../../locales/fr.json';
 import { serviceSummary } from '../../MultiWeek';
 import { newItem } from '../../Order';
 import { OverviewWorkspace } from './OverviewWorkspace';
@@ -32,11 +41,53 @@ const active = {
   order: { items: [], targetMinutes: null },
 };
 
+const sunday: Plan = {
+  ...active,
+  title: 'Living water',
+  series: 'Rivers',
+  date: '2027-05-09',
+  timezone: 'America/New_York',
+  times: [
+    { ...late, time: '11:00' },
+    { ...late, id: 'early', time: '09:00' },
+    { ...late, id: 'practice', time: '19:00', dayOffset: -1, kind: 'rehearsal' },
+  ],
+  starts: {
+    early: Date.parse('2027-05-09T13:00:00Z'),
+    late: Date.parse('2027-05-09T15:00:00Z'),
+  },
+  order: {
+    targetMinutes: 55,
+    items: [
+      { ...newItem(), section: 'before', title: 'Countdown', duration: 90 },
+      { ...newItem(), kind: 'heading', title: 'Gathering' },
+      { ...newItem(), title: 'Welcome', duration: 480 },
+      { ...newItem(), kind: 'song', title: 'Living hope', key: 'D', leader: 'Maya', duration: 300 },
+      { ...newItem(), title: 'Message', duration: 1740 },
+      { ...newItem(), title: 'Baptism', duration: 480, serviceIds: [late.id] },
+      {
+        ...newItem(),
+        kind: 'song',
+        title: 'Be thou my vision',
+        duration: 300,
+        cue: 'Start softly',
+      },
+      { ...newItem(), title: 'Blessing', duration: 180 },
+      { ...newItem(), section: 'after', title: 'Walkout', duration: 60 },
+    ],
+  },
+};
+
 function workspace(
   verify: PlannerActions['verify'],
   options: {
     workspaceKey?: string;
     canEdit?: boolean;
+    canPublish?: boolean;
+    publishedDraft?: boolean;
+    plans?: PlannerSnapshot['plans'];
+    music?: PlannerActions['music'];
+    locale?: 'en' | 'fr';
     requiresSongsToPublish?: boolean;
     plan?: Plan;
     hasNext?: boolean;
@@ -50,35 +101,42 @@ function workspace(
   const workspaceKey = options.workspaceKey ?? 'north';
   const canEdit = options.canEdit ?? true;
   return (
-    <IntlProvider locale="en" messages={messages} timeZone="UTC">
+    <IntlProvider
+      locale={options.locale ?? 'en'}
+      messages={options.locale === 'fr' ? french : messages}
+      timeZone="UTC"
+    >
       <PlannerWorkspace
         workspaceKey={workspaceKey}
         churchName={workspaceKey}
         canEdit={canEdit}
-        canPublish={canEdit}
+        canPublish={options.canPublish ?? canEdit}
         view={options.view ?? { tab: 'upcoming', page: 0, plan: active.id }}
         snapshot={{
           active: options.plan ?? active,
           team: options.team,
           pendingChanges: options.view?.published ? undefined : [{ kind: 'first' }],
-          publication: options.view?.published
-            ? {
-                author: 'Sam',
-                publishedAt: '2026-03-01T10:00:00Z',
-                serviceName: service.name,
-                changes: [{ kind: 'first' }],
-              }
-            : undefined,
+          publication:
+            options.view?.published || options.publishedDraft
+              ? {
+                  author: 'Sam',
+                  publishedAt: '2026-03-01T10:00:00Z',
+                  serviceName: service.name,
+                  changes: [{ kind: 'first' }],
+                }
+              : undefined,
           requiresSongsToPublish: options.requiresSongsToPublish,
           types: [service],
           timezone: 'UTC',
-          plans: options.plan ? [{ ...options.plan, services: [service.time] }] : [],
+          plans:
+            options.plans ?? (options.plan ? [{ ...options.plan, services: [service.time] }] : []),
           hasNext: options.hasNext ?? false,
         }}
         actions={{
           verify,
           change: options.change ?? vi.fn<PlannerActions['change']>(),
           schedule: options.schedule,
+          music: options.music,
         }}
         getMemberLink={() => ''}
         onNavigate={options.onNavigate ?? vi.fn<(view: PlannerView) => void>()}
@@ -119,6 +177,262 @@ describe(OverviewWorkspace, () => {
 });
 
 describe(PlannerWorkspace, () => {
+  it('opens only the selected plan and returns keyboard focus to its list row', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const list = { tab: 'upcoming', page: 2, serviceTypeId: service.id } as const;
+    const options = { view: list, plan: sunday, onNavigate };
+    const screen = await render(workspace(verify, options));
+    await expect.element(page.getByRole('article')).not.toBeInTheDocument();
+    const row = page.getByRole('button', { name: /Living water/u });
+    row.element().focus();
+    await userEvent.keyboard('{Enter}');
+    const view = { ...list, plan: sunday.id, serviceId: undefined };
+    expect(onNavigate).toHaveBeenCalledWith(view);
+
+    await screen.rerender(workspace(verify, { ...options, view }));
+    await expect.element(row).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Back to plans' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(onNavigate).toHaveBeenLastCalledWith({
+      ...list,
+      plan: undefined,
+      serviceId: undefined,
+      published: false,
+    });
+    await screen.rerender(workspace(verify, options));
+    await expect.element(row).toHaveFocus();
+
+    await screen.rerender(workspace(verify, { ...options, view: { ...list, plan: 'missing' } }));
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    await expect.element(page.getByText(sunday.title)).not.toBeInTheDocument();
+  });
+
+  it('navigates only between dates for the same service type', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const view = {
+      tab: 'past',
+      page: 1,
+      plan: sunday.id,
+      serviceId: 'early',
+      published: true,
+    } as const;
+    const summary = { ...sunday, services: ['09:00', '11:00'] };
+    const plans = [
+      { ...summary, id: 'next', date: '2027-05-16' },
+      { ...summary, id: 'other', date: '2027-05-10', serviceTypeId: 'other' },
+      summary,
+      { ...summary, id: 'previous', date: '2027-05-02' },
+    ];
+    await render(workspace(verify, { view, plan: sunday, plans, onNavigate }));
+    await page.getByRole('button', { name: /Previous plan/u }).click();
+    expect(onNavigate).toHaveBeenCalledWith({ ...view, plan: 'previous', serviceId: undefined });
+    await page.getByRole('button', { name: /Next plan/u }).click();
+    expect(onNavigate).toHaveBeenLastCalledWith({ ...view, plan: 'next', serviceId: undefined });
+  });
+
+  it('aligns the shared order and changes only the later finish for a scoped baptism', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const screen = await render(workspace(verify, { plan: sunday }));
+    const table = page.getByRole('table', { name: 'Order of service' });
+    const row = (name: RegExp) => table.getByRole('row', { name });
+    await expect.element(row(/Countdown/u)).toHaveTextContent(/08:58:30.*10:58:30/u);
+    await expect.element(row(/Welcome/u)).toHaveTextContent(/09:00.*11:00/u);
+    await expect.element(row(/Living hope/u)).toHaveTextContent(/09:08.*11:08.*D.*Maya/u);
+    const baptism = row(/Baptism/u);
+    await expect
+      .element(baptism.getByRole('cell', { name: 'Not included at 09:00' }))
+      .toHaveTextContent('—');
+    await expect.element(baptism.getByRole('cell', { name: '11:42' })).toBeVisible();
+    const closing = row(/Be thou my vision/u);
+    await expect.element(closing).toHaveTextContent(/09:42.*11:50/u);
+    const finish = row(/End of service/u);
+    await expect.element(finish).toHaveTextContent(/09:50.*11:58/u);
+    await expect.element(row(/Walkout/u)).toHaveTextContent(/09:50.*11:58/u);
+    await expect.element(table.getByText('Total 50:00')).toBeVisible();
+    await expect.element(table.getByText('Total 58:00')).toBeVisible();
+    await expect.element(table.getByText('5:00 under target')).toBeVisible();
+    await expect.element(table.getByText('3:00 over target')).toBeVisible();
+
+    const items = sunday.order.items.filter((item) => item.title !== 'Baptism');
+    const plan = { ...sunday, version: 4, order: { ...sunday.order, items } };
+    await screen.rerender(workspace(verify, { plan }));
+    await expect.element(baptism).not.toBeInTheDocument();
+    await expect.element(finish).toHaveTextContent(/09:50.*11:50/u);
+    await expect.element(closing).toHaveTextContent(/09:42.*11:42/u);
+  });
+
+  it('keeps the selected time across keyboard panel changes and exposes cues on demand', async () => {
+    await page.viewport(320, 720);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    await render(workspace(verify, { plan: sunday }));
+    const information = page.getByRole('button', { name: 'Plan information' });
+    await expect.element(information).toHaveAttribute('aria-expanded', 'false');
+    await information.click();
+    await expect.element(information).toHaveAttribute('aria-expanded', 'true');
+    const rail = page.getByRole('complementary');
+    await expect.element(rail.getByText('May 8, 2027')).toBeVisible();
+    const order = page.getByRole('tabpanel', { name: 'Order' });
+    const notes = order.getByRole('button', { name: 'Notes for Be thou my vision' });
+    await expect.element(notes).toHaveAttribute('aria-expanded', 'false');
+    notes.element().focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(notes).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(order.getByText('Start softly')).toBeVisible();
+    const picker = order.getByRole('combobox', { name: 'Service time' });
+    await picker.selectOptions('late');
+    page.getByRole('tab', { name: 'Order' }).element().focus();
+    await userEvent.keyboard('{ArrowRight}');
+    const music = page.getByRole('tabpanel', { name: 'Music' });
+    const serviceTime = music.getByRole('combobox', { name: 'Service time' });
+    await expect.element(serviceTime).toHaveValue('late');
+    await expect
+      .element(music.getByRole('button', { name: /Baptism/u }))
+      .toHaveTextContent('11:42');
+    await serviceTime.selectOptions('early');
+    await expect.element(music.getByRole('button', { name: /Baptism/u })).not.toBeInTheDocument();
+    await page.getByRole('tab', { name: 'Order' }).click();
+    await expect.element(picker).toHaveValue('early');
+    await expect.element(notes).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('limits staffing and draft controls to authorized panels', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const schedule = vi.fn<ScheduleAction>();
+    const position = { serviceId: null, overlap: false, unavailable: false };
+    const team: Team = {
+      volunteers: [],
+      positions: [
+        { ...position, id: 'one', name: 'Guitar', status: 'accepted' },
+        { ...position, id: 'two', name: 'Slides', status: 'open' },
+        { ...position, id: 'three', name: 'Bass', status: 'assigned' },
+      ],
+    };
+    const options = { plan: sunday, canPublish: false, team, publishedDraft: true };
+    const screen = await render(workspace(verify, options));
+    const teams = page.getByRole('tab', { name: 'Teams' });
+    const coverage = page.getByRole('button', { name: /1 of 3 confirmed/u });
+    await expect.element(teams).not.toBeInTheDocument();
+    await expect.element(coverage).not.toBeInTheDocument();
+    await expect.element(page.getByText('Unpublished changes')).toBeVisible();
+    await screen.rerender(workspace(verify, { ...options, schedule }));
+    await expect.element(coverage).toHaveTextContent('1 open');
+    await coverage.click();
+    await expect.element(teams).toHaveFocus();
+    await expect.element(page.getByRole('button', { name: 'Add position' })).toBeVisible();
+    const preview = page.getByRole('button', { name: 'Member preview' });
+    await preview.click();
+    await expect.element(page.getByRole('region', { name: 'Review changes' })).toHaveFocus();
+    await expect.element(teams).not.toBeInTheDocument();
+    await expect.element(coverage).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Edit order' })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Publish plan' }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('tab', { name: 'Order' }))
+      .toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'Back to draft' }).click();
+    await expect.element(preview).toHaveFocus();
+    const view = { tab: 'upcoming', page: 0, published: true, plan: sunday.id } as const;
+    await screen.rerender(workspace(verify, { ...options, schedule, view, canEdit: false }));
+    await expect.element(teams).not.toBeInTheDocument();
+    await expect.element(coverage).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'More actions' }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Open draft' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Share plan' })).toBeVisible();
+    await expect.element(page.getByRole('tab', { name: 'Music' })).toBeVisible();
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('drops protected resources and sequences when Songs access is revoked', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi
+      .fn<PlannerActions['verify']>()
+      .mockResolvedValue({ music: false, changed: false });
+    const music: MusicActions = {
+      rehearse: vi.fn<MusicActions['rehearse']>(),
+      preferences: vi.fn<MusicActions['preferences']>(),
+      lookup: vi.fn<MusicActions['lookup']>(),
+      collections: vi.fn<MusicActions['collections']>(),
+    };
+    const song = {
+      ...newItem(),
+      kind: 'song' as const,
+      title: 'Light',
+      key: 'G',
+      revisionId: 'revision',
+      sequence: [0, 1],
+      cue: 'Wait for piano',
+      resource: 'https://example.org/chart',
+    };
+    const plan = { ...active, order: { ...active.order, items: [song] } };
+    await render(workspace(verify, { plan, music }));
+    const rail = page.getByRole('complementary');
+    await rail.getByRole('button', { name: 'Resources' }).click();
+    await expect.element(rail.getByRole('link')).toHaveAttribute('href', song.resource);
+    await page.getByRole('button', { name: 'Notes for Light' }).click();
+    const sequence = page.getByText('Section order · 1 → 2');
+    await expect.element(sequence).toBeVisible();
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(sequence).not.toBeInTheDocument();
+    await expect.element(rail.getByText('Resources')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('link')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Wait for piano')).toBeVisible();
+    expect(music.rehearse).not.toHaveBeenCalled();
+  });
+
+  it('selects the final service on a long French schedule and dates a midnight finish', async () => {
+    await page.viewport(320, 720);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const times = Array.from({ length: 48 }, (_, index) => {
+      const hour = String(Math.floor(index / 2)).padStart(2, '0');
+      return { ...late, id: String(index), time: hour + (index % 2 ? ':30' : ':00') };
+    });
+    const plan = {
+      ...active,
+      date: sunday.date,
+      title: 'Célébration du dimanche avec la communauté',
+      times,
+      starts: Object.fromEntries(
+        times.map((slot) => [slot.id, Date.parse(`${sunday.date}T${slot.time}:00Z`)]),
+      ),
+      order: {
+        items: [{ ...newItem(), title: 'Prédication', duration: 1805 }],
+        targetMinutes: null,
+      },
+    };
+    await render(workspace(verify, { plan, locale: 'fr' }));
+    const select = page.getByRole('combobox', { name: french.Planner.service });
+    await select.selectOptions('47');
+    await expect.element(select).toHaveValue('47');
+    const end = page.getByRole('row', { name: /Fin du culte/u });
+    await expect.element(end).toHaveTextContent(/10 mai.*00:00:05/u);
+    const columns = page.getByRole('button', { name: french.Planner.columns });
+    await columns.click();
+    const length = page.getByRole('menuitemcheckbox', { name: french.Planner.length });
+    await expect.element(length).toHaveAttribute('aria-checked', 'true');
+    await length.click();
+    await expect.element(length).toHaveAttribute('aria-checked', 'false');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(columns).toHaveFocus();
+  });
+
+  it('withdraws the published order before printing when verification denies access', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(null);
+    const view = { tab: 'upcoming', page: 0, published: true, plan: sunday.id } as const;
+    await render(workspace(verify, { view, plan: sunday, canEdit: false }));
+    await page.getByRole('button', { name: 'Print full order' }).click();
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    await expect.element(page.getByRole('article')).not.toBeInTheDocument();
+    expect(verify).toHaveBeenCalledOnce();
+  });
+
   it('keeps focus on the service type when filtering resets the page', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const onNavigate = vi.fn<(view: PlannerView) => void>();
@@ -187,6 +501,7 @@ describe(PlannerWorkspace, () => {
   });
 
   it('opens the linked service in Order and Music and keeps it on the draft', async () => {
+    await page.viewport(1440, 960);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const onNavigate = vi.fn<(view: PlannerView) => void>();
     const song = { ...newItem(), kind: 'song' as const, title: 'Light', serviceIds: [late.id] };
@@ -242,7 +557,10 @@ describe(PlannerWorkspace, () => {
       ],
     };
     await render(workspace(verify, { plan, team, schedule }));
-    const select = page.getByRole('combobox', { name: 'Service time', exact: true });
+    await page.getByRole('tab', { name: 'Teams' }).click();
+    const select = page
+      .getByRole('tabpanel', { name: 'Teams' })
+      .getByRole('combobox', { name: 'Service time', exact: true });
     await expect.element(select).toHaveTextContent('10:00');
     await expect.element(select).not.toHaveTextContent('08:00');
     const volunteer = page.getByRole('combobox', { name: 'Volunteer for Piano' });
@@ -281,6 +599,7 @@ describe(PlannerWorkspace, () => {
       ],
     });
     const view = await render(workspace(verify, { team: team(false), schedule }));
+    await page.getByRole('tab', { name: 'Teams' }).click();
     const send = page.getByRole('button', { name: 'Send request' });
     await send.click();
     const warning = page.getByText(messages.Planner.schedule_changed);
@@ -318,6 +637,7 @@ describe(PlannerWorkspace, () => {
       ],
     };
     const view = await render(workspace(verify, { team, schedule }));
+    await page.getByRole('tab', { name: 'Teams' }).click();
     const retry = page.getByRole('button', { name: 'Retry email' });
     const select = page.getByRole('combobox', { name: 'Volunteer for Piano' });
     await expect.element(retry).toBeVisible();
@@ -345,6 +665,7 @@ describe(PlannerWorkspace, () => {
   });
 
   it('waits for the saved draft before opening the order editor', async () => {
+    await page.viewport(1024, 800);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
     const onNavigate = vi.fn<(view: PlannerView) => void>();
@@ -352,6 +673,7 @@ describe(PlannerWorkspace, () => {
     const view = { tab: 'upcoming', page: 0, plan: plan.id, serviceId: late.id } as const;
     const options = { change, onNavigate, view, plan };
     const screen = await render(workspace(verify, options));
+    await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('button', { name: 'Edit plan' }).click();
     await page.getByRole('textbox', { name: 'Notes' }).fill('Updated notes');
     const save = page.getByRole('button', { name: 'Save draft' });
@@ -362,6 +684,7 @@ describe(PlannerWorkspace, () => {
     await expect.element(save).toBeDisabled();
     const saved = { ...plan, version: plan.version + 1, notes: 'Updated notes' };
     await screen.rerender(workspace(verify, { ...options, plan: saved }));
+    await expect.element(page.getByRole('button', { name: 'Edit plan' })).not.toBeInTheDocument();
     await page.getByRole('button', { name: 'Edit order' }).click();
     const second = page.getByRole('button', { name: /11:30 –/u });
     await expect.element(second).toHaveAttribute('aria-pressed', 'true');
@@ -538,6 +861,7 @@ describe(PlannerWorkspace, () => {
   it('drops hidden edits when the workspace changes during a retry', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const view = await render(workspace(verify));
+    await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('button', { name: 'Edit plan' }).click();
     await page.getByRole('textbox', { name: 'Notes' }).fill('Private draft');
     const retry = Promise.withResolvers<typeof verified>();
@@ -547,6 +871,7 @@ describe(PlannerWorkspace, () => {
     await page.getByRole('button', { name: 'Refresh' }).click();
     await view.rerender(workspace(verify, { workspaceKey: 'south' }));
     retry.resolve(verified);
+    await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('button', { name: 'Edit plan' }).click();
     await expect.element(page.getByRole('textbox', { name: 'Notes' })).toHaveValue('');
   });
@@ -555,8 +880,9 @@ describe(PlannerWorkspace, () => {
     const delayed = Promise.withResolvers<typeof verified>();
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     await render(workspace(verify));
+    await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('button', { name: 'Edit plan' }).click();
-    const dialog = page.getByRole('dialog').element();
+    const dialog = page.getByRole('dialog', { name: 'Edit plan' }).element();
     verify.mockClear().mockReturnValueOnce(delayed.promise).mockResolvedValueOnce(null);
     window.dispatchEvent(new Event('focus'));
     window.dispatchEvent(new Event('pageshow'));

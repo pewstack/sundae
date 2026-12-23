@@ -28,8 +28,9 @@ import type {
 import { maxItems, moveItem, orderedItems, withoutChartDetails } from '../../Order';
 import { ItemDialog } from './ItemDialog';
 import { LibrarySong } from './LibrarySong';
+import type { ServiceSelection } from './OrderTimes';
+import { useOrderTimes } from './OrderTimes';
 import { OrderView } from './OrderView';
-import type { ServiceSelection } from './OrderView';
 import { useChangeDialog } from './useChangeDialog';
 
 function focusItem(item?: OrderItem) {
@@ -53,6 +54,7 @@ function EditorContent(props: {
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
   const [announcement, setAnnouncement] = useState('');
   const { items } = order;
+  const times = useOrderTimes({ ...props.plan, order }, props.service);
 
   function update(next: ServiceOrder) {
     setOrder(next);
@@ -156,9 +158,8 @@ function EditorContent(props: {
             </div>
           </div>
           <OrderView
-            service={props.service}
-            plan={{ ...props.plan, order }}
-            music={props.music}
+            times={times}
+            music={Boolean(props.music)}
             editing={{
               onEdit: setEditing,
               onMove: move,
