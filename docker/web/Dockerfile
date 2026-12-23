@@ -7,7 +7,8 @@ FROM node:26-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN corepack enable
+RUN npm install --global corepack@latest \
+  && corepack enable
 RUN apt-get update \
   && apt-get install --no-install-recommends --yes ca-certificates curl git \
   && rm -rf /var/lib/apt/lists/*
