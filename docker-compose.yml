@@ -48,6 +48,26 @@ services:
       timeout: 3s
       retries: 20
 
+  # The dedicated admin dashboard (file browser, bucket and user management),
+  # separate from the master's own status page already published on
+  # `S3_MASTER_PORT`.
+  storage-admin:
+    image: chrislusf/seaweedfs:4.59
+    depends_on:
+      storage:
+        condition: service_healthy
+    # `weed admin` refuses to bind beyond loopback without credentials, so the
+    # port mapping below would otherwise reach nothing
+    command: >
+      admin
+      -masters=storage:9333
+      -port=23646
+      -ip=0.0.0.0
+      -adminUser=${S3_ADMIN_USER:-admin}
+      -adminPassword=${S3_ADMIN_PASSWORD:-sundae-local-admin-password}
+    ports:
+      - '${S3_ADMIN_PORT:-23646}:23646'
+
   # Creates the bucket once the gateway answers, then exits. `weed shell` fails
   # when the bucket is already there, so a restart checks the listing first and
   # only creates what is missing.

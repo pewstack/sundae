@@ -1,1 +1,1 @@
-export { churchOwnerType } from './ChurchStorage';
+export { churchLogoKey, churchOwnerType } from './ChurchStorage';

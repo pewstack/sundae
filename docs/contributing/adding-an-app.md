@@ -182,7 +182,11 @@ The Songs library search accepts private lyrics. Send the text to the authentica
 - `check:types`: add `tsc -p src/apps/people --pretty`.
 - `check:i18n`: add `i18n-check -l src/apps/people/src/locales -s en -u src/apps/people/src -f next-intl`. Ignore with `-i` any key the checker cannot see: `People.name` and `People.description` are named in the `AppDefinition` rather than called through `t(...)`, and a page title resolved through an `AppTranslator` carries no namespace the checker can follow back to a catalogue.
 
-### 6. Offer it to churches
+### 6. Add it to `docker-compose.yml`
+
+The `web` service masks every package's `node_modules` with a container-owned volume, so Linux-built native binaries never meet the host's. Add `node-modules-people:/app/src/apps/people/node_modules` to the `web` service's `volumes` and `node-modules-people:` to the top-level `volumes:` list. A package missing here gets the host's `node_modules` bind-mounted in, which breaks native dependencies and loses the build cache.
+
+### 7. Offer it to churches
 
 ```ts
 // sundae.config.ts

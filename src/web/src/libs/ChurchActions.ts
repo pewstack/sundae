@@ -3,6 +3,7 @@
 import {
   createChurch,
   findChurchAccess,
+  getChurchPreferences,
   setChurchApp,
   updateChurch,
 } from '@sundae/app-churches/queries';
@@ -12,12 +13,14 @@ import { appCatalog } from '@/libs/Apps';
 import { getSession } from '@/libs/Auth';
 import type { ChurchTarget } from '@/libs/ChurchApps';
 import { getDashboardApps, requireChurchWrite } from '@/libs/ChurchApps';
+import { discardChurchLogo, storeChurchLogo } from '@/libs/ChurchLogoStorage';
 import { revalidateDashboard } from '@/libs/DashboardContext';
 import { churchLanding } from '@/libs/DashboardNavigation';
 import { churchPath, organizationPath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { redirect } from '@/libs/I18nNavigation';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
+import { imageValue } from '@/libs/StoragePaths';
 import { rememberWorkspace } from '@/libs/WorkspaceSelection';
 
 const requireSession = async () => {
@@ -102,7 +105,17 @@ export async function updateChurchAction(
 ) {
   const { name } = ChurchCreateValidation.parse(input);
   const church = await requireChurchWrite(target, 'churches.settings');
-  await updateChurch({ db, churchId: church.id, name, logo: input.logo });
+  const stored = await getChurchPreferences({ db, churchId: church.id });
+
+  const logo = await storeChurchLogo({
+    organizationId: church.organizationId,
+    churchId: church.id,
+    value: imageValue(input.logo),
+  });
+  await updateChurch({ db, churchId: church.id, name, logo });
+  if (logo !== stored?.logo) {
+    await discardChurchLogo(stored?.logo ?? null);
+  }
   revalidateDashboard();
 }
 

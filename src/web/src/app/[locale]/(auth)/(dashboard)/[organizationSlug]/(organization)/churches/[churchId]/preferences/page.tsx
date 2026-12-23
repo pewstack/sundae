@@ -10,6 +10,7 @@ import { getWorkspace } from '@/libs/DashboardContext';
 import { organizationPath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { redirect } from '@/libs/I18nNavigation';
+import { imageSource } from '@/libs/StoragePaths';
 
 export default async function ChurchPreferencesPage(props: {
   params: Promise<DashboardParams & { churchId: string }>;
@@ -37,7 +38,7 @@ export default async function ChurchPreferencesPage(props: {
   return (
     <ChurchPreferences
       key={church.id}
-      church={church}
+      church={{ ...church, logo: imageSource(church.logo) }}
       actions={canUpdate ? { update: updateChurchAction.bind(null, target) } : undefined}
     />
   );
