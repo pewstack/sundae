@@ -20,7 +20,7 @@ That starts the whole stack in Docker, runs the database migrations on the way u
 
 The first `mise run dev` takes a few minutes: the container installs the workspace into its own dependency volume, so Linux-built binaries never meet the ones `pnpm install` put on your host. Later runs reuse that volume and start in seconds.
 
-The credentials in `docker-compose.yml` and `docker/seaweedfs/s3.json` are committed on purpose: they only ever reach a container on your machine. That includes the admin dashboard's `admin` / `sundae-local-admin-password`, which it needs before it will listen beyond loopback at all; override them with `S3_ADMIN_USER` and `S3_ADMIN_PASSWORD`. A deployment supplies its own, see [self-hosting](/self-hosting).
+The credentials in [`docker-compose.yml`](https://github.com/pewstack/sundae/blob/main/docker-compose.yml) and [`docker/seaweedfs/s3.json`](https://github.com/pewstack/sundae/blob/main/docker/seaweedfs/s3.json) are committed on purpose: they only ever reach a container on your machine. That includes the admin dashboard's `admin` / `sundae-local-admin-password`, which it needs before it will listen beyond loopback at all; override them with `S3_ADMIN_USER` and `S3_ADMIN_PASSWORD`. A deployment supplies its own, see [self-hosting](/self-hosting).
 
 Stop the stack with `mise run dev:down`, or `mise run dev:reset` to throw away the database and everything in storage.
 

@@ -4,7 +4,7 @@
 Sundae is pre-v1. What follows is a reference deployment that works, not a supported product: there is no upgrade path between versions yet, and no backup tooling beyond the dumps and volumes below.
 :::
 
-`docker-compose.prod-full.yml` runs the three pieces a deployment needs — the web app, PostgreSQL and an S3-compatible object store — on a single host. It builds the image locally, so the machine needs Docker and a checkout of the repository.
+[`docker-compose.prod-full.yml`](https://github.com/pewstack/sundae/blob/main/docker-compose.prod-full.yml) runs the three pieces a deployment needs — the web app, PostgreSQL and an S3-compatible object store — on a single host. It builds the image locally, so the machine needs Docker and a checkout of the repository.
 
 ## Set it up
 
