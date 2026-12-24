@@ -1,7 +1,7 @@
 # Self-hosting
 
 ::: warning
-Sundae is pre-v1. What follows is a reference deployment that works, not a supported product: there is no upgrade path between versions yet, and no backup tooling beyond the dumps and volumes below.
+Sundae is pre-v1. Compatibility between prereleases is not guaranteed. [Back up the database and uploaded files](#restore) before upgrading. With Compose, do this before starting the new web image because it applies migrations on startup.
 :::
 
 [`docker-compose.prod-full.yml`](https://github.com/pewstack/sundae/blob/main/docker-compose.prod-full.yml) runs the three pieces a deployment needs — the web app, PostgreSQL and an S3-compatible object store — on a single host. It builds the image locally, so the machine needs Docker and a checkout of the repository.
@@ -113,7 +113,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 1. Install Node.js 26 and pnpm as configured in the repository. Include `'planner'`, `'songs'` or both in `settings.apps` in `sundae.config.ts` before building. Review `settings.allowSignup` for the deployment.
 2. Supply `DATABASE_URL` for your PostgreSQL database, a private random `BETTER_AUTH_SECRET` of at least 32 characters and the public HTTPS origin in `NEXT_PUBLIC_APP_URL`. Point the deployment at an object store with the `S3_STORAGE_*` values, or set `STORAGE_DRIVER=file` and a `FILE_STORAGE_DIRECTORY` that survives a restart. Provide these during build and at runtime. Keep rate limiting enabled. Verify the migration process uses the intended database, since the repository’s local mise environment points to localhost.
-3. Back up an existing database first. From the repository root, install the locked dependencies, apply all migrations, then build and start the web client. The `0003_planner` migration creates the Planner tables. If you tested a prerelease with separate Planner migrations, use a fresh database for the pilot.
+3. Review the [Planner migrations](#planner-migrations) and back up any existing installation. From the repository root, install the locked dependencies, apply all migrations, then build and start the web client.
 
    ```sh
    pnpm install --frozen-lockfile
@@ -124,7 +124,21 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 4. Serve the app over HTTPS at the configured origin. Protect access to server logs and [configure email](#email) before inviting participants. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
 
-5. Before enabling Planner, configure the [private calendar endpoint](./apps/planner/index.md#calendar). Preserve its query string for the app, exclude it from logs and analytics, and bypass shared caches. Restoring an old database can restore revoked subscription hashes. Invalidate those subscriptions before putting a restored deployment back online and have users generate fresh links.
+5. Before enabling Planner, configure the [private calendar endpoint](./apps/planner/index.md#calendar). Preserve its query string for the app, exclude it from logs and analytics, and bypass shared caches. Follow the [recovery precautions](#return-to-service) for restored subscriptions.
+
+### Planner migrations
+
+Fresh databases run `0000`–`0007`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0007`, even if Planner is disabled.
+
+| Migration | Change |
+| --- | --- |
+| `0003_planner` | Creates the tables for service types, templates, drafts, publications, scheduling, deliveries, calendar subscriptions and completion reports. |
+| `0004_planner_position_group` | Adds a team label to volunteer positions. |
+| `0005_planner_delivery_retry_at` | Records when the email provider allows another attempt. Existing deliveries leave this field empty. |
+| `0006_planner_calendar_revision` | Adds calendar versions and timestamps. For plans with accepted replies, it uses the draft version and the latest acceptance time. |
+| `0007_planner_music_history` | Indexes scheduled and performed library songs from existing publications and reports. Database triggers keep the history current. |
+
+Rehearse the upgrade on a restored copy and allow time for the music history backfill. If a prerelease used a different Planner migration sequence, preserve that database and start the pilot with a fresh one. Do not renumber migrations or rewrite the journal.
 
 ## Transactional email {#email}
 
@@ -168,7 +182,7 @@ pg_restore --exit-on-error --single-transaction --no-owner --no-acl \
   --dbname=sundae_restore sundae.dump
 ```
 
-Apply the target server’s database grants, point an isolated copy of the matching app build at the restored database and restart it. Keep traffic and outbound integrations isolated. Verify the migration journal and compare with records captured before the dump.
+Apply the target server’s database grants and restore the corresponding uploads to isolated storage. Point a copy of the matching app build at both restored services and restart it. Keep traffic and outbound integrations isolated. Verify the migration journal, compare records with those captured before the dump and open any restored logos through the app.
 
 Check the apps you run.
 
@@ -178,6 +192,13 @@ Check the apps you run.
 - Sign in as two different members and verify that each sees only their own capo and display settings.
 - Verify the enabled apps, memberships and role grants in two churches. Confirm the reader still cannot publish or open another church’s restricted chart.
 
-The development restore drill covered Songs only. It used PostgreSQL 16, two churches, two accounts, two published revisions, five collection entries pinned to the first revision, and personal settings. After a database restart, the original and restored Songs data matched. Repeat this drill with the actual deployment and backup system before relying on them.
+### Development restore drills
 
-For a real recovery, pause writes, preserve the current database, restore into a fresh target and complete the checks above before moving traffic. Keep the previous database available for rollback. Review restored sessions and any membership or permission changes made since the backup before allowing access.
+- **Songs on PostgreSQL 16.** The drill used two churches, two accounts, two published revisions, five collection entries pinned to the first revision and personal settings. After a database restart, the original and restored Songs data matched.
+- **Planner on PostgreSQL 17.12.** An isolated local database at migrations `0000`–`0007` held synthetic data with different draft and published titles, a pinned song revision, a template, an accepted position, a delivery, an unavailable date, a calendar subscription and a completion report. After a custom-format `pg_dump`, `pg_restore` into a new database and a repeat migration run, normalized schema and data dumps matched. The restored history contained both scheduled and performed appearances. Deleting the completion left one appearance, as expected for the published order.
+
+These database drills leave deployment, file recovery, access controls and client behavior unverified. Rehearse with your own deployment and backup system before relying on them.
+
+### Return to service
+
+For a real recovery, pause writes, preserve the current database, restore into a fresh target and complete the checks above before moving traffic. Keep the previous database available for rollback. Review restored sessions and any membership or permission changes made since the backup. Invalidate restored Planner calendar subscriptions before allowing access, since the backup can revive revoked links. Have users generate fresh links.

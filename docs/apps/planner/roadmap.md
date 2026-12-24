@@ -45,14 +45,26 @@ Exercise the complete workflow with and without Songs, multiple churches, revoke
 
 ### Automated release checks
 
-Use a disposable local database for these checks. Keep pilot records separate.
+Run from the repository root with Playwright Chromium installed. Use disposable databases and keep pilot records separate. Run the build and browser suite one at a time because each starts PGlite on the same port.
 
-1. Run `mise run check:types`, `mise run lint`, `mise run check:deps` and `mise run check:i18n`. Build with `mise run build-local` and `mise run docs:build`.
-2. Run `mise run test --project=unit --maxWorkers=1 src/apps/planner src/web/src/libs/PlannerNavigation.test.ts`. With Playwright Chromium installed, run `mise run test --project=ui --maxWorkers=1 src/apps/planner` for component checks.
-3. Run `mise run test:e2e --workers=1 Planner.integ.ts PlannerConcurrency.integ.ts Planner.e2e.ts`. The main integration suite uses in-memory databases. The concurrency suite needs local PostgreSQL server tools and an unprivileged user. Check for skipped tests. For the production server use the CI environment and build first.
-4. Check a populated desktop and a 320 px screen in all four locales. Use the keyboard to open a date, save an item, recover a conflicting edit and return to the same row. Print a multi-page publication from both Order and Music on A4 and Letter. Check all service times, one row per item, cues and publication details. Verify that private scheduling information stays off the page. Repeat the access checks with a second church, a revoked role and Songs disabled.
+1. Run `mise run check:types`, `mise run lint`, `mise run check:deps`, `mise run check:i18n` and `mise run docs:build`.
+2. Run `mise run test --project=unit`, `mise run test --project=ui` and `mise run test --project=storybook` separately.
+3. Run `mise run test:e2e --config=playwright.postgres.config.ts` as an unprivileged user with `initdb`, `pg_ctl` and `postgres` on `PATH` or in `pg_config --bindir`. Private PostgreSQL servers run the migration tests and the concurrency tests for Planner and Songs. No web server starts. Check `src/web/test-results/postgres.json` before the next run. CI uses PostgreSQL 16 and requires a nonempty run with zero skips.
+4. Run `mise run build-local`, then `CI=true BETTER_AUTH_SECRET="$(openssl rand -hex 32)" mise run test:e2e --workers=1`. This uses the production build with outbound email disabled. CI mode excludes the dedicated PostgreSQL tests. Pull requests run Chromium. Pushes to `main` add Firefox (`E2E_ALL_BROWSERS=true`).
 
-Passing these checks demonstrates the tested software behavior. It gives no evidence about preparation time or missed changes in a live service.
+Record the release candidate’s commit SHA and PostgreSQL version. Report passes, failures and skips by suite, separating integration tests from browser results. For the [Planner migrations](../../self-hosting.md#planner-migrations), record the clean install and the upgrade from a populated `0002` database separately. Verify that the church logo key survives the upgrade and a second migration run leaves the journal unchanged. Include [restore evidence](../../self-hosting.md#development-restore-drills) or mark it pending.
+
+### Manual release checks
+
+Check a populated desktop and a 320 px screen in all four locales. Use the keyboard to open a date, save an item, recover a conflicting edit and return to the same row. Print a multi-page publication from both Order and Music on A4 and Letter. Check all service times, one row per item, cues and publication details. Verify that private scheduling information stays off the page. Repeat the access checks with a second church, a revoked role and Songs disabled.
+
+Track these field checks separately from the automated results.
+
+| Pending check | Evidence to collect |
+| --- | --- |
+| [Live email](../../self-hosting.md#email) | Confirm inbox delivery of a request and reminder to a consenting volunteer, then follow the link and reply on a phone. |
+| [External calendar sync](#multi-week-pilot) | Subscribe in an approved client. Observe updates after a role change, withdrawal and link revocation. Record refresh delays and any cached events without recording the URL. |
+| [Church pilot](#pilot) | Observe four consecutive weekly plans in each church. Record preparation time, missed changes and recovery at every service time. |
 
 ### Four-service pilot {#pilot}
 

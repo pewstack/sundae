@@ -71,6 +71,7 @@ Tab to a title and press Enter. On desktop, focus moves to the editor heading. S
 - If you press Escape, choose **Cancel**, switch items or leave with unsaved edits, choose **Keep editing** or **Discard changes**. Earlier saves stay intact.
 - If saving fails, keep the editor open to preserve your entries. Validation moves focus to the first invalid field. Reconnect if needed. Reloading can lose unsaved work.
 - If someone saved first, choose **Review latest draft**. Compare their values with yours. **Reapply changes** keeps your values where edits conflict. If they removed the item, use **Add as a new item** to recreate it. Neither action saves yet. Review the result, including chart version, key and times, then choose **Save changes**.
+- If another editor archived the plan, your unsaved order edit stays in the open tab while you retain access. Choose **Restore plan** if available, or ask someone with permission to restore it and choose **Refresh** in the editor. Review and reapply your changes before saving.
 
 ## Approve, share and print
 
@@ -111,7 +112,9 @@ Press Enter on a position, then Tab to search and into the list. Use arrows to m
 | **Declined** | The volunteer said no. Find a replacement. |
 | **Access lost** | The assignment no longer has an eligible account. Clear it or replace the volunteer. |
 
-For example, assign Grace to the last opening and the open count drops to zero. Coverage stays at 8 of 9 after **Send request** and reaches 9 of 9 when she accepts. **Refresh** to see replies. **Unfilled positions** includes every upcoming position without confirmation. Select a row to open it in Teams.
+For example, assign Grace to the last opening and the open count drops to zero. Coverage stays at 8 of 9 after **Send request** and reaches 9 of 9 when she accepts. **Refresh** to see replies.
+
+**Unfilled positions** shows unconfirmed positions with duties remaining, grouped by the month of the plan date. Use the month arrows to change months and **Next page** for more positions in the same month. Conflict warnings include duties on other pages and in other months. Select a row to open it in Teams.
 
 ### Change a team, leader or schedule
 
@@ -153,8 +156,8 @@ You can reply in **My schedule** without email. If [email is configured](../../s
 Requests and reminders use the coordinator’s language and link to **My schedule** without plan details. Volunteers must sign in and retain access. Rejoining after removal does not recover old requests.
 
 - **In app only** means email is unconfigured or the address is unverified. An email provider can accept a message while the volunteer’s reply is still pending.
-- For a failed or skipped message, use **Retry email** when offered within 23 hours. For an interrupted send, refresh after two minutes. Check with the operator if delivery is uncertain.
-- For a pending request, **Send reminder** updates My schedule. Wait 24 hours after a reminder or failed delivery before sending another reminder. Planner sends no automatic reminders.
+- For a failed or skipped message, use **Retry email** when offered within 23 hours of the original attempt. For an interrupted send, refresh after two minutes. If email is paused, wait until the displayed time in the plan’s time zone, then **Refresh**. Check with the operator if delivery is uncertain.
+- For a pending request, **Send reminder** updates My schedule. After a reminder or failed delivery, wait 24 hours from the latest attempt, including retries. Planner sends no automatic reminders.
 
 ## Plan several weeks {#multi-week}
 
@@ -165,7 +168,7 @@ Requests and reminders use the coordinator’s language and link to **My schedul
 ### Choose dates and rows
 
 - Select **Service type**. In **Filters**, set **From** and **Through** (up to 366 days inclusive), then **Apply filters**. The arrows beside the range move a whole period. **Compare with previous period** adds the preceding period of equal length.
-- Scroll within the table for more dates. Long ranges have page buttons. On a phone, use **Previous plan** and **Next plan** to see one column at a time.
+- Scroll within the table for up to 12 plans per page. Use **Previous page** and **Next page** for more dates. On a phone, use **Previous plan** and **Next plan** to see one column at a time.
 - Collapse **Plan**, **Music** or **Teams** independently. Use **Rows** to show series, season, theme or worship leader, or hide readiness or positions. Use consistent series and season names in **Edit plan** to make filtering easier.
 
 **Check the dates before a batch.** Workload, copying and rotations use the selected dates and service type across all pages. They include plans hidden by **Sermon series** or **Season** and exclude the comparison period. **Plan multiple services** uses the dates you enter in its own form.
@@ -201,7 +204,7 @@ A dash means there is no corresponding item or position. If a linked item or pos
 
 ### Copy part of an order
 
-Include both dates in the selected range. Choose **Copy selected items**, select **Copy from** and **Append to**, check the items and choose **Append items**. Copies go to the end of each section in source order. The destination keeps its target and existing items. Publications and assignments stay unchanged.
+Make sure both plans match the date range and any service type filter. They can be on different pages. Choose **Copy selected items**, then select a plan under **Copy from** to load its items. Choose **Append to**, check the items and choose **Append items**. Copies go to the end of each section in source order. The destination keeps its target and existing items. Publications and assignments stay unchanged.
 
 Shared items stay shared. Specific times need matching local clocks and time zones. Linked leaders need exactly one matching team, position name and service scope. Pinned songs keep their revision and key. If a chart is unavailable, a match fails, placements overlap, a plan changed or the order would exceed 200 items, nothing is appended. Resolve the issue and repeat the selection.
 
@@ -252,6 +255,8 @@ Republishing preserves reports. Undo completion before publishing a different da
 
 Editors with Songs access can open **Music history** from Planner, a chart in Songs or **Review versions and chart** on a pinned item. Search by title or filter by **Repertoire** in Planner. Choose **Arrangement** to narrow a song’s history across revisions. Expand **Past appearances, keys and leaders** to compare scheduled and actual keys. Service links in Planner open the approved order.
 
+Songs, arrangements, past appearances and upcoming appearances have separate page controls. Expand **Upcoming** to see future dates. Paging through appearances leaves the totals unchanged and lets you look back beyond the 90-day summary.
+
 | Measure | What counts |
 | --- | --- |
 | Scheduled | Each appearance in the latest approved order once the service starts, including skips. Repeats and service times count separately. |
@@ -280,7 +285,7 @@ Published plans require a publisher for these actions. Tell volunteers directly 
 
 ## Recover work and understand limits
 
-- **Connection lost** — Keep the tab open. Planner hides the workspace if it cannot verify access and rechecks on reconnect, on focus and periodically. Unsaved edits depend on continued access. Bring an up-to-date authorized printout if connectivity is uncertain.
+- **Connection lost** — Keep the tab open and choose **Keep editing** if prompted. Planner hides the workspace until it can verify access again. It rechecks on reconnect, on focus and periodically. Unsaved changes to an order, plan or batch stay in the tab only. Reloading, closing the tab or losing access can erase them. Bring an up-to-date authorized printout if connectivity is uncertain.
 - **Newer version** — [Review and reapply order edits](#close-an-edit-or-recover-a-conflict). In other dialogs, keep a copy of your changes, close, refresh and re-enter only missing changes.
 - **Wrong publication** — Correct the draft, review and republish. Planner keeps the latest publication only. Ask the operator about [database recovery](../../self-hosting.md#restore) for lost records.
 - **Missing plan or chart** — Check your account, church, permissions, enabled apps and publication or archive status. Refresh after access changes. Printed copies cannot be revoked.
