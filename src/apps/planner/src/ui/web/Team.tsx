@@ -303,7 +303,7 @@ export function ServiceTeam(
       )}
       {props.missing && <Alert variant="warning">{t('position_missing')}</Alert>}
       {locked ? (
-        <Alert variant="warning">{t('schedule_locked')}</Alert>
+        <Alert variant="warning">{t(plan.cancelled ? 'schedule_locked' : 'duty_ended')}</Alert>
       ) : (
         <BoardCoverage positions={positions} />
       )}

@@ -278,7 +278,7 @@
     "move_group": "Changer d’équipe",
     "save_group": "Enregistrer l’équipe",
     "position_missing": "Ce poste n’est plus disponible pour ce culte.",
-    "duty_ended": "Ce service est terminé. Vous pouvez encore retirer une demande.",
+    "duty_ended": "Ce service est terminé. Vous pouvez encore retirer une demande ou supprimer un poste vacant.",
     "saving_team": "Enregistrement du planning…",
     "assign_position": "Pourvoir le poste « {name} »",
     "find_volunteer": "Rechercher un bénévole",

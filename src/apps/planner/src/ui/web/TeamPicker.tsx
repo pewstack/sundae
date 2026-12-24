@@ -112,12 +112,31 @@ function Assignment(props: PickerProps & { locked: boolean }) {
   );
 }
 
-function PositionSettings(props: PickerProps) {
+function PositionSettings(props: PickerProps & { locked: boolean }) {
   const t = useTranslations('Planner');
   const { entry, team, plan, save } = props;
   const [moving, setMoving] = useState(false);
   const [group, setGroup] = useState(positionGroup(entry.group) ?? '');
   const target = { id: plan.id, version: plan.version, positionId: entry.id };
+  const label = t('remove_position', { name: entry.name });
+  const remove = entry.status === 'open' && (
+    <Button
+      variant="destructive-ghost"
+      size={props.locked ? 'default' : 'icon'}
+      aria-label={label}
+      onClick={async () => {
+        if (await save.submit({ ...target, type: 'remove' })) {
+          props.onClose();
+        }
+      }}
+    >
+      <Trash2Icon aria-hidden="true" />
+      {props.locked && label}
+    </Button>
+  );
+  if (props.locked) {
+    return remove;
+  }
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -130,20 +149,7 @@ function PositionSettings(props: PickerProps) {
         >
           {t('move_group')}
         </Button>
-        {entry.status === 'open' && (
-          <Button
-            variant="destructive-ghost"
-            size="icon"
-            aria-label={t('remove_position', { name: entry.name })}
-            onClick={async () => {
-              if (await save.submit({ ...target, type: 'remove' })) {
-                props.onClose();
-              }
-            }}
-          >
-            <Trash2Icon aria-hidden="true" />
-          </Button>
-        )}
+        {remove}
       </div>
       {moving && (
         <form
@@ -165,10 +171,11 @@ function PositionSettings(props: PickerProps) {
 
 function dutyRestriction(props: PickerProps) {
   const { entry, team, plan } = props;
-  if (entry.serviceId && team.endedServiceIds?.includes(entry.serviceId)) {
-    return 'duty_ended';
+  if (plan.cancelled) {
+    return 'schedule_locked';
   }
-  return plan.cancelled || team.withdrawOnly ? 'schedule_locked' : undefined;
+  const ended = entry.serviceId && team.endedServiceIds?.includes(entry.serviceId);
+  return team.withdrawOnly || ended ? 'duty_ended' : undefined;
 }
 
 function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVolunteerPicker> }) {
@@ -199,9 +206,9 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
           className="grid min-w-0 gap-3"
         >
           {entry.status !== 'open' && <Assignment {...props} locked={locked} />}
+          {!plan.cancelled && <PositionSettings {...props} locked={locked} />}
           {!locked && (
             <>
-              <PositionSettings {...props} />
               {people === undefined && <output>{t('loading_people')}</output>}
               {canAssign && (
                 <VolunteerPicker
@@ -245,15 +252,19 @@ function focusHeading(element: HTMLHeadingElement | null) {
 export function TeamPicker(props: PickerProps) {
   const t = useTranslations('Planner');
   const { entry, plan } = props;
+  const restriction = dutyRestriction(props);
   // Keep the search and choice when a resize replaces the panel with a dialog.
   const picker = useVolunteerPicker({
-    lookup: dutyRestriction(props) || props.save.stale ? undefined : props.lookup,
+    lookup: restriction || props.save.stale ? undefined : props.lookup,
     target: { id: plan.id, version: plan.version, positionId: entry.id },
     team: props.team,
     onVerify: props.onVerify,
     current: entry.status === 'declined' ? undefined : entry.volunteer?.userId,
   });
-  const title = entry.status === 'open' ? t('assign_position', { name: entry.name }) : entry.name;
+  const title =
+    !restriction && entry.status === 'open'
+      ? t('assign_position', { name: entry.name })
+      : entry.name;
   const times = chronological(plan.times)
     .filter((slot) => slot.kind === 'service' && (!entry.serviceId || entry.serviceId === slot.id))
     .map((slot) => slot.time);

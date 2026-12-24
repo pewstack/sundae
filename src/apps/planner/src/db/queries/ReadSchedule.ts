@@ -21,8 +21,8 @@ import {
   plannerDeliveryTable as delivery,
 } from '../index';
 import { calendarGeneration } from './Digest';
-import type { ChurchScope } from './Volunteers';
-import { roster, assignee, definition, locksSchedule, positionsFor } from './Volunteers';
+import type { ChurchScope, PositionRow } from './Volunteers';
+import { roster, assignee, definition, locksSchedule, positionsFor, vacant } from './Volunteers';
 
 type ReadScope = { db: Database; churchId: string; userId: string };
 type Delivery = typeof delivery.$inferSelect;
@@ -71,6 +71,10 @@ type BoardScope = ChurchScope & {
   planId?: string;
 };
 type Accounts = Awaited<ReturnType<typeof roster>>;
+
+function visibleAfterEnd(row: PositionRow) {
+  return locksSchedule(row) || vacant(row);
+}
 
 async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: number) {
   const { db, churchId, personal, userId, planId } = scope;
@@ -160,7 +164,7 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
       return false;
     }
     return planId
-      ? row.position.planId === planId && (times.length || locksSchedule(row.position))
+      ? row.position.planId === planId && (times.length || visibleAfterEnd(row.position))
       : times.length;
   });
   const users = new Set(
@@ -217,6 +221,16 @@ export async function warningsChanged(
   });
 }
 
+function positionDetails(row: PositionRow, user: ReturnType<typeof assignee>) {
+  const inactiveStatus = row.status ? 'revoked' : 'open';
+  const status: TeamPosition['status'] = user ? (row.status ?? 'open') : inactiveStatus;
+  return {
+    ...definition(row),
+    status,
+    volunteer: user ? { userId: user.userId, name: user.name } : undefined,
+  };
+}
+
 async function board(scope: BoardScope, now = Date.now()) {
   const data = await readDuties(scope, now);
   if (!data) {
@@ -236,12 +250,9 @@ async function board(scope: BoardScope, now = Date.now()) {
   const result = visible.map(({ row, user, times, warnings }) => {
     const slot = row.position;
     const last = slot.requestId ? latest.get(slot.requestId) : undefined;
-    const inactiveStatus = slot.status ? 'revoked' : 'open';
     const entry: TeamPosition = {
-      ...definition(slot),
+      ...positionDetails(slot, user),
       ...warnings,
-      status: user ? (slot.status ?? 'open') : inactiveStatus,
-      volunteer: user ? { userId: user.userId, name: user.name } : undefined,
       delivery: last?.outcome,
       lastSent: last?.createdAt.toISOString(),
       reminder: last?.reminder,
@@ -252,15 +263,15 @@ async function board(scope: BoardScope, now = Date.now()) {
   return { result, dates, accounts };
 }
 
-async function readWithdrawals(
-  scope: ChurchScope & { userId: string; planId: string },
+async function readLockedTeam(
+  scope: ChurchScope & { userId: string; active: Plan },
 ): Promise<Team | undefined> {
-  const positions = await positionsFor(scope, scope.planId);
-  const requests = positions.filter(locksSchedule);
-  if (!requests.length) {
+  const positions = await positionsFor(scope, scope.active.id);
+  const visible = positions.filter(scope.active.cancelled ? locksSchedule : visibleAfterEnd);
+  if (!visible.length) {
     return undefined;
   }
-  const ids = requests.flatMap((row) => (row.userId ? [row.userId] : []));
+  const ids = visible.flatMap((row) => (row.userId ? [row.userId] : []));
   const accounts = await roster(scope, [scope.userId, ...ids]);
   if (!accounts.get(scope.userId)?.coordinator) {
     return undefined;
@@ -268,16 +279,11 @@ async function readWithdrawals(
   return {
     withdrawOnly: true,
     volunteers: [],
-    positions: requests.map((row) => {
-      const user = assignee(row, accounts);
-      return {
-        ...definition(row),
-        status: user ? row.status : 'revoked',
-        volunteer: user ? { userId: user.userId, name: user.name } : undefined,
-        overlap: false,
-        unavailable: false,
-      };
-    }),
+    positions: visible.map((row) => ({
+      ...positionDetails(row, assignee(row, accounts)),
+      overlap: false,
+      unavailable: false,
+    })),
   };
 }
 
@@ -285,13 +291,12 @@ export async function readTeam(
   scope: ChurchScope & { userId: string; active: Plan },
 ): Promise<Team | undefined> {
   const { active } = scope;
-  const target = { ...scope, planId: active.id };
   const now = Date.now();
   const { times } = remainingDuty({ ...active, serviceId: null, now });
   if (active.cancelled || !times.length) {
-    return await readWithdrawals(target);
+    return await readLockedTeam(scope);
   }
-  const data = await board(target, now);
+  const data = await board({ ...scope, planId: active.id }, now);
   if (!data) {
     return undefined;
   }

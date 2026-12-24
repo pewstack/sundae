@@ -2552,6 +2552,11 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...target, type: 'retry', version: 5 })).toBe('conflict');
     expect(await schedule(clear)).toBe('ok');
     expect(await personal()).toMatchObject({ duties: [] });
+    if (state === 'cancelled') {
+      const cleared = await detail(id);
+      expect(cleared?.team).toBeUndefined();
+      expect(await schedule({ ...target, type: 'remove', version: 6 })).toBe('conflict');
+    }
     expect(await store.save({ type: 'plan', plan: { ...moved, version: 6 } })).toBe('ok');
     const updated = await detail(id);
     expect(updated?.active).toMatchObject({ date: moved.date, cancelled: state === 'cancelled' });
@@ -3323,13 +3328,14 @@ test.describe('Volunteer scheduling', () => {
     expect(await openings()).toEqual([]);
   });
 
-  test('closes only ended positions today and preserves withdrawals', async () => {
+  test('removes a withdrawn morning position and its time while keeping the evening service', async () => {
     const times = plan.times
       .filter((slot) => slot.kind === 'service')
       .map((slot) => ({ ...slot, time: slot.id === serviceId ? '03:00' : '22:00' }));
     const target = await create('2031-03-02', times);
     const unsent = await create('2031-03-09', times);
     const { id } = target;
+    expect(await schedule({ ...target, type: 'remove', version: 3 })).toBe('conflict');
     expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
     const inbox = await personal();
     const requestId = inbox?.duties[0]?.requestId ?? '';
@@ -3353,7 +3359,15 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...target, type: 'remind', version: 4 })).toBe('conflict');
     const reply = { type: 'respond', id, requestId, response: 'accepted' } as const;
     expect(await schedule(reply, 'musician')).toBe('conflict');
+    expect(await schedule({ ...target, type: 'remove', version: 4 })).toBe('conflict');
     expect(await schedule({ ...target, type: 'assign', version: 4, userId: null })).toBe('ok');
+    const cleared = await detail(id);
+    expect(cleared?.team?.positions).toMatchObject([{ id: target.positionId, status: 'open' }]);
+    expect(await openings()).toEqual([]);
+    expect(await candidates({ ...target, version: 5 })).toBeNull();
+    expect(await schedule({ ...target, type: 'assign', version: 5, userId: 'editor' })).toBe(
+      'conflict',
+    );
     const rotation = await preview({
       type: 'rotate',
       from: date,
@@ -3369,7 +3383,47 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule(add)).toBe('conflict');
     expect(await schedule({ ...add, serviceId: null })).toBe('ok');
     expect(await openings()).toMatchObject([{ position: { name: 'Choir' } }]);
+    const evening = times.filter((slot) => slot.id !== serviceId);
+    const edit = { ...plan, id, date, timezone, times: evening };
+    expect(await store.save({ type: 'plan', plan: { ...edit, version: 6 } })).toBe(
+      'position_in_use',
+    );
+    const remove = { ...target, type: 'remove', version: 6 } as const;
+    expect(await schedule(remove, 'musician')).toBe('unavailable');
+    expect(await schedule({ ...remove, version: 5 })).toBe('conflict');
+    expect(await schedule(remove)).toBe('ok');
+    expect(await store.save({ type: 'plan', plan: { ...edit, version: 7 } })).toBe('ok');
+    const saved = await detail(id);
+    expect(saved?.active?.times).toEqual(evening);
+    expect(saved?.team?.positions).toMatchObject([{ name: 'Choir' }]);
     expect(deliveries).toHaveLength(1);
+  });
+
+  test('protects a never-filled position on a past plan until its leader link is cleared', async () => {
+    const { id } = plan;
+    expect(await store.save({ type: 'plan', plan: { ...plan, date: '2031-03-02' } })).toBe('ok');
+    expect(await schedule({ type: 'position', name: 'Host', id, version: 1, serviceId })).toBe(
+      'ok',
+    );
+    const draft = await detail(id);
+    const positionId = draft?.team?.positions[0]?.id ?? '';
+    const order = { items: [{ ...baptism(serviceId), positionId }], targetMinutes: null };
+    expect(await store.save({ type: 'order', id, version: 2, order })).toBe('ok');
+    expect(await store.save({ type: 'plan', plan: { ...plan, version: 3 } })).toBe('ok');
+    const ended = await detail(id);
+    expect(ended?.team).toMatchObject({
+      withdrawOnly: true,
+      volunteers: [],
+      positions: [{ id: positionId, status: 'open' }],
+    });
+    expect(await openings()).toEqual([]);
+    const remove = { type: 'remove', id, positionId, version: 4 } as const;
+    expect(await schedule(remove)).toBe('position_in_use');
+    const cleared = { ...order, items: [] };
+    expect(await store.save({ type: 'order', id, version: 4, order: cleared })).toBe('ok');
+    expect(await schedule({ ...remove, version: 5 })).toBe('ok');
+    const saved = await detail(id);
+    expect(saved?.leaders).toEqual([]);
   });
 
   test('creates reviewed drafts across DST once and isolates published metadata from later edits', async () => {

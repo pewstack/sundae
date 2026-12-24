@@ -169,6 +169,10 @@ export async function roster(
 
 export type PositionRow = typeof position.$inferSelect;
 
+export function vacant(row: PositionRow) {
+  return row.status === null && row.userId === null && row.requestId === null;
+}
+
 export function locksSchedule(
   row: PositionRow,
 ): row is PositionRow & { status: 'pending' | 'accepted' } {

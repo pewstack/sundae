@@ -626,7 +626,7 @@ describe(PlannerWorkspace, () => {
     await expect.element(second).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('limits an ended service to withdrawals while later services remain editable', async () => {
+  it('allows clearing and removing an ended position while later services remain editable', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
     const early = { id: 'early', kind: 'service', dayOffset: 0, time: '08:00', label: '' } as const;
@@ -645,7 +645,7 @@ describe(PlannerWorkspace, () => {
         },
       ],
     };
-    await render(workspace(verify, { plan, team, schedule }));
+    const screen = await render(workspace(verify, { plan, team, schedule }));
     await page.getByRole('tab', { name: 'Teams' }).click();
     await page.getByRole('button', { name: 'Add position', exact: true }).click();
     const select = page
@@ -656,7 +656,9 @@ describe(PlannerWorkspace, () => {
     await userEvent.keyboard('{Escape}');
     await page.getByRole('button', { name: /Piano/u }).click();
     const volunteer = page.getByRole('searchbox', { name: 'Find a volunteer' });
+    const remove = page.getByRole('button', { name: 'Remove Piano' });
     await expect.element(volunteer).not.toBeInTheDocument();
+    await expect.element(remove).not.toBeInTheDocument();
     await page.getByRole('button', { name: 'Clear assignment' }).click();
     expect(schedule).toHaveBeenCalledExactlyOnceWith({
       type: 'assign',
@@ -664,6 +666,24 @@ describe(PlannerWorkspace, () => {
       version: plan.version,
       positionId: 'piano',
       userId: null,
+    });
+
+    const version = plan.version + 1;
+    await screen.rerender(
+      workspace(verify, {
+        plan: { ...plan, version },
+        team: { ...team, positions: team.positions.map((row) => ({ ...row, status: 'open' })) },
+        schedule,
+      }),
+    );
+    await expect.element(volunteer).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Change team' })).not.toBeInTheDocument();
+    await remove.click();
+    expect(schedule).toHaveBeenLastCalledWith({
+      type: 'remove',
+      id: plan.id,
+      version,
+      positionId: 'piano',
     });
   });
 

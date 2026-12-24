@@ -23,7 +23,14 @@ import {
   warningsChanged,
 } from './ReadSchedule';
 import type { ChurchScope, PositionRow } from './Volunteers';
-import { roster, assignee, locksSchedule, lockVolunteers, positionsFor } from './Volunteers';
+import {
+  roster,
+  assignee,
+  locksSchedule,
+  lockVolunteers,
+  positionsFor,
+  vacant,
+} from './Volunteers';
 
 type Options = {
   db: Database;
@@ -190,8 +197,15 @@ async function assign(options: {
   return 'ok';
 }
 
-function withdrawsRequest(change: Target, target: PositionRow) {
-  return change.type === 'assign' && change.userId === null && locksSchedule(target);
+function canChangePosition(draft: Schedule, options: { change: Target; target: PositionRow }) {
+  const { change, target } = options;
+  if (change.type === 'remove') {
+    return !draft.cancelled && vacant(target);
+  }
+  return (
+    activeSchedule(draft, target.serviceId) ||
+    (change.type === 'assign' && change.userId === null && locksSchedule(target))
+  );
 }
 
 async function scheduleAccounts(
@@ -221,7 +235,7 @@ async function apply(
     }
     return change.type !== 'position' && row.id === change.positionId;
   });
-  if (target && !activeSchedule(draft, target.serviceId) && !withdrawsRequest(change, target)) {
+  if (target && !canChangePosition(draft, { change, target })) {
     return 'conflict';
   }
   const accounts = await scheduleAccounts(scope, { change, target });
