@@ -522,7 +522,7 @@ export async function getOverviewAccess(params: DashboardParams, view: OverviewV
     choices: async (source) => {
       'use server';
       const current = await resolveAccess(target);
-      return current?.canEdit ? await readCopyChoices({ ...current, source }) : null;
+      return current?.canEdit ? await readCopyChoices({ ...current, period, source }) : null;
     },
     batch: async (input, fingerprint) => {
       'use server';

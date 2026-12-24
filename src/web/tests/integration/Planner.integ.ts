@@ -1180,8 +1180,8 @@ test.describe('Planner publication', () => {
       pendingChanges: changes,
       requiresSongsToPublish: false,
     });
-    const matrix = async (access = reader) =>
-      await readOverview({ db, ...access, view: { from: plan.date, to: plan.date } });
+    const period = { from: plan.date, to: plan.date };
+    const matrix = async (access = reader) => await readOverview({ db, ...access, view: period });
     const approved = await matrix();
     expect(JSON.stringify(approved)).not.toMatch(/placement|sequence|resource|revisionId|pinned/u);
     const authorizedMatrix = await matrix(planner);
@@ -1189,7 +1189,7 @@ test.describe('Planner publication', () => {
     const draft = await matrix(north);
     expect(draft?.columns[0]?.services[0]?.music?.[0]?.placement).toBe('closing');
     const source = { id: plan.id, version: 4 };
-    const choices = await readCopyChoices({ db, ...north, source });
+    const choices = await readCopyChoices({ db, ...north, period, source });
     expect(choices?.[0]?.placement).toBe('closing');
     expect(JSON.stringify(choices)).not.toMatch(/sequence|resource|revisionId|pinned|example.org/u);
     expect(await store.save({ ...approve, version: 4 }, scope)).toBe('ok');
@@ -3376,6 +3376,29 @@ test.describe('Volunteer scheduling', () => {
     expect(JSON.stringify(refreshed?.columns)).not.toContain('Max');
   });
 
+  test('limits copy choices to the selected dates and service type when comparing drafts', async () => {
+    const date = '2031-02-23';
+    const { id } = await create(date);
+    const current = await create(period.from);
+    const order = { targetMinutes: null, items: [baptism(serviceId)] };
+    expect(await store.save({ type: 'order', id, version: 3, order })).toBe('ok');
+    const scope = { db: store.db, ...north };
+    const result = await readOverview({ ...scope, view: { ...period, compare: true } });
+    expect(result?.canCopy).toBe(false);
+    expect(result?.plans[0]?.id).toBe(id);
+    expect(result?.plans[0]).not.toHaveProperty('draft');
+    expect(result?.plans[1]).toMatchObject({ id: current.id, draft: { version: 3 } });
+
+    const source = { id, version: 4 };
+    expect(await readCopyChoices({ ...scope, period, source })).toBeNull();
+    const selected = { from: date, to: date };
+    const other = { ...selected, serviceTypeId: crypto.randomUUID() };
+    expect(await readCopyChoices({ ...scope, period: other, source })).toBeNull();
+    expect(await readCopyChoices({ ...scope, period: selected, source })).toMatchObject([
+      { title: 'Baptism' },
+    ]);
+  });
+
   test('bounds order reads across a full year and comparison while retaining all duties and copy targets', async () => {
     const { db } = store;
     const { id } = await create(period.from);
@@ -3468,13 +3491,14 @@ test.describe('Volunteer scheduling', () => {
     expect(sources).toContain(id);
     expect(sources).not.toContain(last.id);
     const source = { id, version: 4 };
-    const choices = await readCopyChoices({ ...scope, source });
+    const lookup = { ...scope, period: range, source };
+    const choices = await readCopyChoices(lookup);
     expect(choices).toHaveLength(200);
     expect(choices?.[0]).toMatchObject({ id: opening.id, times: ['11:00'] });
     expect(JSON.stringify(choices)).not.toMatch(/雪|Fade|Pastor|Mic 2/u);
-    expect(await readCopyChoices({ db, ...reader, source })).toBeNull();
-    expect(await readCopyChoices({ db, ...south, source })).toBeNull();
-    expect(await readCopyChoices({ ...scope, source: { id, version: 3 } })).toBeNull();
+    expect(await readCopyChoices({ ...lookup, ...reader })).toBeNull();
+    expect(await readCopyChoices({ ...lookup, ...south })).toBeNull();
+    expect(await readCopyChoices({ ...lookup, source: { id, version: 3 } })).toBeNull();
     const input = { source, destination: { id: last.id, version: 3 }, items: [opening.id] };
     expect(await copyItems({ ...scope, input })).toBe('ok');
     const final = await readOverview({ ...scope, view: { ...view, column: last.id } });

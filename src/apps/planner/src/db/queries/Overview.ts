@@ -113,10 +113,7 @@ export async function readCopySources(
 }
 
 export async function readCopyChoices(
-  options: ChurchScope & {
-    canEdit: boolean;
-    source: unknown;
-  },
+  options: ChurchScope & { canEdit: boolean; period: Period; source: unknown },
 ): Promise<CopyChoice[] | null> {
   const target = copyItemsSchema.shape.source.safeParse(options.source);
   if (!options.canEdit || !target.success) {
@@ -127,10 +124,9 @@ export async function readCopyChoices(
     .from(plan)
     .where(
       and(
-        eq(plan.churchId, options.churchId),
+        inPeriod(plan, options),
         eq(plan.id, target.data.id),
         eq(plan.version, target.data.version),
-        eq(plan.archived, false),
       ),
     );
   if (!record) {
@@ -334,7 +330,7 @@ export async function readOverview(options: {
               coverage: roleCoverage(positions.filter((role) => appliesToService(role, id))),
             }),
           })),
-          ...(canEdit && { draft: { version } }),
+          ...(canEdit && row.date >= period.from && { draft: { version } }),
         };
       });
       const sources = await readCopySources({ ...scope, canEdit, period, firstOnly: true });

@@ -372,17 +372,31 @@ describe(getOverviewAccess, () => {
     expect(refreshed.actions?.copy).toBeDefined();
   });
 
-  it('binds source discovery to the active period and rechecks edit access for both reads', async () => {
+  it('binds both copy reads to the resolved period when comparing plans', async () => {
     vi.mocked(readOverview).mockResolvedValue({ ...overview, compare: true });
-    const { actions } = await getOverviewAccess(params, { ...period, compare: true });
+    const { actions } = await getOverviewAccess(params, {
+      serviceTypeId: period.serviceTypeId,
+      compare: true,
+    });
     vi.mocked(readCopySources).mockResolvedValue([source.id]);
     await expect(actions?.sources()).resolves.toStrictEqual([source.id]);
     expect(readCopySources).toHaveBeenCalledWith(
       expect.objectContaining({ period, churchId: church.id }),
     );
+    vi.mocked(readCopyChoices).mockResolvedValue([]);
+    await expect(actions?.choices(source)).resolves.toStrictEqual([]);
+    expect(readCopyChoices).toHaveBeenCalledWith(
+      expect.objectContaining({ period, churchId: church.id, source }),
+    );
+  });
+
+  it('refuses both copy reads after edit loss', async () => {
+    vi.mocked(readOverview).mockResolvedValue(overview);
+    const { actions } = await getOverviewAccess(params, period);
     grant(reader);
     await expect(actions?.sources()).resolves.toBeNull();
     await expect(actions?.choices(source)).resolves.toBeNull();
+    expect(readCopySources).not.toHaveBeenCalled();
     expect(readCopyChoices).not.toHaveBeenCalled();
   });
 
