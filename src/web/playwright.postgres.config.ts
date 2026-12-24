@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 // Each test starts a private PostgreSQL server. No browser or Next.js server is needed.
 export default defineConfig({
   testDir: './tests/integration',
-  testMatch: ['**/Migrations.integ.ts', '**/*Concurrency.integ.ts'],
+  testMatch: ['**/InvitationStore.integ.ts', '**/Migrations.integ.ts', '**/*Concurrency.integ.ts'],
   metadata: { requirePostgres: true },
   forbidOnly: true,
   workers: 1,

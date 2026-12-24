@@ -20,7 +20,11 @@ import { MemberDetails } from './MemberDetails';
 import { MemberRole } from './MemberRole';
 import { MemberTable } from './MemberTable';
 
-function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationActions['invite'] }) {
+function InviteMemberForm(props: {
+  roles: RoleSummary[];
+  invite: OrganizationActions['invite'];
+  onLink: (link?: string) => void;
+}) {
   const t = useTranslations('Organization');
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
@@ -33,7 +37,8 @@ function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationAct
   const handleInvite = inviteForm.handleSubmit(async (formData) => {
     setInviteError(null);
     setInviteSuccess(null);
-    const { error, delivery } = await props.invite(formData);
+    const { error, delivery, link } = await props.invite(formData);
+    props.onLink(link);
 
     if (error?.code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION') {
       inviteForm.setError(
@@ -128,6 +133,7 @@ export function OrganizationUsers(props: {
   const { Link } = useAppNavigation();
 
   const selectedRow = useRef<HTMLButtonElement | null>(null);
+  const [manualLink, setManualLink] = useState<string>();
   const [selected, setSelected] = useState<string>();
   const member = props.organization?.members.find((item) => item.id === selected);
   const [error, setError] = useState(false);
@@ -187,13 +193,30 @@ export function OrganizationUsers(props: {
               forceMount
               className="grid gap-4 data-[state=inactive]:hidden"
             >
-              <InviteMemberForm roles={props.roles} invite={props.actions.invite} />
+              <InviteMemberForm
+                roles={props.roles}
+                invite={props.actions.invite}
+                onLink={setManualLink}
+              />
+              {manualLink && (
+                <div data-private="">
+                  <Field label={t('invite_link')}>
+                    <Input
+                      readOnly
+                      value={manualLink}
+                      onFocus={(event) => {
+                        event.currentTarget.select();
+                      }}
+                    />
+                  </Field>
+                </div>
+              )}
               <ul className="divide-y divide-border">
                 {props.organization.invitations.map((invite) => (
                   <li key={invite.id} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className="grow">{invite.email}</span>
                     <MemberRole role={invite.role} />
-                    {invite.link && (
+                    {invite.link && invite.link !== manualLink && (
                       <details className="basis-full" data-private="">
                         <summary className="cursor-pointer text-sm">{t('invite_link')}</summary>
                         <Input
@@ -213,6 +236,9 @@ export function OrganizationUsers(props: {
                           setError(false);
                           try {
                             await props.actions.cancelInvitation?.(invite.id);
+                            if (manualLink === invite.link) {
+                              setManualLink(undefined);
+                            }
                           } catch {
                             setError(true);
                           }

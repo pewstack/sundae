@@ -19,7 +19,7 @@ import { revalidateDashboard } from '@/libs/DashboardContext';
 import { isReservedOrganizationSlug } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { routing } from '@/libs/I18nRouting';
-import { invitationDelivery } from '@/libs/InvitationEmail';
+import { invitationDelivery, invitationLink } from '@/libs/InvitationEmail';
 import { discardLogo, storeLogo } from '@/libs/LogoStorage';
 import { readOrganizationMetadata } from '@/libs/OrganizationMetadata';
 import { organizationPermissions } from '@/libs/OrganizationPermissions';
@@ -176,16 +176,17 @@ export const inviteMemberAction = async (
     const locale = hasLocale(routing.locales, target.locale)
       ? target.locale
       : routing.defaultLocale;
-    const delivery = await invitationDelivery.run({ locale }, async () => {
-      await auth.api.createInvitation({
+    const result = await invitationDelivery.run({ locale }, async () => {
+      const { id } = await auth.api.createInvitation({
         headers: await headers(),
         body: { email, role, organizationId: target.organizationId },
       });
-      return invitationDelivery.getStore()?.status ?? 'failed';
+      const delivery = invitationDelivery.getStore()?.status ?? 'failed';
+      return { delivery, link: delivery === 'sent' ? undefined : invitationLink(id, locale) };
     });
 
     revalidateDashboard();
-    return { delivery };
+    return result;
   } catch (error) {
     if (error instanceof APIError) {
       return { error: { code: error.body?.code } };

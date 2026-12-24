@@ -109,7 +109,6 @@ test.describe('Organization', () => {
     await expect(
       page.getByText('Invitation created. Email is off. Share the link below.'),
     ).toBeVisible();
-    await page.getByText('Invitation link', { exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Invitation link' })).toHaveValue(
       /\/accept-invitation\/[^/]+$/u,
     );
@@ -121,6 +120,7 @@ test.describe('Organization', () => {
     const cancellation = page.getByRole('button', { name: `Cancel invitation ${guest}` });
     await cancellation.click();
     await expect(page.getByText('No outstanding invitations')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Invitation link' })).toHaveCount(0);
   });
 
   test('discards edits only after confirming an organization switch', async ({ page }) => {

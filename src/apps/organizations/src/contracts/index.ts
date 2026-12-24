@@ -70,7 +70,9 @@ export type OrganizationActions = {
   invite: (input: {
     email: string;
     role: string;
-  }) => Promise<OrganizationResult & { delivery?: 'sent' | 'unconfigured' | 'failed' }>;
+  }) => Promise<
+    OrganizationResult & { delivery?: 'sent' | 'unconfigured' | 'failed'; link?: string }
+  >;
   setActive: (organizationId: string) => Promise<OrganizationResult>;
   changeRole: (input: { memberId: string; role: string }) => Promise<void>;
   assignChurch: (input: { memberId: string; churchId: string; assigned: boolean }) => Promise<void>;
