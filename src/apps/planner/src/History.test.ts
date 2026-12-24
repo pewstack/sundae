@@ -17,6 +17,9 @@ describe('Music history queries', () => {
     { songId, upcomingPage: 1_000_001 },
     { songId, arrangementPage: -1 },
     { songId, limit: 500 },
+    { details: [] },
+    { details: [{ songId }, { songId }] },
+    { details: Array.from({ length: 21 }, () => ({ songId: crypto.randomUUID() })) },
   ])('rejects invalid music history request %#', (input) => {
     expect(historyQuerySchema.safeParse(input).success).toBeFalsy();
   });

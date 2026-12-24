@@ -554,7 +554,7 @@ export type SongHistoryView = {
   pastPage?: number;
   upcomingPage?: number;
 };
-export type HistoryQuery = HistoryView | SongHistoryView;
+export type HistoryQuery = HistoryView | SongHistoryView | { details: SongHistoryView[] };
 export type AppearancePage = { rows: Appearance[]; hasNext: boolean };
 
 export type SongHistory = {

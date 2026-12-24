@@ -986,9 +986,22 @@ test.describe('Planner publication', () => {
     const defaults = { page: 0, filter: 'all', search: '' };
     const browse = async (fields: Partial<typeof defaults>) =>
       await readMusicHistory({ ...scope, query: { ...defaults, ...fields } });
+    async function expectExpandedHistory(page: Awaited<ReturnType<typeof browse>>) {
+      const details = page?.songs.map(({ songId }) => ({ songId, pastPage: 0, upcomingPage: 0 }));
+      const reads = mock.method(db.$client, 'query');
+      const expanded = await readMusicHistory({ ...scope, query: { details } });
+      reads.mock.restore();
+      expect(reads.mock.calls).toHaveLength(2);
+      expect(expanded?.songs).toHaveLength(20);
+      for (const entry of expanded?.songs ?? []) {
+        expect(entry.past?.rows).toHaveLength(2);
+        expect(entry.coming?.rows).toHaveLength(0);
+      }
+    }
     const first = await browse({});
     expect(first?.songs.map((row) => row.title)).toEqual(titles);
     expect(first?.hasNext).toBe(true);
+    await expectExpandedHistory(first);
     const second = await browse({ page: 1 });
     expect(second?.hasNext).toBe(false);
     expect(second?.songs.map((row) => row.title)).toEqual(['Zion 100%', 'Zion new', 'Zion old']);

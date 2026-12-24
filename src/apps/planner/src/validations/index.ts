@@ -2,6 +2,7 @@ import { TimezoneValidation as timezone } from '@sundae/app-churches/validations
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
 import type { CandidateRequest, HistoryQuery, PlannerChange, ScheduleChange } from '../contracts';
+import { songPageSize } from '../History';
 import { kinds, maxItems, placements, safeResource, sections, validPlacement } from '../Order';
 import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
 import { positionGroup } from '../Volunteers';
@@ -17,18 +18,27 @@ const text = (length: number) =>
 const id = z.uuid();
 const version = z.int32().nonnegative();
 const historyPage = z.int().min(0).max(1_000_000);
+const songHistoryView = z.strictObject({
+  songId: id,
+  arrangementId: id.optional(),
+  arrangementPage: historyPage.optional(),
+  pastPage: historyPage.optional(),
+  upcomingPage: historyPage.optional(),
+});
+
 export const historyQuerySchema = z.union([
   z.strictObject({
     page: historyPage,
     search: text(300),
     filter: z.enum(['all', 'introduced', 'inactive', 'upcoming']),
   }),
+  songHistoryView,
   z.strictObject({
-    songId: id,
-    arrangementId: id.optional(),
-    arrangementPage: historyPage.optional(),
-    pastPage: historyPage.optional(),
-    upcomingPage: historyPage.optional(),
+    details: z
+      .array(songHistoryView)
+      .min(1)
+      .max(songPageSize)
+      .refine((rows) => new Set(rows.map((row) => row.songId)).size === rows.length),
   }),
 ]) satisfies z.ZodType<HistoryQuery>;
 

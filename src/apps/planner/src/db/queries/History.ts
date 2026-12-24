@@ -6,13 +6,13 @@ import {
 import { and, eq, sql } from 'drizzle-orm';
 import type {
   Appearance,
-  HistoryQuery,
+  HistoryView,
   MusicHistory,
   PlanSource,
   SongHistory,
   SongHistoryView,
 } from '../../contracts';
-import { initialHistory } from '../../History';
+import { initialHistory, songPageSize } from '../../History';
 import { dateAtOffset } from '../../Schedule';
 import { historyQuerySchema, recallSchema } from '../../validations';
 import {
@@ -40,28 +40,25 @@ const slots = sql`
   LEFT JOIN ${completion} c ON c.church_id = p.church_id AND c.plan_id = p.id AND c.service_id = slot->>'id'
   WHERE slot->>'kind' = 'service' AND (NOT p.archived OR c.token IS NOT NULL) AND NOT p.cancelled`;
 
-const songPageSize = 20;
 const appearancePageSize = 12;
+type HistoryPeriod = { churchId: string; from: string; through: string; instant: string };
 
 // Lifetime boundaries follow service instants, even when two plans use
 // different zones. The date shown and counted is always the plan's local date.
-function summaries(
-  query: HistoryQuery,
-  period: { churchId: string; from: string; through: string; instant: string },
-) {
-  const view = 'songId' in query ? initialHistory : query;
-  const selected = 'songId' in query ? query : undefined;
+function summaries(period: HistoryPeriod, view?: HistoryView) {
+  const selected = !view;
+  const { page, filter: rotation, search } = view ?? initialHistory;
   const instant = sql`${period.instant}::timestamptz`;
   const scope = sql`m.church_id = s.church_id AND m.song_id = s.id
-    ${selected?.arrangementId ? sql`AND m.arrangement_id = ${selected.arrangementId}` : sql``}`;
+    ${selected ? sql`AND (q."arrangementId" IS NULL OR m.arrangement_id = q."arrangementId")` : sql``}`;
   const recent = sql`m.date BETWEEN ${period.from}::date AND ${period.through}::date`;
   // Allow for services east of UTC on the first local day, then apply the exact date range.
   const earliest = sql`((${period.from}::date - 1)::timestamp AT TIME ZONE 'UTC')`;
   let filter = sql``;
-  if (view.filter === 'upcoming') {
+  if (rotation === 'upcoming') {
     filter = sql`AND upcoming > 0`;
-  } else if (view.filter !== 'all') {
-    filter = sql`AND rotation = ${view.filter}`;
+  } else if (rotation !== 'all') {
+    filter = sql`AND rotation = ${rotation}`;
   }
   return sql`
     WITH totals AS (
@@ -95,13 +92,13 @@ function summaries(
           AND m.instant >= ${earliest}
       ) confirmed
       WHERE s.church_id = ${period.churchId} AND NOT s.archived
-        ${selected ? sql`AND s.id = ${selected.songId}` : sql``}
-        ${view.search ? sql`AND strpos(lower(s.title), lower(${view.search})) > 0` : sql``}
+        ${selected ? sql`AND s.id = q."songId"` : sql``}
+        ${search ? sql`AND strpos(lower(s.title), lower(${search})) > 0` : sql``}
     ), matches AS (
       SELECT * FROM totals
       WHERE ("lastScheduled" IS NOT NULL OR "lastPerformed" IS NOT NULL OR upcoming > 0) ${filter}
       ORDER BY title, "songId"
-      LIMIT ${songPageSize + 1} OFFSET ${view.page * songPageSize}
+      LIMIT ${songPageSize + 1} OFFSET ${page * songPageSize}
     )
     SELECT "songId", title, "lastScheduled"::text, "lastPerformed"::text,
       scheduled, performed, upcoming, rotation, ARRAY(
@@ -111,60 +108,86 @@ function summaries(
           AND EXISTS (SELECT FROM ${appearance} m WHERE m.church_id = a.church_id
             AND m.song_id = a.song_id AND m.arrangement_id = a.id)
         ORDER BY a.name, a.id
-        LIMIT ${songPageSize + 1} OFFSET ${(selected?.arrangementPage ?? 0) * songPageSize}
+        LIMIT ${songPageSize + 1} OFFSET ${selected ? sql`coalesce(q."arrangementPage", 0) * ${songPageSize}::int` : sql`0`}
       ) AS arrangements
     FROM matches ORDER BY title, "songId"
   `;
 }
 
-function appearancePage(options: {
-  query: SongHistoryView;
-  churchId: string;
-  instant: string;
-  upcoming: boolean;
-  page: number;
-}) {
-  const { query, churchId, instant, upcoming, page } = options;
+function appearancePage(period: HistoryPeriod, upcoming: boolean) {
+  const { churchId, instant } = period;
+  const page = upcoming ? sql`q."upcomingPage"` : sql`q."pastPage"`;
   const direction = upcoming ? sql`ASC` : sql`DESC`;
   const order = sql`instant ${direction}, plan_id ${direction}, ordinal ${direction},
     performed ${direction}, service_id ${direction}`;
-  const source = sql`FROM ${appearance} WHERE church_id = ${churchId} AND song_id = ${query.songId}
-    ${query.arrangementId ? sql`AND arrangement_id = ${query.arrangementId}` : sql``}`;
+  const source = sql`FROM ${appearance} WHERE church_id = ${churchId} AND song_id = q."songId"
+    AND (q."arrangementId" IS NULL OR arrangement_id = q."arrangementId")`;
   // Stop each index scan at the end of the requested page. Merge those
   // locators before reading any private fields from the two documents.
-  const offset = page * appearancePageSize;
-  const stream = upcoming ? sql`` : sql`ORDER BY ${order} LIMIT ${offset + appearancePageSize + 1}`;
+  const offset = sql`${page}::bigint * ${appearancePageSize}::int`;
+  const stream = upcoming
+    ? sql``
+    : sql`ORDER BY ${order} LIMIT ${offset} + ${appearancePageSize + 1}::int`;
   return sql`
-    WITH paged AS MATERIALIZED (
-      (SELECT * ${source} AND NOT performed AND instant ${upcoming ? sql`>` : sql`<=`} ${instant}::timestamptz ${stream})
-      ${upcoming ? sql`` : sql`UNION ALL (SELECT * ${source} AND performed ${stream})`}
-      ORDER BY ${order} LIMIT ${appearancePageSize + 1} OFFSET ${offset}
-    ), details AS (
-      SELECT w.*, p.archived, p.service_name, c.songs,
-        CASE WHEN w.performed THEN c.songs->w.ordinal ELSE p.service_order->'items'->w.ordinal END AS item
-      FROM paged w
-      JOIN ${publication} p ON p.church_id = w.church_id AND p.id = w.plan_id
-      JOIN ${song} s ON s.church_id = w.church_id AND s.id = w.song_id AND NOT s.archived
-      LEFT JOIN ${completion} c ON c.church_id = w.church_id AND c.plan_id = w.plan_id AND c.service_id = w.service_id
-    )
-    SELECT plan_id AS "planId", service_id AS "serviceId", archived,
-      coalesce(item->>'added' = 'true', false) AS added, date::text, clock AS time, service_name AS service,
-      d.arrangement_id AS "arrangementId", r.revision, r.fields->>'arrangement' AS arrangement,
-      item->>'leader' AS leader, item->>'key' AS key, item->>'placement' AS placement,
-      CASE WHEN performed THEN 'performed' WHEN ${upcoming} THEN 'upcoming'
-        WHEN EXISTS (SELECT FROM jsonb_array_elements(songs) report
-          WHERE report->>'id' = item->>'id' AND report->>'revisionId' = item->>'revisionId'
-            AND report->>'skipped' = 'true') THEN 'skipped'
-        ELSE 'scheduled' END AS evidence
-    FROM details d JOIN ${revision} r ON r.church_id = d.church_id AND r.id = d.revision_id
-    ORDER BY ${order}
+    CASE WHEN ${page} IS NOT NULL THEN ARRAY(
+        WITH paged AS MATERIALIZED (
+          (SELECT * ${source} AND NOT performed AND instant ${upcoming ? sql`>` : sql`<=`} ${instant}::timestamptz ${stream})
+          ${upcoming ? sql`` : sql`UNION ALL (SELECT * ${source} AND performed ${stream})`}
+          ORDER BY ${order} LIMIT ${appearancePageSize + 1} OFFSET ${offset}
+        ), details AS (
+          SELECT w.*, p.archived, p.service_name, c.songs,
+            CASE WHEN w.performed THEN c.songs->w.ordinal ELSE p.service_order->'items'->w.ordinal END AS item
+          FROM paged w
+          JOIN ${publication} p ON p.church_id = w.church_id AND p.id = w.plan_id
+          JOIN ${song} s ON s.church_id = w.church_id AND s.id = w.song_id AND NOT s.archived
+          LEFT JOIN ${completion} c ON c.church_id = w.church_id AND c.plan_id = w.plan_id AND c.service_id = w.service_id
+        )
+        SELECT to_jsonb(event) FROM (
+          SELECT plan_id AS "planId", service_id AS "serviceId", archived,
+            coalesce(item->>'added' = 'true', false) AS added, date::text, clock AS time, service_name AS service,
+            d.arrangement_id AS "arrangementId", r.revision, r.fields->>'arrangement' AS arrangement,
+            item->>'leader' AS leader, item->>'key' AS key, item->>'placement' AS placement,
+            CASE WHEN performed THEN 'performed' WHEN ${upcoming} THEN 'upcoming'
+              WHEN EXISTS (SELECT FROM jsonb_array_elements(songs) report
+                WHERE report->>'id' = item->>'id' AND report->>'revisionId' = item->>'revisionId'
+                  AND report->>'skipped' = 'true') THEN 'skipped'
+              ELSE 'scheduled' END AS evidence
+          FROM details d JOIN ${revision} r ON r.church_id = d.church_id AND r.id = d.revision_id
+          ORDER BY ${order}
+        ) event
+    ) END
   `;
+}
+
+// Every expanded row is read against the same snapshot as its totals. Keep
+// both page limits inside the lateral query so a batch cannot read all events.
+function reports(period: HistoryPeriod, details: SongHistoryView[]) {
+  return sql`
+    SELECT stats.*, ${appearancePage(period, false)} AS past, ${appearancePage(period, true)} AS coming
+    FROM jsonb_to_recordset(${JSON.stringify(details)}::jsonb) AS q(
+      "songId" text, "arrangementId" text, "arrangementPage" int, "pastPage" int, "upcomingPage" int
+    )
+    CROSS JOIN LATERAL (${summaries(period)}) stats
+  `;
+}
+
+type EventRow = Omit<Appearance, 'placement'> & { placement: Appearance['placement'] | null };
+
+function eventPage(events: EventRow[]) {
+  return {
+    rows: events
+      .slice(0, appearancePageSize)
+      .map(({ placement, ...event }) => (placement ? { ...event, placement } : event)),
+    hasNext: events.length > appearancePageSize,
+  };
 }
 
 type Summary = Omit<
   SongHistory,
-  'moreArrangements' | 'lastScheduled' | 'lastPerformed' | 'rotation'
+  'moreArrangements' | 'lastScheduled' | 'lastPerformed' | 'rotation' | 'past' | 'coming'
 > & {
+  past?: EventRow[] | null;
+  coming?: EventRow[] | null;
   lastScheduled: string | null;
   lastPerformed: string | null;
   rotation: SongHistory['rotation'] | null;
@@ -187,35 +210,22 @@ export async function readMusicHistory(
   const { today: through, instant } = calendar;
   const from = dateAtOffset(through, -89);
   const query = parsed.data;
-  const result = await db.execute<Summary>(summaries(query, { churchId, instant, from, through }));
-  const songs = result.rows.slice(0, songPageSize).map((row): SongHistory => ({
+  const period = { churchId, instant, from, through };
+  const result = await db.execute<Summary>(
+    'page' in query
+      ? summaries(period, query)
+      : reports(period, 'details' in query ? query.details : [query]),
+  );
+  const songs = result.rows.slice(0, songPageSize).map(({ past, coming, ...row }): SongHistory => ({
     ...row,
     lastScheduled: row.lastScheduled ?? undefined,
     lastPerformed: row.lastPerformed ?? undefined,
     rotation: row.rotation ?? undefined,
     arrangements: row.arrangements.slice(0, songPageSize),
     moreArrangements: row.arrangements.length > songPageSize,
+    ...(past && { past: eventPage(past) }),
+    ...(coming && { coming: eventPage(coming) }),
   }));
-  const [first] = songs;
-  if (first && 'songId' in query) {
-    const readPage = async (period: 'past' | 'upcoming', page: number) => {
-      const events = await db.execute<
-        Omit<Appearance, 'placement'> & { placement: Appearance['placement'] | null }
-      >(appearancePage({ query, churchId, instant, upcoming: period === 'upcoming', page }));
-      return {
-        rows: events.rows
-          .slice(0, appearancePageSize)
-          .map(({ placement, ...event }) => (placement ? { ...event, placement } : event)),
-        hasNext: events.rows.length > appearancePageSize,
-      };
-    };
-    if (query.pastPage !== undefined) {
-      first.past = await readPage('past', query.pastPage);
-    }
-    if (query.upcomingPage !== undefined) {
-      first.coming = await readPage('upcoming', query.upcomingPage);
-    }
-  }
   return { from, through, songs, hasNext: result.rows.length > songPageSize };
 }
 

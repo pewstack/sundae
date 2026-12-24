@@ -205,18 +205,13 @@ test.describe('Drizzle migrations', () => {
         }
         return { ...result, past: result.past, coming: result.coming };
       };
-      // Count the actual database rows, including one lookahead per list.
+      // Both bounded appearance lists and the totals share a single SQL snapshot.
       const reads = mock.method(db.$client, 'query');
       const first = await details(0);
       reads.mock.restore();
       const queries: unknown[] = reads.mock.calls.map((call) => call.result);
       const responses = await Promise.all(queries.filter((result) => result instanceof Promise));
-      expect(responses).toMatchObject([
-        { rowCount: 1 },
-        { rowCount: 1 },
-        { rowCount: 13 },
-        { rowCount: 13 },
-      ]);
+      expect(responses).toMatchObject([{ rowCount: 1 }, { rowCount: 1 }]);
       expect(first.past.rows).toHaveLength(12);
       expect(first.past.rows.slice(0, 2)).toMatchObject([
         { planId: '0', evidence: 'performed', key: 'E' },

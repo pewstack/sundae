@@ -81,6 +81,48 @@ describe(HistoryWorkspace, () => {
       .toEqual({ page: 0, search: 'dawn', filter: 'introduced' });
   });
 
+  it('refreshes expanded songs together and coalesces overlapping events', async () => {
+    const songs = [song, { ...song, title: 'Evening', songId: 'evening' }];
+    const load = vi.fn<HistoryAction>().mockImplementation(async (query) => {
+      if ('page' in query) {
+        return await Promise.resolve({ ...history, songs: songs.map((entry) => ({ ...entry })) });
+      }
+      const details = 'details' in query ? query.details : [query];
+      return await Promise.resolve({
+        ...history,
+        songs: details.map(({ songId }) => ({
+          ...song,
+          songId,
+          scheduled: 3,
+          performed: 2,
+          past: { rows: [appearance], hasNext: false },
+        })),
+      });
+    });
+    await workspace(load);
+    const toggles = page.getByText('Past appearances, keys and leaders');
+    await toggles.first().click();
+    await toggles.last().click();
+    await expect.element(page.getByText('Scheduled 3 · Performed 2').last()).toBeVisible();
+    load.mockClear();
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('online'));
+    await expect.poll(() => load.mock.calls.length).toBe(2);
+    expect(load).toHaveBeenLastCalledWith({
+      details: songs.map(({ songId }) => ({ songId, pastPage: 0 })),
+    });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      window.dispatchEvent(new Event('focus'));
+      expect(load).toHaveBeenCalledTimes(2);
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await expect.poll(() => load.mock.calls.length).toBe(4);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
   it('loads details on expansion, pages past events and resets both lists for an arrangement', async () => {
     const load = vi.fn<HistoryAction>().mockImplementation(async (query) => {
       if (!('songId' in query)) {

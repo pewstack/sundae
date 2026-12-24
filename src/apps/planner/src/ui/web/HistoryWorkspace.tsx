@@ -18,7 +18,7 @@ import type {
 } from '../../contracts';
 import { initialHistory } from '../../History';
 import { Pages } from './Pagination';
-import { useHistory } from './useHistory';
+import { groupHistoryDetails, useHistory } from './useHistory';
 
 type Link = (view: PlannerView) => string;
 
@@ -166,7 +166,7 @@ function useSongHistory(props: { song: SongHistory; load: HistoryAction }, query
     last && 'songId' in last.query && last.query.arrangementId === arrangementId
       ? last.result?.songs[0]
       : undefined;
-  const song = arrangementId ? previous : props.song;
+  const song = report?.songs[0] ?? (arrangementId ? previous : props.song);
   return { song, choices, report };
 }
 
@@ -274,6 +274,7 @@ export function HistoryWorkspace(props: {
 }) {
   const t = useTranslations('Planner');
   const [query, setQuery] = useState(initialHistory);
+  const loadDetails = groupHistoryDetails(props.load);
   const { current: history } = useHistory({ query, load: props.load });
   return (
     <div data-private="" className="grid min-w-0 gap-4 wrap-anywhere">
@@ -315,7 +316,7 @@ export function HistoryWorkspace(props: {
               <HistoryRow
                 key={song.songId}
                 song={song}
-                load={props.load}
+                load={loadDetails}
                 planLink={props.planLink}
               />
             ))}
