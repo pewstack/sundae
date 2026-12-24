@@ -3,7 +3,7 @@
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import { usersApp } from '@sundae/app-users/definition';
 import { useUsersAuth } from '@sundae/app-users/ui';
-import { SignOutButton, UserAvatar } from '@sundae/app-users/ui/web';
+import { UserAvatar } from '@sundae/app-users/ui/web';
 import { AppIcon } from '@sundae/design-system/components/app-icon';
 import { AppNavigation } from '@sundae/design-system/components/app-switcher';
 import { Button } from '@sundae/design-system/components/button';
@@ -124,7 +124,11 @@ function ChurchMenu(props: { menu: DashboardMenu; className: string }) {
   );
 }
 
-function DashboardAccount(props: { user: DashboardUser; menu: DashboardMenu }) {
+function DashboardAccount(props: {
+  user: DashboardUser;
+  menu: DashboardMenu;
+  onSignOut: () => void;
+}) {
   const t = useTranslations('DashboardLayout');
   const language = useTranslations('LocaleSwitcher');
   const router = useRouter();
@@ -171,10 +175,13 @@ function DashboardAccount(props: { user: DashboardUser; menu: DashboardMenu }) {
         {language('change_language')}
         <LocaleSwitcher />
       </div>
-      <SignOutButton className="flex min-h-control cursor-pointer items-center gap-2 border-t border-border px-2 text-label text-subtle-foreground hover:text-primary">
+      <PopoverClose
+        className="flex min-h-control cursor-pointer items-center gap-2 border-t border-border px-2 text-label text-subtle-foreground hover:text-primary"
+        onClick={props.onSignOut}
+      >
         <LogOutIcon aria-hidden="true" className="size-4" />
         {t('sign_out')}
-      </SignOutButton>
+      </PopoverClose>
     </WorkspaceAccount>
   );
 }
@@ -183,11 +190,10 @@ function DashboardSearch(props: {
   menu: DashboardMenu;
   initialQuery?: string;
   onNavigate: (path: string, query: string) => void;
+  onSignOut: () => void;
 }) {
   const t = useTranslations('DashboardLayout');
   const changeChurch = useChurchSwitch();
-  const auth = useUsersAuth();
-  const router = useRouter();
   const { apps, accountPath, settings, destinations, churchGroups, activeChurchId } = props.menu;
   const ambiguous = churchGroups.length > 1;
 
@@ -265,11 +271,7 @@ function DashboardSearch(props: {
           id: 'sign-out',
           name: t('sign_out'),
           icon: <LogOutIcon aria-hidden="true" />,
-          onSelect: async () => {
-            await auth.signOut();
-            router.push('/');
-            router.refresh();
-          },
+          onSelect: props.onSignOut,
         },
       ],
     },
@@ -583,11 +585,21 @@ function Workspace(
   const t = useTranslations('DashboardLayout');
   const pathname = usePathname();
   const router = useRouter();
+  const auth = useUsersAuth();
   const { history } = props;
   const { apps, settings, accountPath, churchRoot, organizationRoot } = props.menu;
   const view = dashboardView({ apps, pathname });
   const area = view.mode === 'settings' ? settings : view.app;
   const homePath = churchRoot ?? organizationRoot;
+
+  function requestSignOut() {
+    requestNavigation(async () => {
+      await auth.signOut();
+      router.push('/');
+      router.refresh();
+    });
+  }
+
   // The church/organization switcher stays the same everywhere, workspace or settings.
   const scope = (className: string) => <ChurchMenu menu={props.menu} className={className} />;
 
@@ -648,6 +660,7 @@ function Workspace(
                 key={history.route}
                 menu={props.menu}
                 initialQuery={history.query}
+                onSignOut={requestSignOut}
                 onNavigate={(path, query) => {
                   requestNavigation(() => {
                     history.saveSearch(query);
@@ -656,7 +669,7 @@ function Workspace(
                 }}
               />
               <DashboardNotifications invitations={props.invitations} />
-              <DashboardAccount user={props.user} menu={props.menu} />
+              <DashboardAccount user={props.user} menu={props.menu} onSignOut={requestSignOut} />
             </>
           }
           sidebar={

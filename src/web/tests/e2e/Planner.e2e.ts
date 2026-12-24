@@ -174,6 +174,48 @@ async function readTranslations(page: Page, link: string) {
 }
 
 test.describe('Planner', () => {
+  for (const { source, role } of [
+    { source: 'Account menu', role: 'button' },
+    { source: 'Search workspace', role: 'option' },
+  ] as const) {
+    test(`guards sign-out from ${source} with unsaved order edits`, async ({ page }) => {
+      test.slow();
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await startPlanning(page);
+      await saveDraft(page);
+      await page.getByRole('button', { name: 'Add item', exact: true }).click();
+      const title = orderEditor(page).getByLabel('Title', { exact: true });
+      await title.fill('Unsaved welcome');
+
+      let signOuts = 0;
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/api/auth/sign-out') {
+          signOuts += 1;
+        }
+      });
+      const open = page.getByRole('button', { name: source });
+      const signOut = page.getByRole(role, { name: 'Sign out' });
+      const guard = page.getByRole('alertdialog');
+      const keep = guard.getByRole('button', { name: 'Keep editing' });
+      await open.click();
+      await signOut.click();
+      await expect(keep).toBeFocused();
+      await keep.click();
+      await expect(title).toHaveValue('Unsaved welcome');
+      const session = await page.request.get('/api/auth/get-session');
+      expect(await session.json()).toMatchObject({ user: { name: 'Owner' } });
+      expect(signOuts).toBe(0);
+
+      await open.click();
+      await signOut.click();
+      await expect(guard).toBeVisible();
+      expect(signOuts).toBe(0);
+      await guard.getByRole('button', { name: 'Discard changes' }).click();
+      await expect(page).toHaveURL('/sign-in');
+      expect(signOuts).toBe(1);
+    });
+  }
+
   test('restores filters and guards history and settings navigation', async ({ page }) => {
     test.slow();
     await page.setViewportSize({ width: 1440, height: 900 });
