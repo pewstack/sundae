@@ -7,6 +7,8 @@ import type {
   CalendarAction,
   CalendarLink,
   Duty,
+  OpeningPage,
+  OpeningsView,
   PlannerView,
   ScheduleAction,
 } from '../../contracts';
@@ -73,15 +75,21 @@ describe(ScheduleWorkspace, () => {
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
         <ScheduleWorkspace
           {...props}
-          openings={[
-            {
-              planId: duty.id,
-              date: duty.date,
-              time: '09:00',
-              service: 'Sunday',
-              position: { ...duty, id: 'sound', status: 'open' },
-            },
-          ]}
+          onOpenings={vi.fn<(view: OpeningsView) => void>()}
+          openings={{
+            month: '2027-05',
+            page: 0,
+            hasNext: false,
+            rows: [
+              {
+                planId: duty.id,
+                date: duty.date,
+                time: '09:00',
+                service: 'Sunday',
+                position: { ...duty, id: 'sound', status: 'open' },
+              },
+            ],
+          }}
         />
       </IntlProvider>,
     );
@@ -94,6 +102,58 @@ describe(ScheduleWorkspace, () => {
       tab: 'upcoming',
       page: 0,
     });
+  });
+
+  it('keeps the month when paging and resets the page across the year boundary', async () => {
+    const onOpenings = vi.fn<(view: OpeningsView) => void>();
+    const workspace = (openings: OpeningPage) => (
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <ScheduleWorkspace
+          churchName="North"
+          openings={openings}
+          onOpenings={onOpenings}
+          onPlan={vi.fn<(view: PlannerView) => void>()}
+          onRefresh={vi.fn<() => void>()}
+        />
+      </IntlProvider>
+    );
+    const opening = {
+      planId: 'sunday',
+      date: '2031-12-07',
+      time: '10:00',
+      service: 'Sunday',
+      position: {
+        id: 'first',
+        name: 'Piano',
+        serviceId: null,
+        status: 'open' as const,
+        overlap: false,
+        unavailable: false,
+      },
+    };
+    const screen = await render(
+      workspace({ month: '2031-12', page: 0, hasNext: true, rows: [opening] }),
+    );
+    const piano = page.getByRole('button', { name: /Piano/u });
+    await expect.element(piano).toBeVisible();
+    const previous = page.getByRole('button', { name: 'Previous page' });
+    const next = page.getByRole('button', { name: 'Next page' });
+    await expect.element(previous).toBeDisabled();
+    await next.click();
+    expect(onOpenings).toHaveBeenLastCalledWith({ month: '2031-12', page: 1 });
+    await screen.rerender(workspace({ month: '2031-12', page: 1, hasNext: false, rows: [] }));
+    await expect.element(piano).not.toBeInTheDocument();
+    await expect.element(next).toBeDisabled();
+    await expect.element(page.getByText('Page 2')).toBeVisible();
+    await previous.click();
+    expect(onOpenings).toHaveBeenLastCalledWith({ month: '2031-12', page: 0 });
+    await page.getByRole('button', { name: 'Next month' }).click();
+    expect(onOpenings).toHaveBeenLastCalledWith({ month: '2032-01', page: 0 });
+    await screen.rerender(workspace({ month: '2032-01', page: 0, hasNext: false, rows: [] }));
+    await expect.element(page.getByRole('heading', { name: 'January 2032' })).toBeVisible();
+    await expect.element(next).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Previous month' }).click();
+    expect(onOpenings).toHaveBeenLastCalledWith({ month: '2031-12', page: 0 });
   });
 
   it('offers verification only when available and reports the result after a click', async () => {

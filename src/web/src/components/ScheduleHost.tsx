@@ -4,7 +4,7 @@ import type {
   CalendarAction,
   PersonalSchedule,
   ScheduleAction,
-  Opening,
+  OpeningPage,
 } from '@sundae/app-planner/contracts';
 import { ScheduleWorkspace } from '@sundae/app-planner/ui/web';
 import { useLocale } from 'next-intl';
@@ -20,7 +20,7 @@ export function ScheduleHost(props: {
   verificationEmail?: string;
   onCalendar?: CalendarAction;
   onChange?: ScheduleAction;
-  openings?: Opening[];
+  openings?: OpeningPage;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -43,6 +43,9 @@ export function ScheduleHost(props: {
       }
       onRefresh={() => {
         router.refresh();
+      }}
+      onOpenings={(view) => {
+        router.push(plannerPath(pathname, { tab: 'upcoming', ...view }));
       }}
       onPlan={(view) => {
         router.push(plannerPath(pathname.replace(/\/(?:my-schedule|openings)$/u, ''), view));

@@ -13,11 +13,14 @@ import type {
   PlannerView,
   ScheduleAction,
   Opening,
+  OpeningPage,
+  OpeningsView,
   Duty,
 } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
 import { positionGroup, slotMinutes } from '../../Volunteers';
 import { CalendarSubscription } from './CalendarSubscription';
+import { MonthNavigation, Pages } from './Pagination';
 import { PositionStatus, useScheduleChange } from './TeamControls';
 
 type OpenPlan = (view: PlannerView) => void;
@@ -239,7 +242,7 @@ function Openings(props: { entries: Opening[]; onPlan: OpenPlan }) {
     );
   }
   return (
-    <ul className="max-w-3xl divide-y divide-border">
+    <ul className="divide-y divide-border">
       {props.entries.map(({ planId, position, date, time, service }) => (
         <li key={position.id}>
           <Button
@@ -281,13 +284,14 @@ export function ScheduleWorkspace(props: {
   accountKey?: string;
   onCalendar?: CalendarAction;
   onVerifyEmail?: () => Promise<boolean>;
-  openings?: Opening[];
+  openings?: OpeningPage;
+  onOpenings?: (view: OpeningsView) => void;
   onChange?: ScheduleAction;
   onRefresh: () => void;
   onPlan: OpenPlan;
 }) {
   const t = useTranslations('Planner');
-  const { personal, onChange } = props;
+  const { personal, onChange, openings, onOpenings } = props;
   return (
     <div data-private="" className="wrap-anywhere">
       <WorkspacePageHeader
@@ -299,7 +303,24 @@ export function ScheduleWorkspace(props: {
           </Button>
         }
       />
-      {props.openings && <Openings entries={props.openings} onPlan={props.onPlan} />}
+      {openings && onOpenings && (
+        <section className="max-w-3xl">
+          <MonthNavigation
+            month={openings.month}
+            onChange={(month) => {
+              onOpenings({ month, page: 0 });
+            }}
+          />
+          <Openings entries={openings.rows} onPlan={props.onPlan} />
+          <Pages
+            page={openings.page}
+            hasNext={openings.hasNext}
+            onPage={(page) => {
+              onOpenings({ month: openings.month, page });
+            }}
+          />
+        </section>
+      )}
       {personal && onChange && (
         <WorkspaceColumns className="@2xl:grid-cols-[minmax(0,1.3fr)_minmax(16rem,0.7fr)]">
           <section className="min-w-0 @2xl:border-e @2xl:border-border @2xl:pe-4">

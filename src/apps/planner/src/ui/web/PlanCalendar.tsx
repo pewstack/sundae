@@ -9,18 +9,12 @@ import {
 } from '@sundae/design-system/components/dialog';
 import { Timeline, TimelineItem } from '@sundae/design-system/components/timeline';
 import { cn } from '@sundae/design-system/lib/utils';
-import {
-  ArrowUpRightIcon,
-  BanIcon,
-  CalendarDaysIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  XIcon,
-} from 'lucide-react';
+import { ArrowUpRightIcon, BanIcon, CalendarDaysIcon, XIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useFormatter, useLocale, useNow, useTranslations } from 'use-intl';
 import type { AgendaEntry, PlanCalendar } from '../../contracts';
 import { dateAtOffset, localDate } from '../../Schedule';
+import { MonthNavigation, moveMonth } from './Pagination';
 import type { PlanNavigation } from './usePlanNavigation';
 
 type CalendarProps = {
@@ -29,20 +23,6 @@ type CalendarProps = {
   navigation: PlanNavigation;
   scheduleLink?: string;
 };
-
-function moveMonth(day: string, offset: number) {
-  const date = new Date(day);
-  const target = date.getUTCDate();
-  date.setUTCDate(1);
-  date.setUTCMonth(date.getUTCMonth() + offset);
-  if (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) {
-    return null;
-  }
-  const last = new Date(date);
-  last.setUTCMonth(last.getUTCMonth() + 1, 0);
-  date.setUTCDate(Math.min(target, last.getUTCDate()));
-  return date.toISOString().slice(0, 10);
-}
 
 function keyboardDay(event: React.KeyboardEvent, day: string, column: number) {
   switch (event.key) {
@@ -86,8 +66,6 @@ function Month(props: CalendarProps) {
   const [cursor, setCursor] = useState(
     [day, today].find((date) => date.startsWith(month)) ?? first,
   );
-  const previous = moveMonth(first, -1);
-  const next = moveMonth(first, 1);
   const last = new Date(first);
   last.setUTCMonth(last.getUTCMonth() + 1, 0);
   // English (US) starts on Sunday. The French, Swedish and Russian catalogues start on Monday.
@@ -98,11 +76,6 @@ function Month(props: CalendarProps) {
     { length: 7 },
     (_, index) => new Date(Date.UTC(2023, 0, 1 + weekStart + index)),
   );
-  const label = format.dateTime(new Date(first), {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
 
   function dayCell(index: number) {
     const number = index - start + 1;
@@ -166,40 +139,17 @@ function Month(props: CalendarProps) {
 
   return (
     <div>
-      <div className="mb-2 flex items-center">
-        <h2 className="me-auto text-heading-2 text-heading" aria-live="polite">
-          {label}
-        </h2>
-        <Button
-          variant="ghost"
-          size="icon"
-          id="planner-month-previous"
-          aria-label={t('previous_month')}
-          disabled={!previous}
-          onClick={() => {
-            if (previous) {
-              props.navigation.changeMonth(previous.slice(0, 7), 'planner-month-previous');
-            }
-          }}
-        >
-          <ChevronLeftIcon aria-hidden="true" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          id="planner-month-next"
-          aria-label={t('next_month')}
-          disabled={!next}
-          onClick={() => {
-            if (next) {
-              props.navigation.changeMonth(next.slice(0, 7), 'planner-month-next');
-            }
-          }}
-        >
-          <ChevronRightIcon aria-hidden="true" />
-        </Button>
-      </div>
-      <table className="w-full table-fixed text-body-sm" aria-label={label} data-numeric>
+      <MonthNavigation
+        month={month}
+        onChange={(target, focus) => {
+          props.navigation.changeMonth(target, focus);
+        }}
+      />
+      <table
+        className="w-full table-fixed text-body-sm"
+        aria-labelledby="planner-month"
+        data-numeric
+      >
         <thead>
           <tr>
             {weekdays.map((date) => (

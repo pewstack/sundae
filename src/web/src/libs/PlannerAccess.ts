@@ -5,6 +5,7 @@ import type {
   HistoryAction,
   OverviewActions,
   OverviewView,
+  OpeningsView,
   CalendarAction,
   ScheduleAction,
   MusicActions,
@@ -310,11 +311,11 @@ function scheduleAction(
   };
 }
 
-export async function getScheduleAccess(params: DashboardParams, view: 'personal' | 'openings') {
+export async function getScheduleAccess(params: DashboardParams, view: 'personal' | OpeningsView) {
   const { churchName, target, access, user } = await workspace(params);
   const scope = { ...access, userId: target.userId };
-  if (view === 'openings') {
-    const openings = access.coordinatorId && (await readOpenings(scope));
+  if (view !== 'personal') {
+    const openings = access.coordinatorId && (await readOpenings({ ...scope, view }));
     if (!openings) {
       notFound();
     }

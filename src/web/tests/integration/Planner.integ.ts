@@ -1625,8 +1625,10 @@ test.describe('Volunteer scheduling', () => {
         await submitSchedule(change, { userId: 'editor', reviewedWarnings }),
     };
   };
-  const openings = async (userId = 'editor') =>
-    await readOpenings({ db: store.db, churchId: 'north', userId });
+  const openings = async (userId = 'editor') => {
+    const result = await readOpenings({ db: store.db, churchId: 'north', userId });
+    return result?.rows ?? null;
+  };
   const candidates = async (request: unknown, userId = 'editor') =>
     await readCandidates({ db: store.db, churchId: 'north', userId, request });
   const serviceId = plan.times[0]?.id ?? '';
@@ -2698,6 +2700,112 @@ test.describe('Volunteer scheduling', () => {
     await accept(target.id);
   });
 
+  test('pages five years of openings by service month with conflicts outside the page', async () => {
+    const { db } = store;
+    const scope = { db, churchId: 'north', userId: 'editor' };
+    // Five roles per week, plus an accepted role sorted before the visible rows.
+    // The last December rehearsal coincides with the first, and January's first
+    // accepted rehearsal coincides with the second December rehearsal.
+    await db.$client.query(`
+      INSERT INTO planner_plan
+        (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+        SELECT 'north', n, '${serviceType.id}', date '2031-12-01' + n * 7, 'UTC', '', '', '', '', '',
+          jsonb_build_array(
+            jsonb_build_object('id','service','kind','service','dayOffset',0,'time','09:00'),
+            jsonb_build_object('id','practice','kind','rehearsal','time','19:30',
+              'dayOffset',CASE WHEN n IN (4,5) THEN -32 ELSE -4 END))
+        FROM generate_series(0, 259) n;
+      INSERT INTO planner_position (church_id, plan_id, id, name, user_id, membership, status)
+        SELECT 'north', id, id || '-' || role, 'Role ' || role,
+          CASE WHEN role = 0 THEN 'editor' WHEN role = 1 THEN 'musician' END,
+          CASE WHEN role = 0 THEN '["a",null]' WHEN role = 1 THEN '["b","direct"]' END,
+          CASE WHEN role = 0 OR (role = 1 AND id = '5') THEN 'accepted'
+            WHEN role = 1 THEN 'assigned' END
+        FROM planner_plan CROSS JOIN generate_series(0, 5) role;
+      INSERT INTO planner_unavailable (church_id, user_id, date)
+        VALUES ('north', 'musician', '2031-11-27');
+    `);
+
+    const client = await db.$client.connect();
+    const reads = mock.method(client, 'query');
+    client.release();
+    const first = await readOpenings(scope);
+    reads.mock.restore();
+    // Count real rows fetched, including the lookahead and one warning per active assignee.
+    const queries: unknown[] = reads.mock.calls.map((call) => call.result);
+    const responses = await Promise.all(queries.filter((result) => result instanceof Promise));
+    expect(responses).toMatchObject([
+      { command: 'BEGIN' },
+      { rowCount: 3 },
+      { rowCount: 1 },
+      { rowCount: 21 },
+      { rowCount: 4 },
+      { command: 'COMMIT' },
+    ]);
+    expect(first).toMatchObject({ month: '2031-12', page: 0, hasNext: true });
+    expect(first?.rows).toHaveLength(20);
+    expect(first?.rows[0]?.position).toMatchObject({ id: '0-1', overlap: true, unavailable: true });
+    expect(first?.rows[5]?.position).toMatchObject({
+      id: '1-1',
+      overlap: true,
+      unavailable: false,
+    });
+    expect(first?.rows[10]?.position).toMatchObject({ id: '2-1', overlap: false });
+    expect(first?.rows.at(-1)?.position.id).toBe('3-5');
+
+    const read = async (month: string, page = 0) =>
+      await readOpenings({ ...scope, view: { month, page } });
+    const second = await read('2031-12', 1);
+    expect(second).toMatchObject({ month: '2031-12', page: 1, hasNext: false });
+    expect(second?.rows).toHaveLength(5);
+    expect(second?.rows[0]?.position).toMatchObject({
+      id: '4-1',
+      overlap: true,
+      unavailable: true,
+    });
+    const january = await read('2032-01');
+    expect(january?.rows[0]?.position.id).toBe('5-2');
+    const later = await read('2035-12');
+    expect(later?.rows[0]?.date).toMatch(/^2035-12/u);
+    expect(await read('2031-13')).toBeNull();
+    expect(await read('2031-12', -1)).toBeNull();
+  });
+
+  test('finds an overnight conflict between rehearsals at opposite offset limits', async () => {
+    const service = plan.times.filter((slot) => slot.id === serviceId);
+    const rehearsal = (dayOffset: number, time: string) => [
+      ...service,
+      {
+        id: crypto.randomUUID(),
+        kind: 'rehearsal' as const,
+        label: '',
+        dayOffset,
+        time,
+        minutes: 45,
+      },
+    ];
+    const first = await create('2031-12-31', rehearsal(366, '23:45'));
+    expect(await schedule({ ...first, type: 'request', version: 3 })).toBe('ok');
+    await accept(first.id);
+    // The rehearsals meet on New Year's Day 2033, 733 days between service dates.
+    const second = await create('2034-01-02', rehearsal(-366, '00:15'));
+    const read = async () =>
+      await readOpenings({
+        db: store.db,
+        churchId: 'north',
+        userId: 'editor',
+        view: { month: '2034-01', page: 0 },
+      });
+    const overlap = await read();
+    expect(overlap?.rows).toMatchObject([{ planId: second.id, position: { overlap: true } }]);
+    await store.db.$client.query('UPDATE planner_plan SET times=$1 WHERE id=$2', [
+      JSON.stringify(rehearsal(-366, '00:30')),
+      second.id,
+    ]);
+    const adjacent = await read();
+    expect(adjacent?.rows).toMatchObject([{ planId: second.id, position: { overlap: false } }]);
+  });
+
   test('hides accepted positions from openings but keeps their rehearsal conflicts', async () => {
     const first = await create('2031-03-02');
     expect(await schedule({ ...first, type: 'request', version: 3 })).toBe('ok');
@@ -3552,6 +3660,10 @@ test.describe('Volunteer scheduling', () => {
     const draft = await detail(late.id);
     const positions = draft?.team?.positions;
     expect(positions).toMatchObject([{ overlap: false }, { overlap: false }]);
+    expect(await openings()).toMatchObject([
+      { position: { overlap: false } },
+      { position: { overlap: false } },
+    ]);
     const positionId = positions?.find((row) => row.serviceId === early.serviceId)?.id ?? '';
     expect(await schedule({ ...late, type: 'request', version: 5 })).toBe('ok');
     expect(await schedule({ id: late.id, positionId, type: 'request', version: 6 })).toBe('ok');

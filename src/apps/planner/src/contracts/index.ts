@@ -376,6 +376,14 @@ export type Opening = {
   position: TeamPosition;
 };
 
+export type OpeningsView = Pick<PlannerView, 'month' | 'page'>;
+export type OpeningPage = {
+  month: string;
+  page: number;
+  hasNext: boolean;
+  rows: Opening[];
+};
+
 export type CalendarLink = { url: string; generation: string };
 export type CalendarAction = (
   operation: 'generate' | 'revoke',

@@ -2,7 +2,6 @@ import type { Database } from '@sundae/libs/db';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type {
   Duty,
-  Opening,
   PersonalSchedule,
   Plan,
   PositionWarnings,
@@ -14,7 +13,6 @@ import { dutyTimes, indexOverlaps, remainingDuty, unavailableDuring } from '../.
 import {
   plannerPlanTable as plan,
   plannerCalendarTable as calendar,
-  plannerServiceTypeTable as service,
   plannerPublicationTable as publication,
   plannerPositionTable as position,
   plannerUnavailableTable as unavailable,
@@ -70,7 +68,6 @@ export const scheduleStarts = sql<Record<string, number>>`(
 type BoardScope = ChurchScope & {
   userId: string;
   personal?: boolean;
-  openingsOnly?: boolean;
   planId?: string;
 };
 type Accounts = Awaited<ReturnType<typeof roster>>;
@@ -106,16 +103,11 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
       timezone: plan.timezone,
       venue: plan.venue,
       cancelled: plan.cancelled,
-      service: service.name,
       published: publication.id,
       starts: scheduleStarts,
     })
     .from(position)
     .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
-    .innerJoin(
-      service,
-      and(eq(service.churchId, plan.churchId), eq(service.id, plan.serviceTypeId)),
-    )
     .leftJoin(
       publication,
       and(
@@ -157,14 +149,10 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
       intervals: active ? duty.intervals : [],
     };
   });
-  const visible = duties.filter(({ row, user, times }) => {
-    // Accepted duties still block other positions. A revoked assignee leaves an opening.
-    if (scope.openingsOnly && user && row.position.status === 'accepted') {
-      return false;
-    }
-    // The plan board includes ended positions. Personal schedules and openings only show remaining duties.
-    return planId ? row.position.planId === planId : times.length > 0;
-  });
+  // The plan board includes ended positions. Personal schedules only show remaining duties.
+  const visible = duties.filter(({ row, times }) =>
+    planId ? row.position.planId === planId : times.length > 0,
+  );
   const users = new Set(
     visible.flatMap(({ user, intervals }) => (user && intervals.length ? [user.userId] : [])),
   );
@@ -219,7 +207,7 @@ export async function warningsChanged(
   });
 }
 
-function positionDetails(row: PositionRow, user: ReturnType<typeof assignee>) {
+export function positionDetails(row: PositionRow, user: ReturnType<typeof assignee>) {
   return {
     ...staffingRole(row, user),
     locksSchedule: locksSchedule(row),
@@ -311,25 +299,6 @@ const readOnly = {
   isolationLevel: 'repeatable read',
   accessMode: 'read only',
 } as const;
-
-export async function readOpenings(options: ReadScope): Promise<Opening[] | null> {
-  return await options.db.transaction(async (db) => {
-    const data = await board({ ...options, db, openingsOnly: true });
-    if (!data) {
-      return null;
-    }
-    return data.result.map(({ row, entry }) => ({
-      planId: row.position.planId,
-      date: row.date,
-      service: row.service,
-      position: entry,
-      time: dutyTimes(row.times, entry.serviceId)
-        .filter((time) => time.kind === 'service')
-        .map((time) => time.time)
-        .join(' · '),
-    }));
-  }, readOnly);
-}
 
 export async function readPersonalSchedule(options: ReadScope): Promise<PersonalSchedule | null> {
   return await options.db.transaction(async (db) => {

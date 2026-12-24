@@ -17,6 +17,7 @@ import type {
   SongHistoryView,
 } from '../../contracts';
 import { initialHistory } from '../../History';
+import { Pages } from './Pagination';
 import { useHistory } from './useHistory';
 
 type Link = (view: PlannerView) => string;
@@ -84,36 +85,6 @@ function Events(props: { rows: Appearance[]; planLink?: Link }) {
         );
       })}
     </ol>
-  );
-}
-
-function Pages(props: { page: number; hasNext: boolean; onPage: (page: number) => void }) {
-  const t = useTranslations('Planner');
-  if (!props.page && !props.hasNext) {
-    return null;
-  }
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <Button
-        variant="link"
-        disabled={!props.page}
-        onClick={() => {
-          props.onPage(props.page - 1);
-        }}
-      >
-        {t('previous')}
-      </Button>
-      <output>{t('page', { page: props.page + 1 })}</output>
-      <Button
-        variant="link"
-        disabled={!props.hasNext}
-        onClick={() => {
-          props.onPage(props.page + 1);
-        }}
-      >
-        {t('next')}
-      </Button>
-    </div>
   );
 }
 

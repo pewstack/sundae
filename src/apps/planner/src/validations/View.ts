@@ -50,6 +50,8 @@ const view = z.strictObject({
   page: z.int().min(0).max(1_000_000),
 }) satisfies z.ZodType<PlannerView>;
 
+export const openingsViewSchema = view.pick({ month: true, page: true });
+
 export const plannerViewSchema = view.refine((value) => {
   if (!value.plan) {
     const { serviceId, panel, itemId, positionId, returnTo } = value;
