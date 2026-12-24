@@ -27,6 +27,11 @@ const previous = {
   order: { items: [welcome, song, repeat], targetMinutes: 45 },
 };
 
+const selection = (serviceIds: string[] | null) => ({
+  ...previous,
+  order: { ...previous.order, items: [{ ...song, serviceIds }] },
+});
+
 describe(planChanges, () => {
   it('reports adding, changing and clearing a placement on one appearance', () => {
     const placed = (placement: 'response' | 'closing') => ({
@@ -38,6 +43,13 @@ describe(planChanges, () => {
     expect(planChanges(placed('closing'), placed('response'))).toStrictEqual(updated);
     expect(planChanges(previous, placed('closing'))).toStrictEqual(updated);
     expect(requiresSongsToPublish(placed('closing').order, previous.order)).toBeFalsy();
+  });
+
+  it('ignores selection order and distinguishes all future services', () => {
+    const approved = selection(['early', 'late']);
+    expect(planChanges(selection(['late', 'early']), approved)).toStrictEqual([]);
+    expect(planChanges(selection(null), approved)).toMatchObject([{ kind: 'updated' }]);
+    expect(planChanges(selection(['early']), approved)).toMatchObject([{ kind: 'updated' }]);
   });
 
   it('distinguishes a first publication from an unchanged draft with a later version', () => {

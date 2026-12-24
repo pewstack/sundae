@@ -3,6 +3,7 @@ import type { OrderItem, Plan, PlannerSnapshot, Rotation } from '@sundae/app-pla
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
   changePlanner,
+  changeSchedule,
   copyItems,
   planBatch,
   planStatus,
@@ -304,14 +305,30 @@ describe(getPlannerAccess, () => {
   });
 
   it('keeps withdrawal controls without opening candidate lookup', async () => {
+    const position = { name: 'Sound', serviceId: null, overlap: false, unavailable: false };
+    const volunteer = { userId: 'sam', name: 'Sam' };
     vi.mocked(readPlanner).mockResolvedValue({
       ...base,
       active: { ...active, cancelled: true },
-      team: { ...team, withdrawOnly: true },
+      team: {
+        withdrawOnly: true,
+        positions: [
+          { ...position, id: positionId, status: 'revoked' },
+          { ...position, id: 'second', status: 'accepted', volunteer },
+        ],
+      },
     });
     const { actions } = await getPlannerAccess(params, teams);
-    expect(actions.schedule).toBeDefined();
     expect(actions.candidates).toBeUndefined();
+    const flags = { overlap: false, unavailable: false };
+    const reviewedWarnings = [
+      { ...flags, id: positionId, status: 'revoked', volunteer: undefined },
+      { ...flags, id: 'second', status: 'accepted', volunteer: { userId: volunteer.userId } },
+    ];
+    await actions.verify();
+    expect(planStatus).toHaveBeenCalledWith(expect.objectContaining({ reviewedWarnings }));
+    await actions.schedule?.({ ...source, type: 'assign', positionId, userId: null });
+    expect(changeSchedule).toHaveBeenCalledWith(expect.objectContaining({ reviewedWarnings }));
   });
 
   it('drops staffing targets for readers without granting publisher controls', async () => {

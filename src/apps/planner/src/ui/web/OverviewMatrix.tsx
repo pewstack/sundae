@@ -95,9 +95,7 @@ function Row(
 function PlanRows(props: Columns & { navigation: OverviewNavigation }) {
   const t = useTranslations('Planner');
   const { columns, navigation } = props;
-  const hasReadings = columns.some(({ plan, services }) =>
-    services.some((service) => service.reading && service.reading !== plan.scripture),
-  );
+  const hasReadings = columns.some(({ services }) => services.some((service) => service.reading));
   return (
     <Section section="plan_column" navigation={navigation}>
       {(['speaker', 'scripture', 'series', 'season', 'theme', 'worshipLeader'] as const).map(

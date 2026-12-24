@@ -5,6 +5,7 @@ import type {
   PersonalSchedule,
   Plan,
   PositionWarnings,
+  ReviewedPosition,
   Team,
   TeamPosition,
 } from '../../contracts';
@@ -146,7 +147,7 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
               eq(position.membership, actor.membership),
               inArray(position.status, ['pending', 'accepted', 'declined']),
             )
-          : eq(plan.cancelled, false),
+          : or(eq(plan.cancelled, false), planId ? eq(plan.id, planId) : undefined),
         selectedDate && participants
           ? and(
               or(eq(position.planId, planId ?? ''), inArray(position.userId, participants)),
@@ -211,18 +212,36 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
   return { result, dates, accounts };
 }
 
+export function matchesAssignment(
+  reviewed: PositionWarnings | ReviewedPosition | undefined,
+  current: { position: PositionRow; user: ReturnType<typeof assignee> },
+) {
+  return (
+    reviewed &&
+    'status' in reviewed &&
+    reviewed.status === staffingRole(current.position, current.user).status &&
+    reviewed.volunteer?.userId === current.user?.userId
+  );
+}
+
 export async function warningsChanged(
   scope: ChurchScope & { userId: string; planId: string; accounts?: Accounts },
-  reviewed: PositionWarnings[],
+  reviewed: (PositionWarnings | ReviewedPosition)[],
 ) {
   if (!reviewed.length) {
     return false;
   }
   const duties = await readDuties(scope, Date.now());
-  const current = new Map(duties?.result.map(({ row, warnings }) => [row.position.id, warnings]));
-  return reviewed.some(({ id, overlap, unavailable: wasUnavailable }) => {
-    const flags = current.get(id);
-    return !flags || flags.overlap !== overlap || flags.unavailable !== wasUnavailable;
+  const current = new Map(duties?.result.map((duty) => [duty.row.position.id, duty]));
+  return reviewed.some((entry) => {
+    const duty = current.get(entry.id);
+    return (
+      !duty ||
+      duty.warnings.overlap !== entry.overlap ||
+      duty.warnings.unavailable !== entry.unavailable ||
+      ('status' in entry &&
+        !matchesAssignment(entry, { position: duty.row.position, user: duty.user }))
+    );
   });
 }
 

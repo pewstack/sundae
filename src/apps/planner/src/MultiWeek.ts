@@ -82,11 +82,10 @@ export type SummaryItem = Pick<
 export function serviceSummary(options: {
   slot: Pick<PlanTime, 'id' | 'time'>;
   items: SummaryItem[];
-  scripture: string;
   music: boolean;
   positions?: OverviewRole[];
 }): OverviewService {
-  const { slot, items, scripture, music, positions } = options;
+  const { slot, items, music, positions } = options;
   const included = items.filter((item) => includesService(item, slot.id));
   const appearances = included.flatMap<OverviewSong>(
     ({ id, kind, title, section, key, placement }) =>
@@ -103,11 +102,10 @@ export function serviceSummary(options: {
     opening: opening?.kind === 'song' ? opening.title : '',
     openingId: opening?.id,
     music: appearances,
-    reading:
-      included
-        .filter((item) => item.kind === 'reading')
-        .map((item) => item.title)
-        .join(' · ') || scripture,
+    reading: included
+      .filter((item) => item.kind === 'reading')
+      .map((item) => item.title)
+      .join(' · '),
     songs: songs.length,
     keyed: songs.filter((song) => song.key).length,
     missing: included.filter((item) => item.kind === 'placeholder').length,

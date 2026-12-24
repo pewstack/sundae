@@ -284,6 +284,7 @@ function ReviewDates(props: {
   const format = useFormatter();
   const { dates, schedule } = props.review;
   const { rule } = props;
+  const service = props.overview.types.find((item) => item.id === rule.serviceTypeId)?.name;
   return (
     <section className="grid min-w-0 gap-2">
       <h3 ref={focusReview} tabIndex={-1} className="text-heading-4 text-primary">
@@ -291,13 +292,7 @@ function ReviewDates(props: {
       </h3>
       {rule.type === 'repeat' && (
         <p className="text-heading-4">
-          {[
-            props.overview.types.find((item) => item.id === rule.serviceTypeId)?.name,
-            rule.series,
-            rule.season,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          {[service, rule.series, rule.season].filter(Boolean).join(' · ')}
         </p>
       )}
       {rule.type === 'rotate' && (
@@ -323,18 +318,30 @@ function ReviewDates(props: {
         </>
       )}
       <ul className="divide-y divide-border">
-        {dates.map((row, index) => {
+        {dates.map((row) => {
           const lesson = (rule.type === 'repeat' ? rule.lessons?.[row.date] : undefined) ?? {
             theme: '',
             scripture: '',
           };
           const person = props.overview.team?.people.find((entry) => entry.userId === row.userId);
           return (
-            <li key={row.date + String(index)} className="grid min-w-0 gap-1 py-2">
+            <li key={row.plan?.id ?? row.date} className="grid min-w-0 gap-1 py-2">
               <div className="flex flex-wrap items-baseline gap-2">
                 <time className="text-label" dateTime={row.date}>
                   {format.dateTime(new Date(row.date), { timeZone: 'UTC', dateStyle: 'full' })}
                 </time>
+                {row.plan && (
+                  <span>
+                    {[
+                      row.plan.title || service,
+                      row.plan.times.join(', '),
+                      row.plan.timezone,
+                      row.plan.venue,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
                 {person && <strong>{person.name || t('unnamed')}</strong>}
                 {row.skip && <Badge variant="secondary">{t(row.skip)}</Badge>}
                 {row.warnings?.unavailable && <Badge variant="warning">{t('date_conflict')}</Badge>}

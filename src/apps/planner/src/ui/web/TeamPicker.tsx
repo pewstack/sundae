@@ -105,7 +105,7 @@ function Assignment(props: PickerProps & { locked: boolean }) {
             {t('retry')}
           </Button>
         )}
-        {(!props.locked || entry.locksSchedule) && (
+        {(!plan.cancelled || entry.locksSchedule) && (
           <Button
             variant="destructive-ghost"
             onClick={() => {

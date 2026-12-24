@@ -10,7 +10,7 @@ import type {
   ScheduleAction,
   MusicActions,
   PlanSource,
-  PositionWarnings,
+  ReviewedPosition,
   PlannerActions,
   PlannerResult,
   PlannerSnapshot,
@@ -291,7 +291,7 @@ async function workspace(params: DashboardParams) {
 
 function scheduleAction(
   target: Target,
-  draft?: { id: string; reviewedWarnings: PositionWarnings[] },
+  draft?: { id: string; reviewedWarnings: ReviewedPosition[] },
 ): ScheduleAction {
   return async (change) => {
     'use server';
@@ -512,8 +512,14 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
     source: published ? 'published' : 'draft',
   };
   const reviewedWarnings = snapshot.team?.positions
-    .filter((entry) => entry.volunteer && !snapshot.team?.withdrawOnly)
-    .map(({ id, overlap, unavailable }) => ({ id, overlap, unavailable }));
+    .filter((entry) => entry.status !== 'open')
+    .map(({ id, status, volunteer, overlap, unavailable }) => ({
+      id,
+      status,
+      volunteer: volunteer && { userId: volunteer.userId },
+      overlap,
+      unavailable,
+    }));
   const coordinator = showsStaffing(snapshot);
   const reporting = Boolean(snapshot.completions?.length);
   const review = publisherReview(snapshot, access);

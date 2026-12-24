@@ -75,7 +75,6 @@ function summary(slot: PlanTime) {
   return serviceSummary({
     slot,
     items: music,
-    scripture: 'John 4',
     music: false,
     positions: roles,
   });
@@ -234,6 +233,39 @@ describe(OverviewWorkspace, () => {
       .element(page.getByRole('row', { name: /^Music readiness/u }))
       .toHaveTextContent(/09:00.*1\/1.*11:00.*2\/3/u);
     await expect.element(page.getByText(/Charts pinned/u)).not.toBeInTheDocument();
+  });
+
+  it('shows a scheduled reading matching the plan scripture only at its service time', async () => {
+    const reading: OrderItem = {
+      ...newItem(),
+      kind: 'reading',
+      title: plan.scripture,
+      serviceIds: [late.id],
+    };
+    const services = [early, late].map((slot) =>
+      serviceSummary({ slot, items: [reading], music: false }),
+    );
+    await render(matrix({ columns: [{ ...plan, services }] }));
+    const scripture = page.getByRole('row', { name: /^Scripture John/u });
+    await expect.element(scripture.getByRole('link')).toHaveAttribute('href', '#water');
+    const row = page.getByRole('row', { name: /^Scripture reading/u });
+    await expect.element(row).toHaveTextContent(/09:00.*—.*11:00.*John 4/u);
+    await expect.element(row.getByRole('link')).toHaveAttribute('href', '#water/order/late');
+  });
+
+  it('keeps both Music links when different songs have matching readiness counts', async () => {
+    const services = [early, late].map((slot) =>
+      serviceSummary({
+        slot,
+        items: [{ ...newItem(), kind: 'song', title: 'Light', key: 'G', id: slot.id }],
+        music: true,
+      }),
+    );
+    await render(matrix({ columns: [{ ...plan, services }] }));
+    const links = page.getByRole('row', { name: /^Music readiness/u }).getByRole('link');
+    await expect.element(links.first()).toHaveAttribute('href', '#water/music/early');
+    await expect.element(links.last()).toHaveAttribute('href', '#water/music/late');
+    await expect.element(links.last()).toHaveAccessibleDescription(late.time);
   });
 
   it('keeps duplicate positions actionable and distinguishes an absent role from an opening', async () => {

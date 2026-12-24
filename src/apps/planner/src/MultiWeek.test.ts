@@ -64,7 +64,6 @@ describe(musicReadiness, () => {
         song,
         { ...newItem(), kind: 'reading', title: 'Psalm 23' },
       ],
-      scripture: 'John 3',
       music: false,
     });
     expect(summary).toMatchObject({
@@ -91,7 +90,6 @@ describe(serviceSummary, () => {
   ];
   const options = {
     items: items.map((item) => ({ ...item, pinned: Boolean(item.revisionId) })),
-    scripture: 'John 12',
     music: true,
   };
 
@@ -104,7 +102,7 @@ describe(serviceSummary, () => {
       keyed: 2,
       pinned: 3,
       missing: 1,
-      reading: options.scripture,
+      reading: '',
     });
     expect(first.music).toStrictEqual([
       { id: 'prelude', title: 'Light', section: 'before', kind: 'song', key: 'G' },

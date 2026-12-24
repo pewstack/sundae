@@ -13,7 +13,13 @@ import type { DbExecutor } from '@sundae/libs/db';
 import { allows } from '@sundae/libs/registry';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { plannerApp } from '../../AppDefinition';
-import type { LeaderChoice, Position, ServiceOrder, TeamPosition } from '../../contracts';
+import type {
+  LeaderChoice,
+  OrderItem,
+  Position,
+  ServiceOrder,
+  TeamPosition,
+} from '../../contracts';
 import { positionGroup } from '../../Volunteers';
 import { plannerPositionTable as position } from '../index';
 import type { Scope } from './Music';
@@ -247,9 +253,11 @@ function resolvedName(account: Account | undefined, fallback: string) {
   return fallback;
 }
 
+type LeaderItem = Pick<OrderItem, 'id' | 'positionId' | 'memberId' | 'leader'>;
+
 export async function leaderAccounts(
   scope: ChurchScope & { coordinatorId?: string },
-  data: { positions: PositionRow[]; orders: ServiceOrder[] },
+  data: { positions: PositionRow[]; orders: { items: LeaderItem[] }[] },
 ) {
   const items = data.orders.flatMap((order) => order.items);
   const linked = new Set(items.map((item) => item.positionId));
@@ -262,8 +270,8 @@ export async function leaderAccounts(
   return ids.size ? await roster(scope, [...ids]) : new Map<string, Account>();
 }
 
-export function resolveOrder(options: {
-  order: ServiceOrder;
+export function resolveOrder<Item extends LeaderItem>(options: {
+  order: { items: Item[]; targetMinutes: number | null };
   positions: PositionRow[];
   accounts: Map<string, Account>;
 }) {

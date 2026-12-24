@@ -233,9 +233,7 @@ describe(OverviewWorkspace, () => {
 
   it('links each published time to its own service', async () => {
     const times = [...active.times, late];
-    const services = times.map((slot) =>
-      serviceSummary({ slot, items: [], music: false, scripture: '' }),
-    );
+    const services = times.map((slot) => serviceSummary({ slot, items: [], music: false }));
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
         <OverviewWorkspace
@@ -736,7 +734,9 @@ describe(PlannerWorkspace, () => {
     await expect.element(second).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('allows clearing and removing an ended position while later services remain editable', async () => {
+  const endedStatuses = ['assigned', 'declined', 'pending'] as const;
+
+  it.each(endedStatuses)('clears and removes an ended %s position', async (status) => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
     const early = { id: 'early', kind: 'service', dayOffset: 0, time: '08:00', label: '' } as const;
@@ -748,8 +748,8 @@ describe(PlannerWorkspace, () => {
           id: 'piano',
           name: 'Piano',
           serviceId: early.id,
-          status: 'pending',
-          locksSchedule: true,
+          status,
+          locksSchedule: status === 'pending',
           overlap: false,
           unavailable: false,
         },
@@ -769,6 +769,8 @@ describe(PlannerWorkspace, () => {
     const remove = page.getByRole('button', { name: 'Remove Piano' });
     await expect.element(volunteer).not.toBeInTheDocument();
     await expect.element(remove).not.toBeInTheDocument();
+    const send = page.getByRole('button', { name: 'Send request' });
+    await expect.element(send).not.toBeInTheDocument();
     await page.getByRole('button', { name: 'Clear assignment' }).click();
     expect(schedule).toHaveBeenCalledExactlyOnceWith({
       type: 'assign',

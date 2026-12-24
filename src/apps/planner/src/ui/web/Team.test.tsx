@@ -180,9 +180,8 @@ describe(ServiceTeam, () => {
     await expect
       .element(picker.getByRole('button', { name: 'Send request' }))
       .not.toBeInTheDocument();
-    await expect
-      .element(picker.getByRole('button', { name: 'Clear assignment' }))
-      .not.toBeInTheDocument();
+    const clear = picker.getByRole('button', { name: 'Clear assignment' });
+    await expect.element(clear).toBeEnabled();
     await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 2 confirmed');
     await userEvent.keyboard('{Escape}');
     const rail = page.getByRole('complementary', { name: 'Plan information' });

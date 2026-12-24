@@ -107,12 +107,26 @@ function itemChanges(options: {
     options.leaderChanged ||
     fields.some((key) => previous[key] !== item[key]) ||
     chartDetailsChanged(item, previous) ||
-    previous.serviceIds?.join(',') !== item.serviceIds?.join(',')
+    previous.serviceIds?.toSorted().join(',') !== item.serviceIds?.toSorted().join(',')
   ) {
     changes.push({ kind: 'updated', ...ref });
   }
   return changes;
 }
+
+export const publicationFields = [
+  'date',
+  'timezone',
+  'title',
+  'theme',
+  'series',
+  'season',
+  'speaker',
+  'worshipLeader',
+  'venue',
+  'scripture',
+  'notes',
+] as const;
 
 // Persist structured differences, so the member can read or share them in their own language.
 export function planChanges(next: Contents, previous?: Contents): PlanDifference[] {
@@ -124,19 +138,7 @@ export function planChanges(next: Contents, previous?: Contents): PlanDifference
   if (previous.serviceTypeId !== next.serviceTypeId || previous.serviceName !== next.serviceName) {
     details.fields.push('service_type');
   }
-  for (const field of [
-    'date',
-    'timezone',
-    'title',
-    'theme',
-    'series',
-    'season',
-    'speaker',
-    'worshipLeader',
-    'venue',
-    'scripture',
-    'notes',
-  ] as const) {
+  for (const field of publicationFields) {
     if (previous[field] !== next[field]) {
       details.fields.push(field);
     }

@@ -32,6 +32,8 @@ Under **Organization → Churches**, check **Church time zone** and choose **Sav
 
 On desktop, press Enter on a marked day to focus the first matching plan, even on a later page. Press Enter again to open it. Focus moves to **Plans** (**Back to plans**). Use it to restore your filters, month, groups, scroll position and row focus. On a tab, Left and Right move between tabs. With unsaved edits, press Enter to switch.
 
+Search text, series and season stay out of shared links. Back restores recent filters from an encrypted cookie for your current session and church. Older filters drop out as the cookie fills.
+
 ## Prepare Sunday
 
 1. In **Plans**, choose **New service type** for your first service. Enter the name, usual start, venue and **Service time zone**. Change defaults later under **Service types**.

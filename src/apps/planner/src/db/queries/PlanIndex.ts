@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import type {
   AdjacentPlan,
   AgendaEntry,
+  OrderItem,
   Plan,
   PlanCalendar,
   PlannerView,
@@ -9,7 +10,7 @@ import type {
   PlanTime,
 } from '../../contracts';
 import { roleCoverage } from '../../MultiWeek';
-import { planChanges } from '../../Publication';
+import { publicationFields } from '../../Publication';
 import { localDate, maxDayOffset } from '../../Schedule';
 import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
 import type { ChurchScope } from './Volunteers';
@@ -150,27 +151,70 @@ async function calendarFor(scope: IndexScope): Promise<PlanCalendar> {
   return { day, month, markers, agenda };
 }
 
-// Only published drafts on this page need their orders compared. Keep both
-// unredacted orders server-side and resolve linked names in one roster read.
+type LinkedLeader = Pick<OrderItem, 'id' | 'leader' | 'positionId' | 'memberId'> & {
+  approvedUser?: string;
+};
+
+// Match orderedItems: the relative order within a section matters. Never send
+// both orders to the server just to compare notes or chart references.
+function orderedRows(source: Source) {
+  return sql`
+    SELECT item, row_number() OVER (ORDER BY item->>'section', ordinal) AS sequence
+    FROM jsonb_array_elements(${source.order}->'items') WITH ORDINALITY AS entry(item, ordinal)
+  `;
+}
+
+// Compare static fields here and resolve linked names against the live roster
+// below. Explicit service selections are sets. JSON null includes future slots.
+const orderComparison = sql<{ changed: boolean; linked: LinkedLeader[] }>`(
+  SELECT jsonb_build_object(
+    'changed', coalesce(bool_or(
+      (d.item - '{leader,positionId,serviceIds}'::text[]) IS DISTINCT FROM
+        (p.item - '{leader,positionId,serviceIds}'::text[])
+      OR NOT ((d.item->'serviceIds') @> (p.item->'serviceIds')
+          AND (d.item->'serviceIds') <@ (p.item->'serviceIds'))
+      OR (NOT (d.item ?| '{memberId,positionId}') AND (
+        d.item->>'leader' IS DISTINCT FROM p.item->>'leader'
+        OR ${publication.leaders} ? (d.item->>'id')
+      ))
+    ), false),
+    'linked', coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+      'id', d.item->>'id', 'memberId', d.item->>'memberId', 'positionId', d.item->>'positionId',
+      'leader', p.item->>'leader', 'approvedUser', ${publication.leaders}->>(d.item->>'id')
+    ))) FILTER (WHERE d.item ?| '{memberId,positionId}'), '[]'::jsonb)
+  )
+  FROM (${orderedRows(plan)}) d FULL JOIN (${orderedRows(publication)}) p USING (sequence)
+)`;
+
 async function draftSummaries(scope: IndexScope, rows: PlanSummary[]): Promise<PlanSummary[]> {
   const { db, churchId, coordinatorId, names } = scope;
   const ids = rows.map((row) => row.id);
   const pairs = await db
-    .select({ draft: plan, approved: publication })
+    .select({
+      id: plan.id,
+      serviceName: publication.serviceName,
+      sameDetails: sql<boolean>`${and(
+        ...publicationFields.map((field) => eq(plan[field], publication[field])),
+        eq(plan.times, publication.times),
+        eq(plan.serviceTypeId, publication.serviceTypeId),
+        sql`${plan.order}->'targetMinutes' IS NOT DISTINCT FROM ${publication.order}->'targetMinutes'`,
+      )}`,
+      comparison: orderComparison,
+    })
     .from(plan)
     .innerJoin(
       publication,
       and(eq(publication.churchId, plan.churchId), eq(publication.id, plan.id)),
     )
     .where(and(eq(plan.churchId, churchId), inArray(plan.id, ids)));
-  const orders = pairs.map(({ draft }) => draft.order);
+  const orders = pairs.map(({ comparison }) => ({ items: comparison.linked }));
   const positions =
     coordinatorId || orders.some((order) => order.items.some((item) => item.positionId))
       ? await positionsFor(scope, ids)
       : [];
   const accounts = await leaderAccounts(scope, { positions, orders });
   const byPlan = Map.groupBy(positions, (row) => row.planId);
-  const comparisons = new Map(pairs.map((pair) => [pair.draft.id, pair]));
+  const comparisons = new Map(pairs.map((pair) => [pair.id, pair]));
   return rows.map((row) => {
     const slots = byPlan.get(row.id) ?? [];
     const coverage =
@@ -182,11 +226,24 @@ async function draftSummaries(scope: IndexScope, rows: PlanSummary[]): Promise<P
     if (!pair) {
       return summary;
     }
-    const { draft, approved } = pair;
-    const resolved = resolveOrder({ order: draft.order, positions: slots, accounts });
-    const serviceName = names.get(draft.serviceTypeId) ?? '';
-    const changes = planChanges({ ...draft, ...resolved, serviceName }, approved);
-    return { ...summary, publication: changes.length ? 'unpublished_changes' : 'published' };
+    const { comparison, serviceName, sameDetails } = pair;
+    if (
+      !sameDetails ||
+      comparison.changed ||
+      (names.get(row.serviceTypeId) ?? '') !== serviceName
+    ) {
+      return { ...summary, publication: 'unpublished_changes' };
+    }
+    const { order, leaders } = resolveOrder({
+      order: { items: comparison.linked, targetMinutes: null },
+      positions: slots,
+      accounts,
+    });
+    const changed = comparison.linked.some(
+      (item, index) =>
+        item.leader !== order.items[index]?.leader || item.approvedUser !== leaders[item.id],
+    );
+    return { ...summary, publication: changed ? 'unpublished_changes' : 'published' };
   });
 }
 

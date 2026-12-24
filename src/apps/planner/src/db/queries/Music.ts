@@ -3,7 +3,7 @@ import { songRevisionTable } from '@sundae/app-songs/db';
 import { readCollectionOrder, readLibraryPins, readPinnedMusic } from '@sundae/app-songs/queries';
 import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { PlanSource, PlannerChange, PositionWarnings, ServiceOrder } from '../../contracts';
+import type { PlanSource, PlannerChange, ReviewedPosition, ServiceOrder } from '../../contracts';
 import { maxItems, newItem, orderedItems, revisionIds, withoutChartDetails } from '../../Order';
 import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
 import { warningsChanged } from './ReadSchedule';
@@ -17,7 +17,7 @@ export type Scope = {
 
 type Access = Scope & { canEdit: boolean; target: PlanSource };
 
-export async function planStatus(options: Access & { reviewedWarnings?: PositionWarnings[] }) {
+export async function planStatus(options: Access & { reviewedWarnings?: ReviewedPosition[] }) {
   const { db, churchId, canEdit, target, coordinatorId, reviewedWarnings } = options;
   const published = target.source === 'published';
   if (!published && !canEdit) {

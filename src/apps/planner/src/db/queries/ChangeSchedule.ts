@@ -6,6 +6,7 @@ import type {
   Plan,
   PlannerResult,
   PositionWarnings,
+  ReviewedPosition,
   ScheduleChange,
 } from '../../contracts';
 import { scheduleChangeSchema } from '../../validations';
@@ -21,6 +22,7 @@ import { candidateWarnings } from './ReadCandidates';
 import {
   dispatchOptions,
   lockLatestDelivery,
+  matchesAssignment,
   scheduleStarts,
   warningsChanged,
 } from './ReadSchedule';
@@ -40,7 +42,7 @@ type Options = {
   userId: string;
   locale: string;
   dispatch: Dispatch;
-  reviewedWarnings?: PositionWarnings[];
+  reviewedWarnings?: (PositionWarnings | ReviewedPosition)[];
   change: unknown;
 };
 type Scope = ChurchScope & Pick<Options, 'userId' | 'locale' | 'reviewedWarnings'>;
@@ -62,14 +64,19 @@ function positionTarget(scope: ChurchScope, row: PositionRow) {
 
 async function staleWarnings(
   scope: ChurchScope & Pick<Options, 'userId' | 'reviewedWarnings'>,
-  target: { row: PositionRow; accounts: Awaited<ReturnType<typeof roster>> },
+  target: { row: PositionRow; accounts: Awaited<ReturnType<typeof roster>>; booked?: boolean },
 ) {
   const { row, accounts } = target;
   const reviewed = scope.reviewedWarnings?.find((entry) => entry.id === row.id);
   if (!reviewed) {
     return true;
   }
-  return await warningsChanged({ ...scope, planId: row.planId, accounts }, [reviewed]);
+  // Booking a request changes assigned to pending before dispatch rechecks the warnings.
+  const expected =
+    target.booked && 'status' in reviewed && reviewed.status === 'assigned'
+      ? { ...reviewed, status: 'pending' as const }
+      : reviewed;
+  return await warningsChanged({ ...scope, planId: row.planId, accounts }, [expected]);
 }
 
 async function prepareMessage(
@@ -156,11 +163,16 @@ async function assign(options: {
 }): Promise<PlannerResult> {
   const { scope, draft, change, target, accounts } = options;
   const { db } = scope;
+  const current = assignee(target, accounts);
+  const previous = scope.reviewedWarnings?.find((entry) => entry.id === target.id);
+  if (!vacant(target) && !matchesAssignment(previous, { position: target, user: current })) {
+    return 'conflict';
+  }
   const member = change.userId ? accounts.get(change.userId) : undefined;
   if (change.userId && !member) {
     return 'invalid';
   }
-  if (member && assignee(target, accounts) === member && target.status !== 'declined') {
+  if (member && current === member && target.status !== 'declined') {
     return 'conflict';
   }
   if (member) {
@@ -205,10 +217,10 @@ function canChangePosition(draft: Schedule, options: { change: Target; target: P
   if (change.type === 'remove') {
     return !draft.cancelled && vacant(target);
   }
-  return (
-    activeSchedule(draft, target.serviceId) ||
-    (change.type === 'assign' && change.userId === null && locksSchedule(target))
-  );
+  if (change.type === 'assign' && change.userId === null) {
+    return draft.cancelled ? locksSchedule(target) : !vacant(target);
+  }
+  return activeSchedule(draft, target.serviceId);
 }
 
 async function scheduleAccounts(
@@ -220,9 +232,14 @@ async function scheduleAccounts(
   if (change.type === 'regroup' || change.type === 'remove') {
     return await roster(scope, [userId]);
   }
-  const recipient = change.type === 'assign' ? change.userId : target?.userId;
-  const lock = change.type === 'assign' && recipient ? 'assignment' : undefined;
-  return await roster({ ...scope, lock }, recipient ? [userId, recipient] : [userId]);
+  const ids = target?.userId ? [userId, target.userId] : [userId];
+  if (change.type === 'assign') {
+    if (change.userId) {
+      ids.push(change.userId);
+    }
+    return await roster({ ...scope, lock: 'assignment' }, ids);
+  }
+  return await roster(scope, ids);
 }
 
 async function apply(options: {
@@ -413,7 +430,7 @@ async function authorizeDelivery(
     const accounts = await roster({ ...scope, lock: 'dispatch' }, [userId, row.userId]);
     const recipient = assignee(row, accounts);
     const allowed = accounts.get(userId)?.coordinator && recipient;
-    if (!allowed || (await staleWarnings(scope, { row, accounts }))) {
+    if (!allowed || (await staleWarnings(scope, { row, accounts, booked: true }))) {
       await finishDelivery({ db, message, outcome: 'failed' });
       return allowed ? 'conflict' : 'unavailable';
     }

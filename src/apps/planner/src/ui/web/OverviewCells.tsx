@@ -277,8 +277,8 @@ export function Readiness(props: { column: OverviewColumn }) {
   return (
     <ByService
       column={column}
-      identity={({ songs, missing, keyed, pinned }) =>
-        JSON.stringify([songs, missing, keyed, pinned])
+      identity={({ songs, missing, keyed, pinned, music }) =>
+        JSON.stringify([songs, missing, keyed, pinned, music?.map((item) => item.id)])
       }
     >
       {(service, timeLabel) => {

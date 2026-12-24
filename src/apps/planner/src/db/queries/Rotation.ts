@@ -18,6 +18,8 @@ async function lockPlans(scope: ChurchScope, input: Rotation) {
       id: plan.id,
       version: plan.version,
       date: plan.date,
+      title: plan.title,
+      venue: plan.venue,
       times: plan.times,
       starts: scheduleStarts,
       timezone: plan.timezone,
@@ -84,7 +86,6 @@ async function candidates(scope: ChurchScope, selection: Selection) {
 type Proposal = {
   userId: string;
   membership: string;
-  date: string;
   planId: string;
   positionId: string;
   timezone: string;
@@ -97,18 +98,15 @@ async function reviewRotation(
 ) {
   const { input, accounts } = selection;
   const rows = await candidates(scope, selection);
-  const changes: Proposal[] = [];
-  const dates: BatchReview['dates'] = [];
+  const proposals = new Map<string, Proposal>();
   for (const [index, row] of rows.entries()) {
-    const { slot, date, id, timezone } = row;
+    const { slot, id, timezone } = row;
     const user = accounts.get(input.users[index % input.users.length] ?? '');
     if (!slot || slot.status || slot.userId || !user) {
-      dates.push({ date, skip: slot ? 'occupied' : 'ambiguous' });
       continue;
     }
-    changes.push({
+    proposals.set(id, {
       planId: id,
-      date,
       timezone,
       userId: user.userId,
       membership: user.membership,
@@ -116,16 +114,25 @@ async function reviewRotation(
       intervals: row.intervals,
     });
   }
+  const changes = [...proposals.values()];
   const warnings = await dutyWarnings(scope, {
     ...input,
     accounts,
     proposals: changes,
     now: Date.now(),
   });
-  for (const change of changes) {
-    dates.push({ date: change.date, userId: change.userId, warnings: warnings(change) });
-  }
-  dates.sort((a, b) => a.date.localeCompare(b.date));
+  // Keep the original turn order, including skipped plans on the same date.
+  const dates: BatchReview['dates'] = rows.map((row) => {
+    const { date, id, title, venue, timezone } = row;
+    const times = row.times
+      .filter((slot) => slot.kind === 'service' && (!input.time || slot.time === input.time))
+      .map((slot) => slot.time);
+    const entry = { date, plan: { id, title, venue, timezone, times } };
+    const proposal = proposals.get(id);
+    return proposal
+      ? { ...entry, userId: proposal.userId, warnings: warnings(proposal) }
+      : { ...entry, skip: row.slot ? 'occupied' : 'ambiguous' };
+  });
   const versions = rows.map((row) => [row.id, row.version]);
   const fingerprint = await digest(
     JSON.stringify([scope.churchId, input, versions, changes, dates]),

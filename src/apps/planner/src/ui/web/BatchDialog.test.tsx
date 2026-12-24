@@ -110,11 +110,23 @@ describe(BatchDialog, () => {
       roles: [{ ...role, group: 'Worship' }, { ...role, group: 'Production' }, role],
       people,
     };
+    const date = overview.period.from;
+    const plan = {
+      id: 'one',
+      title: 'Family service',
+      times: ['10:00'],
+      timezone: 'UTC',
+      venue: 'Hall',
+    };
+    const other = { ...plan, id: 'two', title: '', venue: 'Chapel' };
     const batch = vi
       .fn<OverviewActions['batch']>()
       .mockResolvedValueOnce({
         fingerprint: 'review',
-        dates: [{ date: overview.period.from, userId: 'grace' }],
+        dates: [
+          { date, plan, userId: 'grace' },
+          { date, plan: other, skip: 'occupied' },
+        ],
       })
       .mockResolvedValueOnce('ok');
     await render(
@@ -140,6 +152,11 @@ describe(BatchDialog, () => {
     await expect
       .element(page.getByText('Production · Sound · 10:00', { exact: true }))
       .toBeVisible();
+    const entries = page.getByRole('dialog').getByRole('listitem');
+    await expect.element(entries.first()).toHaveTextContent(/Family service.*10:00.*Hall.*Grace/u);
+    await expect
+      .element(entries.last())
+      .toHaveTextContent(/Sunday · 10:00.*Chapel.*Already assigned/u);
     await page.getByRole('button', { name: 'Assign volunteers' }).click();
     expect(canUnload()).toBeTruthy();
     const rotation = {

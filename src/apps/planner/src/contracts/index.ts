@@ -302,6 +302,11 @@ export type CandidateAction = (request: CandidateRequest) => Promise<Candidate[]
 
 export type PositionWarnings = Pick<Position, 'id'> & Warnings;
 
+export type ReviewedPosition = PositionWarnings & {
+  status: TeamPosition['status'];
+  volunteer?: Pick<Volunteer, 'userId'>;
+};
+
 export type TeamPosition = Position &
   Warnings & {
     volunteer?: Volunteer;
@@ -495,6 +500,7 @@ export type BatchReview = {
   role?: RotationRole;
   dates: {
     date: string;
+    plan?: Pick<Plan, 'id' | 'title' | 'timezone' | 'venue'> & { times: string[] };
     skip?: 'duplicate_date' | 'occupied' | 'ambiguous';
     userId?: string;
     warnings?: Warnings;

@@ -280,7 +280,7 @@
     "move_group": "Byt team",
     "save_group": "Spara team",
     "position_missing": "Rollen är inte längre tillgänglig för den här gudstjänsten.",
-    "duty_ended": "Passet har avslutats. Du kan fortfarande återkalla en förfrågan eller ta bort en ledig uppgift.",
+    "duty_ended": "Passet har avslutats. Du kan fortfarande ta bort en tilldelning eller en ledig uppgift.",
     "saving_team": "Sparar schemat…",
     "assign_position": "Tillsätt rollen {name}",
     "find_volunteer": "Sök volontär",

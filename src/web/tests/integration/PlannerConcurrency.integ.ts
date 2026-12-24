@@ -532,6 +532,42 @@ test.describe('Planner candidate review', () => {
     expect(recipients).toHaveLength(0);
   });
 
+  test('protects a restored confirmation while a replacement waits for the grant', async () => {
+    await withPostgres(async (db) => {
+      const { id, positionId } = await assignReader(db);
+      await db.$client.query(`
+        UPDATE planner_position SET status='accepted', request_id=gen_random_uuid();
+        UPDATE church_role SET permission='{}' WHERE id='north-member';
+      `);
+      const draft = await readPlanner({
+        db,
+        churchId: 'north',
+        canEdit: true,
+        coordinatorId: 'editor',
+        view: { tab: 'upcoming', page: 0, plan: id },
+      });
+      const reviewedWarnings = draft?.team?.positions;
+      expect(reviewedWarnings).toMatchObject([{ id: positionId, status: 'revoked' }]);
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute(
+          `UPDATE church_role SET permission='{"planner.plans":["read"]}' WHERE id='north-member'`,
+        );
+        const replacement = changeSchedule({
+          ...coordinator,
+          db,
+          dispatch,
+          reviewedWarnings,
+          change: { type: 'assign', id, positionId, version: 1, userId: 'editor' },
+        });
+        await waitForBlockedQueries(db, 1);
+        return { replacement };
+      });
+      expect(await pending.replacement).toBe('conflict');
+      const rows = await db.$client.query('SELECT status, user_id FROM planner_position');
+      expect(rows.rows).toEqual([{ status: 'accepted', user_id: 'reader' }]);
+    });
+  });
+
   test('serializes competing assignments for the same person on overlapping plans', async () => {
     await withPostgres(async (db) => {
       const first = await assignReader(db);

@@ -201,7 +201,6 @@ async function overviewColumns(
         serviceSummary({
           items: ordered,
           slot: { id: serviceId, time },
-          scripture: row.scripture,
           positions,
           music,
         }),
