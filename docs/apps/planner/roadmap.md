@@ -45,7 +45,7 @@ Exercise the complete workflow with and without Songs, multiple churches, revoke
 
 ### Automated release checks
 
-Run from the repository root with Playwright Chromium installed. Use disposable databases and keep pilot records separate. Run the build and browser suite one at a time because each starts PGlite on the same port.
+Run from the repository root with Playwright Chromium installed. Use disposable databases and keep pilot records separate. The browser suite runs migrations and the web server against its own in-memory PGlite database on an available port.
 
 1. Run `mise run check:types`, `mise run lint`, `mise run check:deps`, `mise run check:i18n` and `mise run docs:build`.
 2. Run `mise run test --project=unit`, `mise run test --project=ui` and `mise run test --project=storybook` separately.

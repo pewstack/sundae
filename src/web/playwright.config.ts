@@ -80,7 +80,8 @@ export default defineConfig({
   },
 
   webServer: {
-    command: `pglite-server -m 1 -e pg_trgm --run 'bash ../../scripts/e2e-server.sh ${ci ? 'start' : 'dev'}'`,
+    // Give migrations and Next.js this run's PGlite URL, overriding any inherited DATABASE_URL.
+    command: `pglite-server -p 0 -m 1 -e pg_trgm --include-database-url --run 'bash ../../scripts/e2e-server.sh ${ci ? 'start' : 'dev'}'`,
     // Probe TCP only. An existing server won't inherit the mail overrides below.
     port,
     reuseExistingServer: false,
