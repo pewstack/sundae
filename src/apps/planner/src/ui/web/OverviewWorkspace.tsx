@@ -81,7 +81,7 @@ function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
           enabled={Boolean(props.overview.canCopy)}
         />
       )}
-      {team && team.roles.length > 0 && (
+      {team && (
         <BatchDialog
           mode="rotate"
           overview={props.overview}

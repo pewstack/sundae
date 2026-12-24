@@ -7,10 +7,13 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type {
   CandidateAction,
+  CompletionActions,
   MusicActions,
+  OverviewActions,
   OverviewView,
   Plan,
   PlannerActions,
+  PlannerResult,
   PlannerSnapshot,
   PlannerView,
   ScheduleAction,
@@ -25,6 +28,7 @@ import { newPlan } from './PlanFields';
 import { PlannerWorkspace } from './PlannerWorkspace';
 
 const messages = { ...plannerMessages, ...(await loadMessages('en')) };
+const button = (name: string) => page.getByRole('button', { name, exact: true });
 const verified = { music: true, changed: false };
 const service = {
   id: 'sun',
@@ -105,6 +109,8 @@ function workspace(
     onNavigate?: (view: PlannerView) => void;
     onOverview?: (view?: OverviewView) => void;
     change?: PlannerActions['change'];
+    completions?: PlannerSnapshot['completions'];
+    completion?: CompletionActions;
     team?: Team;
     schedule?: ScheduleAction;
     candidates?: CandidateAction;
@@ -128,6 +134,7 @@ function workspace(
         view={view}
         snapshot={{
           active: options.plan ?? active,
+          completions: options.completions,
           team: options.team,
           musicians: options.musicians,
           musicSuspended: options.musicSuspended,
@@ -154,6 +161,7 @@ function workspace(
         }}
         actions={{
           verify,
+          completion: options.completion,
           change: options.change ?? vi.fn<PlannerActions['change']>(),
           schedule: options.schedule,
           candidates: options.candidates,
@@ -171,6 +179,58 @@ function workspace(
 }
 
 describe(OverviewWorkspace, () => {
+  it('retains the original weeks through a midnight refresh and a failed save', async () => {
+    const creation = Promise.withResolvers<PlannerResult>();
+    const batch = vi
+      .fn<OverviewActions['batch']>()
+      .mockResolvedValueOnce({ fingerprint: 'review', dates: [{ date: sunday.date }] })
+      .mockReturnValueOnce(creation.promise)
+      .mockResolvedValueOnce('ok');
+    const actions = {
+      batch,
+      sources: vi.fn<OverviewActions['sources']>(),
+      choices: vi.fn<OverviewActions['choices']>(),
+      copy: vi.fn<OverviewActions['copy']>(),
+    };
+    const period = vi.fn<() => void>();
+    const overview = (from: string, to: string) => (
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <OverviewWorkspace
+          churchName="North"
+          overview={{
+            period: { from, to },
+            compare: false,
+            types: [service],
+            plans: [],
+            columns: [],
+          }}
+          actions={actions}
+          onColumn={vi.fn<() => void>()}
+          onPeriod={period}
+          planLink={() => ''}
+        />
+      </IntlProvider>
+    );
+    const screen = await render(overview(sunday.date, '2027-06-05'));
+    await button('Plan multiple services').click();
+    await button('Review dates').click();
+    const theme = page.getByRole('textbox', { name: 'Theme' });
+    await theme.fill('Exodus');
+    await button('Create drafts').click();
+    await screen.rerender(overview('2027-05-10', '2027-06-06'));
+    await expect.element(theme).toBeDisabled();
+    creation.resolve('failed');
+    await expect.element(theme).toBeEnabled();
+    await expect.element(theme).toHaveValue('Exodus');
+    await button('Create drafts').click();
+    expect(batch.mock.calls[2]).toStrictEqual(batch.mock.calls[1]);
+    expect(period).toHaveBeenCalledWith(
+      { from: sunday.date, to: sunday.date, serviceTypeId: service.id },
+      false,
+      {},
+    );
+  });
+
   it('links each published time to its own service', async () => {
     const times = [...active.times, late];
     const services = times.map((slot) =>
@@ -606,8 +666,8 @@ describe(PlannerWorkspace, () => {
       });
     }
     const screen = await render(list(from));
-    const button = page.getByRole('button', { name: action });
-    button.element().focus();
+    const trigger = page.getByRole('button', { name: action });
+    trigger.element().focus();
     await userEvent.keyboard('{Enter}');
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith({
       tab: 'upcoming',
@@ -1024,22 +1084,22 @@ describe(PlannerWorkspace, () => {
     const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
     const screen = await render(workspace(verify, { plan, change }));
     const editor = page.getByRole('table', { name: 'Order of service' });
-    const button = (name: string) => editor.getByRole('button', { name, exact: true });
+    const itemButton = (name: string) => editor.getByRole('button', { name, exact: true });
     const first = 'All service times · Key G · Sam · Occurrence 1 of 3';
     const second = 'Only 11:30 · Key D · Occurrence 2 of 3';
     const third = 'Only 11:30 · Key D · Occurrence 3 of 3';
-    await expect.element(button(`Edit item Light · ${first}`)).toBeVisible();
-    await button(`Options for Light · ${first}`).click();
+    await expect.element(itemButton(`Edit item Light · ${first}`)).toBeVisible();
+    await itemButton(`Options for Light · ${first}`).click();
     const move = page.getByRole('menuitem', { name: `Move Light down · ${first}` });
     await expect.element(move).toBeVisible();
     expect(move.element().closest('[data-private]')).not.toBeNull();
     await userEvent.keyboard('{Escape}');
 
-    await expect.element(button(`Options for Light · ${third}`)).toBeVisible();
+    await expect.element(itemButton(`Options for Light · ${third}`)).toBeVisible();
     await expect
-      .element(button('Edit item Unfilled song slot · All service times · Occurrence 2 of 2'))
+      .element(itemButton('Edit item Unfilled song slot · All service times · Occurrence 2 of 2'))
       .toBeVisible();
-    await button(`Options for Light · ${second}`).click();
+    await itemButton(`Options for Light · ${second}`).click();
     await page.getByRole('menuitem', { name: `Move Light up · ${second}` }).click();
     const order = { ...plan.order, items: [items[0], items[2], items[1], items[3], items[4]] };
     expect(change).toHaveBeenCalledExactlyOnceWith({
@@ -1056,7 +1116,7 @@ describe(PlannerWorkspace, () => {
       workspace(verify, { change, plan: { ...plan, version: 4, order: saved.order } }),
     );
     await expect
-      .element(button('Edit item Light · Only 11:30 · Key D · Occurrence 1 of 3'))
+      .element(itemButton('Edit item Light · Only 11:30 · Key D · Occurrence 1 of 3'))
       .toHaveFocus();
   });
 
@@ -1149,7 +1209,6 @@ function library(current: Song): MusicActions {
   };
 }
 
-const button = (name: string) => page.getByRole('button', { name, exact: true });
 const songLink = (id: string) => `/songs/${id}`;
 
 async function editNotes() {
@@ -1162,7 +1221,89 @@ async function editNotes() {
   return { view, verify, notes, input: notes.element() };
 }
 
+async function editReport(save: CompletionActions['save']) {
+  const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+  const song = { id: 'song', title: 'Light', key: 'D', leader: '', added: false, skipped: false };
+  await render(
+    workspace(verify, {
+      plan: sunday,
+      view: { tab: 'past', page: 0, plan: sunday.id, published: true },
+      completions: [{ serviceId: late.id, token: 'original', songs: [song] }],
+      completion: { save },
+    }),
+  );
+  await button('Correct completed service · 11:00').click();
+  return page.getByRole('dialog');
+}
+
 describe('Dialog navigation', () => {
+  it('protects a correction on Back, reload and Escape through a delayed save failure', async () => {
+    const original = window.location.href;
+    window.history.pushState(null, '', '#report');
+    const pending = Promise.withResolvers<PlannerResult>();
+    const save = vi
+      .fn<CompletionActions['save']>()
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce('ok');
+    const dialog = await editReport(save);
+    const key = dialog.getByRole('textbox', { name: 'Key' });
+    await key.fill('E');
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeFalsy();
+    window.history.back();
+    await button('Keep editing').click();
+    expect(window.location.hash).toBe('#report');
+    await expect.element(key).toHaveValue('E');
+
+    await button('Confirm performances').click();
+    await expect.element(key).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(dialog).toBeVisible();
+    await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+    await expect.element(button('Close')).toBeDisabled();
+    pending.reject(new Error('Offline'));
+    await expect.element(dialog.getByText(messages.Planner.failed)).toBeVisible();
+    await expect.element(key).toHaveValue('E');
+    await userEvent.keyboard('{Escape}');
+    await button('Keep editing').click();
+    await button('Confirm performances').click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]).toStrictEqual(save.mock.calls[0]);
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+    window.history.back();
+    await expect.poll(() => window.location.href).toBe(original);
+  });
+
+  it('blocks dismissal of an untouched report during submission and guards undo', async () => {
+    const pending = Promise.withResolvers<PlannerResult>();
+    const save = vi.fn<CompletionActions['save']>().mockReturnValueOnce(pending.promise);
+    const dialog = await editReport(save);
+    await button('Confirm performances').click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(dialog).toBeVisible();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeFalsy();
+    pending.resolve('conflict');
+    await expect.element(dialog.getByText(messages.Planner.conflict)).toBeVisible();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+    await button('Undo completion').click();
+    await button('Close').click();
+    await button('Discard changes').click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it('keeps edited plan notes on Escape until dismissal is confirmed', async () => {
+    const { notes } = await editNotes();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(button('Keep editing')).toHaveFocus();
+    await button('Keep editing').click();
+    await expect.element(notes).toHaveValue('Private notes');
+    await button('Close').click();
+    await button('Discard changes').click();
+    await expect.element(notes).not.toBeInTheDocument();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+  });
+
   it('guards hidden plan notes on reload and Back through reconnection', async () => {
     const original = window.location.href;
     window.history.pushState(null, '', '#offline-plan');

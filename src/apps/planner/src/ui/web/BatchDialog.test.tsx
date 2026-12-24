@@ -1,7 +1,7 @@
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type { Overview, OverviewActions, PlannerResult } from '../../contracts';
 import messages from '../../locales/en.json';
 import { BatchDialog } from './BatchDialog';
@@ -20,6 +20,40 @@ function canUnload() {
 }
 
 describe(BatchDialog, () => {
+  it('keeps reviewed themes and scripture until the editor confirms dismissal', async () => {
+    const batch = vi.fn<OverviewActions['batch']>().mockResolvedValue({
+      fingerprint: 'review',
+      dates: [{ date: overview.period.from }],
+    });
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <BatchDialog
+          mode="repeat"
+          overview={overview}
+          onBatch={batch}
+          onPeriod={vi.fn<() => void>()}
+        />
+      </IntlProvider>,
+    );
+    const trigger = page.getByRole('button', { name: 'Plan multiple services' });
+    await trigger.click();
+    await page.getByRole('button', { name: 'Review dates' }).click();
+    const theme = page.getByRole('textbox', { name: 'Theme' });
+    const scripture = page.getByRole('textbox', { name: 'Scripture' });
+    await theme.fill('Exodus');
+    await scripture.fill('Exodus 12');
+    await userEvent.keyboard('{Escape}');
+    await page.getByRole('button', { name: 'Keep editing' }).click();
+    await expect.element(theme).toHaveValue('Exodus');
+    await expect.element(scripture).toHaveValue('Exodus 12');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Discard changes' }).click();
+    await expect.element(trigger).toHaveFocus();
+    expect(canUnload()).toBeTruthy();
+    expect(batch).toHaveBeenCalledOnce();
+  });
+
   it('protects reviewed weeks after a save fails during a disconnect', async () => {
     const creation = Promise.withResolvers<PlannerResult>();
     const batch = vi

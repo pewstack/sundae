@@ -589,6 +589,20 @@ describe.each([
 describe(getOverviewAccess, () => {
   beforeEach(openWorkspace);
 
+  it('keeps the rolling Overview mounted at midnight until the user selects a period', async () => {
+    const tomorrow = { from: '2027-05-10', to: '2027-06-06' };
+    vi.mocked(readOverview)
+      .mockResolvedValueOnce({ ...overview, period: { from: list.day, to: '2027-06-05' } })
+      .mockResolvedValue({ ...overview, period: tomorrow });
+    const first = await getOverviewAccess(params, {});
+    const refreshed = await getOverviewAccess(params, {});
+    const selected = await getOverviewAccess(params, tomorrow);
+
+    expect(refreshed.overview.period).not.toStrictEqual(first.overview.period);
+    expect(refreshed.workspaceKey).toBe(first.workspaceKey);
+    expect(selected.workspaceKey).not.toBe(first.workspaceKey);
+  });
+
   it('returns a batch preview without refreshing the planner', async () => {
     vi.mocked(readOverview).mockResolvedValue(overview);
     const { actions } = await getOverviewAccess(params, period);

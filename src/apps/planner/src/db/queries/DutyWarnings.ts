@@ -1,13 +1,13 @@
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
-import type { Period } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
-import { overlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
+import type { remainingDuty } from '../../Volunteers';
+import { overlaps, unavailableDuring } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
   plannerUnavailableTable as unavailable,
 } from '../index';
-import { scheduleStarts } from './ReadSchedule';
+import { scheduleSlots } from './ReadSchedule';
 import type { ChurchScope, roster } from './Volunteers';
 import { assignee } from './Volunteers';
 
@@ -21,53 +21,82 @@ type ProposedDuty = {
 /**
  * Loads conflicts once for a position's candidates or a set of proposed rotations.
  * @param scope Church and current transaction.
- * @param options Eligible members, date range and any concurrent proposals to compare.
+ * @param options Eligible members, active intervals and any concurrent proposals to compare.
  * @returns A warning lookup for a prospective duty.
  */
 export async function dutyWarnings(
   scope: ChurchScope,
-  options: Period & {
+  options: {
     accounts: Awaited<ReturnType<typeof roster>>;
     users?: string[];
     omitPositionId?: string;
+    intervals?: ProposedDuty['intervals'];
     proposals?: ProposedDuty[];
     now: number;
   },
 ) {
   const { db, churchId } = scope;
-  const { accounts, from, to, users, omitPositionId, proposals = [], now } = options;
-  // Either plan can have duties before or after its service date.
-  const margin = 2 * maxDayOffset + 3;
-  const bookings = await db
-    .select({
-      userId: position.userId,
-      membership: position.membership,
-      planId: position.planId,
-      serviceId: position.serviceId,
-      times: plan.times,
-      starts: scheduleStarts,
-    })
-    .from(position)
-    .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
-    .where(
-      and(
-        eq(plan.churchId, churchId),
-        eq(plan.archived, false),
-        eq(plan.cancelled, false),
-        sql`${plan.date} BETWEEN ${from}::date - ${margin}::int AND ${to}::date + ${margin}::int`,
+  const { accounts, users, omitPositionId, proposals = [], now } = options;
+  const intervals = options.intervals ?? proposals.flatMap((duty) => duty.intervals);
+  // Match actual instants, including rehearsals on a different local date. A
+  // multirange preserves gaps between duties without repeating the plan per position.
+  const ranges = intervals.map(
+    ({ start, end }) => `[${new Date(start).toISOString()},${new Date(end).toISOString()})`,
+  );
+  if (!ranges.length) {
+    return () => ({ overlap: false, unavailable: false });
+  }
+  const from = new Date(Math.min(...intervals.map((slot) => slot.start)))
+    .toISOString()
+    .slice(0, 10);
+  const to = new Date(Math.max(...intervals.map((slot) => slot.end))).toISOString().slice(0, 10);
+  const margin = maxDayOffset + 2;
+  const booked = await db.execute<{
+    planId: string;
+    slots: (ProposedDuty['intervals'][number] & { serviceId: string | null })[];
+    assignments: Pick<typeof position.$inferSelect, 'userId' | 'membership' | 'serviceId'>[];
+  }>(sql`
+    SELECT ${plan.id} AS "planId", duties.slots, people.assignments
+    FROM ${plan}
+    CROSS JOIN LATERAL (
+      SELECT jsonb_agg(jsonb_build_object(
+        'serviceId', service_id, 'sharedSlotId', shared_id,
+        'start', extract(epoch FROM starts_at) * 1000, 'end', extract(epoch FROM ends_at) * 1000
+      )) AS slots
+      FROM (${scheduleSlots}) duty
+      WHERE ends_at > ${new Date(now).toISOString()}::timestamptz
+        AND tstzrange(starts_at, ends_at, '[)') && ${`{${ranges.join(',')}}`}::tstzmultirange
+      HAVING count(*) > 0
+    ) duties
+    CROSS JOIN LATERAL (
+      SELECT jsonb_agg(jsonb_build_object(
+        'userId', ${position.userId}, 'membership', ${position.membership}, 'serviceId', ${position.serviceId}
+      )) AS assignments
+      FROM ${position}
+      WHERE ${and(
+        eq(position.churchId, plan.churchId),
+        eq(position.planId, plan.id),
         omitPositionId ? ne(position.id, omitPositionId) : undefined,
         users ? inArray(position.userId, users) : undefined,
         inArray(position.status, ['assigned', 'pending', 'accepted']),
-      ),
-    );
-  const busy = bookings.flatMap((row) => {
-    const user = assignee(row, accounts);
-    if (!user) {
-      return [];
-    }
-    const { intervals } = remainingDuty({ ...row, now });
-    return [{ userId: user.userId, planId: row.planId, intervals }];
-  });
+      )}
+      HAVING count(*) > 0
+    ) people
+    WHERE ${plan.churchId} = ${churchId} AND NOT ${plan.archived} AND NOT ${plan.cancelled}
+      AND ${plan.date} BETWEEN ${from}::date - ${margin}::int AND ${to}::date + ${margin}::int
+  `);
+  const busy = booked.rows.flatMap(({ planId, slots, assignments }) =>
+    assignments.flatMap((row) => {
+      const user = assignee(row, accounts);
+      if (!user) {
+        return [];
+      }
+      const relevant = slots.filter(
+        (slot) => !row.serviceId || !slot.serviceId || slot.serviceId === row.serviceId,
+      );
+      return [{ userId: user.userId, planId, intervals: relevant }];
+    }),
+  );
   const dates = await db
     .select({ userId: unavailable.userId, date: unavailable.date })
     .from(unavailable)
@@ -75,7 +104,7 @@ export async function dutyWarnings(
       and(
         eq(unavailable.churchId, churchId),
         users ? inArray(unavailable.userId, users) : undefined,
-        sql`${unavailable.date} BETWEEN ${from}::date - ${maxDayOffset}::int AND ${to}::date + ${maxDayOffset + 2}::int`,
+        sql`${unavailable.date} BETWEEN ${from}::date - 1 AND ${to}::date + 1`,
       ),
     );
   const byUser = Map.groupBy([...busy, ...proposals], (row) => row.userId);

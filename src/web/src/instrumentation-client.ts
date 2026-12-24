@@ -5,11 +5,17 @@
 import * as Sentry from '@sentry/nextjs';
 import { installTranslationResilience } from 'translation-resilience';
 import { browserPrivacy, privateSelector } from '@/libs/BrowserPrivacy';
+import { installHistoryFallback } from '@/libs/HistoryFallback';
 import { excludePrivateUrls } from '@/libs/TelemetryPrivacy';
 
 // Install the DOM shim before React renders because browser translators replace React-owned
 // text nodes, which can cause crashes and frozen updates.
 installTranslationResilience();
+
+// Track same-document entries before the router installs its history handlers.
+if (!window.navigation?.currentEntry) {
+  installHistoryFallback();
+}
 
 if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED) {
   Sentry.init({

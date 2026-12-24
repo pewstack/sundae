@@ -370,19 +370,34 @@ function ReviewDates(props: {
   );
 }
 
+function canOpenBatch(props: Options) {
+  return props.mode === 'repeat' || Boolean(props.overview.team?.roles.length);
+}
+
+function canSubmitBatch(rule: Batch, review?: BatchReview) {
+  return review
+    ? review.dates.some((row) => !row.skip)
+    : rule.type === 'repeat' || rule.users.length > 0;
+}
+
 export function BatchDialog(props: Options) {
   const t = useTranslations('Planner');
   const [open, setOpen] = useState(false);
   const [rule, setRule] = useState(() => initialRule(props));
   const [review, setReview] = useState<BatchReview>();
-  const [busy, setBusy] = useState(false);
   const [assigned, setAssigned] = useState(false);
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
   const guard = useDialogGuard(() => {
     setOpen(false);
   });
+  const busy = guard.pending;
   const repeat = props.mode === 'repeat';
   const label = t(repeat ? 'repeat_plans' : 'rotation');
+
+  // The last matching position can roll out of the default range at midnight.
+  if (!open && !canOpenBatch(props)) {
+    return null;
+  }
 
   function update(next: Batch) {
     setRule(next);
@@ -394,7 +409,6 @@ export function BatchDialog(props: Options) {
     if (busy) {
       return;
     }
-    setBusy(true);
     setError(undefined);
     const input =
       review && rule.type === 'repeat'
@@ -410,7 +424,6 @@ export function BatchDialog(props: Options) {
     const result = await guard.submit(
       props.onBatch(input, review?.fingerprint).catch(() => 'failed' as const),
     );
-    setBusy(false);
     if (typeof result === 'object') {
       setReview(result);
     } else if (result === 'ok') {
@@ -436,13 +449,17 @@ export function BatchDialog(props: Options) {
       <Dialog
         open={open}
         onOpenChange={(value) => {
-          if (!busy) {
+          if (busy) {
+            return;
+          }
+          if (value) {
             setAssigned(false);
-            setOpen(value);
-            guard.reset();
+            setOpen(true);
             setError(undefined);
             setRule(initialRule(props));
             setReview(undefined);
+          } else {
+            guard.dismiss();
           }
         }}
       >
@@ -506,22 +523,13 @@ export function BatchDialog(props: Options) {
                     setReview(undefined);
                     setError(undefined);
                   } else {
-                    setOpen(false);
-                    guard.reset();
+                    guard.dismiss();
                   }
                 }}
               >
                 {t(review ? 'edit' : 'close')}
               </Button>
-              <Button
-                type="submit"
-                loading={busy}
-                disabled={
-                  review
-                    ? !review.dates.some((row) => !row.skip)
-                    : rule.type === 'rotate' && !rule.users.length
-                }
-              >
+              <Button type="submit" loading={busy} disabled={!canSubmitBatch(rule, review)}>
                 {review ? t(repeat ? 'create_drafts' : 'apply_rotation') : t('review_dates')}
               </Button>
             </DialogFooter>

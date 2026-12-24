@@ -9,7 +9,13 @@ import type {
   TeamPosition,
 } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
-import { dutyTimes, indexOverlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
+import {
+  dutyTimes,
+  indexOverlaps,
+  remainingDuty,
+  slotMinutes,
+  unavailableDuring,
+} from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerCalendarTable as calendar,
@@ -58,6 +64,19 @@ export async function lockLatestDelivery(scope: ChurchScope, requestId: string) 
     .for('update');
   return last;
 }
+
+// Resolve each local start before adding elapsed minutes, including across clock changes.
+export const scheduleSlots = sql`
+  SELECT starts_at, starts_at + make_interval(mins => coalesce((slot->>'minutes')::int,
+    CASE WHEN slot->>'kind' = 'arrival' THEN ${slotMinutes({ kind: 'arrival' })}::int
+         ELSE ${slotMinutes({ kind: 'service' })}::int END)) AS ends_at,
+    CASE WHEN slot->>'kind' <> 'service' THEN slot->>'id' END AS shared_id,
+    CASE WHEN slot->>'kind' = 'service' THEN slot->>'id' END AS service_id
+  FROM jsonb_array_elements(${plan.times}) slot
+  CROSS JOIN LATERAL (
+    SELECT (${plan.date} + (slot->>'dayOffset')::int + (slot->>'time')::time)
+      AT TIME ZONE ${plan.timezone} AS starts_at
+  ) clock`;
 
 export const scheduleStarts = sql<Record<string, number>>`(
       SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM

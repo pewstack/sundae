@@ -135,10 +135,14 @@ export function ChangeDialog(props: {
     <Dialog
       open={Boolean(change)}
       onOpenChange={(open) => {
-        if (!pending) {
+        if (pending) {
+          return;
+        }
+        if (!open && guard.dirty) {
+          guard.dismiss();
+        } else {
           setChange(open ? props.create() : undefined);
           setError(undefined);
-          guard.reset();
         }
       }}
     >

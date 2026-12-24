@@ -623,7 +623,10 @@ export async function getOverviewAccess(
     workspaceKey: JSON.stringify([
       target.userId,
       target.churchId,
-      overview.period,
+      // The default range advances at church midnight without a navigation.
+      view.from,
+      view.to,
+      view.serviceTypeId,
       overview.compare,
       access.canEdit,
       Boolean(overview.team),

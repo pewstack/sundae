@@ -30,6 +30,7 @@ import type {
 import { maxItems } from '../../Order';
 import { LibrarySong } from './LibrarySong';
 import { MemberSelect } from './MusicFields';
+import { useDialogGuard } from './PlannerGuard';
 
 function PerformanceRow(props: {
   song: Performance;
@@ -134,19 +135,29 @@ type ReportProps = {
   music?: MusicActions;
 };
 
-function ReportEditor(props: ReportProps & { onClose: () => void }) {
+function ReportEditor(
+  props: ReportProps & { guard: ReturnType<typeof useDialogGuard>; onClose: () => void },
+) {
   const t = useTranslations('Planner');
   const base = props.report;
+  const { guard } = props;
+  const { pending } = guard;
   const [songs, setSongs] = useState(base.songs);
   const [undo, setUndo] = useState(false);
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
+
+  function updateSongs(next: Performance[]) {
+    guard.markDirty();
+    setSongs(next);
+  }
+
   async function save() {
-    setPending(true);
-    const result = await props.actions
-      .save({ ...base, songs: undo ? [] : songs, undo })
-      .catch(() => 'failed' as const);
-    setPending(false);
+    setError(undefined);
+    const result = await guard.submit(
+      props.actions
+        .save({ ...base, songs: undo ? [] : songs, undo })
+        .catch(() => 'failed' as const),
+    );
     if (result === 'ok') {
       props.onClose();
     } else {
@@ -169,6 +180,7 @@ function ReportEditor(props: ReportProps & { onClose: () => void }) {
       </DialogHeader>
       <form
         className="grid min-w-0 gap-3"
+        data-unsaved={guard.dirty}
         onSubmit={(event) => {
           event.preventDefault();
           if (!pending) {
@@ -188,10 +200,10 @@ function ReportEditor(props: ReportProps & { onClose: () => void }) {
                     song={song}
                     members={props.members}
                     onChange={(value) => {
-                      setSongs(songs.with(index, value));
+                      updateSongs(songs.with(index, value));
                     }}
                     onRemove={() => {
-                      setSongs(songs.toSpliced(index, 1));
+                      updateSongs(songs.toSpliced(index, 1));
                     }}
                   />
                 ))}
@@ -202,7 +214,7 @@ function ReportEditor(props: ReportProps & { onClose: () => void }) {
                     <LibrarySong
                       music={props.music}
                       onChange={({ id, title, revisionId, key }) => {
-                        setSongs([
+                        updateSongs([
                           ...songs,
                           {
                             id,
@@ -220,7 +232,7 @@ function ReportEditor(props: ReportProps & { onClose: () => void }) {
                   <Button
                     variant="outline"
                     onClick={() => {
-                      setSongs([
+                      updateSongs([
                         ...songs,
                         {
                           id: crypto.randomUUID(),
@@ -243,6 +255,7 @@ function ReportEditor(props: ReportProps & { onClose: () => void }) {
             <Button
               variant="ghost"
               onClick={() => {
+                guard.markDirty();
                 setUndo(!undo);
               }}
             >
@@ -269,11 +282,19 @@ function ReportEditor(props: ReportProps & { onClose: () => void }) {
 export function CompletionDialog(props: ReportProps) {
   const [base, setBase] = useState<Completion>();
   const t = useTranslations('Planner');
+  function close() {
+    setBase(undefined);
+  }
+  const guard = useDialogGuard(close);
   return (
     <Dialog
       open={Boolean(base)}
       onOpenChange={(open) => {
-        setBase(open ? props.report : undefined);
+        if (open) {
+          setBase(props.report);
+        } else {
+          guard.dismiss();
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -282,15 +303,8 @@ export function CompletionDialog(props: ReportProps) {
           {t(props.report.token ? 'correct_service' : 'complete_service')} · {props.time}
         </Button>
       </DialogTrigger>
-      {base && (
-        <ReportEditor
-          {...props}
-          report={base}
-          onClose={() => {
-            setBase(undefined);
-          }}
-        />
-      )}
+      {guard.confirmation}
+      {base && <ReportEditor {...props} report={base} guard={guard} onClose={close} />}
     </Dialog>
   );
 }

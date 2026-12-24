@@ -9,16 +9,7 @@ import {
   AlertDialogTitle,
 } from '@sundae/design-system/components/alert-dialog';
 import { Button } from '@sundae/design-system/components/button';
-import {
-  Activity,
-  createContext,
-  use,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useReducer,
-  useState,
-} from 'react';
+import { Activity, createContext, use, useEffect, useEffectEvent, useId, useReducer } from 'react';
 import { useTranslations } from 'use-intl';
 import type { Editor } from './useOrderEditor';
 
@@ -173,37 +164,43 @@ export function PlannerConfirmation(props: {
   );
 }
 
-type GuardedDialog = { id: string; pending: boolean; onDiscard: () => void };
+type GuardedDialog = {
+  id: string;
+  pending: boolean;
+  onDiscard: () => void;
+  confirmation?: { proceed?: () => void };
+};
 
-function DialogGuard(props: GuardedDialog & { disconnected?: boolean }) {
-  const [navigation, setNavigation] = useState<{ proceed: () => void }>();
+type DialogUpdate =
+  | { id: string; type: 'edit'; onDiscard: () => void }
+  | { id: string; type: 'confirm'; proceed?: () => void }
+  | { id: string; type: 'saving' | 'ready' | 'close' | 'detach' };
+
+function DialogGuard(
+  props: GuardedDialog & { disconnected?: boolean; dispatch: React.Dispatch<DialogUpdate> },
+) {
   useGuardedNavigation({
     enabled: true,
     leave: (proceed) => {
-      if (!props.pending) {
-        setNavigation({ proceed });
-      }
+      props.dispatch({ id: props.id, type: 'confirm', proceed });
     },
   });
   return (
-    navigation && (
+    props.confirmation && (
       <PlannerConfirmation
         key={String(props.disconnected)}
         onAnswer={(confirmed) => {
-          setNavigation(undefined);
           if (confirmed) {
             props.onDiscard();
-            navigation.proceed();
+            props.confirmation?.proceed?.();
+          } else {
+            props.dispatch({ id: props.id, type: 'ready' });
           }
         }}
       />
     )
   );
 }
-
-type DialogUpdate =
-  | { id: string; type: 'edit'; onDiscard: () => void }
-  | { id: string; type: 'saving' | 'ready' | 'close' | 'detach' };
 
 function useDialogState(disconnected: boolean) {
   const [dialog, dispatch] = useReducer((current: GuardedDialog | null, update: DialogUpdate) => {
@@ -218,7 +215,10 @@ function useDialogState(disconnected: boolean) {
     if (update.type === 'close' || update.type === 'detach') {
       return null;
     }
-    return { ...current, pending: update.type === 'saving' };
+    if (update.type === 'confirm') {
+      return current.pending ? current : { ...current, confirmation: { proceed: update.proceed } };
+    }
+    return { ...current, pending: update.type === 'saving', confirmation: undefined };
   }, null);
   return { dialog, dispatch };
 }
@@ -240,8 +240,12 @@ export function useDialogGuard(onDiscard: () => void) {
     [dirty, dispatch, id],
   );
 
-  function reset() {
-    dispatch({ id, type: 'close' });
+  function dismiss() {
+    if (dirty) {
+      dispatch({ id, type: 'confirm' });
+    } else {
+      onDiscard();
+    }
   }
 
   function markDirty() {
@@ -250,7 +254,7 @@ export function useDialogGuard(onDiscard: () => void) {
         id,
         type: 'edit',
         onDiscard: () => {
-          reset();
+          dispatch({ id, type: 'close' });
           onDiscard();
         },
       });
@@ -258,14 +262,16 @@ export function useDialogGuard(onDiscard: () => void) {
   }
 
   async function submit<T>(request: Promise<T>) {
+    // An untouched form still needs protection while its request is in flight.
+    markDirty();
     dispatch({ id, type: 'saving' });
     const result = await request;
-    dispatch({ id, type: result === 'ok' ? 'close' : 'ready' });
+    dispatch({ id, type: !dirty || result === 'ok' ? 'close' : 'ready' });
     return result;
   }
 
-  const confirmation = local.dialog && <DialogGuard {...local.dialog} />;
-  return { dirty, markDirty, reset, submit, confirmation };
+  const confirmation = local.dialog && <DialogGuard {...local.dialog} dispatch={dispatch} />;
+  return { dirty, pending: dirty && dialog.pending, markDirty, dismiss, submit, confirmation };
 }
 
 // Keep the guard above the suspended form and its focus trap.
@@ -274,7 +280,13 @@ export function GuardedActivity(props: { disconnected: boolean; children: React.
   return (
     <DialogContext value={state}>
       <Activity mode={props.disconnected ? 'hidden' : 'visible'}>{props.children}</Activity>
-      {state.dialog && <DialogGuard {...state.dialog} disconnected={props.disconnected} />}
+      {state.dialog && (
+        <DialogGuard
+          {...state.dialog}
+          dispatch={state.dispatch}
+          disconnected={props.disconnected}
+        />
+      )}
     </DialogContext>
   );
 }

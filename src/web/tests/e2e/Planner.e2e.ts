@@ -26,10 +26,11 @@ async function enablePlanner(page: Page, name: string) {
 }
 
 async function startPlanning(page: Page) {
-  const { testId, project } = test.info();
-  // Reproduce the organization slug and guest account in the shared onboarding helpers.
-  faker.seed([...new TextEncoder().encode(testId)]);
-  await signUpAndCreateOrganization(page, `planner-${project.name}-${testId}@example.com`);
+  const { testId, project, retry } = test.info();
+  // A retry shares the database with the previous attempt, including its guest account.
+  const identity = `${project.name}-${testId}-${retry}`;
+  faker.seed([...new TextEncoder().encode(identity)]);
+  await signUpAndCreateOrganization(page, `planner-${identity}@example.com`);
   await openChurches(page);
   await enablePlanner(page, 'North');
   const root = page.url().replace(/\/churches$/u, '');
@@ -354,6 +355,46 @@ test.describe('Planner', () => {
     await expect(page).toHaveURL(overview);
   });
 
+  test('guards Back and Forward without the Navigation API', async ({ page }) => {
+    test.slow();
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'navigation', { value: undefined });
+    });
+    await startPlanning(page);
+    const list = page.url();
+    await saveDraft(page);
+    const detail = page.url();
+    await editPlan(page);
+    const notes = page.getByRole('dialog').getByLabel('Notes');
+    const guard = page.getByRole('alertdialog');
+    const keep = guard.getByRole('button', { name: 'Keep editing' });
+    const discard = guard.getByRole('button', { name: 'Discard changes' });
+    const traverse = async (delta: number) => {
+      await page.evaluate((offset) => {
+        window.history.go(offset);
+      }, delta);
+    };
+    await notes.fill('Unsaved correction');
+    await traverse(-1);
+    await keep.click();
+    await expect(page).toHaveURL(detail);
+    await expect(notes).toHaveValue('Unsaved correction');
+    await traverse(-1);
+    await discard.click();
+    await expect(page).toHaveURL(list);
+    await page.getByRole('button', { name: 'New plan', exact: true }).click();
+    await notes.fill('Unsaved new plan');
+    await traverse(1);
+    await keep.click();
+    await expect(page).toHaveURL(list);
+    await expect(notes).toHaveValue('Unsaved new plan');
+    await traverse(1);
+    await discard.click();
+    await expect(page).toHaveURL(detail);
+    await expect(page.getByRole('button', { name: 'More actions' })).toBeVisible();
+    await expect(notes).toBeHidden();
+  });
+
   test('restores filters and guards history and settings navigation', async ({ page }) => {
     test.slow();
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -593,12 +634,20 @@ test.describe('Planner', () => {
     await saveChanges(page);
     await page.goto(published);
     await expect(page.getByRole('article').getByText('G', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Notes for Daybreak' }).click();
+    await page.getByRole('button', { name: 'Resources', exact: true }).click();
+    const recording = page.locator('a[href="https://example.org/song"]');
+    const resource = page.locator('a[href="https://example.org/part"]');
+    await expect(recording.filter({ visible: true })).toHaveCount(2);
+    await expect(resource.filter({ visible: true })).toHaveCount(2);
+    const resources = recording.or(resource);
     await settings.getByRole('button', { name: 'Disable Songs' }).click();
     await expect(settings.getByRole('button', { name: 'Enable Songs' })).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect(page.getByRole('link', { name: /Reference recording/u })).toHaveCount(0);
+    await expect(resources).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole('link', { name: /Rehearsal resource/u })).toHaveCount(0);
+    await expect(page.getByRole('article').getByText('G', { exact: true })).toBeVisible();
+    await expect(resources).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Correct completed service/u })).toHaveCount(0);
     const response = await page.request.get(`${root}/north/planner/music-history`);
     expect(response.status()).toBe(404);
@@ -747,8 +796,8 @@ test.describe('Planner', () => {
     await expect(other.getByRole('alert')).toContainText('Someone saved a newer version');
     await expect(other.getByLabel('Theme')).toHaveValue('Still writing');
     await other.getByRole('button', { name: 'Close', exact: true }).click();
+    await other.getByRole('button', { name: 'Discard changes' }).click();
     await expect(other.getByRole('dialog', { name: 'Edit plan' })).toBeHidden();
-    await other.keyboard.press('Escape');
     await other.getByRole('button', { name: 'Edit target length' }).click();
     await other.getByLabel(/Target length/u).fill('60');
     await other.getByRole('button', { name: 'Save changes' }).click();
@@ -1256,8 +1305,8 @@ test.describe('Planner', () => {
     await dialog.getByRole('button', { name: 'Save draft' }).click();
     await expect(planDialog.getByRole('alert')).toContainText('Assign it to another service');
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('button', { name: 'Discard changes' }).click();
     await expect(planDialog).toBeHidden();
-    await page.keyboard.press('Escape');
     await editPlan(page);
     await dialog.getByLabel('Service time', { exact: true }).last().fill('08:00');
     await saveDraft(page);

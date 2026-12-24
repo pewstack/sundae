@@ -14,6 +14,7 @@ import { Button } from '@sundae/design-system/components/button';
 import { useTranslations } from 'next-intl';
 import { createContext, use, useState } from 'react';
 import { setActiveChurchAction } from '@/libs/ChurchActions';
+import { requestWorkspaceSwitch } from '@/libs/GuardedNavigation';
 import { useRouter } from '@/libs/I18nNavigation';
 
 const ChurchSwitchContext = createContext<((churchId: string) => Promise<void>) | null>(null);
@@ -54,11 +55,14 @@ function useSwitchHandler(options: { organizationRoot: string | null; appId?: st
   }
 
   async function requestSwitch(churchId: string) {
-    if (document.querySelector('[data-slot="workspace-content"] [data-unsaved="true"]')) {
-      setRequested(churchId);
-      return;
-    }
-    await switchTo(churchId);
+    await requestWorkspaceSwitch(
+      async () => {
+        await switchTo(churchId);
+      },
+      () => {
+        setRequested(churchId);
+      },
+    );
   }
   return { requestSwitch, requested, failed, setRequested, setFailed, switchTo };
 }

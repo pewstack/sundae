@@ -30,8 +30,7 @@ export async function candidateWarnings(
   }
   const warnings = await dutyWarnings(scope, {
     accounts,
-    from: draft.date,
-    to: draft.date,
+    intervals,
     omitPositionId: target.id,
     users: userId ? [userId] : undefined,
     now,

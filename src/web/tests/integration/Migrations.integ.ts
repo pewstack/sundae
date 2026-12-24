@@ -238,6 +238,36 @@ test.describe('Drizzle migrations', () => {
       expect(last.past.hasNext).toBe(false);
       expect(last.lastPerformed).toBe(first.lastPerformed);
       expect(last.performed).toBe(first.performed);
+
+      // A correction must leave the other service's physical index rows in place.
+      await db.$client.query(`
+        UPDATE planner_publication SET times = times ||
+          '[{"kind":"service","id":"late","time":"11:00"}]'::jsonb WHERE id = '0';
+        INSERT INTO planner_completion (church_id, plan_id, service_id, token, songs, author_id, updated_at)
+          SELECT church_id, plan_id, 'late', 'second', songs, author_id, now()
+          FROM planner_completion WHERE plan_id = '0' AND service_id = 'early';
+      `);
+      const readLate = async () => {
+        const { rows } = await db.$client.query<{ performed: boolean; xmin: string }>(`
+          SELECT performed, xmin::text FROM planner_music_appearance
+          WHERE plan_id = '0' AND service_id = 'late' ORDER BY performed
+        `);
+        return rows;
+      };
+      const untouched = await readLate();
+      expect(untouched).toHaveLength(2);
+      await db.$client.query(`
+        UPDATE planner_completion SET songs = '[]' WHERE plan_id = '0' AND service_id = 'early'
+      `);
+      expect(await readLate()).toEqual(untouched);
+      const early = await db.$client.query(`
+        SELECT performed FROM planner_music_appearance WHERE plan_id = '0' AND service_id = 'early'
+      `);
+      expect(early.rows).toEqual([{ performed: false }]);
+      await db.$client.query(
+        "DELETE FROM planner_completion WHERE plan_id = '0' AND service_id = 'early'",
+      );
+      expect(await readLate()).toEqual(untouched);
     });
   });
 });

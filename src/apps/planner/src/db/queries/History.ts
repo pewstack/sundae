@@ -96,11 +96,11 @@ function summaries(
       ) confirmed
       WHERE s.church_id = ${period.churchId} AND NOT s.archived
         ${selected ? sql`AND s.id = ${selected.songId}` : sql``}
-        ${view.search ? sql`AND strpos(lower(s.title COLLATE "und-x-icu"), lower(${view.search} COLLATE "und-x-icu")) > 0` : sql``}
+        ${view.search ? sql`AND strpos(lower(s.title), lower(${view.search})) > 0` : sql``}
     ), matches AS (
       SELECT * FROM totals
       WHERE ("lastScheduled" IS NOT NULL OR "lastPerformed" IS NOT NULL OR upcoming > 0) ${filter}
-      ORDER BY title COLLATE "und-x-icu", "songId"
+      ORDER BY title, "songId"
       LIMIT ${songPageSize + 1} OFFSET ${view.page * songPageSize}
     )
     SELECT "songId", title, "lastScheduled"::text, "lastPerformed"::text,
@@ -110,10 +110,10 @@ function summaries(
         WHERE a.church_id = matches.church_id AND a.song_id = matches."songId"
           AND EXISTS (SELECT FROM ${appearance} m WHERE m.church_id = a.church_id
             AND m.song_id = a.song_id AND m.arrangement_id = a.id)
-        ORDER BY a.name COLLATE "und-x-icu", a.id
+        ORDER BY a.name, a.id
         LIMIT ${songPageSize + 1} OFFSET ${(selected?.arrangementPage ?? 0) * songPageSize}
       ) AS arrangements
-    FROM matches ORDER BY title COLLATE "und-x-icu", "songId"
+    FROM matches ORDER BY title, "songId"
   `;
 }
 

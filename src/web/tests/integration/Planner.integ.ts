@@ -2121,6 +2121,38 @@ test.describe('Volunteer scheduling', () => {
       expect(await candidates(reviewed)).toContainEqual(person);
     });
 
+    test('loads one overlapping schedule for many positions across two years', async () => {
+      const target = await create('2031-03-02');
+      const client = await store.db.$client.connect();
+      await client.query(
+        `
+        INSERT INTO planner_plan
+          (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+          SELECT church_id, 'week-' || n, service_type_id, date + n * 7, timezone, '', '', '', '', '', times
+          FROM planner_plan CROSS JOIN generate_series(0, 103) n WHERE id = $1;
+      `,
+        [target.id],
+      );
+      await client.query(`
+        INSERT INTO planner_position (church_id, plan_id, id, name, user_id, membership, status)
+          SELECT 'north', id, id || '-' || n, 'Role', 'musician', '["b","direct"]', 'accepted'
+          FROM planner_plan CROSS JOIN generate_series(1, 10) n WHERE id LIKE 'week-%'
+      `);
+      const reads = mock.method(client, 'query');
+      client.release();
+      const people = await candidates({ ...target, version: 3 });
+      reads.mock.restore();
+      expect(people).toContainEqual(expect.objectContaining({ userId: 'musician', overlap: true }));
+      const queries: unknown[] = reads.mock.calls.map((call) => call.result);
+      const responses = await Promise.all(queries.filter((result) => result instanceof Promise));
+      expect(responses).toContainEqual(
+        expect.objectContaining({
+          rowCount: 1,
+          rows: [expect.objectContaining({ planId: 'week-0', assignments: expect.any(Array) })],
+        }),
+      );
+    });
+
     test('rechecks overnight availability and arrival overlaps on assign and send', async () => {
       const times = plan.times.map((slot) =>
         slot.kind === 'rehearsal' ? { ...slot, time: '23:30', minutes: 60 } : slot,

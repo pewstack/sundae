@@ -4,7 +4,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { OpeningPage, OpeningsView, PositionWarnings } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
 import { openingsViewSchema } from '../../validations/View';
-import { dutyTimes, slotMinutes } from '../../Volunteers';
+import { dutyTimes } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
@@ -12,24 +12,14 @@ import {
   plannerUnavailableTable as unavailable,
 } from '../index';
 import { pageSize } from './PlanIndex';
-import { positionDetails } from './ReadSchedule';
+import { positionDetails, scheduleSlots } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { assignee, roster } from './Volunteers';
 
 const active = and(eq(plan.archived, false), eq(plan.cancelled, false));
 const positionOnPlan = and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id));
 
-// Resolve each local start before adding elapsed minutes, including across clock changes.
-const slots = sql`
-  SELECT starts_at, starts_at + make_interval(mins => coalesce((slot->>'minutes')::int,
-    CASE WHEN slot->>'kind' = 'arrival' THEN ${slotMinutes({ kind: 'arrival' })}::int
-         ELSE ${slotMinutes({ kind: 'service' })}::int END)) AS ends_at,
-    CASE WHEN slot->>'kind' <> 'service' THEN slot->>'id' END AS shared_id
-  FROM jsonb_array_elements(${plan.times}) slot
-  CROSS JOIN LATERAL (
-    SELECT (${plan.date} + (slot->>'dayOffset')::int + (slot->>'time')::time)
-      AT TIME ZONE ${plan.timezone} AS starts_at
-  ) clock
+const slots = sql`${scheduleSlots}
   WHERE ${position.serviceId} IS NULL OR slot->>'kind' <> 'service' OR slot->>'id' = ${position.serviceId}`;
 
 async function initialMonth(scope: ChurchScope, options: { today: string; opening: SQL }) {
