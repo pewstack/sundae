@@ -1,3 +1,4 @@
+import { captureException, captureRequestError } from '@sentry/nextjs';
 import type { OrderItem, Plan, PlannerSnapshot, Rotation } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
@@ -13,11 +14,14 @@ import {
 } from '@sundae/app-planner/queries';
 import { songsApp } from '@sundae/app-songs/definition';
 import type { PermissionSet } from '@sundae/libs/registry';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DrizzleQueryError } from 'drizzle-orm';
+import { revalidatePath } from 'next/cache';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appRuntime } from './AppRuntime';
 import { getSession } from './Auth';
 import { getChurchSettings } from './ChurchApps';
 import { getDashboardSession, getWorkspace } from './DashboardContext';
-import { getOverviewAccess, getPlannerAccess } from './PlannerAccess';
+import { getOverviewAccess, getPlannerAccess, getSongPlanActions } from './PlannerAccess';
 
 vi.mock(import('./Auth'), () => ({ getSession: vi.fn<typeof getSession>() }));
 vi.mock(import('./DashboardContext'), () => ({
@@ -27,6 +31,11 @@ vi.mock(import('./DashboardContext'), () => ({
 vi.mock(import('./ChurchApps'), () => ({ getChurchSettings: vi.fn<typeof getChurchSettings>() }));
 vi.mock(import('@sundae/app-planner/queries'));
 vi.mock(import('@sundae/app-songs/queries'));
+vi.mock(import('next/cache'), () => ({ revalidatePath: vi.fn<typeof revalidatePath>() }));
+vi.mock(import('@sentry/nextjs'), () => ({
+  captureException: vi.fn<typeof captureException>(),
+  captureRequestError: vi.fn<typeof captureRequestError>(),
+}));
 
 const partial = { partial: true, deep: true } as const;
 const params = { locale: 'en', organizationSlug: 'acme', churchSlug: 'north' };
@@ -61,6 +70,22 @@ const positionId = crypto.randomUUID();
 const teams = { ...list, plan: active.id, panel: 'teams', positionId } as const;
 const team = { positions: [], volunteers: [] };
 const member = { ...list, plan: active.id, published: true };
+const period = { from: list.day, to: '2027-05-30', serviceTypeId: summary.serviceTypeId };
+const overview = { period, compare: false, types: [], plans: [] };
+const rotation: Rotation = {
+  ...period,
+  type: 'rotate',
+  name: 'Sound',
+  time: null,
+  every: 1,
+  users: ['sam'],
+};
+const source = { id: active.id, version: active.version };
+const copy = {
+  source,
+  destination: { id: crypto.randomUUID(), version: 1 },
+  items: [crypto.randomUUID()],
+};
 
 function grant(permissions: PermissionSet) {
   vi.mocked(getChurchSettings, { partial: true }).mockResolvedValue({
@@ -248,19 +273,89 @@ describe(getPlannerAccess, () => {
   });
 });
 
-describe(getOverviewAccess, () => {
-  const period = { from: list.day, to: '2027-05-30', serviceTypeId: summary.serviceTypeId };
-  const overview = { period, compare: false, types: [], plans: [] };
-  const rotation: Rotation = {
-    ...period,
-    type: 'rotate',
-    name: 'Sound',
-    time: null,
-    every: 1,
-    users: ['sam'],
+async function plannerWrites() {
+  grant({ ...coordinator, ...publisher, 'songs.library': ['read'] });
+  const report = { serviceId: crypto.randomUUID(), token: null, songs: [] };
+  vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions: [report] });
+  vi.mocked(readOverview).mockResolvedValue(overview);
+  const songs = await getSongPlanActions({
+    ...params,
+    userId: 'planner',
+    churchId: church.id,
+    organizationId: church.organizationId,
+  });
+  const draft = await getPlannerAccess(params, list);
+  const { actions } = await getPlannerAccess(params, member);
+  const plans = await getOverviewAccess(params, period);
+  const song = {
+    ...source,
+    type: 'appendSong',
+    revisionId: crypto.randomUUID(),
+    key: 'G',
+  } as const;
+  return {
+    change: async () =>
+      await draft.actions.change({ ...source, type: 'order', order: active.order }),
+    append: async () => await songs?.append(song),
+    completion: async () => await actions.completion?.save(report),
+    batch: async () => await plans.actions?.batch(rotation, 'review'),
+    copy: async () => await plans.actions?.copy(copy),
   };
+}
 
+describe.each([
+  { action: 'change', query: vi.mocked(changePlanner), validation: 'invalid' },
+  { action: 'append', query: vi.mocked(changePlanner), validation: 'invalid_chart' },
+  { action: 'completion', query: vi.mocked(saveCompletion), validation: 'invalid_order' },
+  { action: 'batch', query: vi.mocked(planBatch), validation: 'invalid_range' },
+  { action: 'copy', query: vi.mocked(copyItems), validation: 'copy_mismatch' },
+] as const)('Planner $action', ({ action, query, validation }) => {
   beforeEach(openWorkspace);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('keeps private query parameters out of responses, logs and telemetry', async () => {
+    const writes = await plannerWrites();
+    const marker = 'private-planner-parameter';
+    const error = new DrizzleQueryError('update planner_plan', [marker], new Error(marker));
+    query.mockRejectedValueOnce(error);
+    // The application logger feeds both the console and OpenTelemetry.
+    const log = vi.spyOn(appRuntime.logger, 'error');
+    const output = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(writes[action]()).resolves.toBe('failed');
+    expect(log).toHaveBeenCalledExactlyOnceWith('Planner change failed');
+    expect(output).toHaveBeenCalledExactlyOnceWith(expect.not.stringContaining(marker));
+    for (const capture of [captureException, captureRequestError]) {
+      expect(capture).not.toHaveBeenCalled();
+    }
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each(['conflict', validation] as const)('returns %s without refreshing', async (result) => {
+    const writes = await plannerWrites();
+    query.mockResolvedValueOnce(result);
+    await expect(writes[action]()).resolves.toBe(result);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the planner on success', async () => {
+    const writes = await plannerWrites();
+    query.mockResolvedValueOnce('ok');
+    await expect(writes[action]()).resolves.toBe('ok');
+    expect(revalidatePath).toHaveBeenCalledOnce();
+  });
+});
+
+describe(getOverviewAccess, () => {
+  beforeEach(openWorkspace);
+
+  it('returns a batch preview without refreshing the planner', async () => {
+    vi.mocked(readOverview).mockResolvedValue(overview);
+    const { actions } = await getOverviewAccess(params, period);
+    const review = { fingerprint: 'review', dates: [{ date: list.day }] };
+    vi.mocked(planBatch).mockResolvedValueOnce(review);
+    await expect(actions?.batch(rotation)).resolves.toStrictEqual(review);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
 
   it('removes rotations and roster state while retaining editor access', async () => {
     vi.mocked(readOverview).mockResolvedValueOnce({ ...overview, team: { people: [], roles: [] } });
@@ -277,9 +372,6 @@ describe(getOverviewAccess, () => {
   it('refuses batch and copy actions after edit loss', async () => {
     vi.mocked(readOverview).mockResolvedValue(overview);
     const { actions } = await getOverviewAccess(params, period);
-    const source = { id: active.id, version: 3 };
-    const destination = { id: crypto.randomUUID(), version: 1 };
-    const copy = { source, destination, items: [crypto.randomUUID()] };
     grant(reader);
     await expect(actions?.batch(rotation)).resolves.toBe('unavailable');
     await expect(actions?.copy(copy)).resolves.toBe('unavailable');

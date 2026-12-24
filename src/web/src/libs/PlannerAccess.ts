@@ -1,4 +1,5 @@
 import type {
+  BatchReview,
   CandidateAction,
   CompletionActions,
   HistoryAction,
@@ -10,6 +11,7 @@ import type {
   PlanSource,
   PositionWarnings,
   PlannerActions,
+  PlannerResult,
   PlannerSnapshot,
   PlannerView,
   SongPlanActions,
@@ -195,6 +197,23 @@ function revalidatePlanner() {
   revalidatePath('/[locale]/(auth)/(dashboard)/[organizationSlug]/[churchSlug]/planner', 'layout');
 }
 
+async function writePlanner<Input, Result extends PlannerResult | BatchReview>(
+  write: (input: Input) => Promise<Result>,
+  input: Input,
+): Promise<Result | 'failed'> {
+  try {
+    const result = await write(input);
+    if (result === 'ok') {
+      revalidatePlanner();
+    }
+    return result;
+  } catch {
+    // Drizzle errors can include private planning notes and volunteer details in query parameters.
+    appRuntime.logger.error('Planner change failed');
+    return 'failed';
+  }
+}
+
 export async function getSongPlanActions(target: Target): Promise<SongPlanActions | undefined> {
   if (!(await resolveLibrary(target))) {
     return undefined;
@@ -212,11 +231,7 @@ export async function getSongPlanActions(target: Target): Promise<SongPlanAction
       if (!current?.songs || !current.canEdit || change?.type !== 'appendSong') {
         return 'unavailable';
       }
-      const result = await changePlanner({ ...current, change });
-      if (result === 'ok') {
-        revalidatePlanner();
-      }
-      return result;
+      return await writePlanner(changePlanner, { ...current, change });
     },
   };
 }
@@ -359,11 +374,7 @@ function completionActions(target: Target, source: PlanSource): CompletionAction
       if (!current?.publisher) {
         return 'unavailable';
       }
-      const result = await saveCompletion({ ...current, target: source, input });
-      if (result === 'ok') {
-        revalidatePlanner();
-      }
-      return result;
+      return await writePlanner(saveCompletion, { ...current, target: source, input });
     },
   };
 }
@@ -460,17 +471,7 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
       if (published || !current?.canEdit) {
         return 'unavailable';
       }
-      try {
-        const status = await changePlanner({ ...current, change });
-        if (status === 'ok') {
-          revalidatePlanner();
-        }
-        return status;
-      } catch {
-        // Query parameters can include private planning notes.
-        appRuntime.logger.error('Planner change failed');
-        return 'failed';
-      }
+      return await writePlanner(changePlanner, { ...current, change });
     },
     verify: async () => {
       'use server';
@@ -515,11 +516,7 @@ export async function getOverviewAccess(params: DashboardParams, view: OverviewV
       if (!current?.canEdit || (input?.type === 'rotate' && !current.coordinatorId)) {
         return 'unavailable';
       }
-      const result = await planBatch({ ...current, input, fingerprint });
-      if (result === 'ok') {
-        revalidatePlanner();
-      }
-      return result;
+      return await writePlanner(planBatch, { ...current, input, fingerprint });
     },
     copy: async (input) => {
       'use server';
@@ -527,11 +524,7 @@ export async function getOverviewAccess(params: DashboardParams, view: OverviewV
       if (!current?.canEdit) {
         return 'unavailable';
       }
-      const result = await copyItems({ ...current, input });
-      if (result === 'ok') {
-        revalidatePlanner();
-      }
-      return result;
+      return await writePlanner(copyItems, { ...current, input });
     },
   };
   return {
