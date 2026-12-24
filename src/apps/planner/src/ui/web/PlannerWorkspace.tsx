@@ -359,6 +359,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
   }
 
   const section = workspaceSection({ snapshot, view, canEdit });
+  const disconnected = props.access.status === 'disconnected';
   const refresh = (
     <Button
       size="icon"
@@ -384,7 +385,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
 
   const backToOverview = Boolean(returnTo && props.onOverview);
   if (section === 'unavailable') {
-    return (
+    return disconnected ? null : (
       <>
         <Button id="planner-back" variant="link" onClick={back}>
           {t(backToOverview ? 'back_overview' : 'back')}
@@ -396,9 +397,10 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
   if (section === 'detail' && active && view) {
     return (
       <div data-private="" className="wrap-anywhere">
-        {warning}
+        {!disconnected && warning}
         <PlanDetail
           key={active.id}
+          disconnected={disconnected}
           plan={active}
           {...selection}
           candidates={props.actions.candidates}
@@ -450,7 +452,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       </div>
     );
   }
-  return (
+  const index = (
     <div data-private="" className="wrap-anywhere">
       <IndexHeader
         view={view}
@@ -485,28 +487,16 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       )}
     </div>
   );
+  return <Activity mode={disconnected ? 'hidden' : 'visible'}>{index}</Activity>;
 }
 
 function Workspace(props: ContentProps) {
   const t = useTranslations('Planner');
   const access = useAccess(props.actions, props.snapshot);
-  // Keep the unload guard mounted while Activity hides an offline draft.
-  useEffect(() => {
-    function beforeUnload(event: BeforeUnloadEvent) {
-      if (document.querySelector('[data-order-editor][data-unsaved="true"]')) {
-        event.preventDefault();
-      }
-    }
-    window.addEventListener('beforeunload', beforeUnload);
-    return () => {
-      window.removeEventListener('beforeunload', beforeUnload);
-    };
-  }, []);
   if (access.status === 'unavailable') {
     return <PlannerUnavailable />;
   }
   const disconnected = access.status === 'disconnected';
-  // Hide portals and suspend their focus traps while keeping edits in this keyed workspace.
   return (
     <>
       {disconnected && (
@@ -523,9 +513,7 @@ function Workspace(props: ContentProps) {
           </Button>
         </Alert>
       )}
-      <Activity mode={disconnected ? 'hidden' : 'visible'}>
-        <WorkspaceContent {...props} access={access} />
-      </Activity>
+      <WorkspaceContent {...props} access={access} />
     </>
   );
 }

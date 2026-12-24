@@ -1305,6 +1305,46 @@ describe('Order editing', () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it('guards dashboard navigation and Back while an unsaved order is hidden', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const retry = Promise.withResolvers<typeof verified>();
+    const proceed = vi.fn<() => void>();
+    const original = window.location.href;
+    window.history.pushState(null, '', '#offline-order');
+    await render(workspace(verify));
+    await button('Add item').click();
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await title.fill('Unsaved welcome');
+    const input = title.element();
+    verify.mockRejectedValueOnce(new Error('Offline')).mockReturnValue(retry.promise);
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
+    await expect.element(input).not.toBeVisible();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeFalsy();
+
+    const navigate = new CustomEvent('sundae:before-navigate', {
+      cancelable: true,
+      detail: { proceed },
+    });
+    expect(document.dispatchEvent(navigate)).toBeFalsy();
+    await expect.element(button('Keep editing')).toHaveFocus();
+    await expect.element(input).not.toBeVisible();
+    await button('Keep editing').click();
+    expect(proceed).not.toHaveBeenCalled();
+    window.history.back();
+    await button('Keep editing').click();
+    expect(window.location.hash).toBe('#offline-order');
+    await button('Refresh').click();
+    await expect.element(input).not.toBeVisible();
+    retry.resolve(verified);
+    await expect.element(title).toBeVisible();
+    await expect.element(title).toHaveValue('Unsaved welcome');
+    window.history.back();
+    await button('Discard changes').click();
+    await expect.poll(() => window.location.href).toBe(original);
+  });
+
   it('resumes shell navigation once after explicit discard', async () => {
     await page.viewport(1440, 960);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
@@ -1518,9 +1558,7 @@ describe('Order editing', () => {
     });
   });
 
-  it('defers same-tab links outside Planner until changes are discarded', async () => {
-    await page.viewport(1440, 960);
-    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+  async function renderWithScheduleLink(verify: PlannerActions['verify']) {
     const visit = vi.fn<(event: React.MouseEvent) => void>((event) => {
       event.preventDefault();
     });
@@ -1533,6 +1571,51 @@ describe('Order editing', () => {
       </>,
     );
     const link = page.getByRole('link', { name: 'Schedule link' });
+    return { link, visit };
+  }
+
+  async function openHiddenPhonePrompt() {
+    await page.viewport(320, 720);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const { link, visit } = await renderWithScheduleLink(verify);
+    await button('Add item').click();
+    const dialog = page.getByRole('dialog', { name: 'Add item' });
+    const title = dialog.getByRole('textbox', { name: 'Title' });
+    await title.fill('Private phone edit');
+    verify.mockRejectedValueOnce(new Error('Offline'));
+    window.dispatchEvent(new Event('focus'));
+    const warning = page.getByText(messages.Planner.disconnected);
+    await expect.element(warning).toBeVisible();
+    await link.click();
+    await expect.element(button('Keep editing')).toHaveFocus();
+    expect(visit).not.toHaveBeenCalled();
+    return { visit, warning, dialog, title };
+  }
+
+  it('resumes a link once after discarding a hidden phone edit', async () => {
+    const { visit, dialog } = await openHiddenPhonePrompt();
+    await button('Discard changes').click();
+    await expect.poll(() => visit.mock.calls.length).toBe(1);
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+    await button('Refresh').click();
+    await expect.element(button('Add item')).toBeVisible();
+    await expect.element(dialog).not.toBeInTheDocument();
+  });
+
+  it('keeps the navigation prompt accessible when the phone editor reconnects', async () => {
+    const { visit, warning, title } = await openHiddenPhonePrompt();
+    window.dispatchEvent(new Event('online'));
+    await expect.element(warning).not.toBeInTheDocument();
+    await expect.element(button('Keep editing')).toHaveFocus();
+    await button('Keep editing').click();
+    await expect.element(title).toHaveValue('Private phone edit');
+    expect(visit).not.toHaveBeenCalled();
+  });
+
+  it('defers same-tab links outside Planner until changes are discarded', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const { link, visit } = await renderWithScheduleLink(verify);
     await first.click();
     await key.fill('E');
     await link.click();

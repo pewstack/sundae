@@ -24,11 +24,10 @@ import {
   reapply,
   restoreDraftChart,
 } from './OrderDraft';
-import { useOrderNavigation } from './OrderGuard';
 
 type OrderRequest = Extract<PlannerChange, { type: 'order' | 'importCollection' }>;
 type Feedback = { message: string; focus?: string; restoreScroll?: () => void };
-type Confirmation = { removal?: string; proceed: () => void };
+type Confirmation = { removal?: string; navigation?: boolean; proceed: () => void };
 
 function focusRow(id: string) {
   const button =
@@ -202,7 +201,7 @@ export function useOrderEditor(options: EditorOptions) {
     setDraft(undefined);
     setFeedback(saved.feedback);
   }
-  function leave(action: () => void) {
+  function leave(action: () => void, intent?: { navigation: true }) {
     if (pending) {
       return;
     }
@@ -213,7 +212,7 @@ export function useOrderEditor(options: EditorOptions) {
       action();
     }
     if (dirty) {
-      setConfirmation({ proceed });
+      setConfirmation({ proceed, navigation: intent?.navigation });
     } else {
       proceed();
     }
@@ -235,12 +234,6 @@ export function useOrderEditor(options: EditorOptions) {
       });
     }
   }
-  useOrderNavigation({
-    active: pending || Boolean(draft),
-    guardLinks: dirty || pending,
-    leave,
-    onClose: close,
-  });
 
   function edit(item?: OrderItem) {
     if (draft?.type === 'item' && draft.item.id === item?.id) {
@@ -361,7 +354,7 @@ export function useOrderEditor(options: EditorOptions) {
         }
       }
     },
-    answer(confirmed: boolean) {
+    handleAnswer: (confirmed: boolean) => {
       setConfirmation(undefined);
       if (confirmed) {
         confirmation?.proceed();

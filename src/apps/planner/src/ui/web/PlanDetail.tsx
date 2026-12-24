@@ -15,6 +15,7 @@ import { CompletionDialog } from './CompletionDialog';
 import { MusicView } from './MusicView';
 import { hideCharts } from './OrderDraft';
 import { OrderEditor, OrderTools, OrderStatus } from './OrderEditor';
+import { OrderGuard } from './OrderGuard';
 import type { ServiceSelection } from './OrderTimes';
 import { ServicePicker, useOrderTimes } from './OrderTimes';
 import { defaultColumns, OrderColumns, OrderView } from './OrderView';
@@ -66,6 +67,7 @@ function useInformationRail() {
 
 type DetailProps = {
   plan: Plan;
+  disconnected: boolean;
   service: ServiceSelection;
   panel?: PlannerPanel;
   onPanel: (panel: PlannerPanel, options?: { allTimes: boolean }) => void;
@@ -361,7 +363,7 @@ export function PlanDetail(props: DetailProps) {
     onSave: props.onSave,
   });
   const expanded = rail.expanded && !selection.entry && !editor.draft;
-  return (
+  const detail = (
     <article
       ref={rail.measure}
       data-order-editor=""
@@ -475,5 +477,10 @@ export function PlanDetail(props: DetailProps) {
         expanded={expanded}
       />
     </article>
+  );
+  return (
+    <OrderGuard editor={editor} disconnected={props.disconnected}>
+      {detail}
+    </OrderGuard>
   );
 }

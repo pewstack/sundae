@@ -9,25 +9,23 @@ import {
   AlertDialogTitle,
 } from '@sundae/design-system/components/alert-dialog';
 import { Button } from '@sundae/design-system/components/button';
-import { useEffect, useEffectEvent } from 'react';
+import { Activity, useEffect, useEffectEvent } from 'react';
 import { useTranslations } from 'use-intl';
+import type { Editor } from './useOrderEditor';
 
 export type LeaveEditor = (action: () => void) => void;
 
-export function useOrderNavigation(options: {
-  active: boolean;
-  guardLinks: boolean;
-  onClose: () => void;
-  leave: LeaveEditor;
-}) {
+function useOrderNavigation(options: { guardLinks: boolean; leave: LeaveEditor }) {
   const follow = useEffectEvent((proceed: () => void) => {
     options.leave(() => {
       // The discarded editor and its guards must be gone before replaying a link.
       requestAnimationFrame(proceed);
     });
   });
-  const close = useEffectEvent(options.onClose);
   useEffect(() => {
+    function beforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+    }
     function navigate(event: MouseEvent) {
       if (
         event.defaultPrevented ||
@@ -106,40 +104,26 @@ export function useOrderNavigation(options: {
         window.history.go(-delta);
       }
     }
-    function escape(event: KeyboardEvent) {
-      if (
-        event.key === 'Escape' &&
-        !event.defaultPrevented &&
-        !event.isComposing &&
-        !document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')
-      ) {
-        event.preventDefault();
-        close();
-      }
-    }
-    if (options.active) {
-      document.addEventListener('keydown', escape);
-    }
     if (options.guardLinks) {
+      window.addEventListener('beforeunload', beforeUnload);
       document.addEventListener('click', navigate, true);
       document.addEventListener('sundae:before-navigate', hostNavigation);
       window.navigation?.addEventListener('navigate', traverse);
       window.addEventListener('popstate', restoreEntry, true);
     }
     return () => {
+      window.removeEventListener('beforeunload', beforeUnload);
       document.removeEventListener('click', navigate, true);
-      document.removeEventListener('keydown', escape);
       document.removeEventListener('sundae:before-navigate', hostNavigation);
       window.navigation?.removeEventListener('navigate', traverse);
       window.removeEventListener('popstate', restoreEntry, true);
     };
-  }, [options.active, options.guardLinks]);
+  }, [options.guardLinks]);
 }
 
 export function OrderConfirmation(props: {
   removal?: string;
-  onKeep: () => void;
-  onConfirm: () => void;
+  onAnswer: (confirmed: boolean) => void;
 }) {
   const t = useTranslations('Planner');
   return (
@@ -147,7 +131,7 @@ export function OrderConfirmation(props: {
       open
       onOpenChange={(open) => {
         if (!open) {
-          props.onKeep();
+          props.onAnswer(false);
         }
       }}
     >
@@ -165,12 +149,64 @@ export function OrderConfirmation(props: {
             <Button variant="outline">{t(props.removal ? 'close' : 'keep_editing')}</Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild>
-            <Button variant="destructive" onClick={props.onConfirm}>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                props.onAnswer(true);
+              }}
+            >
               {t(props.removal ? 'remove_item' : 'discard_changes')}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+export function OrderGuard(props: {
+  editor: Editor;
+  disconnected: boolean;
+  children: React.ReactNode;
+}) {
+  const { editor } = props;
+  useOrderNavigation({
+    guardLinks: editor.dirty || editor.pending,
+    leave: (action) => {
+      editor.leave(action, { navigation: true });
+    },
+  });
+  const close = useEffectEvent(editor.handleClose);
+  const active = !props.disconnected && (editor.pending || Boolean(editor.draft));
+  useEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !event.isComposing &&
+        !document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')
+      ) {
+        event.preventDefault();
+        close();
+      }
+    }
+    if (active) {
+      document.addEventListener('keydown', escape);
+    }
+    return () => {
+      document.removeEventListener('keydown', escape);
+    };
+  }, [active]);
+
+  // Activity suspends effects and focus traps. Keep navigation protection and its
+  // generic prompt mounted while the plan and item-specific dialogs are hidden.
+  return (
+    <>
+      <Activity mode={props.disconnected ? 'hidden' : 'visible'}>{props.children}</Activity>
+      {editor.confirmation?.navigation && (
+        // Remount above the phone editor's focus trap when it resumes.
+        <OrderConfirmation key={String(props.disconnected)} onAnswer={editor.handleAnswer} />
+      )}
+    </>
   );
 }

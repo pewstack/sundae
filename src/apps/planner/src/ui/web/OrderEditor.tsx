@@ -395,16 +395,8 @@ export function OrderEditor(props: PanelProps) {
       proposed={proposed}
     />
   );
-  const confirm = confirmation && (
-    <OrderConfirmation
-      removal={confirmation.removal}
-      onConfirm={() => {
-        editor.answer(true);
-      }}
-      onKeep={() => {
-        editor.answer(false);
-      }}
-    />
+  const confirm = confirmation && !confirmation.navigation && (
+    <OrderConfirmation removal={confirmation.removal} onAnswer={editor.handleAnswer} />
   );
   if (panel && props.modal) {
     return (
