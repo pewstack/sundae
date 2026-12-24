@@ -1,0 +1,91 @@
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import type { Database } from '@sundae/libs/db';
+import { buildObjectKey } from '@sundae/libs/storage/keys';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import journal from '../../../../migrations/meta/_journal.json' with { type: 'json' };
+import { withPostgres } from './PostgresFixture';
+
+const migrationsFolder = path.resolve(import.meta.dirname, '../../../../migrations');
+
+async function migrateThroughChurchLogo(db: Database) {
+  // Drizzle skips migrations at or before the last deployed timestamp.
+  const entries = journal.entries.slice(0, 3);
+  expect(entries[2]).toMatchObject({ tag: '0002_parallel_kate_bishop', when: 1_797_938_834_610 });
+
+  const folder = test.info().outputPath('main');
+  await mkdir(path.join(folder, 'meta'), { recursive: true });
+  await writeFile(path.join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries }));
+  await Promise.all(
+    entries.map(async ({ tag }) => {
+      const file = `${tag}.sql`;
+      await copyFile(path.join(migrationsFolder, file), path.join(folder, file));
+    }),
+  );
+  await migrate(db, { migrationsFolder: folder });
+}
+
+async function migrateTwice(db: Database) {
+  const migrateAndReadHistory = async () => {
+    await migrate(db, { migrationsFolder });
+    const history = await db.$client.query<{ created_at: string }>(
+      'SELECT created_at FROM drizzle.__drizzle_migrations ORDER BY id',
+    );
+    return history.rows;
+  };
+  const history = await migrateAndReadHistory();
+  expect(history).toEqual(journal.entries.map(({ when }) => ({ created_at: String(when) })));
+  expect(await migrateAndReadHistory()).toEqual(history);
+
+  const columns = await db.$client.query(`
+    SELECT table_name, column_name FROM information_schema.columns
+    WHERE table_schema = 'public' AND data_type = 'text'
+      AND (table_name, column_name) IN (('church', 'logo'), ('planner_position', 'group_label'))
+    ORDER BY table_name
+  `);
+  expect(columns.rows).toEqual([
+    { table_name: 'church', column_name: 'logo' },
+    { table_name: 'planner_position', column_name: 'group_label' },
+  ]);
+}
+
+test.describe('Drizzle migrations', () => {
+  test('keeps journal timestamps strictly increasing', () => {
+    let previous = 0;
+    for (const { when } of journal.entries) {
+      expect(when).toBeGreaterThan(previous);
+      previous = when;
+    }
+  });
+
+  test('installs Planner on a fresh database', async () => {
+    await withPostgres(migrateTwice);
+  });
+
+  test('preserves the church logo when upgrading to Planner from main', async () => {
+    await withPostgres(async (db) => {
+      await migrateThroughChurchLogo(db);
+      const logo = buildObjectKey({
+        owners: [
+          { type: 'org', id: 'org' },
+          { type: 'church', id: 'north' },
+        ],
+        resource: 'logo',
+        name: 'north.webp',
+      });
+      await db.$client.query(
+        "INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches')",
+      );
+      await db.$client.query(
+        `INSERT INTO church (id, name, slug, organization_id, logo)
+         VALUES ('north', 'North', 'north', 'org', $1)`,
+        [logo],
+      );
+
+      await migrateTwice(db);
+      const church = await db.$client.query("SELECT logo FROM church WHERE id = 'north'");
+      expect(church.rows).toEqual([{ logo }]);
+    });
+  });
+});
