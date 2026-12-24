@@ -131,6 +131,7 @@
     "missing_item": "Cet élément n’est plus disponible.",
     "preview_finish": "Fin estimée",
     "draft_conflict": "Le plan a changé. Vos modifications sont toujours là.",
+    "draft_archived": "Ce plan est archivé. Vos modifications sont toujours là. Si une autre personne restaure le plan, choisissez « Actualiser » pour revoir vos modifications.",
     "review_latest": "Consulter le dernier brouillon",
     "latest_draft": "Dernier brouillon · v{version}",
     "revision_changed": "La version épinglée du chant a changé.",

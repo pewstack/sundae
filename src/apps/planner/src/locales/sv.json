@@ -131,6 +131,7 @@
     "missing_item": "Den här punkten är inte längre tillgänglig.",
     "preview_finish": "Beräknad sluttid",
     "draft_conflict": "Planen har ändrats. Dina ändringar finns kvar.",
+    "draft_archived": "Planen är arkiverad. Dina ändringar finns kvar. Om någon annan återställer planen väljer du Uppdatera för att granska ändringarna.",
     "review_latest": "Granska senaste utkastet",
     "latest_draft": "Senaste utkastet · v{version}",
     "revision_changed": "Den fästa sångversionen har ändrats.",

@@ -93,7 +93,7 @@ function useLinkedItem(options: {
 
 type EditorOptions = {
   plan: Plan;
-  enabled: boolean;
+  canEdit: boolean;
   music: boolean;
   members?: Volunteer[];
   modal?: boolean;
@@ -106,12 +106,18 @@ type EditorOptions = {
 function localPreview(options: { plan: Plan; draft?: OrderDraft; error?: PlannerResult }) {
   const { plan, draft, error } = options;
   const proposed = draft && proposal(plan, draft);
-  const stale = Boolean(draft && (draft.version !== plan.version || error === 'conflict'));
+  const stale = Boolean(
+    draft && (plan.archived || draft.version !== plan.version || error === 'conflict'),
+  );
   const order = !stale && proposed?.order;
   return { proposed, stale, preview: order ? { ...plan, order } : plan };
 }
 
-function useOrderWrite(options: EditorOptions) {
+function useOrderWrite(options: {
+  plan: Plan;
+  enabled: boolean;
+  onSave: PlannerActions['change'];
+}) {
   const t = useTranslations('Planner');
   const { plan, enabled } = options;
   const [saving, setSaving] = useState(false);
@@ -167,22 +173,25 @@ function useOrderWrite(options: EditorOptions) {
 
 export function useOrderEditor(options: EditorOptions) {
   const t = useTranslations('Planner');
-  const { plan, enabled, music } = options;
+  const { plan, canEdit, music } = options;
+  const enabled = canEdit && !plan.archived;
   const [draft, setDraft] = useState<OrderDraft>();
+  const dirty = dirtyDraft(draft);
   const [confirmation, setConfirmation] = useState<Confirmation>();
   const { pending, saved, clearSaved, error, setError, setFeedback, submit, message } =
-    useOrderWrite(options);
-  const [hadMusic, setHadMusic] = useState(music);
+    useOrderWrite({ plan, enabled, onSave: options.onSave });
+  const [access, setAccess] = useState({ enabled, music });
   const scroll = useRef<() => void>(undefined);
 
-  if (hadMusic !== music) {
-    setHadMusic(music);
+  if (access.music !== music || access.enabled !== enabled) {
+    setAccess({ enabled, music });
     setConfirmation(undefined);
-    if (draft?.type === 'item') {
+    if (access.music !== music && draft?.type === 'item') {
       setDraft(music ? restoreDraftChart(draft, plan) : hideDraftChart(draft));
     }
   }
-  if (!enabled && (draft ?? confirmation)) {
+  // Archiving suspends writes, but an editor can still review or discard unsaved work.
+  if ((!canEdit || (plan.archived && !dirty)) && (draft ?? confirmation)) {
     setDraft(undefined);
     setConfirmation(undefined);
     setError(undefined);
@@ -193,7 +202,6 @@ export function useOrderEditor(options: EditorOptions) {
     setDraft(undefined);
     setFeedback(saved.feedback);
   }
-  const dirty = dirtyDraft(draft);
   function leave(action: () => void) {
     if (pending) {
       return;
@@ -243,7 +251,7 @@ export function useOrderEditor(options: EditorOptions) {
       open(itemDraft(plan.version, item));
     });
   }
-  const missing = useLinkedItem({ ...options, onEdit: edit });
+  const missing = useLinkedItem({ ...options, enabled, onEdit: edit });
 
   function saveRows(items: OrderItem[], result: Feedback) {
     void submit(
@@ -346,7 +354,7 @@ export function useOrderEditor(options: EditorOptions) {
       });
     },
     update(next: OrderDraft) {
-      if (!pending) {
+      if (enabled && !pending) {
         setDraft(next);
         if (error !== 'conflict') {
           setError(undefined);
@@ -360,7 +368,7 @@ export function useOrderEditor(options: EditorOptions) {
       }
     },
     handleReapply: () => {
-      if (draft && plan.version > draft.version) {
+      if (enabled && draft && plan.version > draft.version) {
         setDraft(reapply(draft, plan));
         setError(undefined);
       }

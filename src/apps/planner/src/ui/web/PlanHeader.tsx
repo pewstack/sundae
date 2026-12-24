@@ -23,6 +23,33 @@ import { PrintOrder, PublicationInfo } from './PublicationTools';
 import { SeriesArt } from './SeriesArt';
 import { useChangeDialog } from './useChangeDialog';
 
+export function ArchivePlan(props: {
+  plan: Plan;
+  onSave: PlannerActions['change'];
+  inMenu?: boolean;
+}) {
+  const t = useTranslations('Planner');
+  const { id, version, archived } = props.plan;
+  const title = t(archived ? 'restore' : 'archive');
+  const Icon = archived ? ArchiveRestoreIcon : ArchiveIcon;
+  return (
+    <ChangeDialog
+      title={title}
+      hint={t(archived ? 'restore_hint' : 'archive_hint')}
+      create={() => ({ type: 'archive', id, version, archived: !archived })}
+      onSave={props.onSave}
+    >
+      <Button
+        variant={props.inMenu ? 'ghost' : 'outline'}
+        className={props.inMenu ? 'justify-start' : undefined}
+      >
+        <Icon aria-hidden="true" />
+        {title}
+      </Button>
+    </ChangeDialog>
+  );
+}
+
 function PlanMenu(props: {
   plan: Plan;
   leave: LeaveEditor;
@@ -40,7 +67,6 @@ function PlanMenu(props: {
     planVersion: plan.version,
   });
   const target = { id: plan.id, version: plan.version };
-  const archive = t(archived ? 'restore' : 'archive');
   const cancel = t(cancelled ? 'reinstate' : 'cancel');
   return (
     <Popover
@@ -131,23 +157,7 @@ function PlanMenu(props: {
             </Button>
           </ChangeDialog>
         )}
-        {props.canChangeStatus && (
-          <ChangeDialog
-            title={archive}
-            hint={t(archived ? 'restore_hint' : 'archive_hint')}
-            create={() => ({ type: 'archive', ...target, archived: !archived })}
-            onSave={save}
-          >
-            <Button variant="ghost" className="justify-start">
-              {archived ? (
-                <ArchiveRestoreIcon aria-hidden="true" />
-              ) : (
-                <ArchiveIcon aria-hidden="true" />
-              )}
-              {archive}
-            </Button>
-          </ChangeDialog>
-        )}
+        {props.canChangeStatus && <ArchivePlan inMenu plan={plan} onSave={save} />}
       </PopoverContent>
     </Popover>
   );
@@ -218,7 +228,7 @@ export function PlanHeader(props: {
   plan: Plan;
   snapshot: PlannerSnapshot;
   preview: boolean;
-  canPublish: boolean;
+  canChangeStatus: boolean;
   controls: React.ReactNode;
   leave: LeaveEditor;
   onSave: PlannerActions['change'];
@@ -296,7 +306,7 @@ export function PlanHeader(props: {
             plan={plan}
             types={types}
             onSave={props.onSave}
-            canChangeStatus={!publication || props.canPublish}
+            canChangeStatus={props.canChangeStatus}
             onPublished={publication && !plan.archived ? props.onSwitch : undefined}
           />
         )}

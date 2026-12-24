@@ -123,12 +123,26 @@ function LatestItem(props: { item: OrderItem; original: OrderItem; plan: Plan })
 function Conflict(props: {
   draft: OrderDraft;
   plan: Plan;
+  restore: React.ReactNode;
   onRefresh: () => void;
   onReapply: () => void;
 }) {
   const t = useTranslations('Planner');
   const { draft, plan } = props;
   const [review, setReview] = useState(false);
+  if (plan.archived) {
+    return (
+      <Alert variant="warning">
+        {t('draft_archived')}
+        <div className="mt-1 flex flex-wrap gap-2">
+          {props.restore}
+          <Button variant="outline" onClick={props.onRefresh}>
+            {t('refresh')}
+          </Button>
+        </div>
+      </Alert>
+    );
+  }
   const fresh = plan.version > draft.version;
   const latest =
     draft.type === 'item' ? plan.order.items.find((row) => row.id === draft.item.id) : undefined;
@@ -175,6 +189,7 @@ function Conflict(props: {
 type PanelProps = {
   editor: Editor;
   plan: Plan;
+  restore: React.ReactNode;
   times: OrderTimes;
   music?: MusicActions;
   songLink?: (arrangementId: string) => string;
@@ -299,7 +314,7 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
     >
       <EditorHeading draft={draft} editor={editor} modal={props.modal} />
       <div className="@container min-w-0 scroll-py-3 overflow-y-auto overscroll-contain px-1 py-1">
-        <fieldset disabled={editor.pending} className="grid min-w-0 gap-3">
+        <fieldset disabled={!editor.editing} className="grid min-w-0 gap-3">
           {draft.type === 'target' ? (
             <Field
               label={t('target_minutes')}
@@ -345,6 +360,7 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
             <Conflict
               draft={draft}
               plan={plan}
+              restore={props.restore}
               onRefresh={props.onRefresh}
               onReapply={editor.handleReapply}
             />

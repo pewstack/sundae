@@ -131,6 +131,7 @@
     "missing_item": "This item is no longer available.",
     "preview_finish": "Estimated finish",
     "draft_conflict": "The plan changed. Your edits are still here.",
+    "draft_archived": "This plan is archived. Your edits are still here. If someone else restores the plan, choose Refresh to review your edits.",
     "review_latest": "Review latest draft",
     "latest_draft": "Latest draft · v{version}",
     "revision_changed": "The pinned song version changed.",

@@ -18,7 +18,7 @@ import { OrderEditor, OrderTools, OrderStatus } from './OrderEditor';
 import type { ServiceSelection } from './OrderTimes';
 import { ServicePicker, useOrderTimes } from './OrderTimes';
 import { defaultColumns, OrderColumns, OrderView } from './OrderView';
-import { PlanHeader } from './PlanHeader';
+import { ArchivePlan, PlanHeader } from './PlanHeader';
 import { PlanRail } from './PlanRail';
 import { MemberTools, Review } from './PublicationTools';
 import type { TeamFocus } from './Team';
@@ -136,6 +136,7 @@ type Panels = DetailProps &
   ReturnType<typeof teamSelection> & {
     editing: boolean;
     editor: Editor;
+    restore: React.ReactNode;
     expanded: boolean;
     modal?: boolean;
   };
@@ -294,6 +295,7 @@ function PlanPanels(props: Panels) {
       {props.modal !== undefined && (
         <OrderEditor
           editor={editor}
+          restore={props.restore}
           plan={plan}
           times={times}
           music={props.music}
@@ -345,10 +347,11 @@ export function PlanDetail(props: DetailProps) {
   const draft = Boolean(pendingChanges);
   const rail = useInformationRail();
   const editing = draft && props.canEdit && !preview;
+  const canChangeStatus = !publication || props.canPublish;
   const selection = teamSelection(props, editing);
   const editor = useOrderEditor({
     plan,
-    enabled: editing && !plan.archived,
+    canEdit: editing,
     music: Boolean(music),
     members: music ? props.snapshot.musicians : undefined,
     modal: rail.modal,
@@ -375,7 +378,7 @@ export function PlanDetail(props: DetailProps) {
         plan={plan}
         snapshot={props.snapshot}
         preview={preview}
-        canPublish={props.canPublish}
+        canChangeStatus={canChangeStatus}
         controls={
           <>
             <Button
@@ -464,6 +467,7 @@ export function PlanDetail(props: DetailProps) {
         {...props}
         {...selection}
         editor={editor}
+        restore={canChangeStatus && <ArchivePlan plan={plan} onSave={props.onSave} />}
         plan={plan}
         music={music}
         modal={rail.modal}

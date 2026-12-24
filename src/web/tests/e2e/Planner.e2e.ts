@@ -488,6 +488,41 @@ test.describe('Planner', () => {
     await expect(page.getByRole('article').getByText('Cancelled')).toHaveCount(0);
   });
 
+  test('recovers an unsaved target after another session archives the plan', async ({ page }) => {
+    test.slow();
+    await startPlanning(page);
+    await saveDraft(page);
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await page.getByRole('button', { name: 'Edit target length' }).click();
+    const editor = orderEditor(page);
+    const target = editor.getByLabel(/Target length/u);
+    await target.fill('60');
+
+    await other.getByRole('button', { name: 'More actions' }).click();
+    await other.getByRole('button', { name: 'Archive plan' }).click();
+    await other
+      .getByRole('dialog', { name: 'Archive plan' })
+      .getByRole('button', { name: 'Archive plan' })
+      .click();
+    await expect(other).toHaveURL(/tab=archived/u);
+    await other.close();
+
+    await editor.getByRole('button', { name: 'Save changes' }).click();
+    await editor.getByRole('button', { name: 'Review latest draft' }).click();
+    await expect(target).toBeDisabled();
+    await expect(target).toHaveValue('60');
+    await editor.getByRole('button', { name: 'Restore plan' }).click();
+    await page
+      .getByRole('dialog', { name: 'Restore plan' })
+      .getByRole('button', { name: 'Restore plan' })
+      .click();
+    await editor.getByRole('button', { name: 'Reapply changes' }).click();
+    await expect(target).toHaveValue('60');
+    await saveChanges(page);
+    await expect(page.getByText('Target 60 min', { exact: true })).toBeVisible();
+  });
+
   test('retains a stale edit and keeps type defaults separate from existing plans', async ({
     page,
   }) => {

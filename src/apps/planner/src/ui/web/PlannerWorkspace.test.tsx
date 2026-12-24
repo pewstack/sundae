@@ -1146,6 +1146,84 @@ describe('Order editing', () => {
     });
   });
 
+  it('keeps an edit through a remote archive and reapplies it to the restored plan', async () => {
+    await page.viewport(390, 844);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi
+      .fn<PlannerActions['change']>()
+      .mockResolvedValueOnce('conflict')
+      .mockResolvedValue('ok');
+    const onRefresh = vi.fn<() => void>();
+    const options = { change, onRefresh, publishedDraft: true, canPublish: false };
+    const screen = await render(workspace(verify, { ...options, plan }));
+    await first.click();
+    await key.fill('E');
+    await save.click();
+    await button('Review latest draft').click();
+    expect(onRefresh).toHaveBeenCalledOnce();
+
+    const archived = { ...plan, version: 4, archived: true };
+    await screen.rerender(workspace(verify, { ...options, plan: archived }));
+    await expect.element(key).toHaveValue('E');
+    await expect.element(key).toBeDisabled();
+    await expect.element(save).toBeDisabled();
+    await expect.element(button('Reapply changes')).not.toBeInTheDocument();
+    await expect.element(button('Restore plan')).not.toBeInTheDocument();
+    await button('Cancel').click();
+    await button('Keep editing').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Refresh' }).click();
+    expect(onRefresh).toHaveBeenCalledTimes(2);
+
+    const latest = { ...song, cue: 'Wait' };
+    const order = { ...plan.order, items: [latest, reprise] };
+    await screen.rerender(workspace(verify, { ...options, plan: { ...plan, version: 5, order } }));
+    await expect.element(save).toBeDisabled();
+    await button('Reapply changes').click();
+    await expect.element(key).toHaveValue('E');
+    expect(change).toHaveBeenCalledOnce();
+    await save.click();
+    expect(change).toHaveBeenLastCalledWith({
+      type: 'order',
+      id: plan.id,
+      version: 5,
+      order: { ...order, items: [{ ...latest, key: 'E' }, reprise] },
+    });
+  });
+
+  it('discards an archived edit only after confirmation', async () => {
+    await page.viewport(1100, 760);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const screen = await render(workspace(verify, { plan }));
+    await button('Edit target length').click();
+    const target = page.getByRole('spinbutton', { name: /Target length/u });
+    await target.fill('45');
+    const archived = { ...plan, version: 4, archived: true };
+    await screen.rerender(workspace(verify, { plan: archived }));
+    await expect.element(target).toBeDisabled();
+    await expect.element(page.getByRole('article')).toHaveAttribute('data-unsaved', 'true');
+    await button('Cancel').click();
+    await button('Discard changes').click();
+    await expect.element(target).not.toBeInTheDocument();
+    await expect.element(page.getByRole('article')).toHaveAttribute('data-unsaved', 'false');
+    await screen.rerender(workspace(verify, { plan: { ...plan, version: 5 } }));
+    await expect.element(target).not.toBeInTheDocument();
+  });
+
+  it('clears retained edits when access to an archived draft is revoked', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const screen = await render(workspace(verify, { plan }));
+    await first.click();
+    await key.fill('E');
+    const archived = { ...plan, version: 4, archived: true };
+    await screen.rerender(workspace(verify, { plan: archived }));
+    await expect.element(key).toHaveValue('E');
+    verify.mockResolvedValue(null);
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    await expect.element(key).not.toBeInTheDocument();
+    await expect.element(page.getByText(plan.title)).not.toBeInTheDocument();
+  });
+
   it.each([
     { type: 'position', link: { positionId: 'piano', leader: 'Piano' } },
     { type: 'member', link: { memberId: 'musician', leader: 'Max' } },
