@@ -67,11 +67,12 @@ function afterChange(
   ) {
     return { ...view, plan: plan.id };
   }
-  const date = change.type === 'copy' ? change.date : plan.date;
+  const { date, id } = change.type === 'copy' ? { date: change.date, id: change.newId } : plan;
   return {
     tab: date < localDate(plan.timezone) ? 'past' : 'upcoming',
     serviceTypeId: view.serviceTypeId && plan.serviceTypeId,
-    plan: change.type === 'copy' ? change.newId : plan.id,
+    plan: id,
+    returnTo: id === view.plan ? view.returnTo : undefined,
     page: 0,
   };
 }

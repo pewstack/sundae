@@ -141,7 +141,7 @@ function workspace(
                 }
               : undefined,
           requiresSongsToPublish: options.requiresSongsToPublish,
-          types: [service],
+          types: [service, { ...service, id: 'evening', name: 'Evening' }],
           timezone: 'UTC',
           plans:
             options.plans ?? (options.plan ? [{ ...options.plan, services: [service.time] }] : []),
@@ -285,6 +285,46 @@ describe(PlannerWorkspace, () => {
     expect(onNavigate).toHaveBeenLastCalledWith({ ...early, plan: 'later', serviceId: undefined });
     await page.getByRole('tab', { name: 'Order' }).click();
     expect(onNavigate).toHaveBeenLastCalledWith({ ...early, panel: 'order' }, { replace: true });
+    await page.getByRole('button', { name: 'Back to overview' }).click();
+    expect(onOverview).toHaveBeenCalledExactlyOnceWith(period);
+  });
+
+  it.each([
+    { field: 'date', label: 'Service date', value: '2000-01-02' },
+    { field: 'timezone', label: 'Service time zone', value: 'UTC' },
+    { field: 'serviceTypeId', label: 'Service type', value: 'evening' },
+  ])('returns to the filtered comparison after editing $field', async ({ field, label, value }) => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const onOverview = vi.fn<(view?: OverviewView) => void>();
+    const period = {
+      from: sunday.date,
+      to: '2027-05-30',
+      serviceTypeId: service.id,
+      series: 'Rivers',
+      season: 'Spring',
+      compare: true,
+    };
+    const view: PlannerView = {
+      tab: 'upcoming',
+      page: 0,
+      plan: sunday.id,
+      returnTo: { type: 'overview', ...period },
+    };
+    const options = { change, onNavigate, onOverview };
+    const screen = await render(workspace(verify, { ...options, plan: sunday, view }));
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('button', { name: 'Edit plan' }).click();
+    const input = page.getByLabelText(label);
+    await (field === 'date' ? input.fill(value) : input.selectOptions(value));
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    expect(change.mock.calls[0]?.[0]).toMatchObject({ type: 'plan', plan: { [field]: value } });
+    const next = onNavigate.mock.calls[0]?.[0];
+    expect(next).toMatchObject({ plan: sunday.id, returnTo: view.returnTo });
+
+    const plan = { ...sunday, [field]: value, version: sunday.version + 1 };
+    await screen.rerender(workspace(verify, { ...options, plan, view: next }));
     await page.getByRole('button', { name: 'Back to overview' }).click();
     expect(onOverview).toHaveBeenCalledExactlyOnceWith(period);
   });
