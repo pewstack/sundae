@@ -5,6 +5,8 @@ import {
   addChurch,
   joinOrganization,
   openChurches,
+  openChurchMemberRole,
+  openDetails,
   signUpAndCreateOrganization,
 } from './ChurchSetup';
 
@@ -572,10 +574,7 @@ test.describe('Planner', () => {
     const ungranted = await reader.request.get(link);
     expect(ungranted.status()).toBe(404);
     await settings.goto(`${root}/churches`);
-    await settings.getByRole('link', { name: 'North', exact: true }).click();
-    await settings.getByRole('link', { name: 'Roles & permissions' }).click();
-    await settings.getByRole('tab', { name: 'Member', exact: true }).click();
-    const member = settings.getByRole('tabpanel', { name: 'member' });
+    const member = await openChurchMemberRole(settings, 'North');
     await member.getByRole('button', { name: /^Planner /u }).click();
     await member.getByRole('checkbox', { name: 'Read Service plans' }).check();
     await member.getByRole('button', { name: 'Save role' }).click();
@@ -639,6 +638,68 @@ test.describe('Planner', () => {
     expect(disabled.status()).toBe(404);
   });
 
+  test('keeps the saved leader and an unrelated cue when Songs access is revoked mid-edit', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow();
+    const root = await startPlanning(page);
+    await saveDraft(page);
+    const draft = page.url();
+    const guest = await browser.newPage();
+    await joinOrganization({ page: guest, ownerPage: page, role: 'member', baseURL });
+    await page.goto(`${root}/users`);
+    await page.getByRole('row').filter({ hasText: 'Guest' }).getByRole('button').click();
+    await page.getByRole('switch', { name: 'North' }).click();
+    await expect(page.getByRole('switch', { name: 'North' })).toBeChecked();
+    await page.goto(`${root}/churches`);
+    await openDetails(page, 'North');
+    await page.getByRole('button', { name: 'Enable Songs' }).click();
+    await expect(page.getByRole('button', { name: 'Disable Songs' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to churches' }).click();
+    const member = await openChurchMemberRole(page, 'North');
+    await member.getByRole('button', { name: /^Planner /u }).click();
+    await member.getByRole('checkbox', { name: 'Read Service plans' }).check();
+    await member.getByRole('checkbox', { name: 'Write Service plans' }).check();
+    await member.getByRole('checkbox', { name: 'Write Volunteer scheduling' }).check();
+    await member.getByRole('button', { name: /^Songs /u }).click();
+    const read = member.getByRole('checkbox', { name: 'Read Song library' });
+    await read.check();
+    await member.getByRole('button', { name: 'Save role' }).click();
+    await expect(member.getByText('Saved', { exact: true })).toBeVisible();
+
+    await guest.goto(draft);
+    await guest.getByRole('button', { name: 'Add item' }).click();
+    const editor = orderEditor(guest);
+    await editor.getByLabel('Item type').selectOption('song');
+    await editor.getByLabel('Title', { exact: true }).fill('Morning');
+    const picker = editor.getByLabel('Song leader');
+    await picker.selectOption({ label: 'Owner' });
+    await saveChanges(guest);
+    const edit = guest.getByRole('button', { name: 'Edit item Morning' });
+    await edit.click();
+    await picker.selectOption({ label: 'Guest' });
+    const cue = editor.getByLabel('Entrance cue');
+    await cue.fill('After the reading');
+    await read.uncheck();
+    await member.getByRole('button', { name: 'Save role' }).click();
+    await expect(member.getByText('Saved', { exact: true })).toBeVisible();
+    // Submit before the editor rechecks its permissions on focus.
+    await editor.getByRole('button', { name: 'Save changes' }).press('Enter');
+    await expect(editor.getByText('Check the items and their service times.')).toBeVisible();
+    await guest.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(picker).toHaveCount(0);
+    await expect(editor.getByText('Owner', { exact: true })).toBeVisible();
+    await expect(cue).toHaveValue('After the reading');
+    await saveChanges(guest);
+    await guest.reload();
+    await edit.click();
+    await expect(editor.getByText('Owner', { exact: true })).toBeVisible();
+    await expect(cue).toHaveValue('After the reading');
+    await guest.close();
+  });
+
   test('shares one approved order and keeps an open Stage chart through a key change', async ({
     page,
     browser,
@@ -690,10 +751,7 @@ test.describe('Planner', () => {
     const ungranted = await reader.request.get(link);
     expect(ungranted.status()).toBe(404);
     await settings.goto(`${root}/churches`);
-    await settings.getByRole('link', { name: 'North', exact: true }).click();
-    await settings.getByRole('link', { name: 'Roles & permissions' }).click();
-    await settings.getByRole('tab', { name: 'Member', exact: true }).click();
-    const member = settings.getByRole('tabpanel', { name: 'member' });
+    const member = await openChurchMemberRole(settings, 'North');
     await member.getByRole('button', { name: /^Planner /u }).click();
     await member.getByRole('checkbox', { name: 'Read Service plans' }).check();
     await member.getByRole('button', { name: /^Songs /u }).click();
@@ -1376,10 +1434,7 @@ test.describe('Volunteer scheduling', () => {
     await settings.getByRole('switch', { name: 'North' }).click();
     await expect(settings.getByRole('switch', { name: 'North' })).toBeChecked();
     await settings.goto(`${root}/churches`);
-    await settings.getByRole('link', { name: 'North', exact: true }).click();
-    await settings.getByRole('link', { name: 'Roles & permissions' }).click();
-    await settings.getByRole('tab', { name: 'Member', exact: true }).click();
-    const role = settings.getByRole('tabpanel', { name: 'member' });
+    const role = await openChurchMemberRole(settings, 'North');
     await role.getByRole('button', { name: /^Planner /u }).click();
     await role.getByRole('checkbox', { name: 'Read Service plans' }).check();
     await role.getByRole('button', { name: 'Save role' }).click();

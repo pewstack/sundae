@@ -154,23 +154,36 @@ async function validMembers(
   orders: { order: ServiceOrder; previousOrder: ServiceOrder },
 ) {
   const { order, previousOrder } = orders;
-  const direct = order.items.filter((item) => item.memberId);
-  if (direct.length) {
-    const accounts = await roster(
-      scope,
-      direct.flatMap((item) => (item.memberId ? [item.memberId] : [])),
-    );
-    for (const item of direct) {
-      const previous = previousOrder.items.find((row) => row.id === item.id);
-      if (
-        item.memberId &&
-        item.memberId !== previous?.memberId &&
-        (!scope.coordinatorId || !accounts.get(item.memberId)?.name)
-      ) {
-        return false;
-      }
-      item.leader = accounts.get(item.memberId ?? '')?.name ?? '';
+  const previous = new Map(previousOrder.items.map((row) => [row.id, row.memberId]));
+  const direct = order.items.flatMap((item) =>
+    item.memberId
+      ? [{ item, memberId: item.memberId, changed: item.memberId !== previous.get(item.id) }]
+      : [],
+  );
+  if (!direct.length) {
+    return true;
+  }
+  const changed = direct.some((credit) => credit.changed);
+  const actor = changed ? scope.coordinatorId : undefined;
+  if (changed && (!actor || scope.songs?.userId !== actor)) {
+    return false;
+  }
+  const ids = direct.map((credit) => credit.memberId);
+  const accounts = actor
+    ? await roster({ ...scope, lock: 'credit' }, [actor, ...ids])
+    : await roster(scope, ids);
+  if (actor) {
+    const coordinator = accounts.get(actor);
+    if (!coordinator?.coordinator || !coordinator.canReadSongs) {
+      return false;
     }
+  }
+  for (const credit of direct) {
+    const name = accounts.get(credit.memberId)?.name;
+    if (credit.changed && !name) {
+      return false;
+    }
+    credit.item.leader = name ?? '';
   }
   return true;
 }
@@ -184,15 +197,19 @@ async function saveOrder(
   const [current] = await db
     .select({ times: plan.times, order: plan.order, cancelled: plan.cancelled })
     .from(plan)
-    .where(target);
+    .where(target)
+    .for('update');
   if (!current) {
     return 'conflict';
   }
+  const access =
+    current.cancelled || (change.type === 'order' && change.order.chartDetailsHidden)
+      ? { ...scope, songs: undefined }
+      : scope;
   let order: ServiceOrder;
   if (change.type === 'order') {
     // Songs access can change without advancing the draft version.
-    const { chartDetailsHidden, ...submitted } = change.order;
-    const access = current.cancelled || chartDetailsHidden ? { ...scope, songs: undefined } : scope;
+    const { chartDetailsHidden: _hidden, ...submitted } = change.order;
     if (!(await validPins(access, { current: current.order, next: submitted }))) {
       return 'invalid_chart';
     }
@@ -207,7 +224,7 @@ async function saveOrder(
   if (!validOrderScope(order, current.times)) {
     return 'invalid_order';
   }
-  if (!(await validMembers(scope, { order, previousOrder: current.order }))) {
+  if (!(await validMembers(access, { order, previousOrder: current.order }))) {
     return 'invalid_order';
   }
   if (order.items.some((item) => item.positionId)) {

@@ -1533,7 +1533,8 @@ test.describe('Volunteer scheduling', () => {
         ('a','editor','org','owner'),('b','musician','org','member'),('c','outsider','org','member');
       INSERT INTO church_member (id,church_id,user_id) VALUES ('direct','north','musician'),('other','south','outsider');
       INSERT INTO church_role (id,church_id,name,permission) VALUES ('read','north','member','{"planner.plans":["read"]}');
-      INSERT INTO church_app (id,church_id,app_id,enabled) VALUES ('enabled','north','planner',true);
+      INSERT INTO church_app (id,church_id,app_id,enabled) VALUES
+        ('enabled','north','planner',true),('songs','north','songs',true);
     `);
     expect(await store.save({ type: 'serviceType', serviceType })).toBe('ok');
   });
@@ -1577,7 +1578,8 @@ test.describe('Volunteer scheduling', () => {
   test('keeps confirmations per service, corrects recall across revisions and retains archived evidence', async () => {
     const { db } = store;
     const scope = {
-      ...planner,
+      ...north,
+      songs: library,
       db,
       coordinatorId: 'editor',
       publisher: { id: 'editor', name: 'Sam' },
@@ -2299,6 +2301,42 @@ test.describe('Volunteer scheduling', () => {
       JSON.stringify(permissions),
     ]);
   };
+
+  test('requires Songs and scheduling for new direct credits and keeps existing links on edits', async () => {
+    const { id } = plan;
+    expect(await store.save({ type: 'plan', plan })).toBe('ok');
+    const coordinator = { ...north, coordinatorId: 'musician' };
+    const scope = { ...coordinator, songs: musician };
+    const scheduling = { 'planner.plans': ['read', 'write'], 'planner.scheduling': ['write'] };
+    await grant({ ...scheduling, 'songs.library': ['read'] });
+    const song = { ...baptism(serviceId), kind: 'song' as const, memberId: 'editor' };
+    const order = { items: [song], targetMinutes: null };
+    const add = { type: 'order', id, version: 1, order } as const;
+    expect(await store.save(add, coordinator)).toBe('invalid_order');
+    const mismatched = { ...coordinator, songs: library };
+    expect(await store.save(add, mismatched)).toBe('invalid_order');
+    expect(await store.save(add, scope)).toBe('ok');
+
+    const change = {
+      ...add,
+      version: 2,
+      order: { ...order, items: [{ ...song, memberId: 'musician' }] },
+    };
+    await grant({ 'planner.plans': ['read', 'write'], 'songs.library': ['read'] });
+    expect(await store.save(change, scope)).toBe('invalid_order');
+    await grant(scheduling);
+    expect(await store.save(change, coordinator)).toBe('invalid_order');
+    expect(await store.save(change, scope)).toBe('invalid_order');
+    const edit = { ...order, items: [{ ...song, cue: 'Wait', leader: 'Forged name' }] };
+    expect(await store.save({ ...change, order: edit }, coordinator)).toBe('ok');
+    const saved = await detail(id);
+    expect(saved?.active?.order.items[0]).toMatchObject({
+      memberId: 'editor',
+      leader: 'Sam',
+      cue: 'Wait',
+    });
+    await grant({ 'planner.plans': ['read'] });
+  });
 
   test('rechecks coordinator and recipient grants before retrying an in-app request', async () => {
     const target = await create('2031-03-02');
@@ -3603,7 +3641,7 @@ test.describe('Volunteer scheduling', () => {
       { ...song, id: crypto.randomUUID(), memberId: 'outsider' },
       { ...song, id: crypto.randomUUID(), leader: 'Max' },
     ];
-    const scope = { ...north, coordinatorId: 'editor' };
+    const scope = { ...north, coordinatorId: 'editor', songs: library };
     const order = { items, targetMinutes: null };
     expect(await store.save({ type: 'order', id: plan.id, version: 1, order }, scope)).toBe('ok');
     await db.$client.query(`

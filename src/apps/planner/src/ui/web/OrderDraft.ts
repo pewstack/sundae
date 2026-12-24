@@ -57,6 +57,11 @@ export function hideDraftChart(draft: ItemDraft) {
   if (item.revisionId !== draft.initial.revisionId) {
     item.revisionId = undefined;
   }
+  if (item.memberId && item.memberId !== draft.initial.memberId) {
+    item.memberId = draft.initial.memberId;
+    item.positionId = draft.initial.positionId;
+    item.leader = draft.initial.leader;
+  }
   return { ...draft, initial: withoutChartDetails(draft.initial), item };
 }
 

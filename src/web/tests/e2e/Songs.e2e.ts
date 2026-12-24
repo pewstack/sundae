@@ -5,6 +5,7 @@ import {
   addChurch,
   joinOrganization,
   openChurches,
+  openChurchMemberRole,
   signUpAndCreateOrganization,
 } from './ChurchSetup';
 
@@ -80,10 +81,7 @@ async function grantSongsRead(options: { page: Page; reader: Page; root: string;
   expect(beforeGrant.status()).toBe(404);
 
   await settings.goto(`${root}/churches`);
-  await settings.getByRole('link', { name: 'North', exact: true }).click();
-  await settings.getByRole('link', { name: 'Roles & permissions' }).click();
-  await settings.getByRole('tab', { name: 'Member', exact: true }).click();
-  const member = settings.getByRole('tabpanel', { name: 'member' });
+  const member = await openChurchMemberRole(settings, 'North');
   await member.getByRole('button', { name: /^Songs /u }).click();
   const read = member.getByRole('checkbox', { name: 'Read Song library' });
   const save = member.getByRole('button', { name: 'Save role' });

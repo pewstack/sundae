@@ -298,7 +298,7 @@ function PlanPanels(props: Panels) {
           times={times}
           music={props.music}
           songLink={props.songLink}
-          members={props.snapshot.musicians}
+          members={props.music ? props.snapshot.musicians : undefined}
           leaders={props.snapshot.leaders}
           modal={props.modal}
           onRefresh={props.onRefresh}
@@ -350,7 +350,7 @@ export function PlanDetail(props: DetailProps) {
     plan,
     enabled: editing && !plan.archived,
     music: Boolean(music),
-    members: Boolean(props.snapshot.musicians),
+    members: Boolean(music && props.snapshot.musicians),
     modal: rail.modal,
     itemId: props.itemId,
     invalidService: props.invalidService,

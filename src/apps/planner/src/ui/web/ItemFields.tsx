@@ -114,7 +114,7 @@ function LeaderFields(props: {
           </NativeSelect>
         </Field>
       )}
-      {item.kind === 'song' && !item.positionId && (
+      {item.kind === 'song' && !item.positionId && props.members && (
         <MemberSelect
           members={props.members}
           memberId={item.memberId}
@@ -127,6 +127,19 @@ function LeaderFields(props: {
             });
           }}
         />
+      )}
+      {!props.members && item.memberId && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>{item.leader || t('unnamed')}</span>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              props.onChange({ ...item, memberId: undefined, leader: '' });
+            }}
+          >
+            {t('manual_leader')}
+          </Button>
+        </div>
       )}
       {!item.positionId && !item.memberId && (
         <Field label={t('leader')}>

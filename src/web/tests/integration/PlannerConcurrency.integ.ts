@@ -67,7 +67,76 @@ async function anotherOpening(db: Database) {
   return { id, positionId, version: 1 };
 }
 
+function manualSong(): OrderItem {
+  return {
+    id: crypto.randomUUID(),
+    kind: 'song',
+    section: 'during',
+    title: 'Living hope',
+    key: 'D',
+    leader: 'Maya',
+    duration: 240,
+    serviceIds: null,
+    cue: '',
+    notes: '',
+    music: '',
+    technical: '',
+  };
+}
+
 test.describe('Planner order', () => {
+  test('waits for Songs revocation before authorizing a direct credit', async () => {
+    await withPostgres(async (db) => {
+      const { id } = await createPlan(db);
+      await db.$client.query(`
+        UPDATE church_role SET permission =
+          '{"planner.plans":["read","write"],"planner.scheduling":["write"],"songs.library":["read"]}'
+        WHERE id = 'north-member'
+      `);
+      const song = { ...manualSong(), memberId: 'editor' };
+      const order = { targetMinutes: null, items: [song] };
+      const scope = {
+        db,
+        churchId: 'north',
+        canEdit: true,
+        coordinatorId: 'reader',
+        songs: { userId: 'reader', canEdit: false },
+      };
+      const view = { tab: 'upcoming', page: 0, plan: id } as const;
+      const opened = await readPlanner({ ...scope, view });
+      expect(opened?.musicians).toContainEqual({ userId: 'editor', name: 'Sam' });
+      const change = { type: 'order', id, version: 1, order };
+      const role = await db.transaction(async (tx) => {
+        await tx.execute(`
+          UPDATE church_role SET permission = '{"planner.plans":["read","write"],"planner.scheduling":["write"]}'
+          WHERE id = 'north-member'
+        `);
+        const save = changePlanner({ ...scope, change });
+        await waitForBlockedQueries(db, 1);
+        return { save };
+      });
+      expect(await role.save).toBe('invalid_order');
+
+      const owner = {
+        ...scope,
+        coordinatorId: 'editor',
+        songs: { userId: 'editor', canEdit: true },
+      };
+      const app = await db.transaction(async (tx) => {
+        await tx.execute("UPDATE church_app SET enabled=false WHERE id='songs-north'");
+        const save = changePlanner({ ...owner, change });
+        await waitForBlockedQueries(db, 1);
+        return { save };
+      });
+      expect(await app.save).toBe('invalid_order');
+      const saved = await readPlanner({ ...scope, view });
+      expect(saved?.active).toMatchObject({
+        version: 1,
+        order: { items: [] },
+      });
+    });
+  });
+
   test('recovers competing key edits before republishing to the same member link', async () => {
     await withPostgres(async (db) => {
       const { id, serviceId } = await createPlan(db);
@@ -93,20 +162,7 @@ test.describe('Planner order', () => {
           publisher: { id: 'editor', name: 'Sam' },
           change: { type: 'publish', id, version, serviceTypeVersion: 1 },
         });
-      const song: OrderItem = {
-        id: crypto.randomUUID(),
-        kind: 'song',
-        section: 'during',
-        title: 'Living hope',
-        key: 'D',
-        leader: 'Maya',
-        duration: 240,
-        serviceIds: null,
-        cue: '',
-        notes: '',
-        music: '',
-        technical: '',
-      };
+      const song = manualSong();
       const repeat = { ...song, id: crypto.randomUUID(), key: 'G' };
       const order = { targetMinutes: 50, items: [song, repeat] };
       expect(await save(1, order)).toBe('ok');

@@ -7,6 +7,7 @@ import {
 import { permissionsForChurchRole, resolveChurchRole } from '@sundae/app-churches/roles';
 import { organizationMemberTable } from '@sundae/app-organizations/db';
 import { parsePermissionSet } from '@sundae/app-organizations/validations';
+import { songsApp } from '@sundae/app-songs/definition';
 import { userTable } from '@sundae/app-users/db';
 import type { DbExecutor } from '@sundae/libs/db';
 import { allows } from '@sundae/libs/registry';
@@ -23,6 +24,7 @@ type Account = {
   name: string;
   verifiedEmail: string | null;
   coordinator: boolean;
+  canReadSongs?: boolean;
 };
 
 async function lockRoster(scope: ChurchScope, ids?: string[]) {
@@ -57,14 +59,30 @@ async function lockRoster(scope: ChurchScope, ids?: string[]) {
   return userIds;
 }
 
+async function lockSongs(scope: ChurchScope) {
+  const [enabled] = await scope.db
+    .select({ id: churchAppTable.id })
+    .from(churchAppTable)
+    .where(
+      and(
+        eq(churchAppTable.churchId, scope.churchId),
+        eq(churchAppTable.appId, songsApp.id),
+        eq(churchAppTable.enabled, true),
+      ),
+    )
+    .for('share');
+  return Boolean(enabled);
+}
+
 // Match dashboard roles. A removed and re-added member gets no old requests.
 export async function roster(
-  scope: ChurchScope & { lock?: 'assignment' | 'dispatch' },
+  scope: ChurchScope & { lock?: 'assignment' | 'dispatch' | 'credit' },
   ids?: string[],
 ) {
   const { db, churchId } = scope;
   const userIds = scope.lock ? await lockRoster(scope, ids) : ids;
   const dispatch = scope.lock === 'dispatch';
+  const songs = scope.lock === 'credit' && (await lockSongs(scope));
   const query = db
     .select({
       userId: userTable.id,
@@ -120,7 +138,7 @@ export async function roster(
     const permissions = permissionsForChurchRole({
       role,
       grant: parsePermissionSet(row.grant),
-      apps: [plannerApp],
+      apps: songs ? [plannerApp, songsApp] : [plannerApp],
     });
     if (allows(permissions, { 'planner.plans': ['read'] })) {
       accounts.set(row.userId, {
@@ -128,6 +146,7 @@ export async function roster(
         name: row.name.includes('@') ? '' : row.name.trim().slice(0, 160),
         verifiedEmail: row.verifiedEmail,
         membership: JSON.stringify([row.orgMember, row.churchMember]),
+        canReadSongs: songs && allows(permissions, { 'songs.library': ['read'] }),
         coordinator: allows(permissions, {
           'planner.plans': ['write'],
           'planner.scheduling': ['write'],

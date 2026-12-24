@@ -6,15 +6,9 @@ import {
   createOrganization,
   joinOrganization,
   openChurches,
+  openDetails,
   signUpAndCreateOrganization,
 } from './ChurchSetup';
-
-// A church is managed from its organization, so its URL names no other church.
-const openDetails = async (page: Page, name: string) => {
-  await page.getByRole('link', { name, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
-  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+\/churches\/[^/]+$/u);
-};
 
 // The church's own settings: where its apps and other sections are managed.
 const churchSettings = (organization: string) =>
