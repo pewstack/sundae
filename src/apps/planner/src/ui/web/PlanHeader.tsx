@@ -96,7 +96,17 @@ function PlanMenu(props: {
           <EllipsisIcon aria-hidden="true" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-fit gap-0 p-1" aria-label={t('more')}>
+      <PopoverContent
+        align="end"
+        className="w-fit gap-0 p-1"
+        aria-label={t('more')}
+        onInteractOutside={(event) => {
+          // The discard prompt lives outside the menu so it can survive a disconnect.
+          if (event.target instanceof Element && event.target.closest('[role="alertdialog"]')) {
+            event.preventDefault();
+          }
+        }}
+      >
         {!archived && (
           <ChangeDialog
             title={t('edit_plan')}

@@ -1100,6 +1100,100 @@ function library(current: Song): MusicActions {
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const songLink = (id: string) => `/songs/${id}`;
 
+async function editNotes() {
+  const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+  const view = await render(workspace(verify));
+  await button('More actions').click();
+  await button('Edit plan').click();
+  const notes = page.getByRole('textbox', { name: 'Notes' });
+  await notes.fill('Private notes');
+  return { view, verify, notes, input: notes.element() };
+}
+
+describe('Dialog navigation', () => {
+  it('guards hidden plan notes on reload and Back through reconnection', async () => {
+    const original = window.location.href;
+    window.history.pushState(null, '', '#offline-plan');
+    const { verify, notes, input } = await editNotes();
+    verify.mockRejectedValueOnce(new Error('Offline'));
+    window.dispatchEvent(new Event('focus'));
+    const warning = page.getByText(messages.Planner.disconnected);
+    await expect.element(warning).toBeVisible();
+    await expect.element(input).not.toBeVisible();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeFalsy();
+
+    window.history.back();
+    await expect.element(button('Keep editing')).toHaveFocus();
+    await expect.element(input).not.toBeVisible();
+    expect(window.location.hash).toBe('#offline-plan');
+    window.dispatchEvent(new Event('online'));
+    await expect.element(warning).not.toBeInTheDocument();
+    await expect.element(button('Keep editing')).toHaveFocus();
+    await button('Keep editing').click();
+    await expect.element(notes).toHaveValue('Private notes');
+    await notes.fill('More notes');
+    window.history.back();
+    await button('Discard changes').click();
+    await expect.poll(() => window.location.href).toBe(original);
+    await expect.element(notes).not.toBeInTheDocument();
+  });
+
+  it('resumes dashboard navigation once after discarding a hidden new plan', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const proceed = vi.fn<() => void>();
+    const navigate = () =>
+      document.dispatchEvent(
+        new CustomEvent('sundae:before-navigate', { cancelable: true, detail: { proceed } }),
+      );
+    await render(workspace(verify, { view: { tab: 'upcoming', page: 0 } }));
+    await button('New plan').click();
+    const notes = page.getByRole('textbox', { name: 'Notes' });
+    await notes.fill('Private draft');
+    const input = notes.element();
+    verify.mockRejectedValueOnce(new Error('Offline'));
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
+    expect(navigate()).toBeFalsy();
+    await button('Keep editing').click();
+    await expect.element(input).not.toBeVisible();
+    expect(proceed).not.toHaveBeenCalled();
+    expect(navigate()).toBeFalsy();
+    await button('Discard changes').click();
+    await expect.poll(() => proceed.mock.calls.length).toBe(1);
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+    await button('Refresh').click();
+    await expect.element(button('New plan')).toBeVisible();
+    await expect.element(notes).not.toBeInTheDocument();
+    await button('New plan').click();
+    await expect.element(notes).toHaveValue('');
+  });
+
+  it('clears a hidden draft and its pending navigation when access is revoked', async () => {
+    const { verify, input } = await editNotes();
+    verify.mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(null);
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
+    const proceed = vi.fn<() => void>();
+    document.dispatchEvent(
+      new CustomEvent('sundae:before-navigate', { cancelable: true, detail: { proceed } }),
+    );
+    await expect.element(button('Keep editing')).toHaveFocus();
+    window.dispatchEvent(new Event('online'));
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    await expect.element(input).not.toBeInTheDocument();
+    await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+    expect(proceed).not.toHaveBeenCalled();
+  });
+
+  it('releases the guard when a refreshed plan removes the edit dialog', async () => {
+    const { view, verify, notes } = await editNotes();
+    await view.rerender(workspace(verify, { plan: { ...active, archived: true } }));
+    await expect.element(notes).not.toBeInTheDocument();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+  });
+});
+
 describe('Order editing', () => {
   const song = { ...newItem(), kind: 'song' as const, title: 'Light', key: 'D', duration: 300 };
   const reprise = { ...song, id: crypto.randomUUID(), serviceIds: ['late'] };

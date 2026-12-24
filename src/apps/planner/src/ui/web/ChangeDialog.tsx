@@ -17,7 +17,7 @@ import { useTranslations } from 'use-intl';
 import type { PlannerActions, PlannerChange, PlannerResult, ServiceType } from '../../contracts';
 import { validTimes } from '../../Schedule';
 import { PlanFields, TypeFields } from './PlanFields';
-import { DialogGuard } from './PlannerGuard';
+import { useDialogGuard } from './PlannerGuard';
 import { useChangeDialog } from './useChangeDialog';
 
 function ChangeFields(props: {
@@ -103,13 +103,16 @@ export function ChangeDialog(props: {
     pending,
     save,
   } = useChangeDialog<PlannerChange>(props);
-  const [dirty, setDirty] = useState(false);
+  const guard = useDialogGuard(() => {
+    setChange(undefined);
+    props.onDiscard?.();
+  });
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
   const sameDate = change?.type === 'copy' && change.date === props.sourceDate;
 
   function update(next: PlannerChange) {
     setChange(next);
-    setDirty(true);
+    guard.markDirty();
     setError(undefined);
   }
 
@@ -122,10 +125,8 @@ export function ChangeDialog(props: {
       event.currentTarget.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
       return;
     }
-    const result = await save(change);
-    if (result === 'ok') {
-      setDirty(false);
-    } else {
+    const result = await guard.submit(save(change));
+    if (result !== 'ok') {
       setError(result);
     }
   }
@@ -137,25 +138,17 @@ export function ChangeDialog(props: {
         if (!pending) {
           setChange(open ? props.create() : undefined);
           setError(undefined);
-          setDirty(false);
+          guard.reset();
         }
       }}
     >
       <DialogTrigger asChild>{props.children}</DialogTrigger>
-      {change && dirty && (
-        <DialogGuard
-          pending={pending}
-          onDiscard={() => {
-            setChange(undefined);
-            props.onDiscard?.();
-          }}
-        />
-      )}
+      {guard.confirmation}
       <DialogContent
         data-private=""
         className={change?.type === 'plan' ? 'sm:max-w-2xl' : undefined}
         onInteractOutside={(event) => {
-          if (dirty) {
+          if (guard.dirty) {
             event.preventDefault();
           }
         }}
@@ -166,7 +159,7 @@ export function ChangeDialog(props: {
         </DialogHeader>
         <form
           aria-label={props.title}
-          data-unsaved={dirty}
+          data-unsaved={guard.dirty}
           className="@container grid min-w-0 gap-3"
           onSubmit={submit}
         >

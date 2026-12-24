@@ -30,7 +30,7 @@ import type {
 } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
-import { DialogGuard } from './PlannerGuard';
+import { useDialogGuard } from './PlannerGuard';
 
 type Options = {
   overview: Overview;
@@ -372,18 +372,21 @@ function ReviewDates(props: {
 
 export function BatchDialog(props: Options) {
   const t = useTranslations('Planner');
-  const [status, setStatus] = useState<'closed' | 'clean' | 'dirty'>('closed');
+  const [open, setOpen] = useState(false);
   const [rule, setRule] = useState(() => initialRule(props));
   const [review, setReview] = useState<BatchReview>();
   const [busy, setBusy] = useState(false);
   const [assigned, setAssigned] = useState(false);
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
+  const guard = useDialogGuard(() => {
+    setOpen(false);
+  });
   const repeat = props.mode === 'repeat';
   const label = t(repeat ? 'repeat_plans' : 'rotation');
 
   function update(next: Batch) {
     setRule(next);
-    setStatus('dirty');
+    guard.markDirty();
   }
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
@@ -404,12 +407,14 @@ export function BatchDialog(props: Options) {
             ),
           }
         : rule;
-    const result = await props.onBatch(input, review?.fingerprint).catch(() => 'failed' as const);
+    const result = await guard.submit(
+      props.onBatch(input, review?.fingerprint).catch(() => 'failed' as const),
+    );
     setBusy(false);
     if (typeof result === 'object') {
       setReview(result);
     } else if (result === 'ok') {
-      setStatus('closed');
+      setOpen(false);
       setAssigned(rule.type === 'rotate');
       if (rule.type === 'repeat') {
         props.onPeriod(
@@ -429,11 +434,12 @@ export function BatchDialog(props: Options) {
   return (
     <>
       <Dialog
-        open={status !== 'closed'}
+        open={open}
         onOpenChange={(value) => {
           if (!busy) {
             setAssigned(false);
-            setStatus(value ? 'clean' : 'closed');
+            setOpen(value);
+            guard.reset();
             setError(undefined);
             setRule(initialRule(props));
             setReview(undefined);
@@ -455,14 +461,7 @@ export function BatchDialog(props: Options) {
             {repeat ? label : <span className="@max-xl:hidden">{label}</span>}
           </Button>
         </DialogTrigger>
-        {status === 'dirty' && (
-          <DialogGuard
-            pending={busy}
-            onDiscard={() => {
-              setStatus('closed');
-            }}
-          />
-        )}
+        {guard.confirmation}
         <DialogContent
           data-private=""
           onInteractOutside={(event) => {
@@ -475,7 +474,7 @@ export function BatchDialog(props: Options) {
           </DialogHeader>
           <form
             className="@container grid min-w-0 gap-3"
-            data-unsaved={status === 'dirty'}
+            data-unsaved={guard.dirty}
             onSubmit={submit}
           >
             <fieldset
@@ -507,7 +506,8 @@ export function BatchDialog(props: Options) {
                     setReview(undefined);
                     setError(undefined);
                   } else {
-                    setStatus('closed');
+                    setOpen(false);
+                    guard.reset();
                   }
                 }}
               >

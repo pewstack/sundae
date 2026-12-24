@@ -5,6 +5,7 @@ import { page } from 'vitest/browser';
 import type { Overview, OverviewActions, PlannerResult } from '../../contracts';
 import messages from '../../locales/en.json';
 import { BatchDialog } from './BatchDialog';
+import { GuardedActivity } from './PlannerGuard';
 
 const overview: Overview = {
   period: { from: '2030-03-03', to: '2030-03-31' },
@@ -18,6 +19,53 @@ function canUnload() {
 }
 
 describe(BatchDialog, () => {
+  it('protects reviewed weeks after a save fails during a disconnect', async () => {
+    const creation = Promise.withResolvers<PlannerResult>();
+    const batch = vi
+      .fn<OverviewActions['batch']>()
+      .mockResolvedValueOnce({
+        fingerprint: 'review',
+        dates: [{ date: '2030-03-03' }, { date: '2030-03-10' }],
+      })
+      .mockReturnValueOnce(creation.promise)
+      .mockResolvedValueOnce('ok');
+    const period = vi.fn<() => void>();
+    const dialog = (disconnected: boolean) => (
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <GuardedActivity disconnected={disconnected}>
+          <BatchDialog mode="repeat" overview={overview} onBatch={batch} onPeriod={period} />
+        </GuardedActivity>
+      </IntlProvider>
+    );
+    const view = await render(dialog(false));
+    await page.getByRole('button', { name: 'Plan multiple services' }).click();
+    await page.getByRole('button', { name: 'Review dates' }).click();
+    const themes = page.getByRole('textbox', { name: 'Theme' });
+    await themes.first().fill('First week');
+    await themes.last().fill('Second week');
+    const input = themes.first().element();
+    const create = page.getByRole('button', { name: 'Create drafts' });
+    await create.click();
+    await view.rerender(dialog(true));
+    await expect.element(input).not.toBeVisible();
+    expect(canUnload()).toBeFalsy();
+    creation.resolve('failed');
+    await expect.element(input).toBeEnabled();
+    const proceed = vi.fn<() => void>();
+    document.dispatchEvent(
+      new CustomEvent('sundae:before-navigate', { cancelable: true, detail: { proceed } }),
+    );
+    await page.getByRole('button', { name: 'Keep editing' }).click();
+    await expect.element(input).not.toBeVisible();
+    expect(proceed).not.toHaveBeenCalled();
+    await view.rerender(dialog(false));
+    await expect.element(themes.first()).toHaveValue('First week');
+    await expect.element(themes.last()).toHaveValue('Second week');
+    await create.click();
+    expect(period).toHaveBeenCalledOnce();
+    expect(canUnload()).toBeTruthy();
+  });
+
   it('retains the selected team for matching roles through review and assignment', async () => {
     const role = { name: 'Sound', time: '10:00', serviceTypeId: 'sun' };
     const people = [

@@ -6,7 +6,7 @@ import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { CalendarDaysIcon, LayoutGridIcon, RefreshCwIcon } from 'lucide-react';
-import { Activity, useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
   OverviewView,
@@ -21,6 +21,7 @@ import { localDate } from '../../Schedule';
 import { NewPlan } from './NewPlan';
 import { PlanDetail } from './PlanDetail';
 import { PlanList } from './PlanList';
+import { GuardedActivity } from './PlannerGuard';
 import { ServiceTypes, TypeEditor } from './ServiceTypes';
 import { Templates } from './Templates';
 import { usePlanNavigation } from './usePlanNavigation';
@@ -488,7 +489,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       )}
     </div>
   );
-  return <Activity mode={disconnected ? 'hidden' : 'visible'}>{index}</Activity>;
+  return <GuardedActivity disconnected={disconnected}>{index}</GuardedActivity>;
 }
 
 function Workspace(props: ContentProps) {

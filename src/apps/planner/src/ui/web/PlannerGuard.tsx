@@ -9,7 +9,16 @@ import {
   AlertDialogTitle,
 } from '@sundae/design-system/components/alert-dialog';
 import { Button } from '@sundae/design-system/components/button';
-import { Activity, useEffect, useEffectEvent, useState } from 'react';
+import {
+  Activity,
+  createContext,
+  use,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useReducer,
+  useState,
+} from 'react';
 import { useTranslations } from 'use-intl';
 import type { Editor } from './useOrderEditor';
 
@@ -164,7 +173,9 @@ export function PlannerConfirmation(props: {
   );
 }
 
-export function DialogGuard(props: { pending: boolean; onDiscard: () => void }) {
+type GuardedDialog = { id: string; pending: boolean; onDiscard: () => void };
+
+function DialogGuard(props: GuardedDialog & { disconnected?: boolean }) {
   const [navigation, setNavigation] = useState<{ proceed: () => void }>();
   useGuardedNavigation({
     enabled: true,
@@ -177,6 +188,7 @@ export function DialogGuard(props: { pending: boolean; onDiscard: () => void }) 
   return (
     navigation && (
       <PlannerConfirmation
+        key={String(props.disconnected)}
         onAnswer={(confirmed) => {
           setNavigation(undefined);
           if (confirmed) {
@@ -186,6 +198,84 @@ export function DialogGuard(props: { pending: boolean; onDiscard: () => void }) 
         }}
       />
     )
+  );
+}
+
+type DialogUpdate =
+  | { id: string; type: 'edit'; onDiscard: () => void }
+  | { id: string; type: 'saving' | 'ready' | 'close' | 'detach' };
+
+function useDialogState(disconnected: boolean) {
+  const [dialog, dispatch] = useReducer((current: GuardedDialog | null, update: DialogUpdate) => {
+    if (update.type === 'edit') {
+      return { id: update.id, pending: false, onDiscard: update.onDiscard };
+    }
+    // Activity detaches effects on disconnect. Explicit close and save results
+    // still apply, but only to the dialog that started the request.
+    if (current?.id !== update.id || (update.type === 'detach' && disconnected)) {
+      return current;
+    }
+    if (update.type === 'close' || update.type === 'detach') {
+      return null;
+    }
+    return { ...current, pending: update.type === 'saving' };
+  }, null);
+  return { dialog, dispatch };
+}
+
+const DialogContext = createContext<ReturnType<typeof useDialogState> | undefined>(undefined);
+
+export function useDialogGuard(onDiscard: () => void) {
+  const local = useDialogState(false);
+  const { dialog, dispatch } = use(DialogContext) ?? local;
+  const id = useId();
+  const dirty = dialog?.id === id;
+
+  useEffect(
+    () => () => {
+      if (dirty) {
+        dispatch({ id, type: 'detach' });
+      }
+    },
+    [dirty, dispatch, id],
+  );
+
+  function reset() {
+    dispatch({ id, type: 'close' });
+  }
+
+  function markDirty() {
+    if (!dirty) {
+      dispatch({
+        id,
+        type: 'edit',
+        onDiscard: () => {
+          reset();
+          onDiscard();
+        },
+      });
+    }
+  }
+
+  async function submit<T>(request: Promise<T>) {
+    dispatch({ id, type: 'saving' });
+    const result = await request;
+    dispatch({ id, type: result === 'ok' ? 'close' : 'ready' });
+    return result;
+  }
+
+  const confirmation = local.dialog && <DialogGuard {...local.dialog} />;
+  return { dirty, markDirty, reset, submit, confirmation };
+}
+
+// Keep the guard above the suspended form and its focus trap.
+export function GuardedActivity(props: { disconnected: boolean; children: React.ReactNode }) {
+  const state = useDialogState(props.disconnected);
+  return (
+    <DialogContext value={state}>
+      <Activity mode={props.disconnected ? 'hidden' : 'visible'}>{props.children}</Activity>
+      {state.dialog && <DialogGuard {...state.dialog} disconnected={props.disconnected} />}
+    </DialogContext>
   );
 }
 
@@ -223,11 +313,9 @@ export function OrderGuard(props: {
     };
   }, [active]);
 
-  // Activity suspends effects and focus traps. Keep navigation protection and its
-  // generic prompt mounted while the plan and item-specific dialogs are hidden.
   return (
     <>
-      <Activity mode={props.disconnected ? 'hidden' : 'visible'}>{props.children}</Activity>
+      <GuardedActivity disconnected={props.disconnected}>{props.children}</GuardedActivity>
       {editor.confirmation?.navigation && (
         // Remount above the phone editor's focus trap when it resumes.
         <PlannerConfirmation key={String(props.disconnected)} onAnswer={editor.handleAnswer} />
