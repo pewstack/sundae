@@ -128,7 +128,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 ### Planner migrations
 
-Fresh databases run `0000`–`0008`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0008`, even if Planner is disabled.
+Fresh databases run `0000`–`0009`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0009`, even if Planner is disabled.
 
 | Migration | Change |
 | --- | --- |
@@ -138,6 +138,7 @@ Fresh databases run `0000`–`0008`. An installation already at `0002_parallel_k
 | `0006_planner_calendar_revision` | Adds calendar versions and timestamps. For plans with accepted replies, it uses the draft version and the latest acceptance time. |
 | `0007_planner_music_history` | Indexes scheduled and performed library songs from existing publications and reports. Database triggers keep the history current. |
 | `0008_planner_report_index` | Limits music history updates after a completion, correction or undo to the affected service time. |
+| `0009_planner_delivery_payload` | Records a digest for new volunteer emails so retries can verify that the recipient and content still match. |
 
 Rehearse the upgrade on a restored copy and allow time for the music history backfill. If a prerelease used a different Planner migration sequence, preserve that database and start the pilot with a fresh one. Do not renumber migrations or rewrite the journal.
 

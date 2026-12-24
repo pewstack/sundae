@@ -15,6 +15,7 @@ export const plannerDeliveryTable = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     retriedAt: timestamp('retried_at', { withTimezone: true }),
     retryAt: timestamp('retry_at', { withTimezone: true }),
+    payloadDigest: text('payload_digest'),
   },
   (table) => [
     foreignKey({

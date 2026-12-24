@@ -2,7 +2,7 @@ import { act } from 'react';
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type { Appearance, HistoryAction, MusicHistory, SongHistory } from '../../contracts';
 import { initialHistory } from '../../History';
 import messages from '../../locales/en.json';
@@ -69,8 +69,14 @@ describe(HistoryWorkspace, () => {
           ),
       );
     await workspace(load);
-    await page.getByRole('button', { name: 'Next page' }).click();
+    const next = page.getByRole('button', { name: 'Next page' });
+    await expect.element(next).toBeVisible();
+    next.element().focus();
+    await userEvent.keyboard('{Enter}');
     await expect.element(page.getByRole('heading', { name: 'Evening' })).toBeVisible();
+    await expect
+      .element(page.getByRole('region', { name: messages.Planner.music_history }))
+      .toHaveFocus();
     expect(load).toHaveBeenLastCalledWith({ ...initialHistory, page: 1 });
     await page.getByRole('searchbox').fill('dawn');
     await expect.element(page.getByRole('heading', { name: song.title })).toBeVisible();
@@ -79,6 +85,26 @@ describe(HistoryWorkspace, () => {
     await expect
       .poll(() => load.mock.lastCall?.[0])
       .toEqual({ page: 0, search: 'dawn', filter: 'introduced' });
+  });
+
+  it('returns focus to the arrangement selector on the last page', async () => {
+    await workspace(
+      async (query) =>
+        await Promise.resolve({
+          ...history,
+          songs: [
+            'page' in query
+              ? { ...song, moreArrangements: true }
+              : { ...song, arrangements: [{ id: 'organ', name: 'Organ' }] },
+          ],
+        }),
+    );
+    const next = page.getByRole('button', { name: 'Next page' });
+    await expect.element(next).toBeVisible();
+    next.element().focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByRole('option', { name: 'Organ' })).toBeInTheDocument();
+    await expect.element(page.getByLabelText('Arrangement')).toHaveFocus();
   });
 
   it('refreshes expanded songs together and coalesces overlapping events', async () => {
@@ -155,8 +181,12 @@ describe(HistoryWorkspace, () => {
       .element(page.getByRole('link', { name: /Morning/u }))
       .toHaveAttribute('href', '/plans/sunday/early');
     expect(load).toHaveBeenLastCalledWith({ songId: song.songId, pastPage: 0 });
-    await page.getByRole('button', { name: 'Next page' }).click();
+    const next = page.getByRole('button', { name: 'Next page' });
+    await expect.element(next).toBeVisible();
+    next.element().focus();
+    await userEvent.keyboard('{Enter}');
     await expect.element(page.getByText(/Evening/u)).toBeVisible();
+    await expect.element(page.getByText('Past appearances, keys and leaders')).toHaveFocus();
     await expect.element(page.getByRole('link', { name: /Evening/u })).not.toBeInTheDocument();
     await page.getByText('Upcoming · 1').click();
     await expect.element(page.getByText(/Next Sunday/u)).toBeVisible();

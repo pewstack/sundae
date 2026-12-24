@@ -29,17 +29,6 @@ import { assignee, roster } from './Volunteers';
 
 type MusicScope = Scope & { canEdit: boolean };
 
-// Expand just the approved service times. Keep the two sources separate even
-// when a later publication has replaced a chart or removed a scheduled item.
-const slots = sql`
-  SELECT p.church_id, p.id, p.date, p.archived, p.service_name, slot->>'time' AS clock,
-    ((p.date + (slot->>'time')::time) AT TIME ZONE p.timezone) AS instant,
-    slot->>'id' AS service_id, p.service_order->'items' AS planned, c.songs AS actual
-  FROM ${publication} p
-  CROSS JOIN LATERAL jsonb_array_elements(p.times) slot
-  LEFT JOIN ${completion} c ON c.church_id = p.church_id AND c.plan_id = p.id AND c.service_id = slot->>'id'
-  WHERE slot->>'kind' = 'service' AND (NOT p.archived OR c.token IS NOT NULL) AND NOT p.cancelled`;
-
 const appearancePageSize = 12;
 type HistoryPeriod = { churchId: string; from: string; through: string; instant: string };
 
@@ -281,7 +270,7 @@ export async function recallKey(scope: MusicScope & { target: PlanSource; input:
     return null;
   }
   const [chart] = await scope.db
-    .select({ arrangementId: revision.arrangementId })
+    .select({ arrangementId: revision.arrangementId, songId: song.id })
     .from(revision)
     .innerJoin(
       arrangement,
@@ -299,14 +288,13 @@ export async function recallKey(scope: MusicScope & { target: PlanSource; input:
     return null;
   }
   const result = await scope.db.execute<{ key: string; date: string }>(sql`
-    WITH services AS (${slots} AND p.church_id = ${scope.churchId} AND c.token IS NOT NULL)
-    SELECT s.date::text AS date, item->>'key' AS key
-    FROM services s
-    CROSS JOIN LATERAL jsonb_array_elements(actual) WITH ORDINALITY AS entry(item, ordinal)
-    JOIN ${revision} r ON r.church_id = s.church_id AND r.id = item->>'revisionId'
-    WHERE r.arrangement_id = ${chart.arrangementId} AND item->>'memberId' = ${leader}
-      AND item->>'skipped' = 'false'
-    ORDER BY instant DESC, s.id DESC, ordinal DESC LIMIT 1
+    SELECT m.date::text AS date, c.songs->m.ordinal->>'key' AS key
+    FROM ${appearance} m
+    JOIN ${completion} c ON c.church_id = m.church_id AND c.plan_id = m.plan_id AND c.service_id = m.service_id
+    WHERE m.church_id = ${scope.churchId} AND m.song_id = ${chart.songId}
+      AND m.arrangement_id = ${chart.arrangementId} AND m.performed
+      AND c.songs->m.ordinal->>'memberId' = ${leader}
+    ORDER BY m.instant DESC, m.plan_id DESC, m.ordinal DESC, m.service_id DESC LIMIT 1
   `);
   const [last] = result.rows;
   return last && last.key !== input.key && last.key.endsWith('m') === input.key.endsWith('m')

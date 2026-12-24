@@ -1,8 +1,9 @@
 'use client';
 
 import type { Overview, OverviewActions, OverviewView } from '@sundae/app-planner/contracts';
-import { OverviewWorkspace } from '@sundae/app-planner/ui/web';
+import { OverviewWorkspace, PlannerUnavailable } from '@sundae/app-planner/ui/web';
 import { usePathname, useRouter } from 'next/navigation';
+import { useReducer } from 'react';
 import type { FilterNavigation } from '@/libs/PlannerNavigation';
 import { overviewLinks, overviewPath } from '@/libs/PlannerNavigation';
 import { usePlannerNavigation } from './usePlannerNavigation';
@@ -22,10 +23,39 @@ export function OverviewHost(
   usePlannerRefresh();
   const navigate = usePlannerNavigation(props, props.view);
   const { planLink, columnPath } = overviewLinks(root, props);
+  const { actions } = props;
+  // A background refresh can replace the actions while a rotation is still pending.
+  const [denied, revoke] = useReducer(
+    (current: OverviewActions | null, key: string) =>
+      key === props.workspaceKey && actions ? actions : current,
+    null,
+  );
+  if (actions && denied === actions) {
+    return <PlannerUnavailable />;
+  }
+
+  // Drop the dialog and the underlying roster together until the server refreshes access.
+  async function guard<T>(pending: Promise<T>) {
+    const result = await pending;
+    if (result === 'unavailable' || result === null) {
+      revoke(props.workspaceKey);
+      router.refresh();
+    }
+    return result;
+  }
+
   return (
     <OverviewWorkspace
       key={props.workspaceKey}
       {...props}
+      actions={
+        actions && {
+          batch: async (input, fingerprint) => await guard(actions.batch(input, fingerprint)),
+          copy: async (input) => await guard(actions.copy(input)),
+          sources: async () => await guard(actions.sources()),
+          choices: async (source) => await guard(actions.choices(source)),
+        }
+      }
       onPeriod={(period, compare, filters) => {
         navigate({
           filters: filters ?? props.view,

@@ -159,6 +159,7 @@ Requests and reminders use the coordinator’s language and link to **My schedul
 
 - **In app only** means email is unconfigured or the address is unverified. An email provider can accept a message while the volunteer’s reply is still pending.
 - For a failed or skipped message, use **Retry email** when offered within 23 hours of the original attempt. For an interrupted send, refresh after two minutes. If email is paused, wait until the displayed time in the plan’s time zone, then **Refresh**. Check with the operator if delivery is uncertain.
+- If the recipient address or message changes, including the schedule link, Planner stops the retry. Use **Send reminder** when it becomes available. A blocked retry leaves the original reminder time in place.
 - For a pending request, **Send reminder** updates My schedule. After a reminder or failed delivery, wait 24 hours from the latest attempt, including retries. Planner sends no automatic reminders.
 
 ## Plan several weeks {#multi-week}

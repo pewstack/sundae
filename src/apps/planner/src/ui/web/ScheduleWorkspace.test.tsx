@@ -37,6 +37,16 @@ function schedule(
   );
 }
 
+async function expectContext(action: string) {
+  const controls = page.getByRole('button', { name: action, exact: true });
+  await expect
+    .element(controls.first())
+    .toHaveAccessibleDescription(/Production · Sound.*May 9, 2027/u);
+  await expect
+    .element(controls.last())
+    .toHaveAccessibleDescription(/Production · Slides.*May 16, 2027/u);
+}
+
 describe(ScheduleWorkspace, () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -65,12 +75,21 @@ describe(ScheduleWorkspace, () => {
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
         <ScheduleWorkspace
           {...props}
-          personal={{ calendarGeneration: null, dates: [], duties: [duty] }}
+          personal={{
+            calendarGeneration: null,
+            dates: [],
+            duties: [
+              duty,
+              { ...duty, id: 'later', requestId: 'second', name: 'Slides', date: '2027-05-16' },
+            ],
+          }}
           onChange={vi.fn<ScheduleAction>()}
         />
       </IntlProvider>,
     );
     await expect.element(page.getByRole('heading', { name: 'Production · Sound' })).toBeVisible();
+    await expectContext('Accept');
+    await expectContext('Decline');
     await screen.rerender(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
         <ScheduleWorkspace

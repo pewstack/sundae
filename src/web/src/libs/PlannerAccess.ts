@@ -55,6 +55,7 @@ import type { DashboardParams } from '@/libs/DashboardContext';
 import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
 import { churchSegment } from '@/libs/DashboardPaths';
 import { emailConfigured, sendEmail } from '@/libs/Email';
+import { Env } from '@/libs/Env';
 import { routing } from '@/libs/I18nRouting';
 import { readPlannerFilters, savePlannerFilters } from '@/libs/PlannerFilters';
 import type { FilterNavigation, FilterReference } from '@/libs/PlannerNavigation';
@@ -310,13 +311,13 @@ function scheduleAction(
         locale: target.locale,
         reviewedWarnings: draft?.reviewedWarnings,
         change,
-        dispatch: async ({ to, locale, reminder, idempotencyKey }, canRetry) => {
+        renderEmail: async ({ locale, reminder }) => {
           if (
             !hasLocale(routing.locales, locale) ||
             !target.organizationSlug ||
             !target.churchSlug
           ) {
-            return 'failed';
+            return null;
           }
           const t = await getTranslations({ locale, namespace: 'Planner' });
           const path = getI18nPath(
@@ -324,16 +325,14 @@ function scheduleAction(
             locale,
           );
           const link = new URL(path, getBaseUrl()).href;
-          return await sendEmail(
-            {
-              to,
-              idempotencyKey,
-              subject: t(reminder ? 'reminder_subject' : 'request_subject'),
-              text: t(reminder ? 'reminder_body' : 'request_body', { link }),
-            },
-            canRetry,
-          );
+          return {
+            from: Env.EMAIL_FROM,
+            subject: t(reminder ? 'reminder_subject' : 'request_subject'),
+            text: t(reminder ? 'reminder_body' : 'request_body', { link }),
+          };
         },
+        dispatch: async ({ to, idempotencyKey, email }, canRetry) =>
+          email ? await sendEmail({ to, idempotencyKey, ...email }, canRetry) : 'failed',
       });
       if (result === 'ok') {
         revalidatePlanner();

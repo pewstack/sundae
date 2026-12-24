@@ -702,6 +702,49 @@ test.describe('Planner candidate review', () => {
   });
 });
 
+test.describe('Planner recurrence', () => {
+  test('creates one draft per date when two coordinators submit the same preview', async () => {
+    await withPostgres(async (db) => {
+      const { id, serviceTypeId } = await createPlan(db);
+      const first = await db.$client.query<{ date: string }>(
+        'SELECT (date + 7)::text AS date FROM planner_plan WHERE id = $1',
+        [id],
+      );
+      const input = {
+        type: 'repeat',
+        serviceTypeId,
+        first: first.rows[0]?.date,
+        weeks: 1,
+        end: { count: 3 },
+        series: 'Spring',
+        season: '',
+      };
+      const options = { db, churchId: 'north', canEdit: true, input };
+      const review = await planBatch(options);
+      if (typeof review === 'string') {
+        throw new TypeError(review);
+      }
+      const submission = { ...options, fingerprint: review.fingerprint };
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute('SELECT id FROM planner_service_type FOR UPDATE');
+        const one = planBatch(submission);
+        const two = planBatch(submission);
+        await waitForBlockedQueries(db, 2);
+        return { one, two };
+      });
+      const results = await Promise.all([pending.one, pending.two]);
+      expect(results).toContain('ok');
+      expect(results).toContain('conflict');
+      const drafts = await db.$client.query(
+        'SELECT date::text AS date FROM planner_plan WHERE service_type_id = $1 AND id <> $2 ORDER BY date',
+        [serviceTypeId, id],
+      );
+      expect(drafts.rows).toHaveLength(3);
+      expect(drafts.rows).toEqual(review.dates.map(({ date }) => ({ date })));
+    });
+  });
+});
+
 test.describe('Planner rotations', () => {
   const revokeScheduling = `UPDATE church_role SET permission = '{"planner.plans":["read","write"]}'
     WHERE id = 'north-coordinator'`;
@@ -921,7 +964,19 @@ test.describe('Planner dispatch', () => {
     });
   });
 
-  for (const { event, change, outcome } of [
+  for (const { event, change, outcome, result = 'conflict' } of [
+    {
+      event: 'the coordinator loses access',
+      change: "UPDATE organization_member SET role = 'member' WHERE id = 'one'",
+      outcome: 'failed',
+      result: 'unavailable',
+    },
+    {
+      event: 'the recipient loses access',
+      change: "DELETE FROM church_member WHERE id = 'north-reader'",
+      outcome: 'failed',
+      result: 'conflict',
+    },
     {
       event: 'the plan is cancelled',
       change: 'UPDATE planner_plan SET cancelled = true',
@@ -943,6 +998,7 @@ test.describe('Planner dispatch', () => {
       event: 'the recipient loses verification',
       change: `UPDATE "user" SET email_verified = false WHERE id = 'reader'`,
       outcome: 'unverified',
+      result: 'ok',
     },
     {
       event: 'the verified address changes',
@@ -958,6 +1014,7 @@ test.describe('Planner dispatch', () => {
       event: 'only the plan title changes',
       change: "UPDATE planner_plan SET title = 'Sunday service', version = version + 1",
       outcome: 'sent',
+      result: 'ok',
     },
   ]) {
     test(`rechecks delivery when ${event} during provider backoff`, async () => {
@@ -979,8 +1036,8 @@ test.describe('Planner dispatch', () => {
           await db.$client.query(change);
         } finally {
           email.resume();
-          await request;
         }
+        expect(await request).toBe(result);
         expect(email.attempts()).toBe(outcome === 'sent' ? 2 : 1);
         const history = await db.$client.query('SELECT outcome FROM planner_delivery');
         expect(history.rows).toStrictEqual([{ outcome }]);
@@ -1099,7 +1156,7 @@ test.describe('Planner dispatch', () => {
         return { removal, request };
       });
       const [, result] = await Promise.all([pending.removal, pending.request]);
-      expect(result).toBe('unavailable');
+      expect(result).toBe('conflict');
       expect(recipients).toHaveLength(0);
     });
   });

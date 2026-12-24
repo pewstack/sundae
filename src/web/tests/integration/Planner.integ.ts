@@ -42,6 +42,7 @@ import {
 import type { CollectionEdit, SongEdit } from '@sundae/app-songs/contracts';
 import { changeSongs, lookupSong, readCollectionChoices } from '@sundae/app-songs/queries';
 import { createDbConnection } from '@sundae/libs/db';
+import { deliverEmail } from '@/libs/EmailTransport';
 
 const north = { churchId: 'north', userId: 'editor', canEdit: true };
 const south = { ...north, churchId: 'south' };
@@ -1695,6 +1696,39 @@ test.describe('Planner publication', () => {
   });
 });
 
+function ambiguousProvider() {
+  const attempts: string[] = [];
+  const accepted = new Map<string, string>();
+  const send: Dispatch = async ({ email, to, idempotencyKey }, canRetry) => {
+    if (!email) {
+      throw new Error('Missing email');
+    }
+    return await deliverEmail({
+      apiKey: 'test-key',
+      from: email.from,
+      message: { to, idempotencyKey, ...email },
+      canRetry,
+      pause: async () => {
+        await Promise.resolve();
+      },
+      request: async (_, options) => {
+        const key = new Headers(options?.headers).get('Idempotency-Key') ?? '';
+        const body = typeof options?.body === 'string' ? options.body : '';
+        attempts.push(key);
+        if (accepted.has(key) && accepted.get(key) !== body) {
+          return Response.json({ name: 'invalid_idempotent_request' }, { status: 409 });
+        }
+        accepted.set(key, body);
+        if (accepted.size === 1) {
+          throw new Error('Response lost after acceptance');
+        }
+        return await Promise.resolve(Response.json({ id: 'reminder' }));
+      },
+    });
+  };
+  return { attempts, accepted, send };
+}
+
 test.describe('Volunteer scheduling', () => {
   let store: Awaited<ReturnType<typeof openPlanner>>;
   const deliveries: Parameters<Dispatch>[0][] = [];
@@ -2002,11 +2036,26 @@ test.describe('Volunteer scheduling', () => {
       version: 2,
     });
     expect(await recall({ revisionId: sibling })).toBeNull();
+    await db.$client.query(`UPDATE "user" SET name = 'Max Rivers' WHERE id = 'musician'`);
+    const credit = async (leader: string, memberId = 'musician') => {
+      const current = await reports(serviceId);
+      return await save({ ...current, songs: [{ ...late.songs[0], memberId, leader, key: 'B' }] });
+    };
+    expect(await credit('Max')).toBe('ok');
+    expect(await credit('Someone else')).toBe('invalid_order');
+    expect(await credit('Max Rivers')).toBe('ok');
+    expect(await reports(serviceId)).toMatchObject({ songs: [{ leader: 'Max Rivers' }] });
+    expect(await reports(early)).toHaveProperty('songs.0.leader', 'Max');
+    expect(await credit('Sam', 'editor')).toBe('ok');
+    expect(await recall({ memberId: 'editor' })).toEqual({ date: plan.date, key: 'B' });
+    expect(await recall({})).toEqual({ date: plan.date, key: 'A' });
+    expect(await credit('Max Rivers')).toBe('ok');
+    await db.$client.query(`UPDATE "user" SET name = 'Max' WHERE id = 'musician'`);
     const correction = await reports(serviceId);
     expect(
       await save({
         ...correction,
-        songs: [{ ...late.songs[0], skipped: true }],
+        songs: [{ ...late.songs[0], leader: 'Max Rivers', skipped: true }],
       }),
     ).toBe('ok');
     expect(await recall({})).toEqual({ date: plan.date, key: 'A' });
@@ -2695,6 +2744,97 @@ test.describe('Volunteer scheduling', () => {
     expect(await personal()).toBeNull();
     expect(deliveries).toHaveLength(1);
     await grant({ 'planner.plans': ['read'] });
+  });
+
+  async function changePayload(field: 'verified address' | 'schedule URL') {
+    const target = await create('2031-03-02');
+    let link = 'https://example.org/north/planner/my-schedule';
+    const { attempts, accepted, send: deliver } = ambiguousProvider();
+    const send = async (change: ScheduleChange) =>
+      await changeSchedule({
+        db: store.db,
+        ...north,
+        locale: 'en',
+        reviewedWarnings: [{ id: target.positionId, overlap: false, unavailable: false }],
+        change,
+        renderEmail: async ({ reminder }) =>
+          await Promise.resolve({
+            from: 'church@example.org',
+            subject: reminder ? 'Reminder' : 'Request',
+            text: link,
+          }),
+        dispatch: deliver,
+      });
+    const position = async () => {
+      const current = await detail(target.id);
+      return current?.team?.positions[0];
+    };
+    expect(await send({ ...target, type: 'request', version: 3 })).toBe('ok');
+    const [original] = accepted.keys();
+    expect(attempts).toEqual([original, original, original]);
+    const before = await position();
+    expect(before).toMatchObject({ delivery: 'failed', canRetry: true });
+    const deadline = Date.parse(before?.lastSent ?? '') + 86_400_000;
+    if (field === 'verified address') {
+      await store.db.$client.query(
+        `UPDATE "user" SET email = 'new@example.com' WHERE id = 'musician'`,
+      );
+    } else {
+      link = 'https://example.org/renamed/planner/my-schedule';
+    }
+
+    let now = deadline - 3_600_001;
+    const clock = mock.method(Date, 'now', () => now);
+    try {
+      expect(await send({ ...target, type: 'retry', version: 4 })).toBe('conflict');
+      expect(await position()).toMatchObject({
+        delivery: 'superseded',
+        canRetry: false,
+        canRemind: false,
+        lastSent: before?.lastSent,
+        retryAt: new Date(deadline).toISOString(),
+      });
+      expect(await send({ ...target, type: 'retry', version: 5 })).toBe('conflict');
+      expect(attempts).toHaveLength(3);
+      const reminder = { ...target, type: 'remind', version: 5 } as const;
+      now = deadline - 1;
+      expect(await send(reminder)).toBe('conflict');
+      now = deadline;
+      expect(await send(reminder)).toBe('ok');
+      expect(attempts).toHaveLength(4);
+      expect(accepted.size).toBe(2);
+      expect(attempts[3]).not.toBe(original);
+      expect(accepted.get(attempts[3] ?? '')).toContain(link);
+      expect(accepted.get(attempts[3] ?? '')).toContain(
+        field === 'verified address' ? 'new@example.com' : 'max@example.com',
+      );
+      expect(await position()).toMatchObject({ delivery: 'sent', reminder: true });
+    } finally {
+      clock.mock.restore();
+    }
+  }
+
+  test('retires an ambiguous delivery after the verified address changes', async () => {
+    await changePayload('verified address');
+  });
+
+  test('retires an ambiguous delivery after the schedule URL changes', async () => {
+    await changePayload('schedule URL');
+  });
+
+  test('keeps a legacy delivery in app until a fresh reminder is due', async () => {
+    const target = await create('2031-03-02');
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    await store.db.$client.query('UPDATE planner_delivery SET payload_digest = NULL');
+    const draft = await detail(target.id);
+    expect(draft?.team?.positions[0]).toMatchObject({ canRetry: false, canRemind: false });
+    expect(await schedule({ ...target, type: 'retry', version: 4 })).toBe('conflict');
+    expect(deliveries).toHaveLength(1);
+    await store.db.$client.query(
+      "UPDATE planner_delivery SET created_at=now()-interval '25 hours'",
+    );
+    expect(await schedule({ ...target, type: 'remind', version: 4 })).toBe('ok');
+    expect(deliveries[1]?.idempotencyKey).not.toBe(deliveries[0]?.idempotencyKey);
   });
 
   test('recovers interrupted sends with the saved key and expires old retries', async () => {

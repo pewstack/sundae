@@ -74,8 +74,14 @@ async function validateReport(
           canEdit: scope.songs.canEdit,
         })
       : [];
+  // Unedited credits are historical. Recheck both a new account and an
+  // explicit correction to the same account's display name.
+  function unchangedCredit(item: Performance) {
+    const old = previous.get(item.id);
+    return item.memberId === old?.memberId && item.leader === old?.leader;
+  }
   const members = report.after.flatMap((item) =>
-    item.memberId && item.memberId !== previous.get(item.id)?.memberId ? [item.memberId] : [],
+    item.memberId && !unchangedCredit(item) ? [item.memberId] : [],
   );
   const accounts =
     scope.coordinatorId && members.length
@@ -100,8 +106,7 @@ async function validateReport(
       }
     }
     if (item.memberId) {
-      const name =
-        item.memberId === old?.memberId ? old.leader : accounts?.get(item.memberId)?.name;
+      const name = unchangedCredit(item) ? item.leader : accounts?.get(item.memberId)?.name;
       if (!name || name !== item.leader) {
         return false;
       }

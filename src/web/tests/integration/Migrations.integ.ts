@@ -108,8 +108,12 @@ test.describe('Drizzle migrations', () => {
       `);
 
       await migrateTwice(db);
-      const history = await db.$client.query('SELECT id, outcome, retry_at FROM planner_delivery');
-      expect(history.rows).toEqual([{ id: 'message', outcome: 'failed', retry_at: null }]);
+      const history = await db.$client.query(
+        'SELECT id, outcome, retry_at, payload_digest FROM planner_delivery',
+      );
+      expect(history.rows).toEqual([
+        { id: 'message', outcome: 'failed', retry_at: null, payload_digest: null },
+      ]);
     });
   });
 

@@ -284,12 +284,14 @@ export type Volunteer = { userId: string; name: string };
 export type ResponseStatus = 'assigned' | 'pending' | 'accepted' | 'declined';
 export type DeliveryOutcome = 'sent' | 'unconfigured' | 'failed';
 export type DeliveryState = DeliveryOutcome | 'sending' | 'superseded' | 'unverified';
+export type ScheduleEmail = { from?: string; subject: string; text: string };
 export type Dispatch = (
   message: {
     to: string;
     locale: string;
     reminder: boolean;
     idempotencyKey: string;
+    email?: ScheduleEmail;
   },
   canRetry: () => Promise<boolean>,
 ) => Promise<DeliveryOutcome | { outcome: 'failed'; retryAt: Date }>;

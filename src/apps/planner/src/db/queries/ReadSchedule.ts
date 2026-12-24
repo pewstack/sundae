@@ -36,19 +36,32 @@ function lastAttempt(message: Delivery) {
   return message.retriedAt ?? message.createdAt;
 }
 
+export function reminderDeadline(message: Delivery) {
+  return new Date(lastAttempt(message).getTime() + 86_400_000);
+}
+
 export function dispatchOptions(latest?: Delivery) {
   const now = Date.now();
-  if (!latest || (latest.retryAt && latest.retryAt.getTime() > now)) {
-    return { canRemind: false, canRetry: false, retryAt: latest?.retryAt?.toISOString() };
+  if (!latest) {
+    return { canRemind: false, canRetry: false };
   }
   const bookingAge = now - latest.createdAt.getTime();
   const attemptAge = now - lastAttempt(latest).getTime();
   // A restored plan can still have a pending request whose dispatch was superseded.
   const retryable = latest.outcome === 'failed' || latest.outcome === 'superseded';
+  const cooldown = latest.reminder || latest.outcome === 'sending' || retryable;
+  // Pre-upgrade keys have no known payload. Only a fresh reminder can safely replace them.
+  const retryAt = Math.max(
+    latest.retryAt?.getTime() ?? 0,
+    cooldown && latest.payloadDigest === null ? reminderDeadline(latest).getTime() : 0,
+  );
+  if (retryAt > now) {
+    return { canRemind: false, canRetry: false, retryAt: new Date(retryAt).toISOString() };
+  }
   return {
-    canRemind:
-      (!latest.reminder && latest.outcome !== 'sending' && !retryable) || attemptAge >= 86_400_000,
+    canRemind: !cooldown || now >= reminderDeadline(latest).getTime(),
     canRetry:
+      latest.payloadDigest !== null &&
       (retryable || (latest.outcome === 'sending' && attemptAge >= 120_000)) &&
       bookingAge < 82_800_000,
   };

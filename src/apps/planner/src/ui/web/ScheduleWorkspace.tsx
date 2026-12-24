@@ -5,7 +5,7 @@ import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { CalendarDaysIcon, CheckIcon, ChevronRightIcon, RefreshCwIcon, XIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type {
   CalendarAction,
@@ -25,10 +25,10 @@ import { PositionStatus, useScheduleChange } from './TeamControls';
 
 type OpenPlan = (view: PlannerView) => void;
 
-function DateLabel(props: { date: string }) {
+function DateLabel(props: { date: string; id?: string }) {
   const format = useFormatter();
   return (
-    <time dateTime={props.date} className="text-label text-primary">
+    <time id={props.id} dateTime={props.date} className="text-label text-primary">
       {format.dateTime(new Date(props.date), {
         timeZone: 'UTC',
         dateStyle: 'full',
@@ -131,13 +131,15 @@ function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: OpenP
   const t = useTranslations('Planner');
   const format = useFormatter();
   const { duty } = props;
+  const dateId = useId();
+  const roleId = useId();
   const { busy, error, submit } = useScheduleChange(props.onChange);
   const target = { id: duty.id, requestId: duty.requestId };
   return (
     <li className="grid min-w-0 gap-2 py-4">
-      <DateLabel date={duty.date} />
+      <DateLabel id={dateId} date={duty.date} />
       <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-        <h3 className="text-heading-3 text-heading">
+        <h3 id={roleId} className="text-heading-3 text-heading">
           {[positionGroup(duty.group), duty.name].filter(Boolean).join(' · ')}
         </h3>
         {duty.cancelled ? (
@@ -181,6 +183,7 @@ function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: OpenP
         {!duty.cancelled && duty.status === 'pending' && (
           <>
             <Button
+              aria-describedby={`${roleId} ${dateId}`}
               disabled={busy}
               onClick={() => {
                 void submit({
@@ -195,6 +198,7 @@ function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: OpenP
             </Button>
             <Button
               variant="outline"
+              aria-describedby={`${roleId} ${dateId}`}
               disabled={busy}
               onClick={() => {
                 void submit({

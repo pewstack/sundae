@@ -8,6 +8,7 @@ import type {
   PositionWarnings,
   ReviewedPosition,
   ScheduleChange,
+  ScheduleEmail,
 } from '../../contracts';
 import { scheduleChangeSchema } from '../../validations';
 import { remainingDuty } from '../../Volunteers';
@@ -18,11 +19,13 @@ import {
   plannerDeliveryTable as delivery,
 } from '../index';
 import { calendarRevision } from './Calendar';
+import { digest } from './Digest';
 import { candidateWarnings } from './ReadCandidates';
 import {
   dispatchOptions,
   lockLatestDelivery,
   matchesAssignment,
+  reminderDeadline,
   scheduleStarts,
   warningsChanged,
 } from './ReadSchedule';
@@ -41,6 +44,8 @@ type Options = {
   churchId: string;
   userId: string;
   locale: string;
+  // Render before authorization so the digest covers the exact email given to dispatch.
+  renderEmail?: (message: { reminder: boolean; locale: string }) => Promise<ScheduleEmail | null>;
   dispatch: Dispatch;
   reviewedWarnings?: (PositionWarnings | ReviewedPosition)[];
   change: unknown;
@@ -48,8 +53,9 @@ type Options = {
 type Scope = ChurchScope & Pick<Options, 'userId' | 'locale' | 'reviewedWarnings'>;
 type Target = Exclude<ScheduleChange, { type: 'availability' }>;
 type Booking = typeof delivery.$inferSelect;
-type DeliveryTarget = { planId: string; message: Booking };
-type Result = PlannerResult | Booking;
+type Claim = { message: Booking; previousRetriedAt?: Date | null };
+type DeliveryTarget = Claim & { planId: string; email?: ScheduleEmail };
+type Result = PlannerResult | Claim;
 type Schedule = Pick<Plan, 'cancelled' | 'times' | 'starts'>;
 
 function activeSchedule(draft: Schedule, serviceId: string | null) {
@@ -99,7 +105,7 @@ async function prepareMessage(
       .set({ outcome: 'sending', retriedAt, retryAt: null })
       .where(eq(delivery.id, latest.id))
       .returning();
-    return claimed ?? 'conflict';
+    return claimed ? { message: claimed, previousRetriedAt: latest.retriedAt } : 'conflict';
   }
   if (change.type === 'request' && row.status === 'assigned') {
     await db
@@ -119,9 +125,11 @@ async function prepareMessage(
       outcome: 'sending',
       reminder: change.type === 'remind',
       locale,
+      // Empty means no provider attempt yet. Null is reserved for unknown legacy payloads.
+      payloadDigest: '',
     })
     .returning();
-  return created ?? 'failed';
+  return created ? { message: created } : 'failed';
 }
 
 async function addPosition(options: {
@@ -377,7 +385,7 @@ function deliveryClaim(message: Booking) {
   );
 }
 
-function ownsClaim(latest: Booking | undefined, message: Booking) {
+function ownsClaim(latest: Booking | undefined, message: Booking): latest is Booking {
   return (
     latest?.id === message.id &&
     latest.positionId === message.positionId &&
@@ -391,17 +399,46 @@ async function finishDelivery(options: {
   message: Booking;
   outcome: Exclude<Booking['outcome'], 'sending'>;
   retryAt?: Date;
+  retriedAt?: Date | null;
 }) {
-  const { db, message, outcome, retryAt } = options;
-  await db.update(delivery).set({ outcome, retryAt }).where(deliveryClaim(message));
+  const { db, message, outcome, retryAt, retriedAt } = options;
+  await db.update(delivery).set({ outcome, retryAt, retriedAt }).where(deliveryClaim(message));
+}
+
+async function bindPayload(db: DbExecutor, target: DeliveryTarget & { to: string }) {
+  const { message, to, email, previousRetriedAt } = target;
+  const fingerprint = await digest(
+    JSON.stringify([
+      message.id,
+      to,
+      message.locale,
+      message.reminder,
+      email?.from,
+      email?.subject,
+      email?.text,
+    ]),
+  );
+  if (message.payloadDigest === '') {
+    await db.update(delivery).set({ payloadDigest: fingerprint }).where(deliveryClaim(message));
+  } else if (message.payloadDigest !== fingerprint) {
+    // A changed message must use a fresh key. Undo the unused manual claim so it
+    // cannot move the reminder deadline beyond the last real provider attempt.
+    const retriedAt = previousRetriedAt === undefined ? message.retriedAt : previousRetriedAt;
+    await finishDelivery({
+      db,
+      message,
+      outcome: 'superseded',
+      retriedAt,
+      retryAt: reminderDeadline({ ...message, retriedAt }),
+    });
+    return false;
+  }
+  return true;
 }
 
 // Release the locks before each provider call and any retry delay.
-async function authorizeDelivery(
-  options: Options,
-  target: DeliveryTarget & { expectedEmail?: string },
-) {
-  const { planId, message, expectedEmail } = target;
+async function authorizeDelivery(options: Options, target: DeliveryTarget) {
+  const { planId, message, email } = target;
   type Payload = Parameters<Dispatch>[0] | PlannerResult;
   return await options.db.transaction<Payload>(async (db) => {
     const { churchId, userId } = options;
@@ -429,36 +466,53 @@ async function authorizeDelivery(
     }
     const accounts = await roster({ ...scope, lock: 'dispatch' }, [userId, row.userId]);
     const recipient = assignee(row, accounts);
-    const allowed = accounts.get(userId)?.coordinator && recipient;
-    if (!allowed || (await staleWarnings(scope, { row, accounts, booked: true }))) {
+    const coordinator = accounts.get(userId)?.coordinator;
+    if (
+      !coordinator ||
+      !recipient ||
+      (await staleWarnings(scope, { row, accounts, booked: true }))
+    ) {
       await finishDelivery({ db, message, outcome: 'failed' });
-      return allowed ? 'conflict' : 'unavailable';
+      return coordinator ? 'conflict' : 'unavailable';
     }
-    if (!allowed.verifiedEmail) {
+    if (!recipient.verifiedEmail) {
       await finishDelivery({ db, message, outcome: 'unverified' });
       return 'ok';
     }
-    if (expectedEmail !== undefined && allowed.verifiedEmail !== expectedEmail) {
-      await finishDelivery({ db, message, outcome: 'superseded' });
+    if (!(await bindPayload(db, { ...target, message: latest, to: recipient.verifiedEmail }))) {
       return 'conflict';
     }
     return {
-      to: allowed.verifiedEmail,
+      to: recipient.verifiedEmail,
       idempotencyKey: message.id,
       reminder: message.reminder,
       locale: message.locale,
+      email,
     };
   });
 }
 
 async function deliver(options: Options, target: DeliveryTarget): Promise<PlannerResult> {
-  const payload = await authorizeDelivery(options, target);
+  const { planId, message } = target;
+  const email = await options
+    .renderEmail?.({ locale: message.locale, reminder: message.reminder })
+    .catch(() => null);
+  if (email === null) {
+    await finishDelivery({
+      db: options.db,
+      message,
+      outcome: 'failed',
+      retriedAt: target.previousRetriedAt,
+    });
+    return 'ok';
+  }
+  const payload = await authorizeDelivery(options, { ...target, email });
   if (typeof payload === 'string') {
     return payload;
   }
   let stopped: PlannerResult | undefined;
   const canRetry = async () => {
-    const current = await authorizeDelivery(options, { ...target, expectedEmail: payload.to });
+    const current = await authorizeDelivery(options, { planId, message, email });
     if (typeof current === 'string') {
       stopped = current;
       return false;
@@ -492,5 +546,5 @@ export async function changeSchedule(options: Options): Promise<PlannerResult> {
   }
   return change.type === 'availability'
     ? 'failed'
-    : await deliver(options, { planId: change.id, message: result });
+    : await deliver(options, { planId: change.id, ...result });
 }

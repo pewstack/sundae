@@ -5,7 +5,7 @@ import { Input } from '@sundae/design-system/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { HistoryIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type {
   Appearance,
@@ -96,6 +96,7 @@ function Appearances(props: {
   planLink?: Link;
 }) {
   const t = useTranslations('Planner');
+  const summary = useRef<HTMLElement>(null);
   return (
     <details
       open={props.page !== undefined}
@@ -105,13 +106,22 @@ function Appearances(props: {
         }
       }}
     >
-      <summary className="cursor-pointer text-label text-primary">{props.label}</summary>
+      <summary ref={summary} className="cursor-pointer text-label text-primary">
+        {props.label}
+      </summary>
       {props.page !== undefined &&
         (props.events ? (
           <>
             <Events rows={props.events.rows} planLink={props.planLink} />
             {!props.events.rows.length && <p>{t('empty_history')}</p>}
-            <Pages page={props.page} hasNext={props.events.hasNext} onPage={props.onPage} />
+            <Pages
+              page={props.page}
+              hasNext={props.events.hasNext}
+              onPage={(page) => {
+                summary.current?.focus();
+                props.onPage(page);
+              }}
+            />
           </>
         ) : (
           <output>{t('loading')}</output>
@@ -177,6 +187,7 @@ function ArrangementSelect(props: {
 }) {
   const t = useTranslations('Planner');
   const { arrangementId, pastPage, upcomingPage, arrangementPage = 0 } = props.query;
+  const selector = useRef<HTMLSelectElement>(null);
   if (props.choices.arrangements.length < 2 && !arrangementPage && !arrangementId) {
     return null;
   }
@@ -193,6 +204,7 @@ function ArrangementSelect(props: {
     <>
       <Field label={t('history_arrangement')}>
         <NativeSelect
+          ref={selector}
           value={arrangementId ?? ''}
           onChange={(event) => {
             select(event.target.value || undefined, arrangementPage);
@@ -210,6 +222,7 @@ function ArrangementSelect(props: {
         page={arrangementPage}
         hasNext={props.choices.moreArrangements}
         onPage={(page) => {
+          selector.current?.focus();
           select(undefined, page);
         }}
       />
@@ -274,6 +287,7 @@ export function HistoryWorkspace(props: {
 }) {
   const t = useTranslations('Planner');
   const [query, setQuery] = useState(initialHistory);
+  const results = useRef<HTMLElement>(null);
   const loadDetails = groupHistoryDetails(props.load);
   const { current: history } = useHistory({ query, load: props.load });
   return (
@@ -309,30 +323,39 @@ export function HistoryWorkspace(props: {
           </NativeSelect>
         </Field>
       </div>
-      {history ? (
-        <>
-          <div className="divide-y divide-border border-y border-border">
-            {history.songs.map((song) => (
-              <HistoryRow
-                key={song.songId}
-                song={song}
-                load={loadDetails}
-                planLink={props.planLink}
-              />
-            ))}
-            {!history.songs.length && <p className="py-4">{t('empty_history')}</p>}
-          </div>
-          <Pages
-            page={query.page}
-            hasNext={history.hasNext}
-            onPage={(page) => {
-              setQuery({ ...query, page });
-            }}
-          />
-        </>
-      ) : (
-        <output>{t(history === null ? 'unavailable' : 'loading')}</output>
-      )}
+      <section
+        ref={results}
+        tabIndex={-1}
+        aria-label={t('music_history')}
+        aria-busy={history === undefined}
+        className="grid gap-4"
+      >
+        {history ? (
+          <>
+            <div className="divide-y divide-border border-y border-border">
+              {history.songs.map((song) => (
+                <HistoryRow
+                  key={song.songId}
+                  song={song}
+                  load={loadDetails}
+                  planLink={props.planLink}
+                />
+              ))}
+              {!history.songs.length && <p className="py-4">{t('empty_history')}</p>}
+            </div>
+            <Pages
+              page={query.page}
+              hasNext={history.hasNext}
+              onPage={(page) => {
+                results.current?.focus();
+                setQuery({ ...query, page });
+              }}
+            />
+          </>
+        ) : (
+          <output>{t(history === null ? 'unavailable' : 'loading')}</output>
+        )}
+      </section>
     </div>
   );
 }
