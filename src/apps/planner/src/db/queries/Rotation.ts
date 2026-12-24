@@ -10,11 +10,10 @@ import type { ChurchScope } from './Volunteers';
 import { lockVolunteers, roster } from './Volunteers';
 
 type Scope = ChurchScope & { coordinatorId: string; fingerprint?: string };
-type Accounts = Awaited<ReturnType<typeof roster>>;
 
-async function candidates(scope: Scope, input: Rotation) {
+async function lockPlans(scope: ChurchScope, input: Rotation) {
   const { db, churchId } = scope;
-  const records = await db
+  return await db
     .select({
       id: plan.id,
       version: plan.version,
@@ -35,10 +34,13 @@ async function candidates(scope: Scope, input: Rotation) {
     )
     .orderBy(plan.id)
     .for('update');
-  // Match individual assignments: lock plans first, then volunteers before rechecking duties.
-  if (scope.fingerprint !== undefined && records.length) {
-    await lockVolunteers(db, input.users);
-  }
+}
+
+type Selection = { input: Rotation; records: Awaited<ReturnType<typeof lockPlans>> };
+
+async function candidates(scope: ChurchScope, selection: Selection) {
+  const { db, churchId } = scope;
+  const { input, records } = selection;
   const rows = await db
     .select()
     .from(position)
@@ -89,8 +91,12 @@ type Proposal = {
   intervals: ReturnType<typeof remainingDuty>['intervals'];
 };
 
-async function reviewRotation(scope: Scope, input: Rotation, accounts: Accounts) {
-  const rows = await candidates(scope, input);
+async function reviewRotation(
+  scope: Scope,
+  selection: Selection & { accounts: Awaited<ReturnType<typeof roster>> },
+) {
+  const { input, accounts } = selection;
+  const rows = await candidates(scope, selection);
   const changes: Proposal[] = [];
   const dates: BatchReview['dates'] = [];
   for (const [index, row] of rows.entries()) {
@@ -133,14 +139,20 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
     return 'invalid_range';
   }
   const { churchId, db, coordinatorId } = scope;
-  const accounts = await roster(scope, [coordinatorId, ...input.users]);
+  // Match individual assignments: lock plans, then eligibility, then volunteers.
+  const records = await lockPlans(scope, input);
+  const lock = scope.fingerprint === undefined ? undefined : 'assignment';
+  const accounts = await roster({ ...scope, lock }, [coordinatorId, ...input.users]);
   if (
     !accounts.get(coordinatorId)?.coordinator ||
     input.users.some((userId) => !accounts.has(userId))
   ) {
     return 'unavailable';
   }
-  const { changes, review } = await reviewRotation(scope, input, accounts);
+  if (lock && records.length) {
+    await lockVolunteers(db, input.users);
+  }
+  const { changes, review } = await reviewRotation(scope, { input, records, accounts });
   if (scope.fingerprint === undefined) {
     return review;
   }

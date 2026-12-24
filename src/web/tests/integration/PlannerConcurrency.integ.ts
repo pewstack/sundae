@@ -74,6 +74,11 @@ async function rotationOpenings(db: Database) {
   const other = crypto.randomUUID();
   // The rotations share one date and list volunteers in opposite orders.
   await db.$client.query(`
+    UPDATE organization_member SET role = 'member' WHERE id = 'one';
+    INSERT INTO church_member (id, church_id, user_id, role)
+      VALUES ('north-coordinator', 'north', 'editor', 'coordinator');
+    INSERT INTO church_role (id, church_id, name, permission)
+      VALUES ('north-coordinator', 'north', 'coordinator', '{"planner.plans":["read","write"],"planner.scheduling":["write"]}');
     UPDATE church_role SET permission = '{"planner.plans":["read"]}' WHERE id = 'north-editor';
     INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
       VALUES ('north', '${other}', 'Chapel', '', 'UTC', '09:00');
@@ -371,6 +376,54 @@ test.describe('Planner candidate review', () => {
 });
 
 test.describe('Planner rotations', () => {
+  const revokeScheduling = `UPDATE church_role SET permission = '{"planner.plans":["read","write"]}'
+    WHERE id = 'north-coordinator'`;
+
+  for (const { event, change } of [
+    { event: 'the coordinator loses scheduling permission', change: revokeScheduling },
+    { event: 'a volunteer leaves', change: "DELETE FROM church_member WHERE id = 'north-reader'" },
+  ]) {
+    test(`rejects the entire rotation when ${event} during a plan lock wait`, async () => {
+      await withPostgres(async (db) => {
+        const { serviceTypeId } = await rotationOpenings(db);
+        const rotation = await reviewRotation(db, { serviceTypeId, users: ['musician', 'reader'] });
+        const pending = await db.transaction(async (tx) => {
+          await tx.execute('SELECT id FROM planner_plan FOR UPDATE');
+          const write = planBatch(rotation);
+          await waitForBlockedQueries(db, 1);
+          await db.transaction(async (access) => {
+            await access.execute("SET LOCAL lock_timeout = '2s'");
+            await access.execute(change);
+          });
+          return { write };
+        });
+        expect(await pending.write).toBe('unavailable');
+        const positions = await db.$client.query(
+          `SELECT version, user_id, membership, status FROM planner_position
+           JOIN planner_plan ON planner_plan.id = planner_position.plan_id WHERE service_type_id = $1`,
+          [serviceTypeId],
+        );
+        const empty = { version: 1, user_id: null, membership: null, status: null };
+        expect(positions.rows).toEqual([empty, empty]);
+      });
+    });
+  }
+
+  test('waits for permission changes before locking volunteers', async () => {
+    await withPostgres(async (db) => {
+      const { serviceTypeId } = await rotationOpenings(db);
+      const rotation = await reviewRotation(db, { serviceTypeId, users: ['musician', 'reader'] });
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute(revokeScheduling);
+        const write = planBatch(rotation);
+        await waitForBlockedQueries(db, 1);
+        await tx.execute(`SELECT id FROM "user" WHERE id = 'reader' FOR UPDATE NOWAIT`);
+        return { write };
+      });
+      expect(await pending.write).toBe('unavailable');
+    });
+  });
+
   test('commits only one of two reviewed rotations across overlapping service types', async () => {
     await withPostgres(async (db) => {
       const { serviceTypeId, other } = await rotationOpenings(db);
