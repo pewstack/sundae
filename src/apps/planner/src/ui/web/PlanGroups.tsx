@@ -48,6 +48,7 @@ function PlanRow(props: {
     <li>
       <Button
         id={`plan-${plan.id}`}
+        data-preserve-workspace-scroll=""
         variant="ghost"
         className={cn(
           'relative grid w-full grid-cols-[1fr_auto] items-center justify-start gap-x-3 gap-y-1 px-3 py-1.5 text-start text-body-sm font-normal text-foreground @xl/results:gap-3',

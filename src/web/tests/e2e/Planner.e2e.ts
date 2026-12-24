@@ -308,7 +308,8 @@ test.describe('Planner', () => {
     await page.getByLabel('Service date').fill('2029-10-07');
     await saveDraft(page);
     // Twenty earlier matches put Living water on page two, outside the initial list.
-    await page.goto(`${root}/north/planner/overview`);
+    await page.getByRole('link', { name: 'Overview', exact: true }).press('Enter');
+    await expect(page).toHaveURL(`${root}/north/planner/overview`);
     await page.getByRole('button', { name: 'Plan multiple services' }).press('Enter');
     const series = page.getByRole('dialog');
     await series.getByLabel('First service date').fill('2029-10-14');
@@ -318,6 +319,8 @@ test.describe('Planner', () => {
     await series.getByRole('button', { name: 'Create drafts' }).press('Enter');
     await expect(series).toBeHidden();
     await page.goto(`${root}/north/planner?month=2030-03`);
+    // The tab list enters the keyboard order once its controls have hydrated.
+    await expect(page.getByRole('tablist', { name: 'Plans' })).toHaveAttribute('tabindex', '0');
     const search = page.getByRole('searchbox', { name: 'Title or series' });
     const type = page.getByLabel('Service type', { exact: true });
     const row = page.getByRole('button', { name: /10:00.*Living water.*Draft/u });
@@ -330,6 +333,23 @@ test.describe('Planner', () => {
     await expect(other).toHaveCount(0);
     await expect(page.getByText('Page 1', { exact: true })).toBeVisible();
     await expect(row).toHaveCount(0);
+
+    const last = page.getByRole('button', { name: /Living streams.*Feb 24, 2030/u });
+    const content = page.locator('[data-slot="workspace-content"]');
+    const back = page.getByRole('button', { name: 'Back to plans' });
+    await expect(last).toBeVisible();
+    await expect(last).not.toBeInViewport();
+    await last.focus();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const top = await content.evaluate((element) => element.scrollTop);
+    expect(top).toBeGreaterThan(0);
+    await page.keyboard.press('Enter');
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => await content.evaluate((element) => element.scrollTop)).toBe(top);
+
     const day = page.getByRole('button', { name: /Sunday, March 3, 2030, scheduled events/u });
     await day.press('Enter');
     await expect(row).toBeFocused();
@@ -337,7 +357,10 @@ test.describe('Planner', () => {
     await page.getByRole('button', { name: /^10:00 Sunday worship/u }).press('Enter');
     await expect(page).toHaveURL(/service=/u);
     await page.reload();
-    const back = page.getByRole('button', { name: 'Back to plans' });
+    await expect(page.getByRole('tablist', { name: 'Plan sections' })).toHaveAttribute(
+      'tabindex',
+      '0',
+    );
     await back.press('Enter');
     await expect(row).toBeFocused();
     await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
