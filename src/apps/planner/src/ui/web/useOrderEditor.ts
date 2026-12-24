@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
+  LeaderChoice,
   OrderItem,
   Plan,
   PlannerActions,
@@ -94,6 +95,7 @@ type EditorOptions = {
   plan: Plan;
   canEdit: boolean;
   music: boolean;
+  leaders?: LeaderChoice[];
   members?: Volunteer[];
   modal?: boolean;
   itemId?: string;
@@ -362,7 +364,7 @@ export function useOrderEditor(options: EditorOptions) {
     },
     handleReapply: () => {
       if (enabled && draft && plan.version > draft.version) {
-        setDraft(reapply(draft, plan));
+        setDraft(reapply(draft, options));
         setError(undefined);
       }
     },

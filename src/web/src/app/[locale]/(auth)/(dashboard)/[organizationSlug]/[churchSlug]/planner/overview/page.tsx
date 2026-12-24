@@ -12,5 +12,5 @@ export default async function OverviewPage(props: {
   setRequestLocale(params.locale);
   const view = overviewView(await props.searchParams);
   const access = await getOverviewAccess(params, view);
-  return <OverviewHost {...access} view={view} />;
+  return <OverviewHost {...access} />;
 }

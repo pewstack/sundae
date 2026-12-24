@@ -250,7 +250,8 @@ export async function readSnapshot(
       : undefined;
   const { team, accounts } = staffing ?? {};
   const musicians = await prepareMusic({ ...options, coordinatorId }, { selected, accounts });
-  return { ...base, ...selected, adjacent, musicians, team };
+  const musicSuspended = Boolean(selected.active.archived && options.songs);
+  return { ...base, ...selected, adjacent, musicians, team, musicSuspended };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { churchTable } from '@sundae/app-churches/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
 import type {
@@ -290,7 +291,14 @@ function schedulePlan(scope: ChurchScope, id: string) {
 async function commitChange(scope: Scope, change: ScheduleChange): Promise<Result> {
   const { db, churchId, userId } = scope;
   if (change.type === 'availability') {
-    const accounts = await roster(scope, [userId]);
+    // Take the availability foreign key lock before app and volunteer locks.
+    // App disablement locks the church first and then updates the app row.
+    await db
+      .select({ id: churchTable.id })
+      .from(churchTable)
+      .where(eq(churchTable.id, churchId))
+      .for('key share');
+    const accounts = await roster({ ...scope, lock: 'assignment' }, [userId]);
     if (!accounts.has(userId)) {
       return 'unavailable';
     }

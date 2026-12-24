@@ -53,8 +53,12 @@ import { getSession } from '@/libs/Auth';
 import { getChurchSettings } from '@/libs/ChurchApps';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
+import { churchSegment } from '@/libs/DashboardPaths';
 import { emailConfigured, sendEmail } from '@/libs/Email';
 import { routing } from '@/libs/I18nRouting';
+import { readPlannerFilters, savePlannerFilters } from '@/libs/PlannerFilters';
+import type { FilterNavigation, FilterReference } from '@/libs/PlannerNavigation';
+import { getOrganizations } from '@/libs/WorkspaceSelection';
 import { getBaseUrl, getI18nPath } from '@/utils/Helpers';
 
 type Target = DashboardParams & {
@@ -69,14 +73,22 @@ async function resolveAccess(target: Target) {
   if (!appCatalog.offers(plannerApp.id) || session?.user.id !== target.userId) {
     return null;
   }
-  const { church } = await getWorkspace(target);
-  if (church?.id !== target.churchId || church.organizationId !== target.organizationId) {
+  // Page routing can throw or redirect on revocation. Actions need an explicit denial.
+  const organizations = await getOrganizations(target.userId);
+  if (
+    !organizations.some(
+      (org) => org.id === target.organizationId && org.slug === target.organizationSlug,
+    )
+  ) {
     return null;
   }
   const settings = await getChurchSettings(target);
   const resource = plannerApp.permissions[0].key;
   if (
-    !settings?.apps.some((app) => app.id === plannerApp.id) ||
+    !settings ||
+    settings.church.id !== target.churchId ||
+    churchSegment(settings.church.slug) !== target.churchSlug ||
+    !settings.apps.some((app) => app.id === plannerApp.id) ||
     !allows(settings.permissions, { [resource]: ['read'] })
   ) {
     return null;
@@ -97,7 +109,7 @@ async function resolveAccess(target: Target) {
         ? target.userId
         : undefined,
     db: appRuntime.db,
-    churchId: church.id,
+    churchId: settings.church.id,
     publisher:
       canEdit && allows(settings.permissions, { [plannerApp.permissions[1].key]: ['write'] })
         ? { id: session.user.id, name: session.user.name }
@@ -113,11 +125,30 @@ async function resolveLibrary(target: Target) {
     : null;
 }
 
+async function privateRead<Result>(operation: string, query: Promise<Result>) {
+  try {
+    return await query;
+  } catch {
+    // Drizzle query parameters can contain the entire roster or private search terms.
+    throw new Error(`Planner ${operation} failed`);
+  }
+}
+
 function historyAction(target: Target): HistoryAction {
   return async (query) => {
     'use server';
     const current = await resolveAccess(target);
-    return current ? await readMusicHistory({ ...current, query }) : null;
+    return current
+      ? await privateRead('music history', readMusicHistory({ ...current, query }))
+      : null;
+  };
+}
+
+function filterAction(target: Target): FilterNavigation['saveFilters'] {
+  return async (filters) => {
+    'use server';
+    const current = await resolveAccess(target);
+    return current ? await savePlannerFilters(target, filters) : null;
   };
 }
 
@@ -319,13 +350,14 @@ export async function getScheduleAccess(params: DashboardParams, view: 'personal
   const { churchName, target, access, user } = await workspace(params);
   const scope = { ...access, userId: target.userId };
   if (view !== 'personal') {
-    const openings = access.coordinatorId && (await readOpenings({ ...scope, view }));
+    const openings =
+      access.coordinatorId && (await privateRead('openings', readOpenings({ ...scope, view })));
     if (!openings) {
       notFound();
     }
     return { churchName, openings };
   }
-  const personal = await readPersonalSchedule(scope);
+  const personal = await privateRead('personal schedule', readPersonalSchedule(scope));
   if (!personal) {
     notFound();
   }
@@ -391,17 +423,15 @@ function candidateAction(target: Target, draft: PlanSource): CandidateAction {
     if (!current?.coordinatorId || request?.id !== draft.id || request.version !== draft.version) {
       return null;
     }
-    try {
-      return await readCandidates({
+    return await privateRead(
+      'candidate lookup',
+      readCandidates({
         db: current.db,
         churchId: current.churchId,
         userId: current.coordinatorId,
         request,
-      });
-    } catch {
-      // Database errors can include the private roster in their query parameters.
-      throw new Error('Planner candidate lookup failed');
-    }
+      }),
+    );
   };
 }
 
@@ -448,9 +478,27 @@ function publisherReview(
     : null;
 }
 
-export async function getPlannerAccess(params: DashboardParams, view?: PlannerView | 'templates') {
+type PlannerRoute = (PlannerView & FilterReference) | 'templates';
+
+async function restorePlanFilters(target: Target, route?: PlannerRoute) {
+  if (!route || route === 'templates') {
+    return { view: route };
+  }
+  const { filterId, ...view } = route;
+  const filters = await readPlannerFilters(target, filterId);
+  if (filters?.search) {
+    return { view: { ...view, search: filters.search }, filterId };
+  }
+  if (filters && view.returnTo) {
+    return { view: { ...view, returnTo: { ...view.returnTo, ...filters } }, filterId };
+  }
+  return { view };
+}
+
+export async function getPlannerAccess(params: DashboardParams, route?: PlannerRoute) {
   const { churchName, target, access } = await workspace(params);
-  const snapshot = await readPlanner({ ...access, view });
+  const { view, filterId } = await restorePlanFilters(target, route);
+  const snapshot = await privateRead('plan lookup', readPlanner({ ...access, view }));
   if (!snapshot) {
     notFound();
   }
@@ -512,6 +560,8 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
   };
   return {
     actions,
+    filterId,
+    saveFilters: filterAction(target),
     canEdit,
     canPublish: Boolean(access.publisher),
     view: selected,
@@ -521,9 +571,16 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
   };
 }
 
-export async function getOverviewAccess(params: DashboardParams, view: OverviewView) {
+export async function getOverviewAccess(
+  params: DashboardParams,
+  route: OverviewView & FilterReference,
+) {
   const { churchName, target, access } = await workspace(params);
-  const overview = await readOverview({ ...access, view });
+  const { filterId, ...periodView } = route;
+  const filters = await readPlannerFilters(target, filterId);
+  const filtered = filters && !filters.search;
+  const view = filtered ? { ...periodView, ...filters } : periodView;
+  const overview = await privateRead('overview', readOverview({ ...access, view }));
   if (!overview) {
     notFound();
   }
@@ -559,6 +616,9 @@ export async function getOverviewAccess(params: DashboardParams, view: OverviewV
   return {
     churchName,
     overview,
+    view,
+    filterId: filtered ? filterId : undefined,
+    saveFilters: filterAction(target),
     actions: access.canEdit ? actions : undefined,
     workspaceKey: JSON.stringify([
       target.userId,

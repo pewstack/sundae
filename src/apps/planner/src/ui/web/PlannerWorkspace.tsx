@@ -79,7 +79,7 @@ function afterChange(
 }
 
 function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
-  const [musicRevoked, setMusicRevoked] = useState(false);
+  const [restriction, setRestriction] = useState<'revoked' | PlannerSnapshot>();
   const [status, setStatus] = useState<'verified' | 'disconnected' | 'unavailable'>('verified');
   const requests = useRef(0);
   // A refresh can replace team warnings without changing the draft version.
@@ -104,7 +104,9 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
       if (current !== requests.current) {
         return false;
       }
-      setMusicRevoked(!access.music);
+      // Only a temporary archive can keep unsaved chart edits across a refresh.
+      const nextRestriction = access.musicSuspended ? snapshot : 'revoked';
+      setRestriction(access.music ? undefined : nextRestriction);
       setOutdated(access.changed ? snapshot : undefined);
       setStatus('verified');
       return !access.changed;
@@ -140,10 +142,13 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
     };
   }, []);
 
+  const suspended = restriction === snapshot || snapshot.musicSuspended;
+  const musicRevoked = restriction === 'revoked';
   return {
     verify,
     changed,
-    music: musicRevoked ? undefined : actions.music,
+    music: musicRevoked || suspended ? undefined : actions.music,
+    musicSuspended: !musicRevoked && suspended,
     completion: musicRevoked && actions.music ? undefined : actions.completion,
     status,
     revoke,
@@ -409,6 +414,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           onRefresh={props.onRefresh}
           backToOverview={backToOverview}
           music={music}
+          musicSuspended={props.access.musicSuspended}
           songLink={props.songLink}
           snapshot={snapshot}
           completion={completion}

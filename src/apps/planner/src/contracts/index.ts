@@ -198,6 +198,7 @@ export type PlannerSnapshot = {
   publication?: Publication;
   pendingChanges?: PlanDifference[];
   requiresSongsToPublish?: boolean;
+  musicSuspended?: boolean;
   templates?: TemplateSummary[];
   hasNext: boolean;
 };
@@ -270,7 +271,7 @@ export type PlannerActions = {
   candidates?: CandidateAction;
   music?: MusicActions;
   change: (change: PlannerChange) => Promise<PlannerResult>;
-  verify: () => Promise<{ music: boolean; changed: boolean } | null>;
+  verify: () => Promise<{ music: boolean; changed: boolean; musicSuspended?: boolean } | null>;
 };
 
 export type Position = {

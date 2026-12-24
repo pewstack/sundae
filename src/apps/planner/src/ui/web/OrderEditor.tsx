@@ -334,6 +334,7 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
             <ItemFields
               {...props}
               draft={draft}
+              stale={editor.stale}
               services={props.times.runs.map((run) => run.slot)}
               submitted={submitted}
               onChange={(item) => {

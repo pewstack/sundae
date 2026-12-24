@@ -109,7 +109,7 @@ function ItemTools(props: {
             <EllipsisIcon aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" data-private="">
           <DropdownMenuItem
             onSelect={() => {
               editing.onEdit(item);

@@ -389,6 +389,7 @@ test.describe('Planner', () => {
     await search.fill('Living');
     await search.press('Enter');
     await expect(other).toHaveCount(0);
+    expect(page.url()).not.toMatch(/Living|[?&]q=/u);
     await expect(page.getByText('Page 1', { exact: true })).toBeVisible();
     await expect(row).toHaveCount(0);
 
@@ -430,6 +431,7 @@ test.describe('Planner', () => {
     await row.press('Enter');
     await expect(back).toBeFocused();
     const detail = page.url();
+    expect(list + detail).not.toMatch(/Living|[?&]q=/u);
     const add = page.getByRole('button', { name: 'Add item', exact: true });
     await add.press('Enter');
     const title = orderEditor(page).getByLabel('Title', { exact: true });
@@ -446,6 +448,7 @@ test.describe('Planner', () => {
     await expect(title).toHaveValue('Unsaved welcome');
     await Promise.all([firstBack, page.goBack(), discard.press('Enter')]);
     await expect(page).toHaveURL(list);
+    await expect(search).toHaveValue('Living');
     await expect(row).toBeFocused();
     await page.goForward();
     await expect(page).toHaveURL(detail);
@@ -2022,11 +2025,13 @@ test.describe('Multi-week planning', () => {
     const piano = matrix.getByRole('row', { name: /Piano/u }).getByRole('link').first();
     await piano.press('Enter');
     await expect(page).toHaveURL(/position=/u);
+    expect(filtered + page.url()).not.toMatch(/Freedom|[?&](?:series|season)=/u);
     const assignment = page.getByRole('complementary', { name: 'Piano' });
     await expect(assignment.getByLabel('Find a volunteer')).toBeVisible();
     await expect(assignment).toContainText('Assigned · unsent');
     await page.getByRole('button', { name: 'Back to overview' }).click();
     await expect(page).toHaveURL(filtered);
+    await expect(dates).toHaveCount(2);
     await expect(piano).toBeFocused();
     const song = matrix
       .getByRole('row', { name: /Opening song/u })

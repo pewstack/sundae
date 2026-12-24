@@ -28,7 +28,6 @@ describe(plannerPath, () => {
     tab: 'past',
     page: 3,
     serviceTypeId,
-    search: 'Eau & lumière',
     month: '2027-05',
     day: '2027-05-09',
     groupId: serviceTypeId,
@@ -62,15 +61,13 @@ describe(plannerPath, () => {
     });
   });
 
-  it('preserves Overview filters on a link to a specific position', () => {
+  it('keeps only the filter reference on a link to a specific position', () => {
     const returnTo = {
       type: 'overview',
       from: '2027-05-01',
       to: '2027-05-28',
       compare: true,
       serviceTypeId,
-      series: 'Living water',
-      season: 'Pâques & Pentecôte',
     } as const;
     const view = {
       tab: 'upcoming',
@@ -81,9 +78,15 @@ describe(plannerPath, () => {
       positionId,
       returnTo,
     } as const;
-    const url = plannerPath(path, { ...view, itemId });
-    const restored = plannerView(params(url));
-    expect(plannerViewSchema.parse(restored)).toStrictEqual(view);
+    const filterId = crypto.randomUUID();
+    const url = plannerPath(path, {
+      ...view,
+      itemId,
+      filterId,
+      returnTo: { ...returnTo, series: 'Living water', season: 'Pâques & Pentecôte' },
+    });
+    expect(url).not.toMatch(/series|season|Living|Pentec/u);
+    expect(plannerView(params(url))).toStrictEqual({ ...view, filterId });
   });
 
   it('drops detail parameters on the index and ignores invalid selections on a plan', () => {
@@ -103,9 +106,14 @@ describe(plannerPath, () => {
     expect(position.positionId).toBeUndefined();
   });
 
-  it('trims title searches and accepts leap days', () => {
+  it('omits private search text in both directions and accepts leap days', () => {
     const view = plannerView({ q: '  Eau vive ', day: '2028-02-29', month: '2028-02' });
-    expect(view).toMatchObject({ search: 'Eau vive', day: '2028-02-29', month: '2028-02' });
+    expect(view).toStrictEqual({ tab: 'upcoming', page: 0, day: '2028-02-29', month: '2028-02' });
+    const filterId = crypto.randomUUID();
+    const url = plannerPath(path, { ...view, filterId, search: 'Eau & lumière' });
+    expect(params(url)).toStrictEqual({ filter: filterId, day: view.day, month: view.month });
+    expect(plannerView(params(url))).toStrictEqual({ ...view, filterId });
+    expect(plannerPath(path, { ...view, filterId: 'private' })).not.toContain('private');
   });
 
   it.each([
@@ -135,7 +143,7 @@ describe(plannerPath, () => {
     { returnTo: 'https://example.test', from: '2027-05-01', to: '2027-05-28' },
     { returnTo: 'overview', from: '2027-05-01', to: '2027-04-30' },
     { returnTo: 'overview', from: '2027-05-01', to: '2028-05-01' },
-    { returnTo: 'overview', from: '2027-05-01', to: '2027-05-28', series: ['a', 'b'] },
+    { returnTo: 'overview', from: '2027-05-01', to: '2027-05-28', column: ['a', 'b'] },
   ])('discards unsafe return state and private parameters in case %#', (input) => {
     const view = plannerView({ ...input, plan, notes: 'private', userId: 'private' });
     expect(view.returnTo).toBeUndefined();
@@ -185,45 +193,32 @@ describe(overviewLinks, () => {
   const root = '/fr/acme/~users/planner';
   const period = { from: '2027-05-01', to: '2027-05-28', serviceTypeId: crypto.randomUUID() };
   const overview = { period, compare: true };
-  const view = { ...period, compare: true, series: 'Living water', season: 'Pâques & Pentecôte' };
-  const links = overviewLinks(root, { overview, view });
+  const view = { ...period, compare: true };
+  const filterId = crypto.randomUUID();
+  const links = overviewLinks(root, { overview, view, filterId });
 
-  it('keeps display filters when paging and clears them on explicit reset', () => {
-    const next = { from: '2027-05-29', to: '2027-06-25' };
-    const path = links.periodPath(next, false);
-    expect(path.split('?')[0]).toBe(`${root}/overview`);
-    expect(params(path)).toStrictEqual({ ...next, series: view.series, season: view.season });
-    expect(params(links.periodPath(next, false, {}))).toStrictEqual(next);
-    expect(params(links.periodPath(next, true, { season: 'Advent' }))).toStrictEqual({
-      ...next,
-      compare: '1',
-      season: 'Advent',
-    });
-  });
-
-  it('returns to the selected column and clears it on a period change', () => {
+  it('returns to the selected column with the same private filter reference', () => {
     const column = crypto.randomUUID();
     const selected = overviewView(params(links.columnPath(column)));
-    expect(selected).toStrictEqual({ ...view, column });
-    const page = overviewLinks(root, { overview, view: selected });
+    expect(selected).toStrictEqual({ ...view, column, filterId });
+    const page = overviewLinks(root, { overview, view: selected, filterId });
     const detail = plannerView(params(page.planLink({ tab: 'past', page: 0, plan: column })));
-    expect(detail.returnTo).toStrictEqual({ type: 'overview', ...selected });
-    expect(params(page.periodPath(period, true))).not.toHaveProperty('column');
+    expect(detail.filterId).toBe(filterId);
+    expect(detail.returnTo).toStrictEqual({ type: 'overview', ...view, column });
     expect(overviewView({ column: 'bad' })).not.toHaveProperty('column');
   });
 
-  it('restores a localized Overview with all comparison filters', () => {
-    const url = overviewPath(root, view);
+  it('omits series and season from localized comparison links', () => {
+    const url = overviewPath(root, { ...view, filterId, series: 'Living water', season: 'Easter' });
     expect(url.split('?')[0]).toBe(`${root}/overview`);
     expect(params(url)).toStrictEqual({
       from: period.from,
       to: period.to,
       compare: '1',
       type: period.serviceTypeId,
-      series: view.series,
-      season: view.season,
+      filter: filterId,
     });
-    expect(overviewView(params(url))).toStrictEqual(view);
+    expect(overviewView(params(url))).toStrictEqual({ ...view, filterId });
   });
 
   it('adds the resolved period to item links and honors a supplied position return', () => {
@@ -235,25 +230,26 @@ describe(overviewLinks, () => {
     } as const;
     const item = { ...target, panel: 'order', itemId: crypto.randomUUID() } as const;
     const detail = plannerView(params(links.planLink(item)));
-    expect(detail).toStrictEqual({ ...item, returnTo: { type: 'overview', ...view } });
+    expect(detail).toStrictEqual({ ...item, filterId, returnTo: { type: 'overview', ...view } });
     const position = {
       ...target,
       panel: 'teams',
       positionId: crypto.randomUUID(),
-      returnTo: { type: 'overview', ...period, season: 'Easter' },
+      returnTo: { type: 'overview', ...period },
     } as const;
-    expect(plannerView(params(links.planLink(position)))).toStrictEqual(position);
+    expect(plannerView(params(links.planLink(position)))).toStrictEqual({ ...position, filterId });
   });
 
   it('discards repeated, malformed and private fields when restoring filters', () => {
     const decoded = overviewView({
       series: ['a', 'b'],
       season: 'two\nlines',
+      filter: [filterId, filterId],
       returnTo: '//example.test',
       notes: 'private',
     });
     expect(overviewPath(root, decoded)).toBe(`${root}/overview`);
-    expect(overviewView({ series: '  Hope  ' }).series).toBe('Hope');
+    expect(overviewView({ series: '  Hope  ' }).series).toBeUndefined();
   });
 });
 

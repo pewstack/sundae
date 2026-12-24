@@ -82,6 +82,7 @@ type DetailProps = {
   backToOverview: boolean;
   snapshot: PlannerSnapshot;
   music?: MusicActions;
+  musicSuspended?: boolean;
   canEdit: boolean;
   canPublish: boolean;
   completion?: PlannerActions['completion'];
@@ -364,7 +365,8 @@ export function PlanDetail(props: DetailProps) {
   const editor = useOrderEditor({
     plan,
     canEdit: editing,
-    music: Boolean(music),
+    music: Boolean(music ?? props.musicSuspended),
+    leaders: props.snapshot.leaders,
     members: music ? props.snapshot.musicians : undefined,
     modal: rail.modal,
     itemId: props.itemId,

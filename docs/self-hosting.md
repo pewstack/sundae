@@ -122,9 +122,9 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
    pnpm --dir src/web exec next start
    ```
 
-4. Serve the app over HTTPS at the configured origin. Protect access to server logs and [configure email](#email) before inviting participants. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
+4. Before enabling Planner, configure the [private calendar endpoint](./apps/planner/index.md#calendar). Preserve its query string for the app, exclude it from logs and analytics, and bypass shared caches. Follow the [recovery precautions](#return-to-service) for restored subscriptions.
 
-5. Before enabling Planner, configure the [private calendar endpoint](./apps/planner/index.md#calendar). Preserve its query string for the app, exclude it from logs and analytics, and bypass shared caches. Follow the [recovery precautions](#return-to-service) for restored subscriptions.
+5. Serve the app over HTTPS at the configured origin. Protect access to server logs and [configure email](#email) before inviting participants. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
 
 ### Planner migrations
 
@@ -146,7 +146,7 @@ Organization invitations, account verification emails, Planner scheduling reques
 
 1. [Verify the sending domain](https://resend.com/docs/dashboard/domains/introduction) and configure its DNS records. Use a sending-only API key restricted to that domain.
 2. Set `RESEND_API_KEY` in the deployment’s secret store and `EMAIL_FROM` to a single address on that domain, such as `planning@example.org`. Restart the web server. Never expose the key in client code or a public environment variable.
-3. Before rollout, invite a consenting test account. Confirm that the link opens the correct organization. Request a position on an unpublished service, send a reminder and verify that the recipient can respond on a phone. Check provider delivery and bounce records. Provider acceptance alone cannot confirm inbox delivery.
+3. Before rollout, invite a consenting test account. Confirm that the link opens the correct organization. Have the volunteer verify their account email from **My schedule** before testing delivery. Request a position on an unpublished service, send a reminder and verify that the recipient can respond on a phone. Check provider delivery and bounce records. Provider acceptance alone cannot confirm inbox delivery.
 
 Both production Compose files read the mail settings at runtime. Supply them through the shell or `.env.production`. To apply changes, run `docker compose up -d` with your usual `--env-file` and `-f` options. Compose recreates the web container without rebuilding the image.
 

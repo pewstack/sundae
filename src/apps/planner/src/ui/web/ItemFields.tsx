@@ -67,6 +67,7 @@ function ServiceChoices(props: {
 }
 
 function LeaderFields(props: {
+  stale: boolean;
   leaders: LeaderChoice[];
   members?: Volunteer[];
   music?: MusicActions;
@@ -153,7 +154,7 @@ function LeaderFields(props: {
         </Field>
       )}
       <div className="empty:hidden">
-        <KeyRecall item={item} music={props.music} onChange={props.onChange} />
+        {!props.stale && <KeyRecall item={item} music={props.music} onChange={props.onChange} />}
       </div>
     </>
   );
@@ -161,6 +162,7 @@ function LeaderFields(props: {
 
 type Fields = {
   draft: ItemDraft;
+  stale: boolean;
   members?: Volunteer[];
   leaders?: LeaderChoice[];
   music?: MusicActions;

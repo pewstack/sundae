@@ -91,6 +91,7 @@ function workspace(
     publishedDraft?: boolean;
     adjacent?: PlannerSnapshot['adjacent'];
     music?: PlannerActions['music'];
+    musicSuspended?: boolean;
     musicians?: PlannerSnapshot['musicians'];
     songLink?: (arrangementId: string) => string;
     leaders?: PlannerSnapshot['leaders'];
@@ -129,6 +130,7 @@ function workspace(
           active: options.plan ?? active,
           team: options.team,
           musicians: options.musicians,
+          musicSuspended: options.musicSuspended,
           leaders: options.leaders,
           adjacent: options.adjacent,
           pendingChanges: view.published ? undefined : [{ kind: 'first' }],
@@ -1027,6 +1029,11 @@ describe(PlannerWorkspace, () => {
     const second = 'Only 11:30 · Key D · Occurrence 2 of 3';
     const third = 'Only 11:30 · Key D · Occurrence 3 of 3';
     await expect.element(button(`Edit item Light · ${first}`)).toBeVisible();
+    await button(`Options for Light · ${first}`).click();
+    const move = page.getByRole('menuitem', { name: `Move Light down · ${first}` });
+    await expect.element(move).toBeVisible();
+    expect(move.element().closest('[data-private]')).not.toBeNull();
+    await userEvent.keyboard('{Escape}');
 
     await expect.element(button(`Options for Light · ${third}`)).toBeVisible();
     await expect
@@ -2034,6 +2041,87 @@ describe('Order editing', () => {
       version: 3,
       order: { ...plan.order, items: [{ ...pinned, key: 'E' }, reprise] },
     });
+  });
+
+  it('retains the saved chart after losing access during a revision change', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    await render(workspace(verify, { plan: musicPlan, music: library(chart), change }));
+    await first.click();
+    await page.getByText('Review versions and chart').click();
+    await page.getByRole('combobox', { name: /Arrangement/u }).selectOptions('second');
+    await button('Use this version').click();
+    await expect.element(page.getByText('Pinned · Acoustic · v2')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
+    verify.mockResolvedValue({ music: false, changed: false });
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText('Pinned · Acoustic · v2')).not.toBeInTheDocument();
+    await save.click();
+    expect(change.mock.calls[0]?.[0]).toMatchObject({
+      type: 'order',
+      order: {
+        chartDetailsHidden: true,
+        items: [{ ...song, revisionId: 'first', cue: 'Start now' }, reprise],
+      },
+    });
+  });
+
+  it('keeps unsaved rehearsal links hidden through archival and restores them on reapply', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const options = { plan: musicPlan, music: library(chart), change };
+    const screen = await render(workspace(verify, options));
+    await first.click();
+    await page.getByText('More options', { exact: true }).click();
+    const link = page.getByRole('textbox', { name: 'Rehearsal resource' });
+    const resource = 'https://example.org/rehearsal';
+    await link.fill(resource);
+    verify.mockResolvedValue({ music: false, changed: true, musicSuspended: true });
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(link).not.toBeInTheDocument();
+    const archived = { ...musicPlan, archived: true, version: 4 };
+    await screen.rerender(workspace(verify, { plan: archived, musicSuspended: true }));
+    await expect.element(page.getByRole('article')).toHaveAttribute('data-unsaved', 'true');
+    await expect.element(link).not.toBeInTheDocument();
+    verify.mockResolvedValue(verified);
+    await screen.rerender(workspace(verify, { ...options, plan: { ...musicPlan, version: 5 } }));
+    await button('Review latest draft').click();
+    await button('Reapply changes').click();
+    await save.click();
+    expect(change.mock.calls[0]?.[0]).toMatchObject({
+      type: 'order',
+      version: 5,
+      order: { items: [{ ...pinned, resource }, reprise] },
+    });
+  });
+
+  it('drops the previous musician’s key suggestion after reassignment', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const recall = vi
+      .fn<NonNullable<MusicActions['recall']>>()
+      .mockResolvedValueOnce({ date: '2025-03-02', key: 'G' })
+      .mockResolvedValue(null);
+    const music = { ...library(chart), recall };
+    const assigned = (version: number, leader: string) => {
+      const item = { ...pinned, positionId: 'piano', leader };
+      const order = { ...musicPlan.order, items: [item, reprise] };
+      return workspace(verify, { music, plan: { ...musicPlan, version, order } });
+    };
+    const screen = await render(assigned(3, 'Max'));
+    await first.click();
+    await expect.element(button('Use G')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
+    await screen.rerender(assigned(4, 'Jo'));
+    await expect.element(button('Use G')).not.toBeInTheDocument();
+    await button('Review latest draft').click();
+    await button('Reapply changes').click();
+    await vi.waitFor(() => {
+      expect(recall).toHaveBeenCalledTimes(2);
+    });
+    await expect.element(button('Use G')).not.toBeInTheDocument();
   });
 
   it('removes protected fields on revocation and saves remaining edits with the hidden marker', async () => {

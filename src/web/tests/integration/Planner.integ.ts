@@ -1927,6 +1927,14 @@ test.describe('Volunteer scheduling', () => {
     const corrected = await songHistory();
     expect(corrected.appearances.filter((event) => event.evidence === 'performed')).toHaveLength(2);
     expect(await change({ type: 'archive', id, version: 3, archived: true })).toBe('ok');
+    const archivedDraft = { id, version: 3, source: 'draft' } as const;
+    expect(await planStatus({ ...scope, target: archivedDraft })).toMatchObject({
+      music: false,
+      changed: true,
+      musicSuspended: true,
+    });
+    const hidden = await planStatus({ ...scope, target: archivedDraft, songs: undefined });
+    expect(hidden).not.toHaveProperty('musicSuspended');
     expect(await store.read(view, reader)).toBeNull();
     const archived = await songHistory();
     expect(archived).toMatchObject({
@@ -1944,13 +1952,30 @@ test.describe('Volunteer scheduling', () => {
         'musician',
       ),
     ).toBe('ok');
-    expect(
+    const positionRecall = async (version: number, coordinatorId?: string) =>
       await recallKey({
         ...scope,
-        target: { ...draft, version: 5 },
+        coordinatorId,
+        target: { ...draft, version },
         input: { revisionId: latest, key: 'D', positionId: future.positionId },
+      });
+    expect(await positionRecall(5, 'editor')).toEqual({ date: plan.date, key: 'A' });
+    expect(await positionRecall(5)).toBeNull();
+    const linked = {
+      ...appearance(latest),
+      positionId: future.positionId,
+      serviceIds: [serviceId],
+    };
+    expect(
+      await change({
+        type: 'order',
+        id: future.id,
+        version: 5,
+        order: { items: [linked], targetMinutes: null },
       }),
-    ).toEqual({ date: plan.date, key: 'A' });
+    ).toBe('ok');
+    expect(await positionRecall(5)).toBeNull();
+    expect(await positionRecall(6)).toEqual({ date: plan.date, key: 'A' });
     expect(await change({ type: 'archive', id, version: 4, archived: false })).toBe('ok');
     expect(await change({ type: 'cancel', id, version: 5, cancelled: true })).toBe('ok');
     expect(await history()).toEqual([]);

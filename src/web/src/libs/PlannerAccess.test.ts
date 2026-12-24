@@ -7,6 +7,7 @@ import {
   planBatch,
   planStatus,
   readCandidates,
+  readOpenings,
   readOverview,
   readCopyChoices,
   readCopySources,
@@ -18,22 +19,44 @@ import { songsApp } from '@sundae/app-songs/definition';
 import type { PermissionSet } from '@sundae/libs/registry';
 import { DrizzleQueryError } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appRuntime } from './AppRuntime';
 import { getSession } from './Auth';
 import { getChurchSettings } from './ChurchApps';
 import { getDashboardSession, getWorkspace } from './DashboardContext';
-import { getOverviewAccess, getPlannerAccess, getSongPlanActions } from './PlannerAccess';
+import {
+  getOverviewAccess,
+  getPlannerAccess,
+  getScheduleAccess,
+  getSongPlanActions,
+} from './PlannerAccess';
+import {
+  overviewLinks,
+  overviewPath,
+  overviewView,
+  plannerPath,
+  plannerView,
+} from './PlannerNavigation';
+import { getOrganizations } from './WorkspaceSelection';
 
-vi.mock(import('./Auth'), () => ({ getSession: vi.fn<typeof getSession>() }));
+vi.mock(import('./Auth'), async (original) => ({
+  ...(await original()),
+  getSession: vi.fn<typeof getSession>(),
+}));
 vi.mock(import('./DashboardContext'), () => ({
   getDashboardSession: vi.fn<typeof getDashboardSession>(),
   getWorkspace: vi.fn<typeof getWorkspace>(),
 }));
 vi.mock(import('./ChurchApps'), () => ({ getChurchSettings: vi.fn<typeof getChurchSettings>() }));
+vi.mock(import('./WorkspaceSelection'), () => ({
+  getOrganizations: vi.fn<typeof getOrganizations>(),
+}));
 vi.mock(import('@sundae/app-planner/queries'));
 vi.mock(import('@sundae/app-songs/queries'));
 vi.mock(import('next/cache'), () => ({ revalidatePath: vi.fn<typeof revalidatePath>() }));
+vi.mock(import('next/headers'), () => ({ cookies: vi.fn<typeof cookies>() }));
 vi.mock(import('@sentry/nextjs'), () => ({
   captureException: vi.fn<typeof captureException>(),
   captureRequestError: vi.fn<typeof captureRequestError>(),
@@ -41,7 +64,8 @@ vi.mock(import('@sentry/nextjs'), () => ({
 
 const partial = { partial: true, deep: true } as const;
 const params = { locale: 'en', organizationSlug: 'acme', churchSlug: 'north' };
-const church = { id: 'north', name: 'North', organizationId: 'org' };
+const organization = { id: 'org', slug: params.organizationSlug, name: 'Acme' };
+const church = { id: 'north', slug: params.churchSlug, name: 'North', organizationId: 'org' };
 const reader = { 'planner.plans': ['read'] } as const;
 const editor = { 'planner.plans': ['read', 'write'] } as const;
 const coordinator = { ...editor, 'planner.scheduling': ['write'] } as const;
@@ -90,7 +114,8 @@ const copy = {
 };
 
 function grant(permissions: PermissionSet) {
-  vi.mocked(getChurchSettings, { partial: true }).mockResolvedValue({
+  vi.mocked(getChurchSettings, partial).mockResolvedValue({
+    church,
     apps: [plannerApp, songsApp],
     permissions,
   });
@@ -98,10 +123,14 @@ function grant(permissions: PermissionSet) {
 
 function openWorkspace() {
   vi.clearAllMocks();
-  const session = { user: { id: 'planner', name: 'Sam' } };
+  const session = {
+    user: { id: 'planner', name: 'Sam' },
+    session: { id: 'login', expiresAt: new Date(Date.now() + 60_000) },
+  };
   vi.mocked(getSession, partial).mockResolvedValue(session);
   vi.mocked(getDashboardSession, partial).mockResolvedValue(session);
   vi.mocked(getWorkspace, partial).mockResolvedValue({ church });
+  vi.mocked(getOrganizations).mockResolvedValue([organization]);
   grant(coordinator);
   vi.mocked(readPlanner).mockResolvedValue(base);
   vi.mocked(planStatus).mockResolvedValue({ music: false, changed: false });
@@ -232,15 +261,38 @@ describe(getPlannerAccess, () => {
     const request = { id: active.id, version: active.version, positionId };
     vi.mocked(getSession, partial).mockResolvedValueOnce({ user: { id: 'other' } });
     await expect(actions.candidates?.(request)).resolves.toBeNull();
-    vi.mocked(getWorkspace, partial).mockResolvedValueOnce({ church: { ...church, id: 'south' } });
+    vi.mocked(getChurchSettings, partial).mockResolvedValueOnce({
+      church: { ...church, slug: 'south' },
+      apps: [plannerApp],
+      permissions: coordinator,
+    });
     await expect(actions.candidates?.(request)).resolves.toBeNull();
-    vi.mocked(getChurchSettings, { partial: true }).mockResolvedValue({
+    vi.mocked(getChurchSettings, partial).mockResolvedValue({
+      church,
       apps: [songsApp],
       permissions: coordinator,
     });
     await expect(actions.candidates?.(request)).resolves.toBeNull();
     await expect(actions.verify()).resolves.toBeNull();
     expect(readCandidates).not.toHaveBeenCalled();
+  });
+
+  it('denies verification and edits without routing after organization removal', async () => {
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const { actions } = await getPlannerAccess(params, teams);
+    vi.mocked(getOrganizations).mockResolvedValue([]);
+    await expect(actions.verify()).resolves.toBeNull();
+    const change = { ...source, type: 'order', order: active.order } as const;
+    await expect(actions.change(change)).resolves.toBe('unavailable');
+    expect(getWorkspace).toHaveBeenCalledExactlyOnceWith(params);
+    expect(planStatus).not.toHaveBeenCalled();
+    expect(changePlanner).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a failed membership lookup from a denial', async () => {
+    const { actions } = await getPlannerAccess(params, list);
+    vi.mocked(getOrganizations).mockRejectedValueOnce(new Error('Offline'));
+    await expect(actions.verify()).rejects.toThrow('Offline');
   });
 
   it('keeps roster parameters out of candidate lookup errors', async () => {
@@ -333,6 +385,132 @@ describe(getPlannerAccess, () => {
     await expect(actions.verify()).resolves.toBeNull();
     await expect(actions.completion?.save(report)).resolves.toBe('unavailable');
     expect(saveCompletion).not.toHaveBeenCalled();
+  });
+});
+
+function routeParams(url: string) {
+  return Object.fromEntries(new URL(url, 'https://example.test').searchParams);
+}
+
+describe('Private Planner filters', () => {
+  const root = '/acme/north/planner';
+
+  beforeEach(() => {
+    openWorkspace();
+    const jar = new NextResponse().cookies;
+    vi.mocked(cookies, { partial: true }).mockResolvedValue({
+      get: jar.get.bind(jar),
+      set: jar.set.bind(jar),
+    });
+    vi.mocked(readOverview).mockResolvedValue(overview);
+  });
+
+  it('restores a search for the paged list and detail after a second search', async () => {
+    const initial = await getPlannerAccess(params, plannerView({}));
+    const search = 'Private sermon';
+    const filterId = await initial.saveFilters({ search: `  ${search}  ` });
+    expect.assert(filterId);
+    const url = plannerPath(root, { ...list, filterId, search });
+    const detailUrl = plannerPath(root, { ...teams, filterId, search });
+    expect(url + detailUrl).not.toMatch(/Private|sermon|q=/u);
+    await initial.saveFilters({ search: 'Another title' });
+    vi.mocked(readPlanner).mockResolvedValueOnce({ ...base, active, team });
+    const detail = await getPlannerAccess(params, plannerView(routeParams(detailUrl)));
+    expect(detail.view).toStrictEqual({ ...teams, search });
+    const back = await getPlannerAccess(params, plannerView(routeParams(url)));
+    expect(back.view).toStrictEqual({ ...list, search });
+    expect(readPlanner).toHaveBeenLastCalledWith(expect.objectContaining({ view: back.view }));
+  });
+
+  it('bounds encrypted history to one cookie at the localized Planner path', async () => {
+    const french = { ...params, locale: 'fr' };
+    const initial = await getOverviewAccess(french, period);
+    const filters = { series: '河'.repeat(160), season: '夏'.repeat(160) };
+    const first = await initial.saveFilters(filters);
+    await initial.saveFilters(filters);
+    const latest = await initial.saveFilters(filters);
+    const jar = await cookies();
+    const cookie = jar.get('planner-filters');
+    expect(cookie).toMatchObject({ httpOnly: true, path: `/fr${root}`, sameSite: 'lax' });
+    expect(cookie?.value).not.toContain(filters.series);
+    expect(cookie?.value.length).toBeLessThan(4000);
+    const expired = await getOverviewAccess(french, { ...period, filterId: first ?? undefined });
+    const current = await getOverviewAccess(french, { ...period, filterId: latest ?? undefined });
+    expect(expired.view.series).toBeUndefined();
+    expect(current.view).toMatchObject(filters);
+  });
+
+  it('restores series and season through an Overview link and its return path', async () => {
+    const initial = await getOverviewAccess(params, period);
+    const filters = { series: 'Private series', season: 'Private season' };
+    const filterId = await initial.saveFilters(filters);
+    expect.assert(filterId);
+    const url = overviewPath(root, { ...period, ...filters, filterId });
+    const page = await getOverviewAccess(params, overviewView(routeParams(url)));
+    const link = overviewLinks(root, page).planLink({ ...teams, search: undefined });
+    const detail = await getPlannerAccess(params, plannerView(routeParams(link)));
+    expect(detail.view?.returnTo).toMatchObject({ ...period, ...filters });
+    const backUrl = overviewPath(root, { ...detail.view?.returnTo, filterId: detail.filterId });
+    expect(backUrl).toBe(url);
+    expect(url + link).not.toMatch(/Private|series|season/u);
+    const back = await getOverviewAccess(params, overviewView(routeParams(backUrl)));
+    expect(back.view).toMatchObject({ ...period, ...filters });
+    expect(readOverview).toHaveBeenLastCalledWith(expect.objectContaining({ view: back.view }));
+  });
+
+  it('ignores a prior search after a church slug is reassigned', async () => {
+    const initial = await getPlannerAccess(params, plannerView({}));
+    const filterId = await initial.saveFilters({ search: 'Private sermon' });
+    expect.assert(filterId);
+    const route = plannerView({ filter: filterId });
+    const otherChurch = { ...church, id: 'replacement' };
+    vi.mocked(getWorkspace, partial).mockResolvedValueOnce({ church: otherChurch });
+    vi.mocked(getChurchSettings, partial).mockResolvedValueOnce({
+      church: otherChurch,
+      apps: [plannerApp],
+      permissions: reader,
+    });
+    const other = await getPlannerAccess(params, route);
+    expect(other.view?.search).toBeUndefined();
+    expect(other.filterId).toBeUndefined();
+  });
+
+  it.each([
+    { userId: 'planner', id: 'second-login' },
+    { userId: 'guest', id: 'login' },
+  ])('ignores a prior search for $userId on $id', async ({ userId, id }) => {
+    const initial = await getPlannerAccess(params, plannerView({}));
+    const filterId = await initial.saveFilters({ search: 'Private sermon' });
+    expect.assert(filterId);
+    const session = { user: { id: userId }, session: { id } };
+    vi.mocked(getSession, partial).mockResolvedValue(session);
+    vi.mocked(getDashboardSession, partial).mockResolvedValue(session);
+    const page = await getPlannerAccess(params, plannerView({ filter: filterId }));
+    expect(page.view?.search).toBeUndefined();
+    expect(page.filterId).toBeUndefined();
+    vi.mocked(getOrganizations).mockResolvedValue([]);
+    await expect(initial.saveFilters({ search: 'stale' })).resolves.toBeNull();
+  });
+});
+
+describe(getScheduleAccess, () => {
+  beforeEach(openWorkspace);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('keeps roster membership IDs out of openings errors, logs and telemetry', async () => {
+    const marker = 'private-organization-membership';
+    const roster = JSON.stringify({ volunteer: marker });
+    const failure = new DrizzleQueryError('select openings', [roster], new Error(marker));
+    vi.mocked(readOpenings).mockRejectedValueOnce(failure);
+    const log = vi.spyOn(appRuntime.logger, 'error');
+    const output = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const request = getScheduleAccess(params, { page: 0 });
+    await expect(request).rejects.toThrow(/^Planner openings failed$/u);
+    await expect(request).rejects.not.toHaveProperty('cause');
+    await expect(request).rejects.not.toHaveProperty('params');
+    for (const report of [log, output, captureException, captureRequestError]) {
+      expect(report).not.toHaveBeenCalled();
+    }
   });
 });
 

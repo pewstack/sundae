@@ -571,6 +571,34 @@ test.describe('Planner candidate review', () => {
     });
   });
 
+  test('keeps volunteers available for assignment while app disablement blocks availability', async () => {
+    await withPostgres(async (db) => {
+      const { id, positionId } = await assignReader(db);
+      await db.$client.query(
+        'UPDATE planner_position SET user_id=NULL, membership=NULL, status=NULL',
+      );
+      const scope = { ...coordinator, db, dispatch };
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute("SELECT id FROM church WHERE id='north' FOR UPDATE");
+        const availability = changeSchedule({
+          ...scope,
+          userId: 'reader',
+          change: { type: 'availability', date: '2031-04-06', unavailable: true },
+        });
+        await waitForBlockedQueries(db, 1);
+        // Fail immediately if the waiting writer has already locked this volunteer.
+        await db.$client.query(`SELECT id FROM "user" WHERE id='reader' FOR NO KEY UPDATE NOWAIT`);
+        const change = { type: 'assign', id, positionId, version: 1, userId: 'reader' };
+        expect(await changeSchedule({ ...scope, change })).toBe('ok');
+        await tx.execute("UPDATE church_app SET enabled=false WHERE id='planner-north'");
+        return { availability };
+      });
+      expect(await pending.availability).toBe('unavailable');
+      const dates = await db.$client.query('SELECT date FROM planner_unavailable');
+      expect(dates.rows).toEqual([]);
+    });
+  });
+
   test('sees a concurrent availability change only once it commits', async () => {
     await withPostgres(async (db) => {
       await assignReader(db);

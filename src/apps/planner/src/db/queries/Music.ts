@@ -45,6 +45,7 @@ export async function planStatus(options: Access & { reviewedWarnings?: Position
   return {
     changed,
     music: Boolean(options.songs) && !record.archived && !record.cancelled,
+    ...(record.archived && options.songs && { musicSuspended: true }),
   };
 }
 

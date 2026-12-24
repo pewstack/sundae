@@ -8,19 +8,24 @@ import type {
 } from '@sundae/app-planner/contracts';
 import { PlannerWorkspace } from '@sundae/app-planner/ui/web';
 import { usePathname, useRouter } from 'next/navigation';
+import type { FilterNavigation } from '@/libs/PlannerNavigation';
 import { overviewPath, plannerPath } from '@/libs/PlannerNavigation';
 import { songsPath } from '@/libs/SongsNavigation';
+import { usePlannerNavigation } from './usePlannerNavigation';
 
-export function PlannerDashboardHost(props: {
-  churchName: string;
-  workspaceKey: string;
-  canEdit: boolean;
-  canPublish: boolean;
-  snapshot: PlannerSnapshot;
-  actions: PlannerActions;
-  view?: PlannerView;
-}) {
+export function PlannerDashboardHost(
+  props: FilterNavigation & {
+    churchName: string;
+    workspaceKey: string;
+    canEdit: boolean;
+    canPublish: boolean;
+    snapshot: PlannerSnapshot;
+    actions: PlannerActions;
+    view?: PlannerView;
+  },
+) {
   const router = useRouter();
+  const navigate = usePlannerNavigation(props, props.view?.returnTo ?? props.view);
   const root = usePathname().replace(/\/(?:templates|service-types)$/u, '');
   const library = root.replace(/\/planner$/u, '/songs');
   const links = {
@@ -29,7 +34,7 @@ export function PlannerDashboardHost(props: {
       ? (arrangementId: string) => songsPath(library, { song: arrangementId })
       : undefined,
     onOverview: (view?: OverviewView) => {
-      router.push(overviewPath(root, view), { scroll: false });
+      navigate({ filters: view, path: (filterId) => overviewPath(root, { ...view, filterId }) });
     },
   };
   return (
@@ -37,12 +42,11 @@ export function PlannerDashboardHost(props: {
       {...props}
       {...links}
       onNavigate={(view, options?: { replace: boolean }) => {
-        const path = plannerPath(root, view);
-        if (options?.replace) {
-          router.replace(path, { scroll: false });
-        } else {
-          router.push(path, { scroll: false });
-        }
+        navigate({
+          path: (filterId) => plannerPath(root, { ...view, filterId }),
+          filters: view.returnTo ?? view,
+          replace: options?.replace,
+        });
       }}
       getMemberLink={({ plan, serviceId }) =>
         new URL(

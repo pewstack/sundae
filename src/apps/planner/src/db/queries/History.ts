@@ -18,12 +18,14 @@ import { historyQuerySchema, recallSchema } from '../../validations';
 import {
   plannerCompletionTable as completion,
   plannerMusicAppearanceTable as appearance,
+  plannerPlanTable as plan,
+  plannerPositionTable as position,
   plannerPublicationTable as publication,
 } from '../index';
 import { churchCalendar } from './ChurchCalendar';
 import { planStatus } from './Music';
 import type { Scope } from './Music';
-import { assignee, positionsFor, roster } from './Volunteers';
+import { assignee, roster } from './Volunteers';
 
 type MusicScope = Scope & { canEdit: boolean };
 
@@ -228,9 +230,27 @@ async function selectedLeader(
     const accounts = await roster(scope, [input.memberId]);
     return accounts.get(input.memberId)?.userId;
   }
-  const positions = await positionsFor(scope, scope.target.id);
-  const selected = positions.find((row) => row.id === input.positionId);
-  if (selected?.status !== 'accepted' || !selected.userId) {
+  if (!input.positionId) {
+    return null;
+  }
+  // Editors can see a position's assignee only after the draft links that position.
+  const [selected] = await scope.db
+    .select({ userId: position.userId, membership: position.membership })
+    .from(position)
+    .innerJoin(plan, and(eq(plan.churchId, position.churchId), eq(plan.id, position.planId)))
+    .where(
+      and(
+        eq(plan.churchId, scope.churchId),
+        eq(plan.id, scope.target.id),
+        eq(plan.version, scope.target.version),
+        eq(position.id, input.positionId),
+        eq(position.status, 'accepted'),
+        scope.coordinatorId
+          ? undefined
+          : sql`${plan.order}->'items' @> ${JSON.stringify([{ positionId: input.positionId }])}::jsonb`,
+      ),
+    );
+  if (!selected?.userId) {
     return null;
   }
   return assignee(selected, await roster(scope, [selected.userId]))?.userId;

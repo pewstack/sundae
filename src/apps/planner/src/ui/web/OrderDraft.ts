@@ -1,4 +1,4 @@
-import type { OrderItem, Plan } from '../../contracts';
+import type { LeaderChoice, OrderItem, Plan } from '../../contracts';
 import {
   durationLabel,
   maxItems,
@@ -54,8 +54,12 @@ export function hideCharts(order: Plan['order']): Plan['order'] {
 
 export function hideDraftChart(draft: ItemDraft) {
   const item = withoutChartDetails(draft.item);
-  if (item.revisionId !== draft.initial.revisionId) {
-    item.revisionId = undefined;
+  if (item.revisionId && item.revisionId !== draft.initial.revisionId) {
+    item.revisionId = draft.initial.revisionId;
+    if (item.revisionId) {
+      item.title = draft.initial.title;
+      item.key = draft.initial.key;
+    }
   }
   if (item.memberId && item.memberId !== draft.initial.memberId) {
     item.memberId = draft.initial.memberId;
@@ -160,10 +164,8 @@ function mergeItem(draft: ItemDraft, latest: OrderItem) {
       ? item[key]
       : latest[key];
   }
-  const changedKind = item.kind !== initial.kind;
   const chart = replaceChart(draft, latest);
   const credit =
-    changedKind ||
     item.leader !== initial.leader ||
     item.positionId !== initial.positionId ||
     item.memberId !== initial.memberId;
@@ -194,13 +196,20 @@ function mergeItem(draft: ItemDraft, latest: OrderItem) {
   if (merged.kind !== 'song') {
     merged.key = '';
     merged.transition = undefined;
+    if (merged.memberId) {
+      merged.leader = '';
+    }
     merged.memberId = undefined;
     merged.revisionId = undefined;
   }
   return merged.revisionId ? merged : withoutChartDetails(merged);
 }
 
-export function reapply(draft: OrderDraft, plan: Plan): OrderDraft {
+export function reapply(
+  draft: OrderDraft,
+  options: { plan: Pick<Plan, 'version' | 'times' | 'order'>; leaders?: LeaderChoice[] },
+): OrderDraft {
+  const { plan, leaders } = options;
   const { version, order } = plan;
   if (draft.type === 'target') {
     return { ...draft, version, initial: order.targetMinutes };
@@ -215,6 +224,11 @@ export function reapply(draft: OrderDraft, plan: Plan): OrderDraft {
     return { ...added, item: { ...item, id: added.item.id }, length: draft.length };
   }
   const item = mergeItem(draft, latest);
+  // A concurrent scope change must not broaden a service-specific assignment.
+  const linked = leaders?.find((row) => row.id === item.positionId);
+  if (linked?.serviceId) {
+    item.serviceIds = [linked.serviceId];
+  }
   if (item.serviceIds) {
     item.serviceIds = item.serviceIds.filter((id) =>
       plan.times.some((slot) => slot.kind === 'service' && slot.id === id),
