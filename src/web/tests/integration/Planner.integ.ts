@@ -787,10 +787,16 @@ test.describe('Plans index', () => {
     expect(narrowed?.plans).toEqual(second?.plans);
   });
 
-  test('opens explicit details and chronological neighbors independently of list filters', async () => {
-    const selected = await store.read({ ...view, plan: newYear.id });
-    expect(selected?.active?.id).toBe(newYear.id);
-    expect(selected?.plans).toHaveLength(20);
+  test('reads a plan and its chronological neighbors without querying the filtered index', async () => {
+    const client = await store.db.$client.connect();
+    const reads = mock.method(client, 'query');
+    client.release();
+    const selected = await store.read({ ...view, day: newYear.date, plan: newYear.id });
+    reads.mock.restore();
+    // The transaction reads the church, types, publication, draft, positions and neighbors.
+    expect(reads.mock.callCount()).toBe(8);
+    expect(selected).toMatchObject({ active: { id: newYear.id }, plans: [], hasNext: false });
+    expect(selected).not.toHaveProperty('calendar');
     expect(selected?.adjacent).toMatchObject({
       previous: { id: firstPage.at(-1)?.id },
       next: { id: later[0] },
@@ -801,8 +807,11 @@ test.describe('Plans index', () => {
       previous: { id: newYear.id },
       next: { id: later[1] },
     });
-    const archive = await store.read({ ...view, plan: archived.id, tab: 'archived' });
-    expect(archive?.plans).toMatchObject([{ id: archived.id }]);
+    const archivedView = { ...view, tab: 'archived' } as const;
+    expect(await store.read(archivedView)).toMatchObject({ plans: [{ id: archived.id }] });
+    const archive = await store.read({ ...archivedView, plan: archived.id });
+    expect(archive?.active).toMatchObject({ id: archived.id, archived: true });
+    expect(archive?.plans).toEqual([]);
     expect(archive?.adjacent?.previous).toBeUndefined();
     expect(archive?.adjacent?.next).toBeUndefined();
     expect(await store.read({ ...view, plan: crypto.randomUUID() })).toBeNull();
@@ -1175,8 +1184,10 @@ test.describe('Planner publication', () => {
     expect(await store.save({ ...edit, version: 3, order: { ...hidden, items } })).toBe('ok');
     const changed = await store.read(view, scope);
     const changes = [{ kind: 'updated', title: item.title, position: 1 }];
-    expect(changed).toMatchObject({
+    expect(await store.read(past, scope)).toMatchObject({
       plans: [{ publication: 'unpublished_changes' }],
+    });
+    expect(changed).toMatchObject({
       pendingChanges: changes,
       requiresSongsToPublish: false,
     });
@@ -1196,8 +1207,10 @@ test.describe('Planner publication', () => {
     const current = await store.read(view, reader);
     expect(current?.publication?.changes).toEqual(changes);
     const latest = await store.read(view, planner);
-    expect(latest).toMatchObject({
+    expect(await store.read(past, planner)).toMatchObject({
       plans: [{ publication: 'published' }],
+    });
+    expect(latest).toMatchObject({
       active: { order: { items: [{ ...item, placement: 'closing' }] } },
     });
     const visible = await matrix();
@@ -1414,28 +1427,33 @@ test.describe('Planner publication', () => {
     const setup = await readPlanner({ db: store.db, ...north });
     expect(setup?.types).toEqual([{ ...renamed, version: 2 }]);
 
-    const filters = { ...view, day: '2025-02-26', search: 'leNT' };
-    const member = await store.read(filters, reader);
-    expect(member?.plans).toMatchObject([
+    const filters = { ...past, day: '2025-02-26', search: 'leNT' };
+    const index = await store.read(filters, reader);
+    expect(index?.plans).toMatchObject([
       { id: plan.id, series: 'Lent', serviceName: 'Sunday', publication: 'published' },
     ]);
-    expect(member?.calendar).toMatchObject({
+    expect(index?.calendar).toMatchObject({
       markers: [filters.day],
       agenda: [{ planId: plan.id, serviceName: 'Sunday', kind: 'rehearsal', page: 0 }],
     });
+    expect(await store.read({ ...filters, published: true })).toEqual(index);
+    const detail = { ...filters, plan: plan.id };
+    const member = await store.read(detail, reader);
+    expect(member).toMatchObject({ active: { id: plan.id }, plans: [], hasNext: false });
+    expect(member).not.toHaveProperty('calendar');
     expect(member?.adjacent?.next).toEqual({ id: next.id, title: next.title, date: next.date });
-    expect(JSON.stringify(member)).not.toMatch(/Unapproved|coverage|pendingChanges/u);
-    expect(await store.read({ ...filters, published: true })).toEqual(member);
+    expect(JSON.stringify([index, member])).not.toMatch(/Unapproved|coverage|pendingChanges/u);
+    expect(await store.read({ ...detail, published: true })).toEqual(member);
     expect(await store.read({ ...filters, plan: hidden.id }, reader)).toBeNull();
     const empty = await store.read({ ...past, day: hidden.date, search: 'Unapproved' }, reader);
     expect(empty).toMatchObject({ plans: [], calendar: { markers: [], agenda: [] } });
-    const drafts = await store.read({ ...view, day: hidden.date });
+    const drafts = await store.read({ ...past, day: hidden.date });
     expect(drafts?.plans.map((row) => row.publication)).toEqual([
       'unpublished_changes',
       'draft',
       'unpublished_changes',
     ]);
-    expect(drafts?.adjacent?.next?.id).toBe(hidden.id);
+    expect(await store.read(view)).toMatchObject({ adjacent: { next: { id: hidden.id } } });
   });
 
   test('separates the same musician’s published charts and settings across churches', async () => {
@@ -1617,13 +1635,9 @@ test.describe('Volunteer scheduling', () => {
     });
   const personal = async (userId = 'musician') =>
     await readPersonalSchedule({ db: store.db, churchId: 'north', userId });
-  const detail = async (id: string) =>
-    await readPlanner({
-      db: store.db,
-      ...north,
-      coordinatorId: 'editor',
-      view: { ...upcoming, plan: id },
-    });
+  const readAsCoordinator = async (view: PlannerView) =>
+    await readPlanner({ db: store.db, ...north, coordinatorId: 'editor', view });
+  const detail = async (id: string) => await readAsCoordinator({ ...upcoming, plan: id });
   const reviewWarnings = async (id: string) => {
     const draft = await detail(id);
     const reviewedWarnings = draft?.team?.positions;
@@ -1715,7 +1729,8 @@ test.describe('Volunteer scheduling', () => {
     expect(saved?.team?.positions).toContainEqual(
       expect.objectContaining({ name: 'Slides', group: 'Production', serviceId }),
     );
-    expect(saved?.plans[0]?.coverage).toEqual({ accepted: 0, required: 100 });
+    const index = await readAsCoordinator(upcoming);
+    expect(index?.plans[0]?.coverage).toEqual({ accepted: 0, required: 100 });
   });
 
   test('keeps confirmations per service, corrects recall across revisions and retains archived evidence', async () => {
@@ -2972,8 +2987,10 @@ test.describe('Volunteer scheduling', () => {
     ]);
     expect(JSON.stringify(approved)).not.toMatch(/Max|musician|requestId|positionId/u);
     const view = { ...upcoming, plan: id };
-    const unauthorized = await readPlanner({ ...scope, coordinatorId: 'musician', view });
-    expect(unauthorized?.plans[0]?.coverage).toBeUndefined();
+    const restricted = { ...scope, coordinatorId: 'musician' };
+    const unauthorized = await readPlanner({ ...restricted, view });
+    const restrictedIndex = await readPlanner({ ...restricted, view: upcoming });
+    expect(restrictedIndex?.plans[0]).not.toHaveProperty('coverage');
     expect(unauthorized?.team).toBeUndefined();
     expect(unauthorized?.pendingChanges).toEqual([]);
     const plain = await store.read(upcoming);
@@ -2981,8 +2998,13 @@ test.describe('Volunteer scheduling', () => {
     expect(plain?.plans[0]).not.toHaveProperty('coverage');
     const member = await readPlanner({ ...scope, ...reader, view });
     const published = await readPlanner({ ...scope, view: { ...view, published: true } });
-    expect(published?.plans).toEqual(member?.plans);
-    expect(JSON.stringify(published)).not.toMatch(/coverage|positionId|musician|requestId/u);
+    const memberIndex = await readPlanner({ ...scope, ...reader, view: upcoming });
+    const publishedIndex = await readPlanner({ ...scope, view: { ...upcoming, published: true } });
+    expect(publishedIndex?.plans).toEqual(memberIndex?.plans);
+    expect(published?.active).toEqual(member?.active);
+    expect(JSON.stringify([publishedIndex, published])).not.toMatch(
+      /coverage|positionId|musician|requestId/u,
+    );
 
     // Two accepted leaders can have the same display name.
     await db.$client.query(`UPDATE "user" SET name='Max' WHERE id='editor'`);
@@ -2993,7 +3015,9 @@ test.describe('Volunteer scheduling', () => {
     const changed = await store.read(view);
     expect(changed?.active?.order.items[0]?.leader).toBe('Max');
     expect(changed?.pendingChanges).toMatchObject([{ kind: 'updated' }]);
-    expect(changed?.plans[0]?.publication).toBe('unpublished_changes');
+    expect(await store.read(upcoming)).toMatchObject({
+      plans: [{ publication: 'unpublished_changes' }],
+    });
     expect(await store.read(view, reader)).toEqual(member);
     await db.$client.query(`UPDATE "user" SET name='Sam' WHERE id='editor'`);
     await db.$client.query("UPDATE planner_position SET membership='former' WHERE id=$1", [
@@ -3362,8 +3386,8 @@ test.describe('Volunteer scheduling', () => {
     });
     expect(result?.plans[1]?.cancelled).toBe(true);
     expect(JSON.stringify(result?.columns[1])).not.toMatch(/roles|coverage/u);
-    const index = await detail(cancelled.id);
-    expect(index?.plans.find((row) => row.id === cancelled.id)?.coverage).toBeUndefined();
+    const index = await readAsCoordinator(upcoming);
+    expect(index?.plans.find((row) => row.id === cancelled.id)).not.toHaveProperty('coverage');
     expect(JSON.stringify([result?.plans, result?.columns])).not.toMatch(
       /membership|musician|requestId|userId/u,
     );
@@ -3842,7 +3866,7 @@ test.describe('Volunteer scheduling', () => {
     const matrix = await readOverview({ ...scope, view: { from: date, to: date } });
     const summary = matrix?.columns[0];
     const coverage = { required: 6, accepted: 1 };
-    expect(snapshot?.plans[0]?.coverage).toEqual(coverage);
+    expect(await readAsCoordinator(upcoming)).toMatchObject({ plans: [{ coverage }] });
     expect(summary?.coverage).toEqual(coverage);
     expect(summary?.services.map((slot) => slot.coverage)).toEqual([
       { required: 5, accepted: 1 },
@@ -3876,7 +3900,7 @@ test.describe('Volunteer scheduling', () => {
     await db.$client.query("UPDATE planner_plan SET date='2021-03-07' WHERE id=$1", [plan.id]);
     await db.$client.query("UPDATE planner_position SET membership='former' WHERE name='Piano'");
     const ended = await readPlanner({ ...scope, view: { ...past, plan: plan.id, panel: 'teams' } });
-    expect(ended?.plans[0]?.coverage).toEqual(coverage);
+    expect(await readAsCoordinator(past)).toMatchObject({ plans: [{ coverage }] });
     expect(ended?.team?.positions).toHaveLength(coverage.required);
     expect(ended?.team?.positions).toEqual(
       expect.arrayContaining([

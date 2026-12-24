@@ -89,7 +89,6 @@ function workspace(
     canEdit?: boolean;
     canPublish?: boolean;
     publishedDraft?: boolean;
-    plans?: PlannerSnapshot['plans'];
     adjacent?: PlannerSnapshot['adjacent'];
     music?: PlannerActions['music'];
     musicians?: PlannerSnapshot['musicians'];
@@ -112,6 +111,7 @@ function workspace(
   const workspaceKey = options.workspaceKey ?? 'north';
   const canEdit = options.canEdit ?? true;
   const handleOverview = options.onOverview;
+  const view: PlannerView = options.view ?? { tab: 'upcoming', page: 0, plan: active.id };
   return (
     <IntlProvider
       locale={options.locale ?? 'en'}
@@ -123,16 +123,16 @@ function workspace(
         churchName={workspaceKey}
         canEdit={canEdit}
         canPublish={options.canPublish ?? canEdit}
-        view={options.view ?? { tab: 'upcoming', page: 0, plan: active.id }}
+        view={view}
         snapshot={{
           active: options.plan ?? active,
           team: options.team,
           musicians: options.musicians,
           leaders: options.leaders,
           adjacent: options.adjacent,
-          pendingChanges: options.view?.published ? undefined : [{ kind: 'first' }],
+          pendingChanges: view.published ? undefined : [{ kind: 'first' }],
           publication:
-            options.view?.published || options.publishedDraft
+            view.published || options.publishedDraft
               ? {
                   author: 'Sam',
                   publishedAt: '2026-03-01T10:00:00Z',
@@ -143,8 +143,7 @@ function workspace(
           requiresSongsToPublish: options.requiresSongsToPublish,
           types: [service, { ...service, id: 'evening', name: 'Evening' }],
           timezone: 'UTC',
-          plans:
-            options.plans ?? (options.plan ? [{ ...options.plan, services: [service.time] }] : []),
+          plans: !view.plan && options.plan ? [{ ...options.plan, services: [service.time] }] : [],
           hasNext: options.hasNext ?? false,
         }}
         actions={{
@@ -238,13 +237,11 @@ describe(PlannerWorkspace, () => {
       serviceId: 'early',
       published: true,
     } as const;
-    const summary = { ...sunday, services: ['09:00', '11:00'] };
-    const plans = [{ ...summary, id: 'other', date: '2027-05-10' }];
     const adjacent = {
-      previous: { ...summary, id: 'previous', date: '2027-05-02' },
-      next: { ...summary, id: 'next', date: '2027-05-16' },
+      previous: { id: 'previous', title: sunday.title, date: '2027-05-02' },
+      next: { id: 'next', title: sunday.title, date: '2027-05-16' },
     };
-    await render(workspace(verify, { view, plan: sunday, plans, adjacent, onNavigate }));
+    await render(workspace(verify, { view, plan: sunday, adjacent, onNavigate }));
     await page.getByRole('button', { name: /Previous plan/u }).click();
     expect(onNavigate).toHaveBeenCalledWith({ ...view, plan: 'previous', serviceId: undefined });
     await page.getByRole('button', { name: /Next plan/u }).click();

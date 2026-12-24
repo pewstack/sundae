@@ -222,28 +222,26 @@ export async function readSnapshot(
   const source = published ? publication : plan;
   const coordinatorId = await verifiedCoordinator(options, view);
   const scope = { db, churchId, source, coordinatorId };
-  const selected = view.plan
-    ? await detail(db, {
-        churchId,
-        id: view.plan,
-        published,
-        types,
-        coordinatorId,
-        songs: options.songs,
-        canPublish: Boolean(canEdit && options.publisher),
-      })
-    : undefined;
-  if (selected === null) {
-    return null;
+  if (!view.plan) {
+    const index = await readPlanIndex({
+      ...scope,
+      view,
+      timezone: church.timezone,
+      names: new Map(types.map((type) => [type.id, type.name])),
+    });
+    return { ...base, ...index };
   }
-  const index = await readPlanIndex({
-    ...scope,
-    view,
-    timezone: church.timezone,
-    names: new Map(types.map((type) => [type.id, type.name])),
+  const selected = await detail(db, {
+    churchId,
+    id: view.plan,
+    published,
+    types,
+    coordinatorId,
+    songs: options.songs,
+    canPublish: Boolean(canEdit && options.publisher),
   });
   if (!selected) {
-    return { ...base, ...index };
+    return null;
   }
   const adjacent = await adjacentPlans({ ...scope, active: selected.active });
   const staffing =
@@ -252,11 +250,11 @@ export async function readSnapshot(
       : undefined;
   const { team, accounts } = staffing ?? {};
   const musicians = await prepareMusic({ ...options, coordinatorId }, { selected, accounts });
-  return { ...base, ...index, ...selected, adjacent, musicians, team };
+  return { ...base, ...selected, adjacent, musicians, team };
 }
 
 /**
- * Reads one list page and the requested detail within the verified church.
+ * Reads the requested Planner view within the verified church.
  * @param options Verified church scope and request data.
  * @returns The visible records, or null for an unavailable target.
  */

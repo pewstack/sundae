@@ -157,7 +157,18 @@ describe(PlanList, () => {
       order: { items: [], targetMinutes: null },
     };
     await screen.rerender(
-      index({ view: detail, snapshot: { ...snapshot, active, pendingChanges: [] }, onNavigate }),
+      index({
+        view: detail,
+        snapshot: {
+          types: snapshot.types,
+          timezone: snapshot.timezone,
+          plans: [],
+          hasNext: false,
+          active,
+          pendingChanges: [],
+        },
+        onNavigate,
+      }),
     );
     await expect.element(page.getByRole('button', { name: 'Back to plans' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
