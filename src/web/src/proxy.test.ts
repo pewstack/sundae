@@ -49,7 +49,7 @@ async function post(path: string, bytes: number) {
 }
 
 describe('Server Action body limits', () => {
-  it('fits a full Planner order through both the proxy and the action decoder', async () => {
+  it('allows the declared size of a full Planner order in the proxy and Next config', async () => {
     const change: PlannerChange = {
       type: 'order',
       id: crypto.randomUUID(),

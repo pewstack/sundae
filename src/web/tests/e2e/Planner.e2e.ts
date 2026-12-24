@@ -1,6 +1,7 @@
 import { faker } from '@faker-js/faker';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import type { OrderItem } from '@sundae/app-planner/contracts';
 import {
   addChurch,
   joinOrganization,
@@ -66,6 +67,63 @@ async function saveChanges(page: Page) {
   await editor.getByRole('button', { name: 'Save changes' }).press('Enter');
   await expect(editor).toBeHidden();
   await expect(page.getByText('Changes saved to draft')).toBeVisible();
+}
+
+async function seedFullOrder(page: Page) {
+  const items = Array.from({ length: 200 }, (_, index): OrderItem => ({
+    id: crypto.randomUUID(),
+    kind: 'general',
+    section: 'during',
+    title: `Reading ${index + 1}`,
+    key: '',
+    duration: 60,
+    serviceIds: null,
+    leader: '',
+    cue: '',
+    notes: '雪'.repeat(1675),
+    music: '',
+    technical: '',
+  }));
+
+  // Populate all 200 rows just below one MiB. Only intercept this setup save.
+  await page.getByRole('button', { name: 'Edit target length' }).click();
+  await orderEditor(page)
+    .getByLabel(/Target length/u)
+    .fill('60');
+  await page.route(
+    page.url(),
+    async (route) => {
+      const body = route.request().postData() ?? '';
+      const postData = body.replace('"items":[]', `"items":${JSON.stringify(items)}`);
+      expect(Buffer.byteLength(postData)).toBeLessThan(1024 * 1024);
+      await route.continue({ postData });
+    },
+    { times: 1 },
+  );
+  await saveChanges(page);
+  return items;
+}
+
+async function saveLargeOrder(page: Page) {
+  const [action] = await Promise.all([
+    page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' &&
+        Boolean(request.headers()['next-action']) &&
+        Boolean(request.postData()?.includes('"type":"order"')),
+    ),
+    saveChanges(page),
+  ]);
+  expect(action.postDataBuffer()?.byteLength).toBeGreaterThan(1024 * 1024);
+  // React sends the action arguments in the root field of a multipart body.
+  const body = new Response(action.postData(), { headers: action.headers() });
+  const fields = await body.formData();
+  const root = fields.get('0');
+  if (typeof root !== 'string') {
+    throw new TypeError('Missing Server Action arguments');
+  }
+  const args: unknown = JSON.parse(root);
+  return args;
 }
 
 async function selectService(page: Page, time: string) {
@@ -1046,6 +1104,39 @@ test.describe('Planner', () => {
     await expect(reader.getByText('Planner or this plan is unavailable.')).toBeVisible();
     await reader.close();
     await settings.close();
+  });
+
+  test('saves and reloads a full order over one MiB through a Server Action', async ({ page }) => {
+    test.slow();
+    await startPlanning(page);
+    await saveDraft(page);
+    const id = new URL(page.url()).searchParams.get('plan');
+    const items = await seedFullOrder(page);
+    const editor = orderEditor(page);
+    const rows = page.getByRole('button', { name: /^Edit item /u });
+    await expect(rows).toHaveCount(items.length);
+    await rows.last().click();
+    await editor.getByText('More options').click();
+    const technical = '音'.repeat(2000);
+    await editor.getByLabel('Technical notes').fill(technical);
+    const saved = items.map((item, index) =>
+      index === items.length - 1 ? { ...item, technical } : item,
+    );
+    const order = { items: saved, targetMinutes: 60 };
+    expect(Buffer.byteLength(JSON.stringify(order))).toBeGreaterThan(1024 * 1024);
+    expect(await saveLargeOrder(page)).toContainEqual({ type: 'order', id, version: 2, order });
+
+    await page.reload();
+    await expect(rows).toHaveText(saved.map((item) => item.title));
+    // The next target edit resubmits every field and the version loaded from the server.
+    await page.getByRole('button', { name: 'Edit target length' }).click();
+    await editor.getByLabel(/Target length/u).fill('90');
+    expect(await saveLargeOrder(page)).toContainEqual({
+      type: 'order',
+      id,
+      version: 3,
+      order: { items: saved, targetMinutes: 90 },
+    });
   });
 
   test('times a second-service baptism and reuses an independent order from a template', async ({
