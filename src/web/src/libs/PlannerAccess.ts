@@ -276,7 +276,7 @@ function scheduleAction(
         locale: target.locale,
         reviewedWarnings: draft?.reviewedWarnings,
         change,
-        dispatch: async ({ to, locale, reminder, idempotencyKey }) => {
+        dispatch: async ({ to, locale, reminder, idempotencyKey }, canRetry) => {
           if (
             !hasLocale(routing.locales, locale) ||
             !target.organizationSlug ||
@@ -290,12 +290,15 @@ function scheduleAction(
             locale,
           );
           const link = new URL(path, getBaseUrl()).href;
-          return await sendEmail({
-            to,
-            idempotencyKey,
-            subject: t(reminder ? 'reminder_subject' : 'request_subject'),
-            text: t(reminder ? 'reminder_body' : 'request_body', { link }),
-          });
+          return await sendEmail(
+            {
+              to,
+              idempotencyKey,
+              subject: t(reminder ? 'reminder_subject' : 'request_subject'),
+              text: t(reminder ? 'reminder_body' : 'request_body', { link }),
+            },
+            canRetry,
+          );
         },
       });
       if (result === 'ok') {

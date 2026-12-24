@@ -61,6 +61,15 @@ describe(deliverEmail, () => {
     expect(pause).toHaveBeenNthCalledWith(2, 2000);
   });
 
+  it('rechecks permission after each retry delay', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 429 }));
+    const pause = vi.fn<(delay: number) => Promise<void>>(skipWait);
+    const canRetry = async () => await Promise.resolve(pause.mock.calls.length === 1);
+    await expect(deliverEmail({ ...settings, request, pause, canRetry })).resolves.toBe('failed');
+    expect(pause).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it('retries an in-flight duplicate but stops for a changed payload', async () => {
     const request = vi
       .fn<typeof fetch>()

@@ -281,12 +281,15 @@ export type Volunteer = { userId: string; name: string };
 export type ResponseStatus = 'assigned' | 'pending' | 'accepted' | 'declined';
 export type DeliveryOutcome = 'sent' | 'unconfigured' | 'failed';
 export type DeliveryState = DeliveryOutcome | 'sending' | 'superseded' | 'unverified';
-export type Dispatch = (message: {
-  to: string;
-  locale: string;
-  reminder: boolean;
-  idempotencyKey: string;
-}) => Promise<DeliveryOutcome>;
+export type Dispatch = (
+  message: {
+    to: string;
+    locale: string;
+    reminder: boolean;
+    idempotencyKey: string;
+  },
+  canRetry: () => Promise<boolean>,
+) => Promise<DeliveryOutcome>;
 
 export type Warnings = { overlap: boolean; unavailable: boolean };
 

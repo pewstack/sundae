@@ -16,6 +16,7 @@ import {
   readSongDestinations,
 } from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
+import { deliverEmail } from '@/libs/EmailTransport';
 import { waitForBlockedQueries, withPostgres } from './PostgresFixture';
 import { initializeSongs } from './SongsFixture';
 
@@ -55,6 +56,39 @@ function pausedDispatch() {
     return await result.promise;
   };
   return { dispatch, started: started.promise, finish: result.resolve };
+}
+
+function rateLimitedDispatch() {
+  const paused = Promise.withResolvers<number>();
+  const resume = Promise.withResolvers<null>();
+  let attempts = 0;
+  const dispatch: Dispatch = async ({ to, idempotencyKey }, canRetry) =>
+    await deliverEmail({
+      apiKey: 'test-key',
+      from: 'church@example.org',
+      message: { to, idempotencyKey, subject: 'Request', text: 'Open My schedule' },
+      canRetry,
+      request: async () => {
+        attempts += 1;
+        return await Promise.resolve(
+          attempts === 1
+            ? new Response(null, { status: 429, headers: { 'Retry-After': '2' } })
+            : Response.json({ id: 'mail-1' }),
+        );
+      },
+      pause: async (delay) => {
+        paused.resolve(delay);
+        await resume.promise;
+      },
+    });
+  return {
+    dispatch,
+    paused: paused.promise,
+    resume: () => {
+      resume.resolve(null);
+    },
+    attempts: () => attempts,
+  };
 }
 
 async function anotherOpening(db: Database) {
@@ -589,6 +623,73 @@ test.describe('Planner positions', () => {
 });
 
 test.describe('Planner dispatch', () => {
+  for (const { event, change, outcome } of [
+    {
+      event: 'the plan is cancelled',
+      change: 'UPDATE planner_plan SET cancelled = true',
+      outcome: 'superseded',
+    },
+    {
+      event: 'the assignment is withdrawn',
+      change:
+        'UPDATE planner_position SET user_id = NULL, membership = NULL, status = NULL, request_id = NULL',
+      outcome: 'superseded',
+    },
+    {
+      event: 'the assignment is replaced',
+      change: `UPDATE planner_position SET user_id = 'musician', membership = '["three","north-musician"]',
+        status = 'assigned', request_id = NULL`,
+      outcome: 'superseded',
+    },
+    {
+      event: 'the recipient loses verification',
+      change: `UPDATE "user" SET email_verified = false WHERE id = 'reader'`,
+      outcome: 'unverified',
+    },
+    {
+      event: 'the verified address changes',
+      change: `UPDATE "user" SET email = 'new@example.com' WHERE id = 'reader'`,
+      outcome: 'superseded',
+    },
+    {
+      event: 'another attempt claims the delivery',
+      change: 'UPDATE planner_delivery SET retried_at = now()',
+      outcome: 'sending',
+    },
+    {
+      event: 'only the plan title changes',
+      change: "UPDATE planner_plan SET title = 'Sunday service', version = version + 1",
+      outcome: 'sent',
+    },
+  ]) {
+    test(`rechecks delivery when ${event} during provider backoff`, async () => {
+      await withPostgres(async (db) => {
+        const { id, positionId } = await assignReader(db);
+        const email = rateLimitedDispatch();
+        const request = changeSchedule({
+          db,
+          churchId: 'north',
+          userId: 'editor',
+          locale: 'en',
+          dispatch: email.dispatch,
+          change: { type: 'request', id, positionId, version: 1 },
+          reviewedWarnings: [{ id: positionId, overlap: false, unavailable: false }],
+        });
+        try {
+          expect(await Promise.race([email.paused, request])).toBe(2000);
+          expect(db.$client.idleCount).toBe(db.$client.totalCount);
+          await db.$client.query(change);
+        } finally {
+          email.resume();
+          await request;
+        }
+        expect(email.attempts()).toBe(outcome === 'sent' ? 2 : 1);
+        const history = await db.$client.query('SELECT outcome FROM planner_delivery');
+        expect(history.rows).toStrictEqual([{ outcome }]);
+      });
+    });
+  }
+
   test('releases the connection for edits and a volunteer response while email is pending', async () => {
     await withPostgres(async (db) => {
       const { id, positionId } = await assignReader(db);

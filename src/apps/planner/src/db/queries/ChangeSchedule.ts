@@ -44,6 +44,7 @@ type Options = {
 type Scope = ChurchScope & Pick<Options, 'userId' | 'locale' | 'reviewedWarnings'>;
 type Target = Exclude<ScheduleChange, { type: 'availability' }>;
 type Booking = typeof delivery.$inferSelect;
+type DeliveryTarget = { planId: string; message: Booking };
 type Result = PlannerResult | Booking;
 type Schedule = Pick<Plan, 'cancelled' | 'times' | 'starts'>;
 
@@ -344,6 +345,15 @@ function deliveryClaim(message: Booking) {
   );
 }
 
+function ownsClaim(latest: Booking | undefined, message: Booking) {
+  return (
+    latest?.id === message.id &&
+    latest.positionId === message.positionId &&
+    latest.outcome === 'sending' &&
+    latest.retriedAt?.getTime() === message.retriedAt?.getTime()
+  );
+}
+
 async function finishDelivery(options: {
   db: DbExecutor;
   message: Booking;
@@ -353,11 +363,14 @@ async function finishDelivery(options: {
   await db.update(delivery).set({ outcome }).where(deliveryClaim(message));
 }
 
-// Serialize authorization with replacement, responses and cancellation. Release
-// the connection before calling the provider, then finalize only our own claim.
-async function deliver(options: Options, planId: string, message: Booking): Promise<PlannerResult> {
+// Release the locks before each provider call and any retry delay.
+async function authorizeDelivery(
+  options: Options,
+  target: DeliveryTarget & { expectedEmail?: string },
+) {
+  const { planId, message, expectedEmail } = target;
   type Payload = Parameters<Dispatch>[0] | PlannerResult;
-  const payload = await options.db.transaction<Payload>(async (db) => {
+  return await options.db.transaction<Payload>(async (db) => {
     const { churchId, userId } = options;
     const scope = { db, churchId, userId, reviewedWarnings: options.reviewedWarnings };
     const [active] = await db
@@ -366,12 +379,7 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
       .where(schedulePlan(scope, planId))
       .for('update');
     const latest = await lockLatestDelivery(scope, message.requestId);
-    if (
-      !active ||
-      latest?.id !== message.id ||
-      latest.outcome !== 'sending' ||
-      latest.retriedAt?.getTime() !== message.retriedAt?.getTime()
-    ) {
+    if (!active || !ownsClaim(latest, message)) {
       await finishDelivery({ db, message, outcome: 'superseded' });
       return 'conflict';
     }
@@ -397,6 +405,10 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
       await finishDelivery({ db, message, outcome: 'unverified' });
       return 'ok';
     }
+    if (expectedEmail !== undefined && allowed.verifiedEmail !== expectedEmail) {
+      await finishDelivery({ db, message, outcome: 'superseded' });
+      return 'conflict';
+    }
     return {
       to: allowed.verifiedEmail,
       idempotencyKey: message.id,
@@ -404,11 +416,27 @@ async function deliver(options: Options, planId: string, message: Booking): Prom
       locale: message.locale,
     };
   });
+}
+
+async function deliver(options: Options, target: DeliveryTarget): Promise<PlannerResult> {
+  const payload = await authorizeDelivery(options, target);
   if (typeof payload === 'string') {
     return payload;
   }
-  const outcome = await options.dispatch(payload).catch(() => 'failed' as const);
-  await finishDelivery({ db: options.db, message, outcome });
+  let stopped: PlannerResult | undefined;
+  const canRetry = async () => {
+    const current = await authorizeDelivery(options, { ...target, expectedEmail: payload.to });
+    if (typeof current === 'string') {
+      stopped = current;
+      return false;
+    }
+    return true;
+  };
+  const outcome = await options.dispatch(payload, canRetry).catch(() => 'failed' as const);
+  if (stopped) {
+    return stopped;
+  }
+  await finishDelivery({ db: options.db, message: target.message, outcome });
   return 'ok';
 }
 
@@ -425,5 +453,7 @@ export async function changeSchedule(options: Options): Promise<PlannerResult> {
   if (typeof result === 'string') {
     return result;
   }
-  return change.type === 'availability' ? 'failed' : await deliver(options, change.id, result);
+  return change.type === 'availability'
+    ? 'failed'
+    : await deliver(options, { planId: change.id, message: result });
 }

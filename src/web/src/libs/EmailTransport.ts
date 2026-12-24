@@ -44,6 +44,7 @@ export async function deliverEmail(options: {
   apiKey?: string;
   from?: string;
   message: EmailMessage;
+  canRetry?: () => Promise<boolean>;
   request?: typeof fetch;
   pause?: (milliseconds: number) => Promise<void>;
 }): Promise<'unconfigured' | 'sent' | 'failed'> {
@@ -93,6 +94,9 @@ export async function deliverEmail(options: {
       return 'failed';
     }
     await pause(delay);
+    if (options.canRetry && !(await options.canRetry())) {
+      return 'failed';
+    }
     return await attempt(index + 1);
   }
 
