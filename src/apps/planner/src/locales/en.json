@@ -226,6 +226,7 @@
     "add_song": "Add from library",
     "loading": "Loading music…",
     "collection": "Collection",
+    "select_collection": "Choose a collection",
     "collection_public": "Public",
     "collection_private": "Private",
     "chart_preview": "Preview",

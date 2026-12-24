@@ -226,6 +226,7 @@
     "add_song": "Lägg till från biblioteket",
     "loading": "Hämtar sånger…",
     "collection": "Samling",
+    "select_collection": "Välj en samling",
     "collection_public": "Offentlig",
     "collection_private": "Privat",
     "chart_preview": "Förhandsvisning",

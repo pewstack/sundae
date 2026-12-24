@@ -226,6 +226,7 @@
     "add_song": "Ajouter depuis la bibliothèque",
     "loading": "Chargement des chants…",
     "collection": "Collection",
+    "select_collection": "Choisir une collection",
     "collection_public": "Publique",
     "collection_private": "Privée",
     "chart_preview": "Aperçu",

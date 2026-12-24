@@ -226,6 +226,7 @@
     "add_song": "Добавить из библиотеки",
     "loading": "Загрузка песен…",
     "collection": "Коллекция",
+    "select_collection": "Выберите коллекцию",
     "collection_public": "Общая",
     "collection_private": "Личная",
     "chart_preview": "Предпросмотр",

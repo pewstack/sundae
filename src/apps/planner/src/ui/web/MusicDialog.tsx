@@ -37,9 +37,9 @@ function MusicDialog(props: {
   title: string;
   hint: string;
   label: string;
+  placeholder: string;
   empty: string;
   success?: string;
-  refreshWhileOpen?: boolean;
   leave?: LeaveEditor;
   disabled?: boolean;
   load: () => Promise<Choice[] | undefined>;
@@ -47,7 +47,7 @@ function MusicDialog(props: {
   const t = useTranslations('Planner');
   const [open, setOpen] = useState(false);
   const [choices, setChoices] = useState<Choice[]>();
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState<string>();
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -57,7 +57,6 @@ function MusicDialog(props: {
   function clearChoices() {
     request.current += 1;
     setChoices(undefined);
-    setSelected('');
   }
 
   function show(next: boolean) {
@@ -66,6 +65,7 @@ function MusicDialog(props: {
     }
     setOpen(next);
     clearChoices();
+    setSelected(undefined);
     setError(undefined);
     setSaved(false);
   }
@@ -81,7 +81,13 @@ function MusicDialog(props: {
       }
       setChoices(result ?? undefined);
       if (result) {
-        setSelected((id) => id || (result[0]?.id ?? ''));
+        setSelected((id) => {
+          // Only preselect on opening. A removed choice requires a new selection.
+          if (id === undefined) {
+            return result[0]?.id ?? '';
+          }
+          return result.some((row) => row.id === id) ? id : '';
+        });
         setError((previous) => (previous === 'unavailable' ? undefined : previous));
       } else {
         setSelected('');
@@ -91,17 +97,15 @@ function MusicDialog(props: {
     let timer: number | undefined;
     if (open) {
       void refresh();
-      if (props.refreshWhileOpen) {
-        timer = window.setInterval(refresh, 30_000);
-        window.addEventListener('focus', refresh);
-      }
+      timer = window.setInterval(refresh, 30_000);
+      window.addEventListener('focus', refresh);
     }
     return () => {
       request.current += 1;
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [open, props.refreshWhileOpen]);
+  }, [open]);
 
   async function save() {
     if (!choice || pending) {
@@ -113,8 +117,9 @@ function MusicDialog(props: {
       setSaved(true);
       setOpen(false);
     } else {
-      if (props.refreshWhileOpen && (result === 'unavailable' || result === 'failed')) {
+      if (result === 'collection_unavailable' || result === 'unavailable' || result === 'failed') {
         clearChoices();
+        setSelected('');
       }
       setError(result);
     }
@@ -162,7 +167,7 @@ function MusicDialog(props: {
                 setError(undefined);
               }}
             >
-              {!choice && <NativeSelectOption value="">{t('select_plan')}</NativeSelectOption>}
+              {!choice && <NativeSelectOption value="">{props.placeholder}</NativeSelectOption>}
               {choices.map((row) => (
                 <NativeSelectOption key={row.id} value={row.id}>
                   {row.label}
@@ -205,6 +210,7 @@ export function ImportCollection(props: {
       title={t('import_collection')}
       hint={t('import_hint')}
       label={t('collection')}
+      placeholder={t('select_collection')}
       empty={t('empty_collections')}
       load={async () => {
         const choices = await props.music.collections();
@@ -248,9 +254,9 @@ export function AddToPlan(props: {
         key: props.performanceKey,
       })}
       label={t('upcoming')}
+      placeholder={t('select_plan')}
       empty={t('empty_upcoming')}
       success={t('added_to_plan')}
-      refreshWhileOpen
       load={async () => {
         const plans = await props.actions.plans();
         return plans?.map((row) => ({

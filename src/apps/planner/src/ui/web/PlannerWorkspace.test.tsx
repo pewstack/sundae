@@ -1,5 +1,6 @@
 import type { Song } from '@sundae/app-songs/contracts';
 import { loadMessages } from '@sundae/app-songs/locales';
+import { act } from 'react';
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -1545,6 +1546,61 @@ describe('Order editing', () => {
     resource: 'https://example.org/notes',
   };
   const musicPlan = { ...plan, order: { ...plan.order, items: [pinned, reprise] } };
+
+  describe('Collection import', () => {
+    const shared = { id: 'friday', title: 'Friday set', isPublic: true, count: 3, version: 1 };
+    const own = { id: 'sunday', title: 'Sunday set', isPublic: false, count: 1, version: 2 };
+
+    async function openImport() {
+      const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+      const change = vi.fn<PlannerActions['change']>().mockResolvedValue('collection_unavailable');
+      const collections = vi.fn<MusicActions['collections']>().mockResolvedValue([shared, own]);
+      await render(workspace(verify, { plan, change, music: { ...library(chart), collections } }));
+      await button('Import collection').click();
+      const dialog = page.getByRole('dialog');
+      const choices = dialog.getByRole('combobox', { name: 'Collection' });
+      const submit = dialog.getByRole('button', { name: 'Import collection' });
+      await expect.element(choices).toHaveTextContent('Friday set · Public · 3 items');
+      await expect.element(choices).toHaveValue(shared.id);
+      return { collections, dialog, choices, submit };
+    }
+
+    it('requires a new selection after a collection is unshared', async () => {
+      const { collections, choices, submit } = await openImport();
+      collections.mockResolvedValueOnce([own]);
+      window.dispatchEvent(new Event('focus'));
+      await expect.element(choices).not.toHaveTextContent(shared.title);
+      await expect.element(choices).toHaveTextContent('Choose a collection');
+      await expect.element(choices).toHaveValue('');
+      await expect.element(submit).toBeDisabled();
+
+      window.dispatchEvent(new Event('focus'));
+      await expect.element(choices).toHaveTextContent(shared.title);
+      await expect.element(submit).toBeDisabled();
+      await choices.selectOptions(own.id);
+      await expect.element(submit).toBeEnabled();
+
+      collections.mockResolvedValue(null);
+      window.dispatchEvent(new Event('focus'));
+      await expect.element(choices).not.toBeInTheDocument();
+      await expect.element(submit).toBeDisabled();
+    });
+
+    it('discards an outstanding refresh when the collection is unavailable on import', async () => {
+      const { collections, dialog, choices, submit } = await openImport();
+      const delayed = Promise.withResolvers<(typeof shared)[]>();
+      collections.mockReturnValueOnce(delayed.promise);
+      window.dispatchEvent(new Event('focus'));
+      await submit.click();
+      await expect.element(dialog.getByText(messages.Planner.collection_unavailable)).toBeVisible();
+      await act(async () => {
+        delayed.resolve([shared]);
+        await delayed.promise;
+      });
+      await expect.element(choices).not.toBeInTheDocument();
+      await expect.element(submit).toBeDisabled();
+    });
+  });
 
   const linkedCredit = { memberId: 'musician', leader: 'Max' };
   const uncredited = { memberId: undefined, leader: '' };
