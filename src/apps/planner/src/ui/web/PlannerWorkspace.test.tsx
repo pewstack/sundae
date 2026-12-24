@@ -1546,6 +1546,51 @@ describe('Order editing', () => {
   };
   const musicPlan = { ...plan, order: { ...plan.order, items: [pinned, reprise] } };
 
+  const linkedCredit = { memberId: 'musician', leader: 'Max' };
+  const uncredited = { memberId: undefined, leader: '' };
+
+  it.each([
+    {
+      scenario: 'keeps a renamed member linked',
+      credit: linkedCredit,
+      musicians: [{ userId: 'musician', name: 'Maxine' }],
+      expected: { memberId: 'musician', leader: 'Maxine' },
+    },
+    {
+      scenario: 'clears a departed member’s credit',
+      credit: linkedCredit,
+      musicians: [{ userId: 'other', name: 'Max' }],
+      expected: uncredited,
+    },
+    {
+      scenario: 'clears links for ordinary editors',
+      credit: linkedCredit,
+      musicians: undefined,
+      expected: uncredited,
+    },
+    {
+      scenario: 'preserves a typed credit',
+      credit: { leader: 'Max' },
+      musicians: undefined,
+      expected: { memberId: undefined, leader: 'Max' },
+    },
+  ])('$scenario when repeating a song', async ({ credit, musicians, expected }) => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const original = { ...song, ...credit };
+    const order = { ...plan.order, items: [original, reprise] };
+    await render(
+      workspace(verify, { plan: { ...plan, order }, change, music: library(chart), musicians }),
+    );
+    await page.getByRole('button', { name: /Options for Light .*Occurrence 1/u }).click();
+    await page.getByRole('menuitem', { name: 'Repeat item' }).click();
+    expect(change.mock.calls[0]?.[0]).toMatchObject({
+      type: 'order',
+      order: { items: [original, expected, reprise] },
+    });
+  });
+
   it('selects a song leader when the team only allows withdrawals', async () => {
     await page.viewport(1440, 960);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);

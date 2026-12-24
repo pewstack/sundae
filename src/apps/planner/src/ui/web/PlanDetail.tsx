@@ -350,7 +350,7 @@ export function PlanDetail(props: DetailProps) {
     plan,
     enabled: editing && !plan.archived,
     music: Boolean(music),
-    members: Boolean(music && props.snapshot.musicians),
+    members: music ? props.snapshot.musicians : undefined,
     modal: rail.modal,
     itemId: props.itemId,
     invalidService: props.invalidService,

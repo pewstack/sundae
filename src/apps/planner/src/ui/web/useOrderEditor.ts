@@ -6,6 +6,7 @@ import type {
   PlannerActions,
   PlannerChange,
   PlannerResult,
+  Volunteer,
 } from '../../contracts';
 import {
   includesService,
@@ -94,7 +95,7 @@ type EditorOptions = {
   plan: Plan;
   enabled: boolean;
   music: boolean;
-  members: boolean;
+  members?: Volunteer[];
   modal?: boolean;
   itemId?: string;
   serviceId?: string;
@@ -281,12 +282,14 @@ export function useOrderEditor(options: EditorOptions) {
       return;
     }
     leave(() => {
+      const member = options.members?.find((person) => person.userId === item.memberId);
       const copy = {
         ...(music ? item : withoutChartDetails(item)),
         id: crypto.randomUUID(),
         placement: undefined,
         revisionId: music ? item.revisionId : undefined,
-        memberId: options.members ? item.memberId : undefined,
+        memberId: member?.userId,
+        leader: item.memberId ? (member?.name ?? '') : item.leader,
       };
       saveRows(items.toSpliced(index + 1, 0, copy), {
         message: t('repeated_item', { name: item.title || t('placeholder') }),
