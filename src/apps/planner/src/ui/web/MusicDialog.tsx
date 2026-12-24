@@ -24,7 +24,7 @@ import type {
   SongPlanActions,
 } from '../../contracts';
 import { maxItems } from '../../Order';
-import type { LeaveEditor } from './OrderGuard';
+import type { LeaveEditor } from './PlannerGuard';
 
 type Choice = {
   id: string;

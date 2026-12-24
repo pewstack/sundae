@@ -18,7 +18,7 @@ import { useFormatter, useTranslations } from 'use-intl';
 import type { Plan, PlannerActions, PlannerSnapshot } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
-import type { LeaveEditor } from './OrderGuard';
+import type { LeaveEditor } from './PlannerGuard';
 import { PrintOrder, PublicationInfo } from './PublicationTools';
 import { SeriesArt } from './SeriesArt';
 import { useChangeDialog } from './useChangeDialog';
@@ -68,6 +68,10 @@ function PlanMenu(props: {
   });
   const target = { id: plan.id, version: plan.version };
   const cancel = t(cancelled ? 'reinstate' : 'cancel');
+  function closeMenu() {
+    setValue(false);
+  }
+
   return (
     <Popover
       open={Boolean(value)}
@@ -77,7 +81,7 @@ function PlanMenu(props: {
             setValue(true);
           });
         } else {
-          setValue(false);
+          closeMenu();
         }
       }}
     >
@@ -102,6 +106,7 @@ function PlanMenu(props: {
             planVersion={plan.version}
             create={() => ({ type: 'plan', plan: details })}
             onSave={save}
+            onDiscard={closeMenu}
           >
             <Button variant="ghost" className="justify-start">
               <PencilIcon aria-hidden="true" />
@@ -126,6 +131,7 @@ function PlanMenu(props: {
             newId: crypto.randomUUID(),
           })}
           onSave={save}
+          onDiscard={closeMenu}
         >
           <Button variant="ghost" className="justify-start">
             <CopyIcon aria-hidden="true" />
@@ -137,6 +143,7 @@ function PlanMenu(props: {
           hint={t('template_hint')}
           create={() => ({ type: 'saveTemplate', ...target, name: '' })}
           onSave={save}
+          onDiscard={closeMenu}
         >
           <Button variant="ghost" className="justify-start">
             <ClipboardPlusIcon aria-hidden="true" />

@@ -9,13 +9,13 @@ import {
   AlertDialogTitle,
 } from '@sundae/design-system/components/alert-dialog';
 import { Button } from '@sundae/design-system/components/button';
-import { Activity, useEffect, useEffectEvent } from 'react';
+import { Activity, useEffect, useEffectEvent, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { Editor } from './useOrderEditor';
 
 export type LeaveEditor = (action: () => void) => void;
 
-function useOrderNavigation(options: { guardLinks: boolean; leave: LeaveEditor }) {
+function useGuardedNavigation(options: { enabled: boolean; leave: LeaveEditor }) {
   const follow = useEffectEvent((proceed: () => void) => {
     options.leave(() => {
       // The discarded editor and its guards must be gone before replaying a link.
@@ -104,7 +104,7 @@ function useOrderNavigation(options: { guardLinks: boolean; leave: LeaveEditor }
         window.history.go(-delta);
       }
     }
-    if (options.guardLinks) {
+    if (options.enabled) {
       window.addEventListener('beforeunload', beforeUnload);
       document.addEventListener('click', navigate, true);
       document.addEventListener('sundae:before-navigate', hostNavigation);
@@ -118,10 +118,10 @@ function useOrderNavigation(options: { guardLinks: boolean; leave: LeaveEditor }
       window.navigation?.removeEventListener('navigate', traverse);
       window.removeEventListener('popstate', restoreEntry, true);
     };
-  }, [options.guardLinks]);
+  }, [options.enabled]);
 }
 
-export function OrderConfirmation(props: {
+export function PlannerConfirmation(props: {
   removal?: string;
   onAnswer: (confirmed: boolean) => void;
 }) {
@@ -164,14 +164,39 @@ export function OrderConfirmation(props: {
   );
 }
 
+export function DialogGuard(props: { pending: boolean; onDiscard: () => void }) {
+  const [navigation, setNavigation] = useState<{ proceed: () => void }>();
+  useGuardedNavigation({
+    enabled: true,
+    leave: (proceed) => {
+      if (!props.pending) {
+        setNavigation({ proceed });
+      }
+    },
+  });
+  return (
+    navigation && (
+      <PlannerConfirmation
+        onAnswer={(confirmed) => {
+          setNavigation(undefined);
+          if (confirmed) {
+            props.onDiscard();
+            navigation.proceed();
+          }
+        }}
+      />
+    )
+  );
+}
+
 export function OrderGuard(props: {
   editor: Editor;
   disconnected: boolean;
   children: React.ReactNode;
 }) {
   const { editor } = props;
-  useOrderNavigation({
-    guardLinks: editor.dirty || editor.pending,
+  useGuardedNavigation({
+    enabled: editor.dirty || editor.pending,
     leave: (action) => {
       editor.leave(action, { navigation: true });
     },
@@ -205,7 +230,7 @@ export function OrderGuard(props: {
       <Activity mode={props.disconnected ? 'hidden' : 'visible'}>{props.children}</Activity>
       {editor.confirmation?.navigation && (
         // Remount above the phone editor's focus trap when it resumes.
-        <OrderConfirmation key={String(props.disconnected)} onAnswer={editor.handleAnswer} />
+        <PlannerConfirmation key={String(props.disconnected)} onAnswer={editor.handleAnswer} />
       )}
     </>
   );

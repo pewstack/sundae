@@ -125,7 +125,7 @@
     "removed_item": "”{name}” har tagits bort från utkastet",
     "confirm_remove": "Ta bort ”{name}” från utkastet?",
     "discard_title": "Kasta ändringarna?",
-    "discard_hint": "Dina ändringar har inte sparats i utkastet.",
+    "discard_hint": "Dina ändringar har inte sparats.",
     "discard_changes": "Kasta ändringar",
     "keep_editing": "Fortsätt redigera",
     "missing_item": "Den här punkten är inte längre tillgänglig.",

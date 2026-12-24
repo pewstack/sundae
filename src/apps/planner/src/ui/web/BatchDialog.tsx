@@ -30,6 +30,7 @@ import type {
 } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
+import { DialogGuard } from './PlannerGuard';
 
 type Options = {
   overview: Overview;
@@ -371,7 +372,7 @@ function ReviewDates(props: {
 
 export function BatchDialog(props: Options) {
   const t = useTranslations('Planner');
-  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<'closed' | 'clean' | 'dirty'>('closed');
   const [rule, setRule] = useState(() => initialRule(props));
   const [review, setReview] = useState<BatchReview>();
   const [busy, setBusy] = useState(false);
@@ -379,6 +380,11 @@ export function BatchDialog(props: Options) {
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
   const repeat = props.mode === 'repeat';
   const label = t(repeat ? 'repeat_plans' : 'rotation');
+
+  function update(next: Batch) {
+    setRule(next);
+    setStatus('dirty');
+  }
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -403,7 +409,7 @@ export function BatchDialog(props: Options) {
     if (typeof result === 'object') {
       setReview(result);
     } else if (result === 'ok') {
-      setOpen(false);
+      setStatus('closed');
       setAssigned(rule.type === 'rotate');
       if (rule.type === 'repeat') {
         props.onPeriod(
@@ -423,11 +429,11 @@ export function BatchDialog(props: Options) {
   return (
     <>
       <Dialog
-        open={open}
+        open={status !== 'closed'}
         onOpenChange={(value) => {
           if (!busy) {
             setAssigned(false);
-            setOpen(value);
+            setStatus(value ? 'clean' : 'closed');
             setError(undefined);
             setRule(initialRule(props));
             setReview(undefined);
@@ -449,6 +455,14 @@ export function BatchDialog(props: Options) {
             {repeat ? label : <span className="@max-xl:hidden">{label}</span>}
           </Button>
         </DialogTrigger>
+        {status === 'dirty' && (
+          <DialogGuard
+            pending={busy}
+            onDiscard={() => {
+              setStatus('closed');
+            }}
+          />
+        )}
         <DialogContent
           data-private=""
           onInteractOutside={(event) => {
@@ -459,15 +473,19 @@ export function BatchDialog(props: Options) {
             <DialogTitle>{label}</DialogTitle>
             <DialogDescription>{t(repeat ? 'repeat_hint' : 'rotation_hint')}</DialogDescription>
           </DialogHeader>
-          <form className="@container grid min-w-0 gap-3" data-unsaved="true" onSubmit={submit}>
+          <form
+            className="@container grid min-w-0 gap-3"
+            data-unsaved={status === 'dirty'}
+            onSubmit={submit}
+          >
             <fieldset
               disabled={busy || Boolean(review)}
               className={review ? 'hidden' : 'grid min-w-0 gap-2'}
             >
               {rule.type === 'repeat' ? (
-                <RepeatFields overview={props.overview} rule={rule} update={setRule} />
+                <RepeatFields overview={props.overview} rule={rule} update={update} />
               ) : (
-                <RotationFields overview={props.overview} rule={rule} update={setRule} />
+                <RotationFields overview={props.overview} rule={rule} update={update} />
               )}
             </fieldset>
             {review && (
@@ -475,7 +493,7 @@ export function BatchDialog(props: Options) {
                 review={review}
                 rule={rule}
                 disabled={busy}
-                update={setRule}
+                update={update}
                 overview={props.overview}
               />
             )}
@@ -489,7 +507,7 @@ export function BatchDialog(props: Options) {
                     setReview(undefined);
                     setError(undefined);
                   } else {
-                    setOpen(false);
+                    setStatus('closed');
                   }
                 }}
               >

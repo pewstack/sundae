@@ -13,6 +13,10 @@ const overview: Overview = {
   plans: [],
 };
 
+function canUnload() {
+  return window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+}
+
 describe(BatchDialog, () => {
   it('retains the selected team for matching roles through review and assignment', async () => {
     const role = { name: 'Sound', time: '10:00', serviceTypeId: 'sun' };
@@ -48,11 +52,13 @@ describe(BatchDialog, () => {
     await position.selectOptions('1');
     await page.getByRole('checkbox', { name: 'Grace' }).click();
     await expect.element(position).toHaveValue('1');
+    expect(canUnload()).toBeFalsy();
     await page.getByRole('button', { name: 'Review dates' }).click();
     await expect
       .element(page.getByText('Production · Sound · 10:00', { exact: true }))
       .toBeVisible();
     await page.getByRole('button', { name: 'Assign volunteers' }).click();
+    expect(canUnload()).toBeTruthy();
     const rotation = {
       ...overview.period,
       ...role,
@@ -87,16 +93,19 @@ describe(BatchDialog, () => {
     await page.getByRole('button', { name: 'Review dates' }).click();
     const theme = page.getByRole('textbox', { name: 'Theme' });
     const scripture = page.getByRole('textbox', { name: 'Scripture' });
+    expect(canUnload()).toBeTruthy();
     await theme.fill('Freedom');
     await scripture.fill('Exodus 12');
     await page.getByRole('button', { name: 'Create drafts' }).click();
     await expect.element(theme).toBeDisabled();
     await expect.element(scripture).toBeDisabled();
+    expect(canUnload()).toBeFalsy();
 
     creation.resolve('failed');
     await expect.element(theme).toBeEnabled();
     await expect.element(scripture).toBeEnabled();
     await expect.element(theme).toHaveValue('Freedom');
     await expect.element(scripture).toHaveValue('Exodus 12');
+    expect(canUnload()).toBeFalsy();
   });
 });

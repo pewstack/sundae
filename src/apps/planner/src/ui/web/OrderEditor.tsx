@@ -11,9 +11,9 @@ import { durationLabel, includesService, maxItems } from '../../Order';
 import { ItemFields } from './ItemFields';
 import { ImportCollection } from './MusicDialog';
 import type { OrderDraft, Proposal } from './OrderDraft';
-import { OrderConfirmation } from './OrderGuard';
 import type { OrderTimes } from './OrderTimes';
 import { fitPanel } from './PanelLayout';
+import { PlannerConfirmation } from './PlannerGuard';
 import type { Editor } from './useOrderEditor';
 
 export function OrderTools(props: { plan: Plan; editor: Editor; music?: MusicActions }) {
@@ -396,7 +396,7 @@ export function OrderEditor(props: PanelProps) {
     />
   );
   const confirm = confirmation && !confirmation.navigation && (
-    <OrderConfirmation removal={confirmation.removal} onAnswer={editor.handleAnswer} />
+    <PlannerConfirmation removal={confirmation.removal} onAnswer={editor.handleAnswer} />
   );
   if (panel && props.modal) {
     return (

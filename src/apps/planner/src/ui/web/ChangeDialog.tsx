@@ -17,6 +17,7 @@ import { useTranslations } from 'use-intl';
 import type { PlannerActions, PlannerChange, PlannerResult, ServiceType } from '../../contracts';
 import { validTimes } from '../../Schedule';
 import { PlanFields, TypeFields } from './PlanFields';
+import { DialogGuard } from './PlannerGuard';
 import { useChangeDialog } from './useChangeDialog';
 
 function ChangeFields(props: {
@@ -93,6 +94,7 @@ export function ChangeDialog(props: {
   sourceDate?: string;
   planVersion?: number;
   onSave: PlannerActions['change'];
+  onDiscard?: () => void;
 }) {
   const t = useTranslations('Planner');
   const {
@@ -121,7 +123,9 @@ export function ChangeDialog(props: {
       return;
     }
     const result = await save(change);
-    if (result !== 'ok') {
+    if (result === 'ok') {
+      setDirty(false);
+    } else {
       setError(result);
     }
   }
@@ -138,6 +142,15 @@ export function ChangeDialog(props: {
       }}
     >
       <DialogTrigger asChild>{props.children}</DialogTrigger>
+      {change && dirty && (
+        <DialogGuard
+          pending={pending}
+          onDiscard={() => {
+            setChange(undefined);
+            props.onDiscard?.();
+          }}
+        />
+      )}
       <DialogContent
         data-private=""
         className={change?.type === 'plan' ? 'sm:max-w-2xl' : undefined}

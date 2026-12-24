@@ -125,7 +125,7 @@
     "removed_item": "« {name} » supprimé du brouillon",
     "confirm_remove": "Supprimer « {name} » de ce brouillon ?",
     "discard_title": "Abandonner les modifications ?",
-    "discard_hint": "Vos modifications ne sont pas enregistrées dans le brouillon.",
+    "discard_hint": "Vos modifications ne sont pas enregistrées.",
     "discard_changes": "Abandonner les modifications",
     "keep_editing": "Continuer la modification",
     "missing_item": "Cet élément n’est plus disponible.",

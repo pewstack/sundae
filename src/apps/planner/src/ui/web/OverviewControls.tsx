@@ -146,6 +146,12 @@ function PeriodNavigation(props: OverviewFilters) {
   const previous = movePeriod(period, -1);
   const next = movePeriod(period, 1);
   const canCompare = previous.from >= '0001-01-01';
+  const range = format.dateTimeRange(new Date(period.from), new Date(period.to), {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
   return (
     <>
       <div className="flex min-w-0 items-center gap-2">
@@ -161,12 +167,8 @@ function PeriodNavigation(props: OverviewFilters) {
           <ChevronLeftIcon aria-hidden="true" />
         </Button>
         <span className="text-center text-heading-3 text-heading" data-numeric>
-          {format.dateTimeRange(new Date(period.from), new Date(period.to), {
-            timeZone: 'UTC',
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-          })}
+          {/* Server and browser ICU versions can use different spaces around the dash. */}
+          {range.replaceAll('\u2009', ' ')}
         </span>
         <Button
           size="icon"

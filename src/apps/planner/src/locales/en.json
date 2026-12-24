@@ -125,7 +125,7 @@
     "removed_item": "Removed “{name}” from the draft",
     "confirm_remove": "Remove “{name}” from this draft?",
     "discard_title": "Discard changes?",
-    "discard_hint": "Your changes haven’t been saved to the draft.",
+    "discard_hint": "Your changes haven’t been saved.",
     "discard_changes": "Discard changes",
     "keep_editing": "Keep editing",
     "missing_item": "This item is no longer available.",

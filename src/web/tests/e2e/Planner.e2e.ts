@@ -216,6 +216,86 @@ test.describe('Planner', () => {
     });
   }
 
+  test('guards plan notes and multi-week edits on Back and reload', async ({ page }) => {
+    test.slow();
+    await startPlanning(page);
+    const list = page.url();
+    const dialog = page.getByRole('dialog');
+    const guard = page.getByRole('alertdialog');
+
+    async function keepEdits() {
+      const current = page.url();
+      const prompt = page.waitForEvent('dialog');
+      const reload = page.evaluate(() => {
+        window.location.reload();
+      });
+      const warning = await prompt;
+      await warning.dismiss();
+      expect(warning.type()).toBe('beforeunload');
+      await reload;
+      await page.evaluate(() => {
+        window.history.back();
+      });
+      await guard.getByRole('button', { name: 'Keep editing' }).press('Enter');
+      await expect(guard).toBeHidden();
+      await expect(page).toHaveURL(current);
+    }
+
+    async function discardEdits() {
+      const current = page.url();
+      await Promise.all([
+        page.goBack(),
+        guard.getByRole('button', { name: 'Discard changes' }).press('Enter'),
+      ]);
+      await expect(page).toHaveURL(list);
+      await expect(page.getByRole('button', { name: 'New plan', exact: true })).toBeVisible();
+      await page.goForward();
+      await expect(page).toHaveURL(current);
+      await expect(dialog).toBeHidden();
+    }
+
+    await saveDraft(page);
+    await editPlan(page);
+    const notes = dialog.getByLabel('Notes');
+    await notes.fill('Updated notes');
+    await keepEdits();
+    await expect(notes).toHaveValue('Updated notes');
+    await discardEdits();
+    await editPlan(page);
+    await expect(notes).toHaveValue('Private rehearsal notes');
+    await notes.fill('Saved notes');
+    await saveDraft(page);
+    await page.goBack();
+    await expect(page).toHaveURL(list);
+
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await expect(page).toHaveURL(/\/overview$/u);
+    const overview = page.url();
+    const theme = dialog.getByLabel('Theme').first();
+    const scripture = dialog.getByLabel('Scripture').last();
+    async function reviewDates() {
+      await page.getByRole('button', { name: 'Plan multiple services' }).click();
+      await dialog.getByLabel('First service date').fill('2030-03-10');
+      await dialog.getByRole('button', { name: 'Review dates' }).click();
+      await expect(theme).toHaveValue('');
+      await expect(scripture).toHaveValue('');
+      await theme.fill('Exodus');
+      await scripture.fill('Exodus 12');
+    }
+
+    await reviewDates();
+    await keepEdits();
+    await expect(theme).toHaveValue('Exodus');
+    await expect(scripture).toHaveValue('Exodus 12');
+    await discardEdits();
+    await reviewDates();
+    await dialog.getByRole('button', { name: 'Create drafts' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/from=2030-03-10/u);
+    await page.goBack();
+    await expect(page).toHaveURL(overview);
+  });
+
   test('restores filters and guards history and settings navigation', async ({ page }) => {
     test.slow();
     await page.setViewportSize({ width: 1440, height: 900 });
