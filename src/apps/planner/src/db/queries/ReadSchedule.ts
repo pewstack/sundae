@@ -27,21 +27,26 @@ import { roster, assignee, locksSchedule, positionsFor, staffingRole } from './V
 type ReadScope = { db: Database; churchId: string; userId: string };
 type Delivery = typeof delivery.$inferSelect;
 
+function lastAttempt(message: Delivery) {
+  return message.retriedAt ?? message.createdAt;
+}
+
 export function dispatchOptions(latest?: Delivery) {
   const now = Date.now();
-  const age = latest ? now - latest.createdAt.getTime() : 0;
-  const attemptAge = latest?.retriedAt ? now - latest.retriedAt.getTime() : age;
+  const bookingAge = latest ? now - latest.createdAt.getTime() : 0;
+  const attemptAge = latest ? now - lastAttempt(latest).getTime() : 0;
   // A restored plan can still have a pending request whose dispatch was superseded.
   const retryable = latest?.outcome === 'failed' || latest?.outcome === 'superseded';
   return {
     canRemind: Boolean(
       latest &&
-      ((!latest.reminder && latest.outcome !== 'sending' && !retryable) || age >= 86_400_000),
+      ((!latest.reminder && latest.outcome !== 'sending' && !retryable) ||
+        attemptAge >= 86_400_000),
     ),
     canRetry: Boolean(
       latest &&
       (retryable || (latest.outcome === 'sending' && attemptAge >= 120_000)) &&
-      age < 82_800_000,
+      bookingAge < 82_800_000,
     ),
   };
 }
@@ -247,7 +252,7 @@ async function board(scope: BoardScope, now = Date.now()) {
       ...positionDetails(slot, user),
       ...warnings,
       delivery: last?.outcome,
-      lastSent: last?.createdAt.toISOString(),
+      lastSent: last && lastAttempt(last).toISOString(),
       reminder: last?.reminder,
       ...dispatchOptions(times.length && slot.status === 'pending' ? last : undefined),
     };

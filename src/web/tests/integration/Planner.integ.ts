@@ -2391,11 +2391,56 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule(retry)).toBe('ok');
     expect(deliveries[0]).toEqual(deliveries[1]);
     await store.db.$client.query(
-      "UPDATE planner_delivery SET outcome='failed', created_at=now()-interval '25 hours'",
+      `UPDATE planner_delivery SET outcome='failed',
+        created_at=created_at-interval '25 hours', retried_at=retried_at-interval '25 hours'`,
     );
     expect(await schedule({ ...retry, version: 5 })).toBe('conflict');
     expect(await schedule({ ...target, type: 'remind', version: 5 })).toBe('ok');
     expect(deliveries[2]?.idempotencyKey).not.toBe(deliveries[0]?.idempotencyKey);
+  });
+
+  test('times the reminder cooldown from the retry without extending the retry window', async () => {
+    const target = await create('2031-03-02');
+    const send = async (change: ScheduleChange) =>
+      await changeSchedule({
+        db: store.db,
+        churchId: 'north',
+        userId: 'editor',
+        locale: 'fr',
+        reviewedWarnings: [{ id: target.positionId, overlap: false, unavailable: false }],
+        change,
+        dispatch: async (message) => await Promise.resolve(message.reminder ? 'failed' : 'sent'),
+      });
+    expect(await send({ ...target, type: 'request', version: 3 })).toBe('ok');
+    expect(await send({ ...target, type: 'remind', version: 4 })).toBe('ok');
+
+    const hour = 3_600_000;
+    const bookedAt = Date.now();
+    const retriedAt = bookedAt + 22 * hour;
+    let now = retriedAt;
+    const clock = mock.method(Date, 'now', () => now);
+    try {
+      expect(await send({ ...target, type: 'retry', version: 5 })).toBe('ok');
+      now = bookedAt + 23 * hour;
+      expect(await send({ ...target, type: 'retry', version: 6 })).toBe('conflict');
+
+      now = bookedAt + 24 * hour;
+      const lastSent = new Date(retriedAt).toISOString();
+      const draft = await detail(target.id);
+      expect(draft?.team?.positions[0]).toMatchObject({
+        delivery: 'failed',
+        lastSent,
+        canRetry: false,
+        canRemind: false,
+      });
+      expect(await personal()).toMatchObject({ duties: [{ remindedAt: lastSent }] });
+      const reminder = { ...target, type: 'remind', version: 6 } as const;
+      expect(await send(reminder)).toBe('conflict');
+      now = retriedAt + 24 * hour;
+      expect(await send(reminder)).toBe('ok');
+    } finally {
+      clock.mock.restore();
+    }
   });
 
   const calendar = async (operation: string, userId = 'musician') =>
