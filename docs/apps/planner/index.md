@@ -130,6 +130,8 @@ For example, assign Grace to the last opening and the open count drops to zero. 
 
 In **Planner → My schedule**, check the team, position, venue, local times and warnings. Only the assigned account can **Accept** or **Decline**, once per request. Contact the coordinator to change a reply. Requests stay visible through the last duty, even a rehearsal after the service.
 
+**My schedule** shows up to 20 requests per page. Overlap warnings include requests on other pages. Your private calendar includes accepted services and rehearsals across all pages.
+
 Requests keep draft titles, labels, orders, notes, charts and other volunteers private. **View published plan** opens the latest approved copy. Check with the coordinator if its times differ.
 
 Under **Unavailable dates**, enter a whole day and choose **Add date**. Remove the date when free. Dates apply in each plan’s time zone. Coordinators see **Availability conflict** without your list of dates. Adding a date leaves existing replies unchanged.

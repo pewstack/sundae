@@ -374,6 +374,8 @@ export type Duty = Warnings & {
 };
 
 export type PersonalSchedule = {
+  page: number;
+  hasNext: boolean;
   calendarGeneration: string | null;
   dates: string[];
   duties: Duty[];

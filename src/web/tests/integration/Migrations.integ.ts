@@ -145,6 +145,76 @@ test.describe('Drizzle migrations', () => {
     });
   });
 
+  test('cascades populated histories and deliveries only within the deleted tenant', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 9);
+      // Reuse every local ID in both churches, including revisions and positions.
+      await db.$client.query(`
+        INSERT INTO organization (id, name, slug) VALUES ('one', 'One', 'one'), ('two', 'Two', 'two');
+        INSERT INTO church (id, name, slug, organization_id) VALUES
+          ('north', 'North', 'north', 'one'), ('south', 'South', 'south', 'two');
+        INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
+          SELECT id, 'sunday', 'Sunday', '', 'UTC', '09:00' FROM church;
+        INSERT INTO song (church_id, id, title, writer, artist, language, credits, source)
+          SELECT id, 'song', 'Daybreak', '', '', '', '', '' FROM church;
+        INSERT INTO song_arrangement SELECT id, 'band', 'song', 'Band', 52 FROM church;
+        INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, search, published_by)
+          SELECT id, n, 'band', n, '{}', '', 'Editor' FROM church CROSS JOIN generate_series(1, 52) n;
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme,
+                                  scripture, venue, notes, times, service_order)
+          SELECT church_id, id, 'sunday', CURRENT_DATE - revision * 7, 'UTC', '', '', '', '', '',
+            '[{"kind":"service","id":"early","time":"09:00"}]',
+            jsonb_build_object('items', jsonb_build_array(jsonb_build_object('revisionId', id, 'skipped', false)))
+          FROM song_revision;
+        INSERT INTO planner_publication (church_id, id, service_type_id, date, timezone, title, theme,
+          scripture, venue, notes, times, service_order, service_name, author_id, author, published_at, changes)
+          SELECT church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes,
+            times, service_order, 'Sunday', 'editor', 'Editor', now(), '[]' FROM planner_plan;
+        INSERT INTO planner_completion (church_id, plan_id, service_id, token, songs, author_id, updated_at)
+          SELECT church_id, id, 'early', gen_random_uuid(), service_order->'items', 'editor', now()
+          FROM planner_plan;
+        INSERT INTO planner_position (church_id, plan_id, id, name, request_id)
+          SELECT church_id, id, id || '-' || n, 'Piano', gen_random_uuid()
+          FROM planner_plan CROSS JOIN generate_series(1, 10) n;
+        INSERT INTO planner_delivery (church_id, id, position_id, request_id, reminder, locale, outcome)
+          SELECT church_id, gen_random_uuid(), id, request_id, reminder, 'en', 'sent'
+          FROM planner_position CROSS JOIN (VALUES (true), (false)) messages(reminder);
+      `);
+      await migrateTwice(db);
+      const indexes = await db.$client.query(`
+        SELECT indexdef FROM pg_indexes WHERE schemaname = 'public'
+          AND indexname IN ('planner_delivery_position_idx', 'planner_music_revision_idx')
+        ORDER BY indexname
+      `);
+      expect(indexes.rows).toEqual([
+        { indexdef: expect.stringContaining('(church_id, position_id)') },
+        { indexdef: expect.stringContaining('(church_id, revision_id)') },
+      ]);
+      const counts = async () => {
+        const result = await db.$client.query<{
+          church_id: string;
+          history: number;
+          deliveries: number;
+        }>(`
+          SELECT church_id, count(*) FILTER (WHERE kind = 'history')::int AS history,
+            count(*) FILTER (WHERE kind = 'delivery')::int AS deliveries
+          FROM (
+            SELECT church_id, 'history' AS kind FROM planner_music_appearance
+            UNION ALL SELECT church_id, 'delivery' FROM planner_delivery
+          ) records GROUP BY church_id ORDER BY church_id
+        `);
+        return result.rows;
+      };
+      const north = { church_id: 'north', history: 104, deliveries: 1040 };
+      const south = { ...north, church_id: 'south' };
+      expect(await counts()).toEqual([north, south]);
+      await db.$client.query("DELETE FROM organization WHERE id = 'one'");
+      expect(await counts()).toEqual([south]);
+      await db.$client.query("DELETE FROM church WHERE id = 'south'");
+      expect(await counts()).toEqual([]);
+    });
+  });
+
   test('pages five years of approved music after upgrading without republishing', async () => {
     await withPostgres(async (db) => {
       await migrateThrough(db, 6);

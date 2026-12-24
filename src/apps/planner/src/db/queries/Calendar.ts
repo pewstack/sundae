@@ -59,16 +59,18 @@ export async function changeCalendar(options: {
   });
 }
 
+async function identifyEvent(key: string, event: CalendarEvent) {
+  event.uid = await digest(key);
+}
+
 export async function readCalendar(database: Database, token: string) {
   if (!/^[a-f0-9]{64}$/u.test(token)) {
     return null;
   }
-  return await database.transaction(
+  const tokenDigest = await digest(token);
+  const snapshot = await database.transaction(
     async (db) => {
-      const [feed] = await db
-        .select()
-        .from(calendar)
-        .where(eq(calendar.digest, await digest(token)));
+      const [feed] = await db.select().from(calendar).where(eq(calendar.digest, tokenDigest));
       if (!feed) {
         return null;
       }
@@ -104,44 +106,54 @@ export async function readCalendar(database: Database, token: string) {
           ),
         )
         .orderBy(plan.date, plan.id, position.id);
-      // Two accepted positions at the same rehearsal produce one calendar event.
-      const events = new Map<string, CalendarEvent>();
-      const now = Date.now();
-      for (const row of rows) {
-        if (row.sequence === null || !row.stamp) {
-          continue;
-        }
-        for (const slot of dutyTimes(row.times, row.serviceId)) {
-          const start = row.starts[slot.id];
-          const minutes = slotMinutes(slot);
-          if (slot.kind === 'arrival' || !start || start + minutes * 60_000 <= now) {
-            continue;
-          }
-          const key = JSON.stringify([churchId, userId, membership, row.id, slot.id]);
-          const event = events.get(key);
-          if (event) {
-            event.positions.push(row.name);
-          } else {
-            events.set(key, {
-              uid: '',
-              sequence: row.sequence,
-              start,
-              minutes,
-              stamp: row.stamp,
-              kind: slot.kind,
-              positions: [row.name],
-              venue: row.venue,
-            });
-          }
-        }
-      }
-      return {
-        locale,
-        events: await Promise.all(
-          [...events].map(async ([key, event]) => ({ ...event, uid: await digest(key) })),
-        ),
-      };
+      return { churchId, userId, membership, locale, rows };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );
+  if (!snapshot) {
+    return null;
+  }
+  const { churchId, userId, membership, locale, rows } = snapshot;
+  // Two accepted positions at the same rehearsal produce one calendar event.
+  const events = new Map<string, CalendarEvent>();
+  const now = Date.now();
+  for (const row of rows) {
+    if (row.sequence === null || !row.stamp) {
+      continue;
+    }
+    for (const slot of dutyTimes(row.times, row.serviceId)) {
+      const start = row.starts[slot.id];
+      const minutes = slotMinutes(slot);
+      if (slot.kind === 'arrival' || !start || start + minutes * 60_000 <= now) {
+        continue;
+      }
+      const key = JSON.stringify([churchId, userId, membership, row.id, slot.id]);
+      const event = events.get(key);
+      if (event) {
+        event.positions.push(row.name);
+      } else {
+        events.set(key, {
+          uid: '',
+          sequence: row.sequence,
+          start,
+          minutes,
+          stamp: row.stamp,
+          kind: slot.kind,
+          positions: [row.name],
+          venue: row.venue,
+        });
+      }
+    }
+  }
+  const pending: Promise<void>[] = [];
+  for (const [key, event] of events) {
+    pending.push(identifyEvent(key, event));
+    if (pending.length === 32) {
+      // oxlint-disable-next-line no-await-in-loop -- Bound digest concurrency across the full feed.
+      await Promise.all(pending);
+      pending.length = 0;
+    }
+  }
+  await Promise.all(pending);
+  return { locale, events: [...events.values()] };
 }

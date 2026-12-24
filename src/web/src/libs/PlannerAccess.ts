@@ -347,10 +347,13 @@ function scheduleAction(
   };
 }
 
-export async function getScheduleAccess(params: DashboardParams, view: 'personal' | OpeningsView) {
+export async function getScheduleAccess(
+  params: DashboardParams,
+  view: { personalPage: number } | OpeningsView,
+) {
   const { churchName, target, access, user } = await workspace(params);
   const scope = { ...access, userId: target.userId };
-  if (view !== 'personal') {
+  if (!('personalPage' in view)) {
     const openings =
       access.coordinatorId && (await privateRead('openings', readOpenings({ ...scope, view })));
     if (!openings) {
@@ -358,7 +361,10 @@ export async function getScheduleAccess(params: DashboardParams, view: 'personal
     }
     return { churchName, openings };
   }
-  const personal = await privateRead('personal schedule', readPersonalSchedule(scope));
+  const personal = await privateRead(
+    'personal schedule',
+    readPersonalSchedule({ ...scope, page: view.personalPage }),
+  );
   if (!personal) {
     notFound();
   }

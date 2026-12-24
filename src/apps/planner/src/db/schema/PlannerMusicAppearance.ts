@@ -63,5 +63,6 @@ export const plannerMusicAppearanceTable = pgTable(
       table.ordinal,
       table.serviceId,
     ),
+    index('planner_music_revision_idx').on(table.churchId, table.revisionId),
   ],
 );

@@ -13,6 +13,7 @@ import {
   readOverview,
   readCopyChoices,
   readCopySources,
+  readPersonalSchedule,
   readPlanner,
   readPlannerMusic,
   saveCompletion,
@@ -542,6 +543,19 @@ describe('Private Planner filters', () => {
 describe(getScheduleAccess, () => {
   beforeEach(openWorkspace);
   afterEach(() => vi.restoreAllMocks());
+
+  it('loads the requested personal page for the signed-in volunteer', async () => {
+    grant(reader);
+    const personal = { page: 2, hasNext: false, duties: [], dates: [], calendarGeneration: null };
+    vi.mocked(readPersonalSchedule).mockResolvedValueOnce(personal);
+    const { page } = plannerView({ page: '3' });
+    const access = await getScheduleAccess(params, { personalPage: page });
+    expect(access.personal).toStrictEqual(personal);
+    expect(readPersonalSchedule).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ churchId: church.id, userId: 'planner', page: 2 }),
+    );
+    expect(readOpenings).not.toHaveBeenCalled();
+  });
 
   it('keeps roster membership IDs out of openings errors, logs and telemetry', async () => {
     const marker = 'private-organization-membership';

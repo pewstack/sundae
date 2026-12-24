@@ -21,13 +21,17 @@ function escapeText(value: string) {
     .replaceAll(',', '\\,');
 }
 
+const encoder = new TextEncoder();
+
 // RFC 5545 counts octets, including the space on a continuation line.
 function fold(line: string) {
+  if (line.length <= 75 && encoder.encode(line).length <= 75) {
+    return line;
+  }
   let length = 0;
   let output = '';
-  const encoder = new TextEncoder();
   for (const point of line) {
-    const bytes = encoder.encode(point).length;
+    const bytes = point < '\u0080' ? 1 : encoder.encode(point).length;
     if (length + bytes > 75) {
       output += '\r\n ';
       length = 1;

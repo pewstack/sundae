@@ -26,7 +26,13 @@ function schedule(
     <IntlProvider locale="en" messages={messages} timeZone="UTC">
       <ScheduleWorkspace
         churchName="North"
-        personal={{ calendarGeneration: options.generation ?? null, dates: [], duties: [] }}
+        personal={{
+          page: 0,
+          hasNext: false,
+          calendarGeneration: options.generation ?? null,
+          dates: [],
+          duties: [],
+        }}
         onChange={vi.fn<ScheduleAction>()}
         onRefresh={vi.fn<() => void>()}
         onPlan={vi.fn<(view: PlannerView) => void>()}
@@ -76,6 +82,8 @@ describe(ScheduleWorkspace, () => {
         <ScheduleWorkspace
           {...props}
           personal={{
+            page: 0,
+            hasNext: false,
             calendarGeneration: null,
             dates: [],
             duties: [
@@ -121,6 +129,33 @@ describe(ScheduleWorkspace, () => {
       tab: 'upcoming',
       page: 0,
     });
+  });
+
+  it('navigates back from a personal page after its last request disappears', async () => {
+    const onPersonalPage = vi.fn<(page: number) => void>();
+    const workspace = (current: number, hasNext: boolean) => (
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <ScheduleWorkspace
+          churchName="North"
+          personal={{ page: current, hasNext, calendarGeneration: null, dates: [], duties: [] }}
+          onPersonalPage={onPersonalPage}
+          onChange={vi.fn<ScheduleAction>()}
+          onPlan={vi.fn<(view: PlannerView) => void>()}
+          onRefresh={vi.fn<() => void>()}
+        />
+      </IntlProvider>
+    );
+    const screen = await render(workspace(0, true));
+    const previous = page.getByRole('button', { name: 'Previous page' });
+    const next = page.getByRole('button', { name: 'Next page' });
+    await expect.element(previous).toBeDisabled();
+    await next.click();
+    expect(onPersonalPage).toHaveBeenLastCalledWith(1);
+    await screen.rerender(workspace(1, false));
+    await expect.element(page.getByText('Page 2')).toBeVisible();
+    await expect.element(next).toBeDisabled();
+    await previous.click();
+    expect(onPersonalPage).toHaveBeenLastCalledWith(0);
   });
 
   it('keeps the month when paging and resets the page across the year boundary', async () => {

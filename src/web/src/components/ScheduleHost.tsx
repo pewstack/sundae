@@ -44,6 +44,9 @@ export function ScheduleHost(props: {
       onRefresh={() => {
         router.refresh();
       }}
+      onPersonalPage={(page) => {
+        router.push(plannerPath(pathname, { tab: 'upcoming', page }));
+      }}
       onOpenings={(view) => {
         router.push(plannerPath(pathname, { tab: 'upcoming', ...view }));
       }}

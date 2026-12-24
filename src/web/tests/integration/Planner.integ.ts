@@ -2505,7 +2505,13 @@ test.describe('Volunteer scheduling', () => {
 
   test('keeps unsent assignments private and retries only a failed delivery with the original key', async () => {
     const target = await create('2031-03-02');
-    expect(await personal()).toStrictEqual({ calendarGeneration: null, duties: [], dates: [] });
+    expect(await personal()).toStrictEqual({
+      page: 0,
+      hasNext: false,
+      calendarGeneration: null,
+      duties: [],
+      dates: [],
+    });
     expect(await personal('outsider')).toBeNull();
     expect(await openings('musician')).toBeNull();
     const request = { ...target, type: 'request', version: 3 } as const;
@@ -2544,7 +2550,13 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...target, type: 'remind', version: 7 })).toBe('conflict');
     expect(await schedule({ ...target, type: 'assign', version: 7, userId: 'editor' })).toBe('ok');
     expect(await schedule({ ...reply, response: 'accepted' }, 'musician')).toBe('conflict');
-    expect(await personal()).toStrictEqual({ calendarGeneration: null, duties: [], dates: [] });
+    expect(await personal()).toStrictEqual({
+      page: 0,
+      hasNext: false,
+      calendarGeneration: null,
+      duties: [],
+      dates: [],
+    });
     expect(deliveries).toHaveLength(3);
   });
 
@@ -3098,6 +3110,95 @@ test.describe('Volunteer scheduling', () => {
     await accept(target.id);
   });
 
+  async function longSchedule() {
+    // The first and 21st duties share a rehearsal. The ended plan, unsent
+    // assignment and former membership must not take up space or warn.
+    await store.db.$client.query(`
+      INSERT INTO planner_plan
+        (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes,
+         times, calendar_version, calendar_updated_at)
+        SELECT 'north', n, '${serviceType.id}', CURRENT_DATE + n * 7, 'UTC', '', '', '', '', '',
+          jsonb_build_array(
+            jsonb_build_object('id','practice','kind','rehearsal','time','19:30',
+              'dayOffset',CASE WHEN n = 21 THEN -142 ELSE -2 END),
+            jsonb_build_object('id','service','kind','service','dayOffset',0,'time','09:00')),
+          3, now()
+        FROM generate_series(-1, 41) n WHERE n <> 0;
+      INSERT INTO planner_position
+        (church_id, plan_id, id, name, user_id, membership, status, request_id, responded_at)
+        SELECT church_id, id, id, 'Role ' || id, 'musician', '["b","direct"]', 'accepted', gen_random_uuid(), now()
+        FROM planner_plan;
+      INSERT INTO planner_position (church_id, plan_id, id, name, user_id, membership, status, request_id)
+        VALUES ('north','2','unsent','Unsent','musician','["b","direct"]','assigned',NULL),
+               ('north','2','old','Old','musician','former','pending',gen_random_uuid());
+      INSERT INTO planner_unavailable VALUES ('north','musician',CURRENT_DATE + 5);
+    `);
+  }
+
+  test('pages remaining personal duties with conflicts across page boundaries', async () => {
+    await longSchedule();
+    const { db } = store;
+    const read = async (page: number) => await readPersonalSchedule({ ...reader, db, page });
+    const client = await db.$client.connect();
+    const reads = mock.method(client, 'query');
+    client.release();
+    const first = await read(0);
+    reads.mock.restore();
+    const queries: unknown[] = reads.mock.calls.map((call) => call.result);
+    const responses = await Promise.all(queries.filter((result) => result instanceof Promise));
+    expect(responses).toMatchObject([
+      { command: 'BEGIN' },
+      { rowCount: 1 },
+      { rowCount: 21 },
+      { rowCount: 1 },
+      { rowCount: 1 },
+      { rowCount: 0 },
+      { rowCount: 0 },
+      { command: 'COMMIT' },
+    ]);
+    const second = await read(1);
+    const last = await read(2);
+    expect(first).toMatchObject({ page: 0, hasNext: true });
+    expect(second).toMatchObject({ page: 1, hasNext: true });
+    expect(last).toMatchObject({ page: 2, hasNext: false, duties: [{ id: '41' }] });
+    const duties = [first, second, last].flatMap((data) => data?.duties ?? []);
+    const ids = Array.from({ length: 41 }, (_, i) => String(i + 1));
+    expect(duties.map((duty) => duty.id)).toEqual(ids);
+    expect(duties.filter((duty) => duty.overlap).map((duty) => duty.id)).toEqual(['1', '21']);
+    expect(duties.filter((duty) => duty.unavailable).map((duty) => duty.id)).toEqual(['1', '21']);
+    expect(await read(-1)).toBeNull();
+  });
+
+  test('keeps every event while bounding digest work outside the calendar transaction', async () => {
+    await longSchedule();
+    const { db } = store;
+    const token = (await calendar('generate')) ?? '';
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    let outstanding = 0;
+    let peak = 0;
+    let held = false;
+    const track = async (...args: Parameters<typeof digest>) => {
+      outstanding += 1;
+      peak = Math.max(peak, outstanding);
+      held ||= db.$client.idleCount !== db.$client.totalCount;
+      const result = await digest(...args);
+      outstanding -= 1;
+      return result;
+    };
+    const hashes = mock.method(crypto.subtle, 'digest', track);
+    try {
+      const feed = await readCalendar(db, token);
+      expect(feed?.events).toHaveLength(82);
+      expect(new Set(feed?.events.map((event) => event.uid)).size).toBe(82);
+      expect(feed?.events.at(-1)).toMatchObject({ positions: ['Role 41'], kind: 'service' });
+      expect(held).toBe(false);
+      expect(peak).toBeGreaterThan(0);
+      expect(peak).toBeLessThanOrEqual(32);
+    } finally {
+      hashes.mock.restore();
+    }
+  });
+
   test('pages five years of openings by service month with conflicts outside the page', async () => {
     const { db } = store;
     const scope = { db, churchId: 'north', userId: 'editor' };
@@ -3596,6 +3697,8 @@ test.describe('Volunteer scheduling', () => {
     expect(generation).not.toBe(first);
     expect(JSON.stringify(storage.rows)).not.toContain(generation);
     expect(await personal()).toStrictEqual({
+      page: 0,
+      hasNext: false,
       calendarGeneration: generation,
       duties: [],
       dates: [],

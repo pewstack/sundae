@@ -11,16 +11,14 @@ import {
   plannerServiceTypeTable as service,
   plannerUnavailableTable as unavailable,
 } from '../index';
+import { positionSlots as slots } from './DutyWarnings';
 import { pageSize } from './PlanIndex';
-import { positionDetails, scheduleSlots } from './ReadSchedule';
+import { positionDetails } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { assignee, roster } from './Volunteers';
 
 const active = and(eq(plan.archived, false), eq(plan.cancelled, false));
 const positionOnPlan = and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id));
-
-const slots = sql`${scheduleSlots}
-  WHERE ${position.serviceId} IS NULL OR slot->>'kind' <> 'service' OR slot->>'id' = ${position.serviceId}`;
 
 async function initialMonth(scope: ChurchScope, options: { today: string; opening: SQL }) {
   const { today, opening } = options;

@@ -285,6 +285,7 @@ function Openings(props: { entries: Opening[]; onPlan: OpenPlan }) {
 export function ScheduleWorkspace(props: {
   churchName: string;
   personal?: PersonalSchedule;
+  onPersonalPage?: (page: number) => void;
   accountKey?: string;
   onCalendar?: CalendarAction;
   onVerifyEmail?: () => Promise<boolean>;
@@ -345,6 +346,13 @@ export function ScheduleWorkspace(props: {
                 <CalendarDaysIcon aria-hidden="true" />
                 {t('no_requests')}
               </Empty>
+            )}
+            {props.onPersonalPage && (
+              <Pages
+                page={personal.page}
+                hasNext={personal.hasNext}
+                onPage={props.onPersonalPage}
+              />
             )}
           </section>
           <div key={props.accountKey} className="grid min-w-0 content-start gap-5">

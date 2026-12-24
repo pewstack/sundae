@@ -24,5 +24,6 @@ export const plannerDeliveryTable = pgTable(
       foreignColumns: [plannerPositionTable.churchId, plannerPositionTable.id],
     }).onDelete('cascade'),
     index('planner_delivery_request_idx').on(table.churchId, table.requestId, table.createdAt),
+    index('planner_delivery_position_idx').on(table.churchId, table.positionId),
   ],
 );

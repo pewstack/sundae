@@ -13,6 +13,7 @@ import {
   changeSchedule,
   planBatch,
   readCandidates,
+  readCompletion,
   readPersonalSchedule,
   readPlanner,
   readSongDestinations,
@@ -337,6 +338,98 @@ test.describe('Planner publication access', () => {
         });
         expect(result).toBe('unavailable');
         expect(await saved()).toEqual(before);
+      });
+    });
+  }
+});
+
+async function completedPlan(db: Database) {
+  const { id, serviceId, publish, scope } = await publisherPlan(db);
+  const item = { ...manualSong(), revisionId: crypto.randomUUID(), sequence: [0] };
+  await db.$client.query(`
+    INSERT INTO song (church_id, id, title, writer, artist, credits, language, source)
+      VALUES ('north', 'song', 'Living hope', '', '', '', '', '');
+    INSERT INTO song_arrangement VALUES ('north', 'band', 'song', 'Band', 1);
+    INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, search, published_by)
+      VALUES ('north', '${item.revisionId}', 'band', 1, '{"title":"Living hope","key":"D"}', '', 'Jo');
+  `);
+  await db.$client.query('UPDATE planner_plan SET service_order = $1', [
+    JSON.stringify({ targetMinutes: null, items: [item] }),
+  ]);
+  expect(await publish()).toBe('ok');
+  const target = { source: 'published', id, version: 2 } as const;
+  const read = async (version: number) =>
+    await readCompletion({ ...scope, target: { ...target, version }, serviceId });
+  const input = await read(2);
+  expect(await saveCompletion({ ...scope, target, input })).toBe('ok');
+  const saved = await read(2);
+  const song = saved?.songs[0];
+  if (!saved?.token || !song) {
+    throw new Error('Missing completed song');
+  }
+  const correct = async (skipped: boolean) =>
+    await saveCompletion({
+      ...scope,
+      target,
+      input: { ...saved, songs: [{ ...song, skipped, key: skipped ? 'D' : 'G' }] },
+    });
+  const history = async () => {
+    const result = await db.$client.query<{ performed: boolean }>(
+      'SELECT performed FROM planner_music_appearance ORDER BY performed',
+    );
+    return result.rows;
+  };
+  return { scope, id, saved, correct, read, history };
+}
+
+test.describe('Planner completion', () => {
+  test('commits only one correction to the same completion token', async () => {
+    await withPostgres(async (db) => {
+      const { saved, correct, read, history } = await completedPlan(db);
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute('SELECT id FROM planner_publication FOR UPDATE');
+        const writes = [correct(true), correct(false)];
+        await waitForBlockedQueries(db, 2);
+        return writes;
+      });
+      const results = await Promise.all(pending);
+      expect(results.toSorted()).toEqual(['conflict', 'ok']);
+      const skipped = results[0] === 'ok';
+      const latest = await read(2);
+      expect(latest?.token).not.toBe(saved.token);
+      expect(latest?.songs).toMatchObject([{ skipped, key: skipped ? 'D' : 'G' }]);
+      expect(await history()).toEqual(
+        skipped ? [{ performed: false }] : [{ performed: false }, { performed: true }],
+      );
+    });
+  });
+
+  for (const first of ['correction', 'republication']) {
+    test(`serializes a correction and republication with ${first} queued first`, async () => {
+      await withPostgres(async (db) => {
+        const { scope, id, saved, correct, read, history } = await completedPlan(db);
+        // Remove the planned song. Only a performance that was not skipped can remain.
+        await db.$client.query('UPDATE planner_plan SET version = 3, service_order = DEFAULT');
+        const republish = async () =>
+          await changePlanner({
+            ...scope,
+            change: { type: 'publish', id, version: 3, serviceTypeVersion: 1 },
+          });
+        const correctionFirst = first === 'correction';
+        const pending = await db.transaction(async (tx) => {
+          await tx.execute('SELECT id FROM planner_publication FOR UPDATE');
+          const one = correctionFirst ? correct(true) : republish();
+          await waitForBlockedQueries(db, 1);
+          const two = correctionFirst ? republish() : correct(true);
+          await waitForBlockedQueries(db, 2);
+          return [one, two];
+        });
+        expect(await Promise.all(pending)).toEqual(['ok', correctionFirst ? 'ok' : 'conflict']);
+        expect(await read(2)).toBeNull();
+        const latest = await read(4);
+        expect(latest?.songs).toMatchObject([{ skipped: correctionFirst }]);
+        expect(latest?.token === saved.token).toBe(!correctionFirst);
+        expect(await history()).toEqual(correctionFirst ? [] : [{ performed: true }]);
       });
     });
   }

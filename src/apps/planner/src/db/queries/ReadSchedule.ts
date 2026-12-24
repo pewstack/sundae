@@ -1,5 +1,5 @@
 import type { Database } from '@sundae/libs/db';
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type {
   Duty,
   PersonalSchedule,
@@ -10,13 +10,8 @@ import type {
   TeamPosition,
 } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
-import {
-  dutyTimes,
-  indexOverlaps,
-  remainingDuty,
-  slotMinutes,
-  unavailableDuring,
-} from '../../Volunteers';
+import { plannerViewSchema } from '../../validations/View';
+import { dutyTimes, indexOverlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerCalendarTable as calendar,
@@ -26,6 +21,8 @@ import {
   plannerDeliveryTable as delivery,
 } from '../index';
 import { calendarGeneration } from './Digest';
+import { dutyWarnings, positionSlots } from './DutyWarnings';
+import { pageSize } from './PlanIndex';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import { roster, assignee, locksSchedule, positionsFor, staffingRole } from './Volunteers';
 
@@ -79,19 +76,6 @@ export async function lockLatestDelivery(scope: ChurchScope, requestId: string) 
   return last;
 }
 
-// Resolve each local start before adding elapsed minutes, including across clock changes.
-export const scheduleSlots = sql`
-  SELECT starts_at, starts_at + make_interval(mins => coalesce((slot->>'minutes')::int,
-    CASE WHEN slot->>'kind' = 'arrival' THEN ${slotMinutes({ kind: 'arrival' })}::int
-         ELSE ${slotMinutes({ kind: 'service' })}::int END)) AS ends_at,
-    CASE WHEN slot->>'kind' <> 'service' THEN slot->>'id' END AS shared_id,
-    CASE WHEN slot->>'kind' = 'service' THEN slot->>'id' END AS service_id
-  FROM jsonb_array_elements(${plan.times}) slot
-  CROSS JOIN LATERAL (
-    SELECT (${plan.date} + (slot->>'dayOffset')::int + (slot->>'time')::time)
-      AT TIME ZONE ${plan.timezone} AS starts_at
-  ) clock`;
-
 export const scheduleStarts = sql<Record<string, number>>`(
       SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
         ((${plan.date} + (slot->>'dayOffset')::int + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})))
@@ -100,18 +84,17 @@ export const scheduleStarts = sql<Record<string, number>>`(
 
 type BoardScope = ChurchScope & {
   userId: string;
-  personal?: boolean;
+  personalPage?: number;
   planId?: string;
 };
 type Accounts = Awaited<ReturnType<typeof roster>>;
 
-async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: number) {
-  const { db, churchId, personal, userId, planId } = scope;
-  const accounts = scope.accounts ?? (await roster(scope, personal ? [userId] : undefined));
-  const actor = accounts.get(userId);
-  if (!actor || (!personal && !actor.coordinator)) {
-    return null;
-  }
+async function dutyRows(
+  scope: BoardScope & { accounts?: Accounts },
+  options: { membership: string; now: number },
+) {
+  const { db, churchId, personalPage, userId, planId } = scope;
+  const personal = personalPage !== undefined;
   // A rehearsal may fall on either side of the service. Include both plans'
   // maximum offsets, one day of elapsed time and the time-zone difference.
   const margin = 2 * maxDayOffset + 3;
@@ -128,7 +111,7 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
       .select({ userId: position.userId })
       .from(position)
       .where(and(eq(position.churchId, churchId), eq(position.planId, planId)));
-  const rows = await db
+  const query = db
     .select({
       position,
       date: plan.date,
@@ -157,8 +140,10 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
         personal
           ? and(
               eq(position.userId, userId),
-              eq(position.membership, actor.membership),
+              eq(position.membership, options.membership),
+              isNotNull(position.requestId),
               inArray(position.status, ['pending', 'accepted', 'declined']),
+              sql`EXISTS (SELECT FROM (${positionSlots}) duty WHERE duty.ends_at > ${new Date(options.now).toISOString()}::timestamptz)`,
             )
           : or(eq(plan.cancelled, false), planId ? eq(plan.id, planId) : undefined),
         selectedDate && participants
@@ -166,10 +151,26 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
               or(eq(position.planId, planId ?? ''), inArray(position.userId, participants)),
               sql`${plan.date} BETWEEN ${selectedDate}::date - ${margin}::int AND ${selectedDate}::date + ${margin}::int`,
             )
-          : sql`${plan.date} >= CURRENT_DATE - ${margin}::int`,
+          : sql`${plan.date} >= CURRENT_DATE - ${maxDayOffset + 3}::int`,
       ),
     )
     .orderBy(plan.date, plan.id, position.createdAt, position.id);
+  const rows = personal
+    ? await query.limit(pageSize + 1).offset(personalPage * pageSize)
+    : await query;
+  const hasNext = personal && rows.length > pageSize;
+  return { rows: hasNext ? rows.slice(0, pageSize) : rows, hasNext };
+}
+
+async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: number) {
+  const { db, churchId, personalPage, userId, planId } = scope;
+  const personal = personalPage !== undefined;
+  const accounts = scope.accounts ?? (await roster(scope, personal ? [userId] : undefined));
+  const actor = accounts.get(userId);
+  if (!actor || (!personal && !actor.coordinator)) {
+    return null;
+  }
+  const { rows, hasNext } = await dutyRows(scope, { membership: actor.membership, now });
   const duties = rows.map((row) => {
     const user = assignee(row.position, accounts);
     const active = user && !row.cancelled && row.position.status !== 'declined';
@@ -199,6 +200,22 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
       ),
     )
     .orderBy(unavailable.date);
+  if (personal) {
+    const proposals = visible.map((duty) => ({ ...duty, userId, timezone: duty.row.timezone }));
+    const warnings = await dutyWarnings(scope, {
+      accounts,
+      users: [userId],
+      proposals,
+      personal: {
+        membership: actor.membership,
+        ids: visible.map(({ row }) => row.position.id),
+        dates,
+      },
+      now,
+    });
+    const result = proposals.map((duty) => ({ ...duty, warnings: warnings(duty) }));
+    return { result, dates, accounts, hasNext };
+  }
   const datesByUser = new Map<string, string[]>();
   for (const day of dates) {
     const days = datesByUser.get(day.userId) ?? [];
@@ -222,7 +239,7 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
     };
     return { row, user, times, warnings };
   });
-  return { result, dates, accounts };
+  return { result, dates, accounts, hasNext };
 }
 
 export function matchesAssignment(
@@ -295,7 +312,7 @@ async function board(scope: BoardScope, now = Date.now()) {
     };
     return { row, entry, warnings, times };
   });
-  return { result, dates, accounts };
+  return { result, dates, accounts, hasNext: data.hasNext };
 }
 
 async function readLockedTeam(
@@ -351,9 +368,15 @@ const readOnly = {
   accessMode: 'read only',
 } as const;
 
-export async function readPersonalSchedule(options: ReadScope): Promise<PersonalSchedule | null> {
+export async function readPersonalSchedule(
+  options: ReadScope & { page?: number },
+): Promise<PersonalSchedule | null> {
+  const page = plannerViewSchema.shape.page.safeParse(options.page ?? 0);
+  if (!page.success) {
+    return null;
+  }
   return await options.db.transaction(async (db) => {
-    const data = await board({ ...options, db, personal: true });
+    const data = await board({ ...options, db, personalPage: page.data });
     if (!data) {
       return null;
     }
@@ -394,6 +417,8 @@ export async function readPersonalSchedule(options: ReadScope): Promise<Personal
         feed && feed.membership === data.accounts.get(options.userId)?.membership
           ? await calendarGeneration({ digest: feed.digest })
           : null,
+      page: page.data,
+      hasNext: data.hasNext,
       duties,
       dates: data.dates.map((day) => day.date),
     };
