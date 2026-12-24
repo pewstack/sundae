@@ -33,21 +33,19 @@ function lastAttempt(message: Delivery) {
 
 export function dispatchOptions(latest?: Delivery) {
   const now = Date.now();
-  const bookingAge = latest ? now - latest.createdAt.getTime() : 0;
-  const attemptAge = latest ? now - lastAttempt(latest).getTime() : 0;
+  if (!latest || (latest.retryAt && latest.retryAt.getTime() > now)) {
+    return { canRemind: false, canRetry: false, retryAt: latest?.retryAt?.toISOString() };
+  }
+  const bookingAge = now - latest.createdAt.getTime();
+  const attemptAge = now - lastAttempt(latest).getTime();
   // A restored plan can still have a pending request whose dispatch was superseded.
-  const retryable = latest?.outcome === 'failed' || latest?.outcome === 'superseded';
+  const retryable = latest.outcome === 'failed' || latest.outcome === 'superseded';
   return {
-    canRemind: Boolean(
-      latest &&
-      ((!latest.reminder && latest.outcome !== 'sending' && !retryable) ||
-        attemptAge >= 86_400_000),
-    ),
-    canRetry: Boolean(
-      latest &&
+    canRemind:
+      (!latest.reminder && latest.outcome !== 'sending' && !retryable) || attemptAge >= 86_400_000,
+    canRetry:
       (retryable || (latest.outcome === 'sending' && attemptAge >= 120_000)) &&
       bookingAge < 82_800_000,
-    ),
   };
 }
 

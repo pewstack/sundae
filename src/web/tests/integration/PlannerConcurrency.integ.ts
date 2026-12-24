@@ -1,3 +1,4 @@
+import { mock } from 'node:test';
 import { expect, test } from '@playwright/test';
 import { setChurchMembership } from '@sundae/app-churches/queries';
 import type {
@@ -58,7 +59,7 @@ function pausedDispatch() {
   return { dispatch, started: started.promise, finish: result.resolve };
 }
 
-function rateLimitedDispatch() {
+function rateLimitedDispatch(retryAfter = '2') {
   const paused = Promise.withResolvers<number>();
   const resume = Promise.withResolvers<null>();
   let attempts = 0;
@@ -72,7 +73,7 @@ function rateLimitedDispatch() {
         attempts += 1;
         return await Promise.resolve(
           attempts === 1
-            ? new Response(null, { status: 429, headers: { 'Retry-After': '2' } })
+            ? new Response(null, { status: 429, headers: { 'Retry-After': retryAfter } })
             : Response.json({ id: 'mail-1' }),
         );
       },
@@ -623,6 +624,62 @@ test.describe('Planner positions', () => {
 });
 
 test.describe('Planner dispatch', () => {
+  test('blocks manual retries across refreshes until the provider deadline', async () => {
+    await withPostgres(async (db) => {
+      const { id, positionId } = await assignReader(db);
+      const email = rateLimitedDispatch('60');
+      email.resume();
+      const scope = {
+        db,
+        churchId: 'north',
+        userId: 'editor',
+        locale: 'en',
+        dispatch: email.dispatch,
+        reviewedWarnings: [{ id: positionId, overlap: false, unavailable: false }],
+      };
+      const refresh = async () => {
+        const draft = await readPlanner({
+          db,
+          churchId: 'north',
+          canEdit: true,
+          coordinatorId: 'editor',
+          view: { tab: 'upcoming', page: 0, plan: id },
+        });
+        return draft?.team?.positions[0];
+      };
+      const retry = async () =>
+        await changeSchedule({ ...scope, change: { type: 'retry', id, positionId, version: 2 } });
+      let now = Date.now();
+      const clock = mock.method(Date, 'now', () => now);
+      try {
+        const change = { type: 'request', id, positionId, version: 1 };
+        expect(await changeSchedule({ ...scope, change })).toBe('ok');
+        const retryAt = new Date(now + 60_000).toISOString();
+        expect(await refresh()).toMatchObject({
+          delivery: 'failed',
+          canRetry: false,
+          canRemind: false,
+          retryAt,
+        });
+        expect(await retry()).toBe('conflict');
+        now += 59_999;
+        expect(await refresh()).toMatchObject({ canRetry: false, retryAt });
+        expect(await retry()).toBe('conflict');
+        expect(email.attempts()).toBe(1);
+
+        now += 1;
+        expect(await refresh()).toMatchObject({ canRetry: true });
+        const attempts = await Promise.all([retry(), retry()]);
+        expect(attempts.toSorted()).toEqual(['conflict', 'ok']);
+        expect(email.attempts()).toBe(2);
+        const history = await db.$client.query('SELECT outcome, retry_at FROM planner_delivery');
+        expect(history.rows).toEqual([{ outcome: 'sent', retry_at: null }]);
+      } finally {
+        clock.mock.restore();
+      }
+    });
+  });
+
   for (const { event, change, outcome } of [
     {
       event: 'the plan is cancelled',

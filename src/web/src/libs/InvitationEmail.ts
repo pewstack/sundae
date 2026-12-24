@@ -8,7 +8,7 @@ import { logger } from './Logger';
 
 type InvitationDelivery = {
   locale: Locale;
-  status?: Awaited<ReturnType<typeof sendEmail>>;
+  status?: Extract<Awaited<ReturnType<typeof sendEmail>>, string>;
 };
 
 // Better Auth awaits its email hook but returns only the invitation. Keep the
@@ -43,10 +43,11 @@ export async function sendInvitationEmail(data: {
       link: invitationLink(data.id, locale),
     }),
   });
+  const status = typeof result === 'string' ? result : result.outcome;
   if (delivery) {
-    delivery.status = result;
+    delivery.status = status;
   }
-  if (result === 'failed') {
+  if (status === 'failed') {
     logger.error('Organization invitation email failed');
   }
 }

@@ -87,7 +87,7 @@ async function prepareMessage(
     const retriedAt = new Date(Math.max(Date.now(), (latest.retriedAt?.getTime() ?? 0) + 1));
     const [claimed] = await db
       .update(delivery)
-      .set({ outcome: 'sending', retriedAt })
+      .set({ outcome: 'sending', retriedAt, retryAt: null })
       .where(eq(delivery.id, latest.id))
       .returning();
     return claimed ?? 'conflict';
@@ -358,9 +358,10 @@ async function finishDelivery(options: {
   db: DbExecutor;
   message: Booking;
   outcome: Exclude<Booking['outcome'], 'sending'>;
+  retryAt?: Date;
 }) {
-  const { db, message, outcome } = options;
-  await db.update(delivery).set({ outcome }).where(deliveryClaim(message));
+  const { db, message, outcome, retryAt } = options;
+  await db.update(delivery).set({ outcome, retryAt }).where(deliveryClaim(message));
 }
 
 // Release the locks before each provider call and any retry delay.
@@ -432,11 +433,15 @@ async function deliver(options: Options, target: DeliveryTarget): Promise<Planne
     }
     return true;
   };
-  const outcome = await options.dispatch(payload, canRetry).catch(() => 'failed' as const);
+  const result = await options.dispatch(payload, canRetry).catch(() => 'failed' as const);
   if (stopped) {
     return stopped;
   }
-  await finishDelivery({ db: options.db, message: target.message, outcome });
+  await finishDelivery({
+    db: options.db,
+    message: target.message,
+    ...(typeof result === 'string' ? { outcome: result } : result),
+  });
   return 'ok';
 }
 

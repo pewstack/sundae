@@ -289,7 +289,7 @@ export type Dispatch = (
     idempotencyKey: string;
   },
   canRetry: () => Promise<boolean>,
-) => Promise<DeliveryOutcome>;
+) => Promise<DeliveryOutcome | { outcome: 'failed'; retryAt: Date }>;
 
 export type Warnings = { overlap: boolean; unavailable: boolean };
 
@@ -309,6 +309,7 @@ export type TeamPosition = Position &
     reminder?: boolean;
     canRemind?: boolean;
     canRetry?: boolean;
+    retryAt?: string;
   };
 
 export type Team = {

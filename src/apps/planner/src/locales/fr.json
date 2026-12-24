@@ -318,6 +318,7 @@
     "delivery_sending": "Dans l’application · Envoi en cours…",
     "delivery_superseded": "Dans l’application · Envoi annulé",
     "delivery_failed": "Dans l’application · Échec de l’envoi",
+    "email_paused": "Envoi de courriels suspendu jusqu’au {time}. Actualisez ensuite la page pour voir les options d’envoi.",
     "delivery_unconfigured": "Dans l’application uniquement · Messagerie non configurée",
     "delivery_unverified": "Dans l’application uniquement · Adresse e-mail non vérifiée",
     "email_notifications": "Notifications par e-mail",

@@ -318,6 +318,7 @@
     "delivery_sending": "In app · Sending email…",
     "delivery_superseded": "In app · Email skipped",
     "delivery_failed": "In app · Email failed",
+    "email_paused": "Email paused until {time}. Refresh then to see sending options.",
     "delivery_unconfigured": "In app only · Email not configured",
     "delivery_unverified": "In app only · Email address unverified",
     "email_notifications": "Email notifications",

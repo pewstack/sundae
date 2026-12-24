@@ -337,6 +337,33 @@ describe(ServiceTeam, () => {
       .not.toBeInTheDocument();
   });
 
+  it('shows the provider deadline while email actions are unavailable', async () => {
+    const pending: TeamPosition = {
+      ...slides,
+      volunteer: grace,
+      status: 'pending',
+      delivery: 'failed',
+      lastSent: '2027-04-11T09:00:15Z',
+      canRemind: false,
+      canRetry: false,
+      retryAt: '2027-04-11T09:01:15Z',
+    };
+    const screen = await render(board({ positions: [pending], view: linked }));
+    const paused = page.getByText(/Email paused until .*9:01:15/u);
+    const retry = page.getByRole('button', { name: 'Retry email' });
+    await expect.element(paused).toBeVisible();
+    await expect.element(retry).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Send reminder' }))
+      .not.toBeInTheDocument();
+
+    await screen.rerender(
+      board({ positions: [{ ...pending, canRetry: true, retryAt: undefined }], view: linked }),
+    );
+    await expect.element(paused).not.toBeInTheDocument();
+    await expect.element(retry).toBeVisible();
+  });
+
   it('keeps the search and reviewed volunteer when switching between panel and dialog', async () => {
     const candidates = vi.fn<CandidateAction>().mockResolvedValue([
       { ...grace, ...flags, overlap: true },

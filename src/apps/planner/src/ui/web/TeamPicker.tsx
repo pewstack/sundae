@@ -41,6 +41,17 @@ function DeliveryStatus(props: { entry: TeamPosition; plan: Plan }) {
         timeStyle: 'short',
       })}{' '}
       · {t(`delivery_${entry.delivery}`)}
+      {entry.retryAt && (
+        <span className="block">
+          {t('email_paused', {
+            time: format.dateTime(new Date(entry.retryAt), {
+              timeZone: plan.timezone,
+              dateStyle: 'short',
+              timeStyle: 'medium',
+            }),
+          })}
+        </span>
+      )}
     </output>
   );
 }

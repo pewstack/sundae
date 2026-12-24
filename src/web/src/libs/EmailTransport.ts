@@ -11,16 +11,17 @@ export type EmailMessage = {
 const receipt = z.object({ id: z.string().min(1) });
 const maxAttempts = 3;
 
-function retryDelay(response: Response | undefined, attempt: number) {
-  const minimum = 500 * 2 ** attempt + Math.floor(Math.random() * 200);
+type AttemptResult = 'sent' | 'failed' | { outcome: 'failed'; retryAt: Date };
+
+function providerRetryAt(response: Response | undefined, now: number) {
   const retryAfter = response?.headers.get('Retry-After');
   if (!retryAfter) {
-    return minimum;
+    return null;
   }
-  const delay = /^\d+$/u.test(retryAfter)
-    ? Number(retryAfter) * 1000
-    : Date.parse(retryAfter) - Date.now();
-  return Number.isNaN(delay) ? minimum : Math.max(minimum, delay);
+  const retryAt = /^\d+$/u.test(retryAfter)
+    ? new Date(now + Number(retryAfter) * 1000)
+    : new Date(retryAfter);
+  return retryAt.getTime() > now ? retryAt : null;
 }
 
 async function outcome(response: Response) {
@@ -38,7 +39,7 @@ async function outcome(response: Response) {
 /**
  * Sends a single transactional message, keeping the same payload and key across retries.
  * @param options Sender credentials, recipient, content and optional transport overrides.
- * @returns Provider acceptance or a reason to use the in-app fallback.
+ * @returns Provider acceptance or failure, including any outstanding provider delay.
  */
 export async function deliverEmail(options: {
   apiKey?: string;
@@ -47,7 +48,7 @@ export async function deliverEmail(options: {
   canRetry?: () => Promise<boolean>;
   request?: typeof fetch;
   pause?: (milliseconds: number) => Promise<void>;
-}): Promise<'unconfigured' | 'sent' | 'failed'> {
+}): Promise<'unconfigured' | AttemptResult> {
   const { apiKey, from, message } = options;
   if (!apiKey || !from) {
     return 'unconfigured';
@@ -71,8 +72,9 @@ export async function deliverEmail(options: {
   const request = options.request ?? fetch;
   const pause = options.pause ?? wait;
 
-  async function attempt(index: number): Promise<'sent' | 'failed'> {
+  async function attempt(index: number): Promise<AttemptResult> {
     let response: Response | undefined;
+    let result: 'sent' | 'failed' | 'retry' = 'retry';
     try {
       response = await request('https://api.resend.com/emails', {
         method: 'POST',
@@ -82,18 +84,21 @@ export async function deliverEmail(options: {
         body,
         signal: AbortSignal.timeout(4000),
       });
-      const result = await outcome(response);
-      if (result !== 'retry') {
-        return result;
-      }
+      result = await outcome(response);
     } catch {
       // A timeout or incomplete response can occur after acceptance. Never log the payload.
     }
-    const delay = retryDelay(response, index);
-    if (index + 1 === maxAttempts || delay > 3000) {
-      return 'failed';
+    if (result === 'sent') {
+      return result;
     }
-    await pause(delay);
+    const now = Date.now();
+    const retryAt = providerRetryAt(response, now);
+    const delay = retryAt ? retryAt.getTime() - now : 0;
+    if (result === 'failed' || index + 1 === maxAttempts || delay > 3000) {
+      return retryAt ? { outcome: 'failed', retryAt } : 'failed';
+    }
+    const minimum = 500 * 2 ** index + Math.floor(Math.random() * 200);
+    await pause(Math.max(minimum, delay));
     if (options.canRetry && !(await options.canRetry())) {
       return 'failed';
     }

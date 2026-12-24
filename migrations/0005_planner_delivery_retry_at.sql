@@ -1,0 +1,1 @@
+ALTER TABLE "planner_delivery" ADD COLUMN "retry_at" timestamp with time zone;

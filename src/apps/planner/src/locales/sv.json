@@ -318,6 +318,7 @@
     "delivery_sending": "I appen · Skickar e-post…",
     "delivery_superseded": "I appen · E-postutskicket avbröts",
     "delivery_failed": "I appen · E-post misslyckades",
+    "email_paused": "E-postutskick pausade till {time}. Uppdatera då för att se sändningsalternativen.",
     "delivery_unconfigured": "Endast i appen · E-post är inte konfigurerad",
     "delivery_unverified": "Endast i appen · E-postadressen är inte verifierad",
     "email_notifications": "E-postaviseringar",

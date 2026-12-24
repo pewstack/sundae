@@ -9,9 +9,9 @@ import { withPostgres } from './PostgresFixture';
 
 const migrationsFolder = path.resolve(import.meta.dirname, '../../../../migrations');
 
-async function migrateThroughChurchLogo(db: Database) {
+async function migrateThrough(db: Database, index: number) {
   // Drizzle skips migrations at or before the last deployed timestamp.
-  const entries = journal.entries.slice(0, 3);
+  const entries = journal.entries.slice(0, index + 1);
   expect(entries[2]).toMatchObject({ tag: '0002_parallel_kate_bishop', when: 1_797_938_834_610 });
 
   const folder = test.info().outputPath('main');
@@ -65,7 +65,7 @@ test.describe('Drizzle migrations', () => {
 
   test('preserves the church logo when upgrading to Planner from main', async () => {
     await withPostgres(async (db) => {
-      await migrateThroughChurchLogo(db);
+      await migrateThrough(db, 2);
       const logo = buildObjectKey({
         owners: [
           { type: 'org', id: 'org' },
@@ -86,6 +86,28 @@ test.describe('Drizzle migrations', () => {
       await migrateTwice(db);
       const church = await db.$client.query("SELECT logo FROM church WHERE id = 'north'");
       expect(church.rows).toEqual([{ logo }]);
+    });
+  });
+
+  test('preserves failed deliveries without imposing a delay on upgrade', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 4);
+      await db.$client.query(`
+        INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
+        INSERT INTO church (id, name, slug, organization_id) VALUES ('north', 'North', 'north', 'org');
+        INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
+          VALUES ('north', 'sunday', 'Sunday', '', 'UTC', '09:00');
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+          VALUES ('north', 'plan', 'sunday', CURRENT_DATE, 'UTC', 'Sunday', '', '', '', '', '[]');
+        INSERT INTO planner_position (church_id, plan_id, id, name)
+          VALUES ('north', 'plan', 'piano', 'Piano');
+        INSERT INTO planner_delivery (church_id, id, position_id, request_id, reminder, locale, outcome)
+          VALUES ('north', 'message', 'piano', 'request', false, 'en', 'failed');
+      `);
+
+      await migrateTwice(db);
+      const history = await db.$client.query('SELECT id, outcome, retry_at FROM planner_delivery');
+      expect(history.rows).toEqual([{ id: 'message', outcome: 'failed', retry_at: null }]);
     });
   });
 });
