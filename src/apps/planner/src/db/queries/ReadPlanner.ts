@@ -2,7 +2,7 @@ import { churchTable } from '@sundae/app-churches/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { Plan, PlannerSnapshot, PlannerView } from '../../contracts';
-import { withoutChartDetails } from '../../Order';
+import { maxItems, withoutChartDetails } from '../../Order';
 import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { plannerViewSchema } from '../../validations';
 import {
@@ -273,7 +273,7 @@ export async function readPlanner(options: {
 /**
  * Lists upcoming destinations without disclosing draft notes or orders to Songs.
  * @param options Verified Planner and Songs access for this church.
- * @returns The next twenty editable services and their versions.
+ * @returns Up to twenty upcoming plans with room for a song, including their versions.
  */
 export async function readSongDestinations(options: {
   db: Database;
@@ -303,6 +303,7 @@ export async function readSongDestinations(options: {
         eq(plan.churchId, options.churchId),
         dateFilter('upcoming', plan),
         eq(plan.cancelled, false),
+        sql`jsonb_array_length(${plan.order}->'items') < ${maxItems}`,
       ),
     )
     .orderBy(plan.date, time, plan.id)

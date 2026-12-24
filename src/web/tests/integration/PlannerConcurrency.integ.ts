@@ -13,6 +13,7 @@ import {
   readCandidates,
   readPersonalSchedule,
   readPlanner,
+  readSongDestinations,
 } from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
 import { waitForBlockedQueries, withPostgres } from './PostgresFixture';
@@ -133,6 +134,56 @@ function manualSong(): OrderItem {
 }
 
 test.describe('Planner order', () => {
+  test('skips full plans in Songs and fills the last slot only once', async () => {
+    await withPostgres(async (db) => {
+      const { id } = await createPlan(db);
+      const items = Array.from({ length: 200 }, manualSong);
+      await db.$client.query('UPDATE planner_plan SET date = date + 20, service_order = $1', [
+        JSON.stringify({ targetMinutes: null, items: items.slice(0, -1) }),
+      ]);
+      await db.$client.query(
+        `INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme,
+                                  scripture, venue, notes, times, service_order)
+         SELECT church_id, gen_random_uuid(), service_type_id, date - days, timezone, title, theme,
+                scripture, venue, notes, times, $1
+         FROM planner_plan CROSS JOIN generate_series(1, 20) AS days`,
+        [JSON.stringify({ targetMinutes: null, items })],
+      );
+      const scope = {
+        db,
+        churchId: 'north',
+        canEdit: true,
+        songs: { userId: 'editor', canEdit: true },
+      };
+      expect(await readSongDestinations(scope)).toMatchObject([{ id, version: 1 }]);
+
+      const revisionId = crypto.randomUUID();
+      await db.$client.query(`
+        INSERT INTO song (church_id, id, title, writer, artist, credits, language, source)
+          VALUES ('north', 'song', 'Light', '', '', '', '', '');
+        INSERT INTO song_arrangement (church_id, id, song_id, name, revision)
+          VALUES ('north', 'band', 'song', 'Band', 1);
+        INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, search, published_by)
+          VALUES ('north', '${revisionId}', 'band', 1, '{"title":"Light","key":"G"}', 'light', 'Sam');
+      `);
+      const append = async (version: number) =>
+        await changePlanner({
+          ...scope,
+          change: { type: 'appendSong', id, version, revisionId, key: 'G' },
+        });
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute('SELECT id FROM planner_plan FOR UPDATE');
+        const writes = [append(1), append(1)];
+        await waitForBlockedQueries(db, 2);
+        return writes;
+      });
+      const results = await Promise.all(pending);
+      expect(results.toSorted()).toEqual(['conflict', 'ok']);
+      expect(await append(2)).toBe('collection_limit');
+      expect(await readSongDestinations(scope)).toEqual([]);
+    });
+  });
+
   test('waits for Songs revocation before authorizing a direct credit', async () => {
     await withPostgres(async (db) => {
       const { id } = await createPlan(db);
