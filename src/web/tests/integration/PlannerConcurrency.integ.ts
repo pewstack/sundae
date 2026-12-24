@@ -9,6 +9,7 @@ import type {
 import {
   changePlanner,
   changeSchedule,
+  planBatch,
   readCandidates,
   readPersonalSchedule,
   readPlanner,
@@ -21,17 +22,18 @@ async function createPlan(db: Database) {
   await initializeSongs(async (sql) => await db.$client.query(sql));
   const id = crypto.randomUUID();
   const serviceId = crypto.randomUUID();
+  const serviceTypeId = crypto.randomUUID();
   await db.$client.query(`
     UPDATE "user" SET email_verified = true WHERE id = 'reader';
     INSERT INTO church_app (id, church_id, app_id, enabled) VALUES ('planner-north', 'north', 'planner', true);
     UPDATE church_role SET permission = '{"planner.plans":["read"]}' WHERE id = 'north-member';
     INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
-      VALUES ('north', 'sunday', 'Sunday', '', 'UTC', '09:00');
+      VALUES ('north', '${serviceTypeId}', 'Sunday', '', 'UTC', '09:00');
     INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
-      VALUES ('north', '${id}', 'sunday', CURRENT_DATE + 7, 'UTC', 'Sunday', '', '', '', '',
+      VALUES ('north', '${id}', '${serviceTypeId}', CURRENT_DATE + 7, 'UTC', 'Sunday', '', '', '', '',
         '[{"id":"${serviceId}","dayOffset":0,"kind":"service","time":"09:00","label":""}]');
   `);
-  return { id, serviceId };
+  return { id, serviceId, serviceTypeId };
 }
 
 async function assignReader(db: Database) {
@@ -65,6 +67,47 @@ async function anotherOpening(db: Database) {
       VALUES ('north', '${id}', '${positionId}', 'Slides');
   `);
   return { id, positionId, version: 1 };
+}
+
+async function rotationOpenings(db: Database) {
+  const { serviceTypeId } = await createPlan(db);
+  const other = crypto.randomUUID();
+  // The rotations share one date and list volunteers in opposite orders.
+  await db.$client.query(`
+    UPDATE church_role SET permission = '{"planner.plans":["read"]}' WHERE id = 'north-editor';
+    INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
+      VALUES ('north', '${other}', 'Chapel', '', 'UTC', '09:00');
+    INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+      SELECT church_id, gen_random_uuid(), slot.type_id, date + slot.days, timezone, title, theme, scripture, venue, notes, times
+      FROM planner_plan CROSS JOIN (VALUES ('${serviceTypeId}', 7), ('${other}', 7), ('${other}', 14)) AS slot(type_id, days);
+    INSERT INTO planner_position (church_id, plan_id, id, name)
+      SELECT church_id, id, gen_random_uuid(), 'Piano' FROM planner_plan;
+  `);
+  return { serviceTypeId, other };
+}
+
+async function reviewRotation(db: Database, rotation: { serviceTypeId: string; users: string[] }) {
+  const period = await db.$client.query<{ from: string; to: string }>(
+    'SELECT min(date)::text AS "from", max(date)::text AS "to" FROM planner_plan WHERE service_type_id = $1',
+    [rotation.serviceTypeId],
+  );
+  const input = {
+    type: 'rotate',
+    name: 'Piano',
+    time: null,
+    every: 1,
+    ...period.rows[0],
+    ...rotation,
+  };
+  const options = { db, churchId: 'north', canEdit: true, coordinatorId: 'editor', input };
+  const review = await planBatch(options);
+  if (typeof review === 'string') {
+    throw new TypeError(review);
+  }
+  expect(review.dates).toMatchObject(
+    rotation.users.map((userId) => ({ userId, warnings: { overlap: false, unavailable: false } })),
+  );
+  return { ...options, fingerprint: review.fingerprint };
 }
 
 function manualSong(): OrderItem {
@@ -323,6 +366,76 @@ test.describe('Planner candidate review', () => {
         [request.positionId],
       );
       expect(rows.rows[0]?.membership).toBe(JSON.stringify(['two', rows.rows[0]?.id]));
+    });
+  });
+});
+
+test.describe('Planner rotations', () => {
+  test('commits only one of two reviewed rotations across overlapping service types', async () => {
+    await withPostgres(async (db) => {
+      const { serviceTypeId, other } = await rotationOpenings(db);
+      const first = await reviewRotation(db, { serviceTypeId, users: ['musician', 'reader'] });
+      const second = await reviewRotation(db, {
+        serviceTypeId: other,
+        users: ['reader', 'musician'],
+      });
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute(`SELECT id FROM "user" WHERE id='musician' FOR UPDATE`);
+        const one = planBatch(first);
+        await waitForBlockedQueries(db, 1);
+        const two = planBatch(second);
+        await waitForBlockedQueries(db, 2);
+        return [one, two];
+      });
+      const results = await Promise.all(pending);
+      expect(results).toContain('ok');
+      expect(results).toContain('conflict');
+      const winner = results[0] === 'ok' ? first.input : second.input;
+      const loser = results[0] === 'ok' ? other : serviceTypeId;
+      const rows = await db.$client.query(`
+        SELECT service_type_id, version, user_id FROM planner_position
+        JOIN planner_plan ON planner_plan.id = planner_position.plan_id ORDER BY version, date
+      `);
+      expect(rows.rows).toEqual([
+        { service_type_id: loser, version: 1, user_id: null },
+        { service_type_id: loser, version: 1, user_id: null },
+        ...winner.users.map((userId) => ({
+          service_type_id: winner.serviceTypeId,
+          version: 2,
+          user_id: userId,
+        })),
+      ]);
+    });
+  });
+
+  test('rejects a reviewed rotation after a concurrent availability change', async () => {
+    await withPostgres(async (db) => {
+      const { serviceTypeId } = await rotationOpenings(db);
+      const rotation = await reviewRotation(db, { serviceTypeId, users: ['musician', 'reader'] });
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute(`SELECT id FROM "user" WHERE id='reader' FOR UPDATE`);
+        const availability = changeSchedule({
+          db,
+          churchId: 'north',
+          userId: 'reader',
+          locale: 'en',
+          change: { type: 'availability', date: rotation.input.to, unavailable: true },
+          dispatch: () => {
+            throw new Error('Unexpected dispatch');
+          },
+        });
+        await waitForBlockedQueries(db, 1);
+        const write = planBatch(rotation);
+        await waitForBlockedQueries(db, 2);
+        return { availability, write };
+      });
+      expect(await pending.availability).toBe('ok');
+      expect(await pending.write).toBe('conflict');
+      const changed = await db.$client.query(`
+        SELECT version, user_id FROM planner_position JOIN planner_plan ON planner_plan.id = planner_position.plan_id
+        WHERE version <> 1 OR user_id IS NOT NULL
+      `);
+      expect(changed.rows).toEqual([]);
     });
   });
 });

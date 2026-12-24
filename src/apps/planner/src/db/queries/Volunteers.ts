@@ -27,6 +27,16 @@ type Account = {
   canReadSongs?: boolean;
 };
 
+// Serialize bookings across plans with availability changes. Dispatch takes share locks in the same order.
+export async function lockVolunteers(db: DbExecutor, userIds: string[]) {
+  await db
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(inArray(userTable.id, userIds))
+    .orderBy(userTable.id)
+    .for('no key update');
+}
+
 async function lockRoster(scope: ChurchScope, ids?: string[]) {
   const { db, churchId } = scope;
   // Match setChurchMembership: lock organization memberships before church memberships.
@@ -125,7 +135,7 @@ export async function roster(
       ),
     )
     .where(and(eq(churchTable.id, churchId), userIds ? inArray(userTable.id, userIds) : undefined))
-    .orderBy(userTable.name, userTable.id);
+    .orderBy(...(dispatch ? [userTable.id] : [userTable.name, userTable.id]));
   const rows = scope.lock
     ? await query.for('share', { of: dispatch ? [churchAppTable, userTable] : churchAppTable })
     : await query;

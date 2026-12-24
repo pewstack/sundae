@@ -7,7 +7,7 @@ import { digest } from './Digest';
 import { dutyWarnings } from './DutyWarnings';
 import { scheduleStarts } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
-import { roster } from './Volunteers';
+import { lockVolunteers, roster } from './Volunteers';
 
 type Scope = ChurchScope & { coordinatorId: string; fingerprint?: string };
 type Accounts = Awaited<ReturnType<typeof roster>>;
@@ -35,6 +35,10 @@ async function candidates(scope: Scope, input: Rotation) {
     )
     .orderBy(plan.id)
     .for('update');
+  // Match individual assignments: lock plans first, then volunteers before rechecking duties.
+  if (scope.fingerprint !== undefined && records.length) {
+    await lockVolunteers(db, input.users);
+  }
   const rows = await db
     .select()
     .from(position)

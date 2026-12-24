@@ -1,4 +1,3 @@
-import { userTable } from '@sundae/app-users/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
 import type {
@@ -24,7 +23,7 @@ import {
   warningsChanged,
 } from './ReadSchedule';
 import type { ChurchScope, PositionRow } from './Volunteers';
-import { roster, assignee, locksSchedule, positionsFor } from './Volunteers';
+import { roster, assignee, locksSchedule, lockVolunteers, positionsFor } from './Volunteers';
 
 type Options = {
   db: Database;
@@ -138,15 +137,6 @@ async function addPosition(options: {
   return 'ok';
 }
 
-// Serialize bookings across plans with availability changes. Dispatch takes a share lock.
-async function lockVolunteer(db: DbExecutor, userId: string) {
-  await db
-    .select({ id: userTable.id })
-    .from(userTable)
-    .where(eq(userTable.id, userId))
-    .for('no key update');
-}
-
 async function assign(options: {
   scope: Scope;
   draft: typeof plan.$inferSelect & Schedule;
@@ -164,7 +154,7 @@ async function assign(options: {
     return 'conflict';
   }
   if (member) {
-    await lockVolunteer(db, member.userId);
+    await lockVolunteers(db, [member.userId]);
     if (!activeSchedule(draft, target.serviceId)) {
       return 'conflict';
     }
@@ -292,7 +282,7 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
     if (!accounts.has(userId)) {
       return 'unavailable';
     }
-    await lockVolunteer(db, userId);
+    await lockVolunteers(db, [userId]);
     if (change.unavailable) {
       await db
         .insert(unavailable)
