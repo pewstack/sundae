@@ -1729,9 +1729,14 @@ test.describe('Volunteer scheduling', () => {
     );
     await expect(reader.getByRole('button', { name: 'Plan multiple services' })).toHaveCount(0);
     await expect(reader.getByRole('heading', { name: 'Volunteer workload' })).toHaveCount(0);
-    await reader.goto(inbox);
+    await reader.getByRole('button', { name: 'Toggle sidebar' }).click();
+    const drawer = reader.getByRole('dialog', { name: 'Workspace navigation' });
+    await drawer.getByRole('link', { name: 'My schedule', exact: true }).click();
+    await expect(reader).toHaveURL(inbox);
     await reader.getByLabel('Date', { exact: true }).fill('2030-02-27');
-    await reader.getByRole('button', { name: 'Add date' }).press('Enter');
+    const addDate = reader.getByRole('button', { name: 'Add date' });
+    await expect(addDate).toBeEnabled();
+    await addDate.press('Enter');
     await expect(reader.getByRole('button', { name: 'Remove 2030-02-27' })).toBeVisible();
     await page.goto(draft);
     await page.setViewportSize({ width: 320, height: 740 });
