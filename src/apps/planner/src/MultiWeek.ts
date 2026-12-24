@@ -8,10 +8,11 @@ import type {
   Position,
   Recurrence,
   ServiceOrder,
+  TeamPosition,
 } from './contracts';
 import { includesService, maxItems, orderedItems, validOrderScope } from './Order';
 import { dateAtOffset, dayOffset } from './Schedule';
-import { positionGroup } from './Volunteers';
+import { appliesToService, positionGroup } from './Volunteers';
 
 export function periodLength(period: Period) {
   return dayOffset(period.from, period.to) + 1;
@@ -48,7 +49,8 @@ export function musicReadiness(service: Pick<OverviewService, 'songs' | 'missing
   return service.keyed === service.songs ? 'ready' : 'draft';
 }
 
-export function roleCoverage(roles: OverviewRole[]) {
+// Each defined position counts once, even after its duty ends.
+export function roleCoverage(roles: Pick<TeamPosition, 'status'>[]) {
   return {
     required: roles.length,
     accepted: roles.filter((role) => role.status === 'accepted').length,
@@ -72,7 +74,7 @@ export function serviceSummary(options: {
   );
   const opening = appearances.find((item) => item.section === 'during');
   const songs = included.filter((item) => item.kind === 'song');
-  const roles = positions?.filter((row) => row.serviceId === null || row.serviceId === slot.id);
+  const roles = positions?.filter((row) => appliesToService(row, slot.id));
   return {
     serviceId: slot.id,
     time: slot.time,

@@ -17,7 +17,7 @@ import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { Plan, Team, TeamPosition } from '../../contracts';
-import { positionGroup } from '../../Volunteers';
+import { appliesToService, positionGroup } from '../../Volunteers';
 import type { useTeamChange } from './TeamControls';
 import {
   GroupField,
@@ -189,7 +189,6 @@ function PositionGroup(props: {
   group: string | null;
   entries: TeamPosition[];
   selected?: TeamPosition;
-  locked: boolean;
   disabled: boolean;
   focus?: TeamFocus;
   onAdd?: (button: HTMLButtonElement) => void;
@@ -228,7 +227,7 @@ function PositionGroup(props: {
           >
             <ChevronDownIcon className={expanded ? undefined : '-rotate-90'} aria-hidden="true" />
             {group}
-            {!props.locked && (
+            {!props.plan.cancelled && (
               <span className="text-body-sm" data-numeric>
                 <span aria-hidden="true">
                   {count}/{total}
@@ -284,13 +283,11 @@ export function ServiceTeam(
     button: HTMLButtonElement;
     version: number;
   }>();
-  const locked = plan.cancelled || Boolean(team.withdrawOnly);
-  const ended = serviceId && team.endedServiceIds?.includes(serviceId);
-  const positions = team.positions.filter(
-    (row) => !serviceId || !row.serviceId || row.serviceId === serviceId,
-  );
+  const ended =
+    Boolean(team.withdrawOnly) || (serviceId && team.endedServiceIds?.includes(serviceId));
+  const positions = team.positions.filter((row) => appliesToService(row, serviceId));
   const groups = teamGroups(positions);
-  const canAdd = !locked && !ended && team.positions.length < 100;
+  const canAdd = !plan.cancelled && !ended && team.positions.length < 100;
   return (
     <section
       className="@container/teams grid min-w-0 gap-2 border-t border-border print:hidden"
@@ -302,12 +299,12 @@ export function ServiceTeam(
         <TeamError error="conflict" onRefresh={props.onRefresh} />
       )}
       {props.missing && <Alert variant="warning">{t('position_missing')}</Alert>}
-      {locked ? (
-        <Alert variant="warning">{t(plan.cancelled ? 'schedule_locked' : 'duty_ended')}</Alert>
+      {plan.cancelled ? (
+        <Alert variant="warning">{t('schedule_locked')}</Alert>
       ) : (
         <BoardCoverage positions={positions} />
       )}
-      {ended && <Alert variant="warning">{t('duty_ended')}</Alert>}
+      {!plan.cancelled && ended && <Alert variant="warning">{t('duty_ended')}</Alert>}
       <div className="grid min-w-0 gap-3 @md/teams:grid-cols-2 @2xl/teams:grid-cols-3">
         {[...groups].map(([group, entries]) => (
           <PositionGroup
@@ -316,7 +313,6 @@ export function ServiceTeam(
             group={group}
             entries={entries}
             selected={props.selected}
-            locked={locked}
             disabled={props.save.disabled}
             focus={props.focus?.group === group ? props.focus : undefined}
             onSelect={props.onSelect}

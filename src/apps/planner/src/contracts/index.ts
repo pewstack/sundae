@@ -300,6 +300,7 @@ export type TeamPosition = Position &
   Warnings & {
     volunteer?: Volunteer;
     status: ResponseStatus | 'open' | 'revoked';
+    locksSchedule?: boolean;
     delivery?: DeliveryState;
     lastSent?: string;
     reminder?: boolean;

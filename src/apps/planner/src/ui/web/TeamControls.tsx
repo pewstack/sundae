@@ -25,6 +25,7 @@ import type {
   TeamPosition,
   Warnings,
 } from '../../contracts';
+import { roleCoverage } from '../../MultiWeek';
 import { chronological } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
 
@@ -179,9 +180,10 @@ export function teamGroups(positions: TeamPosition[]) {
 }
 
 export function staffing(positions: TeamPosition[]) {
+  const { accepted, required } = roleCoverage(positions);
   return {
-    count: positions.filter((row) => row.status === 'accepted').length,
-    total: positions.length,
+    count: accepted,
+    total: required,
     open: positions.filter((row) => row.status === 'open').length,
   };
 }

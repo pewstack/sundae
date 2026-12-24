@@ -8,11 +8,12 @@ import type {
   PlanSummary,
   PlanTime,
 } from '../../contracts';
+import { roleCoverage } from '../../MultiWeek';
 import { planChanges } from '../../Publication';
 import { localDate, maxDayOffset } from '../../Schedule';
 import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
 import type { ChurchScope } from './Volunteers';
-import { assignee, leaderAccounts, positionsFor, resolveOrder } from './Volunteers';
+import { assignee, leaderAccounts, positionsFor, resolveOrder, staffingRole } from './Volunteers';
 
 export const pageSize = 20;
 type Source = typeof plan | typeof publication;
@@ -172,13 +173,10 @@ async function draftSummaries(scope: IndexScope, rows: PlanSummary[]): Promise<P
   const comparisons = new Map(pairs.map((pair) => [pair.draft.id, pair]));
   return rows.map((row) => {
     const slots = byPlan.get(row.id) ?? [];
-    const coverage = coordinatorId
-      ? {
-          required: slots.length,
-          accepted: slots.filter((slot) => slot.status === 'accepted' && assignee(slot, accounts))
-            .length,
-        }
-      : undefined;
+    const coverage =
+      coordinatorId && !row.cancelled
+        ? roleCoverage(slots.map((slot) => staffingRole(slot, assignee(slot, accounts))))
+        : undefined;
     const pair = comparisons.get(row.id);
     const summary = { ...row, ...(coverage && { coverage }) };
     if (!pair) {

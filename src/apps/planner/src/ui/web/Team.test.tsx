@@ -160,6 +160,43 @@ describe(ServiceTeam, () => {
     await expect.element(panel.getByRole('progressbar')).not.toBeInTheDocument();
   });
 
+  it('opens an ended position from its service link and keeps the full plan count', async () => {
+    const candidates = vi.fn<CandidateAction>();
+    const team: Team = {
+      volunteers: [],
+      endedServiceIds: [early.id],
+      positions: [
+        { ...slides, serviceId: early.id, status: 'assigned', volunteer: grace },
+        { ...slides, id: 'host', name: 'Host', status: 'accepted', volunteer: ben },
+        { ...slides, id: 'sound', name: 'Sound', serviceId: 'late' },
+      ],
+    };
+    const screen = await render(
+      board({ team, candidates, view: { ...linked, serviceId: early.id } }),
+    );
+    const panel = page.getByRole('tabpanel', { name: 'Teams' });
+    const picker = page.getByRole('complementary', { name: 'Slides' });
+    await expect.element(picker.getByText('Grace Park')).toBeVisible();
+    await expect.element(picker.getByText(messages.Planner.duty_ended)).toBeVisible();
+    await expect
+      .element(picker.getByRole('button', { name: 'Send request' }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(picker.getByRole('button', { name: 'Clear assignment' }))
+      .not.toBeInTheDocument();
+    await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 2 confirmed');
+    await userEvent.keyboard('{Escape}');
+    const rail = page.getByRole('complementary', { name: 'Plan information' });
+    await rail.getByRole('button', { name: /1 of 3 confirmed/u }).click();
+    await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 3 confirmed');
+    await screen.rerender(board({ team: { ...team, withdrawOnly: true }, candidates }));
+    await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 3 confirmed');
+    await expect
+      .element(panel.getByRole('button', { name: 'Add position' }))
+      .not.toBeInTheDocument();
+    expect(candidates).not.toHaveBeenCalled();
+  });
+
   it('opens the requested group by keyboard and restores the rail and row on Escape', async () => {
     const schedule = vi.fn<ScheduleAction>();
     const candidates = vi.fn<CandidateAction>().mockResolvedValue([]);

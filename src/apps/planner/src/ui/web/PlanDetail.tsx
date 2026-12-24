@@ -10,6 +10,7 @@ import type {
   PlannerPanel,
   PlannerSnapshot,
 } from '../../contracts';
+import { appliesToService } from '../../Volunteers';
 import { CompletionDialog } from './CompletionDialog';
 import { MusicView } from './MusicView';
 import { hideCharts } from './OrderDraft';
@@ -98,9 +99,7 @@ function teamSelection(props: DetailProps, editing: boolean) {
   const entry =
     props.panel === 'teams' && !props.invalidService
       ? team?.positions.find(
-          (row) =>
-            row.id === positionId &&
-            (!service.selected || !row.serviceId || row.serviceId === service.selected),
+          (row) => row.id === positionId && appliesToService(row, service.selected),
         )
       : undefined;
   return { team, entry };
@@ -214,15 +213,16 @@ function PlanPanels(props: Panels) {
         team={team}
         music={Boolean(props.music)}
         onTeams={(group) => {
-          if (group === undefined) {
-            handlePanel('teams');
-            teamsTab.current?.focus();
-          } else {
-            editor.leave(() => {
+          editor.leave(() => {
+            props.onPanel('teams', { allTimes: true });
+            if (group === undefined) {
+              requestAnimationFrame(() => {
+                teamsTab.current?.focus();
+              });
+            } else {
               setFocus({ group });
-              props.onPanel('teams', { allTimes: true });
-            });
-          }
+            }
+          });
         }}
       />
       <Tabs

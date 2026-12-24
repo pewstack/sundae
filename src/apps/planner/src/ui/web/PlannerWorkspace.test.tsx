@@ -640,6 +640,7 @@ describe(PlannerWorkspace, () => {
           name: 'Piano',
           serviceId: early.id,
           status: 'pending',
+          locksSchedule: true,
           overlap: false,
           unavailable: false,
         },
@@ -672,7 +673,14 @@ describe(PlannerWorkspace, () => {
     await screen.rerender(
       workspace(verify, {
         plan: { ...plan, version },
-        team: { ...team, positions: team.positions.map((row) => ({ ...row, status: 'open' })) },
+        team: {
+          ...team,
+          positions: team.positions.map((row) => ({
+            ...row,
+            status: 'open',
+            locksSchedule: false,
+          })),
+        },
         schedule,
       }),
     );
@@ -743,6 +751,7 @@ describe(PlannerWorkspace, () => {
           serviceId: null,
           volunteer,
           status: 'pending',
+          locksSchedule: true,
           overlap: false,
           unavailable: false,
           canRetry: true,

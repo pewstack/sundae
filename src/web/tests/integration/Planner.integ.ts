@@ -2978,6 +2978,8 @@ test.describe('Volunteer scheduling', () => {
     });
     expect(result?.plans[1]?.cancelled).toBe(true);
     expect(JSON.stringify(result?.plans[1])).not.toMatch(/roles|coverage/u);
+    const index = await detail(cancelled.id);
+    expect(index?.plans.find((row) => row.id === cancelled.id)?.coverage).toBeUndefined();
     expect(JSON.stringify(result?.plans)).not.toMatch(/membership|musician|requestId|userId/u);
     const restricted = await overview(north, 'musician');
     expect(JSON.stringify(restricted)).not.toMatch(/roles|coverage|team|Sound|Max/u);
@@ -3328,10 +3330,86 @@ test.describe('Volunteer scheduling', () => {
     expect(await openings()).toEqual([]);
   });
 
-  test('removes a withdrawn morning position and its time while keeping the evening service', async () => {
+  function betweenServices() {
+    // Keep local time between 06:00 and 18:00 regardless of when the test runs.
+    const now = new Date();
+    const hour = now.getUTCHours();
+    const timezone = hour >= 6 && hour < 18 ? 'UTC' : 'Pacific/Tarawa';
+    const date = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(now);
     const times = plan.times
       .filter((slot) => slot.kind === 'service')
       .map((slot) => ({ ...slot, time: slot.id === serviceId ? '03:00' : '22:00' }));
+    return { date, timezone, times };
+  }
+
+  test('keeps coverage and position links consistent after the first service ends', async () => {
+    const { db } = store;
+    const { date, timezone, times } = betweenServices();
+    const evening = times.find((slot) => slot.id !== serviceId)?.id;
+    expect(await store.save({ type: 'plan', plan: { ...plan, date, timezone, times } })).toBe('ok');
+    await db.$client.query(
+      `INSERT INTO planner_position
+        (church_id, plan_id, id, name, service_id, user_id, membership, status) VALUES
+        ('north', $1, gen_random_uuid(), 'Door', $2, null, null, null),
+        ('north', $1, gen_random_uuid(), 'Piano', $2, 'musician', '["b","direct"]', 'assigned'),
+        ('north', $1, gen_random_uuid(), 'Reader', $2, 'musician', '["b","direct"]', 'declined'),
+        ('north', $1, gen_random_uuid(), 'Sound', $2, 'musician', 'former', 'accepted'),
+        ('north', $1, gen_random_uuid(), 'Slides', null, 'editor', '["a",null]', 'accepted'),
+        ('north', $1, gen_random_uuid(), 'Host', $3, null, null, null)`,
+      [plan.id, serviceId, evening],
+    );
+    const scope = { ...north, db, coordinatorId: 'editor' };
+    const snapshot = await detail(plan.id);
+    const matrix = await readOverview({ ...scope, view: { from: date, to: date } });
+    const summary = matrix?.plans[0];
+    const coverage = { required: 6, accepted: 1 };
+    expect(snapshot?.plans[0]?.coverage).toEqual(coverage);
+    expect(summary?.coverage).toEqual(coverage);
+    expect(summary?.services.map((slot) => slot.coverage)).toEqual([
+      { required: 5, accepted: 1 },
+      { required: 2, accepted: 1 },
+    ]);
+    expect(snapshot?.team?.endedServiceIds).toEqual([serviceId]);
+    expect(snapshot?.team?.positions).toHaveLength(coverage.required);
+    const links =
+      summary?.services.flatMap((slot) =>
+        (slot.roles ?? []).map((role) => ({ role, serviceId: slot.serviceId })),
+      ) ?? [];
+    expect(links).toHaveLength(7);
+    await Promise.all(
+      links.map(async ({ role, serviceId: selected }) => {
+        const linked = await readPlanner({
+          ...scope,
+          view: {
+            ...upcoming,
+            plan: plan.id,
+            panel: 'teams',
+            serviceId: selected,
+            positionId: role.id,
+          },
+        });
+        const entry = linked?.team?.positions.find((row) => row.id === role.id);
+        expect(entry).toMatchObject({ serviceId: role.serviceId, status: role.status });
+      }),
+    );
+    expect(await openings()).toMatchObject([{ position: { name: 'Host' } }]);
+
+    await db.$client.query("UPDATE planner_plan SET date='2021-03-07' WHERE id=$1", [plan.id]);
+    await db.$client.query("UPDATE planner_position SET membership='former' WHERE name='Piano'");
+    const ended = await readPlanner({ ...scope, view: { ...past, plan: plan.id, panel: 'teams' } });
+    expect(ended?.plans[0]?.coverage).toEqual(coverage);
+    expect(ended?.team?.positions).toHaveLength(coverage.required);
+    expect(ended?.team?.positions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Sound', status: 'revoked', locksSchedule: true }),
+        expect.objectContaining({ name: 'Piano', status: 'revoked', locksSchedule: false }),
+      ]),
+    );
+    expect(await openings()).toEqual([]);
+  });
+
+  test('removes a withdrawn morning position and its time while keeping the evening service', async () => {
+    const { date, timezone, times } = betweenServices();
     const target = await create('2031-03-02', times);
     const unsent = await create('2031-03-09', times);
     const { id } = target;
@@ -3340,11 +3418,6 @@ test.describe('Volunteer scheduling', () => {
     const inbox = await personal();
     const requestId = inbox?.duties[0]?.requestId ?? '';
 
-    // Keep local time between 06:00 and 18:00 regardless of when the test runs.
-    const now = new Date();
-    const hour = now.getUTCHours();
-    const timezone = hour >= 6 && hour < 18 ? 'UTC' : 'Pacific/Tarawa';
-    const date = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(now);
     await store.db.$client.query('UPDATE planner_plan SET date=$1, timezone=$2', [date, timezone]);
     const draft = await detail(id);
     expect(draft?.team).toMatchObject({

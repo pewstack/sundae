@@ -22,7 +22,7 @@ import {
 } from '../index';
 import { calendarGeneration } from './Digest';
 import type { ChurchScope, PositionRow } from './Volunteers';
-import { roster, assignee, definition, locksSchedule, positionsFor, vacant } from './Volunteers';
+import { roster, assignee, locksSchedule, positionsFor, staffingRole } from './Volunteers';
 
 type ReadScope = { db: Database; churchId: string; userId: string };
 type Delivery = typeof delivery.$inferSelect;
@@ -71,10 +71,6 @@ type BoardScope = ChurchScope & {
   planId?: string;
 };
 type Accounts = Awaited<ReturnType<typeof roster>>;
-
-function visibleAfterEnd(row: PositionRow) {
-  return locksSchedule(row) || vacant(row);
-}
 
 async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: number) {
   const { db, churchId, personal, userId, planId } = scope;
@@ -163,9 +159,8 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
     if (scope.openingsOnly && user && row.position.status === 'accepted') {
       return false;
     }
-    return planId
-      ? row.position.planId === planId && (times.length || visibleAfterEnd(row.position))
-      : times.length;
+    // The plan board includes ended positions. Personal schedules and openings only show remaining duties.
+    return planId ? row.position.planId === planId : times.length > 0;
   });
   const users = new Set(
     visible.flatMap(({ user, intervals }) => (user && intervals.length ? [user.userId] : [])),
@@ -222,11 +217,9 @@ export async function warningsChanged(
 }
 
 function positionDetails(row: PositionRow, user: ReturnType<typeof assignee>) {
-  const inactiveStatus = row.status ? 'revoked' : 'open';
-  const status: TeamPosition['status'] = user ? (row.status ?? 'open') : inactiveStatus;
   return {
-    ...definition(row),
-    status,
+    ...staffingRole(row, user),
+    locksSchedule: locksSchedule(row),
     volunteer: user ? { userId: user.userId, name: user.name } : undefined,
   };
 }
@@ -267,8 +260,8 @@ async function readLockedTeam(
   scope: ChurchScope & { userId: string; active: Plan },
 ): Promise<Team | undefined> {
   const positions = await positionsFor(scope, scope.active.id);
-  const visible = positions.filter(scope.active.cancelled ? locksSchedule : visibleAfterEnd);
-  if (!visible.length) {
+  const visible = scope.active.cancelled ? positions.filter(locksSchedule) : positions;
+  if (scope.active.cancelled && !visible.length) {
     return undefined;
   }
   const ids = visible.flatMap((row) => (row.userId ? [row.userId] : []));

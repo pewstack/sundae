@@ -154,7 +154,7 @@ export function PlanRail(props: {
       )}
     >
       <Schedule plan={plan} />
-      {team && !team.withdrawOnly && <Coverage team={team} onTeams={props.onTeams} />}
+      {team && !plan.cancelled && <Coverage team={team} onTeams={props.onTeams} />}
       {plan.notes && (
         <RailSection title={t('plan_notes')}>
           <p className="whitespace-pre-wrap">{plan.notes}</p>

@@ -6,6 +6,10 @@ export function positionGroup(group: Position['group']) {
   return label.length ? label : null;
 }
 
+export function appliesToService(position: Position, serviceId?: string) {
+  return !serviceId || position.serviceId === null || position.serviceId === serviceId;
+}
+
 export function slotMinutes(slot: Pick<PlanTime, 'kind' | 'minutes'>) {
   return slot.minutes ?? (slot.kind === 'arrival' ? 15 : 60);
 }

@@ -22,8 +22,8 @@ import {
 import { churchCalendar } from './ChurchCalendar';
 import type { Scope } from './Music';
 import { publishedTypes, readSnapshot } from './ReadPlanner';
-import type { ChurchScope, PositionRow } from './Volunteers';
-import { assignee, definition, roster } from './Volunteers';
+import type { ChurchScope } from './Volunteers';
+import { assignee, roster, staffingRole } from './Volunteers';
 
 async function overviewRows(options: {
   db: DbExecutor;
@@ -79,17 +79,6 @@ function copyChoices(items: OrderItem[], times: PlanTime[]) {
   }));
 }
 
-function overviewRole(row: PositionRow, member?: { name: string }): OverviewRole {
-  const slot = definition(row);
-  if (!row.status) {
-    return { ...slot, status: 'open' };
-  }
-  if (!member) {
-    return { ...slot, status: 'revoked' };
-  }
-  return { ...slot, status: row.status, ...(member.name && { volunteerName: member.name }) };
-}
-
 async function teamStats(
   options: ChurchScope & { coordinatorId: string; period: Period; records: Records },
 ) {
@@ -116,9 +105,9 @@ async function teamStats(
       continue;
     }
     const member = assignee(row, accounts);
-    const slot = overviewRole(row, member);
+    const slot = staffingRole(row, member);
     const slots = byPlan.get(record.id) ?? [];
-    slots.push(slot);
+    slots.push({ ...slot, ...(row.status && member?.name && { volunteerName: member.name }) });
     byPlan.set(record.id, slots);
     if (record.date < period.from) {
       continue;
