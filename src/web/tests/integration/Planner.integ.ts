@@ -3018,6 +3018,15 @@ test.describe('Volunteer scheduling', () => {
     expect(adjacent?.rows).toMatchObject([{ planId: second.id, position: { overlap: false } }]);
   });
 
+  test('opens the first month with an unfilled position after a fully staffed month', async () => {
+    const march = await create('2031-03-02');
+    expect(await schedule({ ...march, type: 'request', version: 3 })).toBe('ok');
+    await accept(march.id);
+    const april = await create('2031-04-06');
+    const page = await readOpenings({ db: store.db, churchId: 'north', userId: 'editor' });
+    expect(page).toMatchObject({ month: '2031-04', rows: [{ planId: april.id }] });
+  });
+
   test('hides accepted positions from openings but keeps their rehearsal conflicts', async () => {
     const first = await create('2031-03-02');
     expect(await schedule({ ...first, type: 'request', version: 3 })).toBe('ok');
@@ -4353,7 +4362,10 @@ test.describe('Volunteer scheduling', () => {
       ...recurrence,
       lessons: { [period.from]: { theme: 'Freedom', scripture: 'Exodus 1' } },
     };
+    const invalid = { ...input, lessons: { '2035-01-01': { theme: '', scripture: '' } } };
+    expect(await batch(invalid, review.fingerprint)).toBe('invalid');
     expect(await batch(input, review.fingerprint)).toBe('ok');
+    expect(await batch(input, review.fingerprint)).toBe('conflict');
     expect(await batch(recurrence, review.fingerprint)).toBe('conflict');
     const repeated = await preview(recurrence);
     expect(repeated.dates.every((row) => row.skip === 'duplicate_date')).toBeTruthy();

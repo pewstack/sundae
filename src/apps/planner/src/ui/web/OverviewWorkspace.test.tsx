@@ -86,8 +86,8 @@ const plan = {
   title: 'Living water',
   service: sunday.name,
   serviceTypeId: sunday.id,
-  series: 'Rivers',
-  season: 'Spring',
+  series: 'Living  rivers',
+  season: 'Early  spring',
   speaker: 'Anna',
   scripture: 'John 4',
   theme: 'Water',
@@ -525,13 +525,13 @@ describe(OverviewWorkspace, () => {
     await page.getByRole('button', { name: 'Clear filters' }).click();
     expect(onPeriod).toHaveBeenLastCalledWith(period, false, {});
     await page.getByRole('button', { name: 'Filters', exact: true }).click();
-    await page.getByLabelText('Sermon series').selectOptions('Rivers');
-    await page.getByLabelText('Season', { exact: true }).selectOptions('Spring');
+    await page.getByLabelText('Sermon series').selectOptions('Living  rivers');
+    await page.getByLabelText('Season', { exact: true }).selectOptions('Early  spring');
     await page.getByLabelText('Through').fill('2027-06-01');
     await page.getByRole('button', { name: 'Apply filters' }).click();
     expect(onPeriod).toHaveBeenLastCalledWith({ ...period, to: '2027-06-01' }, false, {
-      series: 'Rivers',
-      season: 'Spring',
+      series: 'Living  rivers',
+      season: 'Early  spring',
     });
   });
 

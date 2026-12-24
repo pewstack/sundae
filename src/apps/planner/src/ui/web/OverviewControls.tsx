@@ -103,7 +103,9 @@ function FilterForm(props: OverviewFilters) {
               >
                 <NativeSelectOption value="">{t('all')}</NativeSelectOption>
                 {[...names].map((name) => (
-                  <NativeSelectOption key={name}>{name}</NativeSelectOption>
+                  <NativeSelectOption key={name} value={name}>
+                    {name}
+                  </NativeSelectOption>
                 ))}
               </NativeSelect>
             </Field>

@@ -24,8 +24,7 @@ const slots = sql`${scheduleSlots}
 
 async function initialMonth(scope: ChurchScope, options: { today: string; opening: SQL }) {
   const { today, opening } = options;
-  // Seek the next service on the date index. Only earlier dates need a position
-  // lookup to retain an ongoing duty or a rehearsal after the service.
+  // The date index bounds the scan, but only a real remaining duty can set the month.
   const [first] = await scope.db
     .select({ date: plan.date })
     .from(plan)
@@ -34,9 +33,7 @@ async function initialMonth(scope: ChurchScope, options: { today: string; openin
         eq(plan.churchId, scope.churchId),
         active,
         sql`${plan.date} >= ${today}::date - ${maxDayOffset + 2}::int`,
-        sql`(${plan.date} > ${today}::date + 1 OR EXISTS (
-          SELECT FROM ${position} WHERE ${positionOnPlan} AND ${opening}
-        ))`,
+        sql`EXISTS (SELECT FROM ${position} WHERE ${positionOnPlan} AND ${opening})`,
       ),
     )
     .orderBy(plan.date, plan.id)

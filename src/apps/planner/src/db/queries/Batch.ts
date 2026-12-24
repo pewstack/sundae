@@ -146,12 +146,6 @@ async function repeat(
   }
   const manual = base ? revisionIds(base.order).length - revisionIds(order).length : 0;
   const { lessons, ...rule } = input;
-  if (
-    scope.fingerprint !== undefined &&
-    Object.keys(lessons ?? {}).some((day) => !pending.includes(day))
-  ) {
-    return 'invalid';
-  }
   const review: BatchReview = {
     fingerprint: await digest(
       JSON.stringify([churchId, rule, type.version, pending, revisionIds(order)]),
@@ -164,6 +158,9 @@ async function repeat(
   }
   if (scope.fingerprint !== review.fingerprint || !pending.length) {
     return 'conflict';
+  }
+  if (Object.keys(lessons ?? {}).some((day) => !pending.includes(day))) {
+    return 'invalid';
   }
   await insertDrafts(scope, {
     input,
