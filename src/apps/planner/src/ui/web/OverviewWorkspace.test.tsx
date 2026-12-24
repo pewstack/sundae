@@ -437,6 +437,59 @@ describe(OverviewWorkspace, () => {
     expect(region.element().scrollTop).toBe(scrollTop);
   });
 
+  it('expands longer schedules and keeps unassigned people available for rotation', async () => {
+    const dates = Array.from({ length: 4 }, (_, index) => dateAtOffset(period.from, index * 7));
+    const person = { name: 'Jo', userId: 'jo', dates, accepted: 4, pending: 0, assigned: 0 };
+    const team = {
+      roles: [{ ...sound, time: null, serviceTypeId: sunday.id }],
+      people: [person, { ...person, name: 'Kai', userId: 'kai', dates: [], accepted: 0 }],
+    };
+    await render(matrix({ overview: { ...overview, team } }));
+    await expect.element(page.getByText('4 days · 1 per week')).toBeVisible();
+    const schedule = page.getByText(dates.join(' · '));
+    await expect.element(schedule).not.toBeInTheDocument();
+    await page.getByText('Service dates for Jo').click();
+    await expect.element(schedule).toBeVisible();
+    const unassigned = page.getByText('Volunteers without assignments · 1');
+    const name = page.getByText('Kai', { exact: true });
+    await expect.element(name).not.toBeInTheDocument();
+    await unassigned.click();
+    await expect.element(name).toBeVisible();
+    await unassigned.click();
+    await expect.element(name).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Rotate volunteers' }).click();
+    await page.getByRole('checkbox', { name: 'Kai' }).click();
+    await expect.element(page.getByRole('button', { name: 'Review dates' })).toBeEnabled();
+  });
+
+  it.each([
+    { locale: 'en', frequency: '1 day · 0.25 per week', offset: /1 day from service/u },
+    { locale: 'sv', frequency: '1 dag · 0,25 per vecka', offset: /1 dag från gudstjänsten/u },
+  ] as const)('uses singular days for workloads and offsets in $locale', async (entry) => {
+    const { locale, frequency, offset } = entry;
+    const labels = locales[locale].Planner;
+    const actions = {
+      batch: vi.fn<OverviewActions['batch']>().mockResolvedValue({
+        fingerprint: 'review',
+        dates: [{ date: period.from }],
+        schedule: {
+          timezone: 'UTC',
+          venue: '',
+          manual: 0,
+          times: [{ ...early, kind: 'rehearsal', dayOffset: -1 }],
+        },
+      }),
+      copy: vi.fn<OverviewActions['copy']>(),
+      sources: vi.fn<OverviewActions['sources']>(),
+      choices: vi.fn<OverviewActions['choices']>(),
+    };
+    await render(matrix({ actions, locale }));
+    await expect.element(page.getByText(frequency)).toBeVisible();
+    await page.getByRole('button', { name: labels.repeat_plans }).click();
+    await page.getByRole('button', { name: labels.review_dates }).click();
+    await expect.element(page.getByText(offset)).toBeVisible();
+  });
+
   it('retains the active period for copy, workload and rotation when comparing a filtered subset', async () => {
     await page.viewport(1440, 960);
     const options = {
@@ -473,6 +526,7 @@ describe(OverviewWorkspace, () => {
   it('copies from another page and discards a late response from an earlier selection', async () => {
     await page.viewport(1440, 960);
     const pending = Promise.withResolvers<typeof music>();
+    const slot = { ...newItem(), kind: 'placeholder' as const, title: 'Hymn', times: ['09:00'] };
     const actions = {
       batch: vi.fn<OverviewActions['batch']>(),
       copy: vi.fn<OverviewActions['copy']>().mockResolvedValue('ok'),
@@ -480,7 +534,10 @@ describe(OverviewWorkspace, () => {
       choices: vi
         .fn<OverviewActions['choices']>()
         .mockReturnValueOnce(pending.promise)
-        .mockResolvedValueOnce([{ ...newItem(), id: 'item', title: 'Baptism', times: ['09:00'] }]),
+        .mockResolvedValueOnce([
+          { ...slot, id: 'other', placement: 'response' },
+          { ...slot, id: 'item', placement: 'closing' },
+        ]),
     };
     const plans = Array.from({ length: 13 }, (_, index) => ({
       ...plan,
@@ -502,7 +559,10 @@ describe(OverviewWorkspace, () => {
     });
     await expect.element(page.getByRole('checkbox', { name: /Light/u })).not.toBeInTheDocument();
     await page.getByRole('combobox', { name: 'Append to' }).selectOptions('12');
-    await page.getByRole('checkbox', { name: /Baptism.*09:00/u }).click();
+    await expect
+      .element(page.getByRole('checkbox', { name: /Hymn.*Response.*09:00/u }))
+      .toBeVisible();
+    await page.getByRole('checkbox', { name: /Hymn.*Closing.*09:00/u }).click();
     await page.getByRole('button', { name: 'Append items · 1' }).click();
     expect(actions.copy).toHaveBeenCalledWith({
       source: { id: '0', version: 1 },

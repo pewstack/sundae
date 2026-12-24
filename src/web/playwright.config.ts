@@ -57,8 +57,7 @@ const storageDirectory =
  */
 export default defineConfig({
   testDir: './tests',
-  // Look for files with the .integ.js or .e2e.js extension
-  testMatch: '*.@(integ|e2e).?(c|m)[jt]s?(x)',
+  testMatch: '*.e2e.?(c|m)[jt]s?(x)',
   // CI runs these once on the host, outside the root-owned browser containers.
   testIgnore: ci ? postgres.testMatch : [],
   // Timeout per test, test running locally are slower due to database connections with PGLite
@@ -125,6 +124,8 @@ export default defineConfig({
   },
 
   projects: [
+    // Run integration cases once across the shards. Only E2E scenarios repeat per browser.
+    { name: 'integration', testMatch: '*.integ.?(c|m)[jt]s?(x)' },
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },

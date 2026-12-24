@@ -19,9 +19,11 @@ import type {
 } from '@sundae/app-planner/contracts';
 import { matchesReview, publicationReview } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
+import { plannerResources } from '@sundae/app-planner/permissions';
 import {
   readMusicHistory,
   recallKey,
+  readCompletion,
   saveCompletion,
   changePlanner,
   copyItems,
@@ -84,7 +86,7 @@ async function resolveAccess(target: Target) {
     return null;
   }
   const settings = await getChurchSettings(target);
-  const resource = plannerApp.permissions[0].key;
+  const resource = plannerResources.plans;
   if (
     !settings ||
     settings.church.id !== target.churchId ||
@@ -106,13 +108,13 @@ async function resolveAccess(target: Target) {
     songs,
     userId: target.userId,
     coordinatorId:
-      canEdit && allows(settings.permissions, { [plannerApp.permissions[2].key]: ['write'] })
+      canEdit && allows(settings.permissions, { [plannerResources.scheduling]: ['write'] })
         ? target.userId
         : undefined,
     db: appRuntime.db,
     churchId: settings.church.id,
     publisher:
-      canEdit && allows(settings.permissions, { [plannerApp.permissions[1].key]: ['write'] })
+      canEdit && allows(settings.permissions, { [plannerResources.publication]: ['write'] })
         ? { id: session.user.id, name: session.user.name }
         : undefined,
     canEdit,
@@ -404,6 +406,17 @@ export async function getMusicHistory(params: DashboardParams) {
 
 function completionActions(target: Target, source: PlanSource): CompletionActions {
   return {
+    load: async (serviceId) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current?.publisher) {
+        return null;
+      }
+      return await privateRead(
+        'completion',
+        readCompletion({ ...current, target: source, serviceId }),
+      );
+    },
     save: async (input) => {
       'use server';
       const current = await resolveAccess(target);

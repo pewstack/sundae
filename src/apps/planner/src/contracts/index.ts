@@ -193,7 +193,7 @@ export type PlannerSnapshot = {
   active?: Plan;
   leaders?: LeaderChoice[];
   team?: Team;
-  completions?: Completion[];
+  completions?: { serviceId: string; completed: boolean }[];
   musicians?: Volunteer[];
   publication?: Publication;
   pendingChanges?: PlanDifference[];
@@ -535,12 +535,14 @@ export type Completion = {
 };
 
 export type CompletionActions = {
+  load: (serviceId: string) => Promise<Completion | null>;
   save: (change: Completion & { undo?: boolean }) => Promise<PlannerResult>;
 };
 
 export type Appearance = {
   archived: boolean;
   added: boolean;
+  occurrence?: { itemId: string; current: number; total: number };
   planId: string;
   serviceId: string;
   date: string;

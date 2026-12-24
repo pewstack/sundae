@@ -50,13 +50,39 @@ async function workspace(load: HistoryAction) {
       <HistoryWorkspace
         load={load}
         churchName="North"
-        planLink={(view) => `/plans/${view.plan}/${view.serviceId}`}
+        planLink={(view) =>
+          ['/plans', view.plan, view.serviceId, view.itemId].filter(Boolean).join('/')
+        }
       />
     </IntlProvider>,
   );
 }
 
 describe(HistoryWorkspace, () => {
+  it('links reordered performances and scheduled repeats to the same occurrence', async () => {
+    const first = { itemId: 'first', current: 1, total: 2 };
+    const second = { itemId: 'second', current: 2, total: 2 };
+    const rows: Appearance[] = [
+      { ...appearance, occurrence: second },
+      { ...appearance, occurrence: first, evidence: 'scheduled' },
+      { ...appearance, occurrence: first },
+      { ...appearance, occurrence: second, evidence: 'scheduled' },
+    ];
+    await workspace(
+      vi.fn<HistoryAction>().mockResolvedValue({
+        ...history,
+        songs: [{ ...song, past: { rows, hasNext: false } }],
+      }),
+    );
+    await page.getByText('Past appearances, keys and leaders').click();
+    const openings = page.getByRole('link', { name: 'Occurrence 1 of 2' });
+    const repeats = page.getByRole('link', { name: 'Occurrence 2 of 2' });
+    await expect.element(openings.first()).toHaveAttribute('href', '/plans/sunday/early/first');
+    await expect.element(openings.nth(1)).toHaveAttribute('href', '/plans/sunday/early/first');
+    await expect.element(repeats.first()).toHaveAttribute('href', '/plans/sunday/early/second');
+    await expect.element(repeats.nth(1)).toHaveAttribute('href', '/plans/sunday/early/second');
+  });
+
   it('resets the server page for a new search or rotation filter', async () => {
     const load = vi
       .fn<HistoryAction>()

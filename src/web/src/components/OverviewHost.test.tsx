@@ -47,6 +47,7 @@ async function reviewRotation(batch: OverviewActions['batch']) {
     </NextIntlClientProvider>
   );
   const view = await render(host());
+  await page.getByText('Volunteers without assignments · 1').click();
   await expect.element(page.getByText('Grace')).toBeVisible();
   await page.getByRole('button', { name: 'Rotate volunteers' }).click();
   await page.getByRole('checkbox', { name: 'Grace' }).click();
@@ -63,7 +64,7 @@ async function reviewRotation(batch: OverviewActions['batch']) {
 async function expectDenied() {
   await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
   expect(document.body.textContent).not.toMatch(
-    /Grace|Availability conflict|Overlapping assignment/u,
+    /Grace|Volunteers without assignments|Availability conflict|Overlapping assignment/u,
   );
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();

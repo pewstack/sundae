@@ -109,9 +109,8 @@ function Arrangement(props: ArrangementProps) {
             {!current.archived && props.songLink && (
               <Button asChild variant="link" className="px-0">
                 <a href={props.songLink(current.id)} target="_blank" rel="noopener noreferrer">
-                  {t('open_song')}
-                  <ArrowUpRightIcon aria-hidden="true" />
-                  <span className="sr-only">{t('external_link')}</span>
+                  {t('open_song')} <ArrowUpRightIcon aria-hidden="true" />
+                  <span className="sr-only">{t('new_tab')}</span>
                 </a>
               </Button>
             )}

@@ -50,7 +50,14 @@ function Events(props: { rows: Appearance[]; planLink?: Link }) {
   return (
     <ol className="divide-y divide-border text-body-sm">
       {props.rows.map((event, index) => {
-        const label = [date(event.date), event.time, event.service].join(' · ');
+        const label = [
+          date(event.date),
+          event.time,
+          event.service,
+          event.occurrence && t('item_occurrence', event.occurrence),
+        ]
+          .filter(Boolean)
+          .join(' · ');
         return (
           <li key={index} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
             <Badge variant={event.evidence === 'performed' ? 'published' : 'outline'}>
@@ -64,6 +71,7 @@ function Events(props: { rows: Appearance[]; planLink?: Link }) {
                   page: 0,
                   plan: event.planId,
                   serviceId: event.serviceId,
+                  itemId: event.occurrence?.itemId,
                   published: true,
                 })}
               >

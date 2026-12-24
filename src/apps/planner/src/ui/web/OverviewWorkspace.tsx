@@ -3,6 +3,7 @@ import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { CalendarDaysIcon } from 'lucide-react';
+import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { OverviewActions, Period, PlannerView, Workload } from '../../contracts';
 import { filteredPlans, periodLength } from '../../MultiWeek';
@@ -20,10 +21,26 @@ type Props = OverviewFilters & {
   planLink: (view: PlannerView) => string;
 };
 
+function WorkloadDetails(props: { label: string; children: () => React.ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details
+      onToggle={(event) => {
+        setExpanded(event.currentTarget.open);
+      }}
+    >
+      <summary className="cursor-pointer text-label text-primary">{props.label}</summary>
+      {expanded && props.children()}
+    </details>
+  );
+}
+
 function Workloads(props: { people: Workload[]; period: Period }) {
   const t = useTranslations('Planner');
   const format = useFormatter();
   const weeks = periodLength(props.period) / 7;
+  const active = props.people.filter((person) => person.dates.length > 0);
+  const inactive = props.people.filter((person) => !person.dates.length);
   return (
     <section className="grid min-w-0 gap-1 border-t border-border pt-3">
       <h2 className="text-heading-3">{t('workload')}</h2>
@@ -31,7 +48,7 @@ function Workloads(props: { people: Workload[]; period: Period }) {
         {t('workload_hint', { from: props.period.from, to: props.period.to })}
       </p>
       <ul className="divide-y divide-border">
-        {props.people.map((person) => (
+        {active.map((person) => (
           <li
             className="grid items-baseline gap-1 py-2 @xl:grid-cols-[1fr_2fr_1fr]"
             key={person.userId}
@@ -50,14 +67,29 @@ function Workloads(props: { people: Workload[]; period: Period }) {
                 rate: format.number(person.dates.length / weeks, { maximumFractionDigits: 2 }),
               })}
             </span>
-            {person.dates.length > 0 && (
-              <span className="text-caption text-subtle-foreground @xl:col-span-3">
-                {person.dates.join(' · ')}
-              </span>
-            )}
+            <div className="text-caption text-subtle-foreground @xl:col-span-3">
+              {person.dates.length > 3 ? (
+                <WorkloadDetails label={t('workload_dates', { name: person.name || t('unnamed') })}>
+                  {() => person.dates.join(' · ')}
+                </WorkloadDetails>
+              ) : (
+                person.dates.join(' · ')
+              )}
+            </div>
           </li>
         ))}
       </ul>
+      {inactive.length > 0 && (
+        <WorkloadDetails label={t('without_assignments', { count: inactive.length })}>
+          {() => (
+            <ul className="grid gap-1 py-2 text-body-sm @xl:grid-cols-3">
+              {inactive.map((person) => (
+                <li key={person.userId}>{person.name || t('unnamed')}</li>
+              ))}
+            </ul>
+          )}
+        </WorkloadDetails>
+      )}
     </section>
   );
 }

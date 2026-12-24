@@ -1,3 +1,4 @@
+import { plannerResources } from '@sundae/app-planner/permissions';
 import type { AppDefinition, createNavigationResolver, PermissionSet } from '@sundae/libs/registry';
 import { allows, normalizeAppPath } from '@sundae/libs/registry';
 import { plannerHistorySection, plannerOpeningsSection, plannerTemplatesSection } from './AppMenus';
@@ -47,7 +48,7 @@ export function resolveDashboardApps<Key extends string>(options: {
         (section.path !== plannerOpeningsSection.path ||
           allows(options.permissions, {
             [plannerOpeningsSection.permission]: ['write'],
-            'planner.scheduling': ['write'],
+            [plannerResources.scheduling]: ['write'],
           })),
     );
     if (!menu || !sections?.length) {

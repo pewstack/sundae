@@ -11,7 +11,7 @@ import {
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
-import { reportsFor } from './Completion';
+import { completionStatuses } from './Completion';
 import type { Scope } from './Music';
 import { adjacentPlans, dateFilter, firstService, pageSize, readPlanIndex } from './PlanIndex';
 import { readTeam, scheduleStarts } from './ReadSchedule';
@@ -74,7 +74,11 @@ async function detail(
     );
     const completions =
       options.canPublish && !fields.cancelled
-        ? await reportsFor({ db, churchId, songs: options.songs }, approved.record, approved.starts)
+        ? await completionStatuses(
+            { db, churchId, songs: options.songs },
+            approved.record,
+            approved.starts,
+          )
         : undefined;
     return {
       active: {

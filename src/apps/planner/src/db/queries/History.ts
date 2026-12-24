@@ -103,6 +103,23 @@ function summaries(period: HistoryPeriod, view?: HistoryView) {
   `;
 }
 
+// A correction can reorder performances. Number repeats in the published service
+// before matching by item and revision, independently of the displayed page.
+const occurrence = sql`(
+  SELECT jsonb_build_object('itemId', d.item->>'id', 'current', sequence, 'total', total)
+  FROM (
+    SELECT m.ordinal, m.revision_id, count(*) OVER () AS total,
+      row_number() OVER (ORDER BY
+        CASE d.items->m.ordinal->>'section' WHEN 'before' THEN 0 WHEN 'after' THEN 2 ELSE 1 END,
+        m.ordinal) AS sequence
+    FROM ${appearance} m
+    WHERE m.church_id = d.church_id AND m.plan_id = d.plan_id AND m.service_id = d.service_id
+      AND m.song_id = d.song_id AND NOT m.performed
+  ) scheduled
+  WHERE total > 1 AND scheduled.revision_id = d.revision_id
+    AND d.items->scheduled.ordinal->>'id' = d.item->>'id'
+)`;
+
 function appearancePage(period: HistoryPeriod, upcoming: boolean) {
   const { churchId, instant } = period;
   const page = upcoming ? sql`q."upcomingPage"` : sql`q."pastPage"`;
@@ -124,18 +141,19 @@ function appearancePage(period: HistoryPeriod, upcoming: boolean) {
           ${upcoming ? sql`` : sql`UNION ALL (SELECT * ${source} AND performed ${stream})`}
           ORDER BY ${order} LIMIT ${appearancePageSize + 1} OFFSET ${offset}
         ), details AS (
-          SELECT w.*, p.archived, p.service_name, c.songs,
+          SELECT w.*, p.archived, p.service_name, p.service_order->'items' AS items, c.songs,
             CASE WHEN w.performed THEN c.songs->w.ordinal ELSE p.service_order->'items'->w.ordinal END AS item
           FROM paged w
           JOIN ${publication} p ON p.church_id = w.church_id AND p.id = w.plan_id
           JOIN ${song} s ON s.church_id = w.church_id AND s.id = w.song_id AND NOT s.archived
           LEFT JOIN ${completion} c ON c.church_id = w.church_id AND c.plan_id = w.plan_id AND c.service_id = w.service_id
         )
-        SELECT to_jsonb(event) FROM (
+        SELECT jsonb_strip_nulls(to_jsonb(event)) FROM (
           SELECT plan_id AS "planId", service_id AS "serviceId", archived,
             coalesce(item->>'added' = 'true', false) AS added, date::text, clock AS time, service_name AS service,
             d.arrangement_id AS "arrangementId", r.revision, r.fields->>'arrangement' AS arrangement,
             item->>'leader' AS leader, item->>'key' AS key, item->>'placement' AS placement,
+            CASE WHEN item->>'added' IS DISTINCT FROM 'true' THEN ${occurrence} END AS occurrence,
             CASE WHEN performed THEN 'performed' WHEN ${upcoming} THEN 'upcoming'
               WHEN EXISTS (SELECT FROM jsonb_array_elements(songs) report
                 WHERE report->>'id' = item->>'id' AND report->>'revisionId' = item->>'revisionId'
@@ -160,13 +178,9 @@ function reports(period: HistoryPeriod, details: SongHistoryView[]) {
   `;
 }
 
-type EventRow = Omit<Appearance, 'placement'> & { placement: Appearance['placement'] | null };
-
-function eventPage(events: EventRow[]) {
+function eventPage(events: Appearance[]) {
   return {
-    rows: events
-      .slice(0, appearancePageSize)
-      .map(({ placement, ...event }) => (placement ? { ...event, placement } : event)),
+    rows: events.slice(0, appearancePageSize),
     hasNext: events.length > appearancePageSize,
   };
 }
@@ -175,8 +189,8 @@ type Summary = Omit<
   SongHistory,
   'moreArrangements' | 'lastScheduled' | 'lastPerformed' | 'rotation' | 'past' | 'coming'
 > & {
-  past?: EventRow[] | null;
-  coming?: EventRow[] | null;
+  past?: Appearance[] | null;
+  coming?: Appearance[] | null;
   lastScheduled: string | null;
   lastPerformed: string | null;
   rotation: SongHistory['rotation'] | null;

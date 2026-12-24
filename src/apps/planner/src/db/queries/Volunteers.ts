@@ -20,6 +20,7 @@ import type {
   ServiceOrder,
   TeamPosition,
 } from '../../contracts';
+import { plannerResources } from '../../permissions';
 import { positionGroup } from '../../Volunteers';
 import { plannerPositionTable as position } from '../index';
 import type { Scope } from './Music';
@@ -160,18 +161,18 @@ export async function roster(
       grant: parsePermissionSet(row.grant),
       apps: songs ? [plannerApp, songsApp] : [plannerApp],
     });
-    if (allows(permissions, { 'planner.plans': ['read'] })) {
-      const canEdit = allows(permissions, { 'planner.plans': ['write'] });
+    if (allows(permissions, { [plannerResources.plans]: ['read'] })) {
+      const canEdit = allows(permissions, { [plannerResources.plans]: ['write'] });
       accounts.set(row.userId, {
         userId: row.userId,
         name: row.name.includes('@') ? '' : row.name.trim().slice(0, 160),
         verifiedEmail: row.verifiedEmail,
         membership: JSON.stringify([row.orgMember, row.churchMember]),
         canEdit,
-        canPublish: canEdit && allows(permissions, { 'planner.publication': ['write'] }),
+        canPublish: canEdit && allows(permissions, { [plannerResources.publication]: ['write'] }),
         canReadSongs: songs && allows(permissions, { 'songs.library': ['read'] }),
         canEditSongs: songs && allows(permissions, { 'songs.library': ['write'] }),
-        coordinator: canEdit && allows(permissions, { 'planner.scheduling': ['write'] }),
+        coordinator: canEdit && allows(permissions, { [plannerResources.scheduling]: ['write'] }),
       });
     }
   }

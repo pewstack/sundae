@@ -232,6 +232,9 @@ async function readTranslations(page: Page, link: string) {
   /* oxlint-enable no-await-in-loop */
 }
 
+// Each scenario owns its users and church, so the browser shards can split this file.
+test.describe.configure({ mode: 'parallel' });
+
 test.describe('Planner', () => {
   for (const { source, role } of [
     { source: 'Account menu', role: 'button' },

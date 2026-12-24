@@ -1,9 +1,25 @@
 import { defineConfig } from '@playwright/test';
 
-// Each test starts a private PostgreSQL server. No browser or Next.js server is needed.
+// Separate workers release each embedded database before the next suite starts.
+// None of these fixtures needs a browser or a Next.js server.
+const projects = [
+  {
+    name: 'postgres',
+    testMatch: [
+      '**/InvitationStore.integ.ts',
+      '**/Migrations.integ.ts',
+      '**/*Concurrency.integ.ts',
+    ],
+  },
+  { name: 'planner', testMatch: ['**/Planner.integ.ts'] },
+  { name: 'songs', testMatch: ['**/Songs.integ.ts'] },
+  { name: 'seed', testMatch: ['**/Seed.integ.ts'] },
+];
+
 export default defineConfig({
   testDir: './tests/integration',
-  testMatch: ['**/InvitationStore.integ.ts', '**/Migrations.integ.ts', '**/*Concurrency.integ.ts'],
+  testMatch: projects.flatMap((project) => project.testMatch),
+  projects,
   metadata: { requirePostgres: true },
   forbidOnly: true,
   workers: 1,

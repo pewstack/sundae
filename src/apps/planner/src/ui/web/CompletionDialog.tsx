@@ -17,7 +17,7 @@ import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { Label } from '@sundae/design-system/components/label';
 import { CheckCircleIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
   Completion,
@@ -128,7 +128,6 @@ function PerformanceRow(props: {
 }
 
 type ReportProps = {
-  report: Completion;
   time: string;
   members?: Volunteer[];
   actions: CompletionActions;
@@ -136,7 +135,11 @@ type ReportProps = {
 };
 
 function ReportEditor(
-  props: ReportProps & { guard: ReturnType<typeof useDialogGuard>; onClose: () => void },
+  props: ReportProps & {
+    report: Completion;
+    guard: ReturnType<typeof useDialogGuard>;
+    onClose: () => void;
+  },
 ) {
   const t = useTranslations('Planner');
   const base = props.report;
@@ -279,19 +282,33 @@ function ReportEditor(
   );
 }
 
-export function CompletionDialog(props: ReportProps) {
-  const [base, setBase] = useState<Completion>();
+export function CompletionDialog(props: ReportProps & { serviceId: string; completed: boolean }) {
+  const [base, setBase] = useState<Completion | 'loading' | null>();
+  const request = useRef(0);
   const t = useTranslations('Planner');
+  const title = t(props.completed ? 'correct_service' : 'complete_service');
   function close() {
+    request.current += 1;
     setBase(undefined);
   }
+
+  async function load() {
+    request.current += 1;
+    const generation = request.current;
+    setBase('loading');
+    const result = await props.actions.load(props.serviceId).catch(() => null);
+    if (generation === request.current) {
+      setBase(result);
+    }
+  }
+
   const guard = useDialogGuard(close);
   return (
     <Dialog
-      open={Boolean(base)}
+      open={base !== undefined}
       onOpenChange={(open) => {
         if (open) {
-          setBase(props.report);
+          void load();
         } else {
           guard.dismiss();
         }
@@ -300,11 +317,24 @@ export function CompletionDialog(props: ReportProps) {
       <DialogTrigger asChild>
         <Button variant="outline">
           <CheckCircleIcon aria-hidden="true" />
-          {t(props.report.token ? 'correct_service' : 'complete_service')} · {props.time}
+          {title} · {props.time}
         </Button>
       </DialogTrigger>
       {guard.confirmation}
-      {base && <ReportEditor {...props} report={base} guard={guard} onClose={close} />}
+      {base === 'loading' || base === null ? (
+        <DialogContent data-private="">
+          <DialogHeader>
+            <DialogTitle>
+              {title} · {props.time}
+            </DialogTitle>
+            <DialogDescription asChild>
+              <output>{t(base === 'loading' ? 'loading' : 'unavailable')}</output>
+            </DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      ) : (
+        base && <ReportEditor {...props} report={base} guard={guard} onClose={close} />
+      )}
     </Dialog>
   );
 }

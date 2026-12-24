@@ -8,6 +8,7 @@ import {
   planBatch,
   planStatus,
   readCandidates,
+  readCompletion,
   readOpenings,
   readOverview,
   readCopyChoices,
@@ -395,18 +396,39 @@ describe(getPlannerAccess, () => {
     expect(empty.view?.panel).toBe('order');
   });
 
+  it('loads one report from the published version with current Songs access', async () => {
+    grant({ ...publisher, 'songs.library': ['read'] });
+    const serviceId = crypto.randomUUID();
+    const completions = [{ serviceId, completed: false }];
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions });
+    const { actions } = await getPlannerAccess(params, member);
+    expect(actions.candidates).toBeUndefined();
+    await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+    expect(readCompletion).not.toHaveBeenCalled();
+    grant(publisher);
+    await actions.completion?.load(serviceId);
+    expect(readCompletion).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        serviceId,
+        target: { source: 'published', id: active.id, version: 3 },
+        songs: undefined,
+      }),
+    );
+  });
+
   it.each([
     { lost: 'publication', remaining: editor },
     { lost: 'edit', remaining: { ...reader, 'planner.publication': ['write'] } as const },
   ])('closes completion reporting after loss of the $lost grant', async ({ remaining }) => {
     grant(publisher);
     const report = { serviceId: crypto.randomUUID(), token: null, songs: [] };
-    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions: [report] });
+    const completions = [{ serviceId: report.serviceId, completed: false }];
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions });
     const { actions } = await getPlannerAccess(params, member);
-    expect(actions.candidates).toBeUndefined();
-    await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
     grant(remaining);
     await expect(actions.verify()).resolves.toBeNull();
+    await expect(actions.completion?.load(report.serviceId)).resolves.toBeNull();
+    expect(readCompletion).not.toHaveBeenCalled();
     await expect(actions.completion?.save(report)).resolves.toBe('unavailable');
     expect(saveCompletion).not.toHaveBeenCalled();
   });
@@ -541,7 +563,8 @@ describe(getScheduleAccess, () => {
 async function plannerWrites() {
   grant({ ...coordinator, ...publisher, 'songs.library': ['read'] });
   const report = { serviceId: crypto.randomUUID(), token: null, songs: [] };
-  vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions: [report] });
+  const completions = [{ serviceId: report.serviceId, completed: false }];
+  vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions });
   vi.mocked(readOverview).mockResolvedValue(overview);
   const songs = await getSongPlanActions({
     ...params,

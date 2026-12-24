@@ -1,6 +1,7 @@
 import { churchesApp } from '@sundae/app-churches/definition';
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import { plannerApp } from '@sundae/app-planner/definition';
+import { plannerResources } from '@sundae/app-planner/permissions';
 import { songsApp } from '@sundae/app-songs/definition';
 import type { AppMenuManifest } from '@sundae/libs/registry';
 
@@ -9,7 +10,7 @@ export const accountPath = '/account';
 const plannerPath = '/planner';
 const plannerSection = {
   appId: plannerApp.id,
-  permission: plannerApp.permissions[0].key,
+  permission: plannerResources.plans,
 } as const;
 
 export const plannerHistorySection = {

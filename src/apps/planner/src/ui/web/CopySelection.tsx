@@ -198,6 +198,7 @@ export function CopySelection(props: {
                     t(item.kind),
                     item.title,
                     item.key,
+                    item.placement && t(item.placement),
                     item.times && t('only_at', { times: item.times.join(' · ') }),
                   ]
                     .filter(Boolean)

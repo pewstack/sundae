@@ -1,6 +1,6 @@
 import { readLibraryPins } from '@sundae/app-songs/queries';
-import type { Database } from '@sundae/libs/db';
-import { and, eq } from 'drizzle-orm';
+import type { Database, DbExecutor } from '@sundae/libs/db';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Completion, Performance, PlannerResult, PlanSource } from '../../contracts';
 import { includesService, orderedItems } from '../../Order';
 import { completionSchema } from '../../validations';
@@ -12,7 +12,14 @@ import type { Scope } from './Music';
 import { starts } from './Starts';
 import { lockPlanAccess, roster } from './Volunteers';
 
-type Source = typeof publication.$inferSelect;
+type Source = Pick<typeof publication.$inferSelect, 'order' | 'leaders'>;
+type CompletionScope = Scope & {
+  db: Database;
+  userId: string;
+  canEdit: boolean;
+  publisher?: { id: string };
+  target: PlanSource;
+};
 
 function plannedSongs(plan: Source, serviceId: string): Performance[] {
   return orderedItems(plan.order.items)
@@ -29,28 +36,100 @@ function plannedSongs(plan: Source, serviceId: string): Performance[] {
     }));
 }
 
-export async function reportsFor(scope: Scope, plan: Source, clocks: Record<string, number>) {
+function hasLibrarySong(plan: Source, serviceId: string) {
+  return plan.order.items.some((item) => item.revisionId && includesService(item, serviceId));
+}
+
+export async function completionStatuses(
+  scope: Scope,
+  plan: typeof publication.$inferSelect,
+  clocks: Record<string, number>,
+) {
+  const now = Date.now();
+  const elapsed = Object.entries(clocks).filter(([, start]) => start <= now);
+  if (!elapsed.length) {
+    return [];
+  }
   const rows = await scope.db
-    .select()
+    .select({
+      serviceId: completion.serviceId,
+      restricted: scope.songs
+        ? sql<boolean>`false`
+        : sql<boolean>`jsonb_path_exists(${completion.songs}, '$[*].revisionId')`,
+    })
     .from(completion)
     .where(and(eq(completion.churchId, scope.churchId), eq(completion.planId, plan.id)));
-  const reports: Completion[] = [];
-  for (const [serviceId, clock] of Object.entries(clocks)) {
-    if (clock > Date.now()) {
-      continue;
-    }
-    const saved = rows.find((row) => row.serviceId === serviceId);
-    if (
-      !scope.songs &&
-      (saved?.songs.some((item) => item.revisionId) ||
-        plan.order.items.some((item) => item.revisionId && includesService(item, serviceId)))
-    ) {
-      continue;
-    }
-    const songs = saved?.songs ?? plannedSongs(plan, serviceId);
-    reports.push({ serviceId, songs, token: saved?.token ?? null });
+  const saved = new Map(rows.map((row) => [row.serviceId, row]));
+  return elapsed
+    .filter(
+      ([id]) => Boolean(scope.songs) || (!saved.get(id)?.restricted && !hasLibrarySong(plan, id)),
+    )
+    .map(([serviceId]) => ({ serviceId, completed: saved.has(serviceId) }));
+}
+
+async function loadReport(
+  db: DbExecutor,
+  options: CompletionScope & { serviceId: string; lock: 'share' | 'update' },
+) {
+  const { churchId, target, serviceId } = options;
+  // Serialize corrections and first inserts on the same approved version.
+  const [approved] = await db
+    .select({ order: publication.order, leaders: publication.leaders, clocks: starts(publication) })
+    .from(publication)
+    .where(
+      and(
+        eq(publication.churchId, churchId),
+        eq(publication.id, target.id),
+        eq(publication.version, target.version),
+        eq(publication.archived, false),
+        eq(publication.cancelled, false),
+      ),
+    )
+    .for(options.lock);
+  if (!approved) {
+    return 'conflict';
   }
-  return reports;
+  const start = approved.clocks[serviceId];
+  if (start === undefined || start > Date.now()) {
+    return 'unavailable';
+  }
+  const scope = await lockPlanAccess({ ...options, db });
+  if (!scope?.canPublish || (!scope.songs && hasLibrarySong(approved, serviceId))) {
+    return 'unavailable';
+  }
+  const [saved] = await db
+    .select({ token: completion.token, songs: completion.songs })
+    .from(completion)
+    .where(
+      and(
+        eq(completion.churchId, churchId),
+        eq(completion.planId, target.id),
+        eq(completion.serviceId, serviceId),
+      ),
+    );
+  if (!scope.songs && saved?.songs.some((item) => item.revisionId)) {
+    return 'unavailable';
+  }
+  const songs = saved?.songs ?? plannedSongs(approved, serviceId);
+  return { scope, report: { serviceId, songs, token: saved?.token ?? null } };
+}
+
+export async function readCompletion(
+  options: CompletionScope & { serviceId: unknown },
+): Promise<Completion | null> {
+  const parsed = completionSchema.shape.serviceId.safeParse(options.serviceId);
+  if (
+    !options.publisher ||
+    !options.canEdit ||
+    options.target.source !== 'published' ||
+    !parsed.success
+  ) {
+    return null;
+  }
+  return await options.db.transaction(async (db) => {
+    const result = await loadReport(db, { ...options, serviceId: parsed.data, lock: 'share' });
+    return typeof result === 'string' ? null : result.report;
+  });
 }
 
 async function validateReport(
@@ -115,17 +194,9 @@ async function validateReport(
   });
 }
 
-export async function saveCompletion(options: {
-  db: Database;
-  churchId: string;
-  userId: string;
-  canEdit: boolean;
-  publisher?: { id: string };
-  songs?: Scope['songs'];
-  coordinatorId?: string;
-  target: PlanSource;
-  input: unknown;
-}): Promise<PlannerResult> {
+export async function saveCompletion(
+  options: CompletionScope & { input: unknown },
+): Promise<PlannerResult> {
   const { churchId, publisher, target } = options;
   if (!publisher || !options.canEdit || target.source !== 'published') {
     return 'unavailable';
@@ -136,32 +207,11 @@ export async function saveCompletion(options: {
   }
   const { serviceId, token, songs, undo } = parsed.data;
   return await options.db.transaction(async (db) => {
-    // Lock the approved row for both the first insert and later corrections.
-    const [approved] = await db
-      .select({ plan: publication, clocks: starts(publication) })
-      .from(publication)
-      .where(
-        and(
-          eq(publication.churchId, churchId),
-          eq(publication.id, target.id),
-          eq(publication.version, target.version),
-          eq(publication.archived, false),
-          eq(publication.cancelled, false),
-        ),
-      )
-      .for('update');
-    if (!approved) {
-      return 'conflict';
+    const result = await loadReport(db, { ...options, serviceId, lock: 'update' });
+    if (typeof result === 'string') {
+      return result;
     }
-    const scope = await lockPlanAccess({ ...options, db });
-    if (!scope?.canPublish) {
-      return 'unavailable';
-    }
-    const reports = await reportsFor(scope, approved.plan, approved.clocks);
-    const report = reports.find((row) => row.serviceId === serviceId);
-    if (!report) {
-      return 'unavailable';
-    }
+    const { scope, report } = result;
     if (report.token !== token) {
       return 'conflict';
     }

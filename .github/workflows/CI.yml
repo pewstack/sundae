@@ -208,7 +208,7 @@ jobs:
           git push --force origin badges
 
   postgres:
-    name: PostgreSQL migrations and concurrency
+    name: Database integrations, migrations and concurrency
     needs: [changes]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
@@ -222,19 +222,19 @@ jobs:
       - name: Set up project
         uses: ./.github/actions/setup-project
 
-      # Only installation needs sudo. Each test starts its own server as the runner user.
+      # Only installation needs sudo. The runner user owns the temporary database servers.
       - name: Install PostgreSQL server tools
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-16
           echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
 
-      - name: Run PostgreSQL tests and reject skips
+      - name: Run database tests and reject skips
         working-directory: src/web
         run: |
           pnpm exec playwright test -c playwright.postgres.config.ts
           jq -e '.stats | if .expected > 0 and .skipped == 0 then .
-            else error("PostgreSQL tests must all run: \(.)") end' test-results/postgres.json
+            else error("Database tests must all run: \(.)") end' test-results/postgres.json
 
   e2e:
     name: E2E shard ${{ matrix.shard }}
@@ -267,7 +267,7 @@ jobs:
           args: sh -c "cd src/web && HOME=/root ../../node_modules/.bin/playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}" # Set HOME to /root to avoid Playwright error with Firebox
         env:
           BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
-          # Adds the firefox project on top of chromium, halving the work a pull
+          # Adds the firefox project on top of chromium, halving the browser work a pull
           # request does while still covering both browsers on the merge commit.
           E2E_ALL_BROWSERS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 

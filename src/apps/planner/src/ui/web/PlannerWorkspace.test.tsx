@@ -1226,19 +1226,58 @@ async function editNotes() {
 async function editReport(save: CompletionActions['save']) {
   const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
   const song = { id: 'song', title: 'Light', key: 'D', leader: '', added: false, skipped: false };
+  const load = vi.fn<CompletionActions['load']>().mockResolvedValue({
+    serviceId: late.id,
+    token: 'original',
+    songs: [song],
+  });
   await render(
     workspace(verify, {
       plan: sunday,
       view: { tab: 'past', page: 0, plan: sunday.id, published: true },
-      completions: [{ serviceId: late.id, token: 'original', songs: [song] }],
-      completion: { save },
+      completions: [{ serviceId: late.id, completed: true }],
+      completion: { load, save },
     }),
   );
+  expect(load).not.toHaveBeenCalled();
   await button('Correct completed service · 11:00').click();
+  expect(load).toHaveBeenCalledExactlyOnceWith(late.id);
   return page.getByRole('dialog');
 }
 
 describe('Dialog navigation', () => {
+  it('discards late reports when a service is closed and reopened without access', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const pending = Promise.withResolvers<Awaited<ReturnType<CompletionActions['load']>>>();
+    const load = vi
+      .fn<CompletionActions['load']>()
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(null);
+    const save = vi.fn<CompletionActions['save']>();
+    await render(
+      workspace(verify, {
+        plan: sunday,
+        view: { tab: 'past', page: 0, plan: sunday.id, published: true },
+        completions: [{ serviceId: late.id, completed: false }],
+        completion: { load, save },
+      }),
+    );
+    const trigger = button('Mark service completed · 11:00');
+    await trigger.click();
+    const dialog = page.getByRole('dialog');
+    await expect.element(dialog.getByText(messages.Planner.loading)).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await trigger.click();
+    await expect.element(dialog.getByText(messages.Planner.unavailable)).toBeVisible();
+    await act(async () => {
+      pending.resolve({ serviceId: late.id, token: null, songs: [] });
+      await pending.promise;
+    });
+    await expect.element(dialog.getByText(messages.Planner.unavailable)).toBeVisible();
+    await expect.element(button('Confirm performances')).not.toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('protects a correction on Back, reload and Escape through a delayed save failure', async () => {
     const original = window.location.href;
     window.history.pushState(null, '', '#report');
@@ -2170,9 +2209,9 @@ describe('Order editing', () => {
     const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
     await render(workspace(verify, { plan: musicPlan, music: library(chart), change, songLink }));
     await first.click();
-    await expect
-      .element(page.getByRole('link', { name: /Open in Songs/u }))
-      .toHaveAttribute('href', '/songs/acoustic');
+    const link = page.getByRole('link', { name: 'Open in Songs Opens in a new tab', exact: true });
+    await expect.element(link).toHaveAttribute('href', '/songs/acoustic');
+    await expect.element(link).toHaveAttribute('target', '_blank');
     await page.getByText('Review versions and chart').click();
     await page.getByRole('combobox', { name: /Arrangement/u }).selectOptions('second');
     await expect.element(button('Use this version')).toBeVisible();

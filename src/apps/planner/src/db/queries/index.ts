@@ -11,4 +11,4 @@ export { readCopyChoices, readCopySources, readOverview } from './Overview';
 export { copyItems } from './CopyItems';
 export { planBatch } from './Batch';
 export { readMusicHistory, recallKey } from './History';
-export { saveCompletion } from './Completion';
+export { readCompletion, saveCompletion } from './Completion';

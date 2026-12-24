@@ -466,7 +466,8 @@ export function PlanDetail(props: DetailProps) {
                 <CompletionDialog
                   key={slot.id}
                   time={slot.time}
-                  report={report}
+                  serviceId={slot.id}
+                  completed={report.completed}
                   members={props.snapshot.musicians}
                   actions={props.completion}
                   music={props.music}
