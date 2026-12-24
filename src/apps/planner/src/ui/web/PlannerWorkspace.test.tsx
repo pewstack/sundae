@@ -1145,6 +1145,29 @@ describe('Order editing', () => {
     });
   });
 
+  it.each([
+    { type: 'position', link: { positionId: 'piano', leader: 'Piano' } },
+    { type: 'member', link: { memberId: 'musician', leader: 'Max' } },
+  ])('reapplies a typed leader over a conflicting $type link', async ({ link }) => {
+    await page.viewport(1100, 760);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const screen = await render(workspace(verify, { plan, change }));
+    await first.click();
+    await page.getByRole('textbox', { name: 'Person or role' }).fill('Sam');
+    const order = { ...plan.order, items: [{ ...song, ...link, cue: 'Wait' }, reprise] };
+    await screen.rerender(workspace(verify, { plan: { ...plan, version: 4, order }, change }));
+    await button('Review latest draft').click();
+    await button('Reapply changes').click();
+    await save.click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: 4,
+      order: { ...order, items: [{ ...song, leader: 'Sam', cue: 'Wait' }, reprise] },
+    });
+  });
+
   it('requires review after a remote deletion and never edits a replacement by index', async () => {
     await page.viewport(1100, 760);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);

@@ -163,7 +163,10 @@ function mergeItem(draft: ItemDraft, latest: OrderItem) {
   const changedKind = item.kind !== initial.kind;
   const chart = replaceChart(draft, latest);
   const credit =
-    changedKind || item.positionId !== initial.positionId || item.memberId !== initial.memberId;
+    changedKind ||
+    item.leader !== initial.leader ||
+    item.positionId !== initial.positionId ||
+    item.memberId !== initial.memberId;
   const merged: OrderItem = {
     ...latest,
     title: value('title', chart),
