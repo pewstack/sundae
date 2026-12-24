@@ -1,6 +1,8 @@
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { mock } from 'node:test';
 import { expect, test } from '@playwright/test';
+import { readMusicHistory } from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
 import { buildObjectKey } from '@sundae/libs/storage/keys';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -136,6 +138,106 @@ test.describe('Drizzle migrations', () => {
         { calendar_version: 12, calendar_updated_at: new Date('2030-01-01T10:00:10Z') },
         { calendar_version: null, calendar_updated_at: null },
       ]);
+    });
+  });
+
+  test('pages five years of approved music after upgrading without republishing', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 6);
+      const songId = crypto.randomUUID();
+      await db.$client.query(`
+        INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
+        INSERT INTO church (id, name, slug, organization_id, timezone)
+          VALUES ('north', 'North', 'north', 'org', 'America/New_York');
+        INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
+          VALUES ('north', 'sunday', 'Sunday', '', 'UTC', '09:00');
+        INSERT INTO song (church_id, id, title, writer, artist, language, credits, source)
+          VALUES ('north', '${songId}', 'Daybreak', '', '', '', '', '');
+        INSERT INTO song_arrangement VALUES ('north', 'original', '${songId}', 'Original', 1);
+        INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, search, published_by)
+          VALUES ('north', 'revision', 'original', 1, '{"arrangement":"Original"}', '', 'Editor');
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times, service_order)
+          SELECT 'north', n, 'sunday', date '2026-03-29' + n * 7, 'UTC', '', '', '', '', '',
+            '[{"kind":"service","id":"early","time":"09:00"}]',
+            '{"items":[{"id":"item","revisionId":"revision","key":"G","leader":"Jo"}]}'
+          FROM generate_series(-260, 14) n;
+        INSERT INTO planner_publication (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times, service_order, service_name, author_id, author, published_at, changes)
+          SELECT church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times, service_order, 'Sunday', 'editor', 'Editor', now(), '[]'
+          FROM planner_plan;
+        INSERT INTO planner_completion (church_id, plan_id, service_id, token, songs, author_id, updated_at)
+          SELECT church_id, id, 'early', 'token', '[{"id":"item","revisionId":"revision","key":"E","leader":"Jo","skipped":false}]', 'editor', now()
+          FROM planner_plan WHERE date <= date '2026-03-29';
+      `);
+      await migrateTwice(db);
+
+      const scope = {
+        db,
+        churchId: 'north',
+        canEdit: true,
+        songs: { userId: 'editor', canEdit: false },
+        now: new Date('2026-03-30T03:59:00Z'),
+      };
+      const history = await readMusicHistory(scope);
+      expect(history).toMatchObject({
+        from: '2025-12-30',
+        through: '2026-03-29',
+        songs: [
+          {
+            songId,
+            lastPerformed: '2026-03-29',
+            lastScheduled: '2026-03-29',
+            scheduled: 13,
+            performed: 13,
+            upcoming: 14,
+            rotation: undefined,
+          },
+        ],
+      });
+      expect(JSON.stringify(history)).not.toMatch(/leader|serviceId|planId|revisionId/u);
+
+      const details = async (page: number) => {
+        const query = { songId, pastPage: page, upcomingPage: page };
+        const report = await readMusicHistory({ ...scope, query });
+        expect(JSON.stringify(report).length).toBeLessThan(8000);
+        const result = report?.songs[0];
+        if (!result?.past || !result.coming) {
+          throw new Error('Missing music history pages');
+        }
+        return { ...result, past: result.past, coming: result.coming };
+      };
+      // Count the actual database rows, including one lookahead per list.
+      const reads = mock.method(db.$client, 'query');
+      const first = await details(0);
+      reads.mock.restore();
+      const queries: unknown[] = reads.mock.calls.map((call) => call.result);
+      const responses = await Promise.all(queries.filter((result) => result instanceof Promise));
+      expect(responses).toMatchObject([
+        { rowCount: 1 },
+        { rowCount: 1 },
+        { rowCount: 13 },
+        { rowCount: 13 },
+      ]);
+      expect(first.past.rows).toHaveLength(12);
+      expect(first.past.rows.slice(0, 2)).toMatchObject([
+        { planId: '0', evidence: 'performed', key: 'E' },
+        { planId: '0', evidence: 'scheduled', key: 'G' },
+      ]);
+      expect(first.coming.rows).toHaveLength(12);
+      expect(first.coming.rows[0]).toMatchObject({ planId: '1', evidence: 'upcoming' });
+      expect(first.coming.hasNext).toBe(true);
+      const second = await details(1);
+      expect(second.past.rows[0]?.planId).toBe('-6');
+      expect(second.past.hasNext).toBe(true);
+      expect(second.coming).toMatchObject({
+        rows: [{ planId: '13' }, { planId: '14' }],
+        hasNext: false,
+      });
+      const last = await details(43);
+      expect(last.past.rows).toHaveLength(6);
+      expect(last.past.rows.at(-1)?.planId).toBe('-260');
+      expect(last.past.hasNext).toBe(false);
+      expect(last.lastPerformed).toBe(first.lastPerformed);
+      expect(last.performed).toBe(first.performed);
     });
   });
 });

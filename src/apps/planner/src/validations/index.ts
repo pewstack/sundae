@@ -1,7 +1,7 @@
 import { TimezoneValidation as timezone } from '@sundae/app-churches/validations';
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
-import type { CandidateRequest, PlannerChange, ScheduleChange } from '../contracts';
+import type { CandidateRequest, HistoryQuery, PlannerChange, ScheduleChange } from '../contracts';
 import { kinds, maxItems, placements, safeResource, sections, validPlacement } from '../Order';
 import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
 import { positionGroup } from '../Volunteers';
@@ -16,6 +16,22 @@ const text = (length: number) =>
     .refine((value) => !value.includes('\0') && value.isWellFormed());
 const id = z.uuid();
 const version = z.int32().nonnegative();
+const historyPage = z.int().min(0).max(1_000_000);
+export const historyQuerySchema = z.union([
+  z.strictObject({
+    page: historyPage,
+    search: text(300),
+    filter: z.enum(['all', 'introduced', 'inactive', 'upcoming']),
+  }),
+  z.strictObject({
+    songId: id,
+    arrangementId: id.optional(),
+    arrangementPage: historyPage.optional(),
+    pastPage: historyPage.optional(),
+    upcomingPage: historyPage.optional(),
+  }),
+]) satisfies z.ZodType<HistoryQuery>;
+
 const target = { id, version: version.positive() };
 const date = z.iso.date().refine((value) => !value.startsWith('0000'));
 const time = z.iso.time({ precision: -1 });

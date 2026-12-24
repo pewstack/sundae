@@ -5,16 +5,19 @@ import { Input } from '@sundae/design-system/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { HistoryIcon } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type {
   Appearance,
+  AppearancePage,
   HistoryAction,
   MusicHistory,
   PlannerView,
   SongHistory,
+  SongHistoryView,
 } from '../../contracts';
-import { summarizeSong } from '../../History';
+import { initialHistory } from '../../History';
+import { useHistory } from './useHistory';
 
 type Link = (view: PlannerView) => string;
 
@@ -43,176 +46,290 @@ function Range(props: { history: MusicHistory }) {
 function Events(props: { rows: Appearance[]; planLink?: Link }) {
   const t = useTranslations('Planner');
   const date = useDate();
-  const [limit, setLimit] = useState(12);
+  return (
+    <ol className="divide-y divide-border text-body-sm">
+      {props.rows.map((event, index) => {
+        const label = [date(event.date), event.time, event.service].join(' · ');
+        return (
+          <li key={index} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
+            <Badge variant={event.evidence === 'performed' ? 'published' : 'outline'}>
+              {t(event.added ? 'performed_added' : event.evidence)}
+            </Badge>
+            {props.planLink && !event.archived ? (
+              <a
+                className="text-primary underline underline-offset-2"
+                href={props.planLink({
+                  tab: event.evidence === 'upcoming' ? 'upcoming' : 'past',
+                  page: 0,
+                  plan: event.planId,
+                  serviceId: event.serviceId,
+                  published: true,
+                })}
+              >
+                {label}
+              </a>
+            ) : (
+              <span>{label}</span>
+            )}
+            <span>
+              {[
+                t('arrangement_revision', { name: event.arrangement, revision: event.revision }),
+                event.key,
+                event.leader,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Pages(props: { page: number; hasNext: boolean; onPage: (page: number) => void }) {
+  const t = useTranslations('Planner');
+  if (!props.page && !props.hasNext) {
+    return null;
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <Button
+        variant="link"
+        disabled={!props.page}
+        onClick={() => {
+          props.onPage(props.page - 1);
+        }}
+      >
+        {t('previous')}
+      </Button>
+      <output>{t('page', { page: props.page + 1 })}</output>
+      <Button
+        variant="link"
+        disabled={!props.hasNext}
+        onClick={() => {
+          props.onPage(props.page + 1);
+        }}
+      >
+        {t('next')}
+      </Button>
+    </div>
+  );
+}
+
+function Appearances(props: {
+  label: string;
+  page?: number;
+  events?: AppearancePage;
+  onPage: (page?: number) => void;
+  planLink?: Link;
+}) {
+  const t = useTranslations('Planner');
+  return (
+    <details
+      open={props.page !== undefined}
+      onToggle={(event) => {
+        if (event.currentTarget.open !== (props.page !== undefined)) {
+          props.onPage(event.currentTarget.open ? 0 : undefined);
+        }
+      }}
+    >
+      <summary className="cursor-pointer text-label text-primary">{props.label}</summary>
+      {props.page !== undefined &&
+        (props.events ? (
+          <>
+            <Events rows={props.events.rows} planLink={props.planLink} />
+            {!props.events.rows.length && <p>{t('empty_history')}</p>}
+            <Pages page={props.page} hasNext={props.events.hasNext} onPage={props.onPage} />
+          </>
+        ) : (
+          <output>{t('loading')}</output>
+        ))}
+    </details>
+  );
+}
+
+function Counts(props: { song: SongHistory }) {
+  const t = useTranslations('Planner');
+  const date = useDate();
+  const { song } = props;
+  return (
+    <dl className="flex flex-wrap gap-x-6 gap-y-2 text-body-sm">
+      <div>
+        <dt className="text-caption text-subtle-foreground">{t('last_scheduled')}</dt>
+        <dd>{song.lastScheduled ? date(song.lastScheduled) : t('no_record')}</dd>
+      </div>
+      <div>
+        <dt className="text-caption text-subtle-foreground">{t('last_performed')}</dt>
+        <dd>{song.lastPerformed ? date(song.lastPerformed) : t('no_record')}</dd>
+      </div>
+      <div>
+        <dt className="text-caption text-subtle-foreground">{t('recent_count')}</dt>
+        <dd>
+          {t('history_counts', {
+            scheduled: song.scheduled,
+            performed: song.performed,
+          })}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function useSongHistory(props: { song: SongHistory; load: HistoryAction }, query: SongHistoryView) {
+  const { arrangementId, pastPage, upcomingPage, arrangementPage = 0 } = query;
+  const expanded =
+    arrangementId !== undefined ||
+    arrangementPage > 0 ||
+    pastPage !== undefined ||
+    upcomingPage !== undefined;
+  const { current: report, last } = useHistory({
+    query: expanded ? query : undefined,
+    load: props.load,
+    parent: props.song,
+  });
+  // Keep the selector mounted while its page loads, but never show totals
+  // from a different arrangement beside the newly selected name.
+  const choices = arrangementPage > 0 ? (last?.result?.songs[0] ?? props.song) : props.song;
+  const previous =
+    last && 'songId' in last.query && last.query.arrangementId === arrangementId
+      ? last.result?.songs[0]
+      : undefined;
+  const song = arrangementId ? previous : props.song;
+  return { song, choices, report };
+}
+
+function ArrangementSelect(props: {
+  query: SongHistoryView;
+  choices: SongHistory;
+  onChange: (query: SongHistoryView) => void;
+}) {
+  const t = useTranslations('Planner');
+  const { arrangementId, pastPage, upcomingPage, arrangementPage = 0 } = props.query;
+  if (props.choices.arrangements.length < 2 && !arrangementPage && !arrangementId) {
+    return null;
+  }
+  const select = (id: string | undefined, page: number) => {
+    props.onChange({
+      songId: props.query.songId,
+      arrangementId: id,
+      arrangementPage: page,
+      pastPage: pastPage === undefined ? undefined : 0,
+      upcomingPage: upcomingPage === undefined ? undefined : 0,
+    });
+  };
   return (
     <>
-      <ol className="divide-y divide-border text-body-sm">
-        {props.rows.slice(0, limit).map((event, index) => {
-          const label = [date(event.date), event.time, event.service].join(' · ');
-          return (
-            <li key={index} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
-              <Badge variant={event.evidence === 'performed' ? 'published' : 'outline'}>
-                {t(event.added ? 'performed_added' : event.evidence)}
-              </Badge>
-              {props.planLink && !event.archived ? (
-                <a
-                  className="text-primary underline underline-offset-2"
-                  href={props.planLink({
-                    tab: event.evidence === 'upcoming' ? 'upcoming' : 'past',
-                    page: 0,
-                    plan: event.planId,
-                    serviceId: event.serviceId,
-                    published: true,
-                  })}
-                >
-                  {label}
-                </a>
-              ) : (
-                <span>{label}</span>
-              )}
-              <span>
-                {[
-                  t('arrangement_revision', { name: event.arrangement, revision: event.revision }),
-                  event.key,
-                  event.leader,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      {limit < props.rows.length && (
-        <Button
-          variant="link"
-          onClick={() => {
-            setLimit(limit + 12);
+      <Field label={t('history_arrangement')}>
+        <NativeSelect
+          value={arrangementId ?? ''}
+          onChange={(event) => {
+            select(event.target.value || undefined, arrangementPage);
           }}
         >
-          {t('show_more')}
-        </Button>
-      )}
+          <NativeSelectOption value="">{t('all')}</NativeSelectOption>
+          {props.choices.arrangements.map(({ id, name }) => (
+            <NativeSelectOption key={id} value={id}>
+              {name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Pages
+        page={arrangementPage}
+        hasNext={props.choices.moreArrangements}
+        onPage={(page) => {
+          select(undefined, page);
+        }}
+      />
     </>
   );
 }
 
-function HistoryRow(props: { history: MusicHistory; song: SongHistory; planLink?: Link }) {
+function HistoryRow(props: { song: SongHistory; load: HistoryAction; planLink?: Link }) {
   const t = useTranslations('Planner');
-  const date = useDate();
-  const [selected, setSelected] = useState('');
-  const choices = new Map(
-    props.song.appearances.map((event) => [event.arrangementId, event.arrangement]),
-  );
-  const song = choices.has(selected)
-    ? summarizeSong(
-        {
-          ...props.song,
-          appearances: props.song.appearances.filter((event) => event.arrangementId === selected),
-        },
-        props.history,
-      )
-    : props.song;
-  const upcoming = song.appearances.filter((row) => row.evidence === 'upcoming');
-  const past = song.appearances.filter((row) => row.evidence !== 'upcoming').toReversed();
+  const [query, setQuery] = useState<SongHistoryView>({ songId: props.song.songId });
+  const { pastPage, upcomingPage } = query;
+  const { report, song, choices } = useSongHistory(props, query);
+  if (report === null) {
+    return <output>{t('unavailable')}</output>;
+  }
   return (
     <div className="grid min-w-0 gap-2 py-3 wrap-anywhere">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-heading-4 text-heading">{song.title}</h3>
-        {song.rotation && <Badge variant="secondary">{t(song.rotation)}</Badge>}
+        <h3 className="text-heading-4 text-heading">{props.song.title}</h3>
+        {song?.rotation && <Badge variant="secondary">{t(song.rotation)}</Badge>}
       </div>
-      {choices.size > 1 && (
-        <Field label={t('history_arrangement')}>
-          <NativeSelect
-            value={selected}
-            onChange={(event) => {
-              setSelected(event.target.value);
-            }}
-          >
-            <NativeSelectOption value="">{t('all')}</NativeSelectOption>
-            {[...choices].map(([id, name]) => (
-              <NativeSelectOption key={id} value={id}>
-                {name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-      )}
-      <dl className="flex flex-wrap gap-x-6 gap-y-2 text-body-sm">
-        <div>
-          <dt className="text-caption text-subtle-foreground">{t('last_scheduled')}</dt>
-          <dd>{song.lastScheduled ? date(song.lastScheduled) : t('no_record')}</dd>
-        </div>
-        <div>
-          <dt className="text-caption text-subtle-foreground">{t('last_performed')}</dt>
-          <dd>{song.lastPerformed ? date(song.lastPerformed) : t('no_record')}</dd>
-        </div>
-        <div>
-          <dt className="text-caption text-subtle-foreground">{t('recent_count')}</dt>
-          <dd>
-            {t('history_counts', {
-              scheduled: song.scheduled,
-              performed: song.performed,
-            })}
-          </dd>
-        </div>
-      </dl>
-      {upcoming.length > 0 && (
-        <details open>
-          <summary className="cursor-pointer text-label text-primary">
-            {t('coming_count', { count: song.upcoming })}
-          </summary>
-          <Events rows={upcoming} planLink={props.planLink} />
-        </details>
-      )}
-      {past.length > 0 && (
-        <details>
-          <summary className="cursor-pointer text-label text-primary">
-            {t('previous_music')}
-          </summary>
-          <Events rows={past} planLink={props.planLink} />
-        </details>
+      <ArrangementSelect query={query} choices={choices} onChange={setQuery} />
+      {!song || (report && !report.songs.length) ? (
+        <output>{t(report ? 'empty_history' : 'loading')}</output>
+      ) : (
+        <>
+          <Counts song={song} />
+          {song.upcoming > 0 && (
+            <Appearances
+              label={t('coming_count', { count: song.upcoming })}
+              events={report?.songs[0]?.coming}
+              page={upcomingPage}
+              onPage={(page) => {
+                setQuery({ ...query, upcomingPage: page });
+              }}
+              planLink={props.planLink}
+            />
+          )}
+          {(song.lastPerformed ?? song.lastScheduled) && (
+            <Appearances
+              label={t('previous_music')}
+              events={report?.songs[0]?.past}
+              page={pastPage}
+              onPage={(page) => {
+                setQuery({ ...query, pastPage: page });
+              }}
+              planLink={props.planLink}
+            />
+          )}
+        </>
       )}
     </div>
   );
 }
 
+const filters = ['all', 'introduced', 'inactive', 'upcoming'] as const;
+
 export function HistoryWorkspace(props: {
-  history: MusicHistory;
+  load: HistoryAction;
   churchName: string;
   planLink: Link;
 }) {
   const t = useTranslations('Planner');
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('all');
-  const [limit, setLimit] = useState(20);
-  const songs = props.history.songs.filter(
-    (song) =>
-      (filter === 'all' || filter === song.rotation || (filter === 'upcoming' && song.upcoming)) &&
-      song.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
-  );
+  const [query, setQuery] = useState(initialHistory);
+  const { current: history } = useHistory({ query, load: props.load });
   return (
     <div data-private="" className="grid min-w-0 gap-4 wrap-anywhere">
       <WorkspacePageHeader heading={t('music_history')} metadata={props.churchName} />
-      <Range history={props.history} />
+      {history && <Range history={history} />}
       <div className="flex flex-wrap gap-3">
         <Field label={t('item_title')} className="flex-auto basis-48">
           <Input
             type="search"
-            value={search}
+            maxLength={300}
+            value={query.search}
             onChange={(event) => {
-              setSearch(event.target.value);
+              setQuery({ ...query, search: event.target.value, page: 0 });
             }}
           />
         </Field>
         <Field label={t('repertoire')}>
           <NativeSelect
-            value={filter}
+            value={query.filter}
             onChange={(event) => {
-              setFilter(event.target.value);
+              const filter = filters.find((value) => value === event.target.value);
+              if (filter) {
+                setQuery({ ...query, filter, page: 0 });
+              }
             }}
           >
-            {(['all', 'introduced', 'inactive', 'upcoming'] as const).map((value) => (
+            {filters.map((value) => (
               <NativeSelectOption key={value} value={value}>
                 {t(value)}
               </NativeSelectOption>
@@ -220,55 +337,37 @@ export function HistoryWorkspace(props: {
           </NativeSelect>
         </Field>
       </div>
-      <div className="divide-y divide-border border-y border-border">
-        {songs.slice(0, limit).map((song) => (
-          <HistoryRow
-            history={props.history}
-            key={song.songId}
-            song={song}
-            planLink={props.planLink}
+      {history ? (
+        <>
+          <div className="divide-y divide-border border-y border-border">
+            {history.songs.map((song) => (
+              <HistoryRow
+                key={song.songId}
+                song={song}
+                load={props.load}
+                planLink={props.planLink}
+              />
+            ))}
+            {!history.songs.length && <p className="py-4">{t('empty_history')}</p>}
+          </div>
+          <Pages
+            page={query.page}
+            hasNext={history.hasNext}
+            onPage={(page) => {
+              setQuery({ ...query, page });
+            }}
           />
-        ))}
-        {!songs.length && <p className="py-4">{t('empty_history')}</p>}
-      </div>
-      {limit < songs.length && (
-        <Button
-          variant="outline"
-          onClick={() => {
-            setLimit(limit + 20);
-          }}
-        >
-          {t('show_more')}
-        </Button>
+        </>
+      ) : (
+        <output>{t(history === null ? 'unavailable' : 'loading')}</output>
       )}
     </div>
   );
 }
 
-function SongReport(props: { songId: string; load: HistoryAction }) {
+function SongReport(props: { query: SongHistoryView; load: HistoryAction }) {
   const t = useTranslations('Planner');
-  const [data, setData] = useState<MusicHistory | null>();
-  const load = useEffectEvent(async () => await props.load(props.songId));
-  // Songs can stay open while a Planner grant changes independently.
-  useEffect(() => {
-    let generation = 0;
-    async function refresh() {
-      generation += 1;
-      const current = generation;
-      const result = await load().catch(() => null);
-      if (current === generation) {
-        setData(result);
-      }
-    }
-    void refresh();
-    const timer = window.setInterval(refresh, 30_000);
-    window.addEventListener('focus', refresh);
-    return () => {
-      generation += 1;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refresh);
-    };
-  }, []);
+  const { current: data } = useHistory(props);
   if (!data) {
     return <output>{t(data === null ? 'unavailable' : 'loading')}</output>;
   }
@@ -276,7 +375,7 @@ function SongReport(props: { songId: string; load: HistoryAction }) {
     <div className="grid min-w-0 gap-1 border-s-2 border-primary ps-3">
       <Range history={data} />
       {data.songs[0] ? (
-        <HistoryRow history={data} song={data.songs[0]} />
+        <HistoryRow load={props.load} song={data.songs[0]} />
       ) : (
         <p>{t('empty_history')}</p>
       )}
@@ -286,21 +385,21 @@ function SongReport(props: { songId: string; load: HistoryAction }) {
 
 export function SongHistoryPanel(props: { songId: string; load: HistoryAction }) {
   const t = useTranslations('Planner');
-  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState<SongHistoryView>();
   return (
     <div data-private="" className="grid min-w-0 basis-full gap-2 text-body-sm print:hidden">
       <Button
         variant="outline"
         className="w-fit"
-        aria-expanded={open}
+        aria-expanded={Boolean(query)}
         onClick={() => {
-          setOpen(!open);
+          setQuery(query ? undefined : { songId: props.songId });
         }}
       >
         <HistoryIcon aria-hidden="true" />
         {t('music_history')}
       </Button>
-      {open && <SongReport {...props} />}
+      {query && <SongReport query={query} load={props.load} />}
     </div>
   );
 }

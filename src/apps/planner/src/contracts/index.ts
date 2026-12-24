@@ -533,6 +533,18 @@ export type Appearance = {
   evidence: 'scheduled' | 'upcoming' | 'performed' | 'skipped';
 };
 
+export type HistoryFilter = 'all' | 'introduced' | 'inactive' | 'upcoming';
+export type HistoryView = { page: number; search: string; filter: HistoryFilter };
+export type SongHistoryView = {
+  songId: string;
+  arrangementId?: string;
+  arrangementPage?: number;
+  pastPage?: number;
+  upcomingPage?: number;
+};
+export type HistoryQuery = HistoryView | SongHistoryView;
+export type AppearancePage = { rows: Appearance[]; hasNext: boolean };
+
 export type SongHistory = {
   songId: string;
   title: string;
@@ -542,17 +554,21 @@ export type SongHistory = {
   performed: number;
   upcoming: number;
   rotation?: 'introduced' | 'inactive';
-  appearances: Appearance[];
+  arrangements: { id: string; name: string }[];
+  moreArrangements: boolean;
+  past?: AppearancePage;
+  coming?: AppearancePage;
 };
 
 export type MusicHistory = {
   from: string;
   through: string;
   songs: SongHistory[];
+  hasNext: boolean;
 };
 
 export type RecallRequest = Pick<OrderItem, 'memberId' | 'positionId' | 'key'> & {
   revisionId: string;
 };
 
-export type HistoryAction = (songId: string) => Promise<MusicHistory | null>;
+export type HistoryAction = (query: HistoryQuery) => Promise<MusicHistory | null>;

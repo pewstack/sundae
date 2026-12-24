@@ -109,12 +109,10 @@ async function resolveLibrary(target: Target) {
 }
 
 function historyAction(target: Target): HistoryAction {
-  return async (songId) => {
+  return async (query) => {
     'use server';
     const current = await resolveAccess(target);
-    return current && typeof songId === 'string'
-      ? await readMusicHistory({ ...current, songId })
-      : null;
+    return current ? await readMusicHistory({ ...current, query }) : null;
   };
 }
 
@@ -361,12 +359,11 @@ export async function getScheduleAccess(params: DashboardParams, view: 'personal
 }
 
 export async function getMusicHistory(params: DashboardParams) {
-  const { churchName, access } = await workspace(params);
-  const history = await readMusicHistory(access);
-  if (!history) {
+  const { churchName, access, target } = await workspace(params);
+  if (!access.canEdit || !access.songs) {
     notFound();
   }
-  return { churchName, history };
+  return { churchName, load: historyAction(target) };
 }
 
 function completionActions(target: Target, source: PlanSource): CompletionActions {

@@ -849,7 +849,8 @@ test.describe('Planner publication', () => {
     }));
     const edit = { ...plan, version: 1, timezone, times };
     expect(await store.save({ type: 'plan', plan: edit })).toBe('ok');
-    const item = appearance(await publish(db, newSong()));
+    const song = newSong();
+    const item = appearance(await publish(db, song));
     const order = { targetMinutes: null, items: [item] };
     const change = { type: 'order', id: plan.id, version: 2, order } as const;
     expect(await store.save(change, planner)).toBe('ok');
@@ -872,13 +873,20 @@ test.describe('Planner publication', () => {
         services: times.map(({ id, time }) => ({ serviceId: id, time })),
       },
     ]);
-    const history = await readMusicHistory(scope);
+    const history = await readMusicHistory({
+      ...scope,
+      query: { songId: song.songId, pastPage: 0, upcomingPage: 0 },
+    });
     expect(history?.through).toBe(plan.date);
-    const appearances = history?.songs[0]?.appearances;
-    expect(appearances?.find((row) => row.evidence === 'performed')?.serviceId).toBe(serviceId);
-    const planned = appearances?.filter((row) => row.evidence !== 'performed');
-    expect(planned?.map((row) => row.serviceId)).toStrictEqual(times.map((slot) => slot.id));
-    expect(history?.songs[0]).toMatchObject({
+    const report = history?.songs[0];
+    if (!report?.past || !report.coming) {
+      throw new Error('Missing appearances');
+    }
+    const appearances = [...report.past.rows.toReversed(), ...report.coming.rows];
+    expect(appearances.find((row) => row.evidence === 'performed')?.serviceId).toBe(serviceId);
+    const planned = appearances.filter((row) => row.evidence !== 'performed');
+    expect(planned.map((row) => row.serviceId)).toStrictEqual(times.map((slot) => slot.id));
+    expect(report).toMatchObject({
       lastPerformed: plan.date,
       performed: 1,
       scheduled: 2 - edge.upcoming,
@@ -906,6 +914,111 @@ test.describe('Planner publication', () => {
       await expectChurchDate(edge);
     });
   }
+
+  test('filters music history before paging songs and summarizes each arrangement across all dates', async () => {
+    const { db } = store;
+    const scope = { ...planner, db, now: new Date('2026-03-30T03:59:00Z') };
+    const song = { ...newSong(), title: 'Zion 100%' };
+    const original = appearance(await publish(db, song));
+    const sibling = { ...song, version: 1, id: crypto.randomUUID(), arrangement: 'Other' };
+    const other = appearance(await publish(db, sibling));
+    const recent = appearance(await publish(db, { ...newSong(), title: 'Zion new' }));
+    const retired = appearance(await publish(db, { ...newSong(), title: 'Zion old' }));
+    const titles = Array.from({ length: 20 }, (_, i) => `Hymn ${String(i).padStart(2, '0')}`);
+    const hymns = await Promise.all(
+      titles
+        .toReversed()
+        .map(async (title) => appearance(await publish(db, { ...newSong(), title }))),
+    );
+    const add = async (date: string, items: OrderItem[]) => {
+      const id = crypto.randomUUID();
+      await db.$client.query(
+        `INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+          SELECT church_id, $1, service_type_id, $2, timezone, title, theme, scripture, venue, notes, times
+          FROM planner_plan WHERE id = $3`,
+        [id, date, plan.id],
+      );
+      await db.$client.query(
+        `INSERT INTO planner_publication (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times, service_order, service_name, author_id, author, published_at, changes)
+          SELECT church_id, id, service_type_id, date, 'Asia/Tokyo', title, theme, scripture, venue, notes,
+            '[{"kind":"service","id":"early","time":"09:00"}]', $2, 'Sunday', 'editor', 'Editor', now(), '[]'
+          FROM planner_plan WHERE id = $1`,
+        [id, { items }],
+      );
+      if (date <= '2026-03-30') {
+        const performances = items.map((item) => ({ ...item, skipped: false }));
+        await db.$client.query(
+          `INSERT INTO planner_completion (church_id, plan_id, service_id, token, songs, author_id, updated_at)
+            VALUES ('north', $1, 'early', 'token', $2, 'editor', now())`,
+          [id, JSON.stringify(performances)],
+        );
+      }
+      return id;
+    };
+    const old = await add('2025-12-29', [original, retired]);
+    await db.$client.query('UPDATE planner_publication SET archived=true WHERE id=$1', [old]);
+    await add('2025-12-30', [other, recent, ...hymns]);
+    await add('2026-03-30', [original]);
+    await add('2026-04-05', [other, appearance(other.revisionId ?? '')]);
+    const defaults = { page: 0, filter: 'all', search: '' };
+    const browse = async (fields: Partial<typeof defaults>) =>
+      await readMusicHistory({ ...scope, query: { ...defaults, ...fields } });
+    const first = await browse({});
+    expect(first?.songs.map((row) => row.title)).toEqual(titles);
+    expect(first?.hasNext).toBe(true);
+    const second = await browse({ page: 1 });
+    expect(second?.hasNext).toBe(false);
+    expect(second?.songs.map((row) => row.title)).toEqual(['Zion 100%', 'Zion new', 'Zion old']);
+    expect(second?.songs[0]).toMatchObject({
+      lastPerformed: '2026-03-30',
+      scheduled: 1,
+      performed: 1,
+      upcoming: 2,
+      rotation: undefined,
+      arrangements: [{ id: song.id }, { id: sibling.id }],
+    });
+    const introduced = await browse({ search: ' ZION ', filter: 'introduced' });
+    expect(introduced?.songs).toMatchObject([
+      { title: 'Zion new', scheduled: 1, performed: 1, rotation: 'introduced' },
+    ]);
+    const inactive = await browse({ filter: 'inactive' });
+    expect(inactive?.songs).toMatchObject([
+      {
+        title: 'Zion old',
+        lastPerformed: '2025-12-29',
+        lastScheduled: '2025-12-29',
+        performed: 0,
+        rotation: 'inactive',
+      },
+    ]);
+    const upcomingSongs = await browse({ filter: 'upcoming', search: '%' });
+    expect(upcomingSongs?.songs).toMatchObject([{ title: song.title, upcoming: 2 }]);
+    const query = { songId: song.songId, arrangementId: sibling.id, pastPage: 0, upcomingPage: 0 };
+    const detail = await readMusicHistory({ ...scope, query });
+    expect(detail?.songs[0]).toMatchObject({
+      lastPerformed: '2025-12-30',
+      rotation: 'introduced',
+      upcoming: 2,
+      past: { rows: [{ evidence: 'performed' }, { evidence: 'scheduled' }] },
+      coming: { rows: [{ arrangementId: sibling.id }, { arrangementId: sibling.id }] },
+    });
+    const early = await readMusicHistory({ ...scope, query: { ...query, arrangementId: song.id } });
+    expect(early?.songs[0]).toMatchObject({
+      lastPerformed: '2026-03-30',
+      performed: 0,
+      rotation: undefined,
+    });
+    expect(await readMusicHistory({ ...scope, query, canEdit: false })).toBeNull();
+    const otherChurch = await readMusicHistory({ ...scope, query, ...south });
+    expect(otherChurch?.songs).toEqual([]);
+
+    await db.$client.query('DELETE FROM planner_completion WHERE plan_id=$1', [old]);
+    const afterUndo = await browse({ filter: 'inactive' });
+    expect(afterUndo?.songs).toEqual([]);
+    await db.$client.query('UPDATE planner_publication SET cancelled=true');
+    const cancelled = await browse({});
+    expect(cancelled?.songs).toEqual([]);
+  });
 
   test('withdraws a manual confirmation before rescheduling and rejects future or draft reports', async () => {
     const scope = { ...north, db: store.db, publisher };
@@ -1080,10 +1193,14 @@ test.describe('Planner publication', () => {
       })),
     );
     expect(JSON.stringify(visible)).not.toMatch(/sequence|resource|revisionId|pinned|example.org/u);
-    const history = await readMusicHistory({ ...planner, db, songId: song.songId });
-    expect(history?.songs[0]?.appearances).toMatchObject([
-      { placement: 'closing', time: '09:00' },
+    const history = await readMusicHistory({
+      ...planner,
+      db,
+      query: { songId: song.songId, pastPage: 0 },
+    });
+    expect(history?.songs[0]?.past?.rows).toMatchObject([
       { placement: 'closing', time: '11:00' },
+      { placement: 'closing', time: '09:00' },
     ]);
   });
 
@@ -1166,7 +1283,14 @@ test.describe('Planner publication', () => {
       scheduled: 0,
       performed: 0,
     });
-    expect(result?.songs[0]?.appearances[0]).toMatchObject({ arrangementId: song.id, revision: 1 });
+    const details = await readMusicHistory({
+      ...scope,
+      query: { songId: song.songId, upcomingPage: 0 },
+    });
+    expect(details?.songs[0]?.coming?.rows[0]).toMatchObject({
+      arrangementId: song.id,
+      revision: 1,
+    });
     expect(
       await changeSongs({
         db,
@@ -1620,15 +1744,18 @@ test.describe('Volunteer scheduling', () => {
     ).toBe('invalid_order');
     expect(await change({ ...edit, order: { ...edit.order, items: [row, once] } })).toBe('ok');
     const history = async () => {
-      const result = await readMusicHistory({ ...scope, songId: song.songId });
+      const result = await readMusicHistory({
+        ...scope,
+        query: { songId: song.songId, pastPage: 0 },
+      });
       return result?.songs ?? [];
     };
     const songHistory = async () => {
       const [summary] = await history();
-      if (!summary) {
+      if (!summary?.past) {
         throw new Error('Missing song');
       }
-      return summary;
+      return { ...summary, appearances: summary.past.rows };
     };
     expect(await history()).toEqual([]);
     const approve = {
@@ -1711,6 +1838,14 @@ test.describe('Volunteer scheduling', () => {
     expect(played.appearances.filter((event) => event.added)).toHaveLength(1);
     expect(played.appearances.filter((event) => event.evidence === 'skipped')).toHaveLength(1);
     expect(played.rotation).toBe('inactive');
+    const weekOfService = await readMusicHistory({
+      ...scope,
+      query: { songId: song.songId },
+      now: new Date('2025-03-03T12:00:00Z'),
+    });
+    expect(weekOfService).toMatchObject({
+      songs: [{ scheduled: 3, performed: 3, rotation: 'introduced' }],
+    });
     expect(await store.read(view, reader)).toEqual(publicPlan);
     const latest = await publish(db, {
       ...song,

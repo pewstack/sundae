@@ -1,0 +1,163 @@
+import { act } from 'react';
+import { IntlProvider } from 'use-intl';
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page } from 'vitest/browser';
+import type { Appearance, HistoryAction, MusicHistory, SongHistory } from '../../contracts';
+import { initialHistory } from '../../History';
+import messages from '../../locales/en.json';
+import { HistoryWorkspace, SongHistoryPanel } from './HistoryWorkspace';
+
+const song: SongHistory = {
+  songId: 'dawn',
+  title: 'Daybreak',
+  scheduled: 2,
+  performed: 1,
+  upcoming: 1,
+  lastScheduled: '2026-03-29',
+  lastPerformed: '2026-03-29',
+  arrangements: [
+    { id: 'original', name: 'Original' },
+    { id: 'piano', name: 'Piano' },
+  ],
+  moreArrangements: false,
+};
+const history: MusicHistory = {
+  from: '2025-12-30',
+  through: '2026-03-29',
+  hasNext: false,
+  songs: [song],
+};
+const appearance: Appearance = {
+  planId: 'sunday',
+  serviceId: 'early',
+  date: '2026-03-29',
+  time: '09:00',
+  service: 'Morning',
+  leader: 'Jo',
+  key: 'G',
+  arrangementId: 'original',
+  arrangement: 'Original',
+  revision: 1,
+  evidence: 'performed',
+  archived: false,
+  added: false,
+};
+
+async function workspace(load: HistoryAction) {
+  await render(
+    <IntlProvider locale="en" messages={messages} timeZone="UTC">
+      <HistoryWorkspace
+        load={load}
+        churchName="North"
+        planLink={(view) => `/plans/${view.plan}/${view.serviceId}`}
+      />
+    </IntlProvider>,
+  );
+}
+
+describe(HistoryWorkspace, () => {
+  it('resets the server page for a new search or rotation filter', async () => {
+    const load = vi
+      .fn<HistoryAction>()
+      .mockImplementation(
+        async (query) =>
+          await Promise.resolve(
+            'page' in query && query.page === 1
+              ? { ...history, songs: [{ ...song, title: 'Evening' }] }
+              : { ...history, hasNext: true },
+          ),
+      );
+    await workspace(load);
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(page.getByRole('heading', { name: 'Evening' })).toBeVisible();
+    expect(load).toHaveBeenLastCalledWith({ ...initialHistory, page: 1 });
+    await page.getByRole('searchbox').fill('dawn');
+    await expect.element(page.getByRole('heading', { name: song.title })).toBeVisible();
+    expect(load).toHaveBeenLastCalledWith({ ...initialHistory, search: 'dawn' });
+    await page.getByLabelText('Repertoire').selectOptions('introduced');
+    await expect
+      .poll(() => load.mock.lastCall?.[0])
+      .toEqual({ page: 0, search: 'dawn', filter: 'introduced' });
+  });
+
+  it('loads details on expansion, pages past events and resets both lists for an arrangement', async () => {
+    const load = vi.fn<HistoryAction>().mockImplementation(async (query) => {
+      if (!('songId' in query)) {
+        return await Promise.resolve(history);
+      }
+      const selected = query.arrangementId === 'piano';
+      const previous = query.pastPage === 1;
+      const event = previous ? { ...appearance, service: 'Evening', archived: true } : appearance;
+      return await Promise.resolve<MusicHistory>({
+        ...history,
+        songs: [
+          {
+            ...song,
+            rotation: selected ? 'introduced' : undefined,
+            scheduled: selected ? 1 : 2,
+            past: { rows: [event], hasNext: !previous },
+            coming: {
+              rows: [{ ...appearance, service: 'Next Sunday', evidence: 'upcoming' }],
+              hasNext: false,
+            },
+          },
+        ],
+      });
+    });
+    await workspace(load);
+    await expect.element(page.getByText('Past appearances, keys and leaders')).toBeVisible();
+    expect(load).toHaveBeenCalledExactlyOnceWith(initialHistory);
+    await page.getByText('Past appearances, keys and leaders').click();
+    await expect
+      .element(page.getByRole('link', { name: /Morning/u }))
+      .toHaveAttribute('href', '/plans/sunday/early');
+    expect(load).toHaveBeenLastCalledWith({ songId: song.songId, pastPage: 0 });
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(page.getByText(/Evening/u)).toBeVisible();
+    await expect.element(page.getByRole('link', { name: /Evening/u })).not.toBeInTheDocument();
+    await page.getByText('Upcoming · 1').click();
+    await expect.element(page.getByText(/Next Sunday/u)).toBeVisible();
+    expect(load).toHaveBeenLastCalledWith({ songId: song.songId, pastPage: 1, upcomingPage: 0 });
+    await page.getByLabelText('Arrangement').selectOptions('piano');
+    await expect.element(page.getByText('Newly introduced').last()).toBeVisible();
+    await expect.element(page.getByText('Scheduled 1 · Performed 1')).toBeVisible();
+    expect(load.mock.lastCall?.[0]).toMatchObject({
+      songId: song.songId,
+      arrangementId: 'piano',
+      pastPage: 0,
+      upcomingPage: 0,
+    });
+  });
+});
+
+describe(SongHistoryPanel, () => {
+  it('drops an outstanding detail page when refreshed access is denied', async () => {
+    const delayed = Promise.withResolvers<MusicHistory>();
+    const load = vi
+      .fn<HistoryAction>()
+      .mockResolvedValueOnce(history)
+      .mockReturnValueOnce(delayed.promise)
+      .mockResolvedValue(null);
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <SongHistoryPanel songId={song.songId} load={load} />
+      </IntlProvider>,
+    );
+    expect(load).not.toHaveBeenCalled();
+    await page.getByRole('button', { name: 'Music history' }).click();
+    await page.getByText('Past appearances, keys and leaders').click();
+    await expect.poll(() => load.mock.lastCall?.[0]).toEqual({ songId: song.songId, pastPage: 0 });
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    await act(async () => {
+      delayed.resolve({
+        ...history,
+        songs: [{ ...song, past: { rows: [appearance], hasNext: false } }],
+      });
+      await delayed.promise;
+    });
+    await expect.element(page.getByText(/Morning/u)).not.toBeInTheDocument();
+    await expect.element(page.getByText(song.title)).not.toBeInTheDocument();
+  });
+});
