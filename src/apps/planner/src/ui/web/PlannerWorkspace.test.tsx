@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type {
+  CandidateAction,
   MusicActions,
   OverviewView,
   Plan,
@@ -90,6 +91,7 @@ function workspace(
     plans?: PlannerSnapshot['plans'];
     adjacent?: PlannerSnapshot['adjacent'];
     music?: PlannerActions['music'];
+    musicians?: PlannerSnapshot['musicians'];
     songLink?: (arrangementId: string) => string;
     leaders?: PlannerSnapshot['leaders'];
     onRefresh?: () => void;
@@ -103,6 +105,7 @@ function workspace(
     change?: PlannerActions['change'];
     team?: Team;
     schedule?: ScheduleAction;
+    candidates?: CandidateAction;
   } = {},
 ) {
   const workspaceKey = options.workspaceKey ?? 'north';
@@ -123,6 +126,7 @@ function workspace(
         snapshot={{
           active: options.plan ?? active,
           team: options.team,
+          musicians: options.musicians,
           leaders: options.leaders,
           adjacent: options.adjacent,
           pendingChanges: options.view?.published ? undefined : [{ kind: 'first' }],
@@ -146,6 +150,7 @@ function workspace(
           verify,
           change: options.change ?? vi.fn<PlannerActions['change']>(),
           schedule: options.schedule,
+          candidates: options.candidates,
           music: options.music,
         }}
         songLink={options.songLink}
@@ -390,7 +395,6 @@ describe(PlannerWorkspace, () => {
     const schedule = vi.fn<ScheduleAction>();
     const position = { serviceId: null, overlap: false, unavailable: false };
     const team: Team = {
-      volunteers: [],
       positions: [
         { ...position, id: 'one', name: 'Guitar', status: 'accepted' },
         { ...position, id: 'two', name: 'Slides', status: 'open' },
@@ -633,7 +637,6 @@ describe(PlannerWorkspace, () => {
     const plan = { ...active, times: [early, ...active.times] };
     const team: Team = {
       endedServiceIds: [early.id],
-      volunteers: [],
       positions: [
         {
           id: 'piano',
@@ -705,7 +708,6 @@ describe(PlannerWorkspace, () => {
       .mockResolvedValue('ok');
     const volunteer = { userId: 'musician', name: 'Max' };
     const team = (unavailable: boolean): Team => ({
-      volunteers: [volunteer],
       positions: [
         {
           id: 'piano',
@@ -743,7 +745,6 @@ describe(PlannerWorkspace, () => {
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
     const volunteer = { userId: 'musician', name: 'Max' };
     const team: Team = {
-      volunteers: [volunteer],
       positions: [
         {
           id: 'piano',
@@ -758,7 +759,8 @@ describe(PlannerWorkspace, () => {
         },
       ],
     };
-    const view = await render(workspace(verify, { team, schedule }));
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue([]);
+    const view = await render(workspace(verify, { team, schedule, candidates }));
     await page.getByRole('tab', { name: 'Teams' }).click();
     await page.getByRole('button', { name: /Piano/u }).click();
     const retry = page.getByRole('button', { name: 'Retry email' });
@@ -770,11 +772,12 @@ describe(PlannerWorkspace, () => {
     await view.rerender(
       workspace(verify, {
         plan: { ...active, cancelled: true, version: 4 },
-        team: { ...team, volunteers: [], withdrawOnly: true },
+        team: { ...team, withdrawOnly: true },
         schedule,
       }),
     );
     await expect.element(select).not.toBeInTheDocument();
+    await expect.element(page.getByText(messages.Planner.loading_people)).not.toBeInTheDocument();
     await expect.element(retry).not.toBeInTheDocument();
     const add = page.getByRole('button', { name: 'Add position', exact: true });
     await expect.element(add).not.toBeInTheDocument();
@@ -1519,6 +1522,33 @@ describe('Order editing', () => {
     resource: 'https://example.org/notes',
   };
   const musicPlan = { ...plan, order: { ...plan.order, items: [pinned, reprise] } };
+
+  it('selects a song leader when the team only allows withdrawals', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    await render(
+      workspace(verify, {
+        plan,
+        change,
+        music: library(chart),
+        musicians: [{ userId: 'musician', name: 'Max' }],
+        team: { positions: [], withdrawOnly: true },
+        schedule: vi.fn<ScheduleAction>(),
+      }),
+    );
+    await first.click();
+    await page
+      .getByRole('combobox', { name: messages.Planner.song_leader })
+      .selectOptions('musician');
+    await save.click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: plan.version,
+      order: { ...plan.order, items: [{ ...song, memberId: 'musician', leader: 'Max' }, reprise] },
+    });
+  });
 
   it('reviews another revision without changing the pin, sequence or links', async () => {
     await page.viewport(1440, 960);

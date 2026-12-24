@@ -68,7 +68,7 @@ const active: Plan = {
 };
 const positionId = crypto.randomUUID();
 const teams = { ...list, plan: active.id, panel: 'teams', positionId } as const;
-const team = { positions: [], volunteers: [] };
+const team = { positions: [] };
 const member = { ...list, plan: active.id, published: true };
 const period = { from: list.day, to: '2027-05-30', serviceTypeId: summary.serviceTypeId };
 const overview = { period, compare: false, types: [], plans: [] };
@@ -159,6 +159,7 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active: { ...active, version: 4 }, team });
     const refreshed = await getPlannerAccess(params, { ...list, plan: active.id, panel: 'order' });
     expect(refreshed.workspaceKey).toBe(first.workspaceKey);
+    expect(refreshed.actions.candidates).toBeDefined();
     grant(editor);
     await expect(first.actions.verify()).resolves.toBeNull();
   });

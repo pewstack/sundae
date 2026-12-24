@@ -310,7 +310,6 @@ export type TeamPosition = Position &
 
 export type Team = {
   positions: TeamPosition[];
-  volunteers: Volunteer[];
   withdrawOnly?: boolean;
   endedServiceIds?: string[];
 };

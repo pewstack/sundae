@@ -182,7 +182,7 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
   const restriction = dutyRestriction(props);
   const locked = Boolean(restriction);
   const { people } = props.picker;
-  const canAssign = !locked && !save.stale && Array.isArray(people);
+  const canAssign = Array.isArray(people);
   const error = people === null ? 'conflict' : save.errorFor(entry.id);
   return (
     <>
@@ -204,18 +204,8 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
         >
           {entry.status !== 'open' && <Assignment {...props} locked={locked} />}
           {!plan.cancelled && <PositionSettings {...props} locked={locked} />}
-          {!locked && (
-            <>
-              {people === undefined && <output>{t('loading_people')}</output>}
-              {canAssign && (
-                <VolunteerPicker
-                  picker={props.picker}
-                  role={entry.name}
-                  hasLookup={Boolean(props.lookup)}
-                />
-              )}
-            </>
-          )}
+          {people === 'loading' && <output>{t('loading_people')}</output>}
+          {canAssign && <VolunteerPicker picker={props.picker} role={entry.name} />}
         </fieldset>
       </div>
       {canAssign && (
@@ -228,12 +218,10 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
               ...target,
               type: 'assign',
               userId: person.userId,
-              ...('overlap' in person && {
-                reviewedWarnings: {
-                  overlap: person.overlap,
-                  unavailable: person.unavailable,
-                },
-              }),
+              reviewedWarnings: {
+                overlap: person.overlap,
+                unavailable: person.unavailable,
+              },
             });
           }}
         />

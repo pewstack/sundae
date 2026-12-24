@@ -6,20 +6,14 @@ import { RadioGroup, RadioGroupItem } from '@sundae/design-system/components/rad
 import { SearchField } from '@sundae/design-system/components/search-field';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useFormatter, useLocale, useTranslations } from 'use-intl';
-import type {
-  Candidate,
-  CandidateAction,
-  CandidateRequest,
-  Team,
-  Volunteer,
-} from '../../contracts';
+import type { Candidate, CandidateAction, CandidateRequest, Team } from '../../contracts';
 import { Initials, WarningLabels } from './TeamControls';
 
-function hasConflict(person: Volunteer | Candidate): person is Candidate {
-  return 'overlap' in person && (person.overlap || person.unavailable);
+function hasConflict(person: Candidate) {
+  return person.overlap || person.unavailable;
 }
 
-function CandidateList(props: { heading: string; people: (Candidate | Volunteer)[] }) {
+function CandidateList(props: { heading: string; people: Candidate[] }) {
   const format = useFormatter();
   const t = useTranslations('Planner');
   if (!props.people.length) {
@@ -37,7 +31,7 @@ function CandidateList(props: { heading: string; people: (Candidate | Volunteer)
                 <Initials name={name} />
                 <span className="grid min-w-0 flex-1 gap-1">
                   <strong className="text-heading-4 text-heading">{name}</strong>{' '}
-                  {'lastScheduled' in person && person.lastScheduled && (
+                  {person.lastScheduled && (
                     <span className="text-caption text-subtle-foreground">
                       {t('last_scheduled')}{' '}
                       <time dateTime={person.lastScheduled}>
@@ -60,14 +54,12 @@ function CandidateList(props: { heading: string; people: (Candidate | Volunteer)
   );
 }
 
-function sameChoice(current: Volunteer | Candidate, previous: Volunteer | Candidate) {
-  if (current.userId !== previous.userId) {
-    return false;
-  }
-  if ('overlap' in current && 'overlap' in previous) {
-    return current.overlap === previous.overlap && current.unavailable === previous.unavailable;
-  }
-  return !('overlap' in current) && !('overlap' in previous);
+function sameChoice(current: Candidate, previous: Candidate) {
+  return (
+    current.userId === previous.userId &&
+    current.overlap === previous.overlap &&
+    current.unavailable === previous.unavailable
+  );
 }
 
 type CandidateOptions = {
@@ -118,9 +110,9 @@ function useCandidates(props: CandidateOptions) {
   }, [lookup, id, version, positionId, team]);
 
   if (!lookup) {
-    return team.volunteers;
+    return 'idle';
   }
-  return result?.team === team && result.lookup === lookup ? result.people : undefined;
+  return result?.team === team && result.lookup === lookup ? result.people : 'loading';
 }
 
 export function useVolunteerPicker(props: CandidateOptions & { current?: string }) {
@@ -128,7 +120,7 @@ export function useVolunteerPicker(props: CandidateOptions & { current?: string 
   const locale = useLocale();
   const people = useCandidates(props);
   const [query, setQuery] = useState('');
-  const [choice, setChoice] = useState<Volunteer | Candidate>();
+  const [choice, setChoice] = useState<Candidate>();
   const [reviewed, setReviewed] = useState(false);
   const search = query.trim().toLocaleLowerCase(locale);
   const matches = (Array.isArray(people) ? people : []).filter(
@@ -162,7 +154,6 @@ export function useVolunteerPicker(props: CandidateOptions & { current?: string 
 
 export function VolunteerPicker(props: {
   picker: ReturnType<typeof useVolunteerPicker>;
-  hasLookup: boolean;
   role: string;
 }) {
   const t = useTranslations('Planner');
@@ -184,7 +175,7 @@ export function VolunteerPicker(props: {
           onValueChange={props.picker.handleSelect}
         >
           <CandidateList
-            heading={t(props.hasLookup ? 'available_people' : 'team')}
+            heading={t('available_people')}
             people={matches.filter((person) => !hasConflict(person))}
           />
           <CandidateList heading={t('conflicts')} people={matches.filter(hasConflict)} />
@@ -200,7 +191,7 @@ export function VolunteerAssignment(props: {
   picker: ReturnType<typeof useVolunteerPicker>;
   disabled: boolean;
   replace: boolean;
-  onAssign: (person: Volunteer | Candidate) => void;
+  onAssign: (person: Candidate) => void;
 }) {
   const t = useTranslations('Planner');
   const { selected, reviewed } = props.picker;

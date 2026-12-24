@@ -271,7 +271,6 @@ async function readLockedTeam(
   }
   return {
     withdrawOnly: true,
-    volunteers: [],
     positions: visible.map((row) => ({
       ...positionDetails(row, assignee(row, accounts)),
       overlap: false,
@@ -282,26 +281,26 @@ async function readLockedTeam(
 
 export async function readTeam(
   scope: ChurchScope & { userId: string; active: Plan },
-): Promise<Team | undefined> {
+): Promise<{ team: Team; accounts?: Accounts } | undefined> {
   const { active } = scope;
   const now = Date.now();
   const { times } = remainingDuty({ ...active, serviceId: null, now });
   if (active.cancelled || !times.length) {
-    return await readLockedTeam(scope);
+    const team = await readLockedTeam(scope);
+    return team && { team };
   }
   const data = await board({ ...scope, planId: active.id }, now);
   if (!data) {
     return undefined;
   }
   return {
-    endedServiceIds: active.times
-      .filter((slot) => slot.kind === 'service' && !dutyTimes(times, slot.id).length)
-      .map((slot) => slot.id),
-    positions: data.result.map(({ entry }) => entry),
-    volunteers: [...data.accounts.values()].map(({ userId, name }) => ({
-      userId,
-      name,
-    })),
+    accounts: data.accounts,
+    team: {
+      endedServiceIds: active.times
+        .filter((slot) => slot.kind === 'service' && !dutyTimes(times, slot.id).length)
+        .map((slot) => slot.id),
+      positions: data.result.map(({ entry }) => entry),
+    },
   };
 }
 

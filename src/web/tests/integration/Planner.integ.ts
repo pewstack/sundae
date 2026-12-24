@@ -1785,6 +1785,28 @@ test.describe('Volunteer scheduling', () => {
   test.describe('Candidate review', () => {
     const clear = { overlap: false, unavailable: false };
 
+    test('keeps the roster out of teams and supplies named musicians only with Songs access', async () => {
+      expect(await store.save({ type: 'plan', plan: { ...plan, date: '2031-03-02' } })).toBe('ok');
+      const view = { ...upcoming, plan: plan.id };
+      const scope = { ...north, coordinatorId: 'editor', songs: library };
+      const draft = await detail(plan.id);
+      expect(draft?.team).toStrictEqual({ endedServiceIds: [], positions: [] });
+      expect(draft?.musicians).toBeUndefined();
+      expect(draft).not.toHaveProperty('accounts');
+
+      const music = await store.read(view, scope);
+      expect(music?.team).toStrictEqual(draft?.team);
+      expect(music?.musicians).toStrictEqual([
+        { userId: 'musician', name: 'Max' },
+        { userId: 'editor', name: 'Sam' },
+      ]);
+
+      expect(await store.save({ type: 'plan', plan: { ...plan, version: 1 } })).toBe('ok');
+      const ended = await store.read({ ...past, plan: plan.id }, scope);
+      expect(ended?.team).toStrictEqual({ withdrawOnly: true, positions: [] });
+      expect(ended?.musicians).toStrictEqual(music?.musicians);
+    });
+
     test('requires both grants and an exact active position in the enabled church', async () => {
       const { db } = store;
       const target = await create('2031-03-02');
@@ -2528,9 +2550,9 @@ test.describe('Volunteer scheduling', () => {
     }
 
     const draft = await detail(id);
+    expect(draft?.team).not.toHaveProperty('volunteers');
     expect(draft?.team).toMatchObject({
       withdrawOnly: true,
-      volunteers: [],
       positions: [
         {
           id: positionId,
@@ -3486,7 +3508,6 @@ test.describe('Volunteer scheduling', () => {
     const ended = await detail(id);
     expect(ended?.team).toMatchObject({
       withdrawOnly: true,
-      volunteers: [],
       positions: [{ id: positionId, status: 'open' }],
     });
     expect(await openings()).toEqual([]);

@@ -83,7 +83,7 @@ function board(
         canPublish={false}
         snapshot={{
           active,
-          team: options.team ?? { positions: options.positions ?? [slides], volunteers: [] },
+          team: options.team ?? { positions: options.positions ?? [slides] },
           pendingChanges: [{ kind: 'first' }],
           types: [service],
           timezone: 'UTC',
@@ -163,7 +163,6 @@ describe(ServiceTeam, () => {
   it('opens an ended position from its service link and keeps the full plan count', async () => {
     const candidates = vi.fn<CandidateAction>();
     const team: Team = {
-      volunteers: [],
       endedServiceIds: [early.id],
       positions: [
         { ...slides, serviceId: early.id, status: 'assigned', volunteer: grace },
@@ -364,11 +363,13 @@ describe(ServiceTeam, () => {
 
   it('reaches the last volunteer and the assignment action by keyboard in a long list', async () => {
     const volunteers = Array.from({ length: 30 }, (_, index) => ({
+      ...flags,
       name: `Volunteer ${index + 1}`,
       userId: String(index),
     }));
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue(volunteers);
     await page.viewport(320, 450);
-    await render(board({ team: { positions: [slides], volunteers }, view: linked }));
+    await render(board({ candidates, view: linked }));
     await page.getByRole('searchbox').click();
     await userEvent.keyboard('{Tab}{End}');
     const last = page.getByRole('radio', { name: /Volunteer 30/u });
@@ -409,38 +410,55 @@ describe(ServiceTeam, () => {
     });
     await expect.element(page.getByText(messages.Planner.schedule_changed)).toBeVisible();
     await expect.element(person).not.toBeInTheDocument();
+    await expect.element(page.getByText(messages.Planner.loading_people)).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Remove Slides' })).toBeDisabled();
   });
 
-  it('keeps the legacy roster usable without inferring candidate availability', async () => {
+  it('excludes the current volunteer and submits reviewed warnings for a replacement', async () => {
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
-    const team: Team = {
-      positions: [{ ...slides, status: 'accepted', volunteer: ben }],
-      volunteers: [ben, grace],
-    };
-    await render(board({ team, schedule, view: linked }));
+    const positions: TeamPosition[] = [{ ...slides, status: 'accepted', volunteer: ben }];
+    const warnings = { overlap: true, unavailable: true };
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue([
+      { ...ben, ...flags },
+      { ...grace, ...warnings },
+    ]);
+    await render(board({ positions, candidates, schedule, view: linked }));
+    await page.getByRole('radio', { name: /Grace Park/u }).click();
     await expect.element(page.getByRole('radio', { name: 'Ben Hall' })).not.toBeInTheDocument();
-    await expect.element(page.getByText('Available', { exact: true })).not.toBeInTheDocument();
-    await page.getByRole('radio', { name: 'Grace Park' }).click();
-    await page.getByRole('button', { name: 'Replace volunteer' }).click();
+    const replace = page.getByRole('button', { name: 'Replace volunteer' });
+    await expect.element(replace).toBeDisabled();
+    await page.getByRole('checkbox', { name: messages.Planner.review_conflicts }).click();
+    await replace.click();
     expect(schedule).toHaveBeenCalledExactlyOnceWith({
       ...target,
       type: 'assign',
       userId: grace.userId,
+      reviewedWarnings: warnings,
     });
   });
 
-  it('ignores a late roster and refuses to fall back after a stale lookup', async () => {
+  it('removes candidate choices when lookup is withdrawn', async () => {
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue([{ ...grace, ...flags }]);
+    const team = { positions: [slides] };
+    const screen = await render(board({ team, candidates, view: linked }));
+    await page.getByRole('radio', { name: 'Grace Park' }).click();
+    await screen.rerender(board({ team, view: linked }));
+    await expect.element(page.getByRole('button', { name: 'Remove Slides' })).toBeVisible();
+    await expect.element(page.getByRole('searchbox')).not.toBeInTheDocument();
+    await expect.element(page.getByText(messages.Planner.loading_people)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Assign volunteer' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('ignores a late candidate list after a stale lookup', async () => {
     const lateLookup = Promise.withResolvers<Candidate[]>();
     const candidates = vi
       .fn<CandidateAction>()
       .mockReturnValueOnce(lateLookup.promise)
       .mockResolvedValueOnce(null);
-    const team: Team = {
-      positions: [slides, { ...slides, id: 'other', name: 'Sound' }],
-      volunteers: [ben],
-    };
-    await render(board({ team, candidates, view: linked }));
+    const positions = [slides, { ...slides, id: 'other', name: 'Sound' }];
+    await render(board({ positions, candidates, view: linked }));
     await expect.element(page.getByText('Loading volunteers…')).toBeVisible();
     await page.getByRole('button', { name: /Sound/u }).click();
     lateLookup.resolve([{ ...grace, ...flags }]);

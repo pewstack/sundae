@@ -123,10 +123,10 @@ async function prepareMusic(
   scope: Scope & { canEdit: boolean },
   selection: {
     selected: NonNullable<Awaited<ReturnType<typeof detail>>>;
-    team?: PlannerSnapshot['team'];
+    accounts?: Awaited<ReturnType<typeof roster>>;
   },
 ): Promise<PlannerSnapshot['musicians']> {
-  const { selected, team } = selection;
+  const { selected } = selection;
   const active: Plan = selected.active;
   if (!scope.songs || active.cancelled || active.archived) {
     active.order = { ...active.order, items: active.order.items.map(withoutChartDetails) };
@@ -143,10 +143,7 @@ async function prepareMusic(
   ) {
     return undefined;
   }
-  if (team && !team.withdrawOnly) {
-    return team.volunteers.filter((row) => row.name);
-  }
-  const accounts = await roster(scope);
+  const accounts = selection.accounts ?? (await roster(scope));
   return [...accounts.values()]
     .filter((row) => row.name)
     .map(({ userId, name }) => ({ userId, name }));
@@ -244,11 +241,12 @@ export async function readSnapshot(
     return { ...base, ...index };
   }
   const adjacent = await adjacentPlans({ ...scope, active: selected.active });
-  const team =
+  const staffing =
     coordinatorId && !published && !selected.active.archived
       ? await readTeam({ db, churchId, userId: coordinatorId, active: selected.active })
       : undefined;
-  const musicians = await prepareMusic({ ...options, coordinatorId }, { selected, team });
+  const { team, accounts } = staffing ?? {};
+  const musicians = await prepareMusic({ ...options, coordinatorId }, { selected, accounts });
   return { ...base, ...index, ...selected, adjacent, musicians, team };
 }
 
