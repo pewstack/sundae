@@ -16,6 +16,7 @@ import type { SummaryItem } from '../../MultiWeek';
 import {
   filteredPlans,
   movePeriod,
+  overviewMusic,
   overviewPageSize,
   periodLength,
   roleCoverage,
@@ -197,6 +198,7 @@ async function overviewColumns(
     return {
       ...header,
       ...row,
+      music: overviewMusic(ordered),
       services: services.map(({ serviceId, time }) =>
         serviceSummary({
           items: ordered,

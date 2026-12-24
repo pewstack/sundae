@@ -17,7 +17,7 @@ import english from '../../locales/en.json';
 import french from '../../locales/fr.json';
 import russian from '../../locales/ru.json';
 import swedish from '../../locales/sv.json';
-import { filteredPlans, roleCoverage, serviceSummary } from '../../MultiWeek';
+import { filteredPlans, overviewMusic, roleCoverage, serviceSummary } from '../../MultiWeek';
 import { newItem } from '../../Order';
 import { dateAtOffset } from '../../Schedule';
 import type { OverviewFilters } from './OverviewControls';
@@ -92,6 +92,7 @@ const plan = {
   scripture: 'John 4',
   theme: 'Water',
   timezone: sunday.timezone,
+  music: overviewMusic(music),
   services: [summary(late), summary(early)],
   cancelled: false,
   coverage: roleCoverage(roles),
@@ -235,6 +236,55 @@ describe(OverviewWorkspace, () => {
     await expect.element(page.getByText(/Charts pinned/u)).not.toBeInTheDocument();
   });
 
+  it('links each shared song once when only the last of 48 services has another song', async () => {
+    const times = Array.from({ length: 48 }, (_, index) => ({
+      ...early,
+      id: String(index),
+      time: `${String(Math.floor(index / 2)).padStart(2, '0')}:${index % 2 ? '30' : '00'}`,
+    }));
+    const items: OrderItem[] = Array.from({ length: 200 }, (_, index) => ({
+      ...newItem(),
+      kind: 'song',
+      title: `Song ${index}`,
+      id: `item-${index}`,
+      serviceIds: index === 199 ? ['47'] : null,
+    }));
+    const services = times.map((slot) => serviceSummary({ slot, items, music: false }));
+    await render(matrix({ columns: [{ ...plan, services, music: overviewMusic(items) }] }));
+    const table = page.getByRole('table', { name: 'Overview' });
+    const songs = table.getByRole('link', { name: /^Song \d+/u });
+    expect(songs.elements()).toHaveLength(200);
+    await expect.element(songs.first()).toHaveAttribute('href', '#water/order/0/item-0');
+    await expect.element(songs.nth(1)).toHaveAccessibleDescription('All service times');
+    await expect.element(songs.last()).toHaveAttribute('href', '#water/order/47/item-199');
+    await expect.element(songs.last()).toHaveAccessibleDescription('23:30');
+    const readiness = table.getByRole('row', { name: /^Music readiness/u }).getByRole('link');
+    expect(readiness.elements()).toHaveLength(48);
+    await expect.element(readiness.last()).toHaveAttribute('href', '#water/music/47');
+  });
+
+  it('links the same song as an opening and an extra only at the applicable times', async () => {
+    const middle = { ...early, id: 'middle', time: '10:00' };
+    const items: OrderItem[] = [
+      { ...newItem(), kind: 'placeholder', id: 'gap', serviceIds: [late.id, middle.id] },
+      { ...newItem(), kind: 'song', title: 'Light', id: 'shared' },
+    ];
+    const services = [late, middle, early].map((slot) =>
+      serviceSummary({ slot, items, music: false }),
+    );
+    await render(matrix({ columns: [{ ...plan, services, music: overviewMusic(items) }] }));
+    const opening = page.getByRole('row', { name: /^Opening song/u });
+    const shared = opening.getByRole('link', { name: 'Light' });
+    await expect.element(shared).toHaveAttribute('href', '#water/order/early/shared');
+    await expect.element(shared).toHaveAccessibleDescription('09:00');
+    const gap = opening.getByRole('link', { name: 'Add song' });
+    await expect.element(gap).toHaveAttribute('href', '#water/order/middle/gap');
+    await expect.element(gap).toHaveAccessibleDescription('10:00 · 11:00');
+    const extra = page.getByRole('row', { name: /^Additional songs/u }).getByRole('link');
+    await expect.element(extra).toHaveAttribute('href', '#water/order/middle/shared');
+    await expect.element(extra).toHaveAccessibleDescription('10:00 · 11:00');
+  });
+
   it('shows a scheduled reading matching the plan scripture only at its service time', async () => {
     const reading: OrderItem = {
       ...newItem(),
@@ -245,7 +295,7 @@ describe(OverviewWorkspace, () => {
     const services = [early, late].map((slot) =>
       serviceSummary({ slot, items: [reading], music: false }),
     );
-    await render(matrix({ columns: [{ ...plan, services }] }));
+    await render(matrix({ columns: [{ ...plan, services, music: [] }] }));
     const scripture = page.getByRole('row', { name: /^Scripture John/u });
     await expect.element(scripture.getByRole('link')).toHaveAttribute('href', '#water');
     const row = page.getByRole('row', { name: /^Scripture reading/u });
@@ -254,14 +304,16 @@ describe(OverviewWorkspace, () => {
   });
 
   it('keeps both Music links when different songs have matching readiness counts', async () => {
-    const services = [early, late].map((slot) =>
-      serviceSummary({
-        slot,
-        items: [{ ...newItem(), kind: 'song', title: 'Light', key: 'G', id: slot.id }],
-        music: true,
-      }),
-    );
-    await render(matrix({ columns: [{ ...plan, services }] }));
+    const items: OrderItem[] = [early, late].map((slot) => ({
+      ...newItem(),
+      kind: 'song',
+      title: 'Light',
+      key: 'G',
+      id: slot.id,
+      serviceIds: [slot.id],
+    }));
+    const services = [early, late].map((slot) => serviceSummary({ slot, items, music: true }));
+    await render(matrix({ columns: [{ ...plan, services, music: overviewMusic(items) }] }));
     const links = page.getByRole('row', { name: /^Music readiness/u }).getByRole('link');
     await expect.element(links.first()).toHaveAttribute('href', '#water/music/early');
     await expect.element(links.last()).toHaveAttribute('href', '#water/music/late');

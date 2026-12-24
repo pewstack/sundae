@@ -243,7 +243,7 @@ describe(OverviewWorkspace, () => {
             compare: false,
             types: [service],
             plans: [{ ...active, service: service.name, services }],
-            columns: [{ ...active, service: service.name, services }],
+            columns: [{ ...active, service: service.name, services, music: [] }],
           }}
           onColumn={vi.fn<() => void>()}
           onPeriod={vi.fn<() => void>()}

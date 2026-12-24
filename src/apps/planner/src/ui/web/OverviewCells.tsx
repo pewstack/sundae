@@ -14,6 +14,7 @@ import type {
   PlannerView,
 } from '../../contracts';
 import { musicReadiness } from '../../MultiWeek';
+import { includesService } from '../../Order';
 import { localDate } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
 import { SeriesArt } from './SeriesArt';
@@ -31,6 +32,61 @@ function roleKey(role: OverviewRole) {
   return JSON.stringify([positionGroup(role.group), role.name]);
 }
 
+type Slot = 'opening' | MusicPlacement | 'additional_songs';
+
+type SongGroup = { services: OverviewService[]; items: OverviewSong[] };
+
+function sameServices(a: OverviewService[], b: OverviewService[]) {
+  return a === b || (a.length === b.length && a.every((service, i) => service === b[i]));
+}
+
+function songSlots(music: OverviewSong[], services: OverviewService[]) {
+  const slots: Record<Slot, SongGroup[]> = {
+    opening: [],
+    response: [],
+    closing: [],
+    additional_songs: [],
+  };
+  const openings = Map.groupBy(services, (service) => service.openingId);
+  let splitMusic = false;
+
+  // Keep the order of consecutive songs, even when their service scopes overlap.
+  function add(slot: Slot, entry: { item: OverviewSong; times: OverviewService[] }) {
+    const { item, times } = entry;
+    if (!times.length) {
+      return;
+    }
+    const last = slots[slot].at(-1);
+    if (last && sameServices(last.services, times)) {
+      last.items.push(item);
+    } else {
+      slots[slot].push({ services: times, items: [item] });
+    }
+  }
+
+  for (const item of music) {
+    const included = item.serviceIds
+      ? services.filter((service) => includesService(item, service.serviceId))
+      : services;
+    if (included.length !== services.length) {
+      splitMusic = true;
+    }
+    const opening = openings.get(item.id);
+    if (opening) {
+      add('opening', { item, times: opening });
+    }
+    if (item.placement) {
+      add(item.placement, { item, times: included });
+    } else {
+      const times = opening
+        ? included.filter((service) => service.openingId !== item.id)
+        : included;
+      add('additional_songs', { item, times });
+    }
+  }
+  return { slots, splitMusic };
+}
+
 export function overviewColumn(plan: OverviewPlan, links: MatrixLinks) {
   const view: PlannerView = {
     tab: plan.date < localDate(plan.timezone) ? 'past' : 'upcoming',
@@ -43,6 +99,7 @@ export function overviewColumn(plan: OverviewPlan, links: MatrixLinks) {
   return {
     plan,
     services,
+    ...songSlots(plan.music, services),
     previous: plan.date < links.returnTo.from,
     published: links.published,
     link: (target: Target = {}) => links.planLink({ ...view, ...target }),
@@ -177,22 +234,6 @@ export function Reading(props: { column: OverviewColumn }) {
   );
 }
 
-type Slot = 'opening' | MusicPlacement | 'additional_songs';
-
-export function slotSongs(service: OverviewService, slot: Slot) {
-  return (
-    service.music?.filter((item) => {
-      if (slot === 'opening') {
-        return item.id === service.openingId;
-      }
-      if (slot === 'additional_songs') {
-        return !item.placement && item.id !== service.openingId;
-      }
-      return item.placement === slot;
-    }) ?? []
-  );
-}
-
 function SongLink(props: {
   timeLabel?: string;
   item: OverviewSong;
@@ -225,49 +266,68 @@ function SongLink(props: {
   );
 }
 
+function SongGroupLinks(props: { column: OverviewColumn; group: SongGroup; showTimes: boolean }) {
+  const t = useTranslations('Planner');
+  const id = useId();
+  const { column, group } = props;
+  const [first] = group.services;
+  if (!first) {
+    return null;
+  }
+  const label =
+    group.services.length === column.services.length
+      ? t('all_services')
+      : group.services.map((service) => service.time).join(' · ');
+  return (
+    <div className="grid">
+      {props.showTimes && (
+        <span id={id} className="text-caption-bold text-subtle-foreground" data-numeric>
+          {label}
+        </span>
+      )}
+      {group.items.length ? (
+        group.items.map((item) => (
+          <SongLink
+            key={item.id}
+            item={item}
+            serviceId={first.serviceId}
+            timeLabel={props.showTimes ? id : undefined}
+            column={column}
+          />
+        ))
+      ) : (
+        <Absent time={label} />
+      )}
+    </div>
+  );
+}
+
 export function Songs(props: { column: OverviewColumn; slot: Slot }) {
   const { column, slot } = props;
+  const groups = column.slots[slot];
+  if (!groups.length) {
+    return <Absent />;
+  }
+  const covered = new Set(groups.flatMap((group) => group.services));
+  const missing = column.services.filter((service) => !covered.has(service));
+  const rows = missing.length ? [...groups, { services: missing, items: [] }] : groups;
+  const ordered =
+    slot === 'additional_songs'
+      ? rows
+      : rows.toSorted((a, b) =>
+          (a.services[0]?.time ?? '').localeCompare(b.services[0]?.time ?? ''),
+        );
   return (
-    <ByService
-      column={column}
-      identity={(service) =>
-        JSON.stringify([
-          slotSongs(service, slot).map((song) => song.id),
-          slot === 'opening' && service.openingId,
-          slot === 'opening' && service.opening,
-        ])
-      }
-    >
-      {(service, timeLabel) => {
-        const items = slotSongs(service, slot);
-        if (items.length) {
-          return items.map((item) => (
-            <SongLink
-              key={item.id}
-              item={item}
-              serviceId={service.serviceId}
-              timeLabel={timeLabel}
-              column={column}
-            />
-          ));
-        }
-        if (slot === 'opening' && service.opening) {
-          return (
-            <a
-              className={cellLink}
-              href={column.link({
-                panel: 'order',
-                serviceId: service.serviceId,
-                itemId: service.openingId,
-              })}
-            >
-              {service.opening}
-            </a>
-          );
-        }
-        return null;
-      }}
-    </ByService>
+    <div className="grid gap-1">
+      {ordered.map((group) => (
+        <SongGroupLinks
+          key={group.items[0]?.id ?? 'absent'}
+          group={group}
+          column={column}
+          showTimes={rows.length > 1}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -277,9 +337,7 @@ export function Readiness(props: { column: OverviewColumn }) {
   return (
     <ByService
       column={column}
-      identity={({ songs, missing, keyed, pinned, music }) =>
-        JSON.stringify([songs, missing, keyed, pinned, music?.map((item) => item.id)])
-      }
+      identity={(service) => (column.splitMusic ? service.serviceId : undefined)}
     >
       {(service, timeLabel) => {
         const { songs, missing, keyed, pinned, serviceId } = service;

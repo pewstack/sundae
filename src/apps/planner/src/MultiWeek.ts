@@ -79,6 +79,14 @@ export type SummaryItem = Pick<
   pinned?: boolean;
 };
 
+export function overviewMusic(items: SummaryItem[]) {
+  return items.flatMap<OverviewSong>(({ id, kind, title, section, key, placement, serviceIds }) =>
+    kind === 'song' || kind === 'placeholder'
+      ? [{ id, kind, title, section, key, serviceIds, ...(placement && { placement }) }]
+      : [],
+  );
+}
+
 export function serviceSummary(options: {
   slot: Pick<PlanTime, 'id' | 'time'>;
   items: SummaryItem[];
@@ -87,21 +95,15 @@ export function serviceSummary(options: {
 }): OverviewService {
   const { slot, items, music, positions } = options;
   const included = items.filter((item) => includesService(item, slot.id));
-  const appearances = included.flatMap<OverviewSong>(
-    ({ id, kind, title, section, key, placement }) =>
-      kind === 'song' || kind === 'placeholder'
-        ? [{ id, kind, title, section, key, ...(placement && { placement }) }]
-        : [],
+  const opening = included.find(
+    (item) => item.section === 'during' && (item.kind === 'song' || item.kind === 'placeholder'),
   );
-  const opening = appearances.find((item) => item.section === 'during');
   const songs = included.filter((item) => item.kind === 'song');
   const roles = positions?.filter((row) => appliesToService(row, slot.id));
   return {
     serviceId: slot.id,
     time: slot.time,
-    opening: opening?.kind === 'song' ? opening.title : '',
     openingId: opening?.id,
-    music: appearances,
     reading: included
       .filter((item) => item.kind === 'reading')
       .map((item) => item.title)

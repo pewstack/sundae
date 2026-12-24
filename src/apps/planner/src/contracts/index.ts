@@ -406,7 +406,10 @@ export type OverviewView = Partial<Period> & {
 };
 export type OverviewReturn = OverviewView & Period & { type: 'overview' };
 
-export type OverviewSong = Pick<OrderItem, 'id' | 'title' | 'key' | 'section' | 'placement'> & {
+export type OverviewSong = Pick<
+  OrderItem,
+  'id' | 'title' | 'key' | 'section' | 'placement' | 'serviceIds'
+> & {
   kind: 'song' | 'placeholder';
 };
 
@@ -418,9 +421,7 @@ export type OverviewRole = Position & {
 export type OverviewService = {
   serviceId: string;
   time: string;
-  opening: string;
   openingId?: string;
-  music?: OverviewSong[];
   roles?: OverviewRole[];
   reading: string;
   songs: number;
@@ -442,6 +443,7 @@ export type OverviewSummary = Pick<
 
 export type OverviewPlan = Omit<OverviewSummary, 'services' | 'draft'> &
   Pick<Plan, 'theme' | 'speaker' | 'worshipLeader' | 'timezone' | 'scripture'> & {
+    music: OverviewSong[];
     services: OverviewService[];
   };
 

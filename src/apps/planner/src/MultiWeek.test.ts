@@ -3,6 +3,7 @@ import type { OrderItem, OverviewRole, Recurrence, PlanTime } from './contracts'
 import {
   musicReadiness,
   movePeriod,
+  overviewMusic,
   recurrenceDates,
   roleCoverage,
   serviceSummary,
@@ -56,18 +57,19 @@ describe(musicReadiness, () => {
   });
 
   it('preserves a missing opener and hides chart counts without Songs', () => {
+    const gap = { ...newItem(), kind: 'placeholder' } as const;
     const summary = serviceSummary({
       slot,
       items: [
         { ...song, serviceIds: ['late'] },
-        { ...newItem(), kind: 'placeholder' },
+        gap,
         song,
         { ...newItem(), kind: 'reading', title: 'Psalm 23' },
       ],
       music: false,
     });
     expect(summary).toMatchObject({
-      opening: '',
+      openingId: gap.id,
       songs: 1,
       keyed: 1,
       missing: 1,
@@ -93,20 +95,27 @@ describe(serviceSummary, () => {
     music: true,
   };
 
-  it('projects only applicable appearances without guessing a placement from the title', () => {
-    const first = serviceSummary({ ...options, slot });
-    expect(first).toMatchObject({
-      opening: 'Closing',
-      openingId: song.id,
-      songs: 3,
-      keyed: 2,
-      pinned: 3,
-      missing: 1,
-      reading: '',
-    });
-    expect(first.music).toStrictEqual([
-      { id: 'prelude', title: 'Light', section: 'before', kind: 'song', key: 'G' },
-      { id: song.id, title: 'Closing', section: 'during', kind: 'song', key: 'G' },
+  it('projects the ordered music once with explicit scopes and no private details', () => {
+    const light = { title: 'Light', kind: 'song', key: 'G', serviceIds: null };
+    expect(overviewMusic(options.items)).toStrictEqual([
+      { ...light, id: 'prelude', section: 'before' },
+      {
+        id: vacancy.id,
+        title: '',
+        section: 'during',
+        kind: 'placeholder',
+        key: '',
+        serviceIds: [late.id],
+      },
+      { ...light, id: song.id, title: 'Closing', section: 'during' },
+      {
+        ...light,
+        id: 'second',
+        section: 'during',
+        key: 'D',
+        placement: 'response',
+        serviceIds: [late.id],
+      },
       {
         id: 'closing',
         title: '',
@@ -114,17 +123,29 @@ describe(serviceSummary, () => {
         kind: 'placeholder',
         key: '',
         placement: 'closing',
+        serviceIds: null,
       },
-      { id: 'exit', title: 'Light', section: 'after', kind: 'song', key: '' },
+      { ...light, id: 'exit', section: 'after', key: '' },
     ]);
-    expect(first).not.toHaveProperty('coverage');
-    expect(first).not.toHaveProperty('roles');
+  });
+
+  it('references the applicable opening without repeating the music or its title', () => {
+    const first = serviceSummary({ ...options, slot });
+    expect(first).toStrictEqual({
+      serviceId: slot.id,
+      time: slot.time,
+      openingId: song.id,
+      songs: 3,
+      keyed: 2,
+      pinned: 3,
+      missing: 1,
+      reading: '',
+    });
   });
 
   it('keeps an unfilled opening and an additional response at the later time', () => {
     const second = serviceSummary({ ...options, slot: late });
-    expect(second).toMatchObject({ opening: '', openingId: vacancy.id, songs: 4, missing: 2 });
-    expect(second.music?.[3]).toMatchObject({ id: 'second', key: 'D', placement: 'response' });
+    expect(second).toMatchObject({ openingId: vacancy.id, songs: 4, missing: 2 });
   });
 
   it('counts shared roles once per plan and once per applicable service', () => {

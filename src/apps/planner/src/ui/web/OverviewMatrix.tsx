@@ -26,7 +26,6 @@ import {
   Reading,
   Readiness,
   roleRows,
-  slotSongs,
   Songs,
 } from './OverviewCells';
 import type { OverviewNavigation } from './useOverviewNavigation';
@@ -129,9 +128,7 @@ function PlanRows(props: Columns & { navigation: OverviewNavigation }) {
 function MusicRows(props: Columns & { navigation: OverviewNavigation }) {
   const t = useTranslations('Planner');
   const { columns, navigation } = props;
-  const extra = columns.some(({ services }) =>
-    services.some((service) => slotSongs(service, 'additional_songs').length),
-  );
+  const extra = columns.some(({ slots }) => slots.additional_songs.length);
   return (
     <Section section="music_tab" navigation={navigation}>
       {(['opening', 'response', 'closing', 'additional_songs'] as const).map(
