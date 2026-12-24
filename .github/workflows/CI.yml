@@ -29,6 +29,7 @@ jobs:
               - 'src/**'
               - '.storybook/**'
               - 'docs/brand/first-light/**'
+              - 'migrations/**'
               - 'scripts/**'
               - '*.config.ts'
               - 'tsconfig*.json'
@@ -206,6 +207,35 @@ jobs:
           git commit --message "chore: coverage badge for ${GITHUB_SHA}"
           git push --force origin badges
 
+  postgres:
+    name: PostgreSQL migrations and concurrency
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up project
+        uses: ./.github/actions/setup-project
+
+      # Only installation needs sudo. Each test starts its own server as the runner user.
+      - name: Install PostgreSQL server tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+
+      - name: Run PostgreSQL tests and reject skips
+        working-directory: src/web
+        run: |
+          pnpm exec playwright test -c playwright.postgres.config.ts
+          jq -e '.stats | if .expected > 0 and .skipped == 0 then .
+            else error("PostgreSQL tests must all run: \(.)") end' test-results/postgres.json
+
   e2e:
     name: E2E shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
@@ -249,21 +279,22 @@ jobs:
           path: src/web/test-results/
           retention-days: 7
 
-  # Single status check standing in for the whole sharded matrix. "Protect main"
+  # Single status check covering the browser shards and PostgreSQL. "Protect main"
   # requires the "Run E2E tests" context, which the shards cannot carry now that
   # the shard number is part of their name.
   e2e-result:
     name: Run E2E tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [e2e]
+    needs: [changes, e2e, postgres]
     if: always()
     permissions:
       contents: read
 
     steps:
-      - name: Fail when a shard failed
-        # A skipped matrix reports "skipped", leaving this check green the same
-        # way the unsharded job was skipped when the build found no code changes.
-        if: needs.e2e.result == 'failure' || needs.e2e.result == 'cancelled'
+      - name: Require both test jobs for code changes
+        if: >-
+          needs.changes.result != 'success' ||
+          (needs.changes.outputs.code == 'true' &&
+          (needs.e2e.result != 'success' || needs.postgres.result != 'success'))
         run: exit 1

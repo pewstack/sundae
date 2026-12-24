@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { defineConfig, devices } from '@playwright/test';
+import postgres from './playwright.postgres.config';
 
 // Ask the OS for a free ephemeral port, then release it immediately so the
 // web server below can bind it.
@@ -21,11 +22,13 @@ async function getFreePort(): Promise<number> {
   return address.port;
 }
 
+const ci = !!process.env.CI;
+
 // Use process.env.PORT by default. Locally, pick a random free port so the
 // same suite can run in parallel across different worktrees without port
 // conflicts. On CI a single run owns the machine, so fall back to a fixed
 // port (3008, to avoid clashing with the Next.js default port 3000).
-const port = Number(process.env.PORT ?? (process.env.CI ? 3008 : await getFreePort()));
+const port = Number(process.env.PORT ?? (ci ? 3008 : await getFreePort()));
 // A falsy port would skip Playwright's occupied-port check.
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error('PORT must be an integer between 1 and 65535');
@@ -56,18 +59,20 @@ export default defineConfig({
   testDir: './tests',
   // Look for files with the .integ.js or .e2e.js extension
   testMatch: '*.@(integ|e2e).?(c|m)[jt]s?(x)',
+  // CI runs these once on the host, outside the root-owned browser containers.
+  testIgnore: ci ? postgres.testMatch : [],
   // Timeout per test, test running locally are slower due to database connections with PGLite
   timeout: 30 * 1000,
   // Fail the build on CI if you accidentally left test.only in the source code.
-  forbidOnly: !!process.env.CI,
+  forbidOnly: ci,
   // Retry on CI only, so an isolated flake (e.g. a Firefox navigation race)
   // doesn't fail the whole run.
-  retries: process.env.CI ? 2 : 0,
+  retries: ci ? 2 : 0,
   // Reporter to use. See https://playwright.dev/docs/test-reporters
   // The GitHub reporter buffers output per test, so it drops anything the web
   // server prints before the first test starts. Pair it with the list reporter
   // so startup failures reach the CI log.
-  reporter: process.env.CI ? [['github'], ['list']] : 'list',
+  reporter: ci ? [['github'], ['list']] : 'list',
 
   expect: {
     // Set timeout for async expect matchers
@@ -75,7 +80,7 @@ export default defineConfig({
   },
 
   webServer: {
-    command: `pglite-server -m 1 -e pg_trgm --run 'bash ../../scripts/e2e-server.sh ${process.env.CI ? 'start' : 'dev'}'`,
+    command: `pglite-server -m 1 -e pg_trgm --run 'bash ../../scripts/e2e-server.sh ${ci ? 'start' : 'dev'}'`,
     // Probe TCP only. An existing server won't inherit the mail overrides below.
     port,
     reuseExistingServer: false,
@@ -112,10 +117,10 @@ export default defineConfig({
     baseURL,
 
     // Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer
-    trace: process.env.CI ? 'on' : 'retain-on-failure',
+    trace: ci ? 'on' : 'retain-on-failure',
 
     // Record videos when retrying the failed test.
-    video: process.env.CI ? 'retain-on-failure' : undefined,
+    video: ci ? 'retain-on-failure' : undefined,
   },
 
   projects: [

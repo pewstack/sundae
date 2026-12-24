@@ -5,6 +5,28 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 
+async function runPlaywright(args: string[], env: NodeJS.ProcessEnv) {
+  const cli = fileURLToPath(import.meta.resolve('@playwright/test/cli'));
+  return await promisify(execFile)(
+    process.execPath,
+    [cli, 'test', ...args, '--output', test.info().outputPath('child')],
+    { cwd: new URL('../../', import.meta.url), env },
+  );
+}
+
+test.describe('PostgreSQL test job', () => {
+  test('fails when PostgreSQL server tools are missing', async () => {
+    const run = runPlaywright(
+      ['-c', 'playwright.postgres.config.ts', 'SongsConcurrency.integ.ts', '--reporter=list'],
+      { NODE_ENV: 'test', PATH: test.info().outputPath('empty-path') },
+    );
+    await expect(run).rejects.toMatchObject({
+      code: 1,
+      stdout: expect.stringContaining('PostgreSQL tests require initdb'),
+    });
+  });
+});
+
 test.describe('Playwright web server', () => {
   test('refuses an occupied local port before sending any HTTP requests', async () => {
     const requests: string[] = [];
@@ -20,28 +42,12 @@ test.describe('Playwright web server', () => {
     }
 
     // Run the real config in local mode, even when the parent suite runs on CI.
-    const info = test.info();
     const port = String(address.port);
-    const cli = fileURLToPath(import.meta.resolve('@playwright/test/cli'));
-    const run = promisify(execFile)(
-      process.execPath,
-      [
-        cli,
-        'test',
-        'Invitation.e2e.ts',
-        '--global-timeout=10000',
-        '--output',
-        info.outputPath('child'),
-      ],
-      {
-        cwd: new URL('../../', import.meta.url),
-        env: {
-          NODE_ENV: 'development',
-          PORT: port,
-          FILE_STORAGE_DIRECTORY: info.outputPath('storage'),
-        },
-      },
-    );
+    const run = runPlaywright(['Invitation.e2e.ts', '--global-timeout=10000'], {
+      NODE_ENV: 'development',
+      PORT: port,
+      FILE_STORAGE_DIRECTORY: test.info().outputPath('storage'),
+    });
     await expect(run).rejects.toMatchObject({
       code: 1,
       stdout: expect.stringContaining(`http://localhost:${port} is already used`),

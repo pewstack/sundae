@@ -12,10 +12,19 @@ const run = promisify(execFile);
 export async function withPostgres(exercise: (db: Database) => Promise<void>) {
   const installed = spawnSync('pg_config', ['--bindir'], { encoding: 'utf-8' }).stdout?.trim();
   const bin = ['', installed].find(
-    (dir) => dir !== undefined && spawnSync(path.join(dir, 'initdb'), ['--version']).status === 0,
+    (dir) =>
+      dir !== undefined &&
+      ['initdb', 'pg_ctl', 'postgres'].every(
+        (tool) => spawnSync(path.join(dir, tool), ['--version']).status === 0,
+      ),
   );
   if (bin === undefined || process.getuid?.() === 0) {
-    test.skip(true, 'Requires working local PostgreSQL server tools and an unprivileged user');
+    const reason =
+      'PostgreSQL tests require initdb, pg_ctl and postgres on PATH or in pg_config --bindir and an unprivileged user';
+    if (test.info().project.metadata.requirePostgres) {
+      throw new Error(reason);
+    }
+    test.skip(true, reason);
     return;
   }
   const folder = await mkdtemp('/tmp/sundae-postgres-');
