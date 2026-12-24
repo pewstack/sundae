@@ -1,4 +1,11 @@
-import type { OrderItem, PlanDifference, PlanEdit, ServiceOrder } from './contracts';
+import type {
+  OrderItem,
+  PlanDifference,
+  PlanEdit,
+  PlannerChange,
+  PlannerSnapshot,
+  ServiceOrder,
+} from './contracts';
 import { orderedItems } from './Order';
 
 type Contents = PlanEdit & {
@@ -6,6 +13,42 @@ type Contents = PlanEdit & {
   serviceName: string;
   leaders?: Record<string, string>;
 };
+
+export function publicationReview(snapshot: PlannerSnapshot) {
+  const { active, pendingChanges, types } = snapshot;
+  if (!active || !pendingChanges || active.archived || active.cancelled) {
+    return null;
+  }
+  const service = types.find((entry) => entry.id === active.serviceTypeId);
+  if (!service) {
+    return null;
+  }
+  return {
+    type: 'publish' as const,
+    id: active.id,
+    version: active.version,
+    serviceTypeVersion: service.version,
+    reviewedLeaders: active.order.items
+      .filter((item) => item.positionId ?? item.memberId)
+      .map((item) => item.leader),
+  };
+}
+
+export function matchesReview(
+  review: ReturnType<typeof publicationReview>,
+  change: Extract<PlannerChange, { type: 'publish' }>,
+) {
+  const { reviewedLeaders } = change;
+  return (
+    review !== null &&
+    review.id === change.id &&
+    review.version === change.version &&
+    review.serviceTypeVersion === change.serviceTypeVersion &&
+    Array.isArray(reviewedLeaders) &&
+    review.reviewedLeaders.length === reviewedLeaders.length &&
+    review.reviewedLeaders.every((leader, index) => leader === reviewedLeaders[index])
+  );
+}
 
 function chartDetailsChanged(item: OrderItem, previous?: OrderItem) {
   return (

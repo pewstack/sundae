@@ -16,6 +16,7 @@ import { plannerApp } from '../../AppDefinition';
 import type { LeaderChoice, Position, ServiceOrder, TeamPosition } from '../../contracts';
 import { positionGroup } from '../../Volunteers';
 import { plannerPositionTable as position } from '../index';
+import type { Scope } from './Music';
 
 export type ChurchScope = { db: DbExecutor; churchId: string };
 type Account = {
@@ -24,7 +25,10 @@ type Account = {
   name: string;
   verifiedEmail: string | null;
   coordinator: boolean;
-  canReadSongs?: boolean;
+  canEdit: boolean;
+  canPublish: boolean;
+  canReadSongs: boolean;
+  canEditSongs: boolean;
 };
 
 // Serialize bookings across plans with availability changes. Dispatch takes share locks in the same order.
@@ -151,20 +155,44 @@ export async function roster(
       apps: songs ? [plannerApp, songsApp] : [plannerApp],
     });
     if (allows(permissions, { 'planner.plans': ['read'] })) {
+      const canEdit = allows(permissions, { 'planner.plans': ['write'] });
       accounts.set(row.userId, {
         userId: row.userId,
         name: row.name.includes('@') ? '' : row.name.trim().slice(0, 160),
         verifiedEmail: row.verifiedEmail,
         membership: JSON.stringify([row.orgMember, row.churchMember]),
+        canEdit,
+        canPublish: canEdit && allows(permissions, { 'planner.publication': ['write'] }),
         canReadSongs: songs && allows(permissions, { 'songs.library': ['read'] }),
-        coordinator: allows(permissions, {
-          'planner.plans': ['write'],
-          'planner.scheduling': ['write'],
-        }),
+        canEditSongs: songs && allows(permissions, { 'songs.library': ['write'] }),
+        coordinator: canEdit && allows(permissions, { 'planner.scheduling': ['write'] }),
       });
     }
   }
   return accounts;
+}
+
+// After locking the target, keep only the caller's grants that still hold through commit.
+export async function lockPlanAccess(
+  scope: Scope & { userId: string; publisher?: { id: string } },
+) {
+  const { db, churchId, userId, publisher, songs, coordinatorId } = scope;
+  const lock = songs ? 'credit' : 'assignment';
+  const accounts = await roster({ db, churchId, lock }, [userId]);
+  const actor = accounts.get(userId);
+  if (!actor?.canEdit) {
+    return null;
+  }
+  return {
+    db,
+    churchId,
+    canPublish: publisher?.id === userId && actor.canPublish,
+    coordinatorId: coordinatorId === userId && actor.coordinator ? userId : undefined,
+    songs:
+      songs?.userId === userId && actor.canReadSongs
+        ? { userId, canEdit: songs.canEdit && actor.canEditSongs }
+        : undefined,
+  };
 }
 
 export type PositionRow = typeof position.$inferSelect;

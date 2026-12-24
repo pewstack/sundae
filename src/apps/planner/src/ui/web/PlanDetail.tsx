@@ -10,6 +10,7 @@ import type {
   PlannerPanel,
   PlannerSnapshot,
 } from '../../contracts';
+import { matchesReview, publicationReview } from '../../Publication';
 import { appliesToService } from '../../Volunteers';
 import { CompletionDialog } from './CompletionDialog';
 import { MusicView } from './MusicView';
@@ -340,13 +341,22 @@ function visiblePlan(props: DetailProps) {
   return { plan, music };
 }
 
+function usePublicationPreview(snapshot: PlannerSnapshot) {
+  const review = publicationReview(snapshot);
+  const [preview, setPreview] = useState<typeof review>(null);
+  // A refresh or a service switch can replace the draft while confirmation is open.
+  if (preview && !matchesReview(review, preview)) {
+    setPreview(null);
+  }
+  return { preview, review, setPreview };
+}
+
 export function PlanDetail(props: DetailProps) {
   const t = useTranslations('Planner');
   const { plan, music } = visiblePlan(props);
-  const [preview, setPreview] = useState(false);
-  const { types, publication, pendingChanges } = props.snapshot;
-  const type = types.find((entry) => entry.id === plan.serviceTypeId);
+  const { publication, pendingChanges } = props.snapshot;
   const draft = Boolean(pendingChanges);
+  const { preview, review, setPreview } = usePublicationPreview(props.snapshot);
   const rail = useInformationRail();
   const editing = draft && props.canEdit && !preview;
   const canChangeStatus = !publication || props.canPublish;
@@ -379,7 +389,7 @@ export function PlanDetail(props: DetailProps) {
       <PlanHeader
         plan={plan}
         snapshot={props.snapshot}
-        preview={preview}
+        preview={Boolean(preview)}
         canChangeStatus={canChangeStatus}
         controls={
           <>
@@ -413,23 +423,22 @@ export function PlanDetail(props: DetailProps) {
         onVerify={props.onVerify}
         onPreview={() => {
           editor.leave(() => {
-            setPreview(true);
+            setPreview(review);
             requestAnimationFrame(() => {
               document.querySelector<HTMLElement>('#planner-review')?.focus();
             });
           });
         }}
       />
-      {preview && type && pendingChanges && (
+      {preview && pendingChanges && (
         <Review
-          plan={plan}
-          serviceTypeVersion={type.version}
+          review={preview}
           changes={pendingChanges}
           canPublish={props.canPublish}
-          needsSongsAccess={Boolean(props.snapshot.requiresSongsToPublish && !props.music)}
+          needsSongsAccess={Boolean(props.snapshot.requiresSongsToPublish && !music)}
           onSave={props.onSave}
           onClose={() => {
-            setPreview(false);
+            setPreview(null);
             requestAnimationFrame(() => {
               document.querySelector<HTMLButtonElement>('#planner-preview')?.focus();
             });

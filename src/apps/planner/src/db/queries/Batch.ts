@@ -42,12 +42,58 @@ async function clockError(
   return result.rows[0]?.past ? 'invalid_range' : null;
 }
 
+async function insertDrafts(
+  scope: Scope,
+  options: {
+    input: Recurrence;
+    pending: string[];
+    timezone: string;
+    venue: string;
+    schedule: Parameters<typeof copySchedule>[0];
+  },
+) {
+  const { db, churchId } = scope;
+  const { input, pending, timezone, venue, schedule } = options;
+  const { serviceTypeId, series, season, lessons } = input;
+  // UUID remapping preserves the schedule size. Target one MiB of copies per
+  // statement, or one larger schedule, within the same transaction.
+  const bytes = new TextEncoder().encode(JSON.stringify(schedule)).byteLength;
+  const size = Math.max(1, Math.floor((1024 * 1024) / bytes));
+  for (let offset = 0; offset < pending.length; offset += size) {
+    const drafts = pending.slice(offset, offset + size).map((date) => ({
+      id: crypto.randomUUID(),
+      churchId,
+      date,
+      serviceTypeId,
+      series,
+      season,
+      timezone,
+      venue,
+      title: '',
+      theme: '',
+      scripture: '',
+      notes: '',
+      ...lessons?.[date],
+      ...copySchedule(schedule),
+    }));
+    // oxlint-disable-next-line no-await-in-loop -- Keep only one group of serialized orders in flight.
+    await db.insert(plan).values(drafts.map(({ positions: _positions, ...row }) => row));
+    const slots = drafts.flatMap((draft) =>
+      draft.positions.map((row) => ({ ...row, churchId, planId: draft.id })),
+    );
+    if (slots.length) {
+      // oxlint-disable-next-line no-await-in-loop -- Positions reference the plans just inserted.
+      await db.insert(position).values(slots);
+    }
+  }
+}
+
 async function repeat(
   scope: ScopeWithReview,
   input: Recurrence,
 ): Promise<BatchReview | PlannerResult> {
   const { db, churchId } = scope;
-  const { serviceTypeId, templateId, series, season } = input;
+  const { serviceTypeId, templateId } = input;
   const dates = recurrenceDates(input);
   if (!dates.length) {
     return 'invalid_range';
@@ -119,29 +165,13 @@ async function repeat(
   if (scope.fingerprint !== review.fingerprint || !pending.length) {
     return 'conflict';
   }
-  const drafts = pending.map((date) => ({
-    id: crypto.randomUUID(),
-    churchId,
-    date,
-    serviceTypeId,
-    series,
-    season,
+  await insertDrafts(scope, {
+    input,
+    pending,
     timezone,
     venue,
-    title: '',
-    theme: '',
-    scripture: '',
-    notes: '',
-    ...lessons?.[date],
-    ...copySchedule({ times, order, positions: base?.positions }),
-  }));
-  await db.insert(plan).values(drafts.map(({ positions: _positions, ...row }) => row));
-  const slots = drafts.flatMap((draft) =>
-    draft.positions.map((row) => ({ ...row, churchId, planId: draft.id })),
-  );
-  if (slots.length) {
-    await db.insert(position).values(slots);
-  }
+    schedule: { times, order, positions: base?.positions },
+  });
   return 'ok';
 }
 

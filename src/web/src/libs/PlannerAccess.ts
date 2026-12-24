@@ -17,6 +17,7 @@ import type {
   PlannerView,
   SongPlanActions,
 } from '@sundae/app-planner/contracts';
+import { matchesReview, publicationReview } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
   readMusicHistory,
@@ -90,6 +91,7 @@ async function resolveAccess(target: Target) {
       : undefined;
   return {
     songs,
+    userId: target.userId,
     coordinatorId:
       canEdit && allows(settings.permissions, { [plannerApp.permissions[2].key]: ['write'] })
         ? target.userId
@@ -437,6 +439,15 @@ function showsStaffing(snapshot: PlannerSnapshot) {
   );
 }
 
+function publisherReview(
+  snapshot: PlannerSnapshot,
+  access: Awaited<ReturnType<typeof workspace>>['access'],
+) {
+  return access.publisher && (!snapshot.requiresSongsToPublish || access.songs)
+    ? publicationReview(snapshot)
+    : null;
+}
+
 export async function getPlannerAccess(params: DashboardParams, view?: PlannerView | 'templates') {
   const { churchName, target, access } = await workspace(params);
   const snapshot = await readPlanner({ ...access, view });
@@ -457,6 +468,7 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
     .map(({ id, overlap, unavailable }) => ({ id, overlap, unavailable }));
   const coordinator = showsStaffing(snapshot);
   const reporting = Boolean(snapshot.completions?.length);
+  const review = publisherReview(snapshot, access);
   const actions: PlannerActions = {
     candidates:
       source?.source === 'draft' && snapshot.team && !snapshot.team.withdrawOnly
@@ -473,6 +485,9 @@ export async function getPlannerAccess(params: DashboardParams, view?: PlannerVi
       const current = await resolveAccess(target);
       if (published || !current?.canEdit) {
         return 'unavailable';
+      }
+      if (change?.type === 'publish' && !matchesReview(review, change)) {
+        return 'conflict';
       }
       return await writePlanner(changePlanner, { ...current, change });
     },

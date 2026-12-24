@@ -6,6 +6,8 @@ import type {
   SongsActions,
 } from '@sundae/app-songs/contracts';
 
+export { matchesReview, publicationReview } from '../Publication';
+
 export type ServiceType = {
   id: string;
   version: number;

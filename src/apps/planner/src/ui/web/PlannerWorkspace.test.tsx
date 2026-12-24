@@ -97,6 +97,7 @@ function workspace(
     onRefresh?: () => void;
     locale?: 'en' | 'fr';
     requiresSongsToPublish?: boolean;
+    serviceTypeVersion?: number;
     plan?: Plan;
     hasNext?: boolean;
     view?: PlannerView;
@@ -141,7 +142,10 @@ function workspace(
                 }
               : undefined,
           requiresSongsToPublish: options.requiresSongsToPublish,
-          types: [service, { ...service, id: 'evening', name: 'Evening' }],
+          types: [
+            { ...service, version: options.serviceTypeVersion ?? service.version },
+            { ...service, id: 'evening', name: 'Evening' },
+          ],
           timezone: 'UTC',
           plans: !view.plan && options.plan ? [{ ...options.plan, services: [service.time] }] : [],
           hasNext: options.hasNext ?? false,
@@ -894,6 +898,48 @@ describe(PlannerWorkspace, () => {
       version: plan.version,
       serviceTypeVersion: service.version,
       reviewedLeaders: [],
+    });
+  });
+
+  it.each([
+    { event: 'draft', version: 4, serviceTypeVersion: 1, leader: 'Jo' },
+    { event: 'service type', version: 3, serviceTypeVersion: 2, leader: 'Jo' },
+    { event: 'linked leader', version: 3, serviceTypeVersion: 1, leader: 'Sam' },
+  ])('requires another preview when the $event changes', async (update) => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const item = { ...newItem(), title: 'Welcome', positionId: 'host', leader: 'Jo' };
+    const order = { ...sunday.order, items: [item] };
+    const plan = { ...sunday, order };
+    const screen = await render(workspace(verify, { plan, change }));
+    const preview = page.getByRole('button', { name: 'Member preview' });
+    const publish = page.getByRole('button', { name: 'Publish plan' });
+    await preview.click();
+    const view = { tab: 'upcoming', page: 0, plan: plan.id, serviceId: late.id } as const;
+    await screen.rerender(workspace(verify, { plan: { ...plan }, change, view }));
+    await publish.click();
+    await expect.element(page.getByRole('dialog')).toBeVisible();
+
+    const refreshed = {
+      ...plan,
+      version: update.version,
+      order: { ...order, items: [{ ...item, leader: update.leader }] },
+    };
+    const { serviceTypeVersion } = update;
+    await screen.rerender(workspace(verify, { plan: refreshed, change, view, serviceTypeVersion }));
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(publish).not.toBeInTheDocument();
+    expect(change).not.toHaveBeenCalled();
+
+    await preview.click();
+    await publish.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish plan' }).click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'publish',
+      id: plan.id,
+      version: refreshed.version,
+      serviceTypeVersion,
+      reviewedLeaders: [update.leader],
     });
   });
 

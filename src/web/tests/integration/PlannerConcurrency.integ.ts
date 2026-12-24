@@ -5,6 +5,7 @@ import type {
   DeliveryOutcome,
   Dispatch,
   OrderItem,
+  PlannerResult,
   ServiceOrder,
 } from '@sundae/app-planner/contracts';
 import {
@@ -15,6 +16,7 @@ import {
   readPersonalSchedule,
   readPlanner,
   readSongDestinations,
+  saveCompletion,
 } from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
 import { deliverEmail } from '@/libs/EmailTransport';
@@ -168,6 +170,178 @@ function manualSong(): OrderItem {
   };
 }
 
+async function publisherPlan(db: Database) {
+  const { id, serviceId } = await createPlan(db);
+  await db.$client.query(`
+    UPDATE planner_plan SET date = CURRENT_DATE - 1;
+    UPDATE church_role SET permission =
+      '{"planner.plans":["read","write"],"planner.publication":["write"],"songs.library":["read"],"planner.scheduling":["write"]}'
+      WHERE id = 'north-member';
+  `);
+  const scope = {
+    db,
+    churchId: 'north',
+    userId: 'reader',
+    canEdit: true,
+    publisher: { id: 'reader', name: 'Jo' },
+    songs: { userId: 'reader', canEdit: false },
+    coordinatorId: 'reader',
+  };
+  const publish = async () =>
+    await changePlanner({
+      ...scope,
+      change: { type: 'publish', id, version: 1, serviceTypeVersion: 1 },
+    });
+  return { id, serviceId, publish, scope };
+}
+
+async function revokeWhileQueued(
+  db: Database,
+  options: {
+    lock: 'planner_plan' | 'planner_publication';
+    write: () => Promise<PlannerResult>;
+    revoke: string;
+  },
+) {
+  const pending = await db.transaction(async (tx) => {
+    await tx.execute(`SELECT id FROM ${options.lock} FOR UPDATE`);
+    const write = options.write();
+    await waitForBlockedQueries(db, 1);
+    await db.transaction(async (access) => {
+      await access.execute("SET LOCAL lock_timeout = '2s'");
+      await access.execute(options.revoke);
+    });
+    return { write };
+  });
+  return await pending.write;
+}
+
+test.describe('Planner publication access', () => {
+  const revokePublication = `UPDATE church_role SET permission = '{"planner.plans":["read","write"]}'
+    WHERE id = 'north-member'`;
+  const revokeEditing = `UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.publication":["write"]}'
+    WHERE id = 'north-member'`;
+  const disablePlanner = "UPDATE church_app SET enabled = false WHERE id = 'planner-north'";
+  const removeMember = "DELETE FROM church_member WHERE id = 'north-reader'";
+
+  for (const { event, revoke } of [
+    { event: 'publication is revoked', revoke: revokePublication },
+    { event: 'editing is revoked', revoke: revokeEditing },
+    { event: 'church membership ends', revoke: removeMember },
+    { event: 'Planner is disabled', revoke: disablePlanner },
+  ]) {
+    test(`rejects a queued publication when ${event}`, async () => {
+      await withPostgres(async (db) => {
+        const { publish } = await publisherPlan(db);
+        const result = await revokeWhileQueued(db, {
+          lock: 'planner_plan',
+          write: publish,
+          revoke,
+        });
+        expect(result).toBe('unavailable');
+        const plans = await db.$client.query('SELECT version FROM planner_plan');
+        const published = await db.$client.query('SELECT id FROM planner_publication');
+        expect(plans.rows).toEqual([{ version: 1 }]);
+        expect(published.rows).toEqual([]);
+      });
+    });
+  }
+
+  test('waits for an uncommitted role change before publishing', async () => {
+    await withPostgres(async (db) => {
+      const { publish } = await publisherPlan(db);
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute(revokePublication);
+        const write = publish();
+        await waitForBlockedQueries(db, 1);
+        return { write };
+      });
+      expect(await pending.write).toBe('unavailable');
+    });
+  });
+
+  test('requires current Songs access for queued rehearsal changes', async () => {
+    await withPostgres(async (db) => {
+      const { publish } = await publisherPlan(db);
+      const item = { ...manualSong(), revisionId: crypto.randomUUID(), sequence: [0] };
+      await db.$client.query('UPDATE planner_plan SET service_order = $1', [
+        JSON.stringify({ targetMinutes: null, items: [item] }),
+      ]);
+      const result = await revokeWhileQueued(db, {
+        lock: 'planner_plan',
+        write: publish,
+        revoke: "UPDATE church_app SET enabled = false WHERE id = 'songs-north'",
+      });
+      expect(result).toBe('songs_review_required');
+      const published = await db.$client.query('SELECT id FROM planner_publication');
+      expect(published.rows).toEqual([]);
+    });
+  });
+
+  for (const { type, lock, published, revoke } of [
+    { type: 'cancel', lock: 'planner_plan', published: true, revoke: revokePublication },
+    { type: 'archive', lock: 'planner_publication', published: true, revoke: revokePublication },
+    { type: 'cancel', lock: 'planner_plan', published: false, revoke: revokeEditing },
+  ] as const) {
+    const grant = published ? 'publication' : 'edit';
+    test(`rejects a queued ${type} after losing ${grant} access`, async () => {
+      await withPostgres(async (db) => {
+        const { id, scope, publish } = await publisherPlan(db);
+        if (published) {
+          expect(await publish()).toBe('ok');
+        }
+        const version = published ? 2 : 1;
+        const change =
+          type === 'cancel'
+            ? { type, id, version, cancelled: true }
+            : { type, id, version, archived: true };
+        const publisher = published ? scope.publisher : undefined;
+        const write = async () => await changePlanner({ ...scope, publisher, change });
+        expect(await revokeWhileQueued(db, { lock, revoke, write })).toBe('unavailable');
+        const plans = await db.$client.query(`
+          SELECT version, archived, cancelled FROM planner_plan
+          UNION ALL SELECT version, archived, cancelled FROM planner_publication
+        `);
+        const original = { version, archived: false, cancelled: false };
+        expect(plans.rows).toEqual(published ? [original, original] : [original]);
+      });
+    });
+  }
+
+  for (const { operation, revoke } of [
+    { operation: 'confirmation', revoke: "DELETE FROM organization_member WHERE id = 'two'" },
+    { operation: 'correction', revoke: disablePlanner },
+    { operation: 'undo', revoke: revokePublication },
+  ]) {
+    test(`protects a queued completion ${operation} after revocation`, async () => {
+      await withPostgres(async (db) => {
+        const { id, serviceId, publish, scope } = await publisherPlan(db);
+        expect(await publish()).toBe('ok');
+        const target = { source: 'published', id, version: 2 } as const;
+        const report = { serviceId, songs: [], token: null };
+        if (operation !== 'confirmation') {
+          expect(await saveCompletion({ ...scope, target, input: report })).toBe('ok');
+        }
+        const saved = async () => {
+          const result = await db.$client.query<{ token: string }>(
+            'SELECT token FROM planner_completion',
+          );
+          return result.rows;
+        };
+        const before = await saved();
+        const input = { ...report, token: before[0]?.token ?? null, undo: operation === 'undo' };
+        const result = await revokeWhileQueued(db, {
+          lock: 'planner_publication',
+          write: async () => await saveCompletion({ ...scope, target, input }),
+          revoke,
+        });
+        expect(result).toBe('unavailable');
+        expect(await saved()).toEqual(before);
+      });
+    });
+  }
+});
+
 test.describe('Planner order', () => {
   test('skips full plans in Songs and fills the last slot only once', async () => {
     await withPostgres(async (db) => {
@@ -187,6 +361,7 @@ test.describe('Planner order', () => {
       const scope = {
         db,
         churchId: 'north',
+        userId: 'editor',
         canEdit: true,
         songs: { userId: 'editor', canEdit: true },
       };
@@ -232,6 +407,7 @@ test.describe('Planner order', () => {
       const scope = {
         db,
         churchId: 'north',
+        userId: 'reader',
         canEdit: true,
         coordinatorId: 'reader',
         songs: { userId: 'reader', canEdit: false },
@@ -253,6 +429,7 @@ test.describe('Planner order', () => {
 
       const owner = {
         ...scope,
+        userId: 'editor',
         coordinatorId: 'editor',
         songs: { userId: 'editor', canEdit: true },
       };
@@ -274,7 +451,7 @@ test.describe('Planner order', () => {
   test('recovers competing key edits before republishing to the same member link', async () => {
     await withPostgres(async (db) => {
       const { id, serviceId } = await createPlan(db);
-      const scope = { db, churchId: 'north', canEdit: true };
+      const scope = { db, churchId: 'north', userId: 'editor', canEdit: true };
       const view = { tab: 'upcoming', page: 0, plan: id, serviceId } as const;
       const memberLink = { ...view, published: true };
       const readMember = async () => {

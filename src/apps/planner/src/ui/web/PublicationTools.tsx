@@ -15,7 +15,13 @@ import { Textarea } from '@sundae/design-system/components/textarea';
 import { CheckIcon, PrinterIcon, Share2Icon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { Plan, PlanDifference, PlannerActions, Publication } from '../../contracts';
+import type {
+  Plan,
+  PlanDifference,
+  PlannerActions,
+  PlannerChange,
+  Publication,
+} from '../../contracts';
 import { ChangeDialog } from './ChangeDialog';
 
 function useSummary(changes: PlanDifference[]) {
@@ -77,8 +83,7 @@ export function PublicationInfo(props: { publication: Publication; timezone: str
 }
 
 export function Review(props: {
-  plan: Plan;
-  serviceTypeVersion: number;
+  review: Extract<PlannerChange, { type: 'publish' }>;
   changes: PlanDifference[];
   canPublish: boolean;
   needsSongsAccess: boolean;
@@ -87,10 +92,8 @@ export function Review(props: {
 }) {
   const t = useTranslations('Planner');
   const lines = useSummary(props.changes);
-  const { id, version, cancelled, archived } = props.plan;
   const label = t(props.changes[0]?.kind === 'first' ? 'publish' : 'republish');
-  const canPublish =
-    props.canPublish && !props.needsSongsAccess && !cancelled && !archived && lines.length > 0;
+  const canPublish = props.canPublish && !props.needsSongsAccess && lines.length > 0;
   return (
     <section
       id="planner-review"
@@ -112,15 +115,7 @@ export function Review(props: {
           <ChangeDialog
             title={label}
             hint={t('publish_hint')}
-            create={() => ({
-              type: 'publish',
-              id,
-              version,
-              serviceTypeVersion: props.serviceTypeVersion,
-              reviewedLeaders: props.plan.order.items
-                .filter((item) => item.positionId ?? item.memberId)
-                .map((item) => item.leader),
-            })}
+            create={() => props.review}
             onSave={props.onSave}
           >
             <Button>

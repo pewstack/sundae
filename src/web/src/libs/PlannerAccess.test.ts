@@ -166,6 +166,66 @@ describe(getPlannerAccess, () => {
     await expect(first.actions.verify()).resolves.toBeNull();
   });
 
+  it('binds publication to the displayed draft, service type and linked leaders', async () => {
+    grant(publisher);
+    const index = await getPlannerAccess(params, list);
+    const service = {
+      id: active.serviceTypeId,
+      version: 2,
+      name: 'Sunday',
+      time: '10:00',
+      timezone: 'UTC',
+      venue: '',
+    };
+    const item: OrderItem = {
+      id: crypto.randomUUID(),
+      section: 'during',
+      kind: 'general',
+      title: 'Welcome',
+      positionId,
+      leader: 'Jo',
+      duration: 60,
+      key: '',
+      cue: '',
+      notes: '',
+      music: '',
+      technical: '',
+      serviceIds: null,
+    };
+    vi.mocked(readPlanner).mockResolvedValue({
+      ...base,
+      active: { ...active, order: { ...active.order, items: [item] } },
+      types: [service],
+      pendingChanges: [{ kind: 'first' }],
+    });
+    const { actions } = await getPlannerAccess(params, { ...list, plan: active.id });
+    const change = {
+      type: 'publish' as const,
+      id: active.id,
+      version: active.version,
+      serviceTypeVersion: service.version,
+      reviewedLeaders: ['Jo'],
+    };
+    await expect(index.actions.change(change)).resolves.toBe('conflict');
+    const mismatches = [
+      { id: crypto.randomUUID() },
+      { version: 4 },
+      { serviceTypeVersion: 3 },
+      { reviewedLeaders: ['Sam'] },
+      { reviewedLeaders: undefined },
+    ];
+    const results = await Promise.all(
+      mismatches.map(async (fields) => await actions.change({ ...change, ...fields })),
+    );
+    expect(results).toStrictEqual(mismatches.map(() => 'conflict'));
+    expect(changePlanner).not.toHaveBeenCalled();
+    vi.mocked(changePlanner).mockResolvedValueOnce('ok');
+    await expect(actions.change(change)).resolves.toBe('ok');
+    expect(changePlanner).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ userId: 'planner', churchId: church.id, change }),
+    );
+  });
+
   it('rejects candidate reads after account, church or installation changes', async () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
     const { actions } = await getPlannerAccess(params, teams);

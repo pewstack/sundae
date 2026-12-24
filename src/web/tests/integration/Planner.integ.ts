@@ -43,9 +43,9 @@ import type { CollectionEdit, SongEdit } from '@sundae/app-songs/contracts';
 import { changeSongs, lookupSong, readCollectionChoices } from '@sundae/app-songs/queries';
 import { createDbConnection } from '@sundae/libs/db';
 
-const north = { churchId: 'north', canEdit: true };
-const south = { churchId: 'south', canEdit: true };
-const reader = { churchId: 'north', canEdit: false };
+const north = { churchId: 'north', userId: 'editor', canEdit: true };
+const south = { ...north, churchId: 'south' };
+const reader = { churchId: 'north', userId: 'musician', canEdit: false };
 const upcoming = { tab: 'upcoming', page: 0 } as const;
 const past = { tab: 'past', page: 0 } as const;
 
@@ -64,6 +64,9 @@ async function openPlanner() {
     INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
     INSERT INTO church (id, name, slug, organization_id, timezone) VALUES
       ('north','North','north','org','America/New_York'), ('south','South','south','org','UTC');
+    INSERT INTO organization_member (id,user_id,organization_id,role) VALUES ('a','editor','org','owner');
+    INSERT INTO church_app (id,church_id,app_id,enabled) VALUES
+      ('enabled','north','planner',true),('songs','north','songs',true);
   `);
   const server = new PGLiteSocketServer({ db: data, port: 0 });
   await server.start();
@@ -142,7 +145,7 @@ function largeItems(serviceId: string, count: number) {
 
 const musician = { userId: 'musician', canEdit: false };
 const planner = { ...north, songs: musician };
-const library = { ...north, userId: 'editor' };
+const library = north;
 function newSong(): SongEdit {
   return {
     id: crypto.randomUUID(),
@@ -836,6 +839,7 @@ test.describe('Plans index', () => {
 test.describe('Planner publication', () => {
   let store: Awaited<ReturnType<typeof openPlanner>>;
   const publisher = { id: 'editor', name: 'Sam' };
+  const withLibrary = { ...north, publisher, songs: library };
   const view = { ...past, plan: plan.id };
   const approve = { type: 'publish', id: plan.id, version: 1, serviceTypeVersion: 1 } as const;
 
@@ -856,7 +860,7 @@ test.describe('Planner publication', () => {
   }) => {
     const { db } = store;
     const { timezone } = edge;
-    const scope = { ...planner, db, publisher, now: new Date(edge.now) };
+    const scope = { ...withLibrary, db, now: new Date(edge.now) };
     const church = { db, organizationId: 'org', churchId: north.churchId };
     await setChurchTimezone({ ...church, timezone });
     const times = ['00:15', '23:30'].map((time) => ({
@@ -1082,7 +1086,7 @@ test.describe('Planner publication', () => {
     const { id } = plan;
     const serviceId = plan.times[0]?.id ?? '';
     const restricted = { ...north, db: store.db, publisher };
-    const authorized = { ...restricted, songs: musician };
+    const authorized = { ...withLibrary, db: store.db };
     const published = { ...view, published: true };
     const manual = { ...baptism(''), key: 'G', kind: 'song', serviceIds: null } as const;
     const song = { ...appearance(await publish(store.db, newSong())), serviceIds: [serviceId] };
@@ -1126,7 +1130,7 @@ test.describe('Planner publication', () => {
 
   test('requires Songs access to publish changes to hidden rehearsal details', async () => {
     const restricted = { ...north, publisher };
-    const authorized = { ...planner, publisher };
+    const authorized = withLibrary;
     const song = appearance(await publish(store.db, newSong()));
     const item = {
       ...song,
@@ -1173,7 +1177,7 @@ test.describe('Planner publication', () => {
     const edit = { type: 'order', id: plan.id } as const;
     const original = { targetMinutes: null, items: [item] };
     expect(await store.save({ ...edit, version: 1, order: original }, planner)).toBe('ok');
-    const authorized = { ...planner, publisher };
+    const authorized = withLibrary;
     expect(await store.save({ ...approve, version: 2 }, authorized)).toBe('ok');
     const restricted = await store.read(view);
     const hidden = restricted?.active?.order;
@@ -1303,7 +1307,7 @@ test.describe('Planner publication', () => {
     expect(await store.save({ ...copy, newId: manual })).toBe('ok');
     const fallback = await store.read({ ...upcoming, plan: manual }, planner);
     expect(JSON.stringify(fallback?.active?.order)).not.toMatch(/example.org|sequence|revisionId/u);
-    const scope = { db, ...planner, publisher };
+    const scope = { db, ...withLibrary };
     expect(await changePlanner({ ...scope, change: { ...approve, id: future } })).toBe('ok');
     const result = await readMusicHistory(scope);
     expect(result?.songs[0]).toMatchObject({
@@ -1467,11 +1471,15 @@ test.describe('Planner publication', () => {
       key: 'A',
     };
     // Deliberately reuse plan and appearance IDs. Only the church distinguishes them.
+    await db.$client.query(`
+      INSERT INTO church_app (id,church_id,app_id,enabled) VALUES
+        ('south-planner','south','planner',true),('south-songs','south','songs',true);
+    `);
     expect(await store.save({ type: 'serviceType', serviceType }, south)).toBe('ok');
     expect(await store.save({ type: 'plan', plan }, south)).toBe('ok');
     async function prepare(church: typeof north, item: OrderItem) {
       const order = { items: [item], targetMinutes: null };
-      const scope = { db, ...church, songs: musician, publisher };
+      const scope = { db, ...withLibrary, ...church };
       const change = { type: 'order', id: plan.id, version: 1, order } as const;
       expect(await changePlanner({ ...scope, change })).toBe('ok');
       expect(await changePlanner({ ...scope, change: { ...approve, version: 2 } })).toBe('ok');
@@ -1687,11 +1695,9 @@ test.describe('Volunteer scheduling', () => {
     await store.db.$client.query(`
       INSERT INTO "user" (id,name,email) VALUES ('outsider','Other','other@example.com');
       INSERT INTO organization_member (id,user_id,organization_id,role) VALUES
-        ('a','editor','org','owner'),('b','musician','org','member'),('c','outsider','org','member');
+        ('b','musician','org','member'),('c','outsider','org','member');
       INSERT INTO church_member (id,church_id,user_id) VALUES ('direct','north','musician'),('other','south','outsider');
       INSERT INTO church_role (id,church_id,name,permission) VALUES ('read','north','member','{"planner.plans":["read"]}');
-      INSERT INTO church_app (id,church_id,app_id,enabled) VALUES
-        ('enabled','north','planner',true),('songs','north','songs',true);
     `);
     expect(await store.save({ type: 'serviceType', serviceType })).toBe('ok');
   });
@@ -3999,6 +4005,42 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...remove, version: 5 })).toBe('ok');
     const saved = await detail(id);
     expect(saved?.leaders).toEqual([]);
+  });
+
+  test('bounds recurring order writes and rolls back earlier dates on a late failure', async () => {
+    const { id } = plan;
+    const order = { items: largeItems(serviceId, 100), targetMinutes: null };
+    expect(await store.save({ type: 'plan', plan })).toBe('ok');
+    expect(await store.save({ type: 'order', id, version: 1, order })).toBe('ok');
+    expect(await store.save({ type: 'saveTemplate', name: 'Large', id, version: 2 })).toBe('ok');
+    const templates = await store.read('templates');
+    const templateId = templates?.templates?.find((row) => row.name === 'Large')?.id;
+    const input = { ...recurrence, templateId };
+    const { fingerprint } = await preview(input);
+    const client = await store.db.$client.connect();
+    await client.query(
+      "ALTER TABLE planner_plan ADD CONSTRAINT last_day CHECK (date <> '2031-03-30')",
+    );
+    const queries = mock.method(client, 'query');
+    client.release();
+    try {
+      await expect(batch(input, fingerprint)).rejects.toMatchObject({
+        cause: { constraint: 'last_day' },
+      });
+      const sizes = queries.mock.calls.map((call) =>
+        Buffer.byteLength(JSON.stringify(call.arguments)),
+      );
+      expect(sizes.filter((size) => size > 512 * 1024)).toHaveLength(5);
+      expect(Math.max(...sizes)).toBeLessThan(1024 * 1024);
+    } finally {
+      queries.mock.restore();
+      await store.db.$client.query('ALTER TABLE planner_plan DROP CONSTRAINT last_day');
+    }
+    const rolledBack = await overview();
+    expect(rolledBack?.plans).toEqual([]);
+    expect(await batch(input, fingerprint)).toBe('ok');
+    const saved = await overview();
+    expect(saved?.plans).toHaveLength(5);
   });
 
   test('creates reviewed drafts across DST once and isolates published metadata from later edits', async () => {

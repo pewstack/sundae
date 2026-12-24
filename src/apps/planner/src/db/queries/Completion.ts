@@ -10,7 +10,7 @@ import {
 } from '../index';
 import type { Scope } from './Music';
 import { starts } from './Starts';
-import { roster } from './Volunteers';
+import { lockPlanAccess, roster } from './Volunteers';
 
 type Source = typeof publication.$inferSelect;
 
@@ -77,7 +77,10 @@ async function validateReport(
   const members = report.after.flatMap((item) =>
     item.memberId && item.memberId !== previous.get(item.id)?.memberId ? [item.memberId] : [],
   );
-  const accounts = scope.coordinatorId && members.length ? await roster(scope, members) : undefined;
+  const accounts =
+    scope.coordinatorId && members.length
+      ? await roster({ ...scope, lock: 'assignment' }, members)
+      : undefined;
   return report.after.every((item) => {
     const old = previous.get(item.id);
     if (old ? old.added !== item.added || old.revisionId !== item.revisionId : !item.added) {
@@ -110,6 +113,7 @@ async function validateReport(
 export async function saveCompletion(options: {
   db: Database;
   churchId: string;
+  userId: string;
   canEdit: boolean;
   publisher?: { id: string };
   songs?: Scope['songs'];
@@ -144,7 +148,10 @@ export async function saveCompletion(options: {
     if (!approved) {
       return 'conflict';
     }
-    const scope = { ...options, db };
+    const scope = await lockPlanAccess({ ...options, db });
+    if (!scope?.canPublish) {
+      return 'unavailable';
+    }
     const reports = await reportsFor(scope, approved.plan, approved.clocks);
     const report = reports.find((row) => row.serviceId === serviceId);
     if (!report) {
