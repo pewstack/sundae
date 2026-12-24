@@ -12,6 +12,7 @@ const overview: Overview = {
   compare: false,
   types: [{ id: 'sun', version: 1, name: 'Sunday', venue: 'Hall', timezone: 'UTC', time: '10:00' }],
   plans: [],
+  columns: [],
 };
 
 function canUnload() {

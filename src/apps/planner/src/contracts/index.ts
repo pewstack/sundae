@@ -391,6 +391,7 @@ export type CalendarAction = (
 
 export type Period = { from: string; to: string; serviceTypeId?: string };
 export type OverviewView = Partial<Period> & {
+  column?: string;
   compare?: boolean;
   series?: string;
   season?: string;
@@ -421,30 +422,26 @@ export type OverviewService = {
   coverage?: Coverage;
 };
 
-export type OverviewPlan = Pick<
+export type OverviewSummary = Pick<
   Plan,
-  | 'date'
-  | 'id'
-  | 'title'
-  | 'theme'
-  | 'series'
-  | 'season'
-  | 'speaker'
-  | 'worshipLeader'
-  | 'timezone'
-  | 'cancelled'
-  | 'serviceTypeId'
+  'date' | 'id' | 'title' | 'series' | 'season' | 'cancelled' | 'serviceTypeId'
 > & {
   service: string;
-  scripture?: string;
   coverage?: Coverage;
-  services: OverviewService[];
-  draft?: {
-    version: number;
-    items: (Pick<OrderItem, 'id' | 'title' | 'kind' | 'section' | 'key' | 'placement'> & {
-      times?: string[];
-    })[];
+  services: Pick<OverviewService, 'serviceId' | 'time' | 'coverage'>[];
+  draft?: { version: number };
+};
+
+export type OverviewPlan = Omit<OverviewSummary, 'services' | 'draft'> &
+  Pick<Plan, 'theme' | 'speaker' | 'worshipLeader' | 'timezone' | 'scripture'> & {
+    services: OverviewService[];
   };
+
+export type CopyChoice = Pick<
+  OrderItem,
+  'id' | 'title' | 'kind' | 'section' | 'key' | 'placement'
+> & {
+  times?: string[];
 };
 
 export type RotationRole = Pick<Position, 'name' | 'group'> & {
@@ -463,7 +460,9 @@ export type Overview = {
   compare: boolean;
   types: ServiceType[];
   templates?: TemplateSummary[];
-  plans: OverviewPlan[];
+  plans: OverviewSummary[];
+  columns: OverviewPlan[];
+  canCopy?: boolean;
   team?: { roles: RotationRole[]; people: Workload[] };
 };
 
@@ -502,6 +501,8 @@ export type BatchReview = {
 
 export type CopyItems = { source: Target; destination: Target; items: string[] };
 export type OverviewActions = {
+  sources: () => Promise<string[] | null>;
+  choices: (source: Target) => Promise<CopyChoice[] | null>;
   batch: (input: Batch, fingerprint?: string) => Promise<BatchReview | PlannerResult>;
   copy: (input: CopyItems) => Promise<PlannerResult>;
 };

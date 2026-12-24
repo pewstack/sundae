@@ -16,13 +16,16 @@ export function OverviewHost(props: {
   const router = useRouter();
   const root = usePathname().replace(/\/overview$/u, '');
   usePlannerRefresh();
-  const { planLink, periodPath } = overviewLinks(root, props);
+  const { planLink, periodPath, columnPath } = overviewLinks(root, props);
   return (
     <OverviewWorkspace
       key={props.workspaceKey}
       {...props}
       onPeriod={(period, compare, filters?: Pick<OverviewView, 'series' | 'season'>) => {
         router.push(periodPath(period, compare, filters), { scroll: false });
+      }}
+      onColumn={(id) => {
+        router.replace(columnPath(id), { scroll: false });
       }}
       planLink={planLink}
     />

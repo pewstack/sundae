@@ -409,6 +409,7 @@
     "ambiguous": "Plusieurs postes correspondants",
     "apply_rotation": "Affecter les bénévoles",
     "invalid_range": "Choisissez jusqu’à 52 dates futures sur un an.",
+    "loading_items": "Chargement des éléments…",
     "copy_items": "Copier des éléments",
     "source_plan": "Copier depuis",
     "destination_plan": "Ajouter à",

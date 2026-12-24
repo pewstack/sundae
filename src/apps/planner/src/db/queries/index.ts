@@ -7,7 +7,7 @@ export { readOpenings } from './ReadOpenings';
 export { readPersonalSchedule } from './ReadSchedule';
 export { calendarText, changeCalendar, readCalendar } from './Calendar';
 export { calendarGeneration } from './Digest';
-export { readOverview } from './Overview';
+export { readCopyChoices, readCopySources, readOverview } from './Overview';
 export { copyItems } from './CopyItems';
 export { planBatch } from './Batch';
 export { readMusicHistory, recallKey } from './History';

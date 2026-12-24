@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { OverviewPlan } from '../../contracts';
+import type { OverviewPlan, OverviewSummary } from '../../contracts';
+import { overviewPageSize } from '../../MultiWeek';
 import { rowKeys } from './OverviewControls';
 import type { RowSettings } from './OverviewControls';
 
@@ -90,21 +91,28 @@ function restore(element: HTMLElement, saved: NonNullable<ReturnType<typeof read
   target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-// Bound the number of columns mounted for long comparisons. Paging is display only.
-const pageSize = 12;
-
-export function useOverviewNavigation(plans: OverviewPlan[]) {
+export function useOverviewNavigation(options: {
+  plans: OverviewSummary[];
+  columns: OverviewPlan[];
+  column?: string;
+  onColumn: (id: string) => void;
+}) {
+  const { plans, columns, column, onColumn } = options;
   const [rows, setRows] = useState(defaults);
   const [selected, setSelected] = useState<string>();
   const [compact, setCompact] = useState(false);
   const viewport = useRef<HTMLElement>(null);
   const pending = useRef<ReturnType<typeof readPosition>>(null);
-  const size = compact ? 1 : pageSize;
-  const index = Math.max(
+  const size = compact ? 1 : overviewPageSize;
+  const first = Math.max(
     0,
-    plans.findIndex((plan) => plan.id === selected),
+    plans.findIndex((plan) => plan.id === columns[0]?.id),
   );
-  const start = index - (index % size);
+  const active =
+    columns.find((plan) => plan.id === selected) ?? columns.find((plan) => plan.id === column);
+  const offset = compact && active ? columns.indexOf(active) : 0;
+  const visible = columns.slice(offset, offset + size);
+  const start = first + offset;
 
   useLayoutEffect(() => {
     const element = viewport.current;
@@ -116,7 +124,7 @@ export function useOverviewNavigation(plans: OverviewPlan[]) {
       }
       const saved = initial && readPosition();
       initial = false;
-      if (saved && plans.some((plan) => plan.id === saved.plan)) {
+      if (saved && columns.some((plan) => plan.id === saved.plan)) {
         pending.current = saved;
         setRows(saved.rows);
         setSelected(saved.plan);
@@ -140,7 +148,7 @@ export function useOverviewNavigation(plans: OverviewPlan[]) {
     return () => {
       observer.disconnect();
     };
-  }, [plans]);
+  }, [columns]);
 
   useLayoutEffect(() => {
     const saved = pending.current;
@@ -186,9 +194,17 @@ export function useOverviewNavigation(plans: OverviewPlan[]) {
     compact,
     start,
     size,
-    visible: plans.slice(start, start + size),
+    visible,
     move(direction: -1 | 1) {
-      setSelected(plans[start + direction * size]?.id);
+      const target = plans[start + direction * size];
+      if (!target) {
+        return;
+      }
+      if (columns.some((plan) => plan.id === target.id)) {
+        setSelected(target.id);
+      } else {
+        onColumn(target.id);
+      }
       if (viewport.current) {
         viewport.current.scrollLeft = 0;
       }

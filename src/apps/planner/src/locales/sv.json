@@ -409,6 +409,7 @@
     "ambiguous": "Flera matchande uppgifter",
     "apply_rotation": "Tilldela uppgifter",
     "invalid_range": "Välj högst 52 kommande datum inom ett år.",
+    "loading_items": "Hämtar inslag…",
     "copy_items": "Kopiera valda inslag",
     "source_plan": "Kopiera från",
     "destination_plan": "Lägg till i",

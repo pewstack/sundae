@@ -5,7 +5,7 @@ import { WorkspacePageHeader } from '@sundae/design-system/components/workspace'
 import { CalendarDaysIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { OverviewActions, Period, PlannerView, Workload } from '../../contracts';
-import { periodLength } from '../../MultiWeek';
+import { filteredPlans, periodLength } from '../../MultiWeek';
 import { BatchDialog } from './BatchDialog';
 import { CopySelection } from './CopySelection';
 import type { OverviewFilters } from './OverviewControls';
@@ -16,6 +16,7 @@ import { useOverviewNavigation } from './useOverviewNavigation';
 type Props = OverviewFilters & {
   churchName: string;
   actions?: OverviewActions;
+  onColumn: (id: string) => void;
   planLink: (view: PlannerView) => string;
 };
 
@@ -63,7 +64,7 @@ function Workloads(props: { people: Workload[]; period: Period }) {
 
 function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
   const { period, team, plans } = props.overview;
-  const { batch: handleBatch, copy: handleCopy } = props.actions;
+  const { batch: handleBatch } = props.actions;
   // Comparison and display filters never change the selected period for writes.
   const current = plans.filter(
     (plan) =>
@@ -73,7 +74,13 @@ function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
   );
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 @max-xl:[&>output]:order-last @max-xl:[&>output]:basis-full">
-      {current.length > 1 && <CopySelection plans={current} onCopy={handleCopy} />}
+      {current.length > 1 && (
+        <CopySelection
+          plans={current}
+          actions={props.actions}
+          enabled={Boolean(props.overview.canCopy)}
+        />
+      )}
       {team && team.roles.length > 0 && (
         <BatchDialog
           mode="rotate"
@@ -98,12 +105,15 @@ export function OverviewWorkspace(props: Props) {
   const t = useTranslations('Planner');
   const { actions, overview } = props;
   const { plans, types, compare, period } = overview;
-  const { series, season } = props.view ?? {};
+  const { series, season, column } = props.view ?? {};
   const team = actions && overview.team;
-  const filtered = plans
-    .filter((plan) => (!series || plan.series === series) && (!season || plan.season === season))
-    .toSorted((a, b) => a.date.localeCompare(b.date));
-  const navigation = useOverviewNavigation(filtered);
+  const filtered = filteredPlans(plans, props.view);
+  const navigation = useOverviewNavigation({
+    plans: filtered,
+    columns: overview.columns,
+    column,
+    onColumn: props.onColumn,
+  });
   const hasFilter = Boolean(series ?? season ?? period.serviceTypeId);
   return (
     <div className="@container grid min-w-0 grid-cols-1 gap-2 pb-6 wrap-anywhere" data-private="">
@@ -134,7 +144,7 @@ export function OverviewWorkspace(props: Props) {
           coordinator={Boolean(team)}
           planLink={props.planLink}
           published={!actions}
-          returnTo={{ type: 'overview', ...period, compare, series, season }}
+          returnTo={{ type: 'overview', ...period, compare, series, season, column }}
         />
       ) : (
         <Empty className="py-12">

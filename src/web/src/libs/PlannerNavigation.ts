@@ -42,6 +42,7 @@ function selection(params: Params) {
 function overviewReturn(params: Params) {
   return overviewReturnSchema.safeParse({
     type: params.returnTo,
+    ...(params.column && { column: params.column }),
     from: params.from,
     to: params.to,
     ...(params.overviewType && { serviceTypeId: params.overviewType }),
@@ -70,7 +71,9 @@ export function plannerView(params: Params): PlannerView {
 
 export function overviewView(params: Params): OverviewView {
   const { from, to, type, compare, series, season } = params;
+  const column = overviewSchema.shape.column.safeParse(params.column).data;
   return {
+    ...(column && { column }),
     from: typeof from === 'string' ? from : undefined,
     to: typeof to === 'string' ? to : undefined,
     serviceTypeId: typeof type === 'string' ? type : undefined,
@@ -82,6 +85,7 @@ export function overviewView(params: Params): OverviewView {
 
 function overviewFilters(view: OverviewView) {
   return {
+    column: overviewSchema.shape.column.safeParse(view.column).data,
     from: view.from,
     to: view.to,
     compare: view.compare ? '1' : undefined,
@@ -144,13 +148,15 @@ export function overviewLinks(
   options: { overview: Pick<Overview, 'period' | 'compare'>; view?: OverviewView },
 ) {
   const { period, compare } = options.overview;
-  const { series, season } = options.view ?? {};
+  const { series, season, column } = options.view ?? {};
   return {
     planLink: (view: PlannerView) =>
       plannerPath(path, {
         ...view,
-        returnTo: view.returnTo ?? { type: 'overview', ...period, compare, series, season },
+        returnTo: view.returnTo ?? { type: 'overview', ...period, compare, series, season, column },
       }),
+    columnPath: (id: string) =>
+      overviewPath(path, { ...period, compare, series, season, column: id }),
     periodPath: (
       next: Period,
       comparing: boolean,

@@ -89,7 +89,11 @@ describe(serviceSummary, () => {
     { ...newItem(), id: 'closing', kind: 'placeholder', placement: 'closing' },
     { ...song, id: 'exit', section: 'after', key: '' },
   ];
-  const options = { items, scripture: 'John 12', music: true };
+  const options = {
+    items: items.map((item) => ({ ...item, pinned: Boolean(item.revisionId) })),
+    scripture: 'John 12',
+    music: true,
+  };
 
   it('projects only applicable appearances without guessing a placement from the title', () => {
     const first = serviceSummary({ ...options, slot });

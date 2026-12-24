@@ -14,15 +14,15 @@ import { Field } from '@sundae/design-system/components/field';
 import { Label } from '@sundae/design-system/components/label';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { CopyIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { OverviewActions, OverviewPlan, PlannerResult } from '../../contracts';
+import type { CopyChoice, OverviewActions, OverviewSummary, PlannerResult } from '../../contracts';
 
 function PlanPicker(props: {
   label: string;
-  plans: OverviewPlan[];
-  selected?: OverviewPlan;
-  select: (plan?: OverviewPlan) => void;
+  plans: OverviewSummary[];
+  selected?: OverviewSummary;
+  select: (plan?: OverviewSummary) => void;
 }) {
   const t = useTranslations('Planner');
   return (
@@ -51,23 +51,79 @@ function PlanPicker(props: {
   );
 }
 
-export function CopySelection(props: { plans: OverviewPlan[]; onCopy: OverviewActions['copy'] }) {
+export function CopySelection(props: {
+  plans: OverviewSummary[];
+  enabled: boolean;
+  actions: Pick<OverviewActions, 'sources' | 'choices' | 'copy'>;
+}) {
   const t = useTranslations('Planner');
   const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState<OverviewPlan>();
-  const [to, setTo] = useState<OverviewPlan>();
+  const [from, setFrom] = useState<OverviewSummary>();
+  const [to, setTo] = useState<OverviewSummary>();
   const [items, setItems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<PlannerResult>();
-  const sources = props.plans.filter((plan) => plan.draft?.items.length);
+  const [sources, setSources] = useState<OverviewSummary[]>();
+  const [choices, setChoices] = useState<CopyChoice[]>();
+  const request = useRef(0);
+
+  function resetSelection(plan?: OverviewSummary) {
+    request.current += 1;
+    setFrom(plan);
+    setItems([]);
+    setTo(undefined);
+    setStatus(undefined);
+    setChoices(undefined);
+  }
+
+  async function changeOpen(value: boolean) {
+    if (busy) {
+      return;
+    }
+    setOpen(value);
+    resetSelection();
+    setSources(undefined);
+    if (!value) {
+      return;
+    }
+    const generation = request.current;
+    const ids = await props.actions.sources().catch(() => null);
+    if (generation !== request.current) {
+      return;
+    }
+    if (!ids) {
+      setStatus('unavailable');
+      return;
+    }
+    const eligible = new Set(ids);
+    setSources(props.plans.filter((plan) => eligible.has(plan.id)));
+  }
+
+  async function selectSource(plan?: OverviewSummary) {
+    resetSelection(plan);
+    const generation = request.current;
+    if (!plan?.draft) {
+      return;
+    }
+    const result = await props.actions
+      .choices({ id: plan.id, version: plan.draft.version })
+      .catch(() => null);
+    if (generation === request.current) {
+      if (result) {
+        setChoices(result);
+      } else {
+        setStatus('unavailable');
+      }
+    }
+  }
 
   async function submit() {
     if (!from?.draft || !to?.draft || busy) {
       return;
     }
     setBusy(true);
-    const result = await props
-      .onCopy({
+    const result = await props.actions
+      .copy({
         source: { id: from.id, version: from.draft.version },
         destination: { id: to.id, version: to.draft.version },
         items,
@@ -85,13 +141,7 @@ export function CopySelection(props: { plans: OverviewPlan[]; onCopy: OverviewAc
       <Dialog
         open={open}
         onOpenChange={(value) => {
-          if (!busy) {
-            setOpen(value);
-            setStatus(undefined);
-            setFrom(undefined);
-            setTo(undefined);
-            setItems([]);
-          }
+          void changeOpen(value);
         }}
       >
         <DialogTrigger asChild>
@@ -100,7 +150,7 @@ export function CopySelection(props: { plans: OverviewPlan[]; onCopy: OverviewAc
             className="@max-xl:size-11 @max-xl:shrink-0 @max-xl:p-0"
             aria-label={t('copy_items')}
             title={t('copy_items')}
-            disabled={!sources.length}
+            disabled={!props.enabled}
           >
             <CopyIcon aria-hidden="true" />
             <span className="@max-xl:hidden">{t('copy_items')}</span>
@@ -112,17 +162,19 @@ export function CopySelection(props: { plans: OverviewPlan[]; onCopy: OverviewAc
             <DialogDescription>{t('selection_hint')}</DialogDescription>
           </DialogHeader>
           <fieldset disabled={busy} className="grid min-w-0 gap-3">
-            <PlanPicker
-              label={t('source_plan')}
-              plans={sources}
-              selected={from}
-              select={(plan) => {
-                setFrom(plan);
-                setItems([]);
-                setTo(undefined);
-                setStatus(undefined);
-              }}
-            />
+            {sources &&
+              (sources.length ? (
+                <PlanPicker
+                  label={t('source_plan')}
+                  plans={sources}
+                  selected={from}
+                  select={(plan) => {
+                    void selectSource(plan);
+                  }}
+                />
+              ) : (
+                <output>{t('empty_order')}</output>
+              ))}
             {from && (
               <PlanPicker
                 label={t('destination_plan')}
@@ -131,7 +183,8 @@ export function CopySelection(props: { plans: OverviewPlan[]; onCopy: OverviewAc
                 select={setTo}
               />
             )}
-            {from?.draft?.items.map((item) => (
+            {(!sources || (from && !choices)) && !status && <output>{t('loading_items')}</output>}
+            {choices?.map((item) => (
               <Label key={item.id} className="cursor-pointer">
                 <Checkbox
                   checked={items.includes(item.id)}
@@ -159,7 +212,7 @@ export function CopySelection(props: { plans: OverviewPlan[]; onCopy: OverviewAc
               variant="outline"
               disabled={busy}
               onClick={() => {
-                setOpen(false);
+                void changeOpen(false);
               }}
             >
               {t('close')}

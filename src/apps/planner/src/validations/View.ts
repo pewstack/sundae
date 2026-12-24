@@ -12,6 +12,7 @@ const filter = z
   .min(1);
 
 export const overviewSchema = z.strictObject({
+  column: id.optional(),
   from: date.optional(),
   to: date.optional(),
   serviceTypeId: id.optional(),

@@ -8,6 +8,8 @@ import {
   planStatus,
   readCandidates,
   readOverview,
+  readCopyChoices,
+  readCopySources,
   readPlanner,
   readPlannerMusic,
   saveCompletion,
@@ -71,7 +73,7 @@ const teams = { ...list, plan: active.id, panel: 'teams', positionId } as const;
 const team = { positions: [] };
 const member = { ...list, plan: active.id, published: true };
 const period = { from: list.day, to: '2027-05-30', serviceTypeId: summary.serviceTypeId };
-const overview = { period, compare: false, types: [], plans: [] };
+const overview = { period, compare: false, types: [], plans: [], columns: [] };
 const rotation: Rotation = {
   ...period,
   type: 'rotate',
@@ -368,6 +370,20 @@ describe(getOverviewAccess, () => {
     const refreshed = await getOverviewAccess(params, period);
     expect(refreshed.workspaceKey).not.toBe(first.workspaceKey);
     expect(refreshed.actions?.copy).toBeDefined();
+  });
+
+  it('binds source discovery to the active period and rechecks edit access for both reads', async () => {
+    vi.mocked(readOverview).mockResolvedValue({ ...overview, compare: true });
+    const { actions } = await getOverviewAccess(params, { ...period, compare: true });
+    vi.mocked(readCopySources).mockResolvedValue([source.id]);
+    await expect(actions?.sources()).resolves.toStrictEqual([source.id]);
+    expect(readCopySources).toHaveBeenCalledWith(
+      expect.objectContaining({ period, churchId: church.id }),
+    );
+    grant(reader);
+    await expect(actions?.sources()).resolves.toBeNull();
+    await expect(actions?.choices(source)).resolves.toBeNull();
+    expect(readCopyChoices).not.toHaveBeenCalled();
   });
 
   it('refuses batch and copy actions after edit loss', async () => {

@@ -1,4 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
+import { Socket } from 'node:net';
 import { mock } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
@@ -24,6 +25,8 @@ import {
   recallKey,
   saveCompletion,
   readOverview,
+  readCopyChoices,
+  readCopySources,
   planBatch,
   copyItems,
   changePlanner,
@@ -128,6 +131,13 @@ function baptism(serviceId: string): OrderItem {
     technical: 'Mic 2',
     serviceIds: [serviceId],
   };
+}
+
+function largeItems(serviceId: string, count: number) {
+  return Array.from({ length: count }, () => ({
+    ...baptism(serviceId),
+    notes: '雪'.repeat(2000),
+  }));
 }
 
 const musician = { userId: 'musician', canEdit: false };
@@ -866,7 +876,7 @@ test.describe('Planner publication', () => {
 
     const overview = await readOverview({ ...scope, ...reader, view: {} });
     expect(overview?.period).toMatchObject({ from: plan.date, to: '2025-03-29' });
-    expect(overview?.plans).toMatchObject([
+    expect(overview?.columns).toMatchObject([
       {
         date: plan.date,
         timezone,
@@ -897,7 +907,7 @@ test.describe('Planner publication', () => {
     await setChurchTimezone({ ...church, timezone: 'UTC' });
     const range = { from: plan.date, to: plan.date };
     const filtered = await readOverview({ ...scope, view: range });
-    expect(filtered?.plans).toMatchObject([
+    expect(filtered?.columns).toMatchObject([
       { date: plan.date, timezone, services: [{ time: '00:15' }, { time: '23:30' }] },
     ]);
     const updated = await readMusicHistory(scope);
@@ -1174,8 +1184,14 @@ test.describe('Planner publication', () => {
       await readOverview({ db, ...access, view: { from: plan.date, to: plan.date } });
     const approved = await matrix();
     expect(JSON.stringify(approved)).not.toMatch(/placement|sequence|resource|revisionId|pinned/u);
+    const authorizedMatrix = await matrix(planner);
+    expect(authorizedMatrix?.columns).toMatchObject([{ services: [{ pinned: 1 }, { pinned: 1 }] }]);
     const draft = await matrix(north);
-    expect(draft?.plans[0]?.draft?.items[0]?.placement).toBe('closing');
+    expect(draft?.columns[0]?.services[0]?.music?.[0]?.placement).toBe('closing');
+    const source = { id: plan.id, version: 4 };
+    const choices = await readCopyChoices({ db, ...north, source });
+    expect(choices?.[0]?.placement).toBe('closing');
+    expect(JSON.stringify(choices)).not.toMatch(/sequence|resource|revisionId|pinned|example.org/u);
     expect(await store.save({ ...approve, version: 4 }, scope)).toBe('ok');
     const current = await store.read(view, reader);
     expect(current?.publication?.changes).toEqual(changes);
@@ -1185,7 +1201,7 @@ test.describe('Planner publication', () => {
       active: { order: { items: [{ ...item, placement: 'closing' }] } },
     });
     const visible = await matrix();
-    expect(visible?.plans[0]?.services).toMatchObject(
+    expect(visible?.columns[0]?.services).toMatchObject(
       ['09:00', '11:00'].map((time) => ({
         time,
         openingId: item.id,
@@ -1346,7 +1362,7 @@ test.describe('Planner publication', () => {
       ...reader,
       view: { from: plan.date, to: plan.date },
     });
-    expect(matrix?.plans).toMatchObject([
+    expect(matrix?.columns).toMatchObject([
       {
         title: plan.title,
         service: serviceType.name,
@@ -3264,7 +3280,7 @@ test.describe('Volunteer scheduling', () => {
     const approve = { type: 'publish', id, version: 4, serviceTypeVersion: 1 } as const;
     expect(await store.save(approve, publisher)).toBe('ok');
     const member = await overview(reader, 'editor');
-    expect(member?.plans[0]?.services).toMatchObject([
+    expect(member?.columns[0]?.services).toMatchObject([
       {
         serviceId: early,
         openingId: first.id,
@@ -3284,7 +3300,7 @@ test.describe('Volunteer scheduling', () => {
     const filled: OrderItem = { ...slot, kind: 'song', title: 'Living hope', key: 'D' };
     expect(await save([first, filled, shared], 5)).toBe('ok');
     const draft = await overview();
-    expect(draft?.plans[0]?.services[1]).toMatchObject({
+    expect(draft?.columns[0]?.services[1]).toMatchObject({
       openingId: slot.id,
       opening: 'Living hope',
       music: [{ id: slot.id, placement: 'response', key: 'D' }, { id: shared.id }],
@@ -3311,7 +3327,7 @@ test.describe('Volunteer scheduling', () => {
       [id],
     );
     const result = await overview(north, 'editor');
-    const current = result?.plans[0];
+    const current = result?.columns[0];
     expect(current?.coverage).toEqual({ required: 6, accepted: 1 });
     expect(current?.services.map((slot) => slot.coverage)).toEqual([
       { required: 5, accepted: 1 },
@@ -3345,60 +3361,127 @@ test.describe('Volunteer scheduling', () => {
       dates: [period.from],
     });
     expect(result?.plans[1]?.cancelled).toBe(true);
-    expect(JSON.stringify(result?.plans[1])).not.toMatch(/roles|coverage/u);
+    expect(JSON.stringify(result?.columns[1])).not.toMatch(/roles|coverage/u);
     const index = await detail(cancelled.id);
     expect(index?.plans.find((row) => row.id === cancelled.id)?.coverage).toBeUndefined();
-    expect(JSON.stringify(result?.plans)).not.toMatch(/membership|musician|requestId|userId/u);
+    expect(JSON.stringify([result?.plans, result?.columns])).not.toMatch(
+      /membership|musician|requestId|userId/u,
+    );
     const restricted = await overview(north, 'musician');
     expect(JSON.stringify(restricted)).not.toMatch(/roles|coverage|team|Sound|Max/u);
     await db.$client.query("UPDATE church_member SET id='new' WHERE id='direct'");
     const refreshed = await overview(north, 'editor');
     await db.$client.query("UPDATE church_member SET id='direct' WHERE id='new'");
     expect(refreshed?.plans[0]?.coverage).toEqual({ required: 6, accepted: 0 });
-    expect(JSON.stringify(refreshed?.plans)).not.toContain('Max');
+    expect(JSON.stringify(refreshed?.columns)).not.toContain('Max');
   });
 
-  test('reads a full year and comparison with the same query count as a single date', async () => {
+  test('bounds order reads across a full year and comparison while retaining all duties and copy targets', async () => {
     const { db } = store;
     const { id } = await create(period.from);
-    await db.$client.query(
-      `INSERT INTO planner_plan
-        (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
-        SELECT church_id, gen_random_uuid(), service_type_id, date + n, timezone, title, theme,
-          scripture, venue, notes, times
-        FROM planner_plan CROSS JOIN generate_series(1, 365) n WHERE id=$1`,
-      [id],
-    );
     const previous = await create('2031-02-23');
     const periodEnd = '2032-03-01';
+    const last = await create(periodEnd);
+    const opening = { ...baptism(serviceId), kind: 'song', title: 'Light', key: 'G' } as const;
+    const reading = { ...baptism(serviceId), kind: 'reading', title: 'Psalm 23' } as const;
+    const order = { targetMinutes: null, items: [opening, reading, ...largeItems(serviceId, 198)] };
+    expect(Buffer.byteLength(JSON.stringify(order))).toBeGreaterThan(1024 * 1024);
+    expect(await store.save({ type: 'order', id, version: 3, order })).toBe('ok');
+    // Daily plans for both periods, with weekly 200-item orders.
+    await db.$client.query(
+      `INSERT INTO planner_plan
+        (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times, service_order)
+        SELECT church_id, gen_random_uuid(), service_type_id, date + n, timezone, title, theme,
+          scripture, venue, notes, times,
+          CASE WHEN n % 7 = 0 THEN service_order ELSE '{"items":[],"targetMinutes":null}'::jsonb END
+        FROM planner_plan CROSS JOIN generate_series(-366, 364) n WHERE id=$1 AND n NOT IN (-7, 0)`,
+      [id],
+    );
+    await db.$client.query(
+      "UPDATE planner_position SET name='Sound', status='accepted' WHERE plan_id=$1",
+      [last.id],
+    );
     const scope = { ...north, db, coordinatorId: 'editor' };
     const range = { ...period, to: periodEnd };
-    const view = { ...range, compare: true, series: 'Other', season: 'Advent' };
-    // The test pool has one connection. Count its real queries, including transaction boundaries.
+    const view = { ...range, compare: true };
     const client = await db.$client.connect();
+    const { stream } = client.connection;
     const query = mock.method(client, 'query');
     client.release();
+    if (!(stream instanceof Socket)) {
+      throw new TypeError('Expected the test pool to use a PostgreSQL socket');
+    }
     try {
       await readOverview({ ...scope, view: { ...period, to: period.from } });
       const count = query.mock.callCount();
       expect(count).toBeGreaterThan(0);
       query.mock.resetCalls();
+      const before = stream.bytesRead;
       const result = await readOverview({ ...scope, view });
+      const read = stream.bytesRead - before;
+      const returned = Buffer.byteLength(JSON.stringify(result));
+      test.info().annotations.push({
+        type: 'Overview bytes',
+        description: JSON.stringify({ database: read, response: returned }),
+      });
+      expect(read).toBeGreaterThan(0);
+      expect(read).toBeLessThan(512 * 1024);
+      expect(returned).toBeLessThan(512 * 1024);
       expect(query.mock.callCount()).toBe(count);
-      expect(result?.period).toEqual(range);
-      expect(result?.plans).toHaveLength(367);
-      expect(result?.plans[0]).toMatchObject({ id: previous.id, coverage: { required: 1 } });
-      expect(result?.plans.at(-1)).toMatchObject({
+      if (!result?.team) {
+        throw new Error('Missing coordinator overview');
+      }
+      expect(result.period).toEqual(range);
+      expect(result.canCopy).toBe(true);
+      expect(result.plans).toHaveLength(732);
+      expect(result.columns).toHaveLength(12);
+      expect(result.plans[359]).toMatchObject({ id: previous.id, coverage: { required: 1 } });
+      expect(result.plans[366]).toMatchObject({ id, draft: { version: 4 } });
+      expect(result.plans.at(-1)).toMatchObject({
         date: periodEnd,
-        coverage: { required: 0, accepted: 0 },
+        coverage: { required: 1, accepted: 1 },
+        services: [{ coverage: { required: 0 } }, { coverage: { accepted: 1 } }],
       });
-      expect(result?.team?.people.find((row) => row.userId === 'musician')).toMatchObject({
+      expect(result.team.people.find((row) => row.userId === 'musician')).toMatchObject({
         assigned: 1,
-        dates: [period.from],
+        accepted: 1,
+        dates: [period.from, periodEnd],
       });
+      expect(result.team.roles.map((role) => role.name)).toEqual(['Piano', 'Sound']);
+      const current = await readOverview({ ...scope, view: { ...view, column: id } });
+      expect(current?.team).toEqual(result.team);
+      expect(current?.columns).toHaveLength(12);
+      expect(current?.columns[6]).toMatchObject({
+        id,
+        services: [{ songs: 0 }, { songs: 1, opening: 'Light', reading: 'Psalm 23' }],
+      });
+      expect(JSON.stringify(current)).not.toMatch(/雪|Baptism|Fade/u);
+      const filtered = await readOverview({ ...scope, view: { ...view, series: 'Other' } });
+      expect(filtered?.columns).toEqual([]);
+      expect(filtered?.team).toEqual(result.team);
+      expect(filtered?.plans).toEqual(result.plans);
     } finally {
       query.mock.restore();
     }
+    const sources = await readCopySources({ ...scope, period: range });
+    expect(sources).toHaveLength(53);
+    expect(sources).toContain(id);
+    expect(sources).not.toContain(last.id);
+    const source = { id, version: 4 };
+    const choices = await readCopyChoices({ ...scope, source });
+    expect(choices).toHaveLength(200);
+    expect(choices?.[0]).toMatchObject({ id: opening.id, times: ['11:00'] });
+    expect(JSON.stringify(choices)).not.toMatch(/雪|Fade|Pastor|Mic 2/u);
+    expect(await readCopyChoices({ db, ...reader, source })).toBeNull();
+    expect(await readCopyChoices({ db, ...south, source })).toBeNull();
+    expect(await readCopyChoices({ ...scope, source: { id, version: 3 } })).toBeNull();
+    const input = { source, destination: { id: last.id, version: 3 }, items: [opening.id] };
+    expect(await copyItems({ ...scope, input })).toBe('ok');
+    const final = await readOverview({ ...scope, view: { ...view, column: last.id } });
+    expect(final?.columns.at(-1)).toMatchObject({
+      id: last.id,
+      services: [{ songs: 0 }, { opening: 'Light', coverage: { accepted: 1 } }],
+    });
     expect(await readOverview({ ...scope, view: { ...view, to: '2032-03-02' } })).toBeNull();
   });
 
@@ -3488,7 +3571,7 @@ test.describe('Volunteer scheduling', () => {
     const review = await preview(rule);
     expect(await batch(rule, review.fingerprint)).toBe('ok');
     const result = await overview();
-    const drafts = result?.plans.filter((row) => row.id !== id) ?? [];
+    const drafts = result?.columns.filter((row) => row.id !== id) ?? [];
     expect(drafts).toHaveLength(4);
     for (const row of drafts) {
       expect(row.services[0]?.music).toMatchObject([{ placement: 'closing', kind: 'placeholder' }]);
@@ -3733,7 +3816,7 @@ test.describe('Volunteer scheduling', () => {
     const scope = { ...north, db, coordinatorId: 'editor' };
     const snapshot = await detail(plan.id);
     const matrix = await readOverview({ ...scope, view: { from: date, to: date } });
-    const summary = matrix?.plans[0];
+    const summary = matrix?.columns[0];
     const coverage = { required: 6, accepted: 1 };
     expect(snapshot?.plans[0]?.coverage).toEqual(coverage);
     expect(summary?.coverage).toEqual(coverage);
@@ -3891,7 +3974,7 @@ test.describe('Volunteer scheduling', () => {
     expect(repeated.dates.every((row) => row.skip === 'duplicate_date')).toBeTruthy();
     const draft = await overview();
     expect(draft?.plans).toHaveLength(5);
-    expect(draft?.plans[0]).toMatchObject({
+    expect(draft?.columns[0]).toMatchObject({
       series: 'Exodus',
       season: 'Lent',
       theme: 'Freedom',
@@ -4007,10 +4090,7 @@ test.describe('Volunteer scheduling', () => {
   test('saves a full order after copying items past one MiB', async () => {
     const source = { id: plan.id, version: 2 };
     const destination = { id: crypto.randomUUID(), version: 1 };
-    const items = Array.from({ length: 100 }, () => ({
-      ...baptism(serviceId),
-      notes: '雪'.repeat(2000),
-    }));
+    const items = largeItems(serviceId, 100);
     const order = { targetMinutes: null, items };
     expect(Buffer.byteLength(JSON.stringify(order))).toBeLessThan(1024 * 1024);
     expect(await store.save({ type: 'plan', plan })).toBe('ok');
@@ -4112,8 +4192,8 @@ test.describe('Volunteer scheduling', () => {
     const original = await detail(first.id);
     expect(original?.active?.version).toBe(5);
     const visible = await overview(reader);
-    expect(visible?.plans[0]?.services[1]?.opening).toBe('Light');
-    expect(visible?.plans[0]?.services[1]?.music).toEqual([
+    expect(visible?.columns[0]?.services[1]?.opening).toBe('Light');
+    expect(visible?.columns[0]?.services[1]?.music).toEqual([
       {
         id: item.id,
         kind: 'song',
@@ -4123,7 +4203,7 @@ test.describe('Volunteer scheduling', () => {
         placement: 'closing',
       },
     ]);
-    expect(visible?.plans[1]?.services[1]?.opening).toBe('');
+    expect(visible?.columns[1]?.services[1]?.opening).toBe('');
     expect(JSON.stringify(visible)).not.toMatch(/musician|Piano|pinned|coverage/u);
   });
 

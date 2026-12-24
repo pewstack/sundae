@@ -1,19 +1,30 @@
-import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, between, eq, inArray } from 'drizzle-orm';
+import type { Database } from '@sundae/libs/db';
+import { and, between, eq, inArray, sql } from 'drizzle-orm';
 import type {
-  OrderItem,
+  CopyChoice,
   Overview,
   OverviewPlan,
   OverviewRole,
+  OverviewSummary,
+  OverviewView,
   Period,
   PlanTime,
   RotationRole,
   Workload,
 } from '../../contracts';
-import { movePeriod, periodLength, roleCoverage, serviceSummary } from '../../MultiWeek';
+import type { SummaryItem } from '../../MultiWeek';
+import {
+  filteredPlans,
+  movePeriod,
+  overviewPageSize,
+  periodLength,
+  roleCoverage,
+  serviceSummary,
+} from '../../MultiWeek';
 import { orderedItems } from '../../Order';
 import { dateAtOffset } from '../../Schedule';
-import { overviewSchema } from '../../validations';
+import { copyItemsSchema, overviewSchema } from '../../validations';
+import { appliesToService } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
@@ -25,58 +36,182 @@ import { publishedTypes, readSnapshot } from './ReadPlanner';
 import type { ChurchScope } from './Volunteers';
 import { assignee, roster, staffingRole } from './Volunteers';
 
-async function overviewRows(options: {
-  db: DbExecutor;
-  churchId: string;
-  period: Period;
-  canEdit: boolean;
-}) {
-  const { db, churchId, period, canEdit } = options;
+type Source = typeof plan | typeof publication;
+type Clock = Pick<PlanTime, 'id' | 'time'>;
+
+function serviceTimes(source: Source) {
+  return sql<Clock[]>`(
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'id', slot->'id', 'time', slot->'time'
+    ) ORDER BY n), '[]'::jsonb)
+    FROM jsonb_array_elements(${source.times}) WITH ORDINALITY AS slots(slot, n)
+    WHERE slot->>'kind' = 'service'
+  )`;
+}
+
+// Keep notes, cues, leader identities and chart resources out of both reads.
+function projectedItems(source: Source, mode: 'matrix' | 'copy') {
+  return sql<SummaryItem[]>`(
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'id', item->'id', 'title', item->'title', 'section', item->'section',
+      'kind', item->'kind', 'key', item->'key', 'serviceIds', item->'serviceIds',
+      'placement', item->'placement'
+      ${mode === 'matrix' ? sql`, 'pinned', item->>'revisionId' IS NOT NULL` : sql``}
+    ) ORDER BY n), '[]'::jsonb)
+    FROM jsonb_array_elements(${source.order}->'items') WITH ORDINALITY AS entries(item, n)
+    ${mode === 'matrix' ? sql`WHERE item->>'kind' IN ('reading', 'song', 'placeholder')` : sql``}
+  )`;
+}
+
+function inPeriod(source: Source, options: { churchId: string; period: Period }) {
+  const { churchId, period } = options;
+  return and(
+    eq(source.churchId, churchId),
+    eq(source.archived, false),
+    between(source.date, period.from, period.to),
+    period.serviceTypeId ? eq(source.serviceTypeId, period.serviceTypeId) : undefined,
+  );
+}
+
+async function overviewRows(options: ChurchScope & { period: Period; canEdit: boolean }) {
+  const { db, canEdit } = options;
   const source = canEdit ? plan : publication;
   return await db
     .select({
       id: source.id,
       date: source.date,
       title: source.title,
-      theme: source.theme,
       series: source.series,
       season: source.season,
-      speaker: source.speaker,
-      worshipLeader: source.worshipLeader,
       serviceTypeId: source.serviceTypeId,
-      timezone: source.timezone,
-      scripture: source.scripture,
-      order: source.order,
-      times: source.times,
+      times: serviceTimes(source),
       cancelled: source.cancelled,
       version: source.version,
       ...(canEdit ? {} : { service: publication.serviceName }),
+    })
+    .from(source)
+    .where(inPeriod(source, options))
+    .orderBy(source.date, source.id);
+}
+
+type Records = Awaited<ReturnType<typeof overviewRows>>;
+
+// Checking the array length can decompress a large order. Stop at the first
+// nonempty draft until the editor actually opens the source picker.
+export async function readCopySources(
+  options: ChurchScope & { canEdit: boolean; period: Period; firstOnly?: boolean },
+) {
+  if (!options.canEdit) {
+    return [];
+  }
+  const query = options.db
+    .select({ id: plan.id })
+    .from(plan)
+    .where(and(inPeriod(plan, options), sql`jsonb_array_length(${plan.order}->'items') > 0`));
+  const rows = options.firstOnly ? await query.limit(1) : await query;
+  return rows.map((row) => row.id);
+}
+
+export async function readCopyChoices(
+  options: ChurchScope & {
+    canEdit: boolean;
+    source: unknown;
+  },
+): Promise<CopyChoice[] | null> {
+  const target = copyItemsSchema.shape.source.safeParse(options.source);
+  if (!options.canEdit || !target.success) {
+    return null;
+  }
+  const [record] = await options.db
+    .select({ items: projectedItems(plan, 'copy'), times: serviceTimes(plan) })
+    .from(plan)
+    .where(
+      and(
+        eq(plan.churchId, options.churchId),
+        eq(plan.id, target.data.id),
+        eq(plan.version, target.data.version),
+        eq(plan.archived, false),
+      ),
+    );
+  if (!record) {
+    return null;
+  }
+  const clocks = new Map(record.times.map((slot) => [slot.id, slot.time]));
+  return orderedItems(record.items).map(
+    ({ id, title, section, kind, key, placement, serviceIds }) => ({
+      times: serviceIds?.map((serviceId) => clocks.get(serviceId) ?? ''),
+      id,
+      title,
+      kind,
+      section,
+      key,
+      ...(placement && { placement }),
+    }),
+  );
+}
+
+async function overviewColumns(
+  options: ChurchScope & {
+    view: OverviewView;
+    plans: OverviewSummary[];
+    canEdit: boolean;
+    music: boolean;
+    byPlan?: Map<string, OverviewRole[]>;
+  },
+): Promise<OverviewPlan[]> {
+  const { db, churchId, view, plans, canEdit, music, byPlan } = options;
+  const source = canEdit ? plan : publication;
+  const filtered = filteredPlans(plans, view);
+  const index = Math.max(
+    0,
+    filtered.findIndex((row) => row.id === view.column),
+  );
+  const start = index - (index % overviewPageSize);
+  const visible = new Map(
+    filtered.slice(start, start + overviewPageSize).map((row) => [row.id, row]),
+  );
+  const rows = await db
+    .select({
+      id: source.id,
+      theme: source.theme,
+      speaker: source.speaker,
+      worshipLeader: source.worshipLeader,
+      timezone: source.timezone,
+      scripture: source.scripture,
+      items: projectedItems(source, 'matrix'),
     })
     .from(source)
     .where(
       and(
         eq(source.churchId, churchId),
         eq(source.archived, false),
-        between(source.date, period.from, period.to),
-        period.serviceTypeId ? eq(source.serviceTypeId, period.serviceTypeId) : undefined,
+        inArray(source.id, [...visible.keys()]),
       ),
     )
     .orderBy(source.date, source.id);
-}
 
-type Records = Awaited<ReturnType<typeof overviewRows>>;
-
-function copyChoices(items: OrderItem[], times: PlanTime[]) {
-  const clocks = new Map(times.map((slot) => [slot.id, slot.time]));
-  return items.map(({ id, title, section, kind, key, placement, serviceIds }) => ({
-    times: serviceIds?.map((serviceId) => clocks.get(serviceId) ?? ''),
-    id,
-    title,
-    kind,
-    section,
-    key,
-    ...(placement && { placement }),
-  }));
+  return rows.map(({ items, ...row }) => {
+    const summary = visible.get(row.id);
+    if (!summary) {
+      throw new Error('Missing overview summary');
+    }
+    const { services, draft: _draft, ...header } = summary;
+    const positions = !summary.cancelled && byPlan ? (byPlan.get(row.id) ?? []) : undefined;
+    const ordered = orderedItems(items);
+    return {
+      ...header,
+      ...row,
+      services: services.map(({ serviceId, time }) =>
+        serviceSummary({
+          items: ordered,
+          slot: { id: serviceId, time },
+          scripture: row.scripture,
+          positions,
+          music,
+        }),
+      ),
+    };
+  });
 }
 
 async function teamStats(
@@ -93,7 +228,16 @@ async function teamStats(
   }
   const plans = new Map(records.filter((row) => !row.cancelled).map((row) => [row.id, row]));
   const positions = await db
-    .select()
+    .select({
+      planId: position.planId,
+      id: position.id,
+      name: position.name,
+      group: position.group,
+      serviceId: position.serviceId,
+      status: position.status,
+      userId: position.userId,
+      membership: position.membership,
+    })
     .from(position)
     .where(and(eq(position.churchId, churchId), inArray(position.planId, [...plans.keys()])))
     .orderBy(position.name, position.id);
@@ -177,36 +321,38 @@ export async function readOverview(options: {
         canEdit && coordinatorId
           ? await teamStats({ ...scope, records, period, coordinatorId })
           : undefined;
-      const plans = records.map(
-        ({ order, times, scripture, version, service, ...row }): OverviewPlan => {
-          const items = orderedItems(order.items);
-          const positions = stats && !row.cancelled ? (stats.byPlan.get(row.id) ?? []) : undefined;
-          return {
-            ...row,
-            scripture,
-            ...(positions && { coverage: roleCoverage(positions) }),
-            service: service ?? names.get(row.serviceTypeId) ?? '',
-            services: times
-              .filter((slot) => slot.kind === 'service')
-              .map((slot) =>
-                serviceSummary({
-                  items,
-                  slot,
-                  scripture,
-                  positions,
-                  music: Boolean(options.songs),
-                }),
-              ),
-            ...(canEdit && { draft: { version, items: copyChoices(items, times) } }),
-          };
-        },
-      );
+      const plans = records.map(({ times, version, service, ...row }): OverviewSummary => {
+        const positions = stats && !row.cancelled ? (stats.byPlan.get(row.id) ?? []) : undefined;
+        return {
+          ...row,
+          ...(positions && { coverage: roleCoverage(positions) }),
+          service: service ?? names.get(row.serviceTypeId) ?? '',
+          services: times.map(({ id, time }) => ({
+            serviceId: id,
+            time,
+            ...(positions && {
+              coverage: roleCoverage(positions.filter((role) => appliesToService(role, id))),
+            }),
+          })),
+          ...(canEdit && { draft: { version } }),
+        };
+      });
+      const sources = await readCopySources({ ...scope, canEdit, period, firstOnly: true });
+      const columns = await overviewColumns({
+        ...scope,
+        plans,
+        view: parsed.data,
+        canEdit,
+        music: Boolean(options.songs),
+        byPlan: stats?.byPlan,
+      });
       return {
         period,
         compare,
         types,
         plans,
-        ...(setup && { templates: setup.templates }),
+        columns,
+        ...(setup && { templates: setup.templates, canCopy: sources.length > 0 }),
         ...(stats && { team: stats.team }),
       };
     },

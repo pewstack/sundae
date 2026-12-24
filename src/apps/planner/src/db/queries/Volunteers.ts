@@ -191,7 +191,10 @@ export function definition(row: Position): Position {
   return { id: row.id, name: row.name, group: positionGroup(row.group), serviceId: row.serviceId };
 }
 
-export function staffingRole(row: PositionRow, member: Account | undefined) {
+export function staffingRole(
+  row: Position & Pick<PositionRow, 'status'>,
+  member: Account | undefined,
+) {
   const status: TeamPosition['status'] = row.status && !member ? 'revoked' : (row.status ?? 'open');
   return { ...definition(row), status };
 }

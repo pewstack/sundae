@@ -409,6 +409,7 @@
     "ambiguous": "Multiple matching positions",
     "apply_rotation": "Assign volunteers",
     "invalid_range": "Choose up to 52 future dates within a year.",
+    "loading_items": "Loading items…",
     "copy_items": "Copy selected items",
     "source_plan": "Copy from",
     "destination_plan": "Append to",

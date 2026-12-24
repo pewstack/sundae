@@ -201,6 +201,17 @@ describe(overviewLinks, () => {
     });
   });
 
+  it('returns to the selected column and clears it on a period change', () => {
+    const column = crypto.randomUUID();
+    const selected = overviewView(params(links.columnPath(column)));
+    expect(selected).toStrictEqual({ ...view, column });
+    const page = overviewLinks(root, { overview, view: selected });
+    const detail = plannerView(params(page.planLink({ tab: 'past', page: 0, plan: column })));
+    expect(detail.returnTo).toStrictEqual({ type: 'overview', ...selected });
+    expect(params(page.periodPath(period, true))).not.toHaveProperty('column');
+    expect(overviewView({ column: 'bad' })).not.toHaveProperty('column');
+  });
+
   it('restores a localized Overview with all comparison filters', () => {
     const url = overviewPath(root, view);
     expect(url.split('?')[0]).toBe(`${root}/overview`);

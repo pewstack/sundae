@@ -25,6 +25,8 @@ import {
   changePlanner,
   copyItems,
   readOverview,
+  readCopyChoices,
+  readCopySources,
   planBatch,
   calendarGeneration,
   changeCalendar,
@@ -510,7 +512,18 @@ export async function getOverviewAccess(params: DashboardParams, view: OverviewV
   if (!overview) {
     notFound();
   }
+  const { period } = overview;
   const actions: OverviewActions = {
+    sources: async () => {
+      'use server';
+      const current = await resolveAccess(target);
+      return current?.canEdit ? await readCopySources({ ...current, period }) : null;
+    },
+    choices: async (source) => {
+      'use server';
+      const current = await resolveAccess(target);
+      return current?.canEdit ? await readCopyChoices({ ...current, source }) : null;
+    },
     batch: async (input, fingerprint) => {
       'use server';
       const current = await resolveAccess(target);

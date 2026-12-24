@@ -6,7 +6,7 @@ export const kinds = ['heading', 'general', 'reading', 'song', 'placeholder'] as
 export const placements = ['response', 'closing'] as const;
 export const maxItems = 200;
 
-export function includesService(item: OrderItem, id: string) {
+export function includesService(item: Pick<OrderItem, 'serviceIds'>, id: string) {
   return item.serviceIds === null || item.serviceIds.includes(id);
 }
 
@@ -164,7 +164,7 @@ export function newItem(): OrderItem {
   };
 }
 
-export function orderedItems(items: OrderItem[]) {
+export function orderedItems<Item extends Pick<OrderItem, 'section'>>(items: Item[]) {
   return sections.flatMap((section) => items.filter((item) => item.section === section));
 }
 

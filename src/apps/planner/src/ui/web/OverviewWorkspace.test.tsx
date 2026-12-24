@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -16,7 +17,7 @@ import english from '../../locales/en.json';
 import french from '../../locales/fr.json';
 import russian from '../../locales/ru.json';
 import swedish from '../../locales/sv.json';
-import { roleCoverage, serviceSummary } from '../../MultiWeek';
+import { filteredPlans, roleCoverage, serviceSummary } from '../../MultiWeek';
 import { newItem } from '../../Order';
 import { dateAtOffset } from '../../Schedule';
 import type { OverviewFilters } from './OverviewControls';
@@ -80,7 +81,7 @@ function summary(slot: PlanTime) {
   });
 }
 
-const plan: OverviewPlan = {
+const plan = {
   id: 'water',
   date: period.from,
   title: 'Living water',
@@ -95,7 +96,7 @@ const plan: OverviewPlan = {
   services: [summary(late), summary(early)],
   cancelled: false,
   coverage: roleCoverage(roles),
-  draft: { version: 1, items: music },
+  draft: { version: 1 },
 };
 const prior = {
   ...plan,
@@ -106,10 +107,13 @@ const prior = {
   coverage: undefined,
 };
 const next = { ...plan, id: 'next', date: '2027-05-16', title: 'Good soil', series: 'Harvest' };
-const overview: Overview = {
+type Fixture = Omit<Overview, 'plans' | 'columns'> & { plans: OverviewPlan[] };
+
+const overview: Fixture = {
   period,
   compare: false,
   types: [sunday],
+  canCopy: true,
   plans: [plan],
   team: {
     roles: [{ ...sound, time: null, serviceTypeId: sunday.id }],
@@ -131,7 +135,9 @@ function link(view: PlannerView) {
 }
 
 function matrix(options: {
-  overview?: Overview;
+  overview?: Fixture;
+  columns?: OverviewPlan[];
+  onColumn?: (id: string) => void;
   view?: OverviewView;
   reader?: boolean;
   onPeriod?: OverviewFilters['onPeriod'];
@@ -140,14 +146,20 @@ function matrix(options: {
   locale?: keyof typeof locales;
 }) {
   const locale = options.locale ?? 'en';
+  const data = options.overview ?? overview;
+  const plans = data.plans.toSorted((a, b) => a.date.localeCompare(b.date));
+  const columns = options.columns ?? filteredPlans(plans, options.view);
   const actions = options.actions ?? {
     batch: vi.fn<OverviewActions['batch']>(),
     copy: vi.fn<OverviewActions['copy']>(),
+    sources: vi.fn<OverviewActions['sources']>().mockResolvedValue([plan.id, next.id]),
+    choices: vi.fn<OverviewActions['choices']>().mockResolvedValue(music),
   };
   return (
     <IntlProvider locale={locale} messages={locales[locale]} timeZone="UTC">
       <OverviewWorkspace
-        overview={options.overview ?? overview}
+        overview={{ ...data, plans, columns }}
+        onColumn={options.onColumn ?? vi.fn<(id: string) => void>()}
         actions={options.reader ? undefined : actions}
         view={options.view}
         churchName="North"
@@ -261,6 +273,8 @@ describe(OverviewWorkspace, () => {
     const actions = {
       batch: vi.fn<OverviewActions['batch']>(),
       copy: vi.fn<OverviewActions['copy']>(),
+      sources: vi.fn<OverviewActions['sources']>().mockResolvedValue([plan.id, next.id]),
+      choices: vi.fn<OverviewActions['choices']>().mockResolvedValue(music),
     };
     const options = { overview: { ...overview, plans: [plan, next] }, actions };
     const screen = await render(matrix(options));
@@ -349,6 +363,8 @@ describe(OverviewWorkspace, () => {
     const actions = {
       batch: vi.fn<OverviewActions['batch']>().mockResolvedValue('failed'),
       copy: vi.fn<OverviewActions['copy']>(),
+      sources: vi.fn<OverviewActions['sources']>().mockResolvedValue([plan.id, next.id]),
+      choices: vi.fn<OverviewActions['choices']>().mockResolvedValue(music),
     };
     await render(matrix({ overview: options, view: { series: plan.series }, actions }));
     await expect.element(page.getByText(next.title)).not.toBeInTheDocument();
@@ -368,6 +384,47 @@ describe(OverviewWorkspace, () => {
     expect(actions.batch.mock.calls).toStrictEqual([
       [expect.objectContaining({ type: 'rotate', ...period }), undefined],
     ]);
+  });
+
+  it('copies from another page and discards a late response from an earlier selection', async () => {
+    await page.viewport(1440, 960);
+    const pending = Promise.withResolvers<typeof music>();
+    const actions = {
+      batch: vi.fn<OverviewActions['batch']>(),
+      copy: vi.fn<OverviewActions['copy']>().mockResolvedValue('ok'),
+      sources: vi.fn<OverviewActions['sources']>().mockResolvedValue(['0', '12']),
+      choices: vi
+        .fn<OverviewActions['choices']>()
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValueOnce([{ ...newItem(), id: 'item', title: 'Baptism', times: ['09:00'] }]),
+    };
+    const plans = Array.from({ length: 13 }, (_, index) => ({
+      ...plan,
+      id: String(index),
+      date: dateAtOffset(period.from, index),
+      draft: { version: index + 1 },
+    }));
+    await render(matrix({ overview: { ...overview, plans }, actions, columns: plans.slice(12) }));
+    await page.getByRole('button', { name: 'Copy selected items' }).click();
+    expect(actions.choices).not.toHaveBeenCalled();
+    const from = page.getByRole('combobox', { name: 'Copy from' });
+    await from.selectOptions('12');
+    await expect.element(page.getByText('Loading items…')).toBeVisible();
+    await from.selectOptions('0');
+    expect(actions.choices).toHaveBeenLastCalledWith({ id: '0', version: 1 });
+    await act(async () => {
+      pending.resolve(music);
+      await pending.promise;
+    });
+    await expect.element(page.getByRole('checkbox', { name: /Light/u })).not.toBeInTheDocument();
+    await page.getByRole('combobox', { name: 'Append to' }).selectOptions('12');
+    await page.getByRole('checkbox', { name: /Baptism.*09:00/u }).click();
+    await page.getByRole('button', { name: 'Append items · 1' }).click();
+    expect(actions.copy).toHaveBeenCalledWith({
+      source: { id: '0', version: 1 },
+      destination: { id: '12', version: 13 },
+      items: ['item'],
+    });
   });
 
   it('preserves filters on period changes and clears a series-only empty result once', async () => {
@@ -429,10 +486,19 @@ describe(OverviewWorkspace, () => {
       date: dateAtOffset(period.from, index),
       title: `Plan ${index}`,
     }));
-    await render(matrix({ overview: { ...overview, plans } }));
+    const onColumn = vi.fn<(id: string) => void>();
+    const options = { overview: { ...overview, plans }, onColumn };
+    const screen = await render(matrix({ ...options, columns: plans.slice(0, 12) }));
     await expect.element(page.getByText('Plan 12', { exact: true })).not.toBeInTheDocument();
     await page.getByRole('button', { name: 'Next page' }).click();
+    expect(onColumn).toHaveBeenLastCalledWith('12');
+    await screen.rerender(matrix({ ...options, columns: plans.slice(12), view: { column: '12' } }));
     await expect.element(page.getByText('Plan 12', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Previous page' }).click();
+    expect(onColumn).toHaveBeenLastCalledWith('0');
+    await page.viewport(320, 740);
+    await page.getByRole('button', { name: 'Previous plan', exact: true }).click();
+    expect(onColumn).toHaveBeenLastCalledWith('11');
   });
 
   it.each(['fr', 'ru', 'sv'] as const)(

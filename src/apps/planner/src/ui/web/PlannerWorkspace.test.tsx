@@ -180,7 +180,9 @@ describe(OverviewWorkspace, () => {
             compare: false,
             types: [service],
             plans: [{ ...active, service: service.name, services }],
+            columns: [{ ...active, service: service.name, services }],
           }}
+          onColumn={vi.fn<() => void>()}
           onPeriod={vi.fn<() => void>()}
           planLink={(view) =>
             [view.published ? '/published' : '/draft', view.plan, view.serviceId].join('/')

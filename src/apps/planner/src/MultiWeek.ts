@@ -3,6 +3,7 @@ import type {
   OverviewRole,
   OverviewService,
   OverviewSong,
+  OverviewView,
   Period,
   PlanTime,
   Position,
@@ -13,6 +14,19 @@ import type {
 import { includesService, maxItems, orderedItems, validOrderScope } from './Order';
 import { dateAtOffset, dayOffset } from './Schedule';
 import { appliesToService, positionGroup } from './Volunteers';
+
+export const overviewPageSize = 12;
+
+export function filteredPlans<T extends { series?: string; season?: string }>(
+  plans: T[],
+  view?: OverviewView,
+) {
+  return plans.filter(
+    (plan) =>
+      (!view?.series || plan.series === view.series) &&
+      (!view?.season || plan.season === view.season),
+  );
+}
 
 export function periodLength(period: Period) {
   return dayOffset(period.from, period.to) + 1;
@@ -57,9 +71,17 @@ export function roleCoverage(roles: Pick<TeamPosition, 'status'>[]) {
   };
 }
 
+export type SummaryItem = Pick<
+  OrderItem,
+  'id' | 'title' | 'kind' | 'section' | 'key' | 'serviceIds'
+> & {
+  placement?: OrderItem['placement'] | null;
+  pinned?: boolean;
+};
+
 export function serviceSummary(options: {
-  slot: PlanTime;
-  items: OrderItem[];
+  slot: Pick<PlanTime, 'id' | 'time'>;
+  items: SummaryItem[];
   scripture: string;
   music: boolean;
   positions?: OverviewRole[];
@@ -89,7 +111,7 @@ export function serviceSummary(options: {
     songs: songs.length,
     keyed: songs.filter((song) => song.key).length,
     missing: included.filter((item) => item.kind === 'placeholder').length,
-    ...(music && { pinned: songs.filter((song) => song.revisionId).length }),
+    ...(music && { pinned: songs.filter((song) => song.pinned).length }),
     ...(roles && { roles, coverage: roleCoverage(roles) }),
   };
 }
