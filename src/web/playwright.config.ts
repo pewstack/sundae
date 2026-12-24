@@ -25,20 +25,23 @@ async function getFreePort(): Promise<number> {
 // same suite can run in parallel across different worktrees without port
 // conflicts. On CI a single run owns the machine, so fall back to a fixed
 // port (3008, to avoid clashing with the Next.js default port 3000).
-const PORT = process.env.PORT ?? (process.env.CI ? '3008' : String(await getFreePort()));
+const port = Number(process.env.PORT ?? (process.env.CI ? 3008 : await getFreePort()));
+// A falsy port would skip Playwright's occupied-port check.
+if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+  throw new Error('PORT must be an integer between 1 and 65535');
+}
 
 // Every worker re-imports this file in its own process, which would otherwise
 // allocate a second, different port and point `baseURL` at nothing. Pin the
 // choice so the workers inherit it and resolve the same URL as the web server.
-process.env.PORT = PORT;
+process.env.PORT = String(port);
 
 // pglite-server spawns its command without a shell, so node_modules/.bin
 // must be put on PATH explicitly here rather than relying on mise or npm.
 // pnpm workspaces hoist binaries to the monorepo root.
 const PATH = `${path.join(import.meta.dirname, '..', '..', 'node_modules/.bin')}:${process.env.PATH}`;
 
-// Set webServer.url and use.baseURL with the location of the WebServer respecting the correct set port
-const baseURL = `http://localhost:${PORT}`;
+const baseURL = `http://localhost:${port}`;
 
 // Uploads land in a directory rather than a bucket, so the suite needs no
 // storage service. Fall back to a scratch directory when nothing configured
@@ -71,13 +74,12 @@ export default defineConfig({
     timeout: 15 * 1000,
   },
 
-  // Run your local dev server before starting the tests:
-  // https://playwright.dev/docs/test-advanced#launching-a-development-web-server-during-the-tests
   webServer: {
     command: `pglite-server -m 1 -e pg_trgm --run 'bash ../../scripts/e2e-server.sh ${process.env.CI ? 'start' : 'dev'}'`,
-    url: baseURL,
+    // Probe TCP only. An existing server won't inherit the mail overrides below.
+    port,
+    reuseExistingServer: false,
     timeout: 60 * 1000,
-    reuseExistingServer: !process.env.CI,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 2 * 1000 },
     // Surface migration and server boot output instead of discarding it
     stdout: 'pipe',
@@ -98,7 +100,7 @@ export default defineConfig({
       // from reading each other's objects.
       STORAGE_DRIVER: 'file',
       FILE_STORAGE_DIRECTORY: storageDirectory,
-      PORT,
+      PORT: String(port),
       PATH,
     },
   },

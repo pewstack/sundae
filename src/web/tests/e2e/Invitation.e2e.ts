@@ -1,7 +1,6 @@
-import { faker } from '@faker-js/faker';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { createFirstOrganization, signUp } from './Onboarding';
+import { createFirstOrganization, exampleEmail, signUp } from './Onboarding';
 
 const password = 'password123';
 
@@ -25,10 +24,10 @@ test.describe('Invitation', () => {
   test('creates an account from an invitation link and joins the organization', async ({
     page,
   }) => {
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await signUp(page, { name: 'Owner', email: exampleEmail() });
 
     const organizationName = await createFirstOrganization(page);
-    const guest = faker.internet.email().toLowerCase();
+    const guest = exampleEmail();
     const invitationId = await inviteMember(page, { email: guest, role: 'member' });
 
     await page.context().clearCookies();
@@ -59,7 +58,7 @@ test.describe('Invitation', () => {
   test('opens the only church after accepting an admin invitation and signing back in', async ({
     page,
   }) => {
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await signUp(page, { name: 'Owner', email: exampleEmail() });
     await createFirstOrganization(page);
     const organization = page.url();
     await page.getByRole('link', { name: 'Churches' }).click();
@@ -68,7 +67,7 @@ test.describe('Invitation', () => {
     await page.getByRole('button', { name: 'Add church' }).click();
     await expect(page).toHaveURL(`${organization}/churches`);
 
-    const email = faker.internet.email().toLowerCase();
+    const email = exampleEmail();
     const invitationId = await inviteMember(page, { email, role: 'admin' });
     await page.context().clearCookies();
     await page.goto(`/accept-invitation/${invitationId}`);
@@ -93,12 +92,12 @@ test.describe('Invitation', () => {
   });
 
   test('signs an invited address that already has an account in to accept', async ({ page }) => {
-    const guest = faker.internet.email().toLowerCase();
+    const guest = exampleEmail();
 
     await signUp(page, { name: 'Guest', email: guest });
     await page.context().clearCookies();
 
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await signUp(page, { name: 'Owner', email: exampleEmail() });
 
     const organizationName = await createFirstOrganization(page);
     const invitationId = await inviteMember(page, { email: guest, role: 'member' });

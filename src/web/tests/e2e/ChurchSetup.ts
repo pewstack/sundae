@@ -1,7 +1,6 @@
-import { faker } from '@faker-js/faker';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { createFirstOrganization, signUp } from './Onboarding';
+import { createFirstOrganization, exampleEmail, signUp } from './Onboarding';
 
 // Creating another organization while already signed in goes through the
 // avatar menu and the onboarding flow, not an inline dialog.
@@ -15,7 +14,7 @@ export const createOrganization = async (page: Page, name?: string) => {
   return await createFirstOrganization(page, name);
 };
 
-export const signUpAndCreateOrganization = async (page: Page, email = faker.internet.email()) => {
+export const signUpAndCreateOrganization = async (page: Page, email = exampleEmail()) => {
   await signUp(page, { name: 'Owner', email });
   return await createFirstOrganization(page);
 };
@@ -60,8 +59,7 @@ export const joinOrganization = async (options: {
   role: string;
 }) => {
   const origin = { Origin: options.baseURL ?? '' };
-  // `faker` draws addresses from a small pool, and these tests run in parallel
-  const email = `${faker.string.alphanumeric(16).toLowerCase()}@example.com`;
+  const email = exampleEmail();
 
   await signUp(options.page, { name: 'Guest', email });
 
