@@ -139,12 +139,6 @@ export function plannerPath(path: string, view: PlannerView) {
   });
 }
 
-// The host supplies the localized Planner root. A link can only return within that workspace.
-export function plannerReturnPath(path: string, view: PlannerView) {
-  const back = view.plan && fields.returnTo.safeParse(view.returnTo).data;
-  return back ? overviewPath(path, back) : plannerPath(path, { ...view, plan: undefined });
-}
-
 export function overviewLinks(
   path: string,
   options: { overview: Pick<Overview, 'period' | 'compare'>; view?: OverviewView },

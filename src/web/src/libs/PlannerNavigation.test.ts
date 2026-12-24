@@ -10,7 +10,6 @@ import {
   overviewPath,
   overviewView,
   plannerPath,
-  plannerReturnPath,
   plannerView,
 } from './PlannerNavigation';
 
@@ -45,7 +44,6 @@ describe(plannerPath, () => {
     const detail = { ...index, plan, serviceId, panel: 'order', itemId } as const;
     const selected = plannerView(params(plannerPath(path, detail)));
     expect(plannerViewSchema.parse(selected)).toStrictEqual(detail);
-    expect(plannerReturnPath(path, selected)).toBe(url);
   });
 
   it('retains the approved Music panel and service without staffing targets', () => {
@@ -64,7 +62,7 @@ describe(plannerPath, () => {
     });
   });
 
-  it('returns from a specific position to the same localized Overview filters', () => {
+  it('preserves Overview filters on a link to a specific position', () => {
     const returnTo = {
       type: 'overview',
       from: '2027-05-01',
@@ -86,16 +84,6 @@ describe(plannerPath, () => {
     const url = plannerPath(path, { ...view, itemId });
     const restored = plannerView(params(url));
     expect(plannerViewSchema.parse(restored)).toStrictEqual(view);
-    const back = plannerReturnPath(path, restored);
-    expect(back.split('?')[0]).toBe(`${path}/overview`);
-    expect(params(back)).toStrictEqual({
-      from: returnTo.from,
-      to: returnTo.to,
-      compare: '1',
-      type: serviceTypeId,
-      series: returnTo.series,
-      season: returnTo.season,
-    });
   });
 
   it('drops detail parameters on the index and ignores invalid selections on a plan', () => {
@@ -150,7 +138,7 @@ describe(plannerPath, () => {
     { returnTo: 'overview', from: '2027-05-01', to: '2027-05-28', series: ['a', 'b'] },
   ])('discards unsafe return state and private parameters in case %#', (input) => {
     const view = plannerView({ ...input, plan, notes: 'private', userId: 'private' });
-    expect(plannerReturnPath(path, view)).toBe(path);
+    expect(view.returnTo).toBeUndefined();
     expect(plannerPath(path, view)).toBe(`${path}?plan=${plan}`);
   });
 
@@ -213,7 +201,21 @@ describe(overviewLinks, () => {
     });
   });
 
-  it('returns to the resolved period from an item and honors a supplied position return', () => {
+  it('restores a localized Overview with all comparison filters', () => {
+    const url = overviewPath(root, view);
+    expect(url.split('?')[0]).toBe(`${root}/overview`);
+    expect(params(url)).toStrictEqual({
+      from: period.from,
+      to: period.to,
+      compare: '1',
+      type: period.serviceTypeId,
+      series: view.series,
+      season: view.season,
+    });
+    expect(overviewView(params(url))).toStrictEqual(view);
+  });
+
+  it('adds the resolved period to item links and honors a supplied position return', () => {
     const target = {
       tab: 'past',
       page: 0,
@@ -223,9 +225,6 @@ describe(overviewLinks, () => {
     const item = { ...target, panel: 'order', itemId: crypto.randomUUID() } as const;
     const detail = plannerView(params(links.planLink(item)));
     expect(detail).toStrictEqual({ ...item, returnTo: { type: 'overview', ...view } });
-    const back = plannerReturnPath(root, detail);
-    expect(back).toBe(overviewPath(root, view));
-    expect(overviewView(params(back))).toStrictEqual(view);
     const position = {
       ...target,
       panel: 'teams',

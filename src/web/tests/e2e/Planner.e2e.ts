@@ -1502,6 +1502,7 @@ test.describe('Planner without Songs', () => {
     await expect(back).toBeFocused();
     await back.press('Enter');
     await expect(row).toBeFocused();
+    const plans = page.url();
     await row.press('Enter');
     await expect(article.getByRole('heading', { name: 'A new beginning' })).toBeVisible();
     await article.getByRole('button', { name: 'Member preview' }).press('Enter');
@@ -1585,6 +1586,11 @@ test.describe('Planner without Songs', () => {
       await page.emulateMedia({ media: 'screen' });
     }
     /* oxlint-enable no-await-in-loop */
+
+    await expect(page).toHaveURL(/published=1/u);
+    await back.press('Enter');
+    await expect(page).toHaveURL(plans);
+    await expect(page.getByRole('button', { name: 'New plan', exact: true })).toBeVisible();
   });
 });
 
