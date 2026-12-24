@@ -35,8 +35,9 @@ const baseConfig: NextConfig = {
   // Don't let the Next.js CLI auto-write agent instructions into AGENTS.md on every `next dev`/`next build`.
   agentRules: false,
   experimental: {
-    // The proxy buffers the request before the Server Action reads it.
-    proxyClientMaxBodySize: plannerActionBytes,
+    // Next discards the entire HTTP read that crosses its buffer ceiling. Leave room
+    // for the proxy to count the read crossing the action limit and return 413.
+    proxyClientMaxBodySize: plannerActionBytes + 1024 * 1024,
     serverActions: { bodySizeLimit: plannerActionBytes },
     // Clean up unused compilation work from memory and disk caches.
     turbopackGc: true,

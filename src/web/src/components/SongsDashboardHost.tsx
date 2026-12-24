@@ -1,12 +1,17 @@
 'use client';
 
 import type { SongPlanActions } from '@sundae/app-planner/contracts';
-import { AddToPlan, SongHistoryPanel } from '@sundae/app-planner/ui/web';
 import type { SongsActions, SongsSection, SongsView } from '@sundae/app-songs/contracts';
 import { SongsWorkspace } from '@sundae/app-songs/ui/web';
 import { useSearchParams } from 'next/navigation';
+import { lazy, Suspense } from 'react';
 import { songsPath, songsView } from '@/libs/SongsNavigation';
 import { usePrivateSearch } from './useDashboardHistory';
+
+const SongExtras = lazy(async () => {
+  const planner = await import('@sundae/app-planner/ui/web/song-extras');
+  return { default: planner.SongExtras };
+});
 
 function linkTo(view: SongsView) {
   return new URL(songsPath(window.location.pathname, view), window.location.origin).href;
@@ -30,19 +35,9 @@ export function SongsDashboardHost(props: {
         props.planner && !song.archived
           ? {
               chartFooter: (
-                <div className="grid gap-3 print:hidden">
-                  <SongHistoryPanel
-                    key={song.songId}
-                    songId={song.songId}
-                    load={props.planner.history}
-                  />
-                  <AddToPlan
-                    key={song.revisionId}
-                    actions={props.planner}
-                    song={song}
-                    performanceKey={performanceKey}
-                  />
-                </div>
+                <Suspense fallback={null}>
+                  <SongExtras actions={props.planner} song={song} performanceKey={performanceKey} />
+                </Suspense>
               ),
               files: null,
             }

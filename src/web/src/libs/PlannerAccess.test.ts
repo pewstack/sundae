@@ -42,6 +42,13 @@ import {
 } from './PlannerNavigation';
 import { getOrganizations } from './WorkspaceSelection';
 
+vi.mock(import('@sundae/config'), () => ({
+  sundaeConfig: {
+    name: 'Sundae',
+    i18n: { locales: ['en', 'fr'], defaultLocale: 'en' },
+    settings: { allowSignup: true, apps: ['planner', 'songs'] },
+  },
+}));
 vi.mock(import('./Auth'), async (original) => ({
   ...(await original()),
   getSession: vi.fn<typeof getSession>(),
