@@ -5,6 +5,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { installTranslationResilience } from 'translation-resilience';
 import { browserPrivacy, privateSelector } from '@/libs/BrowserPrivacy';
+import { excludePrivateUrls } from '@/libs/TelemetryPrivacy';
 
 // Install the DOM shim before React renders because browser translators replace React-owned
 // text nodes, which can cause crashes and frozen updates.
@@ -18,6 +19,7 @@ if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED) {
     // Add optional integrations for additional features
     integrations: [
       Sentry.replayIntegration({
+        beforeAddRecordingEvent: excludePrivateUrls,
         block: [privateSelector],
         // Replay builds separate click breadcrumbs, including for blocked elements.
         maskAttributes: ['title', 'placeholder', 'aria-label', 'alt', 'name', 'id'],
@@ -30,9 +32,6 @@ if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED) {
 
       ...(process.env.NODE_ENV === 'development' ? [Sentry.spotlightBrowserIntegration()] : []),
     ],
-
-    // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-    tracesSampleRate: 1,
 
     // Define how likely Replay events are sampled.
     // This sets the sample rate to be 10%. You may want this to be 100% while

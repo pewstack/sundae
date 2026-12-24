@@ -4,6 +4,7 @@ import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 import { plannerActionBytes } from './src/libs/ActionBody';
+import { privateUrlPattern } from './src/libs/TelemetryPrivacy';
 
 const monorepoRoot = path.join(import.meta.dirname, '..', '..');
 
@@ -46,8 +47,7 @@ const baseConfig: NextConfig = {
   logging: {
     // Server action arguments can contain unpublished lyrics.
     serverFunctions: false,
-    // Both URLs contain private tokens in the query string.
-    incomingRequests: { ignore: [/\/api\/planner\/calendar\.ics/u, /\/api\/auth\/verify-email/u] },
+    incomingRequests: { ignore: [privateUrlPattern] },
     browserToTerminal: process.env.BROWSER_TO_TERMINAL_DISABLED !== 'true',
   },
   outputFileTracingIncludes: {

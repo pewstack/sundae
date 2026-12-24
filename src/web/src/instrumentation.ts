@@ -1,6 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
-
-const calendarPath = '/api/planner/calendar.ics';
+import { telemetryPrivacy } from '@/libs/TelemetryPrivacy';
 
 const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
   // Sentry DSN
@@ -11,16 +10,7 @@ const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
 
   integrations: [Sentry.consoleLoggingIntegration(), Sentry.serveTunnelIntegration()],
 
-  // The subscription URL is a bearer credential. Exclude its traces, spans and errors.
-  tracesSampler: ({ normalizedRequest }) =>
-    normalizedRequest?.url?.includes(calendarPath) ? 0 : 1,
-  ignoreSpans: [
-    calendarPath,
-    { attributes: { 'url.path': calendarPath } },
-    { attributes: { 'url.full': calendarPath } },
-    { attributes: { 'http.url': calendarPath } },
-  ],
-  beforeSend: (event) => (event.request?.url?.includes(calendarPath) ? null : event),
+  ...telemetryPrivacy,
 
   dataCollection: {
     // Server actions can contain unpublished lyrics and return entire church collections.
