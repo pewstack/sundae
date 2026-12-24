@@ -103,6 +103,28 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
+      - name: Check optional email settings in production Compose files
+        env:
+          NEXT_PUBLIC_APP_URL: https://app.example.org
+          BETTER_AUTH_SECRET: compose-config-only-0123456789abcdef
+          POSTGRES_USER: example
+          POSTGRES_PASSWORD: example
+          POSTGRES_DB: example
+          POSTGRES_HOST: postgres
+          S3_STORAGE_ENDPOINT: http://storage:8333
+          S3_STORAGE_ACCESS_KEY_ID: example
+          S3_STORAGE_SECRET_ACCESS_KEY: example
+        run: |
+          for file in docker-compose.prod-{full,slim}.yml; do
+            docker compose -f "$file" config --format json |
+              jq -e '.services.web.environment | (.RESEND_API_KEY // "") == "" and (.EMAIL_FROM // "") == ""'
+            RESEND_API_KEY=sample-mail-key EMAIL_FROM=planner@example.org \
+              docker compose -f "$file" --profile '*' config --format json |
+              jq -e '.services.web.environment.RESEND_API_KEY == "sample-mail-key" and
+                     .services.web.environment.EMAIL_FROM == "planner@example.org" and
+                     (del(.services.web.environment.RESEND_API_KEY) | tostring | contains("sample-mail-key") | not)'
+          done
+
       - if: needs.changes.outputs.code == 'true'
         name: Linter
         run: mise run lint

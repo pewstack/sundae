@@ -23,8 +23,8 @@ local.db
 *.tsbuildinfo
 .DS_Store
 
-.env
-.env.*
+**/.env
+**/.env.*
 !.env.production.example
 docker/seaweedfs/s3.prod.json
 .storage

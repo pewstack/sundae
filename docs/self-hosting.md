@@ -8,7 +8,7 @@ Sundae is pre-v1. What follows is a reference deployment that works, not a suppo
 
 ## Set it up
 
-Copy the template and fill in every empty value:
+Copy the template and fill in the required values:
 
 ```shell
 cp .env.production.example .env.production
@@ -66,6 +66,8 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@${POSTGRES_HOST:?set POSTGRES_HOST}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?set POSTGRES_DB}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL}
       STORAGE_DRIVER: s3
       S3_STORAGE_ACCESS_KEY_ID: ${S3_STORAGE_ACCESS_KEY_ID:?set S3_STORAGE_ACCESS_KEY_ID}
@@ -131,6 +133,8 @@ Organization invitations, account verification emails, Planner scheduling reques
 1. [Verify the sending domain](https://resend.com/docs/dashboard/domains/introduction) and configure its DNS records. Use a sending-only API key restricted to that domain.
 2. Set `RESEND_API_KEY` in the deployment’s secret store and `EMAIL_FROM` to a single address on that domain, such as `planning@example.org`. Restart the web server. Never expose the key in client code or a public environment variable.
 3. Before rollout, invite a consenting test account. Confirm that the link opens the correct organization. Request a position on an unpublished service, send a reminder and verify that the recipient can respond on a phone. Check provider delivery and bounce records. Provider acceptance alone cannot confirm inbox delivery.
+
+Both production Compose files read the mail settings at runtime. Supply them through the shell or `.env.production`. To apply changes, run `docker compose up -d` with your usual `--env-file` and `-f` options. Compose recreates the web container without rebuilding the image.
 
 Planner sends requests and reminders only to verified account addresses. Signed-in volunteers can request a verification link from **My schedule** when email is configured. Keep the token in `/api/auth/verify-email` out of proxy logs, caches and analytics.
 
