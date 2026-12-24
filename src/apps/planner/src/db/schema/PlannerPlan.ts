@@ -8,6 +8,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  timestamp,
 } from 'drizzle-orm/pg-core';
 import type { PlanTime, ServiceOrder } from '../../contracts';
 import { plannerServiceTypeTable } from './PlannerServiceType';
@@ -40,12 +41,20 @@ export function planColumns() {
   };
 }
 
-export const plannerPlanTable = pgTable('planner_plan', planColumns(), (table) => [
-  primaryKey({ columns: [table.churchId, table.id] }),
-  foreignKey({
-    name: 'planner_plan_service_type_fk',
-    columns: [table.churchId, table.serviceTypeId],
-    foreignColumns: [plannerServiceTypeTable.churchId, plannerServiceTypeTable.id],
-  }).onDelete('cascade'),
-  index('planner_plan_date_idx').on(table.churchId, table.archived, table.date, table.id),
-]);
+export const plannerPlanTable = pgTable(
+  'planner_plan',
+  {
+    ...planColumns(),
+    calendarVersion: integer('calendar_version'),
+    calendarUpdatedAt: timestamp('calendar_updated_at', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.churchId, table.id] }),
+    foreignKey({
+      name: 'planner_plan_service_type_fk',
+      columns: [table.churchId, table.serviceTypeId],
+      foreignColumns: [plannerServiceTypeTable.churchId, plannerServiceTypeTable.id],
+    }).onDelete('cascade'),
+    index('planner_plan_date_idx').on(table.churchId, table.archived, table.date, table.id),
+  ],
+);

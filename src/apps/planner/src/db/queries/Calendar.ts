@@ -1,5 +1,5 @@
 import type { Database } from '@sundae/libs/db';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import type { CalendarEvent } from '../../Calendar';
 import { maxDayOffset } from '../../Schedule';
 import { dutyTimes, slotMinutes } from '../../Volunteers';
@@ -13,6 +13,15 @@ import { scheduleStarts } from './ReadSchedule';
 import { roster } from './Volunteers';
 
 export { calendarText } from '../../Calendar';
+
+// Writers hold the draft lock. DTSTAMP only preserves whole seconds, even for rapid changes.
+export function calendarRevision(
+  draft: Pick<typeof plan.$inferSelect, 'version' | 'calendarUpdatedAt'>,
+) {
+  const previous = Math.floor((draft.calendarUpdatedAt?.getTime() ?? 0) / 1000);
+  const second = Math.max(Math.floor(Date.now() / 1000), previous + 1);
+  return { calendarVersion: draft.version + 1, calendarUpdatedAt: new Date(second * 1000) };
+}
 
 export async function changeCalendar(options: {
   db: Database;
@@ -72,13 +81,13 @@ export async function readCalendar(database: Database, token: string) {
       const rows = await db
         .select({
           id: plan.id,
-          sequence: plan.version,
+          sequence: plan.calendarVersion,
+          stamp: plan.calendarUpdatedAt,
           venue: plan.venue,
           times: plan.times,
           starts: scheduleStarts,
           name: position.name,
           serviceId: position.serviceId,
-          respondedAt: position.respondedAt,
         })
         .from(position)
         .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
@@ -88,6 +97,7 @@ export async function readCalendar(database: Database, token: string) {
             eq(position.userId, userId),
             eq(position.membership, membership),
             eq(position.status, 'accepted'),
+            isNotNull(position.respondedAt),
             eq(plan.archived, false),
             eq(plan.cancelled, false),
             sql`${plan.date} >= CURRENT_DATE - ${maxDayOffset + 3}::int`,
@@ -98,31 +108,26 @@ export async function readCalendar(database: Database, token: string) {
       const events = new Map<string, CalendarEvent>();
       const now = Date.now();
       for (const row of rows) {
+        if (row.sequence === null || !row.stamp) {
+          continue;
+        }
         for (const slot of dutyTimes(row.times, row.serviceId)) {
           const start = row.starts[slot.id];
           const minutes = slotMinutes(slot);
-          if (
-            slot.kind === 'arrival' ||
-            !row.respondedAt ||
-            !start ||
-            start + minutes * 60_000 <= now
-          ) {
+          if (slot.kind === 'arrival' || !start || start + minutes * 60_000 <= now) {
             continue;
           }
           const key = JSON.stringify([churchId, userId, membership, row.id, slot.id]);
           const event = events.get(key);
           if (event) {
             event.positions.push(row.name);
-            if (row.respondedAt > event.stamp) {
-              event.stamp = row.respondedAt;
-            }
           } else {
             events.set(key, {
               uid: '',
               sequence: row.sequence,
               start,
               minutes,
-              stamp: row.respondedAt,
+              stamp: row.stamp,
               kind: slot.kind,
               positions: [row.name],
               venue: row.venue,

@@ -21,6 +21,7 @@ import {
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
+import { calendarRevision } from './Calendar';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
 import { definition, locksSchedule, positionsFor, resolveLeaders, roster } from './Volunteers';
@@ -115,6 +116,7 @@ async function savePlan(
         slotMinutes(slot) !== slotMinutes(next)
       );
     });
+  // Accepted positions lock the schedule. A new acceptance stamps the edited times and venue.
   if (scheduleChanged && required.some(locksSchedule)) {
     return 'schedule_locked';
   }
@@ -363,8 +365,13 @@ async function publishPlan(
   if (linked.some((item, index) => item.leader !== change.reviewedLeaders?.[index])) {
     return 'conflict';
   }
+  const {
+    calendarVersion: _calendarVersion,
+    calendarUpdatedAt: _calendarUpdatedAt,
+    ...fields
+  } = draft;
   const next = {
-    ...draft,
+    ...fields,
     order,
     leaders,
     serviceName: type.name,
@@ -401,7 +408,16 @@ async function changeStatus(
     planTarget(churchId, change),
     change.type === 'cancel' ? eq(plan.archived, false) : undefined,
   );
-  const [draft] = await db.select({ id: plan.id }).from(plan).where(target).for('update');
+  const [draft] = await db
+    .select({
+      version: plan.version,
+      calendarUpdatedAt: plan.calendarUpdatedAt,
+      cancelled: plan.cancelled,
+      archived: plan.archived,
+    })
+    .from(plan)
+    .where(target)
+    .for('update');
   if (!draft) {
     return 'conflict';
   }
@@ -414,7 +430,14 @@ async function changeStatus(
   const flags =
     change.type === 'cancel' ? { cancelled: change.cancelled } : { archived: change.archived };
   const status = { ...flags, version: change.version + 1 };
-  await db.update(plan).set(status).where(target);
+  const visibilityChanged =
+    change.type === 'cancel'
+      ? draft.cancelled !== change.cancelled
+      : draft.archived !== change.archived;
+  await db
+    .update(plan)
+    .set({ ...status, ...(visibilityChanged && calendarRevision(draft)) })
+    .where(target);
   if (published) {
     await db.update(publication).set(status).where(approved);
   }

@@ -17,6 +17,7 @@ import type {
 } from '@sundae/app-planner/contracts';
 import {
   calendarGeneration,
+  calendarText,
   changeCalendar,
   readCalendar,
   readMusicHistory,
@@ -2826,14 +2827,17 @@ test.describe('Volunteer scheduling', () => {
       'ok',
     );
     expect(await readCalendar(db, token)).toMatchObject({ events: [] });
+    expect(await store.save({ type: 'cancel', id: target.id, cancelled: false, version: 11 })).toBe(
+      'ok',
+    );
+    const restored = await readCalendar(db, token);
+    expect(restored?.events[1]).toMatchObject({ uid: updated?.events[1]?.uid, sequence: 12 });
+    expect(restored?.events[1]?.stamp.getTime()).toBeGreaterThan(
+      updated?.events[1]?.stamp.getTime() ?? 0,
+    );
   });
 
-  test('groups accepted positions by slot and retains distinct prior service days in workloads', async () => {
-    const { db } = store;
-    const target = await create('2031-03-09');
-    const { id } = target;
-    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
-    await accept(id);
+  const acceptChoir = async (id: string) => {
     expect(
       await schedule({ id, version: 5, type: 'position', name: 'Choir', serviceId: null }),
     ).toBe('ok');
@@ -2845,6 +2849,60 @@ test.describe('Volunteer scheduling', () => {
     const reviewed = await reviewWarnings(id);
     expect(await reviewed.send({ id, positionId, type: 'request', version: 7 })).toBe('ok');
     await accept(id);
+    return { id, positionId };
+  };
+
+  test('advances a shared rehearsal by a full second when the latest acceptance is withdrawn', async () => {
+    const { db } = store;
+    const target = await create('2031-03-09');
+    const token = (await calendar('generate')) ?? '';
+    const rehearsal = async () => {
+      const feed = await readCalendar(db, token);
+      const event = feed?.events.find((row) => row.kind === 'rehearsal');
+      if (!event) {
+        throw new Error('Missing rehearsal');
+      }
+      return calendarText([event], { service: 'Service', rehearsal: 'Rehearsal' })
+        .replaceAll('\r\n ', '')
+        .split('\r\n');
+    };
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    mock.timers.enable({ apis: ['Date'], now: Date.parse('2030-01-01T10:00:00.100Z') });
+    try {
+      await accept(target.id);
+      mock.timers.tick(10_000);
+      const choir = await acceptChoir(target.id);
+      const shared = await rehearsal();
+      const uid = shared.find((line) => line.startsWith('UID:'));
+      expect(uid).toBeTruthy();
+      expect(shared).toContain('SEQUENCE:9');
+      expect(shared).toContain('DTSTAMP:20300101T100010Z');
+      expect(shared.find((line) => line.startsWith('SUMMARY:'))).toMatch(
+        /^SUMMARY:Rehearsal · (Choir · Piano|Piano · Choir)$/u,
+      );
+
+      mock.timers.tick(100);
+      expect(await schedule({ ...choir, type: 'assign', userId: null, version: 9 })).toBe('ok');
+      const remaining = await rehearsal();
+      expect(remaining).toContain(uid);
+      expect(remaining).toContain('SUMMARY:Rehearsal · Piano');
+      expect(remaining).toContain('SEQUENCE:10');
+      expect(remaining).toContain('DTSTAMP:20300101T100011Z');
+
+      expect(await schedule({ ...choir, type: 'remove', version: 10 })).toBe('ok');
+      expect(await rehearsal()).toEqual(remaining);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  test('groups accepted positions by slot and retains distinct prior service days in workloads', async () => {
+    const { db } = store;
+    const target = await create('2031-03-09');
+    const { id } = target;
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    await accept(id);
+    await acceptChoir(id);
     const token = (await calendar('generate')) ?? '';
     const feed = await readCalendar(db, token);
     expect(feed?.events).toHaveLength(3);

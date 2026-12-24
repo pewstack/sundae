@@ -43,6 +43,13 @@
       "when": 1798100360477,
       "tag": "0005_planner_delivery_retry_at",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798100807604,
+      "tag": "0006_planner_calendar_revision",
+      "breakpoints": true
     }
   ]
 }

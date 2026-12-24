@@ -110,4 +110,32 @@ test.describe('Drizzle migrations', () => {
       expect(history.rows).toEqual([{ id: 'message', outcome: 'failed', retry_at: null }]);
     });
   });
+
+  test('seeds calendar revisions from the latest acceptance in each plan on upgrade', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 5);
+      await db.$client.query(`
+        INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
+        INSERT INTO church (id, name, slug, organization_id) VALUES
+          ('north', 'North', 'north', 'org'), ('south', 'South', 'south', 'org');
+        INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
+          SELECT id, 'sunday', 'Sunday', '', 'UTC', '09:00' FROM church;
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times, version)
+          SELECT id, 'plan', 'sunday', CURRENT_DATE, 'UTC', 'Sunday', '', '', '', '', '[]', 12 FROM church;
+        INSERT INTO planner_position (church_id, plan_id, id, name, status, responded_at) VALUES
+          ('north', 'plan', 'piano', 'Piano', 'accepted', '2030-01-01T10:00:00Z'),
+          ('north', 'plan', 'choir', 'Choir', 'accepted', '2030-01-01T10:00:10.999Z'),
+          ('north', 'plan', 'sound', 'Sound', 'declined', '2030-01-01T10:00:20Z');
+      `);
+
+      await migrateTwice(db);
+      const plans = await db.$client.query(
+        'SELECT calendar_version, calendar_updated_at FROM planner_plan ORDER BY church_id',
+      );
+      expect(plans.rows).toEqual([
+        { calendar_version: 12, calendar_updated_at: new Date('2030-01-01T10:00:10Z') },
+        { calendar_version: null, calendar_updated_at: null },
+      ]);
+    });
+  });
 });

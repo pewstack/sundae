@@ -15,6 +15,7 @@ import {
   plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
 } from '../index';
+import { calendarRevision } from './Calendar';
 import { candidateWarnings } from './ReadCandidates';
 import {
   dispatchOptions,
@@ -223,19 +224,15 @@ async function scheduleAccounts(
   return await roster({ ...scope, lock }, recipient ? [userId, recipient] : [userId]);
 }
 
-async function apply(
-  scope: Scope,
-  change: Target,
-  draft: typeof plan.$inferSelect & Schedule,
-): Promise<Result> {
+async function apply(options: {
+  scope: Scope;
+  change: Target;
+  draft: typeof plan.$inferSelect & Schedule;
+  positions: PositionRow[];
+  target: PositionRow | undefined;
+}): Promise<Result> {
+  const { scope, change, draft, positions, target } = options;
   const { db, userId } = scope;
-  const positions = await positionsFor(scope, draft.id);
-  const target = positions.find((row) => {
-    if (change.type === 'respond') {
-      return row.requestId === change.requestId;
-    }
-    return change.type !== 'position' && row.id === change.positionId;
-  });
   if (target && !canChangePosition(draft, { change, target })) {
     return 'conflict';
   }
@@ -324,11 +321,21 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
   if (!draft || (change.type !== 'respond' && change.version !== draft.version)) {
     return 'conflict';
   }
-  const result = await apply(scope, change, draft);
+  const positions = await positionsFor(scope, draft.id);
+  const target = positions.find((row) => {
+    if (change.type === 'respond') {
+      return row.requestId === change.requestId;
+    }
+    return change.type !== 'position' && row.id === change.positionId;
+  });
+  const result = await apply({ scope, change, draft, positions, target });
   if (result === 'ok' || typeof result === 'object') {
+    const calendarChanged =
+      (change.type === 'respond' && change.response === 'accepted') ||
+      (change.type === 'assign' && target?.status === 'accepted');
     await db
       .update(plan)
-      .set({ version: draft.version + 1 })
+      .set({ version: draft.version + 1, ...(calendarChanged && calendarRevision(draft)) })
       .where(and(eq(plan.id, draft.id), eq(plan.churchId, churchId)));
   }
   return result;

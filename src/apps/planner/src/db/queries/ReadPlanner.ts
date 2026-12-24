@@ -19,7 +19,12 @@ import { starts } from './Starts';
 import { resolveLeaders, roster } from './Volunteers';
 
 const { churchId: _church, ...typeFields } = getTableColumns(serviceType);
-const { churchId: _owner, ...planFields } = getTableColumns(plan);
+const {
+  churchId: _owner,
+  calendarVersion: _calendarVersion,
+  calendarUpdatedAt: _calendarUpdatedAt,
+  ...planFields
+} = getTableColumns(plan);
 
 async function detail(
   db: DbExecutor,
