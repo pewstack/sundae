@@ -9,15 +9,10 @@ import type {
   PlannerResult,
   Volunteer,
 } from '../../contracts';
-import {
-  includesService,
-  maxItems,
-  moveItem,
-  orderedItems,
-  withoutChartDetails,
-} from '../../Order';
+import { includesService, maxItems, moveItem, orderedItems } from '../../Order';
 import type { OrderDraft } from './OrderDraft';
 import {
+  copyItemFields,
   dirtyDraft,
   hideDraftChart,
   itemDraft,
@@ -285,14 +280,10 @@ export function useOrderEditor(options: EditorOptions) {
       return;
     }
     leave(() => {
-      const member = options.members?.find((person) => person.userId === item.memberId);
       const copy = {
-        ...(music ? item : withoutChartDetails(item)),
+        ...copyItemFields(item, options),
         id: crypto.randomUUID(),
         placement: undefined,
-        revisionId: music ? item.revisionId : undefined,
-        memberId: member?.userId,
-        leader: item.memberId ? (member?.name ?? '') : item.leader,
       };
       saveRows(items.toSpliced(index + 1, 0, copy), {
         message: t('repeated_item', { name: item.title || t('placeholder') }),

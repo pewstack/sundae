@@ -1,4 +1,4 @@
-import type { LeaderChoice, OrderItem, Plan } from '../../contracts';
+import type { LeaderChoice, OrderItem, Plan, Volunteer } from '../../contracts';
 import {
   durationLabel,
   maxItems,
@@ -205,9 +205,27 @@ function mergeItem(draft: ItemDraft, latest: OrderItem) {
   return merged.revisionId ? merged : withoutChartDetails(merged);
 }
 
+type MusicAccess = { music: boolean; members?: Volunteer[] };
+
+// A new item ID needs permission to add both the pin and any direct musician credit.
+export function copyItemFields(item: OrderItem, access: MusicAccess) {
+  const member = access.music
+    ? access.members?.find((person) => person.userId === item.memberId)
+    : undefined;
+  return {
+    ...(access.music ? item : withoutChartDetails(item)),
+    revisionId: access.music ? item.revisionId : undefined,
+    memberId: member?.userId,
+    leader: item.memberId ? (member?.name ?? '') : item.leader,
+  };
+}
+
 export function reapply(
   draft: OrderDraft,
-  options: { plan: Pick<Plan, 'version' | 'times' | 'order'>; leaders?: LeaderChoice[] },
+  options: MusicAccess & {
+    plan: Pick<Plan, 'version' | 'times' | 'order'>;
+    leaders?: LeaderChoice[];
+  },
 ): OrderDraft {
   const { plan, leaders } = options;
   const { version, order } = plan;
@@ -220,14 +238,20 @@ export function reapply(
       return { ...draft, version };
     }
     const added = itemDraft(version);
-    const item = order.chartDetailsHidden ? { ...draft.item, revisionId: undefined } : draft.item;
+    const item = copyItemFields(draft.item, options);
     return { ...added, item: { ...item, id: added.item.id }, length: draft.length };
   }
   const item = mergeItem(draft, latest);
-  // A concurrent scope change must not broaden a service-specific assignment.
   const linked = leaders?.find((row) => row.id === item.positionId);
   if (linked?.serviceId) {
-    item.serviceIds = [linked.serviceId];
+    const scopeChanged =
+      JSON.stringify(draft.item.serviceIds) !== JSON.stringify(draft.initial.serviceIds);
+    if (!scopeChanged) {
+      item.serviceIds = [linked.serviceId];
+    } else if (item.serviceIds?.length !== 1 || item.serviceIds[0] !== linked.serviceId) {
+      item.positionId = undefined;
+      item.leader = '';
+    }
   }
   if (item.serviceIds) {
     item.serviceIds = item.serviceIds.filter((id) =>

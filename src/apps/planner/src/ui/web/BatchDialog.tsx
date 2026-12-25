@@ -387,6 +387,24 @@ function canSubmitBatch(rule: Batch, review?: BatchReview) {
     : rule.type === 'repeat' || rule.users.length > 0;
 }
 
+function batchInput(rule: Batch, review?: BatchReview): Batch {
+  if (rule.type === 'rotate') {
+    return rule;
+  }
+  const { lessons, ...recurrence } = rule;
+  if (!review) {
+    return recurrence;
+  }
+  return {
+    ...recurrence,
+    lessons: Object.fromEntries(
+      Object.entries(lessons ?? {}).filter(([date]) =>
+        review.dates.some((row) => row.date === date && !row.skip),
+      ),
+    ),
+  };
+}
+
 export function BatchDialog(props: Options) {
   const t = useTranslations('Planner');
   const [open, setOpen] = useState(false);
@@ -417,17 +435,7 @@ export function BatchDialog(props: Options) {
       return;
     }
     setError(undefined);
-    const input =
-      review && rule.type === 'repeat'
-        ? {
-            ...rule,
-            lessons: Object.fromEntries(
-              Object.entries(rule.lessons ?? {}).filter(([date]) =>
-                review.dates.some((row) => row.date === date && !row.skip),
-              ),
-            ),
-          }
-        : rule;
+    const input = batchInput(rule, review);
     const result = await guard.submit(
       props.onBatch(input, review?.fingerprint).catch(() => 'failed' as const),
     );

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OrderItem, PlanTime } from '../../contracts';
 import { newItem } from '../../Order';
 import { validLeaders } from '../../Volunteers';
-import { itemDraft, reapply } from './OrderDraft';
+import { dirtyDraft, itemDraft, reapply } from './OrderDraft';
 
 describe(reapply, () => {
   const service: PlanTime = {
@@ -19,19 +19,19 @@ describe(reapply, () => {
     const draft = { ...itemDraft(1, options.original), item: options.local };
     const order = { items: [options.latest], targetMinutes: null };
     const plan = { order, version: 2, times: [service, { ...service, id: 'late', time: '11:00' }] };
-    const result = reapply(draft, { plan, leaders: [position] });
+    const result = reapply(draft, { plan, leaders: [position], music: false });
     if (result.type !== 'item') {
       throw new TypeError('Expected an item draft');
     }
     expect(validLeaders({ ...order, items: [result.item] }, [position])).toBeTruthy();
-    return result.item;
+    return result;
   }
 
   it('keeps a concurrently linked leader when filling a placeholder', () => {
     const original: OrderItem = { ...newItem(), kind: 'placeholder', placement: 'closing' };
     const local: OrderItem = { ...original, kind: 'song', title: 'Light', key: 'G' };
     const latest = { ...original, ...link, serviceIds: [service.id] };
-    expect(recover({ original, local, latest })).toMatchObject({
+    expect(recover({ original, local, latest }).item).toMatchObject({
       ...local,
       ...link,
       serviceIds: [service.id],
@@ -42,6 +42,25 @@ describe(reapply, () => {
     const original = { ...newItem(), title: 'Welcome', serviceIds: [service.id] };
     const local = { ...original, ...link };
     const latest = { ...original, serviceIds: null, notes: 'Open the doors' };
-    expect(recover({ original, local, latest })).toMatchObject({ ...local, notes: latest.notes });
+    expect(recover({ original, local, latest }).item).toMatchObject({
+      ...local,
+      notes: latest.notes,
+    });
+  });
+
+  it('unlinks a concurrent position that conflicts with the locally selected service', () => {
+    const original = { ...newItem(), title: 'Welcome' };
+    const local = { ...original, serviceIds: ['late'] };
+    const latest = { ...original, ...link, serviceIds: [service.id] };
+    const result = recover({ original, local, latest });
+    expect(result.item).toMatchObject({ serviceIds: ['late'], positionId: undefined, leader: '' });
+    expect(dirtyDraft(result)).toBeTruthy();
+  });
+
+  it('keeps a concurrent position for the locally selected service', () => {
+    const original = { ...newItem(), title: 'Welcome' };
+    const local = { ...original, serviceIds: [service.id] };
+    const latest = { ...local, ...link };
+    expect(recover({ original, local, latest }).item).toMatchObject(latest);
   });
 });

@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { Overview, OverviewActions, PlannerResult } from '../../contracts';
 import messages from '../../locales/en.json';
+import { dateAtOffset } from '../../Schedule';
 import { BatchDialog } from './BatchDialog';
 import { GuardedActivity } from './PlannerGuard';
 
@@ -52,6 +53,58 @@ describe(BatchDialog, () => {
     await expect.element(trigger).toHaveFocus();
     expect(canUnload()).toBeTruthy();
     expect(batch).toHaveBeenCalledOnce();
+  });
+
+  it('keeps lessons local when reviewing a shifted 52-week series', async () => {
+    const dates = Array.from({ length: 53 }, (_, week) => ({
+      date: dateAtOffset(overview.period.from, week * 7),
+    }));
+    const batch = vi
+      .fn<OverviewActions['batch']>()
+      .mockResolvedValueOnce({ fingerprint: 'initial', dates: dates.slice(0, 52) })
+      .mockResolvedValueOnce({ fingerprint: 'shifted', dates: dates.slice(1) })
+      .mockResolvedValueOnce({
+        fingerprint: 'final',
+        dates: [{ date: '2030-03-10', skip: 'duplicate_date' }, ...dates.slice(2)],
+      })
+      .mockResolvedValueOnce('ok');
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <BatchDialog
+          mode="repeat"
+          overview={overview}
+          onBatch={batch}
+          onPeriod={vi.fn<() => void>()}
+        />
+      </IntlProvider>,
+    );
+    await page.getByRole('button', { name: 'Plan multiple services' }).click();
+    await page.getByLabelText('Dates to review').fill('52');
+    const review = page.getByRole('button', { name: 'Review dates' });
+    const edit = page.getByRole('button', { name: 'Edit', exact: true });
+    const themes = page.getByRole('textbox', { name: 'Theme' });
+    await review.click();
+    for (let week = 0; week < 52; week += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- Each edit updates the same lesson map.
+      await themes.nth(week).fill(`Week ${week + 1}`);
+    }
+
+    await edit.click();
+    await page.getByLabelText('First service date').fill('2030-03-10');
+    await review.click();
+    expect(batch.mock.lastCall?.[0]).not.toHaveProperty('lessons');
+    await expect.element(themes.first()).toHaveValue('Week 2');
+    await themes.last().fill('Week 53');
+    await edit.click();
+    await review.click();
+    expect(batch.mock.lastCall?.[0]).not.toHaveProperty('lessons');
+    await expect.element(themes.last()).toHaveValue('Week 53');
+    await page.getByRole('button', { name: 'Create drafts' }).click();
+    const lessons = Object.fromEntries(
+      dates.slice(2).map(({ date }, i) => [date, { theme: `Week ${i + 3}`, scripture: '' }]),
+    );
+    expect(batch.mock.lastCall?.[0]).toHaveProperty('lessons', lessons);
+    expect(batch.mock.lastCall?.[1]).toBe('final');
   });
 
   it('protects reviewed weeks after a save fails during a disconnect', async () => {

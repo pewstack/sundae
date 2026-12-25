@@ -2136,6 +2136,50 @@ describe('Order editing', () => {
 
   it.each([
     {
+      scenario: 'as a manual song without Songs access',
+      music: false,
+      musicians: undefined,
+      expected: song,
+    },
+    {
+      scenario: 'with its pin but no direct credit for an ordinary Songs editor',
+      music: true,
+      musicians: undefined,
+      expected: pinned,
+    },
+    {
+      scenario: 'with its pin and current musician credit for a coordinator',
+      music: true,
+      musicians: [{ userId: 'musician', name: 'Maxine' }],
+      expected: { ...pinned, memberId: 'musician', leader: 'Maxine' },
+    },
+  ])('restores the last pinned song $scenario', async ({ music, musicians, expected }) => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue({ ...verified, music });
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const options = { change, music: music ? library(chart) : undefined, musicians };
+    const order = { ...plan.order, items: [{ ...pinned, ...linkedCredit }, reprise] };
+    const screen = await render(workspace(verify, { ...options, plan: { ...plan, order } }));
+    await first.click();
+    await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
+    const fresh = { ...plan, version: 4, order: { ...plan.order, items: [reprise] } };
+    await screen.rerender(workspace(verify, { ...options, plan: fresh }));
+    await button('Review latest draft').click();
+    await button('Add as a new item').click();
+    await save.click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: fresh.version,
+      order: {
+        ...fresh.order,
+        items: [reprise, { ...expected, id: expect.any(String), cue: 'Start now' }],
+      },
+    });
+  });
+
+  it.each([
+    {
       scenario: 'keeps a renamed member linked',
       credit: linkedCredit,
       musicians: [{ userId: 'musician', name: 'Maxine' }],
