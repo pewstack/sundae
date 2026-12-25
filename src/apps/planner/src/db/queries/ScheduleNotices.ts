@@ -10,7 +10,7 @@ import {
 } from '../index';
 import { mailingDates, positionDates } from './Mailing';
 import { staffingAccess } from './Ministries';
-import { audience, enqueue, leads, manages, scheduledVolunteer } from './Notices';
+import { audience, enqueue, identity, leads, manages, scheduledVolunteer } from './Notices';
 import type { Audience, Enqueue } from './Notices';
 import { scheduleStarts } from './ReadSchedule';
 import type { ChurchScope, PositionRow } from './Volunteers';
@@ -21,6 +21,7 @@ export async function notifyReply(
   input: Pick<Plan, 'date' | 'times' | 'starts' | 'serviceTypeId'> & {
     row: PositionRow;
     response: 'accepted' | 'declined' | 'replaced';
+    refilled?: boolean;
     data: Audience;
   },
 ) {
@@ -37,7 +38,11 @@ export async function notifyReply(
       .map((person) => ({
         person,
         event: JSON.stringify(['reply', row.requestId, response]),
-        scope: { positions: [{ id: row.id, requestId: row.requestId }] },
+        // A refill changes the owner. Keep the original volunteer's membership with the reply.
+        scope: {
+          actor: input.refilled ? identity(volunteer) : undefined,
+          positions: [{ id: row.id, requestId: row.requestId }],
+        },
         content: { kind: response, dates, name: volunteer.name, team: row.name },
       })),
   );

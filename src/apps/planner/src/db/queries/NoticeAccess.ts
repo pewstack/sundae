@@ -17,6 +17,7 @@ import type { ChurchScope } from './Volunteers';
 import { assignee, locksSchedule } from './Volunteers';
 
 type Slots = Awaited<ReturnType<typeof noticeSlots>>;
+type Slot = NonNullable<ReturnType<Slots['get']>>;
 type Reference = NonNullable<Notice['scope']['positions']>[number];
 type PermittedNotice = {
   content: Notice['content'];
@@ -75,12 +76,11 @@ type SlotOptions = {
   now: number;
 };
 
-function matchesClock(options: SlotOptions, slot: NonNullable<ReturnType<Slots['get']>>) {
+function matchesClock(options: SlotOptions, slot: Slot) {
   const { row, cancelled, times } = slot;
   const { item, ref, now } = options;
   const { slotId, start } = item.scope;
   return (
-    row.requestId === ref.requestId &&
     (!ref.status || row.status === ref.status) &&
     cancelled === (item.content.kind === 'cancellation') &&
     times.length > 0 &&
@@ -138,12 +138,8 @@ function coverageNotice(options: SlotOptions, row: typeof position.$inferSelect)
   return null;
 }
 
-function validSlot(options: SlotOptions) {
-  const { data, person, actor, item, ref, slots } = options;
-  const slot = slots.get(ref.id);
-  if (!slot) {
-    return false;
-  }
+function validAssignment(options: SlotOptions, slot: Slot) {
+  const { data, person, actor, item } = options;
   const { row, serviceTypeId } = slot;
   const { kind } = item.content;
   const { publicationVersion } = item.scope;
@@ -154,9 +150,6 @@ function validSlot(options: SlotOptions) {
     userId: actor?.userId ?? '',
     serviceTypeId,
   });
-  if (!matchesClock(options, slot)) {
-    return false;
-  }
   const coverage = coverageNotice(options, row);
   if (coverage !== null) {
     return coverage;
@@ -185,6 +178,23 @@ function validSlot(options: SlotOptions) {
     published: slot.published,
     publicationVersion,
   });
+}
+
+function validSlot(options: SlotOptions) {
+  const { data, person, actor, item, ref, slots } = options;
+  const slot = slots.get(ref.id);
+  if (!slot || !matchesClock(options, slot)) {
+    return false;
+  }
+  const { row, serviceTypeId } = slot;
+  const { kind } = item.content;
+  // An automatic refill replaces the request, but the original reply survives subsequent replies.
+  if (kind === 'declined' && actor) {
+    return Boolean(
+      row.declinedUsers?.includes(actor.userId) && leads(data, row, serviceTypeId, person),
+    );
+  }
+  return row.requestId === ref.requestId && validAssignment(options, slot);
 }
 
 function currentRule(data: Audience, item: Notice) {

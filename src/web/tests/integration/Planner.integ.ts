@@ -6927,6 +6927,21 @@ test.describe('Ministry teams', () => {
       expect(accepted.find((row) => row.id === keys.id)?.status).toBe('accepted');
     });
 
+    test('notifies the coordinator when a withdrawal triggers a replacement request', async () => {
+      const { scope, schedule, request, personal, inbox } = await confirmed();
+      expect(await changeCommunications({ ...scope, userId: 'leader', change: policy })).toBe('ok');
+      expect(await schedule({ type: 'withdraw', ...request }, 'musician')).toBe('ok');
+      const replacement = await personal('leader');
+      expect(replacement?.duties).toMatchObject([{ status: 'pending' }]);
+      expect(await inbox('editor')).toMatchObject([{ kind: 'declined', name: 'Max' }]);
+      await scope.db.$client.query(`
+        DELETE FROM church_member WHERE id = 'm';
+        INSERT INTO church_member (id,church_id,user_id,role) VALUES ('rejoined','north','musician','member');
+      `);
+      expect(await inbox('editor')).toEqual([]);
+      expect(await inbox('leader')).toMatchObject([{ kind: 'request' }]);
+    });
+
     test('invites a single replacement and stops when both volunteers decline', async () => {
       const { scope, schedule, request, personal, inbox, detail, claim, openings } =
         await confirmed();
@@ -6940,7 +6955,8 @@ test.describe('Ministry teams', () => {
       const replacement = await personal('leader');
       expect(replacement?.duties).toMatchObject([{ status: 'pending', name: 'Keys' }]);
       const notices = await inbox('leader');
-      expect(notices).toMatchObject([{ kind: 'request', body: 'Please help' }]);
+      expect(notices?.map((row) => row.kind).toSorted()).toEqual(['declined', 'request']);
+      expect(notices?.find((row) => row.kind === 'request')?.body).toBe('Please help');
       expect(JSON.stringify([notices, replacement])).not.toContain('Private appointment');
       const position = async () => {
         const rows = await detail(draft.id);
@@ -6959,6 +6975,10 @@ test.describe('Ministry teams', () => {
       };
       expect(await schedule(decline)).toBe('ok');
       expect(await position()).toMatchObject({ status: 'declined', signup: true });
+      const replies = await inbox('editor');
+      expect(replies?.map((row) => row.name).toSorted()).toEqual(['Kim', 'Max']);
+      expect(replies?.map((row) => row.kind)).toEqual(['declined', 'declined']);
+      expect(await inbox('leader')).toMatchObject([{ kind: 'declined', name: 'Max' }]);
       expect(await openings('musician')).toBeUndefined();
       const previous = await personal();
       expect(previous?.duties).toEqual([]);
@@ -7835,6 +7855,54 @@ test.describe('Ministry teams', () => {
       expect(await save({ ...post, nonce: crypto.randomUUID() }, 'musician')).toBe('unavailable');
       await db.$client.query(`UPDATE "user" SET email_verified=true`);
       expect(await deliverNotifications(transport)).toEqual({ superseded: 1 });
+    });
+
+    async function declineWithRefill() {
+      const fixture = await arrange();
+      const { db, save, send, schedule, person, member, manage, keys } = fixture;
+      expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+      expect(await save({ type: 'rule', rule: { ...rule, declines: 'refill' } })).toBe('ok');
+      await db.$client.query('UPDATE "user" SET email_verified = true');
+      expect(await send()).toBe('ok');
+      const pending = await readPersonalSchedule(person);
+      const decline = {
+        type: 'respond',
+        id: draft.id,
+        requestId: pending?.duties[0]?.requestId,
+        response: 'declined',
+        reason: 'Private appointment',
+      };
+      expect(await schedule(decline, 'musician')).toBe('ok');
+      const subjects = (to: string) =>
+        fixture.messages
+          .flatMap((row) => (row.to === to && row.email ? [row.email.subject] : []))
+          .toSorted();
+      return { ...fixture, decline, subjects };
+    }
+
+    test('delivers the decline and the automatic invitation without sharing the reason', async () => {
+      const { transport, messages, decline, subjects } = await declineWithRefill();
+      await deliverNotifications(transport);
+      expect(messages).toHaveLength(3);
+      expect(subjects('kim@example.com')).toEqual(['declined', 'request']);
+      expect(subjects('sam@example.com')).toEqual(['declined']);
+      expect(JSON.stringify(messages)).not.toContain(decline.reason);
+    });
+
+    test('delivers the original decline when the replacement accepts before dispatch', async () => {
+      const { schedule, lead, recent, transport, messages, subjects } = await declineWithRefill();
+      const replacement = await readPersonalSchedule(lead);
+      const requestId = replacement?.duties[0]?.requestId;
+      const accept = { type: 'respond', id: draft.id, requestId, response: 'accepted' };
+      expect(await schedule(accept)).toBe('ok');
+      const replies = await recent('editor');
+      expect(replies.map((row) => row.kind).toSorted()).toEqual(['accepted', 'declined']);
+      await deliverNotifications(transport);
+      expect(messages).toHaveLength(3);
+      expect(subjects('kim@example.com')).toEqual(['declined']);
+      expect(subjects('sam@example.com')).toEqual(['accepted', 'declined']);
     });
 
     test('notifies current leaders on declines and targets only the reviewed reply status', async () => {

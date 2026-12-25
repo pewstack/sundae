@@ -104,7 +104,7 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
   const { data, draft, row } = context;
   const { teamId } = row;
   if (!teamId) {
-    return;
+    return false;
   }
   const [rule] = await scope.db
     .select()
@@ -115,7 +115,7 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
   const author = policy && assignee(policy, data.accounts);
   const duty = coverageDuty({ draft, row, now: Date.now() });
   if (!rule || !policy || !author || !canReopen(data, teamId, author) || !duty) {
-    return;
+    return false;
   }
   const access = staffingAccess({
     teams: data.teams,
@@ -124,10 +124,10 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
     target: row,
   });
   if (access.unlinked) {
-    return;
+    return false;
   }
   if (policy.mode === 'refill' && (await refill(scope, { ...context, author, rule }))) {
-    return;
+    return true;
   }
   const offerId = crypto.randomUUID();
   await update(scope, row, { signupId: offerId });
@@ -149,6 +149,7 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
       })),
     );
   }
+  return false;
 }
 
 async function reply(
@@ -180,10 +181,9 @@ async function reply(
       declinedUsers: [...new Set([...(row.declinedUsers ?? []), actor.userId])],
     }),
   });
-  await notifyReply(scope, { ...draft, data, row: saved, response });
-  if (response === 'declined') {
-    await reopenAfterDecline(scope, { ...context, row: saved });
-  }
+  const refilled =
+    response === 'declined' && (await reopenAfterDecline(scope, { ...context, row: saved }));
+  await notifyReply(scope, { ...draft, data, row: saved, response, refilled });
   return 'ok';
 }
 
