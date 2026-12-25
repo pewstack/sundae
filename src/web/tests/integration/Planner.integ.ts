@@ -7739,6 +7739,86 @@ test.describe('Ministry teams', () => {
       expect(after).not.toContain('unconfirmed');
     });
 
+    test('keeps a due reminder when only the team message template changes', async () => {
+      const { db, save, send, recent, transport, messages } = await arrange();
+      expect(await save({ type: 'rule', rule })).toBe('ok');
+      expect(await send()).toBe('ok');
+      await db.$client.query(`UPDATE "user" SET email_verified = true WHERE id = 'musician'`);
+      const now = Date.parse('2099-02-26T00:00:00Z');
+      await scheduleNotifications({ db, now });
+      const initial = await recent();
+      const reminder = initial.find((entry) => entry.kind === 'rehearsal');
+      expect(reminder?.body).toBe(rule.reminderText);
+      const edited = { ...rule, version: 1, messageText: 'Edited' };
+      expect(await save({ type: 'rule', rule: edited })).toBe('ok');
+      await scheduleNotifications({ db, now });
+      await deliverNotifications(transport);
+      expect(messages.filter((entry) => entry.email?.subject === 'rehearsal')).toHaveLength(1);
+
+      const updated = { ...edited, version: 2, reminderText: 'Bring scores' };
+      expect(await save({ type: 'rule', rule: updated })).toBe('ok');
+      await scheduleNotifications({ db, now });
+      expect(await deliverNotifications(transport)).toEqual({});
+      const refreshed = await recent();
+      expect(refreshed.filter((entry) => entry.kind === 'rehearsal')).toMatchObject([
+        { id: reminder?.id, body: updated.reminderText },
+      ]);
+    });
+
+    test('delivers only the remaining channel when a narrower reminder becomes due', async () => {
+      const { db, save, send, recent, transport, messages } = await arrange();
+      const early = { ...rule, rehearsal: 2 * 24 * 60 };
+      expect(await save({ type: 'rule', rule: early })).toBe('ok');
+      expect(await send()).toBe('ok');
+      await deliverNotifications(transport);
+      await db.$client.query(`UPDATE "user" SET email_verified = true WHERE id = 'musician'`);
+      expect(await save({ type: 'subscribe', device: subscription }, 'musician')).toBe('ok');
+      const worker = { ...transport, push: async () => await Promise.resolve('sent' as const) };
+      const now = Date.parse('2099-02-25T00:00:00Z');
+      await scheduleNotifications({ db, now });
+      await db.$client.query(`UPDATE planner_outbox SET available_at = now() - interval '1 minute'
+        WHERE channel <> 'email'`);
+      expect(await deliverNotifications({ ...worker, limit: 1 })).toEqual({ sent: 1 });
+      expect(messages).toHaveLength(0);
+      const edited = { ...rule, version: 1, rehearsal: 10, reminderText: 'Bring scores' };
+      expect(await save({ type: 'rule', rule: edited })).toBe('ok');
+      await scheduleNotifications({ db, now });
+      const pending = await recent();
+      expect(pending.some((entry) => entry.kind === 'rehearsal')).toBe(false);
+      expect(await deliverNotifications(worker)).toEqual({ superseded: 1 });
+
+      // The worker's expiry clock is independent of the simulated scheduler clock.
+      await db.$client.query(`UPDATE planner_notice SET created_at = now() - interval '1 day'
+        WHERE content->>'kind' = 'rehearsal'`);
+      const later = Date.parse('2099-02-26T00:20:00Z');
+      await scheduleNotifications({ db, now: later });
+      await scheduleNotifications({ db, now: later });
+      expect(await deliverNotifications(worker)).toEqual({ sent: 1 });
+      expect(messages).toMatchObject([{ email: { subject: 'rehearsal' } }]);
+      expect(messages[0]?.email?.text).toContain(edited.reminderText);
+    });
+
+    test('keeps due gap alerts when service reminders are disabled', async () => {
+      const { db, save, send, recent, transport, messages } = await arrange();
+      expect(await save({ type: 'rule', rule })).toBe('ok');
+      expect(await send()).toBe('ok');
+      await db.$client.query(`UPDATE "user" SET email_verified = true`);
+      const now = Date.parse('2099-03-01T13:15:00Z');
+      await scheduleNotifications({ db, now });
+      const initial = await recent();
+      expect(initial.some((entry) => entry.kind === 'service')).toBe(true);
+      const edited = { ...rule, version: 1, service: 0 };
+      expect(await save({ type: 'rule', rule: edited })).toBe('ok');
+      await scheduleNotifications({ db, now });
+      await deliverNotifications(transport);
+      const refreshed = await recent();
+      expect(refreshed.some((entry) => entry.kind === 'service')).toBe(false);
+      expect(messages.some((entry) => entry.email?.subject === 'service')).toBe(false);
+      const alerts = messages.filter((entry) => entry.to === 'kim@example.com');
+      expect(alerts.filter((entry) => entry.email?.subject === 'unfilled')).toHaveLength(4);
+      expect(alerts.filter((entry) => entry.email?.subject === 'unconfirmed')).toHaveLength(2);
+    });
+
     test('keeps unverified requests in app, removes expired push subscriptions and honors preferences', async () => {
       const { save, inbox, send, transport, target, schedule, detail } = await arrange();
       expect(

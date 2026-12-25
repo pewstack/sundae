@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { NoticeContent, NoticeKind, NotificationPreferences } from '../../contracts';
 import { canAssignPosition, canSendForPosition } from '../../permissions';
 import {
@@ -153,6 +153,52 @@ export type Enqueue = {
   silent?: boolean;
 };
 
+async function storeNotices(scope: ChurchScope, records: (typeof notice.$inferInsert)[]) {
+  const insert = scope.db.insert(notice).values(records);
+  const fields = { id: notice.id, userId: notice.userId };
+  if (!records.every((record) => record.scope.slotId)) {
+    return await insert.onConflictDoNothing().returning(fields);
+  }
+
+  // A narrower window can reopen days later. Never extend the lifetime of an active retry.
+  const retired = sql`(
+    select bool_and(${outbox.availableAt} is null)
+       and bool_or(${outbox.outcome} = 'superseded' and ${outbox.payloadDigest} is null)
+    from ${outbox} where ${outbox.noticeId} = ${notice.id}
+  )`;
+  // Only the scheduler can renew a notice, after checking the new rule's window and audience.
+  const saved = await insert
+    .onConflictDoUpdate({
+      target: [notice.churchId, notice.userId, notice.event],
+      set: {
+        scope: sql`excluded.scope`,
+        content: sql`excluded.content`,
+        createdAt: sql`case when ${retired} then excluded.created_at else ${notice.createdAt} end`,
+      },
+      setWhere: sql`(${notice.scope}->>'ruleVersion')::int < (excluded.scope->>'ruleVersion')::int`,
+    })
+    .returning(fields);
+  const ids = new Set(records.map((record) => record.id));
+  const renewed = saved.filter((row) => !ids.has(row.id));
+  if (renewed.length) {
+    // Keep channel IDs and never replay a payload that may have reached a provider.
+    await scope.db
+      .update(outbox)
+      .set({ outcome: 'queued', availableAt: sql`now()` })
+      .where(
+        and(
+          inArray(
+            outbox.noticeId,
+            renewed.map((row) => row.id),
+          ),
+          inArray(outbox.outcome, ['superseded', 'sending']),
+          isNull(outbox.payloadDigest),
+        ),
+      );
+  }
+  return saved.filter((row) => ids.has(row.id));
+}
+
 // The inbox and its channel jobs commit together. Event identity survives repeated scheduler runs.
 export async function enqueue(scope: ChurchScope, entries: Enqueue[]) {
   if (!entries.length) {
@@ -174,11 +220,7 @@ export async function enqueue(scope: ChurchScope, entries: Enqueue[]) {
       };
     }),
   );
-  const added = await db
-    .insert(notice)
-    .values(records)
-    .onConflictDoNothing()
-    .returning({ id: notice.id, userId: notice.userId });
+  const added = await storeNotices(scope, records);
   if (!added.length) {
     return;
   }
