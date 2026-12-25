@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { OverviewActions, Period, PlannerView, Workload } from '../../contracts';
 import { filteredPlans, periodLength } from '../../MultiWeek';
+import type { PlannerRights } from '../../permissions';
 import { BatchDialog } from './BatchDialog';
 import { CopySelection } from './CopySelection';
 import type { OverviewFilters } from './OverviewControls';
@@ -15,6 +16,7 @@ import { OverviewMatrix } from './OverviewMatrix';
 import { useOverviewNavigation } from './useOverviewNavigation';
 
 type Props = OverviewFilters & {
+  rights: PlannerRights;
   churchName: string;
   actions?: OverviewActions;
   onColumn: (id: string) => void;
@@ -106,14 +108,14 @@ function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
   );
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 @max-xl:[&>output]:order-last @max-xl:[&>output]:basis-full">
-      {current.length > 1 && (
+      {props.rights.canEditOrder && current.length > 1 && (
         <CopySelection
           plans={current}
           actions={props.actions}
           enabled={Boolean(props.overview.canCopy)}
         />
       )}
-      {team && (
+      {team && props.rights.canAssign && (
         <BatchDialog
           mode="rotate"
           overview={props.overview}
@@ -121,14 +123,16 @@ function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
           onPeriod={props.onPeriod}
         />
       )}
-      <BatchDialog
-        mode="repeat"
-        overview={props.overview}
-        onBatch={handleBatch}
-        onPeriod={(next, compare) => {
-          props.onPeriod(next, compare, {});
-        }}
-      />
+      {props.rights.canCreate && (
+        <BatchDialog
+          mode="repeat"
+          overview={props.overview}
+          onBatch={handleBatch}
+          onPeriod={(next, compare) => {
+            props.onPeriod(next, compare, {});
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -138,7 +142,8 @@ export function OverviewWorkspace(props: Props) {
   const { actions, overview } = props;
   const { plans, types, compare, period } = overview;
   const { series, season, column } = props.view ?? {};
-  const team = actions && overview.team;
+  const { canViewDrafts, canViewTeam } = props.rights;
+  const team = canViewTeam && overview.team;
   const filtered = filteredPlans(plans, props.view);
   const navigation = useOverviewNavigation({
     plans: filtered,
@@ -153,8 +158,8 @@ export function OverviewWorkspace(props: Props) {
         heading={t('overview')}
         className="@max-xl:flex-col @max-xl:items-stretch"
         badge={
-          <Badge variant={actions ? 'secondary' : 'published'}>
-            {t(actions ? 'drafts' : 'published')}
+          <Badge variant={canViewDrafts ? 'secondary' : 'published'}>
+            {t(canViewDrafts ? 'drafts' : 'published')}
           </Badge>
         }
         actions={actions && types.length > 0 && <OverviewActionsBar {...props} actions={actions} />}
@@ -175,7 +180,8 @@ export function OverviewWorkspace(props: Props) {
           count={filtered.length}
           coordinator={Boolean(team)}
           planLink={props.planLink}
-          published={!actions}
+          published={!canViewDrafts}
+          canEditOrder={props.rights.canEditOrder}
           returnTo={{ type: 'overview', ...period, compare, series, season, column }}
         />
       ) : (

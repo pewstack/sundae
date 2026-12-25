@@ -8,6 +8,8 @@ import type {
   PlannerResult,
   ServiceOrder,
 } from '@sundae/app-planner/contracts';
+import { plannerApp } from '@sundae/app-planner/definition';
+import { plannerRights } from '@sundae/app-planner/permissions';
 import {
   changePlanner,
   changeSchedule,
@@ -20,9 +22,13 @@ import {
   saveCompletion,
 } from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
+import { fullPermissionSet } from '@sundae/libs/registry';
 import { deliverEmail } from '@/libs/EmailTransport';
 import { waitForBlockedQueries, withPostgres } from './PostgresFixture';
 import { initializeSongs } from './SongsFixture';
+
+const admin = plannerRights(fullPermissionSet([plannerApp]));
+const publishedOnly = plannerRights({ 'planner.plans': ['read'] });
 
 async function createPlan(db: Database) {
   await initializeSongs(async (sql) => await db.$client.query(sql));
@@ -117,7 +123,7 @@ async function rotationOpenings(db: Database) {
     INSERT INTO church_member (id, church_id, user_id, role)
       VALUES ('north-coordinator', 'north', 'editor', 'coordinator');
     INSERT INTO church_role (id, church_id, name, permission)
-      VALUES ('north-coordinator', 'north', 'coordinator', '{"planner.plans":["read","write"],"planner.scheduling":["write"]}');
+      VALUES ('north-coordinator', 'north', 'coordinator', '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"]}');
     UPDATE church_role SET permission = '{"planner.plans":["read"]}' WHERE id = 'north-editor';
     INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
       VALUES ('north', '${other}', 'Chapel', '', 'UTC', '09:00');
@@ -143,7 +149,13 @@ async function reviewRotation(db: Database, rotation: { serviceTypeId: string; u
     ...period.rows[0],
     ...rotation,
   };
-  const options = { db, churchId: 'north', canEdit: true, coordinatorId: 'editor', input };
+  const options = {
+    db,
+    churchId: 'north',
+    rights: admin,
+    coordinatorId: 'editor',
+    input,
+  };
   const review = await planBatch(options);
   if (typeof review === 'string') {
     throw new TypeError(review);
@@ -176,14 +188,14 @@ async function publisherPlan(db: Database) {
   await db.$client.query(`
     UPDATE planner_plan SET date = CURRENT_DATE - 1;
     UPDATE church_role SET permission =
-      '{"planner.plans":["read","write"],"planner.publication":["write"],"songs.library":["read"],"planner.scheduling":["write"]}'
+      '{"planner.plans":["read"],"planner.drafts":["read"],"planner.publication":["write"],"planner.status":["write"],"planner.reports":["write"],"songs.library":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"]}'
       WHERE id = 'north-member';
   `);
   const scope = {
     db,
     churchId: 'north',
     userId: 'reader',
-    canEdit: true,
+    rights: admin,
     publisher: { id: 'reader', name: 'Jo' },
     songs: { userId: 'reader', canEdit: false },
     coordinatorId: 'reader',
@@ -218,16 +230,20 @@ async function revokeWhileQueued(
 }
 
 test.describe('Planner publication access', () => {
-  const revokePublication = `UPDATE church_role SET permission = '{"planner.plans":["read","write"]}'
+  const revokePublication = `UPDATE church_role SET permission = (permission::jsonb - 'planner.publication')::text
     WHERE id = 'north-member'`;
-  const revokeEditing = `UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.publication":["write"]}'
+  const revokeDrafts = `UPDATE church_role SET permission = (permission::jsonb - 'planner.drafts')::text
+    WHERE id = 'north-member'`;
+  const revokeStatus = `UPDATE church_role SET permission = (permission::jsonb - 'planner.status')::text
+    WHERE id = 'north-member'`;
+  const revokeReports = `UPDATE church_role SET permission = (permission::jsonb - 'planner.reports')::text
     WHERE id = 'north-member'`;
   const disablePlanner = "UPDATE church_app SET enabled = false WHERE id = 'planner-north'";
   const removeMember = "DELETE FROM church_member WHERE id = 'north-reader'";
 
   for (const { event, revoke } of [
     { event: 'publication is revoked', revoke: revokePublication },
-    { event: 'editing is revoked', revoke: revokeEditing },
+    { event: 'draft access is revoked', revoke: revokeDrafts },
     { event: 'church membership ends', revoke: removeMember },
     { event: 'Planner is disabled', revoke: disablePlanner },
   ]) {
@@ -280,11 +296,26 @@ test.describe('Planner publication access', () => {
   });
 
   for (const { type, lock, published, revoke } of [
-    { type: 'cancel', lock: 'planner_plan', published: true, revoke: revokePublication },
-    { type: 'archive', lock: 'planner_publication', published: true, revoke: revokePublication },
-    { type: 'cancel', lock: 'planner_plan', published: false, revoke: revokeEditing },
+    {
+      type: 'cancel',
+      lock: 'planner_plan',
+      published: true,
+      revoke: revokePublication,
+    },
+    {
+      type: 'archive',
+      lock: 'planner_publication',
+      published: true,
+      revoke: revokePublication,
+    },
+    {
+      type: 'cancel',
+      lock: 'planner_plan',
+      published: false,
+      revoke: revokeStatus,
+    },
   ] as const) {
-    const grant = published ? 'publication' : 'edit';
+    const grant = published ? 'publication' : 'status';
     test(`rejects a queued ${type} after losing ${grant} access`, async () => {
       await withPostgres(async (db) => {
         const { id, scope, publish } = await publisherPlan(db);
@@ -312,7 +343,7 @@ test.describe('Planner publication access', () => {
   for (const { operation, revoke } of [
     { operation: 'confirmation', revoke: "DELETE FROM organization_member WHERE id = 'two'" },
     { operation: 'correction', revoke: disablePlanner },
-    { operation: 'undo', revoke: revokePublication },
+    { operation: 'undo', revoke: revokeReports },
   ]) {
     test(`protects a queued completion ${operation} after revocation`, async () => {
       await withPostgres(async (db) => {
@@ -455,7 +486,7 @@ test.describe('Planner order', () => {
         db,
         churchId: 'north',
         userId: 'editor',
-        canEdit: true,
+        rights: admin,
         songs: { userId: 'editor', canEdit: true },
       };
       expect(await readSongDestinations(scope)).toMatchObject([{ id, version: 1 }]);
@@ -492,7 +523,7 @@ test.describe('Planner order', () => {
       const { id } = await createPlan(db);
       await db.$client.query(`
         UPDATE church_role SET permission =
-          '{"planner.plans":["read","write"],"planner.scheduling":["write"],"songs.library":["read"]}'
+          '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"],"songs.library":["read"]}'
         WHERE id = 'north-member'
       `);
       const song = { ...manualSong(), memberId: 'editor' };
@@ -501,7 +532,7 @@ test.describe('Planner order', () => {
         db,
         churchId: 'north',
         userId: 'reader',
-        canEdit: true,
+        rights: admin,
         coordinatorId: 'reader',
         songs: { userId: 'reader', canEdit: false },
       };
@@ -511,7 +542,7 @@ test.describe('Planner order', () => {
       const change = { type: 'order', id, version: 1, order };
       const role = await db.transaction(async (tx) => {
         await tx.execute(`
-          UPDATE church_role SET permission = '{"planner.plans":["read","write"],"planner.scheduling":["write"]}'
+          UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"]}'
           WHERE id = 'north-member'
         `);
         const save = changePlanner({ ...scope, change });
@@ -544,11 +575,15 @@ test.describe('Planner order', () => {
   test('recovers competing key edits before republishing to the same member link', async () => {
     await withPostgres(async (db) => {
       const { id, serviceId } = await createPlan(db);
-      const scope = { db, churchId: 'north', userId: 'editor', canEdit: true };
+      const scope = { db, churchId: 'north', userId: 'editor', rights: admin };
       const view = { tab: 'upcoming', page: 0, plan: id, serviceId } as const;
       const memberLink = { ...view, published: true };
       const readMember = async () => {
-        const snapshot = await readPlanner({ ...scope, canEdit: false, view: memberLink });
+        const snapshot = await readPlanner({
+          ...scope,
+          rights: publishedOnly,
+          view: memberLink,
+        });
         return { active: snapshot?.active, publication: snapshot?.publication };
       };
       const readDraft = async () => {
@@ -635,7 +670,7 @@ test.describe('Planner candidate review', () => {
       const draft = await readPlanner({
         db,
         churchId: 'north',
-        canEdit: true,
+        rights: admin,
         coordinatorId: 'editor',
         view: { tab: 'upcoming', page: 0, plan: id },
       });
@@ -812,7 +847,7 @@ test.describe('Planner recurrence', () => {
         series: 'Spring',
         season: '',
       };
-      const options = { db, churchId: 'north', canEdit: true, input };
+      const options = { db, churchId: 'north', rights: admin, input };
       const review = await planBatch(options);
       if (typeof review === 'string') {
         throw new TypeError(review);
@@ -839,7 +874,7 @@ test.describe('Planner recurrence', () => {
 });
 
 test.describe('Planner rotations', () => {
-  const revokeScheduling = `UPDATE church_role SET permission = '{"planner.plans":["read","write"]}'
+  const revokeScheduling = `UPDATE church_role SET permission = (permission::jsonb || '{"planner.scheduling":["read"]}')::text
     WHERE id = 'north-coordinator'`;
 
   for (const { event, change } of [
@@ -1018,7 +1053,7 @@ test.describe('Planner dispatch', () => {
         const draft = await readPlanner({
           db,
           churchId: 'north',
-          canEdit: true,
+          rights: admin,
           coordinatorId: 'editor',
           view: { tab: 'upcoming', page: 0, plan: id },
         });

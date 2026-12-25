@@ -1,10 +1,12 @@
 import type { Song } from '@sundae/app-songs/contracts';
 import { loadMessages } from '@sundae/app-songs/locales';
+import { fullPermissionSet } from '@sundae/libs/registry';
 import { act } from 'react';
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
+import { plannerApp } from '../../AppDefinition';
 import type {
   CandidateAction,
   CompletionActions,
@@ -23,9 +25,12 @@ import plannerMessages from '../../locales/en.json';
 import french from '../../locales/fr.json';
 import { serviceSummary } from '../../MultiWeek';
 import { newItem } from '../../Order';
+import { plannerRights } from '../../permissions';
 import { OverviewWorkspace } from './OverviewWorkspace';
 import { newPlan } from './PlanFields';
 import { PlannerWorkspace } from './PlannerWorkspace';
+
+const admin = plannerRights(fullPermissionSet([plannerApp]));
 
 const messages = { ...plannerMessages, ...(await loadMessages('en')) };
 const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -129,8 +134,11 @@ function workspace(
       <PlannerWorkspace
         workspaceKey={workspaceKey}
         churchName={workspaceKey}
-        canEdit={canEdit}
-        canPublish={options.canPublish ?? canEdit}
+        rights={
+          canEdit
+            ? { ...admin, canPublish: options.canPublish ?? true }
+            : plannerRights({ 'planner.plans': ['read'] })
+        }
         view={view}
         snapshot={{
           active: options.plan ?? active,
@@ -196,6 +204,7 @@ describe(OverviewWorkspace, () => {
     const overview = (from: string, to: string) => (
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
         <OverviewWorkspace
+          rights={admin}
           churchName="North"
           overview={{
             period: { from, to },
@@ -237,6 +246,7 @@ describe(OverviewWorkspace, () => {
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
         <OverviewWorkspace
+          rights={plannerRights({ 'planner.plans': ['read'] })}
           churchName="North"
           overview={{
             period: { from: active.date, to: active.date },

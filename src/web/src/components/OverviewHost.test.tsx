@@ -1,5 +1,6 @@
 import type { Overview, OverviewActions } from '@sundae/app-planner/contracts';
 import { loadMessages } from '@sundae/app-planner/locales';
+import { plannerRights } from '@sundae/app-planner/permissions';
 import { NextIntlClientProvider } from 'next-intl';
 import { usePathname, useRouter } from 'next/navigation';
 import { describe, expect, it, vi } from 'vitest';
@@ -38,6 +39,11 @@ async function reviewRotation(batch: OverviewActions['batch']) {
   const host = () => (
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
       <OverviewHost
+        rights={plannerRights({
+          'planner.plans': ['read'],
+          'planner.drafts': ['read'],
+          'planner.scheduling': ['read', 'write'],
+        })}
         churchName="North"
         workspaceKey="north"
         overview={overview}

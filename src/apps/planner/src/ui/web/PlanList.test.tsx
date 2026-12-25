@@ -1,7 +1,9 @@
+import { fullPermissionSet } from '@sundae/libs/registry';
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
+import { plannerApp } from '../../AppDefinition';
 import type {
   AgendaEntry,
   OverviewView,
@@ -14,9 +16,12 @@ import english from '../../locales/en.json';
 import french from '../../locales/fr.json';
 import russian from '../../locales/ru.json';
 import swedish from '../../locales/sv.json';
+import { plannerRights } from '../../permissions';
 import { PlanList } from './PlanList';
 import { PlannerWorkspace } from './PlannerWorkspace';
 import type { Navigate } from './usePlanNavigation';
+
+const admin = plannerRights(fullPermissionSet([plannerApp]));
 
 const messages = { en: english, fr: french, ru: russian, sv: swedish };
 const sunday = {
@@ -98,8 +103,7 @@ function index(options: {
         <PlannerWorkspace
           workspaceKey={route.plan ?? 'list'}
           churchName="North"
-          canEdit={options.canEdit ?? true}
-          canPublish={false}
+          rights={options.canEdit === false ? plannerRights({ 'planner.plans': ['read'] }) : admin}
           view={route}
           snapshot={options.snapshot ?? snapshot}
           actions={{

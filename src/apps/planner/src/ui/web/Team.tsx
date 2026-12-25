@@ -17,6 +17,7 @@ import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { Plan, Team, TeamPosition } from '../../contracts';
+import type { PlannerRights } from '../../permissions';
 import { appliesToService, positionGroup } from '../../Volunteers';
 import type { useTeamChange } from './TeamControls';
 import {
@@ -30,6 +31,7 @@ import {
 } from './TeamControls';
 
 export type TeamProps = {
+  rights: PlannerRights;
   plan: Plan;
   team: Team;
   save: ReturnType<typeof useTeamChange>;
@@ -287,7 +289,8 @@ export function ServiceTeam(
     Boolean(team.withdrawOnly) || (serviceId && team.endedServiceIds?.includes(serviceId));
   const positions = team.positions.filter((row) => appliesToService(row, serviceId));
   const groups = teamGroups(positions);
-  const canAdd = !plan.cancelled && !ended && team.positions.length < 100;
+  const canAdd =
+    props.rights.canManagePositions && !plan.cancelled && !ended && team.positions.length < 100;
   return (
     <section
       className="@container/teams grid min-w-0 gap-2 border-t border-border print:hidden"

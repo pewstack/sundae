@@ -20,7 +20,8 @@ import type {
   ServiceOrder,
   TeamPosition,
 } from '../../contracts';
-import { plannerResources } from '../../permissions';
+import { plannerRights } from '../../permissions';
+import type { PlannerRights } from '../../permissions';
 import { positionGroup } from '../../Volunteers';
 import { plannerPositionTable as position } from '../index';
 import type { Scope } from './Music';
@@ -31,9 +32,7 @@ type Account = {
   membership: string;
   name: string;
   verifiedEmail: string | null;
-  coordinator: boolean;
-  canEdit: boolean;
-  canPublish: boolean;
+  rights: PlannerRights;
   canReadSongs: boolean;
   canEditSongs: boolean;
 };
@@ -161,18 +160,16 @@ export async function roster(
       grant: parsePermissionSet(row.grant),
       apps: songs ? [plannerApp, songsApp] : [plannerApp],
     });
-    if (allows(permissions, { [plannerResources.plans]: ['read'] })) {
-      const canEdit = allows(permissions, { [plannerResources.plans]: ['write'] });
+    const rights = plannerRights(permissions);
+    if (rights.canRead) {
       accounts.set(row.userId, {
         userId: row.userId,
         name: row.name.includes('@') ? '' : row.name.trim().slice(0, 160),
         verifiedEmail: row.verifiedEmail,
         membership: JSON.stringify([row.orgMember, row.churchMember]),
-        canEdit,
-        canPublish: canEdit && allows(permissions, { [plannerResources.publication]: ['write'] }),
+        rights,
         canReadSongs: songs && allows(permissions, { 'songs.library': ['read'] }),
         canEditSongs: songs && allows(permissions, { 'songs.library': ['write'] }),
-        coordinator: canEdit && allows(permissions, { [plannerResources.scheduling]: ['write'] }),
       });
     }
   }
@@ -187,14 +184,16 @@ export async function lockPlanAccess(
   const lock = songs ? 'credit' : 'assignment';
   const accounts = await roster({ db, churchId, lock }, [userId]);
   const actor = accounts.get(userId);
-  if (!actor?.canEdit) {
+  if (!actor) {
     return null;
   }
   return {
     db,
     churchId,
-    canPublish: publisher?.id === userId && actor.canPublish,
-    coordinatorId: coordinatorId === userId && actor.coordinator ? userId : undefined,
+    canPublish: publisher?.id === userId && actor.rights.canPublish,
+    canReport: actor.rights.canReport,
+    canChangeStatus: actor.rights.canChangeStatus,
+    coordinatorId: coordinatorId === userId && actor.rights.canViewTeam ? userId : undefined,
     songs:
       songs?.userId === userId && actor.canReadSongs
         ? { userId, canEdit: songs.canEdit && actor.canEditSongs }

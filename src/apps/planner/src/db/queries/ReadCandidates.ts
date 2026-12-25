@@ -88,7 +88,7 @@ export async function readCandidates(options: {
     async (db) => {
       const scope = { db, churchId };
       const accounts = await roster(scope);
-      if (!accounts.get(userId)?.coordinator) {
+      if (!accounts.get(userId)?.rights.canAssign) {
         return null;
       }
       const [draft] = await db

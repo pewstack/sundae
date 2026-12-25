@@ -10,13 +10,26 @@ The web app is ready for the [four-service pilot](./roadmap.md#pilot). Field tes
 
 Ask the operator to [offer Planner](../../self-hosting.md). An administrator can then enable **Planner** under **Organization → Churches** and give people church access under **Users**. In the church’s **Roles & permissions**, select a role, expand **Planner**, set permissions and choose **Save role**.
 
-| Person | Church permissions | What they can do |
-| --- | --- | --- |
-| Reader or volunteer | **Service plans → Read** | Browse service types and published plans, print orders, answer requests and set availability. Drafts and staffing details stay private. |
-| Editor | **Service plans → Read** and **Write** | Edit drafts, preview changes, manage service types and templates, create multiple plans and copy items. |
-| Coordinator | Editor plus **Volunteer scheduling → Write** | See Teams, coverage, conflicts, openings and workload. Assign volunteers, rotate them and send requests. |
-| Publisher | Editor plus **Plan publishing → Write** | Publish, republish, change the status of published plans and report performances. |
-| Musician | Reader plus **Song library → Read** with [Songs](../songs/index.md) enabled | Open charts, section sequences and rehearsal links. Editors with this access can also pin charts and see Music history. |
+Start with **Service plans → Read** for every Planner role. This lets members view published plans, print orders, answer requests and manage their own availability and calendar. Add **Drafts → Read** only for people who may see unpublished notes, times, orders and archived plans. They can preview changes without being able to edit or publish.
+
+| To let someone… | Add these permissions |
+| --- | --- |
+| Edit an existing plan’s details, notes and times | **Drafts → Read and Write** |
+| Create, copy or repeat plans, including from templates | **Drafts → Read** and **Plan creation → Write** |
+| Edit the order, copy items across weeks or add songs | **Drafts → Read** and **Order of service → Write** |
+| Save shared templates | **Drafts → Read** and **Plan templates → Write** |
+| Set service types and defaults | **Drafts → Read** and **Service types → Write** |
+| Review and publish a plan | **Drafts → Read** and **Plan publishing → Write** |
+| Cancel, reinstate, archive or restore a plan | **Drafts → Read** and **Plan status → Write**. Published plans also require **Plan publishing → Write**. |
+| See team assignments, conflicts, openings and workload | **Drafts → Read** and **Volunteer scheduling → Read** |
+| Record or correct performances on a published plan | **Service reports → Write** |
+| Review scheduled and performed songs, keys and leaders | **Music history → Read** and **Song library → Read** |
+
+With **Drafts → Read** and **Volunteer scheduling → Read**, choose which team duties to delegate. **Volunteer positions → Write** lets someone add, regroup and remove positions. **Volunteer scheduling → Write** lets them assign, clear and rotate volunteers. **Volunteer requests → Write** lets them send requests, reminders and retries. Grant just the last of these three to someone who follows up on assignments made by another coordinator.
+
+[Songs](../songs/index.md) has its own permissions. Musicians who need charts and rehearsal links need **Song library → Read**. Adding library music to plans also requires order editing access.
+
+Church admins and organization owners and admins have all permissions. Upgrading preserves the abilities of existing editors, coordinators and publishers. Review each role if you want to narrow its access.
 
 Check the church in the header before editing or sharing. Permissions can differ by church. Member links require sign-in. Keep your [private calendar URL](#calendar) secret.
 
@@ -24,7 +37,7 @@ Under **Organization → Churches**, check **Church time zone** and choose **Sav
 
 ## Find a plan
 
-1. In **Plans**, choose **Upcoming**, **Past** or, for editors, **Archived**. Filter by **Service type** or search **Title or series** with Enter. Expand a service type to see its plans. If nothing matches, choose **Clear filters**.
+1. In **Plans**, choose **Upcoming**, **Past** or, with draft read access, **Archived**. Filter by **Service type** or search **Title or series** with Enter. Expand a service type to see its plans. If nothing matches, choose **Clear filters**.
 2. Select a marked day for an agenda of arrivals, rehearsals and services across all results. Each event appears on its local date. An empty day leaves the list available. On a phone, use the date button, then choose an event or **Show plans**.
 3. Open a row or choose an agenda service to select its start time. The date arrows move between plans of the same type. Toggle **Plan information** for times, notes, details, resources and, for coordinators, team counts.
 
@@ -38,7 +51,7 @@ Search text, series and season stay out of shared links. Back restores recent fi
 
 1. In **Plans**, choose **New service type** for your first service. Enter the name, usual start, venue and **Service time zone**. Change defaults later under **Service types**.
 2. Choose **New plan** or the plus beside a service type. Check the date, venue and time zone. Add service times, rehearsals and arrivals with lengths and optional labels. Services share the plan date. Give a midweek rehearsal its own date.
-3. Add the title, series, season, theme, scripture, speaker, worship leader and notes you want at every time. Typing a name sends no request. Choose **Save draft** to share with other editors. Use **More actions → Edit plan** for later changes.
+3. Add the title, series, season, theme, scripture, speaker, worship leader and notes you want at every time. Typing a name sends no request. Choose **Save draft** to share with everyone who has draft read access. Use **More actions → Edit plan** for later changes.
 
 ### Build the order
 
@@ -78,7 +91,7 @@ Tab to a title and press Enter. On desktop, focus moves to the editor heading. S
 
 ## Approve, share and print
 
-Editors see **Draft** before first publication, **Published** when the draft matches the approved copy and **Unpublished changes** when they differ. Readers always see the latest publication. Cancellation and staffing counts are separate.
+People with draft read access see **Draft** before first publication, **Published** when the draft matches the approved copy and **Unpublished changes** when they differ. People without draft access always see the latest publication. Cancellation and staffing counts are separate.
 
 ::: warning Review every note
 Publishing makes plan and item notes visible to readers, including music and technical notes. Check names and links, and keep confidential information elsewhere.
@@ -167,7 +180,7 @@ Requests and reminders use the coordinator’s language and link to **My schedul
 
 ## Plan several weeks {#multi-week}
 
-**Overview** starts with four weeks from today in the church time zone. Editors see drafts and readers see approved plans. Each plan has its own column with its local date and all service times. Cancelled plans carry a label. Archived plans are absent.
+**Overview** starts with four weeks from today in the church time zone. People with draft read access see drafts. Everyone else sees approved plans. Each plan has its own column with its local date and all service times. Cancelled plans carry a label. Archived plans are absent.
 
 ![Overview compares four Sundays. Slides is open on May 9 and May 30. The May 23 response and May 30 closing song slots are unfilled.](./overview.png)
 
@@ -186,7 +199,7 @@ Tab to a link and press Enter. Where times differ, choose the line for your serv
 | Select | Destination |
 | --- | --- |
 | Date, speaker or scripture | The plan. A start time or service-specific reading opens Order at that time. |
-| Song or empty slot | The item editor for that appearance, or the published row for readers. Editors see **Add song** on empty slots. |
+| Song or empty slot | The matching order. Order editors can open the item editor and see **Add song** on empty slots. |
 | **Music readiness** | Music for that time, or Order if there are no songs or the plan is cancelled. |
 | Position or **Open** | That position in Teams for coordinators. Identically named positions have separate links. |
 | **Confirmed across the plan** | Teams for the whole plan, even when position rows are hidden. Choose a time-specific count to narrow it. |
@@ -242,16 +255,16 @@ Open one appearance in **Order**. **Review versions and chart** lets you preview
 
 ### Recall a leader’s key
 
-Coordinators with Songs access can select a **Song leader** without sending a request. A confirmed **Leader position** can also identify the musician. When the same member last performed this arrangement in a different key of the same mode, review the suggested key and date. Choose **Use** or **Keep** with the displayed key, then **Save changes**.
+Order editors with scheduling and song library read access can select a **Song leader** without sending a request. A confirmed **Leader position** can also identify the musician. With music history access, you can review a suggested key and date when the same member last performed this arrangement in a different key of the same mode. Choose **Use** or **Keep** with the displayed key, then **Save changes**.
 
 A new revision keeps the arrangement’s history. Another arrangement, a typed name, an unconfirmed position or a skipped song supplies no match. Personal capo settings never confirm a performance.
 
 ## Mark a service completed {#completion}
 
-Once a service starts, a publisher can choose **More actions → View published plan**. Refresh if it was already open. Reporting is optional. It requires Songs access if the approved order or existing report for that time includes a library song.
+Once a service starts, people with **Service reports → Write** can report from the published plan. From a draft, choose **More actions → View published plan**. Refresh if it was already open. Reporting is optional. It requires Songs access if the approved order or existing report for that time includes a library song.
 
 1. Choose **Mark service completed** for the right time. Mark each omitted appearance **Skipped**, including individual repeats.
-2. Correct keys and leaders. Publishers with scheduling access can select current accounts. Choose **Add from library** or **Add unlisted song** for extras. Typed titles and names stay unlinked.
+2. Correct keys and leaders. People with scheduling read access can select current accounts. Choose **Add from library** or **Add unlisted song** for extras. Typed titles and names stay unlinked.
 3. Choose **Confirm performances** to record all unskipped rows. Repeat for each service time. Reports leave drafts, publications and charts unchanged.
 4. Choose **Correct completed service** to replace a report, or **Undo completion → Remove performance record** to withdraw it. Refresh and review if someone else changed it first.
 
@@ -259,7 +272,7 @@ Republishing preserves reports. Undo completion before publishing a different da
 
 ## Read music history {#music-history}
 
-Editors with Songs access can open **Music history** from Planner, a chart in Songs or **Review versions and chart** on a pinned item. Search by title or filter by **Repertoire** in Planner. Choose **Arrangement** to narrow a song’s history across revisions. Expand **Past appearances, keys and leaders** to compare scheduled and actual keys. Service links in Planner open the approved order.
+With **Music history → Read** and **Song library → Read**, open **Music history** from Planner or a chart in Songs. Order editors can also use **Review versions and chart** on a pinned item. Search by title or filter by **Repertoire** in Planner. Choose **Arrangement** to narrow a song’s history across revisions. Expand **Past appearances, keys and leaders** to compare scheduled and actual keys. Service links in Planner open the approved order.
 
 Songs, arrangements, past appearances and upcoming appearances have separate page controls. Expand **Upcoming** to see future dates. Paging through appearances leaves the totals unchanged and lets you look back beyond the 90-day summary.
 
@@ -284,7 +297,7 @@ Both preserve team names, positions, service times, leader position links and so
 
 ### Cancel, archive or restore
 
-Published plans require a publisher for these actions. Tell volunteers directly about changes.
+These actions require **Plan status → Write**. Published plans also require **Plan publishing → Write**. Tell volunteers directly about changes.
 
 - **Cancel service** immediately marks the member copy and personal requests cancelled. Pending draft edits stay private and volunteers cannot reply. **Reinstate service** removes the cancellation.
 - **Archive plan** disables the member link and hides requests. Under **Plans → Archived**, open the plan and choose **More actions → Restore plan** to reopen its last publication, if any. Restoration preserves cancellation. Check the status and remaining requests before sharing again. Restoring or reinstating can reopen requests.

@@ -1,7 +1,9 @@
+import { fullPermissionSet } from '@sundae/libs/registry';
 import { IntlProvider } from 'use-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
+import { plannerApp } from '../../AppDefinition';
 import type {
   Candidate,
   CandidateAction,
@@ -14,10 +16,13 @@ import type {
 } from '../../contracts';
 import messages from '../../locales/en.json';
 import french from '../../locales/fr.json';
+import { plannerRights } from '../../permissions';
 import { newPlan } from './PlanFields';
 import { PlannerWorkspace } from './PlannerWorkspace';
 import { ServiceTeam } from './Team';
 import type { Navigate } from './usePlanNavigation';
+
+const admin = plannerRights(fullPermissionSet([plannerApp]));
 
 const service = {
   id: 'sun',
@@ -66,6 +71,7 @@ function board(
     verify?: PlannerActions['verify'];
     onNavigate?: Navigate;
     restricted?: boolean;
+    rights?: typeof admin;
     locale?: 'en' | 'fr';
   } = {},
 ) {
@@ -79,8 +85,7 @@ function board(
       <PlannerWorkspace
         workspaceKey="north"
         churchName="North"
-        canEdit
-        canPublish={false}
+        rights={options.rights ?? { ...admin, canPublish: false }}
         snapshot={{
           active,
           team: options.team ?? { positions: options.positions ?? [slides] },
@@ -247,6 +252,45 @@ describe(ServiceTeam, () => {
     await expect.element(page.getByRole('button', { name: /Slides/u })).toHaveFocus();
     expect(candidates).toHaveBeenCalledExactlyOnceWith(target);
     expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('lets a request sender contact an assigned volunteer without changing the team', async () => {
+    const candidates = vi.fn<CandidateAction>();
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const permissions = {
+      'planner.plans': ['read'],
+      'planner.drafts': ['read'],
+      'planner.scheduling': ['read'],
+    } as const;
+    const positions: TeamPosition[] = [{ ...slides, status: 'assigned', volunteer: grace }];
+    const options = { view: linked, positions, candidates, schedule };
+    const screen = await render(board({ ...options, rights: plannerRights(permissions) }));
+    const send = page.getByRole('button', { name: 'Send request' });
+    await expect.element(page.getByText('Grace Park').first()).toBeVisible();
+    await expect.element(send).not.toBeInTheDocument();
+    await screen.rerender(
+      board({
+        ...options,
+        rights: plannerRights({
+          ...permissions,
+          'planner.requests': ['write'],
+        }),
+      }),
+    );
+    await expect.element(send).toBeVisible();
+    await expect
+      .element(
+        page.getByRole('button', {
+          name: /^(Add position|Clear assignment|Change team|Add item|More actions)$/u,
+        }),
+      )
+      .not.toBeInTheDocument();
+    await send.click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      ...target,
+      type: 'request',
+    });
+    expect(candidates).not.toHaveBeenCalled();
   });
 
   it('assigns without sending and waits for a new snapshot for every request', async () => {

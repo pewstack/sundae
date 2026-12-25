@@ -74,7 +74,7 @@ function Assignment(props: PickerProps & { locked: boolean }) {
       </div>
       <DeliveryStatus entry={entry} plan={plan} />
       <div className="flex flex-wrap gap-2">
-        {!props.locked && entry.status === 'assigned' && (
+        {props.rights.canSendRequests && !props.locked && entry.status === 'assigned' && (
           <Button
             onClick={() => {
               void save.submit({ ...target, type: 'request' });
@@ -84,28 +84,34 @@ function Assignment(props: PickerProps & { locked: boolean }) {
             {t('send_request')}
           </Button>
         )}
-        {!props.locked && entry.status === 'pending' && entry.canRemind && (
-          <Button
-            variant="outline"
-            onClick={() => {
-              void save.submit({ ...target, type: 'remind' });
-            }}
-          >
-            <BellIcon aria-hidden="true" />
-            {t('remind')}
-          </Button>
-        )}
-        {!props.locked && entry.status === 'pending' && entry.canRetry && (
-          <Button
-            variant="outline"
-            onClick={() => {
-              void save.submit({ ...target, type: 'retry' });
-            }}
-          >
-            {t('retry')}
-          </Button>
-        )}
-        {(!plan.cancelled || entry.locksSchedule) && (
+        {props.rights.canSendRequests &&
+          !props.locked &&
+          entry.status === 'pending' &&
+          entry.canRemind && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                void save.submit({ ...target, type: 'remind' });
+              }}
+            >
+              <BellIcon aria-hidden="true" />
+              {t('remind')}
+            </Button>
+          )}
+        {props.rights.canSendRequests &&
+          !props.locked &&
+          entry.status === 'pending' &&
+          entry.canRetry && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                void save.submit({ ...target, type: 'retry' });
+              }}
+            >
+              {t('retry')}
+            </Button>
+          )}
+        {props.rights.canAssign && (!plan.cancelled || entry.locksSchedule) && (
           <Button
             variant="destructive-ghost"
             onClick={() => {
@@ -214,7 +220,9 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
           className="grid min-w-0 gap-3"
         >
           {entry.status !== 'open' && <Assignment {...props} locked={locked} />}
-          {!plan.cancelled && <PositionSettings {...props} locked={locked} />}
+          {props.rights.canManagePositions && !plan.cancelled && (
+            <PositionSettings {...props} locked={locked} />
+          )}
           {people === 'loading' && <output>{t('loading_people')}</output>}
           {canAssign && <VolunteerPicker picker={props.picker} role={entry.name} />}
         </fieldset>
@@ -251,14 +259,14 @@ export function TeamPicker(props: PickerProps) {
   const restriction = dutyRestriction(props);
   // Keep the search and choice when a resize replaces the panel with a dialog.
   const picker = useVolunteerPicker({
-    lookup: restriction || props.save.stale ? undefined : props.lookup,
+    lookup: !props.rights.canAssign || restriction || props.save.stale ? undefined : props.lookup,
     target: { id: plan.id, version: plan.version, positionId: entry.id },
     team: props.team,
     onVerify: props.onVerify,
     current: entry.status === 'declined' ? undefined : entry.volunteer?.userId,
   });
   const title =
-    !restriction && entry.status === 'open'
+    props.rights.canAssign && !restriction && entry.status === 'open'
       ? t('assign_position', { name: entry.name })
       : entry.name;
   const times = chronological(plan.times)

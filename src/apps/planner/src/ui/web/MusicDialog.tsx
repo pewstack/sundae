@@ -21,7 +21,7 @@ import type {
   Plan,
   PlannerActions,
   PlannerResult,
-  SongPlanActions,
+  AddSongActions,
 } from '../../contracts';
 import { maxItems } from '../../Order';
 import type { LeaveEditor } from './PlannerGuard';
@@ -237,7 +237,7 @@ export function ImportCollection(props: {
 }
 
 export function AddToPlan(props: {
-  actions: SongPlanActions;
+  actions: AddSongActions;
   song: Song;
   performanceKey: Song['key'];
 }) {

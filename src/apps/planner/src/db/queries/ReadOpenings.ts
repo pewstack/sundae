@@ -99,7 +99,7 @@ export async function readOpenings(options: {
     async (db) => {
       const scope = { db, churchId };
       const accounts = await roster(scope);
-      if (!accounts.get(userId)?.coordinator) {
+      if (!accounts.get(userId)?.rights.canViewTeam) {
         return null;
       }
       const now = new Date().toISOString();

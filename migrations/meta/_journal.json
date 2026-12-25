@@ -78,6 +78,13 @@
       "when": 1798140336839,
       "tag": "0010_planner_cascade_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798188240000,
+      "tag": "0011_planner_permissions",
+      "breakpoints": true
     }
   ]
 }

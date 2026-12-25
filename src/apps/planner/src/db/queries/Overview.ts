@@ -23,6 +23,7 @@ import {
   serviceSummary,
 } from '../../MultiWeek';
 import { orderedItems } from '../../Order';
+import type { PlannerRights } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { copyItemsSchema, overviewSchema } from '../../validations';
 import { appliesToService } from '../../Volunteers';
@@ -74,9 +75,9 @@ function inPeriod(source: Source, options: { churchId: string; period: Period })
   );
 }
 
-async function overviewRows(options: ChurchScope & { period: Period; canEdit: boolean }) {
-  const { db, canEdit } = options;
-  const source = canEdit ? plan : publication;
+async function overviewRows(options: ChurchScope & { period: Period; canViewDrafts: boolean }) {
+  const { db, canViewDrafts } = options;
+  const source = canViewDrafts ? plan : publication;
   return await db
     .select({
       id: source.id,
@@ -88,7 +89,7 @@ async function overviewRows(options: ChurchScope & { period: Period; canEdit: bo
       times: serviceTimes(source),
       cancelled: source.cancelled,
       version: source.version,
-      ...(canEdit ? {} : { service: publication.serviceName }),
+      ...(canViewDrafts ? {} : { service: publication.serviceName }),
     })
     .from(source)
     .where(inPeriod(source, options))
@@ -100,9 +101,13 @@ type Records = Awaited<ReturnType<typeof overviewRows>>;
 // Checking the array length can decompress a large order. Stop at the first
 // nonempty draft until the editor actually opens the source picker.
 export async function readCopySources(
-  options: ChurchScope & { canEdit: boolean; period: Period; firstOnly?: boolean },
+  options: ChurchScope & {
+    rights: PlannerRights;
+    period: Period;
+    firstOnly?: boolean;
+  },
 ) {
-  if (!options.canEdit) {
+  if (!options.rights.canEditOrder) {
     return [];
   }
   const query = options.db
@@ -114,10 +119,14 @@ export async function readCopySources(
 }
 
 export async function readCopyChoices(
-  options: ChurchScope & { canEdit: boolean; period: Period; source: unknown },
+  options: ChurchScope & {
+    rights: PlannerRights;
+    period: Period;
+    source: unknown;
+  },
 ): Promise<CopyChoice[] | null> {
   const target = copyItemsSchema.shape.source.safeParse(options.source);
-  if (!options.canEdit || !target.success) {
+  if (!options.rights.canEditOrder || !target.success) {
     return null;
   }
   const [record] = await options.db
@@ -151,13 +160,13 @@ async function overviewColumns(
   options: ChurchScope & {
     view: OverviewView;
     plans: OverviewSummary[];
-    canEdit: boolean;
+    canViewDrafts: boolean;
     music: boolean;
     byPlan?: Map<string, OverviewRole[]>;
   },
 ): Promise<OverviewPlan[]> {
-  const { db, churchId, view, plans, canEdit, music, byPlan } = options;
-  const source = canEdit ? plan : publication;
+  const { db, churchId, view, plans, canViewDrafts, music, byPlan } = options;
+  const source = canViewDrafts ? plan : publication;
   const filtered = filteredPlans(plans, view);
   const index = Math.max(
     0,
@@ -216,7 +225,7 @@ async function teamStats(
 ) {
   const { db, churchId, coordinatorId, records, period } = options;
   const accounts = await roster(options);
-  if (!accounts.get(coordinatorId)?.coordinator) {
+  if (!accounts.get(coordinatorId)?.rights.canViewTeam) {
     return null;
   }
   const people = new Map<string, Workload>();
@@ -281,17 +290,18 @@ async function teamStats(
 export async function readOverview(options: {
   db: Database;
   churchId: string;
-  canEdit: boolean;
+  rights: PlannerRights;
   coordinatorId?: string;
   songs?: Scope['songs'];
   view: unknown;
   now?: Date;
 }): Promise<Overview | null> {
   const parsed = overviewSchema.safeParse(options.view);
-  if (!parsed.success) {
+  if (!parsed.success || !options.rights.canRead) {
     return null;
   }
-  const { churchId, canEdit, coordinatorId } = options;
+  const { churchId, rights, coordinatorId } = options;
+  const { canViewDrafts } = rights;
   const { serviceTypeId, compare = false } = parsed.data;
   return await options.db.transaction(
     async (db) => {
@@ -310,12 +320,22 @@ export async function readOverview(options: {
       ) {
         return null;
       }
-      const setup = canEdit ? await readSnapshot({ ...scope, canEdit, view: 'templates' }) : null;
+      const setup = canViewDrafts
+        ? await readSnapshot({
+            ...scope,
+            rights,
+            view: rights.canCreate ? 'templates' : undefined,
+          })
+        : null;
       const types = setup?.types ?? (await publishedTypes(db, churchId));
       const names = new Map(types.map((type) => [type.id, type.name]));
-      const records = await overviewRows({ ...scope, period: range, canEdit });
+      const records = await overviewRows({
+        ...scope,
+        period: range,
+        canViewDrafts,
+      });
       const stats =
-        canEdit && coordinatorId
+        rights.canViewTeam && coordinatorId
           ? await teamStats({ ...scope, records, period, coordinatorId })
           : undefined;
       const plans = records.map(({ times, version, service, ...row }): OverviewSummary => {
@@ -331,15 +351,20 @@ export async function readOverview(options: {
               coverage: roleCoverage(positions.filter((role) => appliesToService(role, id))),
             }),
           })),
-          ...(canEdit && row.date >= period.from && { draft: { version } }),
+          ...(canViewDrafts && row.date >= period.from && { draft: { version } }),
         };
       });
-      const sources = await readCopySources({ ...scope, canEdit, period, firstOnly: true });
+      const sources = await readCopySources({
+        ...scope,
+        rights,
+        period,
+        firstOnly: true,
+      });
       const columns = await overviewColumns({
         ...scope,
         plans,
         view: parsed.data,
-        canEdit,
+        canViewDrafts,
         music: Boolean(options.songs),
         byPlan: stats?.byPlan,
       });

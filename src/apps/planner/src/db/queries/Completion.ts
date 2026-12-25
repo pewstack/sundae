@@ -3,6 +3,7 @@ import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Completion, Performance, PlannerResult, PlanSource } from '../../contracts';
 import { includesService, orderedItems } from '../../Order';
+import type { PlannerRights } from '../../permissions';
 import { completionSchema } from '../../validations';
 import {
   plannerCompletionTable as completion,
@@ -16,8 +17,7 @@ type Source = Pick<typeof publication.$inferSelect, 'order' | 'leaders'>;
 type CompletionScope = Scope & {
   db: Database;
   userId: string;
-  canEdit: boolean;
-  publisher?: { id: string };
+  rights: PlannerRights;
   target: PlanSource;
 };
 
@@ -94,7 +94,7 @@ async function loadReport(
     return 'unavailable';
   }
   const scope = await lockPlanAccess({ ...options, db });
-  if (!scope?.canPublish || (!scope.songs && hasLibrarySong(approved, serviceId))) {
+  if (!scope?.canReport || (!scope.songs && hasLibrarySong(approved, serviceId))) {
     return 'unavailable';
   }
   const [saved] = await db
@@ -118,12 +118,7 @@ export async function readCompletion(
   options: CompletionScope & { serviceId: unknown },
 ): Promise<Completion | null> {
   const parsed = completionSchema.shape.serviceId.safeParse(options.serviceId);
-  if (
-    !options.publisher ||
-    !options.canEdit ||
-    options.target.source !== 'published' ||
-    !parsed.success
-  ) {
+  if (!options.rights.canReport || options.target.source !== 'published' || !parsed.success) {
     return null;
   }
   return await options.db.transaction(async (db) => {
@@ -197,8 +192,8 @@ async function validateReport(
 export async function saveCompletion(
   options: CompletionScope & { input: unknown },
 ): Promise<PlannerResult> {
-  const { churchId, publisher, target } = options;
-  if (!publisher || !options.canEdit || target.source !== 'published') {
+  const { churchId, userId, target } = options;
+  if (!options.rights.canReport || target.source !== 'published') {
     return 'unavailable';
   }
   const parsed = completionSchema.safeParse(options.input);
@@ -234,7 +229,7 @@ export async function saveCompletion(
       songs,
       token: crypto.randomUUID(),
       updatedAt: new Date(),
-      authorId: publisher.id,
+      authorId: userId,
     };
     await db
       .insert(completion)

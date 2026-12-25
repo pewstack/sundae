@@ -122,14 +122,15 @@ function PlanRow(props: {
 export function PlanGroups(props: {
   snapshot: PlannerSnapshot;
   view: PlannerView;
-  canEdit: boolean;
+  canViewDrafts: boolean;
+  canCreate: boolean;
   onSave: PlannerActions['change'];
   navigation: PlanNavigation;
 }) {
   const t = useTranslations('Planner');
   const { plans, types, calendar } = props.snapshot;
   const groups = Map.groupBy(plans, (plan) => plan.serviceTypeId);
-  const showCoverage = props.canEdit && plans.some((plan) => plan.coverage);
+  const showCoverage = props.canViewDrafts && plans.some((plan) => plan.coverage);
   const showSeries = plans.some((plan) => plan.series?.trim());
   const withSeries = showCoverage
     ? '@xl/results:grid-cols-[1.4fr_1.2fr_1.3fr_0.9fr_1fr_1rem]'
@@ -165,7 +166,7 @@ export function PlanGroups(props: {
                   {name}
                 </Button>
               </h2>
-              {props.canEdit && type && (
+              {props.canCreate && type && (
                 <NewPlan
                   compact
                   initial={type}

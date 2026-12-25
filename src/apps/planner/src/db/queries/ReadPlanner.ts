@@ -1,8 +1,9 @@
 import { churchTable } from '@sundae/app-churches/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
-import type { Plan, PlannerSnapshot, PlannerView } from '../../contracts';
+import type { Plan, PlannerSnapshot, PlannerView, ServiceOrder } from '../../contracts';
 import { maxItems, withoutChartDetails } from '../../Order';
+import type { PlannerRights } from '../../permissions';
 import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { plannerViewSchema } from '../../validations';
 import {
@@ -26,13 +27,18 @@ const {
   ...planFields
 } = getTableColumns(plan);
 
+function withoutLeaderLinks(order: ServiceOrder) {
+  const items = order.items.map(({ positionId: _position, memberId: _member, ...item }) => item);
+  return { ...order, items };
+}
+
 async function detail(
   db: DbExecutor,
   options: {
     churchId: string;
     id: string;
     published: boolean;
-    canPublish: boolean;
+    rights: PlannerRights;
     coordinatorId?: string;
     songs?: Scope['songs'];
     types: PlannerSnapshot['types'];
@@ -69,11 +75,8 @@ async function detail(
       serviceName: _name,
       ...fields
     } = approved.record;
-    const items = fields.order.items.map(
-      ({ positionId: _position, memberId: _member, ...item }) => item,
-    );
     const completions =
-      options.canPublish && !fields.cancelled
+      options.rights.canReport && !fields.cancelled
         ? await completionStatuses(
             { db, churchId, songs: options.songs },
             approved.record,
@@ -83,7 +86,7 @@ async function detail(
     return {
       active: {
         ...fields,
-        order: { ...fields.order, items },
+        order: withoutLeaderLinks(fields.order),
         starts: approved.starts,
       },
       publication: metadata,
@@ -100,11 +103,17 @@ async function detail(
   }
   const { order, choices, leaders } = await resolveLeaders({ db, churchId, coordinatorId }, active);
   return {
-    active: { ...active, order },
-    leaders: choices,
+    active: {
+      ...active,
+      order:
+        options.rights.canEditOrder || options.rights.canPublish
+          ? order
+          : withoutLeaderLinks(order),
+    },
+    leaders: options.rights.canEditOrder ? choices : undefined,
     publication: metadata,
     requiresSongsToPublish:
-      options.canPublish && requiresSongsToPublish(order, approved?.record.order),
+      options.rights.canPublish && requiresSongsToPublish(order, approved?.record.order),
     pendingChanges: planChanges(
       { ...active, order, leaders, serviceName: type.name },
       approved?.record,
@@ -129,7 +138,7 @@ export async function publishedTypes(db: DbExecutor, churchId: string) {
 }
 
 async function prepareMusic(
-  scope: Scope & { canEdit: boolean },
+  scope: ReadScope,
   selection: {
     selected: NonNullable<Awaited<ReturnType<typeof detail>>>;
     accounts?: Awaited<ReturnType<typeof roster>>;
@@ -145,10 +154,11 @@ async function prepareMusic(
   }
   if (
     !scope.coordinatorId ||
-    !scope.canEdit ||
     active.cancelled ||
     active.archived ||
-    !(selected.pendingChanges ? scope.songs : selected.completions?.length)
+    !(selected.pendingChanges
+      ? scope.songs && scope.rights.canEditOrder
+      : selected.completions?.length)
   ) {
     return undefined;
   }
@@ -158,27 +168,31 @@ async function prepareMusic(
     .map(({ userId, name }) => ({ userId, name }));
 }
 
-type ReadScope = Scope & { canEdit: boolean; publisher?: { id: string } };
+type ReadScope = Scope & { rights: PlannerRights };
 
 async function verifiedCoordinator(
   scope: ReadScope,
   view: PlannerView,
 ): Promise<string | undefined> {
-  const { canEdit, coordinatorId, publisher } = scope;
-  if (!canEdit || !coordinatorId || (view.published && !(view.plan && publisher))) {
+  const { rights, coordinatorId } = scope;
+  if (
+    !rights.canViewTeam ||
+    !coordinatorId ||
+    (view.published && !(view.plan && rights.canReport))
+  ) {
     return undefined;
   }
   const accounts = await roster(scope, [coordinatorId]);
-  return accounts.get(coordinatorId)?.coordinator ? coordinatorId : undefined;
+  return accounts.get(coordinatorId)?.rights.canViewTeam ? coordinatorId : undefined;
 }
 
 export async function readSnapshot(
   options: ReadScope & { view?: PlannerView | 'templates' },
 ): Promise<PlannerSnapshot | null> {
-  const { db, churchId, canEdit } = options;
+  const { db, churchId, rights } = options;
   const templates = options.view === 'templates';
   const parsed = plannerViewSchema.optional().safeParse(templates ? undefined : options.view);
-  if (!parsed.success || (!canEdit && templates)) {
+  if (!parsed.success || !rights.canRead || (templates && !rights.canViewTemplates)) {
     return null;
   }
   const view = parsed.data;
@@ -189,7 +203,7 @@ export async function readSnapshot(
   if (!church) {
     return null;
   }
-  const published = !canEdit || Boolean(view?.published);
+  const published = !rights.canViewDrafts || Boolean(view?.published);
   const types = published
     ? await publishedTypes(db, churchId)
     : await db
@@ -242,7 +256,7 @@ export async function readSnapshot(
     types,
     coordinatorId,
     songs: options.songs,
-    canPublish: Boolean(canEdit && options.publisher),
+    rights,
   });
   if (!selected) {
     return null;
@@ -266,9 +280,8 @@ export async function readSnapshot(
 export async function readPlanner(options: {
   db: Database;
   churchId: string;
-  canEdit: boolean;
+  rights: PlannerRights;
   songs?: Scope['songs'];
-  publisher?: { id: string };
   coordinatorId?: string;
   view?: PlannerView | 'templates';
 }): Promise<PlannerSnapshot | null> {
@@ -286,9 +299,9 @@ export async function readPlanner(options: {
 export async function readSongDestinations(options: {
   db: Database;
   churchId: string;
-  canEdit: boolean;
+  rights: PlannerRights;
 }) {
-  if (!options.canEdit) {
+  if (!options.rights.canEditOrder) {
     return [];
   }
   const time = firstService(plan);

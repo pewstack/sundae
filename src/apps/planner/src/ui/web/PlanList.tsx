@@ -101,7 +101,8 @@ function Pagination(props: {
 
 export function PlanList(props: {
   snapshot: PlannerSnapshot;
-  canEdit: boolean;
+  canViewDrafts: boolean;
+  canCreate: boolean;
   view: PlannerView;
   scheduleLink?: string;
   onSave: PlannerActions['change'];
@@ -109,7 +110,7 @@ export function PlanList(props: {
 }) {
   const t = useTranslations('Planner');
   const { view, snapshot } = props;
-  const tabs: PlannerView['tab'][] = props.canEdit
+  const tabs: PlannerView['tab'][] = props.canViewDrafts
     ? ['upcoming', 'past', 'archived']
     : ['upcoming', 'past'];
   const filtered = Boolean(view.search ?? view.serviceTypeId);

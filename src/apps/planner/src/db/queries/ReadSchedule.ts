@@ -167,7 +167,7 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
   const personal = personalPage !== undefined;
   const accounts = scope.accounts ?? (await roster(scope, personal ? [userId] : undefined));
   const actor = accounts.get(userId);
-  if (!actor || (!personal && !actor.coordinator)) {
+  if (!actor || (!personal && !actor.rights.canViewTeam)) {
     return null;
   }
   const { rows, hasNext } = await dutyRows(scope, { membership: actor.membership, now });
@@ -325,7 +325,7 @@ async function readLockedTeam(
   }
   const ids = visible.flatMap((row) => (row.userId ? [row.userId] : []));
   const accounts = await roster(scope, [scope.userId, ...ids]);
-  if (!accounts.get(scope.userId)?.coordinator) {
+  if (!accounts.get(scope.userId)?.rights.canViewTeam) {
     return undefined;
   }
   return {

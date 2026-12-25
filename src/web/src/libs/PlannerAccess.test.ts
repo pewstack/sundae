@@ -77,9 +77,19 @@ const params = { locale: 'en', organizationSlug: 'acme', churchSlug: 'north' };
 const organization = { id: 'org', slug: params.organizationSlug, name: 'Acme' };
 const church = { id: 'north', slug: params.churchSlug, name: 'North', organizationId: 'org' };
 const reader = { 'planner.plans': ['read'] } as const;
-const editor = { 'planner.plans': ['read', 'write'] } as const;
-const coordinator = { ...editor, 'planner.scheduling': ['write'] } as const;
-const publisher = { ...editor, 'planner.publication': ['write'] } as const;
+const drafts = { ...reader, 'planner.drafts': ['read'] } as const;
+const editor = {
+  ...drafts,
+  'planner.order': ['write'],
+  'planner.creation': ['write'],
+} as const;
+const teamReader = { ...drafts, 'planner.scheduling': ['read'] } as const;
+const coordinator = {
+  ...editor,
+  'planner.scheduling': ['read', 'write'],
+} as const;
+const publisher = { ...drafts, 'planner.publication': ['write'] } as const;
+const reporter = { ...reader, 'planner.reports': ['write'] } as const;
 const list = { tab: 'upcoming', page: 1, search: 'Water', day: '2027-05-09' } as const;
 const summary = {
   id: crypto.randomUUID(),
@@ -148,6 +158,94 @@ function openWorkspace() {
 
 describe(getPlannerAccess, () => {
   beforeEach(openWorkspace);
+
+  const assign = { ...source, type: 'assign', positionId, userId: 'sam' } as const;
+  const message = { ...source, type: 'request', positionId } as const;
+  const order = { ...source, type: 'order', order: active.order } as const;
+  const library = { 'songs.library': ['read'] } as const;
+  const target = {
+    ...params,
+    userId: 'planner',
+    churchId: church.id,
+    organizationId: church.organizationId,
+  };
+
+  it('keeps team readers out of assignment and messaging actions', async () => {
+    grant(teamReader);
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const { actions } = await getPlannerAccess(params, teams);
+    expect(actions.candidates).toBeUndefined();
+    await expect(actions.schedule?.(assign)).resolves.toBe('unavailable');
+    await expect(actions.schedule?.(message)).resolves.toBe('unavailable');
+    expect(changeSchedule).not.toHaveBeenCalled();
+  });
+
+  it('permits requests independently of assignment and order editing until revoked', async () => {
+    grant({ ...teamReader, 'planner.requests': ['write'] });
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const { actions } = await getPlannerAccess(params, teams);
+    vi.mocked(changeSchedule).mockResolvedValueOnce('ok');
+    await expect(actions.schedule?.(message)).resolves.toBe('ok');
+    await expect(actions.schedule?.(assign)).resolves.toBe('unavailable');
+    await expect(actions.change(order)).resolves.toBe('unavailable');
+    grant(coordinator);
+    await expect(actions.schedule?.(message)).resolves.toBe('unavailable');
+    expect(changeSchedule).toHaveBeenCalledOnce();
+  });
+
+  it('permits order editing independently of plan details and shared templates', async () => {
+    grant({ ...drafts, 'planner.order': ['write'] });
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
+    const { actions } = await getPlannerAccess(params, { ...list, plan: active.id });
+    vi.mocked(changePlanner).mockResolvedValueOnce('ok');
+    await expect(actions.change(order)).resolves.toBe('ok');
+    await expect(actions.change({ type: 'plan', plan: active })).resolves.toBe('unavailable');
+    await expect(actions.change({ ...source, type: 'saveTemplate', name: 'Sunday' })).resolves.toBe(
+      'unavailable',
+    );
+    grant(drafts);
+    await expect(actions.verify()).resolves.toBeNull();
+    await expect(actions.change(order)).resolves.toBe('unavailable');
+  });
+
+  it('removes multi-week editing after a downgrade to draft read access', async () => {
+    grant(editor);
+    vi.mocked(readOverview).mockResolvedValue(overview);
+    const multi = await getOverviewAccess(params, period);
+    grant(drafts);
+    const refreshed = await getOverviewAccess(params, period);
+    expect(refreshed.actions).toBeUndefined();
+    await expect(multi.actions?.copy(copy)).resolves.toBe('unavailable');
+    await expect(multi.actions?.sources()).resolves.toBeNull();
+    expect(copyItems).not.toHaveBeenCalled();
+  });
+
+  it('removes Add to plan in Songs without exposing music history', async () => {
+    grant({ ...drafts, ...library, 'planner.order': ['write'] });
+    const songs = await getSongPlanActions(target);
+    expect(songs?.add).toBeDefined();
+    expect(songs?.history).toBeUndefined();
+    grant({ ...drafts, ...library });
+    await expect(songs?.add?.plans()).resolves.toBeNull();
+    await expect(
+      songs?.add?.append({
+        ...source,
+        type: 'appendSong',
+        revisionId: crypto.randomUUID(),
+        key: 'G',
+      }),
+    ).resolves.toBe('unavailable');
+    expect(changePlanner).not.toHaveBeenCalled();
+  });
+
+  it('offers history in Songs without exposing draft editing', async () => {
+    grant({ ...reader, ...library, 'planner.history': ['read'] });
+    const history = await getSongPlanActions(target);
+    expect(history?.add).toBeUndefined();
+    expect(history?.history).toBeDefined();
+    grant({ ...reader, ...library });
+    await expect(history?.history?.({ page: 0, filter: 'all', search: '' })).resolves.toBeNull();
+  });
 
   it('revokes a filtered index with only coverage when an editor loses scheduling', async () => {
     const coverage = { required: 9, accepted: 8 };
@@ -343,9 +441,9 @@ describe(getPlannerAccess, () => {
   it('drops staffing targets for readers without granting publisher controls', async () => {
     grant({ ...reader, 'planner.publication': ['write'] });
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
-    const { actions, view, canPublish } = await getPlannerAccess(params, teams);
+    const { actions, view, rights } = await getPlannerAccess(params, teams);
     expect(view).toStrictEqual({ ...list, plan: active.id });
-    expect(canPublish).toBeFalsy();
+    expect(rights.canPublish).toBeFalsy();
     expect(actions.schedule).toBeUndefined();
     expect(actions.candidates).toBeUndefined();
     expect(actions.completion).toBeUndefined();
@@ -398,7 +496,7 @@ describe(getPlannerAccess, () => {
   });
 
   it('loads one report from the published version with current Songs access', async () => {
-    grant({ ...publisher, 'songs.library': ['read'] });
+    grant({ ...reporter, 'songs.library': ['read'] });
     const serviceId = crypto.randomUUID();
     const completions = [{ serviceId, completed: false }];
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions });
@@ -406,7 +504,7 @@ describe(getPlannerAccess, () => {
     expect(actions.candidates).toBeUndefined();
     await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
     expect(readCompletion).not.toHaveBeenCalled();
-    grant(publisher);
+    grant(reporter);
     await actions.completion?.load(serviceId);
     expect(readCompletion).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -418,10 +516,10 @@ describe(getPlannerAccess, () => {
   });
 
   it.each([
-    { lost: 'publication', remaining: editor },
-    { lost: 'edit', remaining: { ...reader, 'planner.publication': ['write'] } as const },
+    { lost: 'reporting', remaining: publisher },
+    { lost: 'read', remaining: { 'planner.reports': ['write'] } as const },
   ])('closes completion reporting after loss of the $lost grant', async ({ remaining }) => {
-    grant(publisher);
+    grant(reporter);
     const report = { serviceId: crypto.randomUUID(), token: null, songs: [] };
     const completions = [{ serviceId: report.serviceId, completed: false }];
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions });
@@ -575,7 +673,12 @@ describe(getScheduleAccess, () => {
 });
 
 async function plannerWrites() {
-  grant({ ...coordinator, ...publisher, 'songs.library': ['read'] });
+  grant({
+    ...coordinator,
+    ...publisher,
+    ...reporter,
+    'songs.library': ['read'],
+  });
   const report = { serviceId: crypto.randomUUID(), token: null, songs: [] };
   const completions = [{ serviceId: report.serviceId, completed: false }];
   vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions });
@@ -598,7 +701,7 @@ async function plannerWrites() {
   return {
     change: async () =>
       await draft.actions.change({ ...source, type: 'order', order: active.order }),
-    append: async () => await songs?.append(song),
+    append: async () => await songs?.add?.append(song),
     completion: async () => await actions.completion?.save(report),
     batch: async () => await plans.actions?.batch(rotation, 'review'),
     copy: async () => await plans.actions?.copy(copy),

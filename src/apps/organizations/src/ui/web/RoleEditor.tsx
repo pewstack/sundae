@@ -101,15 +101,15 @@ const RoleRow = (props: {
                 </span>
               </AccordionTrigger>
               <AccordionContent>
-                <div className="grid gap-1 sm:ps-7">
+                <div className="grid gap-3 sm:ps-7">
                   {resources.map((resource) => (
                     <div key={resource.key} className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                      <span
-                        className="min-w-0 flex-1 basis-44 text-body-sm"
-                        title={resource.description}
-                      >
-                        {resource.title}
-                      </span>
+                      <div className="min-w-0 flex-1 basis-52">
+                        <p className="text-body-sm text-heading">{resource.title}</p>
+                        <p className="text-caption text-subtle-foreground">
+                          {resource.description}
+                        </p>
+                      </div>
                       {resource.actions.map((action) => {
                         const actionLabel =
                           action === 'read' ? t('permission_read') : t('permission_write');

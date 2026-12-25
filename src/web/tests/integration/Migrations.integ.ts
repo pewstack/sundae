@@ -2,8 +2,10 @@ import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mock } from 'node:test';
 import { expect, test } from '@playwright/test';
+import { plannerRights } from '@sundae/app-planner/permissions';
 import { readMusicHistory } from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
+import type { PermissionSet } from '@sundae/libs/registry';
 import { buildObjectKey } from '@sundae/libs/storage/keys';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import journal from '../../../../migrations/meta/_journal.json' with { type: 'json' };
@@ -63,6 +65,64 @@ test.describe('Drizzle migrations', () => {
 
   test('installs Planner on a fresh database', async () => {
     await withPostgres(migrateTwice);
+  });
+
+  test('preserves legacy Planner duties without activating dormant grants', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 10);
+      await db.$client.query(`
+        INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
+        INSERT INTO church (id, name, slug, organization_id) VALUES ('north', 'North', 'north', 'org');
+        INSERT INTO church_role (id, church_id, name, permission) VALUES
+          ('member', 'north', 'member', '{"planner.plans":["read"],"planner.publication":["write"]}'),
+          ('editor', 'north', 'editor', '{"planner.plans":["write","read"],"songs.library":["read"]}'),
+          ('lead', 'north', 'lead', '{"planner.plans":["read","write"],"planner.scheduling":["write"],"planner.publication":["write"]}'),
+          ('unused', 'north', 'unused', '{"planner.plans":["write"],"planner.scheduling":["write"]}');
+      `);
+      await migrateTwice(db);
+      const roles = await db.$client.query<{
+        id: string;
+        permission: PermissionSet;
+      }>('SELECT id, permission::jsonb AS permission FROM church_role ORDER BY id');
+      const editor = {
+        'planner.plans': ['read'],
+        'planner.drafts': ['read', 'write'],
+        'planner.creation': ['write'],
+        'planner.order': ['write'],
+        'planner.serviceTypes': ['write'],
+        'planner.templates': ['write'],
+        'planner.status': ['write'],
+        'planner.history': ['read'],
+      };
+      expect(roles.rows).toEqual([
+        { id: 'editor', permission: { ...editor, 'songs.library': ['read'] } },
+        {
+          id: 'lead',
+          permission: {
+            ...editor,
+            'planner.publication': ['write'],
+            'planner.reports': ['write'],
+            'planner.scheduling': ['read', 'write'],
+            'planner.positions': ['write'],
+            'planner.requests': ['write'],
+          },
+        },
+        {
+          id: 'member',
+          permission: {
+            'planner.plans': ['read'],
+            'planner.publication': ['write'],
+          },
+        },
+        {
+          id: 'unused',
+          permission: {
+            'planner.plans': ['write'],
+            'planner.scheduling': ['write'],
+          },
+        },
+      ]);
+    });
   });
 
   test('preserves the church logo when upgrading to Planner from main', async () => {
@@ -247,7 +307,10 @@ test.describe('Drizzle migrations', () => {
       const scope = {
         db,
         churchId: 'north',
-        canEdit: true,
+        rights: plannerRights({
+          'planner.plans': ['read'],
+          'planner.history': ['read'],
+        }),
         songs: { userId: 'editor', canEdit: false },
         now: new Date('2026-03-30T03:59:00Z'),
       };

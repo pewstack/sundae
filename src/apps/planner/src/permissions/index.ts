@@ -1,28 +1,139 @@
-import type { AppPermission } from '@sundae/libs/registry';
+import type { AppPermission, PermissionAction, PermissionSet } from '@sundae/libs/registry';
+import type { PlannerChange, ScheduleChange } from '../contracts';
 
 export const plannerResources = {
   plans: 'planner.plans',
+  drafts: 'planner.drafts',
+  creation: 'planner.creation',
+  order: 'planner.order',
+  templates: 'planner.templates',
+  serviceTypes: 'planner.serviceTypes',
   publication: 'planner.publication',
+  status: 'planner.status',
   scheduling: 'planner.scheduling',
+  positions: 'planner.positions',
+  requests: 'planner.requests',
+  reports: 'planner.reports',
+  history: 'planner.history',
 } as const;
 
+type Resource = keyof typeof plannerResources;
+
+function resource<Name extends Resource>(name: Name, actions: readonly PermissionAction[]) {
+  return {
+    key: plannerResources[name],
+    actions,
+    titleTransKey: `Planner.permissions.${name}`,
+    descrTransKey: `Planner.permissions.${name}_description`,
+  } as const;
+}
+
 export const plannerPermissions = [
-  {
-    key: plannerResources.plans,
-    actions: ['read', 'write'],
-    titleTransKey: 'Planner.permissions.plans',
-    descrTransKey: 'Planner.permissions.plans_description',
-  },
-  {
-    key: plannerResources.publication,
-    actions: ['write'],
-    titleTransKey: 'Planner.permissions.publication',
-    descrTransKey: 'Planner.permissions.publication_description',
-  },
-  {
-    key: plannerResources.scheduling,
-    actions: ['write'],
-    titleTransKey: 'Planner.permissions.scheduling',
-    descrTransKey: 'Planner.permissions.scheduling_description',
-  },
+  resource('plans', ['read']),
+  resource('drafts', ['read', 'write']),
+  resource('creation', ['write']),
+  resource('order', ['write']),
+  resource('templates', ['write']),
+  resource('serviceTypes', ['write']),
+  resource('publication', ['write']),
+  resource('status', ['write']),
+  resource('scheduling', ['read', 'write']),
+  resource('positions', ['write']),
+  resource('requests', ['write']),
+  resource('reports', ['write']),
+  resource('history', ['read']),
 ] as const satisfies readonly AppPermission<string>[];
+
+/**
+ * Resolves the same prerequisites for navigation, server actions and locked roster reads.
+ * @param grant Current church permissions.
+ * @returns The Planner operations available in this church.
+ */
+export function plannerRights(grant: PermissionSet) {
+  const read = (key: Resource) => grant[plannerResources[key]]?.includes('read') ?? false;
+  const write = (key: Resource) => grant[plannerResources[key]]?.includes('write') ?? false;
+  const canRead = read('plans');
+  const canViewDrafts = canRead && read('drafts');
+  const canCreate = canViewDrafts && write('creation');
+  const canSaveTemplates = canViewDrafts && write('templates');
+  const canViewTeam = canViewDrafts && read('scheduling');
+  return {
+    canRead,
+    canViewDrafts,
+    canEditDetails: canViewDrafts && write('drafts'),
+    canCreate,
+    canEditOrder: canViewDrafts && write('order'),
+    canSaveTemplates,
+    canViewTemplates: canCreate || canSaveTemplates,
+    canManageTypes: canViewDrafts && write('serviceTypes'),
+    canPublish: canViewDrafts && write('publication'),
+    canChangeStatus: canViewDrafts && write('status'),
+    canViewTeam,
+    canAssign: canViewTeam && write('scheduling'),
+    canManagePositions: canViewTeam && write('positions'),
+    canSendRequests: canViewTeam && write('requests'),
+    canReport: canRead && write('reports'),
+    canViewHistory: canRead && read('history'),
+  };
+}
+
+export type PlannerRights = ReturnType<typeof plannerRights>;
+
+export function canChangePlan(rights: PlannerRights, change: PlannerChange) {
+  switch (change?.type) {
+    case 'serviceType': {
+      return rights.canManageTypes;
+    }
+    case 'plan': {
+      return change.plan?.version === 0 ? rights.canCreate : rights.canEditDetails;
+    }
+    case 'copy':
+    case 'useTemplate': {
+      return rights.canCreate;
+    }
+    case 'order':
+    case 'appendSong':
+    case 'importCollection': {
+      return rights.canEditOrder;
+    }
+    case 'saveTemplate': {
+      return rights.canSaveTemplates;
+    }
+    case 'publish': {
+      return rights.canPublish;
+    }
+    case 'cancel':
+    case 'archive': {
+      // Published status changes additionally require publishing access under the row lock.
+      return rights.canChangeStatus;
+    }
+    default: {
+      return false;
+    }
+  }
+}
+
+export function canChangeSchedule(rights: PlannerRights, change: ScheduleChange) {
+  switch (change?.type) {
+    case 'availability':
+    case 'respond': {
+      return rights.canRead;
+    }
+    case 'position':
+    case 'regroup':
+    case 'remove': {
+      return rights.canManagePositions;
+    }
+    case 'assign': {
+      return rights.canAssign;
+    }
+    case 'request':
+    case 'remind':
+    case 'retry': {
+      return rights.canSendRequests;
+    }
+    default: {
+      return false;
+    }
+  }
+}

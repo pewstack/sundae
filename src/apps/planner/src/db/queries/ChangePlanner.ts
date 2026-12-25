@@ -9,6 +9,8 @@ import type {
   ServiceType,
 } from '../../contracts';
 import { copySchedule, reconcileOrder, validOrderScope } from '../../Order';
+import { canChangePlan } from '../../permissions';
+import type { PlannerRights } from '../../permissions';
 import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { chronological } from '../../Schedule';
 import { plannerChangeSchema } from '../../validations';
@@ -183,7 +185,7 @@ async function validMembers(
     : await roster(scope, ids);
   if (actor) {
     const coordinator = accounts.get(actor);
-    if (!coordinator?.coordinator || !coordinator.canReadSongs) {
+    if (!coordinator?.rights.canViewTeam || !coordinator.canReadSongs) {
       return false;
     }
   }
@@ -439,7 +441,7 @@ async function changeStatus(
     .where(approved)
     .for('update');
   const access = await lockPlanAccess({ db, churchId, userId, publisher });
-  if (!access || (published && !access.canPublish)) {
+  if (!access?.canChangeStatus || (published && !access.canPublish)) {
     return 'unavailable';
   }
   // Apply only the explicit status change to members, never pending edits.
@@ -519,18 +521,21 @@ export async function changePlanner(options: {
   db: Database;
   churchId: string;
   userId: string;
-  canEdit: boolean;
+  rights: PlannerRights;
   coordinatorId?: string;
   songs?: Scope['songs'];
   publisher?: ChangeScope['publisher'];
   change: unknown;
 }): Promise<PlannerResult> {
-  if (!options.canEdit) {
+  if (!options.rights.canViewDrafts) {
     return 'unavailable';
   }
   const parsed = plannerChangeSchema.safeParse(options.change);
   if (!parsed.success) {
     return 'invalid';
+  }
+  if (!canChangePlan(options.rights, parsed.data)) {
+    return 'unavailable';
   }
   try {
     return await options.db.transaction(

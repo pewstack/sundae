@@ -10,6 +10,7 @@ import type {
   ScheduleChange,
   ScheduleEmail,
 } from '../../contracts';
+import { canChangeSchedule } from '../../permissions';
 import { scheduleChangeSchema } from '../../validations';
 import { remainingDuty } from '../../Volunteers';
 import {
@@ -277,7 +278,7 @@ async function apply(options: {
       .where(positionTarget(scope, target));
     return 'ok';
   }
-  if (!actor.coordinator) {
+  if (!canChangeSchedule(actor.rights, change)) {
     return 'unavailable';
   }
   if (change.type === 'position') {
@@ -468,14 +469,10 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
     }
     const accounts = await roster({ ...scope, lock: 'dispatch' }, [userId, row.userId]);
     const recipient = assignee(row, accounts);
-    const coordinator = accounts.get(userId)?.coordinator;
-    if (
-      !coordinator ||
-      !recipient ||
-      (await staleWarnings(scope, { row, accounts, booked: true }))
-    ) {
+    const canSend = accounts.get(userId)?.rights.canSendRequests;
+    if (!canSend || !recipient || (await staleWarnings(scope, { row, accounts, booked: true }))) {
       await finishDelivery({ ...blocked, outcome: 'failed' });
-      return coordinator ? 'conflict' : 'unavailable';
+      return canSend ? 'conflict' : 'unavailable';
     }
     if (!recipient.verifiedEmail) {
       await finishDelivery({ ...blocked, outcome: 'unverified' });

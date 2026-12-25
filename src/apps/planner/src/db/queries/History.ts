@@ -13,6 +13,7 @@ import type {
   SongHistoryView,
 } from '../../contracts';
 import { initialHistory, songPageSize } from '../../History';
+import type { PlannerRights } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { historyQuerySchema, recallSchema } from '../../validations';
 import {
@@ -27,7 +28,7 @@ import { planStatus } from './Music';
 import type { Scope } from './Music';
 import { assignee, roster } from './Volunteers';
 
-type MusicScope = Scope & { canEdit: boolean };
+type MusicScope = Scope & { rights: PlannerRights };
 
 const appearancePageSize = 12;
 type HistoryPeriod = { churchId: string; from: string; through: string; instant: string };
@@ -203,7 +204,7 @@ export async function readMusicHistory(
   const parsed = historyQuerySchema.safeParse(
     scope.query === undefined ? initialHistory : scope.query,
   );
-  if (!scope.canEdit || !scope.songs || !parsed.success) {
+  if (!scope.rights.canViewHistory || !scope.songs || !parsed.success) {
     return null;
   }
   const calendar = await churchCalendar(scope);
@@ -271,7 +272,13 @@ async function selectedLeader(
 
 export async function recallKey(scope: MusicScope & { target: PlanSource; input: unknown }) {
   const parsed = recallSchema.safeParse(scope.input);
-  if (!parsed.success || !scope.canEdit || !scope.songs || scope.target.source !== 'draft') {
+  if (
+    !parsed.success ||
+    !scope.rights.canEditOrder ||
+    !scope.rights.canViewHistory ||
+    !scope.songs ||
+    scope.target.source !== 'draft'
+  ) {
     return null;
   }
   const status = await planStatus(scope);

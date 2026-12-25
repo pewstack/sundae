@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, PlanTime, Recurrence } from '../../contracts';
 import { recurrenceDates } from '../../MultiWeek';
 import { copySchedule, revisionIds, validOrderScope } from '../../Order';
+import type { PlannerRights } from '../../permissions';
 import { batchSchema } from '../../validations';
 import {
   plannerPlanTable as plan,
@@ -175,13 +176,13 @@ async function repeat(
 export async function planBatch(options: {
   db: Database;
   churchId: string;
-  canEdit: boolean;
+  rights: PlannerRights;
   coordinatorId?: string;
   songs?: Scope['songs'];
   input: unknown;
   fingerprint?: string;
 }): Promise<BatchReview | PlannerResult> {
-  if (!options.canEdit) {
+  if (!options.rights.canViewDrafts) {
     return 'unavailable';
   }
   const parsed = batchSchema.safeParse(options.input);
@@ -189,6 +190,9 @@ export async function planBatch(options: {
     return 'invalid';
   }
   const { data } = parsed;
+  if (data.type === 'repeat' ? !options.rights.canCreate : !options.rights.canAssign) {
+    return 'unavailable';
+  }
   return await options.db.transaction(async (db) => {
     const scope = {
       db,

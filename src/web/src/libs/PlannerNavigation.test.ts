@@ -257,7 +257,9 @@ const menu = (options: {
   offered: string[];
   enabledIds: string[];
   read: boolean;
-  write?: boolean;
+  drafts?: boolean;
+  create?: boolean;
+  history?: boolean;
   schedule?: boolean;
   songs?: boolean;
 }) => {
@@ -269,9 +271,12 @@ const menu = (options: {
     canAccessPublicApp: () => false,
     permissions: options.read
       ? {
-          'planner.plans': options.write ? ['read', 'write'] : ['read'],
+          'planner.plans': ['read'],
+          ...(options.drafts ? { 'planner.drafts': ['read'] } : {}),
+          ...(options.create ? { 'planner.creation': ['write'] } : {}),
+          ...(options.history ? { 'planner.history': ['read'] } : {}),
           ...(options.songs ? { 'songs.library': ['read'] } : {}),
-          ...(options.schedule ? { 'planner.scheduling': ['write'] } : {}),
+          ...(options.schedule ? { 'planner.scheduling': ['read'] } : {}),
         }
       : {},
   });
@@ -286,7 +291,9 @@ describe('Planner navigation', () => {
       '/planner/my-schedule',
       '/planner/service-types',
     ]);
-    expect(menu({ ...active, write: true })[0]?.sections.map((entry) => entry.path)).toStrictEqual([
+    expect(
+      menu({ ...active, drafts: true, create: true })[0]?.sections.map((entry) => entry.path),
+    ).toStrictEqual([
       '/planner',
       '/planner/overview',
       '/planner/my-schedule',
@@ -298,15 +305,21 @@ describe('Planner navigation', () => {
     expect(menu({ ...active, read: false })).toStrictEqual([]);
   });
 
-  it('shows music history only to editors with an enabled library and read permission', () => {
+  it('requires history access and an enabled readable library', () => {
     const apps = ['planner', 'songs'];
-    const options = { offered: apps, enabledIds: apps, read: true, write: true, songs: true };
+    const options = {
+      offered: apps,
+      enabledIds: apps,
+      read: true,
+      history: true,
+      songs: true,
+    };
     const sections = (changes: Partial<typeof options>) =>
       menu({ ...options, ...changes })
         .find((app) => app.id === 'planner')
         ?.sections.map((entry) => entry.path);
     expect(sections({})).toContain('/planner/music-history');
-    expect(sections({ write: false })).not.toContain('/planner/music-history');
+    expect(sections({ history: false })).not.toContain('/planner/music-history');
     expect(sections({ songs: false })).not.toContain('/planner/music-history');
     expect(sections({ enabledIds: ['planner'] })).not.toContain('/planner/music-history');
   });
@@ -314,7 +327,7 @@ describe('Planner navigation', () => {
   it('limits unfilled positions to coordinators with draft access', () => {
     const active = { offered: ['planner'], enabledIds: ['planner'], read: true };
     expect(
-      menu({ ...active, write: true, schedule: true })[0]?.sections.map((entry) => entry.path),
+      menu({ ...active, drafts: true, schedule: true })[0]?.sections.map((entry) => entry.path),
     ).toContain('/planner/openings');
     expect(
       menu({ ...active, schedule: true })[0]?.sections.map((entry) => entry.path),

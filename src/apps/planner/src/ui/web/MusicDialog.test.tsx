@@ -4,7 +4,7 @@ import { IntlProvider } from 'use-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
-import type { SongDestination, SongPlanActions } from '../../contracts';
+import type { SongDestination, AddSongActions } from '../../contracts';
 import messages from '../../locales/en.json';
 import { AddToPlan } from './MusicDialog';
 
@@ -39,9 +39,9 @@ const plan: SongDestination = {
 };
 
 async function openDialog() {
-  const plans = vi.fn<SongPlanActions['plans']>().mockResolvedValue([plan]);
-  const append = vi.fn<SongPlanActions['append']>().mockResolvedValue('ok');
-  const actions = { plans, append, history: vi.fn<SongPlanActions['history']>() };
+  const plans = vi.fn<AddSongActions['plans']>().mockResolvedValue([plan]);
+  const append = vi.fn<AddSongActions['append']>().mockResolvedValue('ok');
+  const actions = { plans, append };
   await render(
     <IntlProvider locale="en" messages={messages} timeZone="UTC">
       <AddToPlan song={song} performanceKey="D" actions={actions} />

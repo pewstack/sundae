@@ -1,6 +1,7 @@
 'use client';
 
 import type { Overview, OverviewActions, OverviewView } from '@sundae/app-planner/contracts';
+import type { PlannerRights } from '@sundae/app-planner/permissions';
 import { OverviewWorkspace, PlannerUnavailable } from '@sundae/app-planner/ui/web';
 import { usePathname, useRouter } from 'next/navigation';
 import { useReducer } from 'react';
@@ -13,6 +14,7 @@ export function OverviewHost(
   props: FilterNavigation & {
     churchName: string;
     workspaceKey: string;
+    rights: PlannerRights;
     overview: Overview;
     actions?: OverviewActions;
     view?: OverviewView;

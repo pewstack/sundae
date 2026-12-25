@@ -17,6 +17,7 @@ import type {
   PlannerSnapshot,
   PlannerView,
 } from '../../contracts';
+import type { PlannerRights } from '../../permissions';
 import { localDate } from '../../Schedule';
 import { NewPlan } from './NewPlan';
 import { PlanDetail } from './PlanDetail';
@@ -158,9 +159,9 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
 function workspaceSection(options: {
   snapshot: PlannerSnapshot;
   view?: PlannerView;
-  canEdit: boolean;
+  canViewDrafts: boolean;
 }) {
-  const { snapshot, view, canEdit } = options;
+  const { snapshot, view, canViewDrafts } = options;
   if (snapshot.templates) {
     return 'templates';
   }
@@ -168,19 +169,18 @@ function workspaceSection(options: {
     return 'service_types';
   }
   if (view.plan) {
-    const allowed = snapshot.pendingChanges ? canEdit : Boolean(snapshot.publication);
+    const allowed = snapshot.pendingChanges ? canViewDrafts : Boolean(snapshot.publication);
     return allowed && snapshot.active?.id === view.plan ? 'detail' : 'unavailable';
   }
   if (!snapshot.types.length) {
-    return canEdit ? 'service_types' : 'no_published';
+    return canViewDrafts ? 'service_types' : 'no_published';
   }
   return 'plans';
 }
 
 type WorkspaceProps = {
   churchName: string;
-  canEdit: boolean;
-  canPublish: boolean;
+  rights: PlannerRights;
   getMemberLink: (target: { plan: string; serviceId?: string }) => string;
   snapshot: PlannerSnapshot;
   actions: PlannerActions;
@@ -246,7 +246,7 @@ function useDetailSelection(props: WorkspaceProps) {
   };
 }
 
-function listView(view: PlannerView, canEdit: boolean): PlannerView {
+function listView(view: PlannerView, canViewDrafts: boolean): PlannerView {
   const {
     plan: _plan,
     serviceId: _service,
@@ -256,13 +256,13 @@ function listView(view: PlannerView, canEdit: boolean): PlannerView {
     returnTo: _return,
     ...list
   } = view;
-  return { ...list, published: canEdit ? false : view.published };
+  return { ...list, published: canViewDrafts ? false : view.published };
 }
 
 type ContentProps = WorkspaceProps & { navigation: PlanNavigation };
 
 function IndexHeader(
-  props: Pick<WorkspaceProps, 'view' | 'snapshot' | 'churchName' | 'canEdit' | 'onOverview'> & {
+  props: Pick<WorkspaceProps, 'view' | 'snapshot' | 'churchName' | 'rights' | 'onOverview'> & {
     refresh: React.ReactNode;
     onSave: PlannerActions['change'];
   },
@@ -271,16 +271,18 @@ function IndexHeader(
   const { snapshot, view } = props;
   const { templates, types } = snapshot;
   const heading = view ? 'plans' : 'service_types';
+  const plans = view && !templates;
+  const setup = !templates && !view?.published;
   const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
   return (
     <WorkspacePageHeader
       heading={t(templates ? 'templates' : heading)}
-      badge={view && !templates && <Badge variant="secondary">{props.churchName}</Badge>}
-      metadata={(!view || templates) && props.churchName}
+      badge={plans && <Badge variant="secondary">{props.churchName}</Badge>}
+      metadata={!plans && props.churchName}
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
           {props.refresh}
-          {view && !templates && props.onOverview && (
+          {plans && props.onOverview && (
             <Button
               variant="outline"
               onClick={() => {
@@ -291,13 +293,12 @@ function IndexHeader(
               {t('overview')}
             </Button>
           )}
-          {props.canEdit &&
-            !templates &&
-            (view && initial ? (
-              <NewPlan initial={initial} types={types} day={view.day} onSave={props.onSave} />
-            ) : (
-              <TypeEditor timezone={snapshot.timezone} onSave={props.onSave} />
-            ))}
+          {setup && view && initial && props.rights.canCreate && (
+            <NewPlan initial={initial} types={types} day={view.day} onSave={props.onSave} />
+          )}
+          {setup && (!view || !initial) && props.rights.canManageTypes && (
+            <TypeEditor timezone={snapshot.timezone} onSave={props.onSave} />
+          )}
         </div>
       }
     />
@@ -306,8 +307,8 @@ function IndexHeader(
 
 function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useAccess> }) {
   const t = useTranslations('Planner');
-  const { view, snapshot } = props;
-  const canEdit = props.canEdit && !view?.published;
+  const { view, snapshot, rights } = props;
+  const canViewDrafts = rights.canViewDrafts && !view?.published;
   const { types, active, templates } = snapshot;
   const selection = useDetailSelection(props);
   const { service, panel } = selection;
@@ -318,7 +319,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       const { type: _type, ...overview } = returnTo;
       props.onOverview(overview);
     } else if (view) {
-      props.onNavigate(listView(view, props.canEdit));
+      props.onNavigate(listView(view, rights.canViewDrafts));
     }
   }
   const handleSchedule = props.actions.schedule;
@@ -365,7 +366,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
     }
   }
 
-  const section = workspaceSection({ snapshot, view, canEdit });
+  const section = workspaceSection({ snapshot, view, canViewDrafts });
   const disconnected = props.access.status === 'disconnected';
   const refresh = (
     <Button
@@ -428,8 +429,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
               return result;
             })
           }
-          canEdit={props.canEdit}
-          canPublish={props.canPublish}
+          rights={rights}
           changed={changed}
           refresh={refresh}
           onVerify={verify}
@@ -438,7 +438,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
             props.onNavigate({
               ...view,
               serviceId: service.selected,
-              published: canEdit,
+              published: canViewDrafts,
               panel: panel === 'teams' ? undefined : panel,
               itemId: undefined,
               positionId: undefined,
@@ -466,7 +466,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
         view={view}
         snapshot={snapshot}
         churchName={props.churchName}
-        canEdit={canEdit}
+        rights={rights}
         refresh={refresh}
         onOverview={props.onOverview}
         onSave={save}
@@ -481,7 +481,8 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       )}
       {view && section === 'plans' && (
         <PlanList
-          canEdit={canEdit}
+          canViewDrafts={canViewDrafts}
+          canCreate={canViewDrafts && rights.canCreate}
           view={view}
           snapshot={snapshot}
           onSave={save}
@@ -489,9 +490,9 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           navigation={props.navigation}
         />
       )}
-      {templates && <Templates templates={templates} types={types} onSave={save} />}
+      {templates && <Templates templates={templates} types={types} rights={rights} onSave={save} />}
       {section === 'service_types' && (
-        <ServiceTypes types={types} canEdit={canEdit} onSave={save} />
+        <ServiceTypes types={types} canEdit={rights.canManageTypes} onSave={save} />
       )}
     </div>
   );

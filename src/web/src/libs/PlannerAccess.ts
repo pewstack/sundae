@@ -19,7 +19,7 @@ import type {
 } from '@sundae/app-planner/contracts';
 import { matchesReview, publicationReview } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
-import { plannerResources } from '@sundae/app-planner/permissions';
+import { canChangePlan, canChangeSchedule, plannerRights } from '@sundae/app-planner/permissions';
 import {
   readMusicHistory,
   recallKey,
@@ -86,17 +86,16 @@ async function resolveAccess(target: Target) {
     return null;
   }
   const settings = await getChurchSettings(target);
-  const resource = plannerResources.plans;
+  const rights = plannerRights(settings?.permissions ?? {});
   if (
     !settings ||
     settings.church.id !== target.churchId ||
     churchSegment(settings.church.slug) !== target.churchSlug ||
     !settings.apps.some((app) => app.id === plannerApp.id) ||
-    !allows(settings.permissions, { [resource]: ['read'] })
+    !rights.canRead
   ) {
     return null;
   }
-  const canEdit = allows(settings.permissions, { [resource]: ['write'] });
   const library = songsApp.permissions[0].key;
   const songs =
     appCatalog.offers(songsApp.id) &&
@@ -107,23 +106,17 @@ async function resolveAccess(target: Target) {
   return {
     songs,
     userId: target.userId,
-    coordinatorId:
-      canEdit && allows(settings.permissions, { [plannerResources.scheduling]: ['write'] })
-        ? target.userId
-        : undefined,
+    coordinatorId: rights.canViewTeam ? target.userId : undefined,
     db: appRuntime.db,
     churchId: settings.church.id,
-    publisher:
-      canEdit && allows(settings.permissions, { [plannerResources.publication]: ['write'] })
-        ? { id: session.user.id, name: session.user.name }
-        : undefined,
-    canEdit,
+    publisher: rights.canPublish ? { id: session.user.id, name: session.user.name } : undefined,
+    rights,
   };
 }
 
 async function resolveLibrary(target: Target) {
   const access = await resolveAccess(target);
-  return access?.canEdit && access.songs
+  return access?.rights.canEditOrder && access.songs
     ? { db: access.db, churchId: access.churchId, ...access.songs }
     : null;
 }
@@ -141,7 +134,7 @@ function historyAction(target: Target): HistoryAction {
   return async (query) => {
     'use server';
     const current = await resolveAccess(target);
-    return current
+    return current?.rights.canViewHistory && current.songs
       ? await privateRead('music history', readMusicHistory({ ...current, query }))
       : null;
   };
@@ -159,6 +152,7 @@ function musicActions(options: {
   target: Target;
   plan?: PlanSource;
   hasLibrary: boolean;
+  hasHistory: boolean;
   active?: { cancelled: boolean; archived: boolean };
 }): MusicActions | undefined {
   const { target, plan, active } = options;
@@ -166,16 +160,24 @@ function musicActions(options: {
     return undefined;
   }
   return {
-    history: plan.source === 'draft' ? historyAction(target) : undefined,
-    recall: async (input) => {
-      'use server';
-      const current = await resolveAccess(target);
-      return current ? await recallKey({ ...current, target: plan, input }) : null;
-    },
+    history: options.hasHistory && plan.source === 'draft' ? historyAction(target) : undefined,
+    recall:
+      options.hasHistory && plan.source === 'draft'
+        ? async (input) => {
+            'use server';
+            const current = await resolveAccess(target);
+            return current?.rights.canViewHistory && current.rights.canEditOrder
+              ? await recallKey({ ...current, target: plan, input })
+              : null;
+          }
+        : undefined,
     lookup: async (query) => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current?.canEdit || !current.songs || (plan.source !== 'draft' && !current.publisher)) {
+      if (
+        !current?.songs ||
+        (plan.source === 'draft' ? !current.rights.canEditOrder : !current.rights.canReport)
+      ) {
         return null;
       }
       const result = await lookupSong({
@@ -252,24 +254,31 @@ async function writePlanner<Input, Result extends PlannerResult | BatchReview>(
 }
 
 export async function getSongPlanActions(target: Target): Promise<SongPlanActions | undefined> {
-  if (!(await resolveLibrary(target))) {
+  const access = await resolveAccess(target);
+  if (!access?.songs || !(access.rights.canEditOrder || access.rights.canViewHistory)) {
     return undefined;
   }
   return {
-    history: historyAction(target),
-    plans: async () => {
-      'use server';
-      const current = await resolveAccess(target);
-      return current?.songs && current.canEdit ? await readSongDestinations(current) : null;
-    },
-    append: async (change) => {
-      'use server';
-      const current = await resolveAccess(target);
-      if (!current?.songs || !current.canEdit || change?.type !== 'appendSong') {
-        return 'unavailable';
-      }
-      return await writePlanner(changePlanner, { ...current, change });
-    },
+    history: access.rights.canViewHistory ? historyAction(target) : undefined,
+    add: access.rights.canEditOrder
+      ? {
+          plans: async () => {
+            'use server';
+            const current = await resolveAccess(target);
+            return current?.songs && current.rights.canEditOrder
+              ? await readSongDestinations(current)
+              : null;
+          },
+          append: async (change) => {
+            'use server';
+            const current = await resolveAccess(target);
+            if (!current?.songs || !current.rights.canEditOrder || change?.type !== 'appendSong') {
+              return 'unavailable';
+            }
+            return await writePlanner(changePlanner, { ...current, change });
+          },
+        }
+      : undefined,
   };
 }
 
@@ -302,6 +311,7 @@ function scheduleAction(
     const personal = change?.type === 'availability' || change?.type === 'respond';
     if (
       !current ||
+      !canChangeSchedule(current.rights, change) ||
       (draft ? personal || !current.coordinatorId || change?.id !== draft.id : !personal)
     ) {
       return 'unavailable';
@@ -404,7 +414,7 @@ export async function getScheduleAccess(
 
 export async function getMusicHistory(params: DashboardParams) {
   const { churchName, access, target } = await workspace(params);
-  if (!access.canEdit || !access.songs) {
+  if (!access.rights.canViewHistory || !access.songs) {
     notFound();
   }
   return { churchName, load: historyAction(target) };
@@ -415,7 +425,7 @@ function completionActions(target: Target, source: PlanSource): CompletionAction
     load: async (serviceId) => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current?.publisher) {
+      if (!current?.rights.canReport) {
         return null;
       }
       return await privateRead(
@@ -426,7 +436,7 @@ function completionActions(target: Target, source: PlanSource): CompletionAction
     save: async (input) => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current?.publisher) {
+      if (!current?.rights.canReport) {
         return 'unavailable';
       }
       return await writePlanner(saveCompletion, { ...current, target: source, input });
@@ -438,7 +448,12 @@ function candidateAction(target: Target, draft: PlanSource): CandidateAction {
   return async (request) => {
     'use server';
     const current = await resolveAccess(target);
-    if (!current?.coordinatorId || request?.id !== draft.id || request.version !== draft.version) {
+    if (
+      !current?.rights.canAssign ||
+      !current.coordinatorId ||
+      request?.id !== draft.id ||
+      request.version !== draft.version
+    ) {
       return null;
     }
     return await privateRead(
@@ -513,23 +528,17 @@ async function restorePlanFilters(target: Target, route?: PlannerRoute) {
   return { view };
 }
 
-export async function getPlannerAccess(params: DashboardParams, route?: PlannerRoute) {
-  const { churchName, target, access } = await workspace(params);
-  const { view, filterId } = await restorePlanFilters(target, route);
-  const snapshot = await privateRead('plan lookup', readPlanner({ ...access, view }));
-  if (!snapshot) {
-    notFound();
+function teamActions(options: {
+  target: Target;
+  source?: PlanSource;
+  team: PlannerSnapshot['team'];
+  canAssign: boolean;
+}) {
+  const { team, source, target } = options;
+  if (!team || !source || source.source !== 'draft') {
+    return {};
   }
-  const { canEdit } = access;
-  const selected = workspaceView(view, snapshot);
-  const published = !canEdit || Boolean(selected?.published);
-  const { active } = snapshot;
-  const source: PlanSource | undefined = active && {
-    id: active.id,
-    version: active.version,
-    source: published ? 'published' : 'draft',
-  };
-  const reviewedWarnings = snapshot.team?.positions
+  const reviewedWarnings = team.positions
     .filter((entry) => entry.status !== 'open')
     .map(({ id, status, volunteer, overlap, unavailable }) => ({
       id,
@@ -538,24 +547,59 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
       overlap,
       unavailable,
     }));
-  const coordinator = showsStaffing(snapshot);
-  const reporting = Boolean(snapshot.completions?.length);
-  const review = publisherReview(snapshot, access);
-  const actions: PlannerActions = {
+  return {
+    reviewedWarnings,
+    schedule: scheduleAction(target, { id: source.id, reviewedWarnings }),
     candidates:
-      source?.source === 'draft' && snapshot.team && !snapshot.team.withdrawOnly
-        ? candidateAction(target, source)
-        : undefined,
+      options.canAssign && !team.withdrawOnly ? candidateAction(target, source) : undefined,
+  };
+}
+
+function planSource(active: PlannerSnapshot['active'], published: boolean): PlanSource | undefined {
+  return (
+    active && { id: active.id, version: active.version, source: published ? 'published' : 'draft' }
+  );
+}
+
+export async function getPlannerAccess(params: DashboardParams, route?: PlannerRoute) {
+  const { churchName, target, access } = await workspace(params);
+  const { view, filterId } = await restorePlanFilters(target, route);
+  const snapshot = await privateRead('plan lookup', readPlanner({ ...access, view }));
+  if (!snapshot) {
+    notFound();
+  }
+  const { rights } = access;
+  const selected = workspaceView(view, snapshot);
+  const published = !rights.canViewDrafts || Boolean(selected?.published);
+  const { active } = snapshot;
+  const source = planSource(active, published);
+  const { reviewedWarnings, candidates, schedule } = teamActions({
+    target,
+    source,
+    team: rights.canViewTeam ? snapshot.team : undefined,
+    canAssign: rights.canAssign,
+  });
+  const coordinator = showsStaffing(snapshot);
+  const editingOrder = source?.source === 'draft' && rights.canEditOrder;
+  const assigning = rights.canAssign && Boolean(snapshot.team);
+  const reporting = rights.canReport && Boolean(snapshot.completions?.length);
+  const review = publisherReview(snapshot, access);
+  const templates = view === 'templates';
+  const actions: PlannerActions = {
+    candidates,
+    schedule,
     completion: reporting && source ? completionActions(target, source) : undefined,
-    schedule:
-      reviewedWarnings && active
-        ? scheduleAction(target, { id: active.id, reviewedWarnings })
-        : undefined,
-    music: musicActions({ target, plan: source, hasLibrary: Boolean(access.songs), active }),
+    music: musicActions({
+      target,
+      plan: source,
+      hasLibrary: Boolean(access.songs),
+      hasHistory: rights.canViewHistory,
+      active,
+    }),
     change: async (change) => {
       'use server';
       const current = await resolveAccess(target);
-      if (published || !current?.canEdit) {
+      if (published || !current || !canChangePlan(current.rights, change)) {
         return 'unavailable';
       }
       if (change?.type === 'publish' && !matchesReview(review, change)) {
@@ -568,9 +612,12 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
       const current = await resolveAccess(target);
       if (
         !current ||
-        (!published && !current.canEdit) ||
+        (!published && !current.rights.canViewDrafts) ||
+        (templates && !current.rights.canViewTemplates) ||
         (coordinator && !current.coordinatorId) ||
-        (reporting && !current.publisher)
+        (editingOrder && !current.rights.canEditOrder) ||
+        (assigning && !current.rights.canAssign) ||
+        (reporting && !current.rights.canReport)
       ) {
         return null;
       }
@@ -586,8 +633,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
     actions,
     filterId,
     saveFilters: filterAction(target),
-    canEdit,
-    canPublish: Boolean(access.publisher),
+    rights,
     view: selected,
     snapshot,
     churchName,
@@ -613,17 +659,22 @@ export async function getOverviewAccess(
     sources: async () => {
       'use server';
       const current = await resolveAccess(target);
-      return current?.canEdit ? await readCopySources({ ...current, period }) : null;
+      return current?.rights.canEditOrder ? await readCopySources({ ...current, period }) : null;
     },
     choices: async (source) => {
       'use server';
       const current = await resolveAccess(target);
-      return current?.canEdit ? await readCopyChoices({ ...current, period, source }) : null;
+      return current?.rights.canEditOrder
+        ? await readCopyChoices({ ...current, period, source })
+        : null;
     },
     batch: async (input, fingerprint) => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current?.canEdit || (input?.type === 'rotate' && !current.coordinatorId)) {
+      if (
+        !current ||
+        (input?.type === 'rotate' ? !current.rights.canAssign : !current.rights.canCreate)
+      ) {
         return 'unavailable';
       }
       return await writePlanner(planBatch, { ...current, input, fingerprint });
@@ -631,7 +682,7 @@ export async function getOverviewAccess(
     copy: async (input) => {
       'use server';
       const current = await resolveAccess(target);
-      if (!current?.canEdit) {
+      if (!current?.rights.canEditOrder) {
         return 'unavailable';
       }
       return await writePlanner(copyItems, { ...current, input });
@@ -643,7 +694,11 @@ export async function getOverviewAccess(
     view,
     filterId: filtered ? filterId : undefined,
     saveFilters: filterAction(target),
-    actions: access.canEdit ? actions : undefined,
+    rights: access.rights,
+    actions:
+      access.rights.canCreate || access.rights.canEditOrder || access.rights.canAssign
+        ? actions
+        : undefined,
     workspaceKey: JSON.stringify([
       target.userId,
       target.churchId,
@@ -652,7 +707,10 @@ export async function getOverviewAccess(
       view.to,
       view.serviceTypeId,
       overview.compare,
-      access.canEdit,
+      access.rights.canViewDrafts,
+      access.rights.canEditOrder,
+      access.rights.canCreate,
+      access.rights.canAssign,
       Boolean(overview.team),
     ]),
   };

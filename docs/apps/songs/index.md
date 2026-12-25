@@ -70,9 +70,9 @@ Private collections stay private. If you rejoin with the same account and regain
 
 ## Use music in a dated plan
 
-With Planner enabled and permission to edit plans, choose **Music history** on a chart. See the [history guide](../planner/index.md#music-history) for scheduled and performed dates, keys, leaders, rotation and the 90-day counts. A confirmation in Planner never edits the library. Songs also runs on its own.
+With Planner enabled and read access to **Service plans** and **Music history**, choose **Music history** on a chart. See the [history guide](../planner/index.md#music-history) for scheduled and performed dates, keys, leaders, rotation and the 90-day counts. A confirmation in Planner never edits the library. Songs also runs on its own.
 
-If you can edit service plans, choose **Add to plan** on a chart or **Import collection** in Planner. The plan keeps the chosen revisions and keys. Read [Rehearse with or without Songs](../planner/index.md#rehearse-with-or-without-songs) before changing a plan after rehearsal.
+If you have **Order of service → Write** and draft read access, choose **Add to plan** on a chart or **Import collection** in Planner. The plan keeps the chosen revisions and keys. Read [Rehearse with or without Songs](../planner/index.md#rehearse-with-or-without-songs) before changing a plan after rehearsal.
 
 ## Read or print your part
 

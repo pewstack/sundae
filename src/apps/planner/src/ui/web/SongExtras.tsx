@@ -12,12 +12,16 @@ export function SongExtras(props: {
 }) {
   return (
     <div className="grid gap-3 print:hidden">
-      <SongHistoryPanel
-        key={props.song.songId}
-        songId={props.song.songId}
-        load={props.actions.history}
-      />
-      <AddToPlan key={props.song.revisionId} {...props} />
+      {props.actions.history && (
+        <SongHistoryPanel
+          key={props.song.songId}
+          songId={props.song.songId}
+          load={props.actions.history}
+        />
+      )}
+      {props.actions.add && (
+        <AddToPlan key={props.song.revisionId} {...props} actions={props.actions.add} />
+      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { PlannerResult } from '../../contracts';
 import { appendSelection } from '../../MultiWeek';
 import { revisionIds } from '../../Order';
+import type { PlannerRights } from '../../permissions';
 import { copyItemsSchema } from '../../validations';
 import { validLeaders } from '../../Volunteers';
 import { plannerPlanTable as plan } from '../index';
@@ -13,11 +14,11 @@ import { positionsFor } from './Volunteers';
 export async function copyItems(options: {
   db: Database;
   churchId: string;
-  canEdit: boolean;
+  rights: PlannerRights;
   songs?: Scope['songs'];
   input: unknown;
 }): Promise<PlannerResult> {
-  if (!options.canEdit) {
+  if (!options.rights.canEditOrder) {
     return 'unavailable';
   }
   const parsed = copyItemsSchema.safeParse(options.input);

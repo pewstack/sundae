@@ -249,7 +249,11 @@ export type SongDestination = Target &
   Pick<Plan, 'date' | 'title'> & { time: string; service: string };
 
 export type SongPlanActions = {
-  history: HistoryAction;
+  history?: HistoryAction;
+  add?: AddSongActions;
+};
+
+export type AddSongActions = {
   plans: () => Promise<SongDestination[] | null>;
   append: (change: Extract<PlannerChange, { type: 'appendSong' }>) => Promise<PlannerResult>;
 };

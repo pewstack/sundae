@@ -6,6 +6,7 @@ import type {
   PlannerSnapshot,
   PlannerView,
 } from '@sundae/app-planner/contracts';
+import type { PlannerRights } from '@sundae/app-planner/permissions';
 import { PlannerWorkspace } from '@sundae/app-planner/ui/web';
 import { usePathname, useRouter } from 'next/navigation';
 import type { FilterNavigation } from '@/libs/PlannerNavigation';
@@ -17,8 +18,7 @@ export function PlannerDashboardHost(
   props: FilterNavigation & {
     churchName: string;
     workspaceKey: string;
-    canEdit: boolean;
-    canPublish: boolean;
+    rights: PlannerRights;
     snapshot: PlannerSnapshot;
     actions: PlannerActions;
     view?: PlannerView;

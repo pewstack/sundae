@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Plan, PlannerActions, PlannerSnapshot } from '../../contracts';
+import type { PlannerRights } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
 import type { LeaveEditor } from './PlannerGuard';
@@ -54,6 +55,7 @@ function PlanMenu(props: {
   plan: Plan;
   leave: LeaveEditor;
   onSave: PlannerActions['change'];
+  rights: PlannerRights;
   canChangeStatus: boolean;
   onPublished?: () => void;
   types: PlannerSnapshot['types'];
@@ -67,6 +69,15 @@ function PlanMenu(props: {
     planVersion: plan.version,
   });
   const target = { id: plan.id, version: plan.version };
+  if (!(
+    props.rights.canCreate ||
+    props.rights.canSaveTemplates ||
+    props.canChangeStatus ||
+    props.onPublished ||
+    (!archived && props.rights.canEditDetails)
+  )) {
+    return null;
+  }
   const cancel = t(cancelled ? 'reinstate' : 'cancel');
   function closeMenu() {
     setValue(false);
@@ -107,7 +118,7 @@ function PlanMenu(props: {
           }
         }}
       >
-        {!archived && (
+        {props.rights.canEditDetails && !archived && (
           <ChangeDialog
             title={t('edit_plan')}
             hint={t('plan_hint')}
@@ -130,36 +141,40 @@ function PlanMenu(props: {
             {t('view_published')}
           </Button>
         )}
-        <ChangeDialog
-          title={t('copy')}
-          hint={t('copy_hint')}
-          sourceDate={plan.date}
-          create={() => ({
-            type: 'copy',
-            ...target,
-            date: dateAtOffset(plan.date, 7),
-            newId: crypto.randomUUID(),
-          })}
-          onSave={save}
-          onDiscard={closeMenu}
-        >
-          <Button variant="ghost" className="justify-start">
-            <CopyIcon aria-hidden="true" />
-            {t('copy')}
-          </Button>
-        </ChangeDialog>
-        <ChangeDialog
-          title={t('save_template')}
-          hint={t('template_hint')}
-          create={() => ({ type: 'saveTemplate', ...target, name: '' })}
-          onSave={save}
-          onDiscard={closeMenu}
-        >
-          <Button variant="ghost" className="justify-start">
-            <ClipboardPlusIcon aria-hidden="true" />
-            {t('save_template')}
-          </Button>
-        </ChangeDialog>
+        {props.rights.canCreate && (
+          <ChangeDialog
+            title={t('copy')}
+            hint={t('copy_hint')}
+            sourceDate={plan.date}
+            create={() => ({
+              type: 'copy',
+              ...target,
+              date: dateAtOffset(plan.date, 7),
+              newId: crypto.randomUUID(),
+            })}
+            onSave={save}
+            onDiscard={closeMenu}
+          >
+            <Button variant="ghost" className="justify-start">
+              <CopyIcon aria-hidden="true" />
+              {t('copy')}
+            </Button>
+          </ChangeDialog>
+        )}
+        {props.rights.canSaveTemplates && (
+          <ChangeDialog
+            title={t('save_template')}
+            hint={t('template_hint')}
+            create={() => ({ type: 'saveTemplate', ...target, name: '' })}
+            onSave={save}
+            onDiscard={closeMenu}
+          >
+            <Button variant="ghost" className="justify-start">
+              <ClipboardPlusIcon aria-hidden="true" />
+              {t('save_template')}
+            </Button>
+          </ChangeDialog>
+        )}
         {props.canChangeStatus && !archived && (
           <ChangeDialog
             title={cancel}
@@ -245,6 +260,7 @@ export function PlanHeader(props: {
   plan: Plan;
   snapshot: PlannerSnapshot;
   preview: boolean;
+  rights: PlannerRights;
   canChangeStatus: boolean;
   controls: React.ReactNode;
   leave: LeaveEditor;
@@ -319,6 +335,7 @@ export function PlanHeader(props: {
         )}
         {editing && (
           <PlanMenu
+            rights={props.rights}
             leave={props.leave}
             plan={plan}
             types={types}

@@ -5,12 +5,14 @@ import type { ChurchesSeed } from '@sundae/app-churches/seed';
 import { counterTable } from '@sundae/app-counter/db';
 import { organizationMemberTable } from '@sundae/app-organizations/db';
 import { plannerPlanTable } from '@sundae/app-planner/db';
+import { plannerApp } from '@sundae/app-planner/definition';
+import { plannerRights } from '@sundae/app-planner/permissions';
 import { changePlanner, readPlanner, readPlannerMusic } from '@sundae/app-planner/queries';
 import { songTable } from '@sundae/app-songs/db';
 import { changeSongs } from '@sundae/app-songs/queries';
 import { userTable } from '@sundae/app-users/db';
 import { createLogger } from '@sundae/libs/logger';
-import { requireSeed } from '@sundae/libs/registry';
+import { fullPermissionSet, requireSeed } from '@sundae/libs/registry';
 import type { ObjectStorage } from '@sundae/libs/storage';
 import { eq } from 'drizzle-orm';
 import { seedScenario } from '../../../../scripts/seed/Scenario';
@@ -28,6 +30,8 @@ const noopStorage: ObjectStorage = {
   },
 };
 
+const admin = plannerRights(fullPermissionSet([plannerApp]));
+const publishedOnly = plannerRights({ 'planner.plans': ['read'] });
 const upcoming = { tab: 'upcoming', page: 0 } as const;
 
 async function openScenario() {
@@ -121,14 +125,14 @@ test.describe('seed scenario', () => {
         const scope = { db: store.db, churchId, view: upcoming };
         const editor = await readPlanner({
           ...scope,
-          canEdit: true,
+          rights: admin,
           coordinatorId: church.editorId,
         });
         expect(editor?.types).toHaveLength(1);
         expect(editor?.plans.map((plan) => plan.publication)).toEqual(['published', 'draft']);
         expect(editor?.plans[0]?.coverage).toEqual({ accepted: 0, required: 1 });
 
-        const reader = await readPlanner({ ...scope, canEdit: false });
+        const reader = await readPlanner({ ...scope, rights: publishedOnly });
         expect(reader?.plans).toHaveLength(1);
         const published = reader?.plans[0];
         if (!published) {
@@ -137,7 +141,7 @@ test.describe('seed scenario', () => {
         const songs = { userId: church.readerId, canEdit: false };
         const detail = await readPlanner({
           ...scope,
-          canEdit: false,
+          rights: publishedOnly,
           songs,
           view: { ...upcoming, plan: published.id },
         });
@@ -147,7 +151,7 @@ test.describe('seed scenario', () => {
         const music = await readPlannerMusic({
           db: store.db,
           churchId,
-          canEdit: false,
+          rights: publishedOnly,
           songs,
           target: { source: 'published', id: published.id, version: detail.active.version },
         });
@@ -169,9 +173,17 @@ test.describe('seed scenario', () => {
   test('preserves local edits and the published order when seeding without Songs', async () => {
     const church = requireSeed<ChurchesSeed>(await store.seed(['planner']), 'churches');
     const scope = { db: store.db, churchId: church.churches.east.churchId };
-    const reader = await readPlanner({ ...scope, canEdit: false, view: upcoming });
+    const reader = await readPlanner({
+      ...scope,
+      rights: publishedOnly,
+      view: upcoming,
+    });
     const view = { ...upcoming, plan: reader?.plans[0]?.id };
-    const original = await readPlanner({ ...scope, canEdit: false, view });
+    const original = await readPlanner({
+      ...scope,
+      rights: publishedOnly,
+      view,
+    });
     const active = original?.active;
     if (!active) {
       throw new Error('Missing published plan');
@@ -181,7 +193,7 @@ test.describe('seed scenario', () => {
     const edit = await changePlanner({
       ...scope,
       userId: church.editorId,
-      canEdit: true,
+      rights: admin,
       change: {
         type: 'order',
         id: active.id,
@@ -191,9 +203,13 @@ test.describe('seed scenario', () => {
     });
     expect(edit).toBe('ok');
     await store.seed(['planner']);
-    const draft = await readPlanner({ ...scope, canEdit: true, view });
+    const draft = await readPlanner({ ...scope, rights: admin, view });
     expect(draft?.active?.order.targetMinutes).toBe(55);
-    const published = await readPlanner({ ...scope, canEdit: false, view });
+    const published = await readPlanner({
+      ...scope,
+      rights: publishedOnly,
+      view,
+    });
     expect(published?.active).toEqual(active);
   });
 

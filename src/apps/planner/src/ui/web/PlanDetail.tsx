@@ -10,6 +10,7 @@ import type {
   PlannerPanel,
   PlannerSnapshot,
 } from '../../contracts';
+import type { PlannerRights } from '../../permissions';
 import { matchesReview, publicationReview } from '../../Publication';
 import { appliesToService } from '../../Volunteers';
 import { CompletionDialog } from './CompletionDialog';
@@ -83,8 +84,7 @@ type DetailProps = {
   snapshot: PlannerSnapshot;
   music?: MusicActions;
   musicSuspended?: boolean;
-  canEdit: boolean;
-  canPublish: boolean;
+  rights: PlannerRights;
   completion?: PlannerActions['completion'];
   onSchedule?: PlannerActions['schedule'];
   changed: boolean;
@@ -97,9 +97,12 @@ type DetailProps = {
   onBack: () => void;
 };
 
-function teamSelection(props: DetailProps, editing: boolean) {
+function teamSelection(props: DetailProps, viewingDraft: boolean) {
   const { plan, service, positionId } = props;
-  const team = editing && props.onSchedule && !plan.archived ? props.snapshot.team : undefined;
+  const team =
+    viewingDraft && props.rights.canViewTeam && props.onSchedule && !plan.archived
+      ? props.snapshot.team
+      : undefined;
   const entry =
     props.panel === 'teams' && !props.invalidService
       ? team?.positions.find(
@@ -181,7 +184,13 @@ function PlanPanels(props: Panels) {
   const { editor, plan, team, entry } = props;
   const [focus, setFocus] = useState<TeamFocus>();
   const save = useTeamChange(props);
-  const staffing = team && { plan, team, save, onRefresh: props.onRefresh };
+  const staffing = team && {
+    plan,
+    team,
+    save,
+    rights: props.rights,
+    onRefresh: props.onRefresh,
+  };
   const music = hasMusic(plan);
   const printing = useSyncExternalStore(
     subscribeToPrint,
@@ -352,6 +361,33 @@ function usePublicationPreview(snapshot: PlannerSnapshot) {
   return { preview, review, setPreview };
 }
 
+function ServiceReports(props: DetailProps) {
+  const { completion } = props;
+  if (!completion) {
+    return null;
+  }
+  return (
+    <div className="flex flex-wrap gap-2 print:hidden">
+      {props.plan.times.map((slot) => {
+        const report = props.snapshot.completions?.find((row) => row.serviceId === slot.id);
+        return (
+          report && (
+            <CompletionDialog
+              key={slot.id}
+              time={slot.time}
+              serviceId={slot.id}
+              completed={report.completed}
+              members={props.snapshot.musicians}
+              actions={completion}
+              music={props.music}
+            />
+          )
+        );
+      })}
+    </div>
+  );
+}
+
 export function PlanDetail(props: DetailProps) {
   const t = useTranslations('Planner');
   const { plan, music } = visiblePlan(props);
@@ -359,9 +395,11 @@ export function PlanDetail(props: DetailProps) {
   const draft = Boolean(pendingChanges);
   const { preview, review, setPreview } = usePublicationPreview(props.snapshot);
   const rail = useInformationRail();
-  const editing = draft && props.canEdit && !preview;
-  const canChangeStatus = !publication || props.canPublish;
-  const selection = teamSelection(props, editing);
+  const { rights } = props;
+  const viewingDraft = draft && !preview;
+  const editing = viewingDraft && rights.canEditOrder;
+  const canChangeStatus = rights.canChangeStatus && (!publication || rights.canPublish);
+  const selection = teamSelection(props, viewingDraft);
   const editor = useOrderEditor({
     plan,
     canEdit: editing,
@@ -392,6 +430,7 @@ export function PlanDetail(props: DetailProps) {
         plan={plan}
         snapshot={props.snapshot}
         preview={Boolean(preview)}
+        rights={rights}
         canChangeStatus={canChangeStatus}
         controls={
           <>
@@ -436,7 +475,7 @@ export function PlanDetail(props: DetailProps) {
         <Review
           review={preview}
           changes={pendingChanges}
-          canPublish={props.canPublish}
+          canPublish={rights.canPublish}
           needsSongsAccess={Boolean(props.snapshot.requiresSongsToPublish && !music)}
           onSave={props.onSave}
           onClose={() => {
@@ -453,30 +492,10 @@ export function PlanDetail(props: DetailProps) {
           publication={publication}
           getLink={props.getLink}
           onVerify={props.onVerify}
-          onEdit={props.canEdit ? props.onSwitch : undefined}
+          onEdit={rights.canViewDrafts ? props.onSwitch : undefined}
         />
       )}
-      {!draft && props.canPublish && props.completion && (
-        <div className="flex flex-wrap gap-2 print:hidden">
-          {plan.times.map((slot) => {
-            const report = props.snapshot.completions?.find((row) => row.serviceId === slot.id);
-            return (
-              report &&
-              props.completion && (
-                <CompletionDialog
-                  key={slot.id}
-                  time={slot.time}
-                  serviceId={slot.id}
-                  completed={report.completed}
-                  members={props.snapshot.musicians}
-                  actions={props.completion}
-                  music={props.music}
-                />
-              )
-            );
-          })}
-        </div>
-      )}
+      {!draft && rights.canReport && <ServiceReports {...props} />}
       <PlanPanels
         {...props}
         {...selection}

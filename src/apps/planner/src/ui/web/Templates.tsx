@@ -3,11 +3,13 @@ import { Empty } from '@sundae/design-system/components/empty';
 import { CalendarPlusIcon, ClipboardListIcon } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { PlannerActions, ServiceType, TemplateSummary } from '../../contracts';
+import type { PlannerRights } from '../../permissions';
 import { localDate } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
 
 export function Templates(props: {
   templates: TemplateSummary[];
+  rights: PlannerRights;
   types: ServiceType[];
   onSave: PlannerActions['change'];
 }) {
@@ -17,7 +19,7 @@ export function Templates(props: {
       <Empty className="mx-auto max-w-sm py-12">
         <ClipboardListIcon aria-hidden="true" />
         <h2 className="text-heading-3 text-heading">{t('no_templates')}</h2>
-        <p>{t('first_template')}</p>
+        {props.rights.canSaveTemplates && <p>{t('first_template')}</p>}
       </Empty>
     );
   }
@@ -45,23 +47,28 @@ export function Templates(props: {
               {template.timezone.replaceAll('_', ' ')}
             </p>
           </div>
-          <ChangeDialog
-            title={t('use_template')}
-            hint={t('use_template_hint', { name: template.name })}
-            submit={t('save_plan')}
-            create={() => ({
-              type: 'useTemplate',
-              id: template.id,
-              newId: crypto.randomUUID(),
-              date: localDate(template.timezone),
-            })}
-            onSave={props.onSave}
-          >
-            <Button variant="outline" aria-label={t('use_named_template', { name: template.name })}>
-              <CalendarPlusIcon aria-hidden="true" />
-              {t('use_template')}
-            </Button>
-          </ChangeDialog>
+          {props.rights.canCreate && (
+            <ChangeDialog
+              title={t('use_template')}
+              hint={t('use_template_hint', { name: template.name })}
+              submit={t('save_plan')}
+              create={() => ({
+                type: 'useTemplate',
+                id: template.id,
+                newId: crypto.randomUUID(),
+                date: localDate(template.timezone),
+              })}
+              onSave={props.onSave}
+            >
+              <Button
+                variant="outline"
+                aria-label={t('use_named_template', { name: template.name })}
+              >
+                <CalendarPlusIcon aria-hidden="true" />
+                {t('use_template')}
+              </Button>
+            </ChangeDialog>
+          )}
         </li>
       ))}
     </ul>

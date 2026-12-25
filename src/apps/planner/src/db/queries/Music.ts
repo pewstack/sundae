@@ -5,6 +5,7 @@ import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { PlanSource, PlannerChange, ReviewedPosition, ServiceOrder } from '../../contracts';
 import { maxItems, newItem, orderedItems, revisionIds, withoutChartDetails } from '../../Order';
+import type { PlannerRights } from '../../permissions';
 import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
 import { warningsChanged } from './ReadSchedule';
 
@@ -15,12 +16,12 @@ export type Scope = {
   songs?: { userId: string; canEdit: boolean };
 };
 
-type Access = Scope & { canEdit: boolean; target: PlanSource };
+type Access = Scope & { rights: PlannerRights; target: PlanSource };
 
 export async function planStatus(options: Access & { reviewedWarnings?: ReviewedPosition[] }) {
-  const { db, churchId, canEdit, target, coordinatorId, reviewedWarnings } = options;
+  const { db, churchId, rights, target, coordinatorId, reviewedWarnings } = options;
   const published = target.source === 'published';
-  if (!published && !canEdit) {
+  if (!rights.canRead || (!published && !rights.canViewDrafts)) {
     return null;
   }
   const source = published ? publication : plan;
@@ -57,7 +58,7 @@ export async function planStatus(options: Access & { reviewedWarnings?: Reviewed
 export async function readPlannerMusic(options: Access & { previewId?: string }) {
   const { db, churchId, songs, target } = options;
   const published = target.source === 'published';
-  if ((!published && !options.canEdit) || !songs) {
+  if (!options.rights.canRead || (!published && !options.rights.canViewDrafts) || !songs) {
     return null;
   }
   const source = published ? publication : plan;

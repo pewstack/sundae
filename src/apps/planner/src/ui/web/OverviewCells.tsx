@@ -23,6 +23,7 @@ import { Initials, ResponseBadge } from './TeamControls';
 export type MatrixLinks = {
   planLink: (view: PlannerView) => string;
   published: boolean;
+  canEditOrder: boolean;
   returnTo: OverviewReturn;
 };
 
@@ -101,7 +102,7 @@ export function overviewColumn(plan: OverviewPlan, links: MatrixLinks) {
     services,
     ...songSlots(plan.music, services),
     previous: plan.date < links.returnTo.from,
-    published: links.published,
+    canEditOrder: links.canEditOrder,
     link: (target: Target = {}) => links.planLink({ ...view, ...target }),
   };
 }
@@ -249,13 +250,13 @@ function SongLink(props: {
       href={column.link({ panel: 'order', serviceId: props.serviceId, itemId: item.id })}
     >
       {item.kind === 'placeholder' &&
-        (column.published ? (
-          <Badge variant="warning">{t('placeholder')}</Badge>
-        ) : (
+        (column.canEditOrder ? (
           <span className="inline-flex items-center gap-1 text-label text-primary">
             <PlusIcon aria-hidden="true" className="size-4 shrink-0" />
             {t('fill_slot')}
           </span>
+        ) : (
+          <Badge variant="warning">{t('placeholder')}</Badge>
         ))}
       {item.title}
       {item.key && <Badge className="rounded-sm">{item.key}</Badge>}

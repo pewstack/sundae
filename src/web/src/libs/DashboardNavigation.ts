@@ -1,4 +1,4 @@
-import { plannerResources } from '@sundae/app-planner/permissions';
+import { plannerRights } from '@sundae/app-planner/permissions';
 import type { AppDefinition, createNavigationResolver, PermissionSet } from '@sundae/libs/registry';
 import { allows, normalizeAppPath } from '@sundae/libs/registry';
 import { plannerHistorySection, plannerOpeningsSection, plannerTemplatesSection } from './AppMenus';
@@ -19,6 +19,7 @@ export function resolveDashboardApps<Key extends string>(options: {
   canAccessPublicApp: (id: string) => boolean;
 }) {
   const canRead = (key: string) => allows(options.permissions, { [key]: ['read'] });
+  const planner = plannerRights(options.permissions);
   const products = options.apps.filter(
     (app) =>
       !app.required &&
@@ -37,19 +38,9 @@ export function resolveDashboardApps<Key extends string>(options: {
     const sections = menu?.sections.filter(
       (section) =>
         (section.path !== plannerHistorySection.path ||
-          (accessible.has('songs') &&
-            allows(options.permissions, {
-              [plannerHistorySection.permission]: ['write'],
-            }))) &&
-        (section.path !== plannerTemplatesSection.path ||
-          allows(options.permissions, {
-            [plannerTemplatesSection.permission]: ['write'],
-          })) &&
-        (section.path !== plannerOpeningsSection.path ||
-          allows(options.permissions, {
-            [plannerOpeningsSection.permission]: ['write'],
-            [plannerResources.scheduling]: ['write'],
-          })),
+          (accessible.has('songs') && planner.canViewHistory)) &&
+        (section.path !== plannerTemplatesSection.path || planner.canViewTemplates) &&
+        (section.path !== plannerOpeningsSection.path || planner.canViewTeam),
     );
     if (!menu || !sections?.length) {
       return [];

@@ -151,7 +151,7 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
   const lock = scope.fingerprint === undefined ? undefined : 'assignment';
   const accounts = await roster({ ...scope, lock }, [coordinatorId, ...input.users]);
   if (
-    !accounts.get(coordinatorId)?.coordinator ||
+    !accounts.get(coordinatorId)?.rights.canAssign ||
     input.users.some((userId) => !accounts.has(userId))
   ) {
     return 'unavailable';

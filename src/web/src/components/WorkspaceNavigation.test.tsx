@@ -1,6 +1,7 @@
 import { loadMessages as organizationMessages } from '@sundae/app-organizations/locales';
 import type { PlannerActions } from '@sundae/app-planner/contracts';
 import { loadMessages as plannerMessages } from '@sundae/app-planner/locales';
+import { plannerRights } from '@sundae/app-planner/permissions';
 import { PlannerWorkspace } from '@sundae/app-planner/ui/web';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -69,8 +70,11 @@ async function editPlan() {
           <PlannerWorkspace
             workspaceKey="north"
             churchName="North"
-            canEdit
-            canPublish
+            rights={plannerRights({
+              'planner.plans': ['read'],
+              'planner.drafts': ['read'],
+              'planner.creation': ['write'],
+            })}
             view={{ tab: 'upcoming', page: 0 }}
             snapshot={{ types: [service], plans: [], timezone: 'UTC', hasNext: false }}
             actions={{ verify, change: vi.fn<PlannerActions['change']>() }}

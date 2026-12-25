@@ -1,8 +1,10 @@
+import { fullPermissionSet } from '@sundae/libs/registry';
 import { act } from 'react';
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
+import { plannerApp } from '../../AppDefinition';
 import type {
   OrderItem,
   Overview,
@@ -19,9 +21,12 @@ import russian from '../../locales/ru.json';
 import swedish from '../../locales/sv.json';
 import { filteredPlans, overviewMusic, roleCoverage, serviceSummary } from '../../MultiWeek';
 import { newItem } from '../../Order';
+import { plannerRights } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import type { OverviewFilters } from './OverviewControls';
 import { OverviewWorkspace } from './OverviewWorkspace';
+
+const admin = plannerRights(fullPermissionSet([plannerApp]));
 
 const locales = { en: english, fr: french, ru: russian, sv: swedish };
 const early: PlanTime = { id: 'early', kind: 'service', time: '09:00', dayOffset: 0, label: '' };
@@ -139,7 +144,7 @@ function matrix(options: {
   columns?: OverviewPlan[];
   onColumn?: (id: string) => void;
   view?: OverviewView;
-  reader?: boolean;
+  rights?: typeof admin;
   onPeriod?: OverviewFilters['onPeriod'];
   actions?: OverviewActions;
   planLink?: typeof link;
@@ -147,6 +152,7 @@ function matrix(options: {
 }) {
   const locale = options.locale ?? 'en';
   const data = options.overview ?? overview;
+  const rights = options.rights ?? admin;
   const plans = data.plans.toSorted((a, b) => a.date.localeCompare(b.date));
   const columns = options.columns ?? filteredPlans(plans, options.view);
   const actions = options.actions ?? {
@@ -158,9 +164,10 @@ function matrix(options: {
   return (
     <IntlProvider locale={locale} messages={locales[locale]} timeZone="UTC">
       <OverviewWorkspace
+        rights={rights}
         overview={{ ...data, plans, columns }}
         onColumn={options.onColumn ?? vi.fn<(id: string) => void>()}
-        actions={options.reader ? undefined : actions}
+        actions={rights.canCreate || rights.canEditOrder || rights.canAssign ? actions : undefined}
         view={options.view}
         churchName="North"
         planLink={options.planLink ?? link}
@@ -595,9 +602,26 @@ describe(OverviewWorkspace, () => {
     });
   });
 
+  it('shows draft workloads without editing controls to a team reader', async () => {
+    await render(
+      matrix({
+        rights: plannerRights({
+          'planner.plans': ['read'],
+          'planner.drafts': ['read'],
+          'planner.scheduling': ['read'],
+        }),
+      }),
+    );
+    await expect.element(page.getByText('Drafts', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('Volunteer workload', { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByText(/Add song|Rotate volunteers|Plan multiple services/u))
+      .not.toBeInTheDocument();
+  });
+
   it('omits staffing and write actions from published links and labels empty slots for readers', async () => {
     const planLink = vi.fn<typeof link>(link);
-    await render(matrix({ reader: true, planLink }));
+    await render(matrix({ rights: plannerRights({ 'planner.plans': ['read'] }), planLink }));
     await expect.element(page.getByText('Published')).toBeVisible();
     await expect.element(page.getByText('Unfilled song slot', { exact: true })).toBeVisible();
     await expect.element(page.getByText('Add song')).not.toBeInTheDocument();
