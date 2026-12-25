@@ -5,7 +5,11 @@ import { appCatalog } from '@/libs/Apps';
 
 export async function generateMetadata() {
   const t = await getTranslations();
-  return { title: t(plannerApp.nameTransKey), description: t(plannerApp.descriptionTransKey) };
+  return {
+    manifest: '/api/planner/manifest.webmanifest',
+    title: t(plannerApp.nameTransKey),
+    description: t(plannerApp.descriptionTransKey),
+  };
 }
 
 export default function PlannerLayout(props: { children: React.ReactNode }): React.ReactNode {

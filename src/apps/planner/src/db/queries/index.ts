@@ -13,3 +13,7 @@ export { planBatch } from './Batch';
 export { readMusicHistory, recallKey } from './History';
 export { readCompletion, saveCompletion } from './Completion';
 export { changeMinistry, readMinistries } from './ManageMinistries';
+export { readCommunications, changeCommunications } from './Communications';
+export { previewMailing, sendMailing } from './Mailing';
+export { deliverNotifications } from './DeliverNotices';
+export { scheduleNotifications } from './ScheduleNotices';

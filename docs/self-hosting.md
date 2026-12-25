@@ -128,7 +128,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 ### Planner migrations
 
-Fresh databases run `0000`–`0012`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0012`, even if Planner is disabled.
+Fresh databases run `0000`–`0014`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0014`, even if Planner is disabled.
 
 | Migration | Change |
 | --- | --- |
@@ -142,6 +142,8 @@ Fresh databases run `0000`–`0012`. An installation already at `0002_parallel_k
 | `0010_planner_cascade_indexes` | Indexes deliveries by position and music history by song revision to speed up church deletion. |
 | `0011_planner_permissions` | Expands existing Planner editor grants into separate [church permissions](./apps/planner/index.md#set-up-your-church), preserving publication, reporting and scheduling duties. |
 | `0012_ministry_teams` | Adds church teams and Planner qualifications, service type links and optional links on plan positions. Existing labels, assignments and role grants stay intact. Configure [ministry teams](./apps/planner/index.md#ministry-teams) separately for each church. |
+| `0013_planner_call_times` | Adds team and position call defaults, service subsets and individual attendance exceptions. |
+| `0014_planner_communication` | Adds inbox messages, channel jobs, team rules, devices and notification preferences. Existing deliveries remain intact. No historical requests are resent. |
 
 Rehearse the upgrade on a restored copy and allow time for the music history backfill. If a prerelease used a different Planner migration sequence, preserve that database and start the pilot with a fresh one. Do not renumber migrations or rewrite the journal.
 
@@ -160,6 +162,26 @@ Planner sends requests and reminders only to verified account addresses. Signed-
 If either setting is absent, invitations still appear under **Users → Invitations**. Share the invitation link privately with the invited address. Volunteers can respond to scheduling requests in **My schedule**. Check email settings and the provider’s domain, quota and suppression status if sending fails. After fixing the cause, retry the scheduling message or share the existing invitation link. Cancel a misdirected invitation.
 
 Sundae sends one plain-text message per recipient. For timeouts, short rate limits and transient provider errors, it makes up to three attempts with the same [idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Resend retains these keys for 24 hours. An ambiguous timeout can mean the provider accepted the message. Check its delivery log before sending another reminder. Automated browser tests disable outbound email.
+
+## Planner notification worker {#planner-notifications}
+
+Apply migration `0014` before updating the web server. The inbox and replies work without external delivery. Individual request and reminder emails use the existing mail transport immediately. Bulk emails, push, automatic reminders, staffing alerts and delivery of other notifications require a scheduled job. Automatic reminders and gap alerts start disabled for every team.
+
+1. Generate a separate secret with `openssl rand -hex 32`. Put it in `PLANNER_JOB_SECRET` on the web server and the scheduler. Both production Compose files pass these settings at runtime. Restart the web service. Missing or incorrect credentials and deployments without Planner return 404.
+2. Configure a timer or cron job to POST every minute. Use a protected environment file for both variables below, disable shell tracing, restrict access to the route and keep headers, bodies and subscription endpoints out of logs. For example, run this script from a timer with the environment already loaded.
+
+```sh
+#!/bin/sh
+set -eu
+printf 'Authorization: Bearer %s\n' "$PLANNER_JOB_SECRET" |
+  curl --fail --silent --show-error --header @- --request POST \
+    "${NEXT_PUBLIC_APP_URL%/}/api/planner/notifications"
+```
+
+3. Confirm a 200 response with aggregate outcomes. Each invocation checks eligible local start times and processes up to 50 channel jobs. Repeat while a backlog remains. Concurrent runs share leases. Allow two minutes to recover interrupted leases. Monitor overdue rows in `planner_outbox` by `available_at`, persistent `failed` outcomes and HTTP 503s. A worker catches up on missed reminders until the event starts. Queued deliveries expire after 23 hours. Failed jobs retry up to six attempts with increasing delays and respect outstanding email provider delays. Changed email payloads or revoked access retire an attempt. Provider acceptance does not guarantee delivery.
+4. For Web Push, generate one VAPID pair per installation with `pnpm exec web-push generate-vapid-keys` from the web workspace. Set `PLANNER_PUSH_PUBLIC_KEY`, `PLANNER_PUSH_PRIVATE_KEY` and `PLANNER_PUSH_CONTACT` (an operator email address). Store the private key only on the server. Keep the keys stable across replicas and releases. Serve the manifest and worker at `/api/planner/manifest.webmanifest` and `/api/planner/push-worker` on the HTTPS application origin. Allow outbound HTTPS to the supported Google, Mozilla, Apple and Windows push services. Browsers must support service workers and notifications. Expired subscriptions returning 404 or 410 are removed. A new push subscription requires a user action.
+
+Protect message history, device endpoints, subscription keys and job records like other private scheduling data. The dashboard lists recent entries. Older records remain in the database until removed by the operator or the owning account or church is deleted. Pause the job before restoring backups. Before resuming, reconcile restored memberships, preferences and pending deliveries, remove restored device registrations and ask members to subscribe again. Test recovery on an isolated instance with all outbound credentials unset.
 
 ## Back up and restore {#restore}
 

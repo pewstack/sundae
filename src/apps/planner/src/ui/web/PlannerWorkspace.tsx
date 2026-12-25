@@ -426,6 +426,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           disconnected={disconnected}
           plan={active}
           {...selection}
+          mailing={props.actions.mailing}
           candidates={props.actions.candidates}
           onRefresh={props.onRefresh}
           backToOverview={backToOverview}

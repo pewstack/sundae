@@ -189,16 +189,35 @@ Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS origin at build and runtime. Fo
 Verify that revoked and invalid links return 404 and a valid subscription without commitments returns an empty calendar. Both responses must remain private and uncached. Check [backup and recovery](../../self-hosting.md#restore) before restoring subscriptions.
 :::
 
+### Send requests and messages {#messages}
+
+In a plan’s **Teams** tab or **Overview**, open **Requests and messages**. Choose a team or all teams, select up to 24 plans and choose **Review recipients**. Overview uses the filtered dates in the current period and excludes comparison dates. The action covers all service times on the selected plans. Choose a specific team to use its template.
+
+- **Request replies from unsent assignments** groups eligible assignments by person. Read the dates and acknowledge any conflicts. Add an optional note. **Send message** creates individual requests in **My schedule** and queues one email per volunteer across those dates. A changed assignment, plan or warning requires a fresh review.
+- To follow up, choose everyone invited or just pending, confirmed or declined volunteers. This sends your message without changing anyone’s reply. Unsent assignments stay private.
+- **Volunteer requests** covers the whole church. **Requests for teams you lead** limits sending and settings to active leadership of the selected ministry. Both require scheduling and draft read access. Team labels alone grant no access.
+
+In **My schedule → Messages**, open **Recent notifications** to follow replies and changes. **Team conversations and settings** opens a private chat for active members. Choose a team and **Post to team chat**. Use **Refresh chat** for the latest 60 posts. A new member sees messages sent while they belong to the team. A coordinator can also send a message to every active member, including those without a scheduled position. Keep sensitive information out of messages. Recipients can receive the text by email.
+
+### Configure reminders and alerts
+
+1. Under **Team conversations and settings**, select a team or **Positions outside ministry teams**. Open **Reminders and templates**. Save reusable text for bulk requests, automatic reminders and team messages. Your text appears in the language you write it in.
+2. Enter minutes before a service or rehearsal, up to 10,080 (one week). Zero leaves that reminder off. Planner uses the plan’s time zone and the volunteer’s actual attendance, including multi-day schedules and individual exceptions. Pending and confirmed volunteers receive reminders. The [scheduler](../../self-hosting.md#planner-notifications) must be running.
+3. Set a separate lead time for unfilled and unconfirmed positions. Church request coordinators and active team leaders with scheduling access receive alerts and replies, including declines. Open **Teams** from the alert to resolve a gap. If the person who saved a rule loses authority, an authorized leader must save it again.
+4. When publishing or cancelling a plan, tick **Notify invited and confirmed volunteers** to send a notice. A republication flags key, arrival or cue changes. Open the approved plan for details. Private edits never generate change notices. To change locked times, clear the affected commitments first and request replies again after editing.
+
+In **Notification settings**, choose your language and which categories reach email and registered devices. Email requires a verified address. Chat alerts start off. Requests use each enabled channel. For push, use a private device and select **Enable on this device**. On iPhone or iPad, add Planner to your Home Screen, open it there and allow notifications. Lock screens show a generic message. Disable the device or remove all registrations before sharing it. Access and preferences are checked again before delivery. A message accepted by a provider cannot be recalled.
+
 ### Email and recovery
 
 You can reply in **My schedule** without email. If [email is configured](../../self-hosting.md#email), choose **Send verification email** there and open the link within an hour. Reload to request another. Verify a changed address for future notifications. Earlier requests stay in the app.
 
-Requests and reminders use the coordinator’s language and link to **My schedule** without plan details. Volunteers must sign in and retain access. Rejoining after removal does not recover old requests.
+Individual requests and reminders use your saved notification language or the coordinator’s language and link to **My schedule** without plan details. Volunteers must sign in and retain access. Rejoining after removal does not recover old requests.
 
 - **In app only** means email is unconfigured or the address is unverified. An email provider can accept a message while the volunteer’s reply is still pending.
 - For a failed or skipped message, use **Retry email** when offered within 23 hours of the original attempt. For an interrupted send, refresh after two minutes. If email is paused, wait until the displayed time in the plan’s time zone, then **Refresh**. Check with the operator if delivery is uncertain.
 - If the recipient address or message changes, including the schedule link, Planner stops the retry. Use **Send reminder** when it becomes available. A blocked retry leaves the original reminder time in place.
-- For a pending request, **Send reminder** updates My schedule. After a reminder or failed delivery, wait 24 hours from the latest attempt, including retries. Planner sends no automatic reminders.
+- For a pending request, **Send reminder** updates My schedule. After a reminder or failed delivery, wait 24 hours from the latest attempt, including retries. Automatic service and rehearsal reminders have separate team settings.
 
 ## Plan several weeks {#multi-week}
 
@@ -255,7 +274,7 @@ Shared items stay shared. Specific times need matching local clocks, day offsets
 
 1. Choose **Rotate volunteers**. Match the service type, team, position and selected starts. Review the actual dates and calls on each plan. For a ministry team, choose the numbered place to rotate and select from qualified active members. Set the interval to 1 for every matching plan with duties remaining or 2 for every other one. Select people in turn order.
 2. Choose **Review dates**. Occupied or ambiguous positions keep their turn but are skipped, including declines and lost access. Check availability and overlaps with existing and proposed duties.
-3. **Assign volunteers** saves unsent assignments for this batch only. Open each position to make corrections and choose **Send request** when ready.
+3. **Assign volunteers** saves unsent assignments for this batch only. Open each position to make corrections and [send requests together](#messages) when ready.
 
 ## Rehearse with or without Songs
 

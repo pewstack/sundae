@@ -28,6 +28,7 @@ import { calendarRevision } from './Calendar';
 import { draftPositions } from './Ministries';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
+import { notifyPlan } from './ScheduleNotices';
 import {
   definition,
   lockPlanAccess,
@@ -482,6 +483,15 @@ export async function publishPlan(
       set: approved,
     });
   await db.update(plan).set({ version: next.version }).where(target);
+  if (change.notify) {
+    await notifyPlan(scope, {
+      id: next.id,
+      date: next.date,
+      version: next.version,
+      next,
+      previous,
+    });
+  }
   return 'ok';
 }
 
@@ -497,6 +507,7 @@ async function changeStatus(
   const [draft] = await db
     .select({
       version: plan.version,
+      date: plan.date,
       calendarUpdatedAt: plan.calendarUpdatedAt,
       cancelled: plan.cancelled,
       archived: plan.archived,
@@ -531,6 +542,9 @@ async function changeStatus(
     .where(target);
   if (published) {
     await db.update(publication).set(status).where(approved);
+  }
+  if (change.type === 'cancel' && change.cancelled && change.notify && visibilityChanged) {
+    await notifyPlan(scope, { id: change.id, date: draft.date, version: status.version });
   }
   return 'ok';
 }

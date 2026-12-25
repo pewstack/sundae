@@ -213,6 +213,8 @@ test.describe('Drizzle migrations', () => {
       `);
 
       await migrateTwice(db);
+      const queued = await db.$client.query('SELECT id FROM planner_outbox');
+      expect(queued.rows).toEqual([]);
       const history = await db.$client.query(
         'SELECT id, outcome, retry_at, payload_digest FROM planner_delivery',
       );

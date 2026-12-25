@@ -5,7 +5,9 @@ import type {
   Song,
   SongsActions,
 } from '@sundae/app-songs/contracts';
+import type { MailingActions } from './Communication';
 
+export type * from './Communication';
 export { matchesReview, publicationReview } from '../Publication';
 
 export type ServiceType = {
@@ -210,7 +212,12 @@ type Target = Pick<Plan, 'id' | 'version'>;
 export type PlanSource = Target & { source: 'draft' | 'published' };
 
 export type PlannerChange =
-  | (Target & { type: 'publish'; serviceTypeVersion: number; reviewedLeaders?: string[] })
+  | (Target & {
+      type: 'publish';
+      notify?: boolean;
+      serviceTypeVersion: number;
+      reviewedLeaders?: string[];
+    })
   | { type: 'serviceType'; serviceType: ServiceType }
   | { type: 'plan'; plan: PlanEdit }
   | (Target & { type: 'appendSong'; revisionId: string; key: string })
@@ -224,7 +231,7 @@ export type PlannerChange =
   | { type: 'useTemplate'; id: string; date: string; newId: string }
   | (Target & { type: 'copy'; date: string; newId: string })
   | (Target & { type: 'archive'; archived: boolean })
-  | (Target & { type: 'cancel'; cancelled: boolean });
+  | (Target & { type: 'cancel'; notify?: boolean; cancelled: boolean });
 
 export type PlannerResult =
   | 'ok'
@@ -275,6 +282,7 @@ export type MusicActions = {
 };
 
 export type PlannerActions = {
+  mailing?: MailingActions;
   completion?: CompletionActions;
   schedule?: ScheduleAction;
   candidates?: CandidateAction;
@@ -328,7 +336,13 @@ export type Position = DutyScope & {
 export type Volunteer = { userId: string; name: string };
 export type ResponseStatus = 'assigned' | 'pending' | 'accepted' | 'declined';
 export type DeliveryOutcome = 'sent' | 'unconfigured' | 'failed';
-export type DeliveryState = DeliveryOutcome | 'sending' | 'superseded' | 'unverified';
+export type DeliveryState =
+  | DeliveryOutcome
+  | 'muted'
+  | 'queued'
+  | 'sending'
+  | 'superseded'
+  | 'unverified';
 export type ScheduleEmail = { from?: string; subject: string; text: string };
 export type Dispatch = (
   message: {
@@ -546,7 +560,12 @@ export type Overview = {
   plans: OverviewSummary[];
   columns: OverviewPlan[];
   canCopy?: boolean;
-  team?: { roles: RotationRole[]; people: Workload[]; eligible?: Record<string, string[]> };
+  team?: {
+    messageTeams?: { id: string; name: string }[];
+    roles: RotationRole[];
+    people: Workload[];
+    eligible?: Record<string, string[]>;
+  };
 };
 
 export type Recurrence = {
@@ -588,6 +607,7 @@ export type BatchReview = {
 
 export type CopyItems = { source: Target; destination: Target; items: string[] };
 export type OverviewActions = {
+  mailing?: MailingActions;
   sources: () => Promise<string[] | null>;
   choices: (source: Target) => Promise<CopyChoice[] | null>;
   batch: (input: Batch, fingerprint?: string) => Promise<BatchReview | PlannerResult>;

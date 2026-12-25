@@ -1,5 +1,6 @@
 import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
+import { Checkbox } from '@sundae/design-system/components/checkbox';
 import {
   Dialog,
   DialogClose,
@@ -12,6 +13,7 @@ import {
 } from '@sundae/design-system/components/dialog';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
+import { Label } from '@sundae/design-system/components/label';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { PlannerActions, PlannerChange, PlannerResult, ServiceType } from '../../contracts';
@@ -31,6 +33,17 @@ function ChangeFields(props: {
   const { change, sameDate, error, update } = props;
   return (
     <>
+      {(change.type === 'publish' || (change.type === 'cancel' && change.cancelled)) && (
+        <Label className="py-1">
+          <Checkbox
+            checked={change.notify ?? false}
+            onCheckedChange={(value) => {
+              update({ ...change, notify: value === true });
+            }}
+          />
+          {t('notify_plan')}
+        </Label>
+      )}
       {change.type === 'plan' && (
         <PlanFields
           types={props.types ?? []}

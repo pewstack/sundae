@@ -1,0 +1,241 @@
+import { and, eq, inArray } from 'drizzle-orm';
+import type { InboxEntry } from '../../contracts';
+import { canSendForPosition } from '../../permissions';
+import { remainingDuty } from '../../Volunteers';
+import {
+  plannerPlanTable as plan,
+  plannerPositionTable as position,
+  plannerPublicationTable as publication,
+} from '../index';
+import { staffingAccess } from './Ministries';
+import type { Account, Audience, Notice } from './Notices';
+import { leads, manages, member } from './Notices';
+import { scheduleStarts, warningsChanged } from './ReadSchedule';
+import type { ChurchScope } from './Volunteers';
+import { assignee, locksSchedule } from './Volunteers';
+
+type Slots = Awaited<ReturnType<typeof noticeSlots>>;
+type Reference = NonNullable<Notice['scope']['positions']>[number];
+
+async function noticeSlots(scope: ChurchScope, ids: string[]) {
+  if (!ids.length) {
+    return new Map<string, never>();
+  }
+  const rows = await scope.db
+    .select({
+      row: position,
+      serviceTypeId: plan.serviceTypeId,
+      cancelled: plan.cancelled,
+      times: plan.times,
+      teamCalls: plan.teamCalls,
+      starts: scheduleStarts,
+      published: publication.version,
+    })
+    .from(position)
+    .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
+    .leftJoin(
+      publication,
+      and(
+        eq(publication.churchId, plan.churchId),
+        eq(publication.id, plan.id),
+        eq(publication.archived, false),
+      ),
+    )
+    .where(
+      and(
+        eq(position.churchId, scope.churchId),
+        eq(plan.archived, false),
+        inArray(position.id, ids),
+      ),
+    );
+  return new Map(rows.map((slot) => [slot.row.id, slot]));
+}
+
+type SlotOptions = {
+  data: Audience;
+  person: Account;
+  actor?: Account;
+  item: Notice;
+  ref: Reference;
+  slots: Slots;
+  now: number;
+};
+
+function matchesClock(options: SlotOptions, slot: NonNullable<ReturnType<Slots['get']>>) {
+  const { row, cancelled } = slot;
+  const { item, ref, now } = options;
+  const { slotId, start } = item.scope;
+  const { times } = remainingDuty({ ...slot, ...row, now });
+  return (
+    row.requestId === ref.requestId &&
+    (!ref.status || row.status === ref.status) &&
+    cancelled === (item.content.kind === 'cancellation') &&
+    times.length > 0 &&
+    (!slotId ||
+      (times.some((time) => time.id === slotId) &&
+        slot.starts[slotId] === start &&
+        start !== undefined &&
+        start > now))
+  );
+}
+
+function validRecipient(
+  options: Pick<SlotOptions, 'person' | 'actor' | 'item'> & {
+    row: typeof position.$inferSelect;
+    access: ReturnType<typeof staffingAccess>;
+    owner?: Account;
+    published: number | null;
+    publicationVersion?: number;
+  },
+) {
+  const { person, actor, item, row, access, owner, published, publicationVersion } = options;
+  const { kind } = item.content;
+  if (owner !== person || !access.eligible(person.userId)) {
+    return false;
+  }
+  if (kind === 'publication' || kind === 'cancellation') {
+    return (
+      locksSchedule(row) && (publicationVersion === undefined || publicationVersion === published)
+    );
+  }
+  if (actor && !canSendForPosition(actor.rights, access.led)) {
+    return false;
+  }
+  if (kind === 'message') {
+    return Boolean(row.requestId);
+  }
+  return (
+    locksSchedule(row) && (kind === 'service' || kind === 'rehearsal' || row.status === 'pending')
+  );
+}
+
+function validSlot(options: SlotOptions) {
+  const { data, person, actor, item, ref, slots } = options;
+  const slot = slots.get(ref.id);
+  if (!slot) {
+    return false;
+  }
+  const { row, serviceTypeId } = slot;
+  const { kind } = item.content;
+  const { publicationVersion } = item.scope;
+  const owner = assignee(row, data.accounts);
+  const access = staffingAccess({
+    teams: data.teams,
+    target: row,
+    userId: actor?.userId ?? '',
+    serviceTypeId,
+  });
+  if (!matchesClock(options, slot)) {
+    return false;
+  }
+  if (kind === 'accepted' || kind === 'declined') {
+    return Boolean(owner && row.status === kind && leads(data, row, serviceTypeId, person));
+  }
+  if (kind === 'unfilled' || kind === 'unconfirmed') {
+    const filled = owner && row.status !== 'declined' && access.eligible(owner.userId);
+    return (
+      leads(data, row, serviceTypeId, person) &&
+      (kind === 'unfilled' ? !filled : filled && row.status !== 'accepted')
+    );
+  }
+  return validRecipient({
+    person,
+    actor,
+    item,
+    row,
+    access,
+    owner,
+    published: slot.published,
+    publicationVersion,
+  });
+}
+
+function permitted(options: {
+  data: Audience;
+  person: Account;
+  item: Notice;
+  slots: Slots;
+  now: number;
+}) {
+  const { data, person, item } = options;
+  const { teamId, positions, ruleVersion } = item.scope;
+  const actor = item.scope.actor && assignee(item.scope.actor, data.accounts);
+  if (
+    item.membership !== person.membership ||
+    item.userId !== person.userId ||
+    (item.scope.actor && !actor)
+  ) {
+    return false;
+  }
+  if (ruleVersion !== undefined) {
+    const rule = data.rules.get(teamId ?? '');
+    const author = rule && assignee(rule, data.accounts);
+    if (!rule || rule.version !== ruleVersion || !author || !manages(data, rule.teamId, author)) {
+      return false;
+    }
+  }
+  if (positions?.length) {
+    return positions.every((ref) => validSlot({ ...options, ref, actor }));
+  }
+  if (!actor || !teamId || !member(data, teamId, person.userId)) {
+    return false;
+  }
+  return item.content.kind === 'chat'
+    ? Boolean(member(data, teamId, actor.userId))
+    : manages(data, teamId, actor);
+}
+
+export async function visibleNotices(
+  scope: ChurchScope,
+  options: {
+    data: Audience;
+    person: Account;
+    items: Notice[];
+    now: number;
+    dispatch?: boolean;
+  },
+) {
+  const { data, items, dispatch } = options;
+  const ids = items.flatMap((item) => item.scope.positions?.map((row) => row.id) ?? []);
+  const slots = await noticeSlots(scope, ids);
+  const visible: InboxEntry[] = [];
+  for (const item of items) {
+    if (!permitted({ ...options, item, slots })) {
+      continue;
+    }
+    const { actor, teamId, positions } = item.scope;
+    const first = positions?.[0];
+    const planId = first && slots.get(first.id)?.row.planId;
+    if (
+      dispatch &&
+      actor &&
+      positions &&
+      (item.content.kind === 'request' || item.content.kind === 'reminder')
+    ) {
+      const byPlan = Map.groupBy(positions, (ref) => slots.get(ref.id)?.row.planId);
+      for (const [id, refs] of byPlan) {
+        const reviewed = refs.flatMap((ref) =>
+          ref.reviewed ? [{ id: ref.id, ...ref.reviewed }] : [],
+        );
+        if (
+          id &&
+          // oxlint-disable-next-line no-await-in-loop -- Stop before reading other plans once a warning has changed.
+          (await warningsChanged(
+            { ...scope, userId: actor.userId, planId: id, accounts: data.accounts },
+            reviewed,
+          ))
+        ) {
+          return [];
+        }
+      }
+    }
+    visible.push({
+      ...item.content,
+      id: item.id,
+      createdAt: item.createdAt.toISOString(),
+      teamId,
+      planId,
+    });
+  }
+  return visible;
+}

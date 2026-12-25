@@ -12,6 +12,9 @@ import { plannerApp } from '@sundae/app-planner/definition';
 import { plannerRights } from '@sundae/app-planner/permissions';
 import {
   changePlanner,
+  previewMailing,
+  sendMailing,
+  deliverNotifications,
   changeSchedule,
   planBatch,
   readCandidates,
@@ -658,6 +661,47 @@ test.describe('Planner candidate review', () => {
 
   test.afterEach(() => {
     expect(recipients).toHaveLength(0);
+  });
+
+  test('books a reviewed bulk request once and leases one email across simultaneous workers', async () => {
+    await withPostgres(async (db) => {
+      const { id } = await assignReader(db);
+      const input = { plans: [{ id, version: 1 }], audience: 'request' };
+      const review = await previewMailing({ db, ...coordinator, input });
+      expect(review?.recipients).toHaveLength(1);
+      const payload = {
+        ...input,
+        body: '',
+        fingerprint: review?.fingerprint,
+        nonce: crypto.randomUUID(),
+      };
+      const send = async () => await sendMailing({ db, ...coordinator, input: payload });
+      const result = await Promise.all([send(), send()]);
+      expect(result.toSorted()).toEqual(['conflict', 'ok']);
+      const provider = pausedDispatch();
+      const worker = async () =>
+        await deliverNotifications({
+          db,
+          defaultLocale: 'en',
+          dispatch: provider.dispatch,
+          render: async () =>
+            await Promise.resolve({
+              email: { subject: 'Request', text: 'My schedule' },
+              title: 'Planner',
+              link: 'https://example.org',
+            }),
+          push: async () => await Promise.resolve('unconfigured' as const),
+        });
+      const first = worker();
+      try {
+        expect(await Promise.race([first, provider.started])).toEqual(expect.any(String));
+        expect(await worker()).toEqual({});
+      } finally {
+        provider.finish('sent');
+      }
+      expect(await first).toEqual({ sent: 1 });
+      expect(await worker()).toEqual({});
+    });
   });
 
   test('protects a restored confirmation while a replacement waits for the grant', async () => {

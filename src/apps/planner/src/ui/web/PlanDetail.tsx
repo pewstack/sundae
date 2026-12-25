@@ -15,6 +15,7 @@ import { matchesReview, publicationReview } from '../../Publication';
 import { slotClock } from '../../Schedule';
 import { attendsTime } from '../../Volunteers';
 import { CompletionDialog } from './CompletionDialog';
+import { MailingDialog } from './MailingDialog';
 import { MusicView } from './MusicView';
 import { hideCharts } from './OrderDraft';
 import { OrderEditor, OrderTools, OrderStatus } from './OrderEditor';
@@ -80,6 +81,7 @@ type DetailProps = {
   invalidService: boolean;
   onPosition: (positionId?: string) => void;
   onRefresh: () => void;
+  mailing?: PlannerActions['mailing'];
   candidates?: PlannerActions['candidates'];
   backToOverview: boolean;
   snapshot: PlannerSnapshot;
@@ -185,6 +187,28 @@ function activePanel(props: Panels) {
   return props.panel === 'music' && hasMusic(props.plan) ? 'music' : 'order';
 }
 
+function PlanMailing(props: Panels) {
+  const { plan } = props;
+  const teams = new Map<string, string>();
+  for (const row of props.team?.positions ?? []) {
+    if (row.teamId && row.group && !row.unlinked && (props.rights.canSendRequests || row.led)) {
+      teams.set(row.teamId, row.group);
+    }
+  }
+  return (
+    props.mailing &&
+    !props.team?.withdrawOnly &&
+    !plan.cancelled && (
+      <MailingDialog
+        teams={[...teams].map(([id, name]) => ({ id, name }))}
+        actions={props.mailing}
+        custom={props.rights.canSendRequests}
+        plans={[{ id: plan.id, version: plan.version, date: plan.date, title: plan.title }]}
+      />
+    )
+  );
+}
+
 function PlanPanels(props: Panels) {
   const t = useTranslations('Planner');
   const { editor, plan, team, entry } = props;
@@ -283,6 +307,7 @@ function PlanPanels(props: Panels) {
         <OrderPanel {...props} columns={columns} times={times} printing={printing} />
         {staffing && (
           <TabsContent value="teams" className="print:hidden">
+            <PlanMailing {...props} />
             <ServiceTeam
               {...staffing}
               serviceId={props.service.selected}

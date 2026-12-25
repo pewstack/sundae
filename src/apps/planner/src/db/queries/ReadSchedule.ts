@@ -45,6 +45,9 @@ export function dispatchOptions(latest?: Delivery) {
     return { canRemind: false, canRetry: false };
   }
   const bookingAge = now - latest.createdAt.getTime();
+  if (latest.outcome === 'queued') {
+    return { canRemind: bookingAge >= 86_400_000, canRetry: false };
+  }
   const attemptAge = now - lastAttempt(latest).getTime();
   // A restored plan can still have a pending request whose dispatch was superseded.
   const retryable = latest.outcome === 'failed' || latest.outcome === 'superseded';
@@ -166,7 +169,7 @@ async function dutyRows(
   return { rows: hasNext ? rows.slice(0, pageSize) : rows, hasNext };
 }
 
-async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: number) {
+export async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: number) {
   const { db, churchId, personalPage, userId, planId } = scope;
   const personal = personalPage !== undefined;
   const accounts = scope.accounts ?? (await roster(scope, personal ? [userId] : undefined));

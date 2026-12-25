@@ -11,3 +11,8 @@ export { plannerMusicAppearanceTable } from './schema/PlannerMusicAppearance';
 export { plannerTeamPositionTable } from './schema/PlannerTeamPosition';
 export { plannerServiceTeamTable } from './schema/PlannerServiceTeam';
 export { plannerQualificationTable } from './schema/PlannerQualification';
+export { plannerNoticeTable } from './schema/PlannerNotice';
+export { plannerDeviceTable } from './schema/PlannerDevice';
+export { plannerPreferenceTable } from './schema/PlannerPreference';
+export { plannerOutboxTable } from './schema/PlannerOutbox';
+export { plannerCommunicationRuleTable } from './schema/PlannerCommunicationRule';

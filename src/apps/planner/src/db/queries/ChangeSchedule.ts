@@ -24,6 +24,8 @@ import {
 import { calendarRevision } from './Calendar';
 import { digest } from './Digest';
 import { ministries, staffingAccess, teamSlots } from './Ministries';
+import type { Recipient } from './Notices';
+import { enqueue, identity, preferences } from './Notices';
 import { candidateWarnings } from './ReadCandidates';
 import {
   dispatchOptions,
@@ -33,6 +35,7 @@ import {
   scheduleStarts,
   warningsChanged,
 } from './ReadSchedule';
+import { notifyReply } from './ScheduleNotices';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import {
   roster,
@@ -120,6 +123,8 @@ async function prepareMessage(
   } else if (change.type !== 'remind' || row.status !== 'pending' || !canRemind) {
     return 'conflict';
   }
+  const person = row.userId && row.membership && { userId: row.userId, membership: row.membership };
+  const prefs = person && (await preferences(scope, person));
   const [created] = await db
     .insert(delivery)
     .values({
@@ -129,7 +134,7 @@ async function prepareMessage(
       requestId,
       outcome: 'sending',
       reminder: change.type === 'remind',
-      locale,
+      locale: prefs ? prefs.locale : locale,
       // Empty means no provider attempt yet. Null is reserved for unknown legacy payloads.
       payloadDigest: '',
     })
@@ -439,6 +444,41 @@ async function editPosition(options: {
   return await prepareMessage(scope, change, target);
 }
 
+async function notifyRequest(
+  scope: Scope,
+  input: {
+    target: PositionRow;
+    accounts: Awaited<ReturnType<typeof roster>>;
+    actor: Recipient;
+    message: Booking;
+    date: string;
+  },
+) {
+  const { target, accounts, actor, message, date } = input;
+  const warning = scope.reviewedWarnings?.find((row) => row.id === target.id);
+  const person = assignee(target, accounts);
+  if (person) {
+    await enqueue(scope, [
+      {
+        person,
+        event: message.id,
+        skipEmail: true,
+        scope: {
+          actor: identity(actor),
+          positions: [
+            {
+              id: target.id,
+              requestId: message.requestId,
+              reviewed: warning && { overlap: warning.overlap, unavailable: warning.unavailable },
+            },
+          ],
+        },
+        content: { kind: message.reminder ? 'reminder' : 'request', dates: [date] },
+      },
+    ]);
+  }
+}
+
 async function apply(options: {
   scope: Scope;
   change: Target;
@@ -468,6 +508,12 @@ async function apply(options: {
       .update(position)
       .set({ status: change.response, respondedAt: new Date() })
       .where(positionTarget(scope, target));
+    await notifyReply(scope, {
+      row: target,
+      response: change.response,
+      serviceTypeId: draft.serviceTypeId,
+      date: draft.date,
+    });
     return 'ok';
   }
   if (!canChangeSchedule(actor.rights, change, access.led)) {
@@ -485,7 +531,17 @@ async function apply(options: {
   if (change.type === 'attendance' || change.type === 'duties') {
     return await changeDuties({ scope, draft, positions, target, change, accounts });
   }
-  return await editPosition({ scope, draft, change, target, accounts, access });
+  const result = await editPosition({ scope, draft, change, target, accounts, access });
+  if (typeof result === 'object' && change.type !== 'retry') {
+    await notifyRequest(scope, {
+      target,
+      accounts,
+      actor,
+      message: result.message,
+      date: draft.date,
+    });
+  }
+  return result;
 }
 
 function schedulePlan(scope: ChurchScope, id: string) {
@@ -615,6 +671,11 @@ async function bindPayload(db: DbExecutor, target: DeliveryTarget & { to: string
   return true;
 }
 
+async function emailMuted(scope: ChurchScope, recipient: Recipient, reminder: boolean) {
+  const prefs = await preferences(scope, recipient);
+  return prefs && (!prefs.email || (reminder && !prefs.reminders));
+}
+
 // Release the locks before each provider call and any retry delay.
 async function authorizeDelivery(options: Options, target: DeliveryTarget) {
   const { planId, message, email } = target;
@@ -668,6 +729,10 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
     ) {
       await finishDelivery({ ...blocked, outcome: 'failed' });
       return canSend ? 'conflict' : 'unavailable';
+    }
+    if (await emailMuted(scope, recipient, message.reminder)) {
+      await finishDelivery({ ...blocked, outcome: 'muted' });
+      return 'ok';
     }
     if (!recipient.verifiedEmail) {
       await finishDelivery({ ...blocked, outcome: 'unverified' });

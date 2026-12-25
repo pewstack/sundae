@@ -16,6 +16,12 @@ import { plannerApp } from '@sundae/app-planner/definition';
 import { plannerRights } from '@sundae/app-planner/permissions';
 import {
   calendarGeneration,
+  previewMailing,
+  sendMailing,
+  readCommunications,
+  changeCommunications,
+  deliverNotifications,
+  scheduleNotifications,
   calendarText,
   changeCalendar,
   readCalendar,
@@ -5461,6 +5467,389 @@ test.describe('Ministry teams', () => {
       role,
     };
   }
+
+  test.describe('Planner communications', () => {
+    const rule = {
+      teamId,
+      version: 0,
+      service: 60,
+      rehearsal: 90,
+      gap: 180,
+      requestText: 'Join us',
+      reminderText: 'Bring music',
+      messageText: 'Hello',
+    };
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/testing',
+      keys: { auth: 'a'.repeat(22), p256dh: `B${'p'.repeat(86)}` },
+    };
+
+    async function arrange() {
+      const fixture = await setup();
+      const { scope, schedule, target } = fixture;
+      const lead = { ...scope, userId: 'leader', locale: 'en' };
+      const person = { ...lead, userId: 'musician' };
+      const { db } = scope;
+      const input = { plans: [{ id: draft.id, version: 2 }], teamId, audience: 'request' };
+      const inbox = async (userId = 'musician') => await readCommunications({ ...person, userId });
+      const save = async (change: unknown, userId = 'leader') =>
+        await changeCommunications({ ...scope, userId, change });
+      const recent = async (userId = 'musician') => {
+        const feed = await inbox(userId);
+        return feed?.inbox ?? [];
+      };
+      const messages: Parameters<Dispatch>[0][] = [];
+      const transport: Parameters<typeof deliverNotifications>[0] = {
+        db,
+        defaultLocale: 'en',
+        render: async ({ entry }) =>
+          await Promise.resolve({
+            email: { subject: entry.kind, text: JSON.stringify(entry) },
+            title: 'Planner',
+            link: 'https://example.org',
+          }),
+        dispatch: async (message) => {
+          messages.push(message);
+          return await Promise.resolve('sent' as const);
+        },
+        push: async () => await Promise.resolve('gone' as const),
+      };
+      const send = async (mailing: unknown = input) => {
+        const review = await previewMailing({ ...lead, input: mailing });
+        if (!review || !mailing || typeof mailing !== 'object') {
+          throw new Error('Missing mailing review');
+        }
+        const payload = {
+          ...mailing,
+          fingerprint: review.fingerprint,
+          nonce: crypto.randomUUID(),
+          body: 'Hello',
+        };
+        return await sendMailing({ ...lead, input: payload });
+      };
+      expect(await schedule({ ...target, type: 'assign', userId: 'musician' })).toBe('ok');
+      return {
+        ...fixture,
+        db,
+        lead,
+        person,
+        input,
+        recent,
+        inbox,
+        save,
+        send,
+        transport,
+        messages,
+      };
+    }
+
+    test('consolidates reviewed dates, binds warnings and retries one verified email per person', async () => {
+      const {
+        store,
+        db,
+        input,
+        detail,
+        schedule,
+        lead,
+        person,
+        save,
+        recent,
+        transport,
+        messages,
+      } = await arrange();
+      const next = { ...draft, id: crypto.randomUUID(), date: '2099-03-08' };
+      expect(await store.save({ type: 'plan', plan: next })).toBe('ok');
+      const [slot] = await detail(next.id);
+      expect(
+        await schedule({
+          id: next.id,
+          version: 1,
+          positionId: slot?.id,
+          type: 'assign',
+          userId: 'musician',
+        }),
+      ).toBe('ok');
+      input.plans.push({ id: next.id, version: 2 });
+      expect(await save({ type: 'rule', rule })).toBe('ok');
+      const preview = await previewMailing({ ...lead, input });
+      expect(preview).toMatchObject({
+        template: 'Join us',
+        recipients: [{ name: 'Max', dates: [draft.date, next.date] }],
+      });
+      expect(await previewMailing({ ...person, input })).toBeNull();
+      expect(await previewMailing({ ...lead, churchId: 'south', input })).toBeNull();
+      const payload = {
+        ...input,
+        body: 'See you',
+        nonce: crypto.randomUUID(),
+        fingerprint: preview?.fingerprint,
+      };
+      expect(
+        await schedule({ type: 'availability', date: draft.date, unavailable: true }, 'musician'),
+      ).toBe('ok');
+      expect(await sendMailing({ ...lead, input: payload })).toBe('conflict');
+      const updated = await previewMailing({ ...lead, input });
+      expect(updated?.recipients).toMatchObject([{ unavailable: true }]);
+      const reviewed = { ...payload, fingerprint: updated?.fingerprint };
+      expect(await sendMailing({ ...lead, input: reviewed })).toBe('ok');
+      expect(await sendMailing({ ...lead, input: reviewed })).toBe('conflict');
+      expect(await recent()).toMatchObject([{ kind: 'request', dates: [draft.date, next.date] }]);
+      const personal = await readPersonalSchedule(person);
+      expect(personal?.duties).toHaveLength(2);
+      await db.$client.query(`UPDATE "user" SET email_verified=true WHERE id='musician'`);
+      const first = await deliverNotifications({
+        ...transport,
+        dispatch: async (message) => {
+          messages.push(message);
+          return await Promise.resolve('failed' as const);
+        },
+      });
+      expect(first).toEqual({ retry: 1 });
+      expect(await deliverNotifications(transport)).toEqual({});
+      expect(await deliverNotifications({ ...transport, now: Date.now() + 120_000 })).toEqual({
+        sent: 1,
+      });
+      expect(messages).toHaveLength(2);
+      expect(messages[1]).toEqual(messages[0]);
+      expect(JSON.stringify(messages)).not.toContain(draft.notes);
+      const board = await detail(next.id);
+      expect(board.find((entry) => entry.id === slot?.id)?.delivery).toBe('sent');
+    });
+
+    test('limits chat to active members and broadcasts to authorized leaders with current memberships', async () => {
+      const { db, inbox, recent, save, manage, member, transport, scope } = await arrange();
+      const post = { type: 'chat', teamId, body: 'Bring charts', nonce: crypto.randomUUID() };
+      expect(await save(post, 'editor')).toBe('unavailable');
+      expect(await save(post, 'musician')).toBe('ok');
+      expect(await save(post, 'musician')).toBe('ok');
+      expect(await recent('leader')).toMatchObject([
+        { kind: 'chat', name: 'Max', body: 'Bring charts' },
+      ]);
+      expect(await recent('editor')).toHaveLength(0);
+      expect(await save({ ...post, type: 'broadcast' }, 'musician')).toBe('unavailable');
+      expect(await save({ ...post, type: 'broadcast' })).toBe('ok');
+      expect(await save({ type: 'rule', rule }, 'musician')).toBe('unavailable');
+      expect(await save({ type: 'rule', rule: { ...rule, teamId: '' } })).toBe('unavailable');
+      expect(await save({ type: 'rule', rule })).toBe('ok');
+      expect(await save({ type: 'rule', rule })).toBe('conflict');
+      const feed = await inbox();
+      expect(feed?.teams[0]?.rule).toBeUndefined();
+      expect(await manage({ ...member('musician', 5), active: false })).toBe('ok');
+      expect(
+        await readCommunications({ ...scope, userId: 'musician', locale: 'en', teamId }),
+      ).toBeNull();
+      expect(await recent()).toEqual([]);
+      expect(await save({ ...post, nonce: crypto.randomUUID() }, 'musician')).toBe('unavailable');
+      await db.$client.query(`UPDATE "user" SET email_verified=true`);
+      expect(await deliverNotifications(transport)).toEqual({ superseded: 1 });
+    });
+
+    test('notifies current leaders on declines and targets only the reviewed reply status', async () => {
+      const { lead, input, send, recent, schedule, person } = await arrange();
+      expect(await send()).toBe('ok');
+      const personal = await readPersonalSchedule(person);
+      const requestId = personal?.duties[0]?.requestId;
+      expect(
+        await schedule(
+          { type: 'respond', id: draft.id, requestId, response: 'declined' },
+          'musician',
+        ),
+      ).toBe('ok');
+      expect(await recent('leader')).toMatchObject([{ kind: 'declined', name: 'Max' }]);
+      const mailing = { ...input, plans: [{ id: draft.id, version: 4 }], audience: 'declined' };
+      const accepted = await previewMailing({
+        ...lead,
+        input: { ...mailing, audience: 'accepted' },
+      });
+      expect(accepted?.recipients).toEqual([]);
+      expect(await send(mailing)).toBe('ok');
+      expect(await recent()).toMatchObject([{ kind: 'message', body: 'Hello' }]);
+    });
+
+    test('schedules local calls once, catches gaps and retires superseded alerts', async () => {
+      const { db, save, send, recent, person, schedule } = await arrange();
+      expect(await send()).toBe('ok');
+      const now = Date.parse('2099-02-26T00:00:00Z');
+      await scheduleNotifications({ db, now });
+      const initial = await recent();
+      expect(initial.map((item) => item.kind)).toEqual(['request']);
+      expect(await save({ type: 'rule', rule })).toBe('ok');
+      await scheduleNotifications({ db, now });
+      await scheduleNotifications({ db, now });
+      const reminders = await recent();
+      expect(reminders.filter((item) => item.kind === 'rehearsal')).toMatchObject([
+        { body: 'Bring music', dates: ['2099-02-25 · 19:30 America/New_York'] },
+      ]);
+      await scheduleNotifications({ db, now: Date.parse('2099-03-01T13:15:00Z') });
+      const notices = await recent('leader');
+      expect(notices.filter((item) => item.kind === 'unfilled')).toHaveLength(4);
+      expect(notices.filter((item) => item.kind === 'unconfirmed')).toHaveLength(2);
+      const services = await recent();
+      expect(services.filter((item) => item.kind === 'service')).toHaveLength(1);
+      const personal = await readPersonalSchedule(person);
+      const requestId = personal?.duties[0]?.requestId;
+      expect(
+        await schedule(
+          { type: 'respond', id: draft.id, requestId, response: 'accepted' },
+          'musician',
+        ),
+      ).toBe('ok');
+      const updated = await recent('leader');
+      const after = updated.map((item) => item.kind);
+      expect(after).toContain('accepted');
+      expect(after).not.toContain('unconfirmed');
+    });
+
+    test('keeps unverified requests in app, removes expired push subscriptions and honors preferences', async () => {
+      const { save, inbox, send, transport, target, schedule, detail } = await arrange();
+      expect(
+        await save(
+          {
+            type: 'subscribe',
+            device: { ...subscription, endpoint: 'https://example.org/invalid' },
+          },
+          'musician',
+        ),
+      ).toBe('invalid');
+      expect(await save({ type: 'subscribe', device: subscription }, 'musician')).toBe('ok');
+      expect(await send()).toBe('ok');
+      expect(await deliverNotifications(transport)).toEqual({ unverified: 1, gone: 1 });
+      const current = await inbox();
+      expect(current?.deviceCount).toBe(0);
+      expect(
+        await save(
+          { type: 'preferences', preferences: { ...current?.preferences, email: false } },
+          'musician',
+        ),
+      ).toBe('ok');
+      expect(await schedule({ ...target, type: 'remind', version: 3 })).toBe('ok');
+      const board = await detail(draft.id);
+      expect(board.find((entry) => entry.id === target.positionId)?.delivery).toBe('muted');
+    });
+
+    test('respects disabled email at booking and a device withdrawn before dispatch', async () => {
+      const { db, inbox, save, send, transport, detail, target } = await arrange();
+      await db.$client.query(`UPDATE "user" SET email_verified=true`);
+      const current = await inbox();
+      expect(
+        await save(
+          { type: 'preferences', preferences: { ...current?.preferences, email: false } },
+          'musician',
+        ),
+      ).toBe('ok');
+      expect(await save({ type: 'subscribe', device: subscription }, 'musician')).toBe('ok');
+      expect(await send()).toBe('ok');
+      expect(await save({ type: 'unsubscribe' }, 'musician')).toBe('ok');
+      expect(
+        await save({ type: 'preferences', preferences: current?.preferences }, 'musician'),
+      ).toBe('ok');
+      expect(await deliverNotifications(transport)).toEqual({ superseded: 1 });
+      const positions = await detail(draft.id);
+      expect(positions.find((row) => row.id === target.positionId)?.delivery).toBe('muted');
+    });
+
+    test('retires a queued message if the verified address changes during backoff', async () => {
+      const { db, inbox, save, send, transport, messages } = await arrange();
+      const current = await inbox();
+      expect(
+        await save(
+          { type: 'preferences', preferences: { ...current?.preferences, locale: 'sv' } },
+          'musician',
+        ),
+      ).toBe('ok');
+      await db.$client.query(`UPDATE "user" SET email_verified=true`);
+      expect(await send()).toBe('ok');
+      const first = await deliverNotifications({
+        ...transport,
+        dispatch: async (message) => {
+          messages.push(message);
+          return await Promise.resolve({
+            outcome: 'failed' as const,
+            retryAt: new Date(Date.now() + 300_000),
+          });
+        },
+      });
+      expect(first).toEqual({ retry: 1 });
+      expect(messages).toMatchObject([{ locale: 'sv' }]);
+      await db.$client.query(`UPDATE "user" SET email='changed@example.org' WHERE id='musician'`);
+      expect(await deliverNotifications({ ...transport, now: Date.now() + 120_000 })).toEqual({});
+      expect(await deliverNotifications({ ...transport, now: Date.now() + 360_000 })).toEqual({
+        superseded: 1,
+      });
+      expect(messages).toHaveLength(1);
+    });
+
+    test('stops provider retries after a leader loses scope', async () => {
+      const { db, send, transport, manage, member } = await arrange();
+      await db.$client.query(`UPDATE "user" SET email_verified=true`);
+      expect(await send()).toBe('ok');
+      const results = await deliverNotifications({
+        ...transport,
+        dispatch: async (_message, retry) => {
+          expect(await manage({ ...member('leader', 5), leader: false })).toBe('ok');
+          expect(await retry()).toBe(false);
+          return 'failed';
+        },
+      });
+      expect(results).toEqual({ superseded: 1 });
+    });
+
+    test('flags changed arrivals only after sharing the new schedule and republishing', async () => {
+      const { db, input, send, recent } = await arrange();
+      const scope = { ...north, db, publisher: { id: 'editor', name: 'Sam' } };
+      const save = async (change: PlannerChange) => await changePlanner({ ...scope, change });
+      const publication = {
+        type: 'publish' as const,
+        id: draft.id,
+        version: 2,
+        serviceTypeVersion: 1,
+      };
+      expect(await save(publication)).toBe('ok');
+      const times = draft.times.map((slot) =>
+        slot.kind === 'arrival' ? { ...slot, time: '08:00' } : slot,
+      );
+      expect(await save({ type: 'plan', plan: { ...draft, times, version: 3 } })).toBe('ok');
+      expect(await recent()).toEqual([]);
+      expect(await send({ ...input, plans: [{ id: draft.id, version: 4 }] })).toBe('ok');
+      expect(await save({ ...publication, notify: true, version: 5 })).toBe('ok');
+      expect(await recent()).toContainEqual(
+        expect.objectContaining({ kind: 'publication', changes: ['arrival'] }),
+      );
+    });
+
+    test('shares only selected publication changes and cancellation, never private drafts', async () => {
+      const { db, send, recent } = await arrange();
+      expect(await send()).toBe('ok');
+      const scope = { ...north, db, publisher: { id: 'editor', name: 'Sam' } };
+      const save = async (change: PlannerChange) => await changePlanner({ ...scope, change });
+      const { id } = draft;
+      const song = { ...baptism(draft.times[0]?.id ?? ''), kind: 'song' as const, key: 'C' };
+      const order = { items: [song], targetMinutes: null };
+      expect(await save({ type: 'order', id, version: 3, order })).toBe('ok');
+      const publishChange = { type: 'publish' as const, id, version: 4, serviceTypeVersion: 1 };
+      expect(await save(publishChange)).toBe('ok');
+      expect(await recent()).toHaveLength(1);
+      expect(
+        await save({
+          type: 'order',
+          id,
+          version: 5,
+          order: { ...order, items: [{ ...song, key: 'D', cue: 'Private cue' }] },
+        }),
+      ).toBe('ok');
+      expect(await recent()).toHaveLength(1);
+      expect(await save({ ...publishChange, version: 6, notify: true })).toBe('ok');
+      const notices = await recent();
+      expect(notices).toContainEqual(
+        expect.objectContaining({ kind: 'publication', changes: ['key', 'cue'] }),
+      );
+      expect(JSON.stringify(notices)).not.toContain('Private cue');
+      expect(await save({ type: 'cancel', id, version: 7, cancelled: true, notify: true })).toBe(
+        'ok',
+      );
+      expect(await recent()).toMatchObject([{ kind: 'cancellation' }]);
+    });
+  });
 
   test('inherits private team calls and limits volunteer exceptions to authorized assignments', async () => {
     const { store, target, schedule, detail, candidates } = await setup();

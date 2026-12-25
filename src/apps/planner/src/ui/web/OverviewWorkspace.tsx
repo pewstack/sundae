@@ -11,6 +11,7 @@ import { mayAssign } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { BatchDialog } from './BatchDialog';
 import { CopySelection } from './CopySelection';
+import { MailingDialog } from './MailingDialog';
 import type { OverviewFilters } from './OverviewControls';
 import { OverviewControls } from './OverviewControls';
 import { OverviewMatrix } from './OverviewMatrix';
@@ -100,15 +101,35 @@ function Workloads(props: { people: Workload[]; period: Period }) {
 function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
   const { period, team, plans } = props.overview;
   const { batch: handleBatch } = props.actions;
-  // Comparison and display filters never change the selected period for writes.
+  // Rotations and copies use the full period. Messages use only the filtered dates.
   const current = plans.filter(
     (plan) =>
       plan.date >= period.from &&
       plan.date <= period.to &&
       (!period.serviceTypeId || period.serviceTypeId === plan.serviceTypeId),
   );
+  const mailPlans = filteredPlans(current, props.view).flatMap((row) =>
+    row.draft && !row.cancelled
+      ? [
+          {
+            id: row.id,
+            version: row.draft.version,
+            title: row.title || row.service,
+            date: row.date,
+          },
+        ]
+      : [],
+  );
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 @max-xl:[&>output]:order-last @max-xl:[&>output]:basis-full">
+      {props.actions.mailing && mailPlans.length > 0 && (
+        <MailingDialog
+          teams={team?.messageTeams}
+          actions={props.actions.mailing}
+          custom={props.rights.canSendRequests}
+          plans={mailPlans}
+        />
+      )}
       {props.rights.canEditOrder && current.length > 1 && (
         <CopySelection
           plans={current}

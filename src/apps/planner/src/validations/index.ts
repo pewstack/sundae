@@ -153,6 +153,7 @@ const order = z.strictObject({
 export const plannerChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('publish'),
+    notify: z.boolean().optional(),
     ...target,
     serviceTypeVersion: version.positive(),
     reviewedLeaders: z.array(text(160)).max(maxItems).optional(),
@@ -175,7 +176,12 @@ export const plannerChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('saveTemplate'), ...target, name: text(100).min(1) }),
   z.strictObject({ type: z.literal('useTemplate'), id, date, newId: id }),
   z.strictObject({ type: z.literal('copy'), ...target, date, newId: id }),
-  z.strictObject({ type: z.literal('cancel'), ...target, cancelled: z.boolean() }),
+  z.strictObject({
+    type: z.literal('cancel'),
+    notify: z.boolean().optional(),
+    ...target,
+    cancelled: z.boolean(),
+  }),
   z.strictObject({ type: z.literal('archive'), ...target, archived: z.boolean() }),
 ]) satisfies z.ZodType<PlannerChange>;
 

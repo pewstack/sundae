@@ -3,6 +3,10 @@ import type { OrderItem, Plan, PlannerSnapshot, Rotation } from '@sundae/app-pla
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
   changeMinistry,
+  previewMailing,
+  sendMailing,
+  readCommunications,
+  changeCommunications,
   readMinistries,
   changePlanner,
   changeSchedule,
@@ -226,6 +230,25 @@ describe(getPlannerAccess, () => {
     await expect(actions.schedule?.(assign)).resolves.toBe('unavailable');
     await expect(actions.schedule?.(message)).resolves.toBe('unavailable');
     expect(changeSchedule).not.toHaveBeenCalled();
+  });
+
+  it('binds mailing actions to the rendered version and rechecks the request grant', async () => {
+    grant({ ...teamReader, 'planner.teamRequests': ['write'] });
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const { actions } = await getPlannerAccess(params, teams);
+    const input = { plans: [source], audience: 'request' as const };
+    const payload = { ...input, nonce: crypto.randomUUID(), fingerprint: 'reviewed', body: '' };
+    await expect(
+      actions.mailing?.preview({ ...input, plans: [{ ...source, version: 4 }] }),
+    ).resolves.toBeNull();
+    expect(previewMailing).not.toHaveBeenCalled();
+    await actions.mailing?.preview(input);
+    expect(previewMailing).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ churchId: church.id, userId: 'planner', input }),
+    );
+    grant(teamReader);
+    await expect(actions.mailing?.send(payload)).resolves.toBe('unavailable');
+    expect(sendMailing).not.toHaveBeenCalled();
   });
 
   it('permits requests independently of assignment and order editing until revoked', async () => {
@@ -701,6 +724,23 @@ describe(getScheduleAccess, () => {
       expect.objectContaining({ churchId: church.id, userId: 'planner', page: 2 }),
     );
     expect(readOpenings).not.toHaveBeenCalled();
+  });
+
+  it('revokes chat history and preferences when the account leaves the church', async () => {
+    grant(reader);
+    vi.mocked(readPersonalSchedule).mockResolvedValueOnce({
+      page: 0,
+      hasNext: false,
+      duties: [],
+      dates: [],
+      calendarGeneration: null,
+    });
+    const page = await getScheduleAccess(params, { personalPage: 0 });
+    grant({});
+    await expect(page.communication?.load()).resolves.toBeNull();
+    await expect(page.communication?.save({ type: 'unsubscribe' })).resolves.toBe('unavailable');
+    expect(readCommunications).toHaveBeenCalledOnce();
+    expect(changeCommunications).not.toHaveBeenCalled();
   });
 
   it('keeps roster membership IDs out of openings errors, logs and telemetry', async () => {

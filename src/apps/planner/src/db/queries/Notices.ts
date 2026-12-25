@@ -1,0 +1,203 @@
+import { and, eq, inArray } from 'drizzle-orm';
+import type { NoticeContent, NoticeKind, NotificationPreferences } from '../../contracts';
+import { canSendForPosition } from '../../permissions';
+import {
+  plannerCommunicationRuleTable as rule,
+  plannerDeviceTable as device,
+  plannerDeliveryTable as delivery,
+  plannerNoticeTable as notice,
+  plannerOutboxTable as outbox,
+  plannerPreferenceTable as preference,
+} from '../index';
+import type { NoticeScope } from '../schema/PlannerNotice';
+import { digest } from './Digest';
+import { ministries, staffingAccess } from './Ministries';
+import type { ChurchScope, PositionRow } from './Volunteers';
+import { roster } from './Volunteers';
+
+export type Account = NonNullable<ReturnType<Awaited<ReturnType<typeof roster>>['get']>>;
+export type Notice = typeof notice.$inferSelect;
+export type Recipient = Pick<Account, 'userId' | 'membership'>;
+export type Audience = Awaited<ReturnType<typeof audience>>;
+
+export async function audience(scope: ChurchScope, lock?: 'assignment' | 'dispatch') {
+  const accounts = await roster({ ...scope, lock });
+  const teams = await ministries({
+    db: scope.db,
+    churchId: scope.churchId,
+    accounts,
+    lock: lock && 'share',
+  });
+  const rules = await scope.db.select().from(rule).where(eq(rule.churchId, scope.churchId));
+  return { accounts, teams, rules: new Map(rules.map((row) => [row.teamId, row])) };
+}
+
+export function identity(person: Recipient) {
+  return { userId: person.userId, membership: person.membership };
+}
+
+export function member(data: Audience, teamId: string, userId: string) {
+  return data.teams.get(teamId)?.members.find((entry) => entry.active && entry.userId === userId);
+}
+
+export function manages(data: Audience, teamId: string, actor: Account) {
+  return (
+    (!teamId || data.teams.has(teamId)) &&
+    canSendForPosition(actor.rights, member(data, teamId, actor.userId)?.leader)
+  );
+}
+
+export function leads(data: Audience, row: PositionRow, serviceTypeId: string, person: Account) {
+  const access = staffingAccess({
+    teams: data.teams,
+    target: row,
+    serviceTypeId,
+    userId: person.userId,
+  });
+  return person.rights.canSendRequests || (person.rights.canViewTeam && access.led);
+}
+
+export function defaults(locale: string): NotificationPreferences {
+  return {
+    locale,
+    email: true,
+    reminders: true,
+    leaders: true,
+    changes: true,
+    messages: true,
+    chat: false,
+  };
+}
+
+export async function preferences(scope: ChurchScope, person: Recipient) {
+  const [row] = await scope.db
+    .select()
+    .from(preference)
+    .where(
+      and(
+        eq(preference.churchId, scope.churchId),
+        eq(preference.userId, person.userId),
+        eq(preference.membership, person.membership),
+      ),
+    );
+  return row?.settings;
+}
+
+export function subscribed(kind: NoticeKind, prefs: NotificationPreferences) {
+  switch (kind) {
+    case 'request': {
+      return true;
+    }
+    case 'reminder':
+    case 'service':
+    case 'rehearsal': {
+      return prefs.reminders;
+    }
+    case 'accepted':
+    case 'declined':
+    case 'unfilled':
+    case 'unconfirmed': {
+      return prefs.leaders;
+    }
+    case 'publication':
+    case 'cancellation': {
+      return prefs.changes;
+    }
+    case 'message': {
+      return prefs.messages;
+    }
+    case 'chat': {
+      return prefs.chat;
+    }
+    default: {
+      return false;
+    }
+  }
+}
+
+export type Enqueue = {
+  person: Recipient;
+  event: string;
+  scope: NoticeScope;
+  content: NoticeContent;
+  skipEmail?: boolean;
+  silent?: boolean;
+};
+
+// The inbox and its channel jobs commit together. Event identity survives repeated scheduler runs.
+export async function enqueue(scope: ChurchScope, entries: Enqueue[]) {
+  if (!entries.length) {
+    return;
+  }
+  const { db, churchId } = scope;
+  const rows = new Map<string, Enqueue>();
+  const records = await Promise.all(
+    entries.map(async (entry) => {
+      const id = crypto.randomUUID();
+      rows.set(id, entry);
+      return {
+        id,
+        churchId,
+        ...identity(entry.person),
+        event: await digest(JSON.stringify([entry.person.membership, entry.event])),
+        content: entry.content,
+        scope: entry.scope,
+      };
+    }),
+  );
+  const added = await db
+    .insert(notice)
+    .values(records)
+    .onConflictDoNothing()
+    .returning({ id: notice.id, userId: notice.userId });
+  if (!added.length) {
+    return;
+  }
+  const ids = [...new Set(added.map((row) => row.userId))];
+  const devices = await db
+    .select({ id: device.id, userId: device.userId, membership: device.membership })
+    .from(device)
+    .where(and(eq(device.churchId, churchId), inArray(device.userId, ids)));
+  const settings = await db
+    .select()
+    .from(preference)
+    .where(and(eq(preference.churchId, churchId), inArray(preference.userId, ids)));
+  const muted: string[] = [];
+  const jobs = added.flatMap(({ id, userId }) => {
+    const entry = rows.get(id);
+    if (!entry || entry.silent) {
+      return [];
+    }
+    const current = (row: Recipient) =>
+      row.userId === userId && row.membership === entry.person.membership;
+    const prefs = settings.find(current)?.settings ?? defaults('en');
+    if (!subscribed(entry.content.kind, prefs)) {
+      return [];
+    }
+    const channels = devices.filter(current).map((row) => row.id);
+    if (prefs.email && !entry.skipEmail) {
+      channels.push('email');
+    } else if (!entry.skipEmail && entry.content.kind === 'request') {
+      muted.push(
+        ...(entry.scope.positions?.flatMap((slot) => (slot.requestId ? [slot.requestId] : [])) ??
+          []),
+      );
+    }
+    return channels.map((channel) => ({ id: crypto.randomUUID(), noticeId: id, channel }));
+  });
+  if (muted.length) {
+    await db
+      .update(delivery)
+      .set({ outcome: 'muted' })
+      .where(
+        and(
+          eq(delivery.churchId, churchId),
+          eq(delivery.outcome, 'queued'),
+          inArray(delivery.requestId, muted),
+        ),
+      );
+  }
+  if (jobs.length) {
+    await db.insert(outbox).values(jobs);
+  }
+}

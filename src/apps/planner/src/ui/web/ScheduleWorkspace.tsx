@@ -8,7 +8,10 @@ import { CalendarDaysIcon, CheckIcon, ChevronRightIcon, RefreshCwIcon, XIcon } f
 import { useId, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type {
+  PlannerResult,
   CalendarAction,
+  CommunicationActions,
+  Communications,
   PersonalSchedule,
   PlannerView,
   ScheduleAction,
@@ -20,6 +23,7 @@ import type {
 import { dateAtOffset, slotClock } from '../../Schedule';
 import { positionGroup, slotMinutes } from '../../Volunteers';
 import { CalendarSubscription } from './CalendarSubscription';
+import { CommunicationPanel } from './CommunicationPanel';
 import { MonthNavigation, Pages } from './Pagination';
 import { PositionStatus, useScheduleChange } from './TeamControls';
 
@@ -297,6 +301,9 @@ export function ScheduleWorkspace(props: {
   onPersonalPage?: (page: number) => void;
   accountKey?: string;
   onCalendar?: CalendarAction;
+  communications?: Communications | null;
+  communication?: CommunicationActions;
+  onPush?: (enable: boolean) => Promise<PlannerResult>;
   onVerifyEmail?: () => Promise<boolean>;
   openings?: OpeningPage;
   onOpenings?: (view: OpeningsView) => void;
@@ -365,6 +372,14 @@ export function ScheduleWorkspace(props: {
             )}
           </section>
           <div key={props.accountKey} className="grid min-w-0 content-start gap-5">
+            {props.communications && props.communication && (
+              <CommunicationPanel
+                actions={props.communication}
+                data={props.communications}
+                onPlan={props.onPlan}
+                onPush={props.onPush}
+              />
+            )}
             <Availability dates={personal.dates} onChange={onChange} />
             {props.onVerifyEmail && <EmailVerification onVerifyEmail={props.onVerifyEmail} />}
             {props.onCalendar && (

@@ -2,6 +2,8 @@
 
 import type {
   CalendarAction,
+  CommunicationActions,
+  Communications,
   PersonalSchedule,
   ScheduleAction,
   OpeningPage,
@@ -11,6 +13,7 @@ import { useLocale } from 'next-intl';
 import { usePathname, useRouter } from 'next/navigation';
 import { authClient } from '@/libs/AuthClient';
 import { plannerPath } from '@/libs/PlannerNavigation';
+import { changePlannerPush } from './PlannerPush';
 import { usePlannerRefresh } from './usePlannerRefresh';
 
 export function ScheduleHost(props: {
@@ -19,17 +22,25 @@ export function ScheduleHost(props: {
   accountKey?: string;
   verificationEmail?: string;
   onCalendar?: CalendarAction;
+  communications?: Communications | null;
+  communication?: CommunicationActions;
   onChange?: ScheduleAction;
   openings?: OpeningPage;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const locale = useLocale();
+  const { communication } = props;
   const email = props.verificationEmail;
   usePlannerRefresh();
   return (
     <ScheduleWorkspace
       {...props}
+      onPush={
+        communication?.pushKey
+          ? async (enable) => await changePlannerPush(communication, enable)
+          : undefined
+      }
       onVerifyEmail={
         email
           ? async () => {

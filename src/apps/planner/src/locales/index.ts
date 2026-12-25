@@ -1,3 +1,5 @@
+import { createTranslator } from 'use-intl';
+import type { InboxEntry } from '../contracts';
 import type enMessages from './en.json';
 
 /** Shape of this app's translation catalogue, derived from the default locale */
@@ -36,3 +38,23 @@ export const loadMessages = async (locale: string): Promise<Messages> => {
     }
   }
 };
+
+export async function noticeText(input: { entry: InboxEntry; locale: string; link: string }) {
+  const { locale, entry, link } = input;
+  const messages = await loadMessages(locale);
+  const t = createTranslator({ locale, messages, namespace: 'Planner' });
+  const subject = t(`notice_${entry.kind}`);
+  const details = [
+    entry.name,
+    entry.team,
+    entry.dates?.join(', '),
+    entry.changes?.map((field) => t(field === 'key' ? 'song_key' : field)).join(', '),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const text = [subject, details, entry.body, t('notice_link', { link })]
+    .filter(Boolean)
+    .join('\n\n');
+  // Lock screens never show names, dates, reply status or chat content.
+  return { title: t('notice_push'), subject, text };
+}

@@ -52,6 +52,7 @@ export function OverviewHost(
       {...props}
       actions={
         actions && {
+          mailing: actions.mailing,
           batch: async (input, fingerprint) => await guard(actions.batch(input, fingerprint)),
           copy: async (input) => await guard(actions.copy(input)),
           sources: async () => await guard(actions.sources()),

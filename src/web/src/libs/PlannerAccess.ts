@@ -1,5 +1,8 @@
 import type {
   BatchReview,
+  CommunicationActions,
+  MailingActions,
+  Mailing,
   MinistryAction,
   CandidateAction,
   CompletionActions,
@@ -28,6 +31,10 @@ import {
 } from '@sundae/app-planner/permissions';
 import {
   readMusicHistory,
+  changeCommunications,
+  readCommunications,
+  previewMailing,
+  sendMailing,
   readMinistries,
   changeMinistry,
   recallKey,
@@ -372,6 +379,76 @@ function scheduleAction(
   };
 }
 
+function communicationActions(target: Target): CommunicationActions {
+  const pushKey =
+    Env.PLANNER_PUSH_CONTACT && Env.PLANNER_PUSH_PRIVATE_KEY && Env.PLANNER_JOB_SECRET
+      ? Env.PLANNER_PUSH_PUBLIC_KEY
+      : undefined;
+  return {
+    pushKey,
+    scheduler: Boolean(Env.PLANNER_JOB_SECRET),
+    locales: routing.locales,
+    load: async (teamId) => {
+      'use server';
+      const current = await resolveAccess(target);
+      return current
+        ? await privateRead(
+            'inbox',
+            readCommunications({ ...current, teamId, locale: target.locale }),
+          )
+        : null;
+    },
+    save: async (change) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current || (change?.type === 'subscribe' && !pushKey)) {
+        return 'unavailable';
+      }
+      return await writePlanner(changeCommunications, { ...current, change });
+    },
+  };
+}
+
+function inSelection(input: Mailing, plans: Mailing['plans']) {
+  return (
+    Array.isArray(input?.plans) &&
+    input.plans.length <= 24 &&
+    input.plans.every((row) =>
+      plans.some((allowed) => allowed.id === row?.id && allowed.version === row.version),
+    )
+  );
+}
+
+function mailingActions(target: Target, plans: Mailing['plans']): MailingActions {
+  return {
+    scheduler: Boolean(Env.PLANNER_JOB_SECRET),
+    preview: async (input) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (
+        !current ||
+        (!current.rights.canSendRequests && !current.rights.canRequestLed) ||
+        !inSelection(input, plans)
+      ) {
+        return null;
+      }
+      return await privateRead('request preview', previewMailing({ ...current, input }));
+    },
+    send: async (input) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (
+        !current ||
+        (!current.rights.canSendRequests && !current.rights.canRequestLed) ||
+        !inSelection(input, plans)
+      ) {
+        return 'unavailable';
+      }
+      return await writePlanner(sendMailing, { ...current, input, locale: target.locale });
+    },
+  };
+}
+
 export async function getScheduleAccess(
   params: DashboardParams,
   view: { personalPage: number } | OpeningsView,
@@ -420,6 +497,11 @@ export async function getScheduleAccess(
   return {
     churchName,
     personal,
+    communications: await privateRead(
+      'inbox',
+      readCommunications({ ...scope, locale: target.locale }),
+    ),
+    communication: communicationActions(target),
     verificationEmail: emailConfigured && !user.emailVerified ? user.email : undefined,
     onChange: scheduleAction(target),
     onCalendar,
@@ -629,6 +711,10 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   const review = publisherReview(snapshot, access);
   const templates = view === 'templates';
   const actions: PlannerActions = {
+    mailing:
+      source && schedule && (rights.canSendRequests || rights.canRequestLed)
+        ? mailingActions(target, [{ id: source.id, version: source.version }])
+        : undefined,
     candidates,
     schedule,
     completion: reporting && source ? completionActions(target, source) : undefined,
@@ -698,7 +784,16 @@ export async function getOverviewAccess(
     notFound();
   }
   const { period } = overview;
+  const mailing = access.rights.canSendRequests || access.rights.canRequestLed;
   const actions: OverviewActions = {
+    mailing: mailing
+      ? mailingActions(
+          target,
+          overview.plans.flatMap((row) =>
+            row.draft && !row.cancelled ? [{ id: row.id, version: row.draft.version }] : [],
+          ),
+        )
+      : undefined,
     sources: async () => {
       'use server';
       const current = await resolveAccess(target);
@@ -739,7 +834,7 @@ export async function getOverviewAccess(
     saveFilters: filterAction(target),
     rights: access.rights,
     actions:
-      access.rights.canCreate || access.rights.canEditOrder || mayAssign(access.rights)
+      mailing || access.rights.canCreate || access.rights.canEditOrder || mayAssign(access.rights)
         ? actions
         : undefined,
     workspaceKey: JSON.stringify([

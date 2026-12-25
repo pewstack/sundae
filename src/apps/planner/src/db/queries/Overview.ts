@@ -24,7 +24,7 @@ import {
   serviceSummary,
 } from '../../MultiWeek';
 import { orderedItems } from '../../Order';
-import { canAssignPosition } from '../../permissions';
+import { canAssignPosition, canSendForPosition } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { dateAtOffset, slotClock } from '../../Schedule';
 import { copyItemsSchema, overviewSchema } from '../../validations';
@@ -293,6 +293,16 @@ async function teamStats(
     .orderBy(position.name, position.id);
   const ids = [...new Set(positions.flatMap((row) => (row.teamId ? [row.teamId] : [])))];
   const teams = await ministries({ db, churchId, accounts, ids });
+  const messageTeams = [...teams.values()]
+    .filter((team) =>
+      canSendForPosition(
+        rights,
+        team.members.some(
+          (person) => person.userId === coordinatorId && person.active && person.leader,
+        ),
+      ),
+    )
+    .map(({ id, name }) => ({ id, name }));
   const eligible: Record<string, string[]> = {};
   const roles = new Map<string, RotationRole>();
   const byPlan = new Map<string, OverviewRole[]>();
@@ -324,6 +334,7 @@ async function teamStats(
   return {
     byPlan,
     team: {
+      messageTeams,
       roles: [...roles.values()],
       ...(ids.length && { eligible }),
       people: [...people.values()].map((person) => ({ ...person, dates: person.dates.toSorted() })),
