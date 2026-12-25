@@ -143,8 +143,13 @@ type MergeOptions = { latest: OrderItem; music: boolean };
 
 // Without Songs access an editor can only retain the pin currently saved on this item.
 export function keepLatestChart(draft: ItemDraft, options: MergeOptions) {
-  const { revisionId } = draft.item;
-  return !options.music && Boolean(revisionId) && revisionId !== options.latest.revisionId;
+  const { initial, item } = draft;
+  if (options.music || item.revisionId === options.latest.revisionId) {
+    return false;
+  }
+  // Editing a song that was already manual doesn't request an unlink.
+  const stayedManual = initial.kind === 'song' && !initial.revisionId && item.kind === 'song';
+  return Boolean(item.revisionId) || stayedManual;
 }
 
 function chartSource(draft: ItemDraft, options: MergeOptions) {

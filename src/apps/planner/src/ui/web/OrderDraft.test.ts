@@ -56,6 +56,18 @@ describe(reapply, () => {
   const changedKey = { ...pinned, key: 'D', cue: 'Start softly' };
   const newChart = { ...pinned, title: 'Morning', key: 'Am', revisionId: 'second' };
 
+  it('keeps a concurrently attached chart when editing a manual song without Songs access', () => {
+    const original = { ...pinned, revisionId: undefined };
+    const local = { ...original, key: 'D', cue: 'Start softly' };
+    const result = recover({ original, local, latest: newChart });
+    expect(result.item).toMatchObject({ ...newChart, cue: local.cue });
+  });
+
+  it('keeps an intentional unlink when another editor changes the chart', () => {
+    const local = { ...changedKey, revisionId: undefined };
+    expect(recover({ original: pinned, local, latest: newChart }).item).toMatchObject(local);
+  });
+
   it('keeps the latest chart and key without Songs access when the pin changes', () => {
     const result = recover({ original: pinned, local: changedKey, latest: newChart });
     expect(result.initial).toStrictEqual(newChart);
