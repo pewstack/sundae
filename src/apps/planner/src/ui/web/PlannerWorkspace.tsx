@@ -1,11 +1,9 @@
 'use client';
 
 import { Alert } from '@sundae/design-system/components/alert';
-import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
-import { Empty } from '@sundae/design-system/components/empty';
 import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
-import { CalendarDaysIcon, LayoutGridIcon, RefreshCwIcon } from 'lucide-react';
+import { RefreshCwIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
@@ -80,6 +78,9 @@ function afterChange(
       ) < localDate(plan.timezone)
         ? 'past'
         : 'upcoming',
+    layout: view.layout,
+    month: view.month,
+    day: view.day,
     serviceTypeId: view.serviceTypeId && plan.serviceTypeId,
     plan: id,
     returnTo: id === view.plan ? view.returnTo : undefined,
@@ -180,9 +181,6 @@ function workspaceSection(options: {
     const allowed = snapshot.pendingChanges ? canViewDrafts : Boolean(snapshot.publication);
     return allowed && snapshot.active?.id === view.plan ? 'detail' : 'unavailable';
   }
-  if (!snapshot.types.length) {
-    return canViewDrafts ? 'service_types' : 'no_published';
-  }
   return 'plans';
 }
 
@@ -274,7 +272,7 @@ function listView(view: PlannerView, canViewDrafts: boolean): PlannerView {
 type ContentProps = WorkspaceProps & { navigation: PlanNavigation };
 
 function IndexHeader(
-  props: Pick<WorkspaceProps, 'view' | 'snapshot' | 'churchName' | 'rights' | 'onOverview'> & {
+  props: Pick<WorkspaceProps, 'view' | 'snapshot' | 'churchName' | 'rights'> & {
     refresh: React.ReactNode;
     onSave: PlannerActions['change'];
   },
@@ -282,29 +280,18 @@ function IndexHeader(
   const t = useTranslations('Planner');
   const { snapshot, view } = props;
   const { templates, types } = snapshot;
-  const heading = view ? 'plans' : 'service_types';
+  const heading = view ? 'services' : 'service_types';
   const plans = view && !templates;
   const setup = !templates && !view?.published;
   const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
   return (
     <WorkspacePageHeader
+      className={plans ? '[&>div:first-child]:flex-initial' : undefined}
       heading={t(templates ? 'templates' : heading)}
-      badge={plans && <Badge variant="secondary">{props.churchName}</Badge>}
       metadata={!plans && props.churchName}
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
           {props.refresh}
-          {plans && props.onOverview && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                props.onOverview?.();
-              }}
-            >
-              <LayoutGridIcon aria-hidden="true" />
-              {t('overview')}
-            </Button>
-          )}
           {setup && view && initial && props.rights.canCreate && (
             <NewPlan initial={initial} types={types} day={view.day} onSave={props.onSave} />
           )}
@@ -339,7 +326,8 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
   const canViewDrafts = rights.canViewDrafts && !view?.published;
   const { types, active, templates } = snapshot;
   const selection = useDetailSelection(props);
-  const { service, panel } = selection;
+  const { service } = selection;
+  const panel = selection.panel === 'review' ? 'order' : selection.panel;
   const returnTo = view?.returnTo;
 
   function back() {
@@ -491,19 +479,13 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
         churchName={props.churchName}
         rights={rights}
         refresh={refresh}
-        onOverview={props.onOverview}
         onSave={save}
       />
       {warning}
-      {section === 'no_published' && (
-        <Empty className="py-12">
-          <CalendarDaysIcon aria-hidden="true" />
-          <h2 className="text-heading-3 text-heading">{t('no_published')}</h2>
-          <p>{t('no_published_hint')}</p>
-        </Empty>
-      )}
       {view && section === 'plans' && (
         <PlanList
+          rights={rights}
+          onOverview={props.onOverview}
           canViewDrafts={canViewDrafts}
           canCreate={canViewDrafts && rights.canCreate}
           view={view}

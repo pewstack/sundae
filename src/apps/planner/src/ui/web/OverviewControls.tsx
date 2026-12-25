@@ -184,24 +184,6 @@ function PeriodNavigation(props: OverviewFilters) {
           <ChevronRightIcon aria-hidden="true" />
         </Button>
       </div>
-      <Field
-        label={t('service_type')}
-        className="w-full @md:w-auto @md:grid-cols-[auto_12rem] @md:items-center @md:gap-2"
-      >
-        <NativeSelect
-          value={period.serviceTypeId ?? ''}
-          onChange={(event) => {
-            props.onPeriod({ ...period, serviceTypeId: event.target.value || undefined }, compare);
-          }}
-        >
-          <NativeSelectOption value="">{t('all_types')}</NativeSelectOption>
-          {props.overview.types.map((type) => (
-            <NativeSelectOption key={type.id} value={type.id}>
-              {type.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </Field>
       <Button
         aria-pressed={compare}
         aria-label={t('compare')}

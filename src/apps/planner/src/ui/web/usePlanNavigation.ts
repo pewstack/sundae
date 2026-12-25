@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { servicesLayout } from '../../contracts';
 import type { PlannerSnapshot, PlannerView } from '../../contracts';
 
 export type Navigate = (view: PlannerView, options?: { replace: true }) => void;
@@ -49,10 +50,16 @@ function focusRow(id: string, top?: number) {
 }
 
 function focusFilter(from: PlannerView, view: PlannerView) {
-  if (from.tab !== view.tab) {
-    document.querySelector<HTMLButtonElement>(`[name="planner-${view.tab}"]`)?.focus();
+  if (servicesLayout(from) !== servicesLayout(view)) {
+    document.querySelector<HTMLButtonElement>(`[name="services-${servicesLayout(view)}"]`)?.focus();
+  } else if (from.tab !== view.tab) {
+    document.querySelector<HTMLElement>('#planner-range')?.focus();
   } else if (from.search !== view.search) {
-    document.querySelector<HTMLElement>('#planner-search')?.focus();
+    document
+      .querySelector<HTMLElement>(
+        '#planner-search, #planner-search-toggle:not([aria-expanded=true])',
+      )
+      ?.focus();
   } else if (from.serviceTypeId !== view.serviceTypeId) {
     document.querySelector<HTMLElement>('#planner-type')?.focus();
   } else if (from.page !== view.page) {
@@ -93,7 +100,11 @@ export function usePlanNavigation(props: {
       ? folded.filter((id) => !calendar.agenda.some((entry) => entry.serviceTypeId === id))
       : folded;
 
-  function open(target: { plan: string; groupId: string; serviceId?: string; page: number }) {
+  function open(
+    target: Pick<PlannerView, 'serviceId' | 'panel' | 'positionId' | 'groupId' | 'page'> & {
+      plan: string;
+    },
+  ) {
     if (!view) {
       return;
     }
@@ -116,8 +127,10 @@ export function usePlanNavigation(props: {
     setCalendarOpen(false);
     onNavigate({
       ...view,
-      month: calendar?.month ?? view.month,
-      day: calendar?.day ?? view.day,
+      ...(servicesLayout(view) === 'calendar' && {
+        month: calendar?.month ?? view.month,
+        day: calendar?.day ?? view.day,
+      }),
       focusPlanId: target.plan,
       ...target,
     });

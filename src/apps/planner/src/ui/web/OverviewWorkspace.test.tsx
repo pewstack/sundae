@@ -243,7 +243,7 @@ describe(OverviewWorkspace, () => {
         planLink,
       }),
     );
-    const table = page.getByRole('table', { name: 'Overview' });
+    const table = page.getByRole('table', { name: 'Compare weeks' });
     const dates = table.getByRole('columnheader');
     await expect.element(dates.nth(1)).toHaveTextContent('May 2');
     await expect.element(dates.nth(2)).toHaveTextContent('May 9');
@@ -305,7 +305,7 @@ describe(OverviewWorkspace, () => {
     }));
     const services = times.map((slot) => serviceSummary({ slot, items, music: false }));
     await render(matrix({ columns: [{ ...plan, services, music: overviewMusic(items) }] }));
-    const table = page.getByRole('table', { name: 'Overview' });
+    const table = page.getByRole('table', { name: 'Compare weeks' });
     const songs = table.getByRole('link', { name: /^Song \d+/u });
     expect(songs.elements()).toHaveLength(200);
     await expect.element(songs.first()).toHaveAttribute('href', '#water/order/0/item-0');
@@ -461,14 +461,14 @@ describe(OverviewWorkspace, () => {
       <div>
         <style>
           {
-            'section[aria-label="Overview"] { width: 650px; height: 280px; overflow: auto } thead svg { max-height: 32px }'
+            'section[aria-label="Compare weeks"] { width: 650px; height: 280px; overflow: auto } thead svg { max-height: 32px }'
           }
         </style>
         {matrix({ overview: { ...overview, plans } })}
       </div>
     );
     const screen = await render(content);
-    const region = page.getByRole('region', { name: 'Overview' });
+    const region = page.getByRole('region', { name: 'Compare weeks' });
     const target = page.getByRole('link', { name: /Reprise/u }).last();
     const anchor = target.element();
     anchor.addEventListener(

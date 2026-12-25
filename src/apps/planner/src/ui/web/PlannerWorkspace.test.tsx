@@ -270,6 +270,17 @@ describe(OverviewWorkspace, () => {
 });
 
 describe(PlannerWorkspace, () => {
+  it('opens the publication review from Agenda only for publishers', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const view = { tab: 'upcoming', page: 0, plan: active.id, panel: 'review' } as const;
+    const screen = await render(workspace(verify, { view }));
+    await expect.element(page.getByRole('region', { name: 'Review changes' })).toBeVisible();
+    await screen.rerender(workspace(verify, { view, workspaceKey: 'limited', canPublish: false }));
+    await expect
+      .element(page.getByRole('region', { name: 'Review changes' }))
+      .not.toBeInTheDocument();
+  });
+
   it('opens only the selected plan and returns keyboard focus to its list row', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const onNavigate = vi.fn<(view: PlannerView) => void>();
@@ -280,16 +291,15 @@ describe(PlannerWorkspace, () => {
     const row = page.getByRole('button', { name: /Living water/u });
     row.element().focus();
     await userEvent.keyboard('{Enter}');
-    const view = { ...list, plan: sunday.id, groupId: service.id, focusPlanId: sunday.id };
+    const view = { ...list, plan: sunday.id, focusPlanId: sunday.id };
     expect(onNavigate).toHaveBeenCalledWith(view);
 
     await screen.rerender(workspace(verify, { ...options, view }));
     await expect.element(row).not.toBeInTheDocument();
-    await expect.element(page.getByRole('button', { name: 'Back to plans' })).toHaveFocus();
+    await expect.element(page.getByRole('button', { name: 'Back to services' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     expect(onNavigate).toHaveBeenLastCalledWith({
       ...list,
-      groupId: service.id,
       focusPlanId: sunday.id,
       published: false,
     });
@@ -358,7 +368,7 @@ describe(PlannerWorkspace, () => {
     expect(onNavigate).toHaveBeenLastCalledWith({ ...early, plan: 'later', serviceId: undefined });
     await page.getByRole('tab', { name: 'Order' }).click();
     expect(onNavigate).toHaveBeenLastCalledWith({ ...early, panel: 'order' }, { replace: true });
-    await page.getByRole('button', { name: 'Back to overview' }).click();
+    await page.getByRole('button', { name: 'Back to week comparison' }).click();
     expect(onOverview).toHaveBeenCalledExactlyOnceWith(period);
   });
 
@@ -398,7 +408,7 @@ describe(PlannerWorkspace, () => {
 
     const plan = { ...sunday, [field]: value, version: sunday.version + 1 };
     await screen.rerender(workspace(verify, { ...options, plan, view: next }));
-    await page.getByRole('button', { name: 'Back to overview' }).click();
+    await page.getByRole('button', { name: 'Back to week comparison' }).click();
     expect(onOverview).toHaveBeenCalledExactlyOnceWith(period);
   });
 
@@ -697,7 +707,7 @@ describe(PlannerWorkspace, () => {
     const list = { tab: 'past', page: 2, serviceTypeId: service.id } as const;
     const view = { ...list, plan: active.id, serviceId: active.times[0]?.id, published: true };
     await render(workspace(verify, { canEdit, view, onNavigate }));
-    await page.getByRole('button', { name: 'Back to plans' }).click();
+    await page.getByRole('button', { name: 'Back to services' }).click();
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith({
       ...list,
       plan: undefined,
@@ -1671,7 +1681,7 @@ describe('Order editing', () => {
     await keep(second);
     await keep(page.getByRole('tab', { name: 'Music' }));
     await keep(button('Member preview'));
-    await keep(button('Back to plans'));
+    await keep(button('Back to services'));
     await keep(button('More actions'));
     await second.click();
     await button('Discard changes').click();
@@ -1815,7 +1825,7 @@ describe('Order editing', () => {
       .element(page.getByRole('checkbox', { name: /including future/u }))
       .not.toBeChecked();
     await page.getByText('More options', { exact: true }).click();
-    const placement = page.getByRole('combobox', { name: 'Placement in Overview' });
+    const placement = page.getByRole('combobox', { name: 'Placement in week comparison' });
     await expect.element(placement).toHaveValue('response');
     await placement.selectOptions('closing');
     await expect.element(page.getByText('Another item uses Closing at 11:00.')).toBeVisible();

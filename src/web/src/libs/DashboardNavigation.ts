@@ -73,7 +73,7 @@ export type Destination = {
   icon?: string;
 };
 
-export type WorkspaceSection = Destination & { pinId: string };
+export type WorkspaceSection = Destination & { pinId: string; sidebarGroup?: string | null };
 
 export type WorkspaceApp = Destination & {
   id: string;

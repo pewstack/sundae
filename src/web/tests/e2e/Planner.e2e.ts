@@ -204,7 +204,7 @@ async function addItem(
   }
   if (options.placement) {
     await item.getByText('More options').press('Enter');
-    await item.getByLabel('Placement in Overview').selectOption(options.placement);
+    await item.getByLabel('Placement in week comparison').selectOption(options.placement);
   }
   await saveChanges(page);
 }
@@ -305,6 +305,56 @@ test.describe('Planner', () => {
     });
   }
 
+  test('opens the next service, staffing and week comparison from Services', async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await startPlanning(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Title (optional)').fill('Living water');
+    await dialog.getByLabel('Sermon series').fill('Rivers');
+    await saveDraft(page);
+    await page.getByRole('tab', { name: 'Teams' }).press('Enter');
+    await addPosition(page, { name: 'Sound' });
+    const back = page.getByRole('button', { name: 'Back to services' });
+    await back.press('Enter');
+    const agenda = page.getByRole('tab', { name: 'Agenda' });
+    await expect(agenda).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { name: 'Living water' })).toBeVisible();
+    await expect(page.getByText('10:00 · Main hall')).toBeVisible();
+    await page.getByRole('button', { name: /Sound.*Find a volunteer/u }).press('Enter');
+    await expect(page).toHaveURL(/panel=teams.*position=/u);
+    await expect(page.getByLabel('Find a volunteer')).toBeVisible();
+    await back.press('Enter');
+
+    const compare = page.getByRole('tab', { name: 'Compare weeks' });
+    await compare.press('Enter');
+    await expect(compare).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('link', { name: 'Services', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await page.getByRole('button', { name: 'New plan', exact: true }).click();
+    await dialog.getByLabel('Service date').fill('2030-03-10');
+    await dialog.getByLabel('Title (optional)').fill('At the well');
+    await dialog.getByLabel('Sermon series').fill('Rivers');
+    await saveDraft(page);
+    await page.getByRole('button', { name: 'Back to week comparison' }).press('Enter');
+    await expect(compare).toHaveAttribute('aria-selected', 'true');
+    await agenda.press('Enter');
+    await expect(page.getByRole('button', { name: /At the well/u })).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 740 });
+    const content = page.locator('[data-slot="workspace-content"]');
+    expect(
+      await content.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBeTruthy();
+    await page.getByRole('button', { name: 'Open plan' }).press('Enter');
+    await expect(
+      page.getByRole('article').getByRole('heading', { name: 'Living water' }),
+    ).toBeVisible();
+    await back.press('Enter');
+    await expect(page.getByRole('button', { name: 'Open plan' })).toBeFocused();
+  });
+
   test('guards plan notes and multi-week edits on Back and reload', async ({ page }) => {
     test.slow();
     await startPlanning(page);
@@ -357,7 +407,7 @@ test.describe('Planner', () => {
     await page.goBack();
     await expect(page).toHaveURL(list);
 
-    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await page.getByRole('tab', { name: 'Compare weeks', exact: true }).click();
     await expect(page).toHaveURL(/\/overview$/u);
     const overview = page.url();
     const theme = dialog.getByLabel('Theme').first();
@@ -431,13 +481,14 @@ test.describe('Planner', () => {
     const root = await startPlanning(page);
     await page.getByLabel('Title (optional)').fill('Living water');
     await saveDraft(page);
-    await page.getByRole('button', { name: 'Back to plans' }).press('Enter');
+    await page.getByRole('button', { name: 'Back to services' }).press('Enter');
     await page.getByRole('button', { name: 'New plan', exact: true }).press('Enter');
     await page.getByLabel('Title (optional)').fill('The sower');
     await page.getByLabel('Service date').fill('2029-10-07');
     await saveDraft(page);
     // Twenty earlier matches put Living water on page two, outside the initial list.
-    await page.getByRole('link', { name: 'Overview', exact: true }).press('Enter');
+    await page.getByRole('link', { name: 'Services', exact: true }).press('Enter');
+    await page.getByRole('tab', { name: 'Compare weeks' }).press('Enter');
     await expect(page).toHaveURL(`${root}/north/planner/overview`);
     await page.getByRole('button', { name: 'Plan multiple services' }).press('Enter');
     const series = page.getByRole('dialog');
@@ -449,7 +500,7 @@ test.describe('Planner', () => {
     await expect(series).toBeHidden();
     await page.goto(`${root}/north/planner?month=2030-03`);
     // The tab list enters the keyboard order once its controls have hydrated.
-    await expect(page.getByRole('tablist', { name: 'Plans' })).toHaveAttribute('tabindex', '0');
+    await expect(page.getByRole('tablist', { name: 'Services' })).toHaveAttribute('tabindex', '0');
     const search = page.getByRole('searchbox', { name: 'Title or series' });
     const type = page.getByLabel('Service type', { exact: true });
     const row = page.getByRole('button', { name: /10:00.*Living water.*Draft/u });
@@ -466,7 +517,7 @@ test.describe('Planner', () => {
 
     const last = page.getByRole('button', { name: /Living streams.*Feb 24, 2030/u });
     const content = page.locator('[data-slot="workspace-content"]');
-    const back = page.getByRole('button', { name: 'Back to plans' });
+    const back = page.getByRole('button', { name: 'Back to services' });
     await expect(last).toBeVisible();
     await expect(last).not.toBeInViewport();
     await last.focus();
@@ -758,11 +809,8 @@ test.describe('Planner', () => {
       .getByRole('button', { name: 'Archive plan' })
       .click();
     await expect(phone).toHaveURL(/tab=archived/u);
-    await phone.getByRole('button', { name: 'Back to plans' }).click();
-    await expect(phone.getByRole('tab', { name: 'Archived' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await phone.getByRole('button', { name: 'Back to services' }).click();
+    await expect(phone.getByRole('combobox', { name: 'Plan dates' })).toHaveValue('archived');
     await expect(phone.getByRole('button', { name: /Sunday worship.*Cancelled/u })).toBeVisible();
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
@@ -844,20 +892,21 @@ test.describe('Planner', () => {
     await page.getByLabel('Venue').fill('Chapel');
     await page.getByRole('button', { name: 'Save service type' }).click();
     await expect(page.getByText(/Chapel/u)).toBeVisible();
-    await page.getByRole('link', { name: 'Plans', exact: true }).click();
+    await page.getByRole('link', { name: 'Services', exact: true }).click();
     await page.getByRole('button', { name: 'New plan', exact: true }).click();
     await expect(page.getByLabel('Venue')).toHaveValue('Chapel');
     await page.keyboard.press('Escape');
-    await page.getByRole('tab', { name: 'Upcoming' }).press('ArrowRight');
+    await page.getByRole('combobox', { name: 'Plan dates' }).selectOption('past');
     await expect(page).toHaveURL(/tab=past/u);
-    await expect(page.getByRole('tab', { name: 'Past' })).toBeFocused();
+    await expect(page.getByRole('combobox', { name: 'Plan dates' })).toBeFocused();
     await page.goto(`${root}/north/planner`);
     await page
       .getByLabel('Service type', { exact: true })
       .selectOption({ label: 'Sunday worship' });
     await expect(page).toHaveURL(/type=/u);
     await expect(page.getByRole('article')).toHaveCount(0);
-    const row = page.getByRole('button', { name: /Sunday worship.*A new theme/u });
+    await expect(page.getByRole('heading', { name: 'Sunday worship' })).toBeVisible();
+    const row = page.getByRole('button', { name: 'Open plan' });
     await row.press('Enter');
     await page.getByRole('button', { name: 'Plan details' }).click();
     await expect(page.getByRole('article')).toContainText('Main hall');
@@ -1666,9 +1715,10 @@ test.describe('Planner without Songs', () => {
     await expect(page.getByRole('button', { name: /Livestream operator.*Open/u })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto(`${root}/north/planner`);
-    const row = page.getByRole('button', { name: /A new beginning/u });
+    await expect(page.getByRole('heading', { name: 'A new beginning' })).toBeVisible();
+    const row = page.getByRole('button', { name: 'Open plan' });
     await row.press('Enter');
-    const back = page.getByRole('button', { name: 'Back to plans' });
+    const back = page.getByRole('button', { name: 'Back to services' });
     await expect(back).toBeFocused();
     await back.press('Enter');
     await expect(row).toBeFocused();
@@ -2000,7 +2050,8 @@ test.describe('Multi-week planning', () => {
     await dialog.getByLabel('Template name').fill('Early');
     await dialog.getByRole('button', { name: 'Save as template' }).click();
     await expect(page).toHaveURL(/planner\/templates$/u);
-    await page.getByRole('link', { name: 'Overview', exact: true }).press('Enter');
+    await page.getByRole('link', { name: 'Services', exact: true }).press('Enter');
+    await page.getByRole('tab', { name: 'Compare weeks' }).press('Enter');
     await expect(page).toHaveURL(`${root}/north/planner/overview`);
     await page.setViewportSize({ width: 320, height: 740 });
     await page.getByRole('button', { name: 'Plan multiple services' }).press('Enter');
@@ -2019,8 +2070,7 @@ test.describe('Multi-week planning', () => {
     const dates = matrix.getByRole('columnheader').getByRole('link');
     await expect(dates).toHaveCount(1);
     await expect(matrix.getByText('Anna')).toBeVisible();
-    const header = page.locator('[data-slot="workspace-page-header"]');
-    await expect(header.getByText('North')).toBeHidden();
+    const header = page.getByRole('tabpanel', { name: 'Compare weeks' });
     const primary = header.getByRole('button', { name: 'Plan multiple services' });
     const copy = header.getByRole('button', { name: 'Copy selected items' });
     const rotate = header.getByRole('button', { name: 'Rotate volunteers' });
@@ -2105,7 +2155,7 @@ test.describe('Multi-week planning', () => {
     const assignment = page.getByRole('complementary', { name: 'Piano' });
     await expect(assignment.getByLabel('Find a volunteer')).toBeVisible();
     await expect(assignment).toContainText('Assigned · unsent');
-    await page.getByRole('button', { name: 'Back to overview' }).click();
+    await page.getByRole('button', { name: 'Back to week comparison' }).click();
     await expect(page).toHaveURL(filtered);
     await expect(dates).toHaveCount(2);
     await expect(piano).toBeFocused();
@@ -2117,7 +2167,7 @@ test.describe('Multi-week planning', () => {
     await expect(page).toHaveURL(/item=/u);
     await expect(orderEditor(page).getByLabel('Title', { exact: true })).toHaveValue('Dawn');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Back to overview' }).press('Enter');
+    await page.getByRole('button', { name: 'Back to week comparison' }).press('Enter');
     await expect(page).toHaveURL(filtered);
     await expect(song).toBeFocused();
     await dates.first().press('Enter');
@@ -2125,9 +2175,9 @@ test.describe('Multi-week planning', () => {
     await page.getByRole('button', { name: 'Add item' }).press('Enter');
     await item.getByLabel('Item type').selectOption('placeholder');
     await item.getByText('More options').press('Enter');
-    await item.getByLabel('Placement in Overview').selectOption('response');
+    await item.getByLabel('Placement in week comparison').selectOption('response');
     await saveChanges(page);
-    await page.getByRole('button', { name: 'Back to overview' }).press('Enter');
+    await page.getByRole('button', { name: 'Back to week comparison' }).press('Enter');
     const slot = matrix.getByRole('link', { name: 'Add song' });
     await slot.press('Enter');
     await expect(page).toHaveURL(/item=/u);

@@ -18,12 +18,14 @@ const fields = plannerViewSchema.shape;
 
 function listFilters(params: Params) {
   const filterId = reference.safeParse(params.filter).data;
+  const layout = fields.layout.safeParse(params.layout).data;
   const month = fields.month.safeParse(params.month).data;
   const day = fields.day.safeParse(params.day).data;
   const groupId = fields.groupId.safeParse(params.group).data;
   const focusPlanId = fields.focusPlanId.safeParse(params.focus).data;
   return {
     ...(filterId && { filterId }),
+    ...(layout && { layout }),
     ...(month && { month }),
     ...(day && { day }),
     ...(groupId && { groupId }),
@@ -33,10 +35,17 @@ function listFilters(params: Params) {
 
 function selection(params: Params) {
   const requested = fields.panel.safeParse(params.panel).data;
-  const panel = requested === 'teams' && params.published === '1' ? undefined : requested;
+  const panel =
+    (requested === 'teams' || requested === 'review') && params.published === '1'
+      ? undefined
+      : requested;
   const serviceId = fields.serviceId.safeParse(params.service).data;
   const scoped = params.service === undefined || serviceId;
-  const itemId = scoped && requested !== 'teams' && fields.itemId.safeParse(params.item).data;
+  const itemId =
+    scoped &&
+    requested !== 'teams' &&
+    requested !== 'review' &&
+    fields.itemId.safeParse(params.item).data;
   const positionId =
     scoped && panel === 'teams' && fields.positionId.safeParse(params.position).data;
   return {
@@ -127,6 +136,7 @@ export function plannerPath(path: string, view: PlannerView & FilterReference) {
     published,
   });
   return withParams(path, {
+    layout: fields.layout.safeParse(view.layout).data,
     tab: view.tab === 'upcoming' ? undefined : view.tab,
     type: view.serviceTypeId,
     page: view.page ? String(view.page + 1) : undefined,

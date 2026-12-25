@@ -406,9 +406,10 @@ function visiblePlan(props: DetailProps) {
   return { plan, music };
 }
 
-function usePublicationPreview(snapshot: PlannerSnapshot) {
-  const review = publicationReview(snapshot);
-  const [preview, setPreview] = useState<typeof review>(null);
+function usePublicationPreview(props: DetailProps) {
+  const review = publicationReview(props.snapshot);
+  const initial = props.panel === 'review' && props.rights.canPublish;
+  const [preview, setPreview] = useState<typeof review>(initial ? review : null);
   // A refresh or a service switch can replace the draft while confirmation is open.
   if (preview && !matchesReview(review, preview)) {
     setPreview(null);
@@ -448,7 +449,7 @@ export function PlanDetail(props: DetailProps) {
   const { plan, music } = visiblePlan(props);
   const { publication, pendingChanges } = props.snapshot;
   const draft = Boolean(pendingChanges);
-  const { preview, review, setPreview } = usePublicationPreview(props.snapshot);
+  const { preview, review, setPreview } = usePublicationPreview(props);
   const rail = useInformationRail();
   const { rights } = props;
   const viewingDraft = draft && !preview;
@@ -535,6 +536,9 @@ export function PlanDetail(props: DetailProps) {
           onSave={props.onSave}
           onClose={() => {
             setPreview(null);
+            if (props.panel === 'review') {
+              props.onPanel('order');
+            }
             requestAnimationFrame(() => {
               document.querySelector<HTMLButtonElement>('#planner-preview')?.focus();
             });

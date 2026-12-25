@@ -831,6 +831,16 @@ export async function getOverviewAccess(
   const { period } = overview;
   const mailing = access.rights.canSendRequests || access.rights.canRequestLed;
   const actions: OverviewActions = {
+    create: access.rights.canCreate
+      ? async (change) => {
+          'use server';
+          const current = await resolveAccess(target);
+          if (!current?.rights.canCreate || change?.type !== 'plan' || change.plan?.version !== 0) {
+            return 'unavailable';
+          }
+          return await writePlanner(changePlanner, { ...current, change });
+        }
+      : undefined,
     automatic:
       mayAssign(access.rights) && overview.team
         ? automaticAction(

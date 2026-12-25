@@ -9,10 +9,14 @@ import type {
   PlanSummary,
   PlanTime,
 } from '../../contracts';
+import { servicesLayout } from '../../contracts';
 import { roleCoverage } from '../../MultiWeek';
+import type { PlannerRights } from '../../permissions';
 import { publicationFields } from '../../Publication';
 import { localDate, maxDayOffset, slotClock } from '../../Schedule';
 import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
+import { serviceStaffing } from './ServiceStaffing';
+import { slotsFor } from './Slots';
 import type { ChurchScope } from './Volunteers';
 import { assignee, leaderAccounts, positionsFor, resolveOrder, staffingRole } from './Volunteers';
 
@@ -21,6 +25,8 @@ type Source = typeof plan | typeof publication;
 type IndexScope = ChurchScope & {
   source: Source;
   view: PlannerView;
+  rights: PlannerRights;
+  nextId?: string;
   timezone: string;
   names: Map<string, string>;
   coordinatorId?: string;
@@ -46,8 +52,9 @@ function chronology(source: Source, direction: typeof asc) {
   return sql`${direction(source.date)}, ${direction(firstService(source))}, ${direction(source.id)}`;
 }
 
-function listOrder({ source, view }: IndexScope) {
-  return chronology(source, view.tab === 'upcoming' ? asc : desc);
+function listOrder({ source, view, nextId }: IndexScope) {
+  const order = chronology(source, view.tab === 'upcoming' ? asc : desc);
+  return nextId ? sql`(${source.id} = ${nextId}) DESC, ${order}` : order;
 }
 
 function matchingPlans({ source, churchId, view }: IndexScope) {
@@ -186,7 +193,11 @@ const orderComparison = sql<{ changed: boolean; linked: LinkedLeader[] }>`(
   FROM (${orderedRows(plan)}) d FULL JOIN (${orderedRows(publication)}) p USING (sequence)
 )`;
 
-async function draftSummaries(scope: IndexScope, rows: PlanSummary[]): Promise<PlanSummary[]> {
+async function draftSummaries(
+  scope: IndexScope,
+  rows: PlanSummary[],
+  services?: PlanTime[],
+): Promise<PlanSummary[]> {
   const { db, churchId, coordinatorId, names } = scope;
   const ids = rows.map((row) => row.id);
   const pairs = await db
@@ -214,6 +225,13 @@ async function draftSummaries(scope: IndexScope, rows: PlanSummary[]): Promise<P
       : [];
   const accounts = await leaderAccounts(scope, { positions, orders });
   const byPlan = Map.groupBy(positions, (row) => row.planId);
+  const [featured] = rows;
+  if (coordinatorId && services && featured?.nextService) {
+    featured.nextService.staffing = await serviceStaffing(
+      { ...scope, coordinatorId },
+      { plan: featured, services, positions: byPlan.get(featured.id) ?? [] },
+    );
+  }
   const comparisons = new Map(pairs.map((pair) => [pair.id, pair]));
   return rows.map((row) => {
     const slots = byPlan.get(row.id) ?? [];
@@ -247,7 +265,33 @@ async function draftSummaries(scope: IndexScope, rows: PlanSummary[]): Promise<P
   });
 }
 
-export async function readPlanIndex(scope: IndexScope) {
+// Pin one live or upcoming service before pagination. A cancelled plan, an earlier
+// local date or a rehearsal must not displace the next service across time zones.
+async function nextService(scope: IndexScope) {
+  const { db, source, view } = scope;
+  if (view.tab !== 'upcoming' || servicesLayout(view) !== 'agenda') {
+    return null;
+  }
+  const [next] = await db
+    .select({
+      id: source.id,
+      services: sql<string[]>`jsonb_agg(scheduled.service_id)`,
+    })
+    .from(source)
+    .innerJoin(
+      sql`lateral (${slotsFor(source)}) scheduled`,
+      sql`scheduled.kind = 'service' AND scheduled.ends_at > CURRENT_TIMESTAMP`,
+    )
+    .where(and(matchingPlans(scope), eq(source.cancelled, false)))
+    .groupBy(source.id)
+    .orderBy(sql`min(scheduled.starts_at)`, source.id)
+    .limit(1);
+  return next;
+}
+
+export async function readPlanIndex(options: IndexScope) {
+  const next = await nextService(options);
+  const scope = { ...options, nextId: next?.id };
   const { db, view, source } = scope;
   const rows = await db
     .select({
@@ -257,6 +301,7 @@ export async function readPlanIndex(scope: IndexScope) {
       serviceTypeId: source.serviceTypeId,
       title: source.title,
       theme: source.theme,
+      venue: source.venue,
       series: source.series,
       cancelled: source.cancelled,
       times: source.times,
@@ -266,14 +311,20 @@ export async function readPlanIndex(scope: IndexScope) {
     .orderBy(listOrder(scope))
     .limit(pageSize + 1)
     .offset(view.page * pageSize);
-  const page = rows.slice(0, pageSize).map(({ times, ...row }): PlanSummary => ({
+  const page = rows.slice(0, pageSize).map(({ times, venue, ...row }): PlanSummary => ({
+    ...(row.id === next?.id && { nextService: { venue } }),
     ...row,
     services: times
       .filter((item) => item.kind === 'service')
       .map((item) => slotClock(item, row.date)),
     publication: source === publication ? 'published' : 'draft',
   }));
-  const plans = source === plan && page.length ? await draftSummaries(scope, page) : page;
+  const [first] = rows;
+  const services =
+    next && first?.id === next.id
+      ? first.times.filter((slot) => next.services.includes(slot.id))
+      : undefined;
+  const plans = source === plan && page.length ? await draftSummaries(scope, page, services) : page;
   return { plans, hasNext: rows.length > pageSize, calendar: await calendarFor(scope) };
 }
 

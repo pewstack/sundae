@@ -13,9 +13,11 @@ import { AutomaticDialog } from './AutomaticDialog';
 import { BatchDialog } from './BatchDialog';
 import { CopySelection } from './CopySelection';
 import { MailingDialog } from './MailingDialog';
+import { NewPlan } from './NewPlan';
 import type { OverviewFilters } from './OverviewControls';
 import { OverviewControls } from './OverviewControls';
 import { OverviewMatrix } from './OverviewMatrix';
+import { ServicesTabs } from './ServicesTabs';
 import { useOverviewNavigation } from './useOverviewNavigation';
 
 type Props = OverviewFilters & {
@@ -23,6 +25,7 @@ type Props = OverviewFilters & {
   churchName: string;
   actions?: OverviewActions;
   onColumn: (id: string) => void;
+  onNavigate?: (view: PlannerView) => void;
   planLink: (view: PlannerView) => string;
 };
 
@@ -184,56 +187,80 @@ export function OverviewWorkspace(props: Props) {
     column,
     onColumn: props.onColumn,
   });
+  const handleCreate = actions?.create;
+  const initial = types.find((type) => type.id === period.serviceTypeId) ?? types[0];
   const hasFilter = Boolean(series ?? season ?? period.serviceTypeId);
   return (
     <div className="@container grid min-w-0 grid-cols-1 gap-2 pb-6 wrap-anywhere" data-private="">
       <WorkspacePageHeader
-        heading={t('overview')}
+        heading={t('services')}
         className="@max-xl:flex-col @max-xl:items-stretch"
         badge={
           <Badge variant={canViewDrafts ? 'secondary' : 'published'}>
             {t(canViewDrafts ? 'drafts' : 'published')}
           </Badge>
         }
-        actions={actions && types.length > 0 && <OverviewActionsBar {...props} actions={actions} />}
-      >
-        <span className="order-last w-full text-body-sm text-subtle-foreground @max-xl:hidden @4xl:order-none @4xl:w-auto @4xl:border-s @4xl:border-border @4xl:ps-4">
-          {props.churchName}
-        </span>
-      </WorkspacePageHeader>
-      <OverviewControls
-        {...props}
-        coordinator={Boolean(team)}
-        rows={navigation.rows}
-        onToggle={navigation.handleToggle}
+        actions={
+          initial &&
+          props.rights.canCreate &&
+          handleCreate && <NewPlan initial={initial} types={types} onSave={handleCreate} />
+        }
       />
-      {filtered.length ? (
-        <OverviewMatrix
-          navigation={navigation}
-          count={filtered.length}
-          coordinator={Boolean(team)}
-          planLink={props.planLink}
-          published={!canViewDrafts}
-          canEditOrder={props.rights.canEditOrder}
-          returnTo={{ type: 'overview', ...period, compare, series, season, column }}
-        />
-      ) : (
-        <Empty className="py-12">
-          <CalendarDaysIcon aria-hidden="true" />
-          <h2 className="text-heading-3">{t(hasFilter ? 'no_results' : 'empty_range')}</h2>
-          {period.serviceTypeId && !series && !season && (
-            <Button
-              variant="link"
-              onClick={() => {
-                props.onPeriod({ from: period.from, to: period.to }, compare, {});
-              }}
-            >
-              {t('clear_filters')}
-            </Button>
+      <ServicesTabs
+        view="overview"
+        types={types}
+        serviceTypeId={period.serviceTypeId}
+        onType={(serviceTypeId) => {
+          props.onPeriod({ ...period, serviceTypeId }, compare);
+        }}
+        onView={(layout) => {
+          if (layout !== 'overview') {
+            props.onNavigate?.({
+              tab: 'upcoming',
+              page: 0,
+              serviceTypeId: period.serviceTypeId,
+              layout,
+            });
+          }
+        }}
+      >
+        <div className="grid min-w-0 grid-cols-1 gap-2 pt-2">
+          {actions && types.length > 0 && <OverviewActionsBar {...props} actions={actions} />}
+          <OverviewControls
+            {...props}
+            coordinator={Boolean(team)}
+            rows={navigation.rows}
+            onToggle={navigation.handleToggle}
+          />
+          {filtered.length ? (
+            <OverviewMatrix
+              navigation={navigation}
+              count={filtered.length}
+              coordinator={Boolean(team)}
+              planLink={props.planLink}
+              published={!canViewDrafts}
+              canEditOrder={props.rights.canEditOrder}
+              returnTo={{ type: 'overview', ...period, compare, series, season, column }}
+            />
+          ) : (
+            <Empty className="py-12">
+              <CalendarDaysIcon aria-hidden="true" />
+              <h2 className="text-heading-3">{t(hasFilter ? 'no_results' : 'empty_range')}</h2>
+              {period.serviceTypeId && !series && !season && (
+                <Button
+                  variant="link"
+                  onClick={() => {
+                    props.onPeriod({ from: period.from, to: period.to }, compare, {});
+                  }}
+                >
+                  {t('clear_filters')}
+                </Button>
+              )}
+            </Empty>
           )}
-        </Empty>
-      )}
-      {team && <Workloads people={team.people} period={period} />}
+          {team && <Workloads people={team.people} period={period} />}
+        </div>
+      </ServicesTabs>
     </div>
   );
 }

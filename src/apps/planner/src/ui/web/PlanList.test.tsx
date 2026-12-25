@@ -22,6 +22,7 @@ import { PlannerWorkspace } from './PlannerWorkspace';
 import type { Navigate } from './usePlanNavigation';
 
 const admin = plannerRights(fullPermissionSet([plannerApp]));
+const reader = plannerRights({ 'planner.plans': ['read'] });
 
 const messages = { en: english, fr: french, ru: russian, sv: swedish };
 const sunday = {
@@ -91,7 +92,7 @@ function index(options: {
   view?: PlannerView;
   onNavigate?: Navigate;
   onOverview?: (view?: OverviewView) => void;
-  canEdit?: boolean;
+  rights?: typeof admin;
   locale?: keyof typeof messages;
 }) {
   const locale = options.locale ?? 'en';
@@ -103,7 +104,7 @@ function index(options: {
         <PlannerWorkspace
           workspaceKey={route.plan ?? 'list'}
           churchName="North"
-          rights={options.canEdit === false ? plannerRights({ 'planner.plans': ['read'] }) : admin}
+          rights={options.rights ?? admin}
           view={route}
           snapshot={options.snapshot ?? snapshot}
           actions={{
@@ -125,6 +126,150 @@ function index(options: {
 }
 
 describe(PlanList, () => {
+  const agenda: PlannerView = { tab: 'upcoming', page: 0 };
+  const featured = {
+    ...plan,
+    nextService: {
+      venue: 'Chapel',
+      staffing: {
+        vacancies: [{ id: 'speaker', name: 'Sound', services: ['11:00'], serviceId: 'late' }],
+        requests: { count: 2, group: 'Worship team' },
+      },
+    },
+  };
+  const coming = {
+    ...plan,
+    id: 'well',
+    title: 'At the well',
+    date: '2027-05-16',
+    publication: 'published' as const,
+  };
+  const services = { ...snapshot, plans: [featured, coming, prayer] };
+
+  it('opens the next service and links each action to the relevant panel', async () => {
+    await page.viewport(1440, 960);
+    const onNavigate = vi.fn<Navigate>();
+    await render(index({ snapshot: services, view: agenda, onNavigate }));
+    await expect
+      .element(page.getByRole('heading', { name: 'Services', exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('tab', { name: 'Agenda' }))
+      .toHaveAttribute('aria-selected', 'true');
+    await expect.element(page.getByRole('heading', { name: 'Living water' })).toBeVisible();
+    await expect.element(page.getByText('09:00 and 11:00 · Chapel')).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: /At the well.*8\/9 confirmed.*Published/u }))
+      .toBeVisible();
+    const target = { ...agenda, plan: plan.id, focusPlanId: plan.id };
+    await page.getByRole('button', { name: 'Open plan' }).click();
+    expect(onNavigate).toHaveBeenLastCalledWith(target);
+    page
+      .getByRole('button', { name: /Sound.*11:00.*Find a volunteer/u })
+      .element()
+      .focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onNavigate).toHaveBeenLastCalledWith({
+      ...target,
+      panel: 'teams',
+      positionId: 'speaker',
+      serviceId: 'late',
+    });
+    await page.getByRole('button', { name: /2 requests.*Worship team/u }).click();
+    expect(onNavigate).toHaveBeenLastCalledWith({ ...target, panel: 'teams' });
+    await page.getByRole('button', { name: /Review changes/u }).click();
+    expect(onNavigate).toHaveBeenLastCalledWith({ ...target, panel: 'review' });
+  });
+
+  it('keeps filters and the selected date between Agenda and Calendar', async () => {
+    const onNavigate = vi.fn<Navigate>();
+    const onOverview = vi.fn<(options?: OverviewView) => void>();
+    const filtered = {
+      ...view,
+      layout: 'agenda' as const,
+      serviceTypeId: sunday.id,
+      search: 'water',
+    };
+    const screen = await render(index({ view: filtered, onNavigate, onOverview }));
+    page.getByRole('tab', { name: 'Agenda' }).element().focus();
+    await userEvent.keyboard('{ArrowRight}');
+    const next = { ...filtered, layout: 'calendar' as const };
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith(next);
+    await screen.rerender(index({ view: next, onNavigate, onOverview }));
+    await expect.element(page.getByRole('tab', { name: 'Calendar' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onOverview).toHaveBeenCalledExactlyOnceWith({ serviceTypeId: sunday.id });
+  });
+
+  it.each(['en', 'fr', 'sv', 'ru'] as const)(
+    'shows only approved services to %s readers on a phone',
+    async (locale) => {
+      await page.viewport(320, 720);
+      const published = { ...featured, publication: 'published' as const };
+      await render(
+        index({
+          locale,
+          rights: reader,
+          view: agenda,
+          snapshot: { ...services, plans: [published, coming] },
+        }),
+      );
+      const labels = messages[locale].Planner;
+      await expect.element(page.getByRole('button', { name: labels.open_plan })).toBeVisible();
+      await expect
+        .element(page.getByRole('heading', { name: labels.needs_attention }))
+        .not.toBeInTheDocument();
+      await expect
+        .element(page.getByRole('option', { name: labels.archived }))
+        .not.toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/Sound|Worship team|8\/9/u);
+    },
+  );
+
+  it('keeps cancelled services reachable without featuring them or offering tasks', async () => {
+    await render(
+      index({ view: agenda, snapshot: { ...services, plans: [{ ...featured, cancelled: true }] } }),
+    );
+    await expect
+      .element(page.getByRole('button', { name: /Living water.*Cancelled/u }))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Open plan' })).not.toBeInTheDocument();
+    await expect.element(page.getByText('Needs attention')).not.toBeInTheDocument();
+  });
+
+  it('separates publication review from volunteer assignments as grants change', async () => {
+    const snapshotWithTasks = { view: agenda, snapshot: services };
+    const publisher = plannerRights({
+      'planner.plans': ['read'],
+      'planner.drafts': ['read'],
+      'planner.publication': ['write'],
+    });
+    const screen = await render(index({ ...snapshotWithTasks, rights: publisher }));
+    await expect.element(page.getByText('Review changes')).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/Sound|Worship team|8\/9/u);
+    const scheduler = plannerRights({
+      'planner.plans': ['read'],
+      'planner.drafts': ['read'],
+      'planner.scheduling': ['read', 'write'],
+    });
+    await screen.rerender(index({ ...snapshotWithTasks, rights: scheduler }));
+    await expect.element(page.getByText('Find a volunteer')).toBeVisible();
+    await expect.element(page.getByText('Review requests')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Review changes')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Unpublished changes')).toBeVisible();
+  });
+
+  it('focuses the Agenda search and resets pagination when filtering', async () => {
+    const onNavigate = vi.fn<Navigate>();
+    await render(index({ view: { ...agenda, page: 1 }, onNavigate }));
+    await page.getByRole('button', { name: 'Search plans' }).click();
+    const field = page.getByRole('searchbox', { name: 'Title or series' });
+    await expect.element(field).toHaveFocus();
+    await field.fill('  water  ');
+    await userEvent.keyboard('{Enter}');
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith({ ...agenda, search: 'water' });
+  });
+
   it('restores the paged search, collapsed groups, scroll and focused row after a detail remount', async () => {
     await page.viewport(1440, 960);
     const onNavigate = vi.fn<Navigate>();
@@ -132,7 +277,7 @@ describe(PlanList, () => {
     const screen = await render(index({ view: list, onNavigate }));
     const group = page.getByRole('button', { name: evening.name, exact: true });
     const results = page.getByRole('tabpanel');
-    const row = results.getByRole('button', { name: /Living water/u });
+    const row = results.getByRole('button', { name: /Living water.*Unpublished changes/u });
     await expect
       .element(results.getByRole('button', { name: /Evening prayer.*Draft.*Cancelled/u }))
       .toBeVisible();
@@ -174,7 +319,7 @@ describe(PlanList, () => {
         onNavigate,
       }),
     );
-    await expect.element(page.getByRole('button', { name: 'Back to plans' })).toHaveFocus();
+    await expect.element(page.getByRole('button', { name: 'Back to services' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     const back = { ...list, focusPlanId: plan.id, groupId: sunday.id, published: false };
     expect(onNavigate).toHaveBeenLastCalledWith(back);
@@ -210,7 +355,11 @@ describe(PlanList, () => {
     expect(onNavigate).toHaveBeenLastCalledWith(view, { replace: true });
     await screen.rerender(index({ onNavigate }));
     await expect
-      .element(page.getByRole('tabpanel').getByRole('button', { name: /Living water/u }))
+      .element(
+        page
+          .getByRole('tabpanel')
+          .getByRole('button', { name: /Living water.*Unpublished changes/u }),
+      )
       .toHaveFocus();
     await screen.rerender(index({ view: selected, onNavigate }));
     expect(onNavigate).toHaveBeenCalledTimes(2);
@@ -230,7 +379,9 @@ describe(PlanList, () => {
       }),
     );
     await expect.element(page.getByText('Nothing scheduled for this day.')).toBeVisible();
-    await expect.element(page.getByRole('button', { name: /Living water/u })).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: /Living water.*Unpublished changes/u }))
+      .toBeVisible();
     expect(onNavigate).toHaveBeenCalledOnce();
   });
 
@@ -290,25 +441,31 @@ describe(PlanList, () => {
     await page.getByRole('button', { name: 'May 9, 2027', exact: true }).click();
     await page.getByRole('button', { name: 'Show plans' }).click();
     await expect
-      .element(page.getByRole('tabpanel').getByRole('button', { name: /Living water/u }))
+      .element(
+        page
+          .getByRole('tabpanel')
+          .getByRole('button', { name: /Living water.*Unpublished changes/u }),
+      )
       .toHaveFocus();
   });
 
-  it('resets paging once when switching tabs and keeps the search and type', async () => {
+  it('resets paging once when switching date ranges and keeps the search and type', async () => {
     const onNavigate = vi.fn<Navigate>();
     const search = { ...view, serviceTypeId: sunday.id, search: 'water' };
     await render(index({ view: search, onNavigate }));
-    await page.getByRole('tab', { name: 'Past' }).click();
+    await page.getByRole('combobox', { name: 'Plan dates' }).selectOptions('past');
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith({ ...search, tab: 'past', page: 0 });
   });
 
   it('shows cross-day rehearsals and arrivals with their own time zones', async () => {
     const day = '2027-05-08';
-    const agenda: AgendaEntry[] = [
+    const events: AgendaEntry[] = [
       { ...late, id: 'practice', date: day, time: '19:00', kind: 'rehearsal' },
       { ...late, id: 'call', date: day, time: '23:30', kind: 'arrival', timezone: 'Europe/Paris' },
     ];
-    await render(index({ snapshot: { ...snapshot, calendar: { ...calendar, day, agenda } } }));
+    await render(
+      index({ snapshot: { ...snapshot, calendar: { ...calendar, day, agenda: events } } }),
+    );
     const rail = page.getByRole('complementary');
     await expect
       .element(rail.getByRole('button', { name: /19:00.*Rehearsal.*America\/New York/u }))
@@ -343,7 +500,7 @@ describe(PlanList, () => {
     const screen = await render(index({ snapshot: empty }));
     await expect.element(page.getByText('No service types yet')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'New service type' })).toBeVisible();
-    await screen.rerender(index({ snapshot: empty, canEdit: false }));
+    await screen.rerender(index({ snapshot: empty, rights: reader }));
     await expect.element(page.getByText('No published plans yet')).toBeVisible();
     await expect.element(page.getByText(english.Planner.no_published_hint)).toBeVisible();
     await expect
@@ -355,22 +512,22 @@ describe(PlanList, () => {
     const published = { ...plan, publication: 'published' as const, coverage: undefined };
     await render(
       index({
-        canEdit: false,
+        rights: reader,
         view: { ...view, published: true },
         snapshot: { ...snapshot, plans: [published] },
       }),
     );
     await expect.element(page.getByText('Published')).toBeVisible();
     await expect.element(page.getByText('Volunteers')).not.toBeInTheDocument();
-    await expect.element(page.getByRole('tab', { name: 'Archived' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('option', { name: 'Archived' })).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: /New plan/u })).not.toBeInTheDocument();
   });
 
-  it('opens Overview and preselects the group and chosen date in New plan', async () => {
+  it('opens Compare weeks and preselects the group and chosen date in New plan', async () => {
     const onOverview = vi.fn<(options?: OverviewView) => void>();
     await render(index({ onOverview }));
-    await page.getByRole('button', { name: 'Overview' }).click();
-    expect(onOverview).toHaveBeenCalledExactlyOnceWith();
+    await page.getByRole('tab', { name: 'Compare weeks' }).click();
+    expect(onOverview).toHaveBeenCalledExactlyOnceWith({ serviceTypeId: undefined });
     await page.getByRole('button', { name: 'New plan for Evening prayer' }).click();
     const dialog = page.getByRole('dialog', { name: 'New plan' });
     await expect

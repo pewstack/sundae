@@ -864,6 +864,26 @@ test.describe('Plans index', () => {
     expect(narrowed?.plans).toEqual(second?.plans);
   });
 
+  test('promotes the next active match across pages without losing a cancelled plan', async () => {
+    const ids = firstPage.map((row) => row.id);
+    const update = "UPDATE planner_plan SET cancelled=$1 WHERE church_id='north' AND id=ANY($2)";
+    await store.db.$client.query(update, [true, ids]);
+    try {
+      const first = await store.read(view);
+      const second = await store.read({ ...view, page: 1 });
+      expect(first?.plans[0]).toMatchObject({
+        id: newYear.id,
+        nextService: { venue: newYear.venue },
+      });
+      expect(first?.plans.slice(1).map((row) => row.id)).toEqual(ids.slice(0, -1));
+      expect(second?.plans).toMatchObject([{ id: ids.at(-1), cancelled: true }]);
+      expect(second?.plans[0]).not.toHaveProperty('nextService');
+      expect(second?.hasNext).toBeFalsy();
+    } finally {
+      await store.db.$client.query(update, [false, ids]);
+    }
+  });
+
   test('reads a plan and its chronological neighbors without querying the filtered index', async () => {
     const client = await store.db.$client.connect();
     const reads = mock.method(client, 'query');
@@ -1629,6 +1649,27 @@ test.describe('Planner publication', () => {
     expect(upcomingList?.plans).toMatchObject([{ title: edited.title, services: ['11:00'] }]);
     const pastList = await store.read(past, reader);
     expect(pastList?.plans).toEqual([]);
+  });
+
+  test('features only the approved service details for a reader', async () => {
+    const approved = { ...plan, version: 1, date: '2031-02-02' };
+    expect(await store.save({ type: 'plan', plan: approved })).toBe('ok');
+    expect(
+      await changePlanner({
+        ...north,
+        db: store.db,
+        publisher,
+        change: { ...approve, version: 2 },
+      }),
+    ).toBe('ok');
+    const edit = { ...approved, version: 3, venue: 'Private venue', title: 'Private title' };
+    expect(await store.save({ type: 'plan', plan: edit })).toBe('ok');
+    const index = await store.read(upcoming, reader);
+    expect(index?.plans).toMatchObject([
+      { title: approved.title, publication: 'published', nextService: { venue: approved.venue } },
+    ]);
+    expect(JSON.stringify(index)).not.toMatch(/Private|staffing|coverage|pendingChanges/u);
+    expect(await store.read({ ...upcoming, published: true })).toEqual(index);
   });
 
   test('uses approved names, series, schedules and neighbors across published reads', async () => {
@@ -2691,6 +2732,62 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule(reply, 'musician')).toBe('ok');
     return { ...target, requestId };
   };
+
+  test('prioritizes the next active service and limits staffing actions to current grants', async () => {
+    const cancelled = { ...plan, id: crypto.randomUUID(), date: '2031-02-23' };
+    expect(await store.save({ type: 'plan', plan: cancelled })).toBe('ok');
+    expect(
+      await store.save({ type: 'cancel', id: cancelled.id, version: 1, cancelled: true }),
+    ).toBe('ok');
+    const target = await create('2031-03-02');
+    const { id, positionId } = target;
+    const assigned = await readAsCoordinator(upcoming);
+    expect(assigned?.plans).toMatchObject([
+      {
+        id,
+        nextService: {
+          venue: plan.venue,
+          staffing: { vacancies: [], requests: { count: 1, positionId } },
+        },
+      },
+      { id: cancelled.id, cancelled: true },
+    ]);
+    expect(assigned?.plans[1]).not.toHaveProperty('nextService');
+    expect(JSON.stringify(assigned)).not.toMatch(/musician|Max|membership|requestId/u);
+    const limited = await readPlanner({
+      ...north,
+      coordinatorId: 'editor',
+      db: store.db,
+      view: upcoming,
+      rights: plannerRights({
+        'planner.plans': ['read'],
+        'planner.drafts': ['read'],
+        'planner.scheduling': ['read'],
+      }),
+    });
+    expect(limited?.plans[0]?.coverage).toEqual({ accepted: 0, required: 1 });
+    expect(limited?.plans[0]?.nextService?.staffing).toBeUndefined();
+    const calendarIndex = await readAsCoordinator({ ...upcoming, layout: 'calendar' });
+    expect(calendarIndex?.plans[0]?.id).toBe(cancelled.id);
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    const pending = await readAsCoordinator(upcoming);
+    expect(pending?.plans[0]?.nextService?.staffing).toBeUndefined();
+    const schedulePage = await personal();
+    const requestId = schedulePage?.duties[0]?.requestId ?? '';
+    expect(
+      await schedule(
+        { type: 'respond', id, requestId, response: 'declined', reason: 'Private' },
+        'musician',
+      ),
+    ).toBe('ok');
+    const declined = await readAsCoordinator(upcoming);
+    expect(declined?.plans[0]?.nextService?.staffing).toMatchObject({
+      vacancies: [{ id: positionId, name: 'Piano', serviceId }],
+    });
+    expect(JSON.stringify(declined)).not.toMatch(/Private|musician|Max|requestId/u);
+    const published = await store.read(upcoming, reader);
+    expect(published?.plans).toEqual([]);
+  });
 
   const expectReopened = async (edit: Partial<PlanEdit>) => {
     const date = '2031-03-02';
@@ -3969,7 +4066,15 @@ test.describe('Volunteer scheduling', () => {
     ]);
     const revoked = await index();
     expect(revoked?.plans).toMatchObject([
-      { publication: 'unpublished_changes', coverage: { accepted: 0, required: 2 } },
+      {
+        publication: 'unpublished_changes',
+        coverage: { accepted: 0, required: 2 },
+        nextService: {
+          staffing: {
+            vacancies: expect.arrayContaining([expect.objectContaining({ id: positionId })]),
+          },
+        },
+      },
     ]);
   });
 
@@ -5111,7 +5216,11 @@ test.describe('Volunteer scheduling', () => {
     const matrix = await readOverview({ ...scope, view: { from: date, to: date } });
     const summary = matrix?.columns[0];
     const coverage = { required: 6, accepted: 1 };
-    expect(await readAsCoordinator(upcoming)).toMatchObject({ plans: [{ coverage }] });
+    const agenda = await readAsCoordinator(upcoming);
+    expect(agenda).toMatchObject({ plans: [{ coverage }] });
+    const staffing = agenda?.plans[0]?.nextService?.staffing;
+    expect(staffing?.vacancies).toMatchObject([{ name: 'Host', serviceId: evening }]);
+    expect(staffing?.requests).toBeUndefined();
     expect(summary?.coverage).toEqual(coverage);
     expect(summary?.services.map((slot) => slot.coverage)).toEqual([
       { required: 5, accepted: 1 },

@@ -29,6 +29,7 @@ export const overviewReturnSchema = overviewSchema
 
 const view = z.strictObject({
   tab: z.enum(['upcoming', 'past', 'archived']),
+  layout: z.enum(['agenda', 'calendar']).optional(),
   serviceTypeId: id.optional(),
   search: filter.optional(),
   month: z
@@ -43,7 +44,7 @@ const view = z.strictObject({
     .string()
     .transform((value) => id.safeParse(value).data)
     .optional(),
-  panel: z.enum(['order', 'teams', 'music']).optional(),
+  panel: z.enum(['order', 'teams', 'music', 'review']).optional(),
   itemId: id.optional(),
   positionId: id.optional(),
   returnTo: overviewReturnSchema.optional(),
@@ -57,6 +58,9 @@ export const plannerViewSchema = view.refine((value) => {
   if (!value.plan) {
     const { serviceId, panel, itemId, positionId, returnTo } = value;
     return !serviceId && !panel && !itemId && !positionId && !returnTo;
+  }
+  if (value.panel === 'review') {
+    return !value.published && !value.itemId && !value.positionId;
   }
   return value.panel === 'teams' ? !value.published && !value.itemId : !value.positionId;
 });

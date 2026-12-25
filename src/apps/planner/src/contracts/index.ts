@@ -146,6 +146,11 @@ export type TemplateSummary = {
 export type Coverage = { accepted: number; required: number };
 export type PublicationState = 'draft' | 'published' | 'unpublished_changes';
 
+export type ServiceStaffing = {
+  vacancies: { id: string; name: string; group?: string; services: string[]; serviceId?: string }[];
+  requests?: { count: number; group?: string; positionId?: string };
+};
+
 export type PlanSummary = Pick<
   Plan,
   'id' | 'date' | 'serviceTypeId' | 'title' | 'theme' | 'series' | 'cancelled'
@@ -153,6 +158,7 @@ export type PlanSummary = Pick<
   services: string[];
   serviceName?: string;
   publication?: PublicationState;
+  nextService?: { venue: string; staffing?: ServiceStaffing };
   coverage?: Coverage;
 };
 
@@ -174,17 +180,18 @@ export type PlanCalendar = {
 };
 
 export type AdjacentPlan = Pick<Plan, 'id' | 'date' | 'title'>;
-export type PlannerPanel = 'order' | 'teams' | 'music';
+export type PlannerPanel = 'order' | 'teams' | 'music' | 'review';
 
 export type PlannerView = {
   tab: 'upcoming' | 'past' | 'archived';
+  layout?: 'agenda' | 'calendar';
   serviceTypeId?: string;
   search?: string;
   month?: string;
   day?: string;
   groupId?: string;
   focusPlanId?: string;
-  /** Omit the plan to show the Plans index. */
+  /** Omit the plan to show Services. */
   plan?: string;
   serviceId?: string;
   panel?: PlannerPanel;
@@ -194,6 +201,11 @@ export type PlannerView = {
   published?: boolean;
   page: number;
 };
+
+// Links created before Services opened a calendar beside the grouped list.
+export function servicesLayout(view: PlannerView) {
+  return view.layout ?? (view.month || view.day || view.groupId ? 'calendar' : 'agenda');
+}
 
 export type PlannerSnapshot = {
   types: ServiceType[];
@@ -687,6 +699,7 @@ export type BatchReview = {
 
 export type CopyItems = { source: Target; destination: Target; items: string[] };
 export type OverviewActions = {
+  create?: PlannerActions['change'];
   automatic?: AutomaticAction;
   mailing?: MailingActions;
   sources: () => Promise<string[] | null>;

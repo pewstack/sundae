@@ -6,7 +6,7 @@ import { OverviewWorkspace, PlannerUnavailable } from '@sundae/app-planner/ui/we
 import { usePathname, useRouter } from 'next/navigation';
 import { useReducer } from 'react';
 import type { FilterNavigation } from '@/libs/PlannerNavigation';
-import { overviewLinks, overviewPath } from '@/libs/PlannerNavigation';
+import { overviewLinks, overviewPath, plannerPath } from '@/libs/PlannerNavigation';
 import { usePlannerNavigation } from './usePlannerNavigation';
 import { usePlannerRefresh } from './usePlannerRefresh';
 
@@ -26,6 +26,7 @@ export function OverviewHost(
   const navigate = usePlannerNavigation(props, props.view);
   const { planLink, columnPath } = overviewLinks(root, props);
   const { actions } = props;
+  const handleCreate = actions?.create;
   const handleAutomatic = actions?.automatic;
   // A background refresh can replace the actions while a rotation is still pending.
   const [denied, revoke] = useReducer(
@@ -53,6 +54,15 @@ export function OverviewHost(
       {...props}
       actions={
         actions && {
+          create:
+            handleCreate &&
+            (async (change) => {
+              const result = await guard(handleCreate(change));
+              if (result === 'ok' && change.type === 'plan') {
+                router.push(planLink({ tab: 'upcoming', page: 0, plan: change.plan.id }));
+              }
+              return result;
+            }),
           mailing: actions.mailing,
           automatic: handleAutomatic && (async (input) => await guard(handleAutomatic(input))),
           batch: async (input, fingerprint) => await guard(actions.batch(input, fingerprint)),
@@ -61,6 +71,9 @@ export function OverviewHost(
           choices: async (source) => await guard(actions.choices(source)),
         }
       }
+      onNavigate={(view) => {
+        router.push(plannerPath(root, view));
+      }}
       onPeriod={(period, compare, filters) => {
         navigate({
           filters: filters ?? props.view,

@@ -936,6 +936,19 @@ describe.each([
 describe(getOverviewAccess, () => {
   beforeEach(openWorkspace);
 
+  it('restricts creation from Compare weeks to new plans with a current grant', async () => {
+    grant(editor);
+    vi.mocked(readOverview).mockResolvedValue(overview);
+    vi.mocked(changePlanner).mockResolvedValue('ok');
+    const { actions } = await getOverviewAccess(params, period);
+    const create = { type: 'plan', plan: { ...active, version: 0 } } as const;
+    await expect(actions?.create?.({ type: 'plan', plan: active })).resolves.toBe('unavailable');
+    await expect(actions?.create?.(create)).resolves.toBe('ok');
+    grant(drafts);
+    await expect(actions?.create?.(create)).resolves.toBe('unavailable');
+    expect(changePlanner).toHaveBeenCalledOnce();
+  });
+
   it('keeps the rolling Overview mounted at midnight until the user selects a period', async () => {
     const tomorrow = { from: '2027-05-10', to: '2027-06-06' };
     vi.mocked(readOverview)

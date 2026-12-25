@@ -358,7 +358,9 @@ function WorkspaceSidebarApp(props: {
 }) {
   const t = useTranslations('DashboardLayout');
   const { sections } = props.app;
-  const active = activeDestination(sections, props.pathname);
+  const visible = sections.filter((item) => item.sidebarGroup !== null);
+  const groups = Map.groupBy(visible, (item) => item.sidebarGroup);
+  const active = activeDestination(visible, props.pathname);
   const pinned = usePinnedSections({
     userId: props.userId,
     churchId: props.menu.activeChurchId,
@@ -378,14 +380,30 @@ function WorkspaceSidebarApp(props: {
       }
       illustration={sidebarIllustrations[props.app.id] ?? hillside.src}
     >
-      {sections.length > 1 && (
-        <SidebarMenu aria-label={props.app.name}>
-          {sections.map((item) => menuItem(item, active))}
-        </SidebarMenu>
-      )}
+      {sections.length > 1 &&
+        Array.from(groups, ([group, items]) => {
+          const links = (
+            <SidebarMenu key={group ?? props.app.id} aria-label={group ?? props.app.name}>
+              {items.map((item) => menuItem(item, active))}
+            </SidebarMenu>
+          );
+          return group ? (
+            <SidebarGroup
+              key={group}
+              className="not-first:border-t not-first:border-border not-first:pt-2"
+            >
+              <SidebarGroupLabel>{group}</SidebarGroupLabel>
+              {links}
+            </SidebarGroup>
+          ) : (
+            links
+          );
+        })}
       {sections.length > 1 && (
         <WorkspacePins {...pinned.menu}>
-          {pinned.selected.map((item) => menuItem(item, active))}
+          {pinned.selected.map((item) =>
+            menuItem(item, activeDestination(sections, props.pathname)),
+          )}
         </WorkspacePins>
       )}
     </WorkspaceSidebar>

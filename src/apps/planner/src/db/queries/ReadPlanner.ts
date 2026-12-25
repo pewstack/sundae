@@ -250,6 +250,7 @@ export async function readSnapshot(
     const index = await readPlanIndex({
       ...scope,
       view,
+      rights,
       timezone: church.timezone,
       names: new Map(types.map((type) => [type.id, type.name])),
     });

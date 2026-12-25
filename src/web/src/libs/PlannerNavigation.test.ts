@@ -34,6 +34,14 @@ describe(plannerPath, () => {
     focusPlanId: plan,
   } as const;
 
+  it('preserves explicit Services views and limits review links to drafts', () => {
+    const review = { ...index, layout: 'agenda', plan, panel: 'review' } as const;
+    expect(plannerView(params(plannerPath(path, review)))).toStrictEqual(review);
+    expect(plannerPath(path, { ...review, published: true })).not.toContain('review');
+    expect(plannerView({ layout: 'calendar' }).layout).toBe('calendar');
+    expect(plannerView({ layout: 'other' })).not.toHaveProperty('layout');
+  });
+
   it('restores a filtered index without selecting the focused plan', () => {
     const url = plannerPath(path, index);
     const restored = plannerView(params(url));

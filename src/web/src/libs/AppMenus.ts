@@ -108,8 +108,8 @@ export const appMenus = {
     sections: [
       {
         ...plannerSection,
-        id: 'plans',
-        labelTransKey: 'Planner.plans',
+        id: 'services',
+        labelTransKey: 'Planner.services',
         path: plannerPath,
         icon: 'calendar',
       },
@@ -120,6 +120,8 @@ export const appMenus = {
         path: `${plannerPath}/overview`,
         icon: 'grid',
       },
+      plannerOpeningsSection,
+      plannerHistorySection,
       {
         ...plannerSection,
         id: 'my-schedule',
@@ -127,8 +129,6 @@ export const appMenus = {
         path: `${plannerPath}/my-schedule`,
         icon: 'calendar',
       },
-      plannerHistorySection,
-      plannerOpeningsSection,
       plannerTeamsSection,
       plannerTemplatesSection,
       {

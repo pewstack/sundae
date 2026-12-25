@@ -294,7 +294,7 @@ export function PlanHeader(props: {
             aria-label={t(props.backToOverview ? 'back_overview' : 'back')}
             onClick={props.onBack}
           >
-            {t(props.backToOverview ? 'overview' : 'plans')}
+            {t(props.backToOverview ? 'overview' : 'services')}
           </Button>
           <span aria-hidden="true" className="print:hidden">
             /

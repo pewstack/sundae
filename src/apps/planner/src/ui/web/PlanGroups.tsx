@@ -14,7 +14,7 @@ const variants = {
   unpublished_changes: 'warning',
 } as const;
 
-function Status(props: { plan: PlanSummary }) {
+export function PlanStatus(props: { plan: PlanSummary }) {
   const t = useTranslations('Planner');
   const { publication, cancelled } = props.plan;
   return (
@@ -108,7 +108,7 @@ function PlanRow(props: {
           </span>
         )}
         <span className="col-start-1 @xl/results:col-auto">
-          <Status plan={plan} />
+          <PlanStatus plan={plan} />
         </span>
         <ChevronRightIcon
           className="col-start-2 row-start-1 text-subtle-foreground @xl/results:col-auto @xl/results:row-auto"
