@@ -1,12 +1,14 @@
 import type {
+  DutyPublication,
   OrderItem,
   PlanDifference,
   PlanEdit,
   PlannerChange,
   PlannerSnapshot,
+  PlanTime,
   ServiceOrder,
 } from './contracts';
-import { orderedItems } from './Order';
+import { includesService, orderedItems } from './Order';
 
 type Contents = PlanEdit & {
   order: ServiceOrder;
@@ -178,4 +180,36 @@ export function planChanges(next: Contents, previous?: Contents): PlanDifference
     );
   }
   return changes;
+}
+
+// A changed item position refers to the approved order, except for removals,
+// whose positions refer to the previous publication.
+export function assignmentPublication(
+  times: PlanTime[],
+  approved?: { times: PlanTime[]; order: ServiceOrder; changes: PlanDifference[] },
+): DutyPublication | undefined {
+  if (!approved) {
+    return undefined;
+  }
+  const published = new Set(
+    approved.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id),
+  );
+  const serviceIds = times
+    .filter((slot) => slot.kind === 'service' && published.has(slot.id))
+    .map((slot) => slot.id);
+  if (!serviceIds.length) {
+    return undefined;
+  }
+  const items = orderedItems(approved.order.items);
+  const changes = approved.changes.filter((change) => {
+    if (change.kind === 'removed' || change.kind === 'reordered') {
+      return serviceIds.length === published.size;
+    }
+    if ('position' in change) {
+      const item = items[change.position - 1];
+      return item && serviceIds.some((id) => includesService(item, id));
+    }
+    return change.kind !== 'first';
+  });
+  return { serviceIds, changes };
 }

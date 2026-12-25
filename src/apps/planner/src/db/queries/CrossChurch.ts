@@ -49,7 +49,7 @@ export async function combinedSchedule(scope: ChurchScope & { userId: string }, 
           AND (other.church_id <> u.church_id OR (other.role_id <> u.role_id
             AND (other.plan_id <> u.plan_id OR u.shared_id IS NULL OR other.shared_id IS DISTINCT FROM u.shared_id)))) AS overlap
     FROM upcoming u JOIN ${churchTable} ON ${churchTable.id}=u.church_id
-    ORDER BY u.starts_at,u.church_id,u.role_id,u.service_id,u.shared_id
+    ORDER BY (u.status = 'pending') DESC,u.starts_at,u.church_id,u.role_id,u.service_id,u.shared_id
     LIMIT ${pageSize + 1} OFFSET ${page * pageSize}`);
   return { combined: result.rows.slice(0, pageSize), hasNext: result.rows.length > pageSize };
 }

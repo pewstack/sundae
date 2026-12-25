@@ -4260,9 +4260,30 @@ test.describe('Volunteer scheduling', () => {
     `);
   }
 
+  test('puts pending invitations ahead of earlier commitments across pages', async () => {
+    await longSchedule();
+    const { db } = store;
+    await db.$client.query(`
+      UPDATE planner_position SET status = 'pending', responded_at = NULL WHERE id IN ('41', '1');
+      UPDATE planner_plan SET cancelled = true WHERE id = '1';
+      UPDATE planner_plan SET date = CURRENT_DATE + 14, timezone = 'Asia/Tokyo' WHERE id = '3';
+    `);
+    const first = await personal();
+    expect(first?.duties[0]).toMatchObject({ id: '41', status: 'pending' });
+    // Plan 21 rehearses first. For the same wall clock, Tokyo precedes UTC.
+    expect(first?.duties.slice(1, 4).map((duty) => duty.id)).toEqual(['21', '3', '2']);
+    const last = await readPersonalSchedule({ ...reader, db, page: 2 });
+    expect(last?.duties).toMatchObject([{ id: '1', cancelled: true }]);
+  });
+
   test('pages remaining personal duties with conflicts across page boundaries', async () => {
     await longSchedule();
     const { db } = store;
+    // Put the shared rehearsal on opposite sides of the response boundary.
+    await db.$client.query(`
+      UPDATE planner_position SET status = 'pending', responded_at = NULL
+      WHERE status = 'accepted' AND plan_id::int BETWEEN 1 AND 20;
+    `);
     const read = async (page: number) => await readPersonalSchedule({ ...reader, db, page });
     const client = await db.$client.connect();
     const reads = mock.method(client, 'query');
@@ -4274,15 +4295,15 @@ test.describe('Volunteer scheduling', () => {
     expect(responses).toMatchObject([
       { command: 'BEGIN' },
       { rowCount: 1 },
+      // Church zone, own settings, active teams and invitations.
+      { rowCount: 1 },
+      { rowCount: 0 },
+      { rowCount: 0 },
+      { rowCount: 0 },
       { rowCount: 21 },
       { rowCount: 1 },
       { rowCount: 1 },
-      // Warning profiles, household links and latest deliveries.
-      { rowCount: 0 },
-      { rowCount: 0 },
-      { rowCount: 0 },
-      // Church zone, own settings, active teams, invitations and calendar.
-      { rowCount: 1 },
+      // Warning profiles, household links, latest deliveries and calendar.
       { rowCount: 0 },
       { rowCount: 0 },
       { rowCount: 0 },
@@ -5014,6 +5035,16 @@ test.describe('Volunteer scheduling', () => {
       }),
     ).toBe('ok');
     const published = await store.read({ ...upcoming, plan: id }, reader);
+    const confirmed = await personal();
+    expect(confirmed?.duties).toMatchObject([
+      {
+        serviceId: null,
+        status: 'accepted',
+        publication: { serviceIds: [serviceId, later.id], changes: [] },
+        times: [{ id: serviceId }, { start: Date.parse('2031-03-09T06:30Z') }, { id: later.id }],
+      },
+    ]);
+    expect(JSON.stringify(confirmed)).not.toMatch(/Choir|Private notes|Baptism|Max/u);
     expect(published?.active?.starts[later.id]).toBe(Date.parse('2031-03-09T15:00Z'));
     expect(published?.active?.order.items[0]?.leader).toBe('Max');
     expect(JSON.stringify(published)).not.toMatch(/teamCalls|attendance|positionId/u);
@@ -7006,6 +7037,31 @@ test.describe('Ministry teams', () => {
       expect(await openings()).toBeUndefined();
       const positions = await detail(draft.id);
       expect(positions.find((row) => row.id === claim.positionId)?.status).toBe('open');
+    });
+
+    test('pages a later cover request before commitments without repeating it', async () => {
+      const { scope, schedule, ask } = await confirmed();
+      expect(await schedule(ask, 'musician')).toBe('ok');
+      await scope.db.$client.query(`
+        INSERT INTO planner_plan
+          (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+          SELECT 'north', n, '${serviceType.id}', CURRENT_DATE + n, 'UTC', '', '', '', '', '',
+            '[{"id":"service","kind":"service","dayOffset":0,"time":"09:00"}]'
+          FROM generate_series(1, 20) n;
+        INSERT INTO planner_position
+          (church_id, plan_id, id, name, user_id, membership, status, request_id)
+          SELECT 'north', n, n, 'Role', 'leader', substitute->>'membership', 'accepted', gen_random_uuid()
+          FROM planner_position CROSS JOIN generate_series(1, 20) n WHERE substitute IS NOT NULL;
+      `);
+      const read = async (page: number) =>
+        await readPersonalSchedule({ ...scope, userId: 'leader', page });
+      const first = await read(0);
+      expect(first?.opportunities).toMatchObject([{ substitute: true }]);
+      expect(first?.duties).toHaveLength(19);
+      expect(first?.hasNext).toBe(true);
+      const next = await read(1);
+      expect(next?.opportunities).toBeUndefined();
+      expect(next?.duties).toMatchObject([{ id: '20' }]);
     });
 
     test('retires old signup links on rescheduling and substitute offers on cancellation', async () => {

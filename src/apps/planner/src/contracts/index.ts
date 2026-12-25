@@ -536,6 +536,7 @@ export type ScheduleChange =
     });
 
 export type ScheduleAction = (change: ScheduleChange) => Promise<PlannerResult>;
+export type DutyPublication = { serviceIds: string[]; changes: PlanDifference[] };
 export type Duty = Warnings & {
   canFindSubstitute?: boolean;
   pendingSubstitute?: string;
@@ -550,10 +551,10 @@ export type Duty = Warnings & {
   date: string;
   timezone: string;
   venue: string;
-  times: Pick<PlanTime, 'id' | 'dayOffset' | 'kind' | 'time' | 'minutes'>[];
+  times: (Pick<PlanTime, 'id' | 'dayOffset' | 'kind' | 'time' | 'minutes'> & { start: number })[];
   cancelled: boolean;
   remindedAt?: string;
-  published: boolean;
+  publication?: DutyPublication;
 };
 
 export type Opportunity = CandidateRequest &

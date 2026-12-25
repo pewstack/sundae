@@ -3,9 +3,10 @@ import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
 import { WorkspaceColumns, WorkspacePageHeader } from '@sundae/design-system/components/workspace';
-import { CalendarDaysIcon, CheckIcon, ChevronRightIcon, RefreshCwIcon, XIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { CheckIcon, ChevronRightIcon, RefreshCwIcon, XIcon } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type {
   PlannerResult,
@@ -16,28 +17,27 @@ import type {
   PersonalSchedule,
   PlannerView,
   ScheduleAction,
-  Opportunity,
   SubstituteAction,
   Opening,
   OpeningPage,
   OpeningsView,
-  Duty,
 } from '../../contracts';
-import { dateAtOffset, slotClock } from '../../Schedule';
-import { positionGroup, slotMinutes } from '../../Volunteers';
+import { slotClock } from '../../Schedule';
+import { positionGroup } from '../../Volunteers';
+import { AssignmentDetail } from './AssignmentDetail';
 import { BlockEditor, Blocks, ServingSettings } from './AvailabilityPanel';
 import { CalendarSubscription } from './CalendarSubscription';
 import { CommunicationPanel } from './CommunicationPanel';
 import { MonthNavigation, Pages } from './Pagination';
-import { Substitutes } from './Substitutes';
+import { PersonalAgenda } from './PersonalAgenda';
 import { PositionStatus, useScheduleChange } from './TeamControls';
 
 type OpenPlan = (view: PlannerView) => void;
 
-function DateLabel(props: { date: string; id?: string }) {
+function DateLabel(props: { date: string }) {
   const format = useFormatter();
   return (
-    <time id={props.id} dateTime={props.date} className="text-label text-primary">
+    <time dateTime={props.date} className="text-label text-primary">
       {format.dateTime(new Date(props.date), {
         timeZone: 'UTC',
         dateStyle: 'full',
@@ -142,266 +142,6 @@ function EmailVerification(props: { onVerifyEmail: () => Promise<boolean> }) {
   );
 }
 
-function DutyDetails(props: { duty: Duty | Opportunity }) {
-  const t = useTranslations('Planner');
-  const { duty } = props;
-  return (
-    <>
-      <p className="text-body-sm text-subtle-foreground">
-        {[duty.venue, duty.timezone.replaceAll('_', ' ')].filter(Boolean).join(' · ')}
-      </p>
-      <ul>
-        {duty.times.map((slot) => {
-          const day = dateAtOffset(duty.date, slot.dayOffset);
-          return (
-            <li key={slot.id} className="flex flex-wrap gap-x-2 py-0.5 text-body-sm">
-              <time
-                dateTime={`${day}T${slot.time}`}
-                data-numeric
-                className="font-semibold text-primary"
-              >
-                {slot.time}
-              </time>
-              {t(slot.kind)} · {t('minutes', { count: slotMinutes(slot) })}
-              {slot.dayOffset !== 0 && <DateLabel date={day} />}
-            </li>
-          );
-        })}
-      </ul>
-    </>
-  );
-}
-
-function SignupRow(props: { offer: Opportunity; onChange: ScheduleAction }) {
-  const t = useTranslations('Planner');
-  const { offer } = props;
-  const { id, version, positionId, offerId, substitute } = offer;
-  const target = { id, version, positionId, offerId };
-  const { busy, error, submit } = useScheduleChange(props.onChange);
-  const title = useId();
-  return (
-    <li className="grid min-w-0 gap-2 py-4">
-      <div id={title}>
-        <DateLabel date={offer.date} />
-        <h3 className="text-heading-3 text-heading">
-          {[positionGroup(offer.group), offer.name, offer.seat].filter(Boolean).join(' · ')}
-        </h3>
-      </div>
-      <DutyDetails duty={offer} />
-      {offer.blocked && <Alert variant="warning">{t('cannot_accept')}</Alert>}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={busy || offer.blocked}
-          aria-describedby={title}
-          onClick={() => {
-            void submit(
-              substitute
-                ? { ...target, type: 'answerSubstitute', response: 'accepted' }
-                : { ...target, type: 'signup' },
-            );
-          }}
-        >
-          {t(substitute ? 'confirm_cover' : 'sign_up')}
-        </Button>
-        {substitute && (
-          <Button
-            variant="outline"
-            disabled={busy}
-            aria-describedby={title}
-            onClick={() => {
-              void submit({ ...target, type: 'answerSubstitute', response: 'declined' });
-            }}
-          >
-            {t('decline')}
-          </Button>
-        )}
-      </div>
-      {error && <Alert variant="destructive">{t(error)}</Alert>}
-    </li>
-  );
-}
-
-function SignupSheet(props: { offers?: Opportunity[]; onChange: ScheduleAction }) {
-  const t = useTranslations('Planner');
-  const offers = props.offers ?? [];
-  return [true, false].map((substitute) => {
-    const rows = offers.filter((offer) => offer.substitute === substitute);
-    return rows.length ? (
-      <section key={String(substitute)} className="mb-4 border-b border-border">
-        <h2 className="text-heading-3 text-heading">
-          {t(substitute ? 'cover_requests' : 'signup_sheet')}
-        </h2>
-        <p className="text-body-sm text-subtle-foreground">{t('signup_hint')}</p>
-        <ul className="max-h-96 divide-y divide-border overflow-auto">
-          {rows.map((offer) => (
-            <SignupRow key={offer.offerId} offer={offer} onChange={props.onChange} />
-          ))}
-        </ul>
-      </section>
-    ) : null;
-  });
-}
-
-function Reminder(props: { duty: Duty }) {
-  const { duty } = props;
-  const t = useTranslations('Planner');
-  const format = useFormatter();
-  if (!duty.remindedAt || duty.status !== 'pending' || duty.cancelled) {
-    return null;
-  }
-  return (
-    <p className="text-caption text-primary">
-      {t('reminder')} ·{' '}
-      {format.dateTime(new Date(duty.remindedAt), {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-        timeZone: duty.timezone,
-      })}
-    </p>
-  );
-}
-
-function RequestRow(props: {
-  onSubstitutes?: SubstituteAction;
-  duty: Duty;
-  onChange: ScheduleAction;
-  onPlan: OpenPlan;
-}) {
-  const t = useTranslations('Planner');
-  const { duty } = props;
-  const dateId = useId();
-  const roleId = useId();
-  const accepted = !duty.cancelled && duty.status === 'accepted';
-  const [reason, setReason] = useState('');
-  const note = reason.trim() ? { reason: reason.trim() } : {};
-  const [withdraw, setWithdraw] = useState(false);
-  const save = useScheduleChange(props.onChange);
-  const { busy, error, submit } = save;
-  const target = { id: duty.id, requestId: duty.requestId };
-  return (
-    <li className="grid min-w-0 gap-2 py-4">
-      <DateLabel id={dateId} date={duty.date} />
-      <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-        <h3 id={roleId} className="text-heading-3 text-heading">
-          {[positionGroup(duty.group), duty.name, duty.seat].filter(Boolean).join(' · ')}
-        </h3>
-        {duty.cancelled ? (
-          <Alert variant="warning">{t('cancelled')}</Alert>
-        ) : (
-          <PositionStatus entry={duty} />
-        )}
-      </div>
-      <DutyDetails duty={duty} />
-      <Reminder duty={duty} />
-      {accepted && (
-        <Substitutes
-          key={duty.pendingSubstitute ?? duty.requestId}
-          onSubstitutes={props.onSubstitutes}
-          duty={duty}
-          save={save}
-        />
-      )}
-      {!duty.cancelled && (duty.status === 'pending' || withdraw) && (
-        <Field label={t('decline_reason')}>
-          <Input
-            maxLength={500}
-            value={reason}
-            onChange={(event) => {
-              setReason(event.target.value);
-            }}
-          />
-        </Field>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {accepted && (
-          <>
-            <Button
-              variant="destructive-ghost"
-              aria-describedby={`${roleId} ${dateId}`}
-              disabled={busy}
-              onClick={() => {
-                if (withdraw) {
-                  void submit({
-                    ...target,
-                    type: 'withdraw',
-                    ...note,
-                  });
-                } else {
-                  setWithdraw(true);
-                }
-              }}
-            >
-              {t(withdraw ? 'confirm_withdraw' : 'withdraw_acceptance')}
-            </Button>
-            {withdraw && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setWithdraw(false);
-                }}
-              >
-                {t('cancel_edit')}
-              </Button>
-            )}
-          </>
-        )}
-        {!duty.cancelled && duty.status === 'pending' && (
-          <>
-            {duty.ineligible && <Alert variant="warning">{t('cannot_accept')}</Alert>}
-            <Button
-              aria-describedby={`${roleId} ${dateId}`}
-              disabled={busy || duty.ineligible}
-              onClick={() => {
-                void submit({
-                  ...target,
-                  type: 'respond',
-                  response: 'accepted',
-                });
-              }}
-            >
-              <CheckIcon aria-hidden="true" />
-              {t('accept')}
-            </Button>
-            <Button
-              variant="outline"
-              aria-describedby={`${roleId} ${dateId}`}
-              disabled={busy}
-              onClick={() => {
-                void submit({
-                  ...target,
-                  type: 'respond',
-                  response: 'declined',
-                  ...note,
-                });
-              }}
-            >
-              <XIcon aria-hidden="true" />
-              {t('decline')}
-            </Button>
-          </>
-        )}
-        {duty.published && (
-          <Button
-            variant="link"
-            onClick={() => {
-              props.onPlan({
-                tab: 'upcoming',
-                page: 0,
-                plan: duty.id,
-                serviceId: duty.serviceId ?? undefined,
-                published: true,
-              });
-            }}
-          >
-            {t('view_published')}
-          </Button>
-        )}
-      </div>
-      {error && <Alert variant="destructive">{t(error)}</Alert>}
-    </li>
-  );
-}
-
 function Openings(props: { entries: Opening[]; onPlan: OpenPlan }) {
   const t = useTranslations('Planner');
   if (!props.entries.length) {
@@ -495,6 +235,33 @@ function CombinedAgenda(props: { entries: CombinedEntry[] }) {
   );
 }
 
+function ScheduleExtras(props: {
+  generation: string | null;
+  onCalendar?: CalendarAction;
+  communications?: Communications | null;
+  communication?: CommunicationActions;
+  onPush?: (enable: boolean) => Promise<PlannerResult>;
+  onVerifyEmail?: () => Promise<boolean>;
+  onPlan: OpenPlan;
+}) {
+  return (
+    <div className="grid min-w-0 content-start gap-5 @2xl:border-s @2xl:border-border @2xl:ps-5 [&>section:first-child]:border-0 [&>section:first-child]:p-0">
+      {props.communications && props.communication && (
+        <CommunicationPanel
+          actions={props.communication}
+          data={props.communications}
+          onPlan={props.onPlan}
+          onPush={props.onPush}
+        />
+      )}
+      {props.onVerifyEmail && <EmailVerification onVerifyEmail={props.onVerifyEmail} />}
+      {props.onCalendar && (
+        <CalendarSubscription generation={props.generation} onCalendar={props.onCalendar} />
+      )}
+    </div>
+  );
+}
+
 export function ScheduleWorkspace(props: {
   onCombined?: (combined: boolean) => void;
   churchName: string;
@@ -515,75 +282,64 @@ export function ScheduleWorkspace(props: {
 }) {
   const t = useTranslations('Planner');
   const { personal, onChange, openings, onOpenings } = props;
+  const [selected, setSelected] = useState<string>();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const detail = personal?.duties.find(
+    (duty) => duty.requestId === selected && (duty.status !== 'pending' || duty.cancelled),
+  );
   return (
     <div data-private="" className="wrap-anywhere">
-      <WorkspacePageHeader
-        heading={t(personal ? 'my_schedule' : 'openings')}
-        metadata={props.churchName}
-        actions={
-          <Button variant="ghost" size="icon" aria-label={t('refresh')} onClick={props.onRefresh}>
-            <RefreshCwIcon aria-hidden="true" />
+      {detail && onChange && (
+        <AssignmentDetail
+          key={detail.requestId}
+          duty={detail}
+          churchName={props.churchName}
+          onSubstitutes={props.onSubstitutes}
+          onChange={onChange}
+          onPlan={props.onPlan}
+          onBack={() => {
+            setSelected(undefined);
+            requestAnimationFrame(() => trigger.current?.focus());
+          }}
+        />
+      )}
+      <div hidden={Boolean(detail)}>
+        <WorkspacePageHeader
+          className={personal ? 'border-0 pb-1 [&_h1]:text-3xl' : undefined}
+          heading={t(personal ? 'my_schedule' : 'openings')}
+          metadata={personal && !personal.combined ? undefined : props.churchName}
+          actions={
+            <Button variant="ghost" size="icon" aria-label={t('refresh')} onClick={props.onRefresh}>
+              <RefreshCwIcon aria-hidden="true" />
+            </Button>
+          }
+        />
+        {openings && onOpenings && (
+          <section className="max-w-3xl">
+            <MonthNavigation
+              month={openings.month}
+              onChange={(month) => {
+                onOpenings({ month, page: 0 });
+              }}
+            />
+            <Openings entries={openings.rows} onPlan={props.onPlan} />
+            <Pages
+              page={openings.page}
+              hasNext={openings.hasNext}
+              onPage={(page) => {
+                onOpenings({ month: openings.month, page });
+              }}
+            />
+          </section>
+        )}
+        {personal?.combined && props.onCombined && (
+          <Button variant="outline" className="my-4" onClick={() => props.onCombined?.(false)}>
+            {t('this_church')}
           </Button>
-        }
-      />
-      {openings && onOpenings && (
-        <section className="max-w-3xl">
-          <MonthNavigation
-            month={openings.month}
-            onChange={(month) => {
-              onOpenings({ month, page: 0 });
-            }}
-          />
-          <Openings entries={openings.rows} onPlan={props.onPlan} />
-          <Pages
-            page={openings.page}
-            hasNext={openings.hasNext}
-            onPage={(page) => {
-              onOpenings({ month: openings.month, page });
-            }}
-          />
-        </section>
-      )}
-      {personal && props.onCombined && (
-        <Button
-          variant="outline"
-          className="mb-4"
-          onClick={() => props.onCombined?.(!personal.combined)}
-        >
-          {t(personal.combined ? 'this_church' : 'all_churches')}
-        </Button>
-      )}
-      {personal?.combined && (
-        <>
-          <CombinedAgenda entries={personal.combined} />
-          {props.onPersonalPage && (
-            <Pages page={personal.page} hasNext={personal.hasNext} onPage={props.onPersonalPage} />
-          )}
-        </>
-      )}
-      {personal && !personal.combined && onChange && (
-        <WorkspaceColumns className="@2xl:grid-cols-[minmax(0,1.3fr)_minmax(16rem,0.7fr)]">
-          <section className="min-w-0 @2xl:border-e @2xl:border-border @2xl:pe-4">
-            <SignupSheet offers={personal.opportunities} onChange={onChange} />
-            <h2 className="text-heading-3 text-heading">{t('upcoming')}</h2>
-            {personal.duties.length ? (
-              <ul className="divide-y divide-border">
-                {personal.duties.map((duty) => (
-                  <RequestRow
-                    key={`${duty.requestId}-${duty.status}`}
-                    onSubstitutes={props.onSubstitutes}
-                    duty={duty}
-                    onChange={onChange}
-                    onPlan={props.onPlan}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <Empty className="py-8">
-                <CalendarDaysIcon aria-hidden="true" />
-                {t('no_requests')}
-              </Empty>
-            )}
+        )}
+        {personal?.combined && (
+          <>
+            <CombinedAgenda entries={personal.combined} />
             {props.onPersonalPage && (
               <Pages
                 page={personal.page}
@@ -591,30 +347,58 @@ export function ScheduleWorkspace(props: {
                 onPage={props.onPersonalPage}
               />
             )}
-          </section>
-          <div key={props.accountKey} className="grid min-w-0 content-start gap-5">
-            {props.communications && props.communication && (
-              <CommunicationPanel
-                actions={props.communication}
-                data={props.communications}
-                onPlan={props.onPlan}
-                onPush={props.onPush}
-              />
-            )}
-            <Availability data={personal.availability} dates={personal.dates} onChange={onChange} />
-            {personal.availability && (
-              <ServingSettings data={personal.availability} onChange={onChange} />
-            )}
-            {props.onVerifyEmail && <EmailVerification onVerifyEmail={props.onVerifyEmail} />}
-            {props.onCalendar && (
-              <CalendarSubscription
-                generation={personal.calendarGeneration}
-                onCalendar={props.onCalendar}
-              />
-            )}
-          </div>
-        </WorkspaceColumns>
-      )}
+          </>
+        )}
+        {personal && !personal.combined && onChange && (
+          <Tabs key={props.accountKey} defaultValue="schedule" className="gap-0">
+            <TabsList aria-label={t('my_schedule')} className="gap-x-6 px-1">
+              <TabsTrigger value="schedule" className="text-heading-3">
+                {t('schedule')}
+              </TabsTrigger>
+              <TabsTrigger value="availability" className="text-heading-3">
+                {t('availability_tab')}
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="schedule" forceMount className="data-[state=inactive]:hidden">
+              <WorkspaceColumns className="pt-4 @2xl:grid-cols-[minmax(0,1.3fr)_minmax(16rem,0.7fr)]">
+                <PersonalAgenda
+                  churchName={props.churchName}
+                  personal={personal}
+                  onPage={props.onPersonalPage}
+                  onCombined={props.onCombined}
+                  onChange={onChange}
+                  onPlan={props.onPlan}
+                  onSelect={(duty, button) => {
+                    trigger.current = button;
+                    setSelected(duty.requestId);
+                  }}
+                />
+                <ScheduleExtras
+                  generation={personal.calendarGeneration}
+                  communications={props.communications}
+                  communication={props.communication}
+                  onPlan={props.onPlan}
+                  onPush={props.onPush}
+                  onVerifyEmail={props.onVerifyEmail}
+                  onCalendar={props.onCalendar}
+                />
+              </WorkspaceColumns>
+            </TabsContent>
+            <TabsContent value="availability">
+              <WorkspaceColumns className="pt-4">
+                <Availability
+                  data={personal.availability}
+                  dates={personal.dates}
+                  onChange={onChange}
+                />
+                {personal.availability && (
+                  <ServingSettings data={personal.availability} onChange={onChange} />
+                )}
+              </WorkspaceColumns>
+            </TabsContent>
+          </Tabs>
+        )}
+      </div>
     </div>
   );
 }

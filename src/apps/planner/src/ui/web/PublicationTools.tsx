@@ -25,7 +25,7 @@ import type {
 import { slotClock } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
 
-function useSummary(changes: PlanDifference[]) {
+export function useSummary(changes: PlanDifference[]) {
   const t = useTranslations('Planner');
   return changes.map((change) => {
     if (change.kind === 'details') {

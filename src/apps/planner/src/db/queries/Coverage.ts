@@ -4,7 +4,7 @@ import { hasWarnings } from '../../Availability';
 import type { Opportunity, Plan, TeamCalls } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
 import { substituteRequestSchema } from '../../validations';
-import { remainingDuty } from '../../Volunteers';
+import { personalTimes, remainingDuty } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { digest } from './Digest';
 import { dutyWarnings } from './DutyWarnings';
@@ -268,13 +268,7 @@ export async function opportunities(
         name: row.name,
         group: row.group,
         ...(row.seat && { seat: row.seat }),
-        times: duty.times.map(({ id: slotId, dayOffset, kind, time, minutes }) => ({
-          id: slotId,
-          dayOffset,
-          kind,
-          time,
-          minutes,
-        })),
+        times: personalTimes(duty.times, draft.starts),
       },
     ];
   });

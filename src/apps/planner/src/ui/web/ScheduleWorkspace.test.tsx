@@ -2,11 +2,12 @@ import { act } from 'react';
 import { IntlProvider } from 'use-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type {
   CalendarAction,
   CalendarLink,
   Duty,
+  Opportunity,
   OpeningPage,
   OpeningsView,
   PlannerView,
@@ -21,6 +22,10 @@ function schedule(
     handleVerifyEmail?: () => Promise<boolean>;
     handleCalendar?: CalendarAction;
     generation?: string;
+    duties?: Duty[];
+    opportunities?: Opportunity[];
+    onChange?: ScheduleAction;
+    onPlan?: (view: PlannerView) => void;
   } = {},
 ) {
   return (
@@ -32,11 +37,12 @@ function schedule(
           hasNext: false,
           calendarGeneration: options.generation ?? null,
           dates: [],
-          duties: [],
+          duties: options.duties ?? [],
+          opportunities: options.opportunities,
         }}
-        onChange={vi.fn<ScheduleAction>()}
+        onChange={options.onChange ?? vi.fn<ScheduleAction>()}
         onRefresh={vi.fn<() => void>()}
-        onPlan={vi.fn<(view: PlannerView) => void>()}
+        onPlan={options.onPlan ?? vi.fn<(view: PlannerView) => void>()}
         onVerifyEmail={options.handleVerifyEmail}
         onCalendar={options.handleCalendar}
       />
@@ -48,10 +54,10 @@ async function expectContext(action: string) {
   const controls = page.getByRole('button', { name: action, exact: true });
   await expect
     .element(controls.first())
-    .toHaveAccessibleDescription(/Production · Sound.*May 9, 2027/u);
+    .toHaveAccessibleDescription(/May 9, 2027.*Sound.*Production/u);
   await expect
     .element(controls.last())
-    .toHaveAccessibleDescription(/Production · Slides.*May 16, 2027/u);
+    .toHaveAccessibleDescription(/May 16, 2027.*Slides.*Production/u);
 }
 
 describe(ScheduleWorkspace, () => {
@@ -71,10 +77,196 @@ describe(ScheduleWorkspace, () => {
     venue: 'North',
     times: [],
     cancelled: false,
-    published: false,
     unavailable: false,
     overlap: false,
   };
+
+  const setup = {
+    id: 'setup',
+    kind: 'setup' as const,
+    time: '10:15',
+    dayOffset: 0,
+    start: Date.parse('2027-05-09T10:15Z'),
+    minutes: 45,
+  };
+  const service = {
+    ...setup,
+    id: 'late',
+    kind: 'service' as const,
+    time: '11:00',
+    start: Date.parse('2027-05-09T11:00Z'),
+    minutes: 60,
+  };
+  const rehearsal = {
+    ...setup,
+    id: 'practice',
+    kind: 'rehearsal' as const,
+    time: '18:30',
+    dayOffset: -2,
+    start: Date.parse('2027-05-07T18:30Z'),
+  };
+
+  it('prioritizes cover and pending replies by their next call and scopes each response', async () => {
+    await page.viewport(320, 740);
+    const onChange = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const pending = {
+      ...duty,
+      times: [setup, service],
+      venue: 'Main hall',
+      unavailable: true,
+    };
+    const accepted = {
+      ...duty,
+      status: 'accepted' as const,
+      requestId: 'other',
+      name: 'Keys',
+    };
+    const target = {
+      id: 'cover',
+      positionId: 'slides',
+      version: 3,
+      offerId: 'offer',
+    };
+    const cover = {
+      ...pending,
+      ...target,
+      name: 'Slides',
+      substitute: true,
+      times: [rehearsal, service],
+    };
+    await render(
+      schedule({
+        duties: [accepted, pending],
+        opportunities: [cover],
+        onChange,
+      }),
+    );
+    await expect.element(page.getByRole('heading', { name: 'Needs your reply' })).toBeVisible();
+    const rows = page.getByRole('listitem').filter({ has: page.getByRole('heading') });
+    await expect.element(rows.first()).toHaveTextContent(/Slides.*Rehearsal/u);
+    await expect
+      .element(rows.last())
+      .toHaveTextContent(/Sound.*Production · Main hall.*North · UTC/u);
+    await expect
+      .element(rows.last())
+      .toHaveTextContent(/10:15.*Setup.*11:00.*Service.*12:00.*Finish/u);
+    await expect.element(page.getByText('Availability conflict')).toBeVisible();
+    await rows.first().getByRole('button', { name: 'Accept', exact: true }).click();
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...target,
+      type: 'answerSubstitute',
+      response: 'accepted',
+    });
+    await rows.first().getByRole('button', { name: 'Decline', exact: true }).click();
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...target,
+      type: 'answerSubstitute',
+      response: 'declined',
+    });
+    await page.getByText('Add a reason to decline').click();
+    await page.getByRole('textbox', { name: /Reason for declining/u }).fill('  Away  ');
+    const ref = { id: duty.id, requestId: duty.requestId, type: 'respond' };
+    await rows.last().getByRole('button', { name: 'Accept', exact: true }).click();
+    expect(onChange).toHaveBeenLastCalledWith({ ...ref, response: 'accepted' });
+    await rows.last().getByRole('button', { name: 'Decline', exact: true }).click();
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...ref,
+      response: 'declined',
+      reason: 'Away',
+    });
+  });
+
+  it('opens only assigned published starts and restores keyboard focus on return', async () => {
+    const onPlan = vi.fn<(view: PlannerView) => void>();
+    const evening = {
+      ...service,
+      id: 'evening',
+      time: '17:00',
+      start: Date.parse('2027-05-09T17:00Z'),
+    };
+    const confirmed: Duty = {
+      ...duty,
+      status: 'accepted',
+      serviceId: null,
+      times: [rehearsal, setup, service, evening],
+      publication: {
+        serviceIds: ['late', 'evening'],
+        changes: [
+          {
+            kind: 'key_changed',
+            position: 2,
+            title: 'Light',
+            from: 'D',
+            to: 'E',
+          },
+          { kind: 'added', title: 'Welcome', position: 1 },
+        ],
+      },
+    };
+    await render(schedule({ duties: [confirmed], onPlan }));
+    const row = page.getByRole('button', {
+      name: /Sound.*Rehearsal.*18:30.*Confirmed/u,
+    });
+    row.element().focus();
+    await userEvent.keyboard('{Enter}');
+    const detail = page.getByRole('article');
+    await expect.element(detail.getByText('Confirmed')).toBeVisible();
+    await expect.element(detail.getByText('Arrive at 10:15')).toBeVisible();
+    await expect.element(detail.getByText('Friday, May 7, 2027')).toBeVisible();
+    await expect.element(detail.getByText('18:00', { exact: true })).toBeVisible();
+    await expect.element(detail.getByText(/Light · Key changed from D to E/u)).toBeVisible();
+    await expect.element(detail.getByText(/Welcome/u)).not.toBeVisible();
+    await detail.getByText('1 more change').click();
+    await expect.element(detail.getByText(/Welcome/u)).toBeVisible();
+    await detail.getByRole('button', { name: /Open published order · 11:00/u }).click();
+    await detail.getByRole('button', { name: /Open published order · 17:00/u }).click();
+    const target = {
+      plan: 'sun',
+      panel: 'order',
+      tab: 'upcoming',
+      page: 0,
+      published: true,
+    };
+    expect(onPlan.mock.calls).toStrictEqual([
+      [{ ...target, serviceId: 'late' }],
+      [{ ...target, serviceId: 'evening' }],
+    ]);
+    await detail.getByRole('button', { name: 'My schedule' }).click();
+    await expect.element(row).toHaveFocus();
+  });
+
+  it('shows the elapsed finish across a clock change without inventing a call', async () => {
+    const overnight = {
+      ...service,
+      time: '01:30',
+      start: Date.parse('2031-03-09T06:30Z'),
+      minutes: 90,
+    };
+    const accepted: Duty = {
+      ...duty,
+      status: 'accepted',
+      date: '2031-03-09',
+      timezone: 'America/New_York',
+      times: [overnight],
+    };
+    await render(schedule({ duties: [accepted] }));
+    await page.getByRole('button', { name: /Sound.*Confirmed/u }).click();
+    const detail = page.getByRole('article');
+    await expect.element(detail.getByText('Finish at 04:00')).toBeVisible();
+    await expect.element(detail.getByText(/Arrive at/u)).not.toBeInTheDocument();
+  });
+
+  it('shows only the remaining call when no service or arrival remains', async () => {
+    const teardown = { ...service, kind: 'teardown' as const };
+    await render(schedule({ duties: [{ ...duty, status: 'accepted', times: [teardown] }] }));
+    await page.getByRole('button', { name: /Sound.*Confirmed/u }).click();
+    const detail = page.getByRole('article');
+    await expect.element(detail.getByText('12:00', { exact: true })).toBeVisible();
+    await expect.element(detail.getByText(/Arrive at/u)).not.toBeInTheDocument();
+    await expect
+      .element(detail.getByRole('button', { name: /published/u }))
+      .not.toBeInTheDocument();
+  });
 
   it('signs up, requests a substitute and confirms withdrawal with a reason on a phone', async () => {
     await page.viewport(320, 680);
@@ -104,8 +296,11 @@ describe(ScheduleWorkspace, () => {
         />
       </IntlProvider>,
     );
+    await expect.element(page.getByRole('button', { name: 'Sign up' })).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Browse open positions' }).click();
     await page.getByRole('button', { name: 'Sign up' }).click();
     expect(onChange).toHaveBeenLastCalledWith({ type: 'signup', ...target });
+    await page.getByRole('button', { name: /Sound.*Confirmed/u }).click();
     await page.getByRole('button', { name: 'Find a substitute' }).click();
     const ref = { id: duty.id, requestId: duty.requestId };
     expect(onSubstitutes).toHaveBeenCalledExactlyOnceWith(ref);
@@ -158,6 +353,7 @@ describe(ScheduleWorkspace, () => {
     const screen = await render(workspace('original'));
     await page.getByRole('button', { name: 'All my churches' }).click();
     expect(onCombined).toHaveBeenCalledWith(true);
+    await page.getByRole('tab', { name: 'Availability' }).click();
     await page.getByRole('button', { name: 'Add range or recurring time' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabelText('From', { exact: true }).fill('2031-02-28');
@@ -214,6 +410,7 @@ describe(ScheduleWorkspace, () => {
         />
       </IntlProvider>,
     );
+    await page.getByRole('tab', { name: 'Availability' }).click();
     await page.getByText('Serving preferences', { exact: true }).click();
     await page.getByLabelText('Days per month in this church').fill('2');
     await page.getByLabelText('Days per month · Band').fill('1');
@@ -269,9 +466,7 @@ describe(ScheduleWorkspace, () => {
         />
       </IntlProvider>,
     );
-    await expect
-      .element(page.getByRole('heading', { name: 'Production · Sound · 2' }))
-      .toBeVisible();
+    await expect.element(page.getByRole('heading', { name: 'Sound · 2' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Accept', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Decline', exact: true }).click();
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
@@ -303,7 +498,7 @@ describe(ScheduleWorkspace, () => {
         />
       </IntlProvider>,
     );
-    await expect.element(page.getByRole('heading', { name: 'Production · Sound' })).toBeVisible();
+    await expect.element(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
     await expectContext('Accept');
     await expectContext('Decline');
     await screen.rerender(

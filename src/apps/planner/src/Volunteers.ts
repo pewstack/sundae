@@ -93,6 +93,16 @@ export function remainingTimes(options: Schedule) {
   return { times, intervals };
 }
 
+// Only expose assigned clocks. Labels and the rest of the draft stay private.
+export function personalTimes(times: PlanTime[], starts: Record<string, number>) {
+  return times
+    .flatMap(({ id, kind, dayOffset, time, minutes }) => {
+      const start = starts[id];
+      return start === undefined ? [] : [{ id, kind, dayOffset, time, minutes, start }];
+    })
+    .toSorted((a, b) => a.start - b.start);
+}
+
 export function remainingDuty(options: Duties & Schedule) {
   return remainingTimes({ ...options, times: dutyTimes(options.times, options) });
 }

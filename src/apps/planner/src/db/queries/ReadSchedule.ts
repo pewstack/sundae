@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { sameWarnings } from '../../Availability';
 import type {
   Duty,
+  Opportunity,
   PersonalSchedule,
   Plan,
   PositionWarnings,
@@ -13,9 +14,16 @@ import type {
   Warnings,
 } from '../../contracts';
 import { canAssignPosition, canSendForPosition } from '../../permissions';
+import { assignmentPublication } from '../../Publication';
 import { maxDayOffset } from '../../Schedule';
 import { plannerViewSchema } from '../../validations/View';
-import { indexOverlaps, remainingDuty, remainingTimes, unavailableDuring } from '../../Volunteers';
+import {
+  indexOverlaps,
+  personalTimes,
+  remainingDuty,
+  remainingTimes,
+  unavailableDuring,
+} from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerCalendarTable as calendar,
@@ -93,15 +101,13 @@ export { scheduleStarts } from './Slots';
 
 type BoardScope = ChurchScope & {
   userId: string;
-  personalPage?: number;
+  personalPage?: { page: number; covers: Opportunity[] };
+  accounts?: Accounts;
   planId?: string;
 };
 type Accounts = Awaited<ReturnType<typeof roster>>;
 
-async function dutyRows(
-  scope: BoardScope & { accounts?: Accounts },
-  options: { membership: string; now: number },
-) {
+async function dutyRows(scope: BoardScope, options: { membership: string; now: number }) {
   const { db, churchId, personalPage, userId, planId } = scope;
   const personal = personalPage !== undefined;
   // A rehearsal may fall on either side of the service. Include both plans'
@@ -154,7 +160,6 @@ async function dutyRows(
               eq(position.membership, options.membership),
               isNotNull(position.requestId),
               inArray(position.status, ['pending', 'accepted', 'declined']),
-              sql`EXISTS (SELECT FROM (${positionSlots}) duty WHERE duty.ends_at > ${new Date(options.now).toISOString()}::timestamptz)`,
             )
           : or(eq(plan.cancelled, false), planId ? eq(plan.id, planId) : undefined),
         selectedDate && participants
@@ -164,40 +169,95 @@ async function dutyRows(
             )
           : sql`${plan.date} >= CURRENT_DATE - ${maxDayOffset + 3}::int`,
       ),
+    );
+  const tieBreakers = [plan.date, plan.id, position.createdAt, position.id];
+  if (!personalPage) {
+    return await query.orderBy(...tieBreakers);
+  }
+  // An invitation can start with a rehearsal on a different day and in a
+  // different time zone. Resolve only the assigned, still-active intervals.
+  const nextDuty = db
+    .select({ first: sql`min(duty.starts_at)`.as('first_start') })
+    .from(sql`(${positionSlots}) duty`)
+    .where(sql`duty.ends_at > ${new Date(options.now).toISOString()}::timestamptz`)
+    .having(sql`count(*) > 0`)
+    .as('next_duty');
+  // Each eligible cover request can displace at most one assignment.
+  const offset = personalPage.page * pageSize;
+  const displaced = Math.min(offset, personalPage.covers.length);
+  return await query
+    .innerJoinLateral(nextDuty, sql`true`)
+    .orderBy(
+      sql`CASE WHEN ${plan.cancelled} OR ${position.status} = 'declined' THEN 2
+               WHEN ${position.status} = 'pending' THEN 0 ELSE 1 END`,
+      nextDuty.first,
+      ...tieBreakers,
     )
-    .orderBy(plan.date, plan.id, position.createdAt, position.id);
-  const rows = personal
-    ? await query.limit(pageSize + 1).offset(personalPage * pageSize)
-    : await query;
-  const hasNext = personal && rows.length > pageSize;
-  return { rows: hasNext ? rows.slice(0, pageSize) : rows, hasNext };
+    .limit(pageSize + displaced + 1)
+    .offset(offset - displaced);
 }
 
-export async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: number) {
-  const { db, churchId, personalPage, userId, planId } = scope;
+type ScheduledRow = Awaited<ReturnType<typeof dutyRows>>[number];
+
+function assignedDuty(row: ScheduledRow, options: { accounts: Accounts; now: number }) {
+  const user = assignee(row.position, options.accounts);
+  const active = user && !row.cancelled && row.position.status !== 'declined';
+  const duty = remainingDuty({ ...row, ...row.position, now: options.now });
+  return {
+    row,
+    user,
+    planId: row.position.planId,
+    times: duty.times,
+    intervals: active ? duty.intervals : [],
+  };
+}
+
+function visibleDuties(scope: BoardScope, duties: ReturnType<typeof assignedDuty>[]) {
+  const { personalPage, planId } = scope;
+  if (!personalPage) {
+    return {
+      visible: duties.filter((duty) => (planId ? duty.planId === planId : duty.times.length > 0)),
+      covers: [],
+      hasNext: false,
+    };
+  }
+  const { page, covers } = personalPage;
+  const displaced = Math.min(page * pageSize, covers.length);
+  // Keep the database order for commitments and inactive replies. Merge only
+  // directed requests, using the replacement's calls without owner exceptions.
+  const entries = [
+    ...duties.map((duty) => ({
+      duty,
+      start:
+        duty.row.position.status === 'pending' && !duty.row.cancelled
+          ? Math.min(...duty.intervals.map((slot) => slot.start))
+          : Infinity,
+    })),
+    ...covers.map((offer) => ({
+      offer,
+      start: offer.times[0]?.start ?? Infinity,
+    })),
+  ].toSorted((a, b) => a.start - b.start);
+  const slice = entries.slice(displaced, displaced + pageSize);
+  return {
+    visible: slice.flatMap((entry) => ('duty' in entry ? [entry.duty] : [])),
+    covers: slice.flatMap((entry) => ('offer' in entry ? [entry.offer] : [])),
+    hasNext: entries.length > displaced + pageSize,
+  };
+}
+
+export async function readDuties(scope: BoardScope, now: number) {
+  const { personalPage, userId } = scope;
   const personal = personalPage !== undefined;
   const accounts = scope.accounts ?? (await roster(scope, personal ? [userId] : undefined));
   const actor = accounts.get(userId);
   if (!actor || (!personal && !actor.rights.canViewTeam)) {
     return null;
   }
-  const { rows, hasNext } = await dutyRows(scope, { membership: actor.membership, now });
-  const duties = rows.map((row) => {
-    const user = assignee(row.position, accounts);
-    const active = user && !row.cancelled && row.position.status !== 'declined';
-    const duty = remainingDuty({ ...row, ...row.position, now });
-    return {
-      row,
-      user,
-      planId: row.position.planId,
-      times: duty.times,
-      intervals: active ? duty.intervals : [],
-    };
-  });
-  // The plan board includes ended positions. Personal schedules only show remaining duties.
-  const visible = duties.filter(({ row, times }) =>
-    planId ? row.position.planId === planId : times.length > 0,
-  );
+  const rows = await dutyRows(scope, { membership: actor.membership, now });
+  const duties = rows.map((row) => assignedDuty(row, { accounts, now }));
+  const { visible, covers, hasNext } = visibleDuties(scope, duties);
+  const { db, churchId } = scope;
   const users = new Set(
     visible.flatMap(({ user, intervals }) => (user && intervals.length ? [user.userId] : [])),
   );
@@ -229,8 +289,11 @@ export async function readDuties(scope: BoardScope & { accounts?: Accounts }, no
       },
       now,
     });
-    const result = proposals.map((duty) => ({ ...duty, warnings: warnings(duty) }));
-    return { result, dates, accounts, hasNext };
+    const result = proposals.map((duty) => ({
+      ...duty,
+      warnings: warnings(duty),
+    }));
+    return { result, dates, accounts, hasNext, covers };
   }
   const datesByUser = new Map<string, string[]>();
   for (const day of dates) {
@@ -277,7 +340,7 @@ export async function readDuties(scope: BoardScope & { accounts?: Accounts }, no
         : warnings,
     };
   });
-  return { result, dates, accounts, hasNext };
+  return { result, dates, accounts, hasNext, covers };
 }
 
 export function matchesAssignment(
@@ -356,7 +419,13 @@ async function board(scope: BoardScope, now = Date.now()) {
     };
     return { row, entry, warnings, times };
   });
-  return { result, dates, accounts, hasNext: data.hasNext };
+  return {
+    result,
+    dates,
+    accounts,
+    hasNext: data.hasNext,
+    covers: data.covers,
+  };
 }
 
 async function planCalls(scope: ChurchScope, id: string): Promise<TeamCalls> {
@@ -489,6 +558,28 @@ async function personalDuties(
     entry.teamId && entry.status !== 'declined' ? [entry.teamId] : [],
   );
   const teams = await ministries({ ...scope, accounts: data.accounts, ids });
+  const published = data.result.flatMap(({ row }) =>
+    row.published && !row.cancelled ? [row.published] : [],
+  );
+  const approved = published.length
+    ? await scope.db
+        .select({
+          id: publication.id,
+          times: publication.times,
+          order: publication.order,
+          changes: publication.changes,
+        })
+        .from(publication)
+        .where(
+          and(
+            eq(publication.churchId, scope.churchId),
+            inArray(publication.id, published),
+            eq(publication.archived, false),
+            eq(publication.cancelled, false),
+          ),
+        )
+    : [];
+  const publications = new Map(approved.map((record) => [record.id, record]));
   const duties: Duty[] = [];
   for (const { row, entry, warnings, times } of data.result) {
     const { status, requestId, name, planId } = row.position;
@@ -523,15 +614,9 @@ async function personalDuties(
         timezone: row.timezone,
         venue: row.venue,
         cancelled: row.cancelled,
-        published: Boolean(row.published),
+        publication: assignmentPublication(times, publications.get(planId)),
         remindedAt: entry.reminder ? entry.lastSent : undefined,
-        times: times.map(({ id, dayOffset, time, kind, minutes }) => ({
-          id,
-          dayOffset,
-          time,
-          kind,
-          minutes,
-        })),
+        times: personalTimes(times, row.starts),
       });
     }
   }
@@ -547,11 +632,12 @@ export async function readPersonalSchedule(
   }
   return await options.db.transaction(async (db) => {
     const scope = { db, churchId: options.churchId, userId: options.userId };
+    const accounts = await roster(scope, [scope.userId]);
+    const actor = accounts.get(scope.userId);
+    if (!actor) {
+      return null;
+    }
     if (options.combined) {
-      const current = await roster(scope, [scope.userId]);
-      if (!current.has(scope.userId)) {
-        return null;
-      }
       return {
         page: page.data,
         calendarGeneration: null,
@@ -560,26 +646,25 @@ export async function readPersonalSchedule(
         ...(await combinedSchedule(scope, page.data)),
       };
     }
-    const data = await board({ ...scope, personalPage: page.data });
-    if (!data) {
-      return null;
-    }
-    const actor = data.accounts.get(options.userId);
-    if (!actor) {
-      return null;
-    }
+    const now = Date.now();
     const availability = await readAvailability(scope, actor);
-    const offers = availability.teams.length
+    const eligible = availability.teams.length
       ? await opportunities(scope, {
           actor,
-          now: Date.now(),
+          now,
           teamIds: availability.teams.map((team) => team.id),
         })
       : [];
-    const duties = await personalDuties(
-      { db, churchId: options.churchId, userId: options.userId },
-      data,
+    const covers = eligible.filter((offer) => offer.substitute);
+    const data = await board(
+      { ...scope, accounts, personalPage: { page: page.data, covers } },
+      now,
     );
+    if (!data) {
+      return null;
+    }
+    const offers = [...data.covers, ...eligible.filter((offer) => !offer.substitute)];
+    const duties = await personalDuties(scope, data);
     const [feed] = await db
       .select({ membership: calendar.membership, digest: calendar.digest })
       .from(calendar)

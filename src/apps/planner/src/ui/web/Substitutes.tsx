@@ -39,9 +39,10 @@ export function Substitutes(props: {
     return null;
   }
   return (
-    <fieldset className="grid min-w-0 justify-items-start gap-2" disabled={save.busy || loading}>
+    <fieldset className="grid min-w-0 gap-2" disabled={save.busy || loading}>
       <Button
         variant="outline"
+        className="min-h-11 border-primary text-button-lg text-primary"
         loading={loading}
         onClick={async () => {
           setLoading(true);

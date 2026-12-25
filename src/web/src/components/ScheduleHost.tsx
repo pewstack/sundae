@@ -37,6 +37,7 @@ export function ScheduleHost(props: {
   usePlannerRefresh();
   return (
     <ScheduleWorkspace
+      key={props.accountKey}
       {...props}
       onPush={
         communication?.pushKey

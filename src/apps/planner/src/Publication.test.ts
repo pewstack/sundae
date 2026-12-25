@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newItem } from './Order';
-import { planChanges, requiresSongsToPublish } from './Publication';
+import { assignmentPublication, planChanges, requiresSongsToPublish } from './Publication';
 
 const song = {
   ...newItem(),
@@ -141,5 +141,56 @@ describe('Music publication', () => {
     expect(planChanges({ ...previous, order }, previous)).toStrictEqual([
       { kind: 'updated', title: song.title, position: 2 },
     ]);
+  });
+});
+
+describe(assignmentPublication, () => {
+  const early = {
+    id: 'early',
+    kind: 'service' as const,
+    dayOffset: 0,
+    time: '09:00',
+    label: '',
+  };
+  const late = { ...early, id: 'late', time: '11:00' };
+  const setup = { ...early, id: 'setup', kind: 'setup' as const };
+  const other = { ...song, serviceIds: [early.id] };
+  const included = { ...repeat, serviceIds: [late.id] };
+  const before = {
+    ...previous,
+    order: { ...previous.order, items: [other, welcome, included] },
+  };
+  const order = {
+    ...previous.order,
+    items: [
+      { ...other, key: 'A' },
+      { ...included, key: 'E' },
+    ],
+  };
+  const approved = {
+    times: [early, late, setup],
+    order,
+    changes: planChanges({ ...before, order }, before),
+  };
+
+  it('selects changes by assigned appearance even for repeated titles', () => {
+    expect(assignmentPublication([late, setup], approved)).toStrictEqual({
+      serviceIds: ['late'],
+      changes: [
+        {
+          kind: 'key_changed',
+          position: 2,
+          title: 'Light',
+          from: 'D',
+          to: 'E',
+        },
+      ],
+    });
+  });
+
+  it('omits orders for an unpublished start or a remaining call alone', () => {
+    expect(assignmentPublication([{ ...late, id: 'new' }, setup], approved)).toBeUndefined();
+    expect(assignmentPublication([setup], approved)).toBeUndefined();
+    expect(assignmentPublication([early])).toBeUndefined();
   });
 });

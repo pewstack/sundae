@@ -1878,6 +1878,7 @@ test.describe('Volunteer scheduling', () => {
     const drawer = reader.getByRole('dialog', { name: 'Workspace navigation' });
     await drawer.getByRole('link', { name: 'My schedule', exact: true }).click();
     await expect(reader).toHaveURL(inbox);
+    await reader.getByRole('tab', { name: 'Availability' }).press('Enter');
     await reader.getByLabel('Date', { exact: true }).fill('2030-02-27');
     const addDate = reader.getByRole('button', { name: 'Add date' });
     await expect(addDate).toBeEnabled();
@@ -1937,13 +1938,14 @@ test.describe('Volunteer scheduling', () => {
     );
     const response = await reader.goto(inbox);
     expect(await response?.text()).not.toMatch(/Private draft title|Private rehearsal notes/u);
+    await expect(reader.getByRole('heading', { name: 'Needs your reply' })).toBeVisible();
     await expect(reader.getByRole('heading', { name: 'Keys' })).toBeVisible();
     await expect(reader.getByText('19:00', { exact: true })).toBeVisible();
     await expect(reader.getByText('11:30', { exact: true })).toBeVisible();
     await expect(reader.getByText('10:00', { exact: true })).toHaveCount(0);
     await expect(reader.getByText(/Reminder ·/u)).toBeVisible();
     await expect(reader.getByRole('button', { name: 'Send verification email' })).toHaveCount(0);
-    await expect(reader.getByRole('button', { name: 'View published plan' })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'Open published order' })).toHaveCount(0);
     expect(await reader.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
@@ -2058,6 +2060,16 @@ test.describe('Volunteer scheduling', () => {
     await expect(page.getByText('19:45', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Accept', exact: true }).click();
     await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Keys.*Confirmed/u }).press('Enter');
+    await expect(page.getByRole('article').getByText('19:45', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Open published order' }).press('Enter');
+    await expect(page).toHaveURL(/published=1/u);
+    await expect(
+      page.getByRole('combobox', { name: 'Service time', exact: true }).locator('option:checked'),
+    ).toHaveText('11:30');
+    await expect(
+      page.getByRole('article').getByText('Prelude', { exact: true }).filter({ visible: true }),
+    ).toHaveCount(1);
   });
 });
 
