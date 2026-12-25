@@ -9,6 +9,7 @@ import type { OverviewActions, Period, PlannerView, Workload } from '../../contr
 import { filteredPlans, periodLength } from '../../MultiWeek';
 import { mayAssign } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
+import { AutomaticDialog } from './AutomaticDialog';
 import { BatchDialog } from './BatchDialog';
 import { CopySelection } from './CopySelection';
 import { MailingDialog } from './MailingDialog';
@@ -101,14 +102,14 @@ function Workloads(props: { people: Workload[]; period: Period }) {
 function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
   const { period, team, plans } = props.overview;
   const { batch: handleBatch } = props.actions;
-  // Rotations and copies use the full period. Messages use only the filtered dates.
+  // Rotations and copies use the full period. Messages and suggestions use the filtered dates.
   const current = plans.filter(
     (plan) =>
       plan.date >= period.from &&
       plan.date <= period.to &&
       (!period.serviceTypeId || period.serviceTypeId === plan.serviceTypeId),
   );
-  const mailPlans = filteredPlans(current, props.view).flatMap((row) =>
+  const selectedPlans = filteredPlans(current, props.view).flatMap((row) =>
     row.draft && !row.cancelled
       ? [
           {
@@ -122,12 +123,22 @@ function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
   );
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 @max-xl:[&>output]:order-last @max-xl:[&>output]:basis-full">
-      {props.actions.mailing && mailPlans.length > 0 && (
+      {props.actions.automatic &&
+        team?.roles.some((role) => role.teamId) &&
+        mayAssign(props.rights) &&
+        selectedPlans.length > 0 && (
+          <AutomaticDialog
+            action={props.actions.automatic}
+            roles={team.roles}
+            plans={selectedPlans}
+          />
+        )}
+      {props.actions.mailing && selectedPlans.length > 0 && (
         <MailingDialog
           teams={team?.messageTeams}
           actions={props.actions.mailing}
           custom={props.rights.canSendRequests}
-          plans={mailPlans}
+          plans={selectedPlans}
         />
       )}
       {props.rights.canEditOrder && current.length > 1 && (

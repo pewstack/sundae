@@ -32,6 +32,7 @@ import {
   readOverview,
   readCopyChoices,
   readCopySources,
+  automaticSchedule,
   planBatch,
   copyItems,
   changePlanner,
@@ -5804,6 +5805,396 @@ test.describe('Ministry teams', () => {
     };
     return { ...fixture, owner, request, choices, ask };
   }
+
+  test.describe('Automatic scheduling', () => {
+    const source = { id: draft.id, version: 1 };
+    const selection = { type: 'review', plans: [source], choices: [] };
+    const policy = {
+      type: 'rule',
+      rule: {
+        teamId,
+        version: 0,
+        service: 0,
+        rehearsal: 0,
+        gap: 0,
+        requestText: 'Please help',
+        reminderText: '',
+        messageText: '',
+        declines: 'refill',
+      },
+    };
+
+    async function prepare() {
+      const fixture = await setup();
+      const { scope } = fixture;
+      const run = async (input: unknown, userId = 'leader') =>
+        await automaticSchedule({ ...scope, userId, input });
+      const review = async (input: unknown = selection) => {
+        const result = await run(input);
+        if (typeof result === 'string' || !('seats' in result)) {
+          throw new Error('Missing proposal');
+        }
+        return result;
+      };
+      return { ...fixture, run, review };
+    }
+
+    test('reserves scarce skills, reviews alternatives and undoes only the unsent run', async () => {
+      const { manage, member, keys, board, review, run, detail, scope } = await prepare();
+      const roles = [
+        ...new Set(board.flatMap((row) => (row.teamPositionId ? [row.teamPositionId] : []))),
+      ];
+      expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+      expect(await manage({ ...member('editor', 6), positionIds: roles })).toBe('ok');
+      const initial = await review();
+      expect(initial.seats.map((row) => row.name)).toEqual(['Drums', 'Keys', 'Keys']);
+      expect(new Set(initial.seats.map((row) => row.selected))).toEqual(
+        new Set(['leader', 'editor', 'musician']),
+      );
+      expect(initial.seats[0]?.times.map((row) => row.kind)).toEqual([
+        'rehearsal',
+        'arrival',
+        'service',
+        'service',
+      ]);
+      expect(JSON.stringify(initial)).not.toMatch(
+        /membership|notes|email|blocks|expires|scripture|Choir/u,
+      );
+      const input = { ...selection, choices: [{ positionId: keys.id, userId: 'musician' }] };
+      const reviewed = await review(input);
+      expect(reviewed.seats[0]).toMatchObject({ positionId: keys.id, selected: 'musician' });
+      expect(reviewed.seats[0]?.candidates).toHaveLength(3);
+      expect(await run({ ...input, type: 'apply', fingerprint: initial.fingerprint })).toBe(
+        'conflict',
+      );
+      const apply = { ...input, type: 'apply', fingerprint: reviewed.fingerprint };
+      const saved = await run(apply);
+      if (typeof saved === 'string' || !('runId' in saved)) {
+        throw new Error('Missing undo');
+      }
+      expect(await run(apply)).toBe('conflict');
+      const assigned = await detail(draft.id);
+      expect(assigned.map((row) => row.status)).toEqual(['assigned', 'assigned', 'assigned']);
+      const personal = await readPersonalSchedule({ ...scope, userId: 'musician' });
+      expect(personal?.duties).toEqual([]);
+      const notices = await scope.db.$client.query('SELECT * FROM planner_notice');
+      expect(notices.rows).toEqual([]);
+      const undo = { type: 'undo', ...saved };
+      expect(await run(undo, 'editor')).toBe('unavailable');
+      expect(await run(undo)).toBe('ok');
+      const restored = await detail(draft.id);
+      expect(restored.map((row) => row.status)).toEqual(['open', 'open', 'open']);
+      expect(await run(undo)).not.toBe('ok');
+    });
+
+    test('prioritizes two simultaneous openings over a single role with equally many candidates', async () => {
+      const { manage, member, keys, board, review } = await prepare();
+      const drums = board.find((row) => row.name === 'Drums');
+      expect(await manage({ ...member('musician', 5), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+      expect(await manage({ ...member('leader', 6), positionIds: [drums?.teamPositionId] })).toBe(
+        'ok',
+      );
+      expect(
+        await manage({
+          ...member('editor', 7),
+          positionIds: [keys.teamPositionId, drums?.teamPositionId],
+        }),
+      ).toBe('ok');
+      const result = await review();
+      expect(result.seats.map((row) => row.name)).toEqual(['Keys', 'Keys', 'Drums']);
+      expect(result.seats.map((row) => row.selected)).toEqual(['editor', 'musician', 'leader']);
+      expect(result.seats.map((row) => row.reason)).toEqual([
+        'auto_tied',
+        'auto_only',
+        'auto_only',
+      ]);
+    });
+
+    test('rechecks authority, qualifications, rehearsal conflicts and plan state at apply', async () => {
+      const { review, run, manage, member, schedule, scope, keys } = await prepare();
+      expect(await run(selection, 'musician')).toBe('unavailable');
+      expect(await run({ ...selection, teamId: crypto.randomUUID() })).toBe('unavailable');
+      expect(await run({ ...selection, plans: [source, source] })).toBe('invalid');
+      expect(
+        await run({ ...selection, choices: [{ positionId: keys.id, userId: 'leader' }] }),
+      ).toBe('conflict');
+      const initial = await review();
+      const apply = { ...selection, type: 'apply', fingerprint: initial.fingerprint };
+      const block = { type: 'availability', date: '2099-02-25', unavailable: true };
+      expect(await schedule(block, 'musician')).toBe('ok');
+      expect(await run(apply)).toBe('conflict');
+      const blocked = await review();
+      expect(blocked.seats.every((row) => row.gap === 'auto_busy')).toBe(true);
+      expect(await schedule({ ...block, unavailable: false }, 'musician')).toBe('ok');
+      expect(await manage({ ...member('musician', 5), active: false, leader: false })).toBe('ok');
+      expect(await run(apply)).toBe('conflict');
+      const inactive = await review();
+      expect(inactive.seats.every((row) => row.gap === 'auto_unqualified')).toBe(true);
+      expect(await manage({ ...member('leader', 6), leader: false })).toBe('ok');
+      expect(await run(apply)).toBe('unavailable');
+      await scope.db.$client.query('UPDATE planner_plan SET cancelled=true');
+      expect(await run(selection, 'editor')).toBe('conflict');
+      await scope.db.$client.query('UPDATE planner_plan SET cancelled=false, archived=true');
+      expect(await run(selection, 'editor')).toBe('conflict');
+    });
+
+    test('balances recent service days against past acceptances and undoes both dates atomically', async () => {
+      const { review, run, scope, manage, member, store, board, keys, detail } = await prepare();
+      expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+      const other = { id: crypto.randomUUID(), version: 1 };
+      expect(
+        await store.save({ type: 'copy', ...source, newId: other.id, date: '2099-03-08' }),
+      ).toBe('ok');
+      const secondBoard = await detail(other.id);
+      const choices = [...board, ...secondBoard].flatMap((row) =>
+        row.name === 'Keys' && row.seat === 1 ? [] : [{ positionId: row.id, userId: null }],
+      );
+      const input = { ...selection, choices, plans: [source, other] };
+      await scope.db.$client.query(`
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+          SELECT church_id, 'past', service_type_id, '2020-03-01', timezone, '', '', '', '', '', times FROM planner_plan LIMIT 1;
+        INSERT INTO planner_position (church_id, plan_id, id, name, user_id, membership, status)
+          VALUES ('north','past','previous','Piano','leader','["c","l"]','accepted');
+      `);
+      const suggestion = await review(input);
+      const seats = suggestion.seats.filter((row) => row.selected);
+      expect(seats.map((row) => row.selected)).toEqual(['musician', 'leader']);
+      expect(seats.map((row) => row.reason)).toEqual(['auto_history', 'auto_lighter']);
+      expect(seats[0]?.candidates[1]).toMatchObject({ name: 'Kim', lastScheduled: '2020-03-01' });
+      expect(seats[1]?.candidates[1]).toMatchObject({ name: 'Max', workload: 1 });
+      const saved = await run({ ...input, type: 'apply', fingerprint: suggestion.fingerprint });
+      if (typeof saved === 'string' || !('runId' in saved)) {
+        throw new Error('Missing undo');
+      }
+      expect(await run({ type: 'undo', ...saved, planIds: [other.id] })).toBe('conflict');
+      const assigned = await detail(other.id);
+      expect(assigned.filter((row) => row.status === 'assigned')).toHaveLength(1);
+      expect(await run({ type: 'undo', ...saved })).toBe('ok');
+      const counts = await scope.db.$client.query(
+        'SELECT status FROM planner_position WHERE status IS NOT NULL',
+      );
+      expect(counts.rows).toEqual([{ status: 'accepted' }]);
+    });
+
+    test('ranks confirmed household matches at each proposed start without disclosing the link', async () => {
+      const { scope, manage, member, keys, review, board } = await prepare();
+      expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+      expect(await manage({ ...member('editor', 6), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+      const spare = board.find((row) => row.seat === 2);
+      const input = { ...selection, choices: [{ positionId: spare?.id, userId: null }] };
+      await scope.db.$client.query(`
+        INSERT INTO planner_household (church_id,id,owner,membership,partner,partner_membership,mode,confirmed,expires)
+        VALUES ('north','private-link','leader','["c","l"]','musician','["b","m"]','together',true,now());
+      `);
+      const paired = await review(input);
+      const keysSeat = paired.seats.find((row) => row.positionId === keys.id);
+      expect(keysSeat?.selected).toBe('leader');
+      expect(keysSeat?.reason).toBe('auto_preferred');
+      const drums = paired.seats.find((row) => row.name === 'Drums');
+      expect(drums?.candidates[0]?.preferences).toBeUndefined();
+      expect(JSON.stringify(paired)).not.toMatch(/private-link|partner|together|membership/u);
+      await scope.db.$client.query("UPDATE planner_household SET mode='separate'");
+      const separate = await review(input);
+      expect(separate.seats.find((row) => row.positionId === keys.id)?.selected).toBe('editor');
+    });
+
+    test('keeps a decline closed after its policy author loses the team', async () => {
+      const { scope, member, manage, schedule, request, detail, claim } = await confirmed();
+      expect(await changeCommunications({ ...scope, userId: 'leader', change: policy })).toBe('ok');
+      expect(await manage({ ...member('leader', 6), leader: false })).toBe('ok');
+      expect(await schedule({ type: 'withdraw', ...request }, 'musician')).toBe('ok');
+      const current = await detail(draft.id);
+      expect(current.find((row) => row.id === claim.positionId)).toMatchObject({
+        status: 'declined',
+        signup: false,
+      });
+    });
+
+    test('balances workload and blocks personal and team caps across proposed dates', async () => {
+      const { store, scope, manage, member, board, review, run, schedule, detail } =
+        await prepare();
+      const other = { id: crypto.randomUUID(), version: 1 };
+      const next = { id: crypto.randomUUID(), version: 1 };
+      expect(
+        await store.save({ type: 'copy', ...source, newId: other.id, date: '2099-03-08' }),
+      ).toBe('ok');
+      expect(
+        await store.save({ type: 'copy', ...source, newId: next.id, date: '2099-03-15' }),
+      ).toBe('ok');
+      const roles = [
+        ...new Set(board.flatMap((row) => (row.teamPositionId ? [row.teamPositionId] : []))),
+      ];
+      expect(await manage({ ...member('leader', 5), positionIds: roles })).toBe('ok');
+      const input = { ...selection, plans: [source, other, next] };
+      const before = await review(input);
+      expect(before.seats.filter((row) => row.selected)).toHaveLength(6);
+      const limit = async (userId: string, monthly: number | null) => {
+        const profile = await readPersonalSchedule({ ...scope, userId });
+        expect(
+          await schedule(
+            {
+              type: 'settings',
+              version: profile?.availability?.version,
+              edit: {
+                kind: 'preferences',
+                preferences: {
+                  monthly,
+                  times: ['09:00'],
+                  weeks: [1],
+                  limits: monthly ? [] : [{ teamId, monthly: 1 }],
+                },
+              },
+            },
+            userId,
+          ),
+        ).toBe('ok');
+      };
+      await limit('leader', 1);
+      await limit('musician', null);
+      expect(await run({ ...input, type: 'apply', fingerprint: before.fingerprint })).toBe(
+        'conflict',
+      );
+      const proposed = await review(input);
+      const people = proposed.seats.filter((row) => row.selected);
+      expect(people).toHaveLength(2);
+      expect(people.every((row) => row.planId === draft.id)).toBe(true);
+      expect(people[0]?.candidates[0]?.preferences).toEqual(['time_preference']);
+      expect(proposed.seats.filter((row) => row.gap === 'auto_limit')).toHaveLength(6);
+      const saved = await run({ ...input, type: 'apply', fingerprint: proposed.fingerprint });
+      expect(saved).toMatchObject({ planIds: [draft.id] });
+      const later = await review({ ...selection, plans: [other] });
+      expect(later.seats.every((row) => row.gap === 'auto_limit')).toBe(true);
+      const positionId = people[0]?.positionId;
+      expect(await schedule({ type: 'request', id: draft.id, version: 2, positionId })).toBe('ok');
+      expect(typeof saved !== 'string' && (await run({ type: 'undo', ...saved }))).toBe('conflict');
+      const pending = await detail(draft.id);
+      expect(pending.find((row) => row.id === positionId)?.status).toBe('pending');
+    });
+
+    test('keeps accepted duties and resolves conflicts between overlapping plans', async () => {
+      const { scope, review, store, run, detail, schedule, keys } = await prepare();
+      const other = { id: crypto.randomUUID(), version: 1 };
+      expect(
+        await store.save({
+          type: 'plan',
+          plan: { ...draft, id: other.id, serviceTypeId: second.id },
+        }),
+      ).toBe('ok');
+      const input = { ...selection, plans: [source, other] };
+      const proposed = await review(input);
+      expect(proposed.seats.filter((row) => row.selected)).toHaveLength(1);
+      const target = { ...source, positionId: keys.id };
+      expect(await schedule({ type: 'assign', ...target, userId: 'musician' })).toBe('ok');
+      expect(await schedule({ type: 'request', ...target, version: 2 })).toBe('ok');
+      const personal = await readPersonalSchedule({ ...scope, userId: 'musician' });
+      expect(
+        await schedule(
+          {
+            type: 'respond',
+            id: draft.id,
+            requestId: personal?.duties[0]?.requestId,
+            response: 'accepted',
+          },
+          'musician',
+        ),
+      ).toBe('ok');
+      expect(await run(input)).toBe('conflict');
+      const fresh = await review({ ...input, plans: [{ ...source, version: 4 }, other] });
+      expect(fresh.seats).toHaveLength(5);
+      expect(fresh.seats.every((row) => row.gap === 'auto_busy')).toBe(true);
+      const accepted = await detail(draft.id);
+      expect(accepted.find((row) => row.id === keys.id)?.status).toBe('accepted');
+    });
+
+    test('invites a single replacement and stops when both volunteers decline', async () => {
+      const { scope, schedule, request, personal, inbox, detail, claim, openings } =
+        await confirmed();
+      expect(await changeCommunications({ ...scope, userId: 'musician', change: policy })).toBe(
+        'unavailable',
+      );
+      expect(await changeCommunications({ ...scope, userId: 'leader', change: policy })).toBe('ok');
+      const withdraw = { type: 'withdraw', ...request, reason: 'Private appointment' };
+      expect(await schedule(withdraw, 'musician')).toBe('ok');
+      expect(await schedule(withdraw, 'musician')).toBe('conflict');
+      const replacement = await personal('leader');
+      expect(replacement?.duties).toMatchObject([{ status: 'pending', name: 'Keys' }]);
+      const notices = await inbox('leader');
+      expect(notices).toMatchObject([{ kind: 'request', body: 'Please help' }]);
+      expect(JSON.stringify([notices, replacement])).not.toContain('Private appointment');
+      const position = async () => {
+        const rows = await detail(draft.id);
+        return rows.find((row) => row.id === claim.positionId);
+      };
+      expect(await position()).toMatchObject({
+        status: 'pending',
+        delivery: 'queued',
+        volunteer: { userId: 'leader' },
+      });
+      const decline = {
+        type: 'respond',
+        id: draft.id,
+        requestId: replacement?.duties[0]?.requestId,
+        response: 'declined',
+      };
+      expect(await schedule(decline)).toBe('ok');
+      expect(await position()).toMatchObject({ status: 'declined', signup: true });
+      expect(await openings('musician')).toBeUndefined();
+      const previous = await personal();
+      expect(previous?.duties).toEqual([]);
+      const deliveries = await scope.db.$client.query('SELECT * FROM planner_delivery');
+      expect(deliveries.rows).toHaveLength(1);
+    });
+
+    test('falls back to signup on conflicts and restores the private decline on undo', async () => {
+      const { scope, schedule, request, claim, detail } = await confirmed();
+      expect(await changeCommunications({ ...scope, change: policy })).toBe('ok');
+      const block = { type: 'availability', date: draft.date, unavailable: true };
+      expect(await schedule(block)).toBe('ok');
+      expect(await schedule({ type: 'withdraw', ...request, reason: 'Private' }, 'musician')).toBe(
+        'ok',
+      );
+      const position = async () => {
+        const rows = await detail(draft.id);
+        return rows.find((row) => row.id === claim.positionId);
+      };
+      expect(await position()).toMatchObject({ status: 'declined', signup: true });
+      expect(await schedule({ ...block, unavailable: false })).toBe('ok');
+      const input = {
+        ...selection,
+        plans: [{ ...source, version: 4 }],
+        choices: [{ positionId: claim.positionId, userId: 'leader' }],
+      };
+      const review = await automaticSchedule({ ...scope, input });
+      if (typeof review === 'string' || !('seats' in review)) {
+        throw new Error('Missing proposal');
+      }
+      expect(JSON.stringify(review)).not.toContain('Private');
+      const saved = await automaticSchedule({
+        ...scope,
+        input: { ...input, type: 'apply', fingerprint: review.fingerprint },
+      });
+      expect(await position()).toMatchObject({ status: 'assigned', signup: false });
+      expect(
+        typeof saved !== 'string' &&
+          (await automaticSchedule({ ...scope, input: { type: 'undo', ...saved } })),
+      ).toBe('ok');
+      expect(await position()).toMatchObject({
+        status: 'declined',
+        declineReason: 'Private',
+        signup: true,
+      });
+    });
+  });
 
   test.describe('Signup sheets', () => {
     test('limits signup to eligible volunteers and rechecks the sheet, time and availability', async () => {

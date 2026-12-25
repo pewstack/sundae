@@ -22,6 +22,7 @@ import { PlannerWorkspace } from './PlannerWorkspace';
 import { ServiceTeam } from './Team';
 import type { Navigate } from './usePlanNavigation';
 
+const button = (name: string) => page.getByRole('button', { name, exact: true });
 const admin = plannerRights(fullPermissionSet([plannerApp]));
 
 const service = {
@@ -67,6 +68,7 @@ function board(
     positions?: TeamPosition[];
     version?: number;
     view?: PlannerView;
+    automatic?: PlannerActions['automatic'];
     candidates?: CandidateAction;
     schedule?: ScheduleAction;
     verify?: PlannerActions['verify'];
@@ -104,6 +106,7 @@ function board(
         actions={{
           verify: options.verify ?? vi.fn<PlannerActions['verify']>().mockResolvedValue(verified),
           schedule: options.restricted ? undefined : (options.schedule ?? vi.fn<ScheduleAction>()),
+          automatic: options.automatic,
           candidates: options.candidates,
           change: vi.fn<PlannerActions['change']>(),
         }}
@@ -119,6 +122,69 @@ function board(
 describe(ServiceTeam, () => {
   beforeEach(async () => {
     await page.viewport(1440, 960);
+  });
+
+  it('reviews alternatives, applies the new suggestion and undoes it on a phone', async () => {
+    await page.viewport(320, 680);
+    const positions = [
+      { ...slides, teamId: 'team', seat: 1 },
+      { ...slides, id: 'two', teamId: 'team', seat: 2 },
+    ];
+    const seat = {
+      planId: plan.id,
+      date: plan.date,
+      title: plan.title,
+      timezone: plan.timezone,
+      positionId: slides.id,
+      name: slides.name,
+      team: 'Production',
+      seat: 1,
+      times: [early],
+      candidates: [
+        { ...grace, workload: 0 },
+        { ...ben, workload: 1, lastScheduled: '2027-04-04' },
+      ],
+    };
+    const gap = { ...seat, positionId: 'two', seat: 2, candidates: [], gap: 'auto_limit' as const };
+    const saved = { runId: 'applied', planIds: [plan.id] };
+    const automatic = vi
+      .fn<NonNullable<PlannerActions['automatic']>>()
+      .mockResolvedValueOnce({
+        fingerprint: 'first',
+        seats: [{ ...seat, selected: grace.userId, reason: 'auto_lighter' }, gap],
+      })
+      .mockResolvedValueOnce({
+        fingerprint: 'updated',
+        seats: [{ ...seat, selected: ben.userId }, gap],
+      })
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValueOnce('ok');
+    const pageView = await render(board({ positions, automatic }));
+    await button('Auto-schedule').click();
+    await button('Suggest volunteers').click();
+    await expect
+      .element(page.getByText('No available volunteer within monthly limits.'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText('Qualified and available for all listed times.', { exact: false }))
+      .toBeVisible();
+    await expect
+      .element(page.getByText('Fewer nearby service days than the next match.'))
+      .toBeVisible();
+    await page.getByRole('combobox', { name: /Volunteer for .*Slides/u }).selectOptions(ben.userId);
+    await expect.element(page.getByText('Last scheduled · 2027-04-04')).toBeVisible();
+    await button('Assign volunteers').click();
+    expect(automatic.mock.lastCall?.[0]).toStrictEqual({
+      type: 'apply',
+      fingerprint: 'updated',
+      teamId: undefined,
+      plans: [{ id: plan.id, version: plan.version }],
+      choices: [{ positionId: slides.id, userId: ben.userId }],
+    });
+    await pageView.rerender(board({ positions, automatic, version: plan.version + 1 }));
+    await button('Undo assignments').click();
+    expect(automatic.mock.lastCall?.[0]).toStrictEqual({ ...saved, type: 'undo' });
+    await expect.element(page.getByText('Assignments undone.')).toBeVisible();
   });
 
   it('opens a declined team position for signup alongside suggested replacements', async () => {

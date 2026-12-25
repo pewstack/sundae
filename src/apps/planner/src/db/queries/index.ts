@@ -10,6 +10,7 @@ export { calendarText, changeCalendar, readCalendar } from './Calendar';
 export { calendarGeneration } from './Digest';
 export { readCopyChoices, readCopySources, readOverview } from './Overview';
 export { copyItems } from './CopyItems';
+export { automaticSchedule } from './AutomaticSchedule';
 export { planBatch } from './Batch';
 export { readMusicHistory, recallKey } from './History';
 export { readCompletion, saveCompletion } from './Completion';

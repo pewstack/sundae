@@ -11,6 +11,7 @@ import {
   changePlanner,
   changeSchedule,
   copyItems,
+  automaticSchedule,
   planBatch,
   planStatus,
   readCandidates,
@@ -166,6 +167,43 @@ function openWorkspace() {
 
 describe(getPlannerAccess, () => {
   beforeEach(openWorkspace);
+
+  it('binds automatic scheduling to the selected draft', async () => {
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const { actions } = await getPlannerAccess(params, teams);
+    const review = { type: 'review' as const, plans: [source], choices: [] };
+    const undo = { type: 'undo' as const, planIds: [source.id], runId: crypto.randomUUID() };
+    await expect(actions.automatic?.({ ...review, plans: [copy.destination] })).resolves.toBe(
+      'conflict',
+    );
+    await expect(actions.automatic?.({ ...undo, planIds: [copy.destination.id] })).resolves.toBe(
+      'conflict',
+    );
+    expect(automaticSchedule).not.toHaveBeenCalled();
+  });
+
+  it('revalidates only a saved proposal and rechecks assignment rights on undo', async () => {
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const { actions } = await getPlannerAccess(params, teams);
+    const review = { type: 'review' as const, plans: [source], choices: [] };
+    const undo = { type: 'undo' as const, planIds: [source.id], runId: crypto.randomUUID() };
+    vi.mocked(automaticSchedule).mockResolvedValueOnce({ fingerprint: 'review', seats: [] });
+    await expect(actions.automatic?.(review)).resolves.toStrictEqual({
+      fingerprint: 'review',
+      seats: [],
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
+    vi.mocked(automaticSchedule).mockResolvedValueOnce({
+      runId: undo.runId,
+      planIds: undo.planIds,
+    });
+    await actions.automatic?.({ ...review, type: 'apply', fingerprint: 'review' });
+    expect(revalidatePath).toHaveBeenCalledOnce();
+    grant(teamReader);
+    await expect(actions.automatic?.(undo)).resolves.toBe('unavailable');
+    const current = await getPlannerAccess(params, teams);
+    expect(current.actions.automatic).toBeUndefined();
+  });
 
   const assign = { ...source, type: 'assign', positionId, userId: 'sam' } as const;
   const message = { ...source, type: 'request', positionId } as const;

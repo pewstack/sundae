@@ -2,6 +2,7 @@ import { TimezoneValidation as timezone } from '@sundae/app-churches/validations
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
 import type {
+  AutomaticInput,
   MinistryChange,
   CandidateRequest,
   HistoryQuery,
@@ -353,6 +354,32 @@ export const ministrySchema = z.discriminatedUnion('type', [
     positionIds: z.array(id).max(100).refine(unique),
   }),
 ]) satisfies z.ZodType<MinistryChange>;
+
+const automaticSelection = {
+  plans: z
+    .array(z.strictObject(target))
+    .min(1)
+    .max(24)
+    .refine((rows) => unique(rows.map((row) => row.id))),
+  teamId: id.optional(),
+  choices: z
+    .array(z.strictObject({ positionId: id, userId: text(255).min(1).nullable() }))
+    .max(2400)
+    .refine((rows) => unique(rows.map((row) => row.positionId))),
+};
+export const automaticSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('review'), ...automaticSelection }),
+  z.strictObject({
+    type: z.literal('apply'),
+    ...automaticSelection,
+    fingerprint: z.string().length(64),
+  }),
+  z.strictObject({
+    type: z.literal('undo'),
+    runId: id,
+    planIds: z.array(id).min(1).max(24).refine(unique),
+  }),
+]) satisfies z.ZodType<AutomaticInput>;
 
 const rotationLink = {
   teamId: id.optional(),

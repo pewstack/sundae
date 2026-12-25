@@ -16,7 +16,14 @@ import { assignee, roster } from './Volunteers';
 
 type Service = ReturnType<typeof services>[number];
 type Scheduled = Omit<Service, 'time'>;
+// Shared by the ranking and warning lookups. Each selected seat adds its
+// service days here before the next household and monthly limit checks.
+export type SchedulingCalendar = {
+  byUser: Map<string, Scheduled[]>;
+  preferences: Map<string, number>;
+};
 type Options = {
+  calendar?: SchedulingCalendar;
   accounts: Awaited<ReturnType<typeof roster>>;
   users: string[];
   intervals: Proposal['intervals'];
@@ -128,7 +135,10 @@ export async function preferenceLookup(scope: ChurchScope, options: Options) {
     ? new Map([...accounts, ...(await roster(scope, missing))])
     : accounts;
   const links = rows.filter((row) => validLink(row, people));
-  const historyIds = new Set(links.flatMap((row) => [row.owner, row.partner ?? '']));
+  const historyIds = new Set([
+    ...links.flatMap((row) => [row.owner, row.partner ?? '']),
+    ...(options.calendar ? users : []),
+  ]);
   const sharing: string[] = [];
   for (const [id, entry] of settings) {
     if (entry.preferences.monthly !== null || entry.preferences.limits.length) {
@@ -153,6 +163,18 @@ export async function preferenceLookup(scope: ChurchScope, options: Options) {
     ]),
     (entry) => entry.user,
   );
+  if (options.calendar) {
+    options.calendar.byUser = byUser;
+    for (const id of users) {
+      const prefs = settings.get(id)?.preferences;
+      options.calendar.preferences.set(
+        id,
+        Number(Boolean(prefs?.times.length)) +
+          Number(Boolean(prefs?.weeks.length)) +
+          Number(Boolean(byMember.get(id)?.length)),
+      );
+    }
+  }
   return (duty: Proposal, warnings: Warnings): Warnings => {
     const { userId, teamId } = duty;
     const saved = settings.get(userId);

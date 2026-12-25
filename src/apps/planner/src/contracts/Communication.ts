@@ -11,7 +11,7 @@ export type NotificationPreferences = {
 };
 
 export type CommunicationRule = {
-  declines?: 'manual' | 'reopen' | 'notify';
+  declines?: 'manual' | 'reopen' | 'notify' | 'refill';
   teamId: string;
   version: number;
   service: number;

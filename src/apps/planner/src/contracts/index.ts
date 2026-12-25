@@ -289,6 +289,7 @@ export type MusicActions = {
 };
 
 export type PlannerActions = {
+  automatic?: AutomaticAction;
   mailing?: MailingActions;
   completion?: CompletionActions;
   schedule?: ScheduleAction;
@@ -628,6 +629,45 @@ export type Rotation = RotationRole & {
   users: string[];
 };
 
+export type AutomaticSelection = {
+  plans: Target[];
+  teamId?: string;
+  choices: { positionId: string; userId: string | null }[];
+};
+export type AutomaticInput =
+  | (AutomaticSelection & { type: 'review' })
+  | (AutomaticSelection & { type: 'apply'; fingerprint: string })
+  | { type: 'undo'; runId: string; planIds: string[] };
+
+export type Suggestion = Volunteer & {
+  workload: number;
+  lastScheduled?: string;
+  preferences?: Warnings['preferences'];
+};
+export type AutomaticReview = {
+  fingerprint: string;
+  seats: {
+    planId: string;
+    date: string;
+    title: string;
+    timezone: string;
+    positionId: string;
+    team: string;
+    name: string;
+    seat: number;
+    times: Pick<PlanTime, 'kind' | 'time' | 'dayOffset'>[];
+    selected?: string;
+    candidates: Suggestion[];
+    reason?: 'auto_only' | 'auto_preferred' | 'auto_lighter' | 'auto_history' | 'auto_tied';
+    gap?: 'auto_unqualified' | 'auto_busy' | 'auto_limit' | 'auto_skipped';
+  }[];
+};
+export type AutomaticResult =
+  | AutomaticReview
+  | { runId: string; planIds: string[] }
+  | PlannerResult;
+export type AutomaticAction = (input: AutomaticInput) => Promise<AutomaticResult>;
+
 export type Batch = Recurrence | Rotation;
 export type BatchReview = {
   fingerprint: string;
@@ -647,6 +687,7 @@ export type BatchReview = {
 
 export type CopyItems = { source: Target; destination: Target; items: string[] };
 export type OverviewActions = {
+  automatic?: AutomaticAction;
   mailing?: MailingActions;
   sources: () => Promise<string[] | null>;
   choices: (source: Target) => Promise<CopyChoice[] | null>;

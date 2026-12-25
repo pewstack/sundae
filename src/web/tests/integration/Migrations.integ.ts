@@ -144,14 +144,15 @@ test.describe('Drizzle migrations', () => {
         INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
           VALUES ('north', 'plan', 'sunday', CURRENT_DATE, 'UTC', 'Sunday', '', '', '', '', '[]');
         INSERT INTO planner_position (church_id, plan_id, id, name, group_label, user_id, membership, request_id, status)
-          VALUES ('north', 'plan', 'keys', 'Keys', 'Band', 'volunteer', '["org-member","member"]', 'request', 'accepted');
+          VALUES ('north', 'plan', 'keys', 'Keys', 'Band', 'volunteer', '["org-member","member"]', 'request', 'accepted'),
+                 ('north', 'plan', 'drums', 'Drums', 'Band', 'volunteer', '["org-member","member"]', 'prior', 'declined');
       `);
       await migrateTwice(db);
       await db.$client.query(
         "INSERT INTO church_team (church_id, id, name) VALUES ('north', 'band', 'Band')",
       );
       const rows = await db.$client.query(
-        'SELECT group_label, user_id, membership, request_id, status, team_id, team_position_id, seat, signup_id, decline_reason, substitute FROM planner_position',
+        "SELECT group_label, user_id, membership, request_id, status, team_id, team_position_id, seat, signup_id, decline_reason, substitute, declined_users, automatic FROM planner_position WHERE id = 'keys'",
       );
       expect(rows.rows).toEqual([
         {
@@ -166,8 +167,14 @@ test.describe('Drizzle migrations', () => {
           signup_id: null,
           decline_reason: null,
           substitute: null,
+          declined_users: null,
+          automatic: null,
         },
       ]);
+      const declined = await db.$client.query(
+        "SELECT declined_users, automatic FROM planner_position WHERE id = 'drums'",
+      );
+      expect(declined.rows).toEqual([{ declined_users: ['volunteer'], automatic: null }]);
       const roles = await db.$client.query('SELECT permission::jsonb AS grant FROM church_role');
       expect(roles.rows).toEqual([{ grant }]);
     });

@@ -10,10 +10,12 @@ import type {
   PlannerPanel,
   PlannerSnapshot,
 } from '../../contracts';
+import { canAssignPosition } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { matchesReview, publicationReview } from '../../Publication';
 import { slotClock } from '../../Schedule';
 import { attendsTime } from '../../Volunteers';
+import { AutomaticDialog } from './AutomaticDialog';
 import { CompletionDialog } from './CompletionDialog';
 import { MailingDialog } from './MailingDialog';
 import { MusicView } from './MusicView';
@@ -81,6 +83,7 @@ type DetailProps = {
   invalidService: boolean;
   onPosition: (positionId?: string) => void;
   onRefresh: () => void;
+  automatic?: PlannerActions['automatic'];
   mailing?: PlannerActions['mailing'];
   candidates?: PlannerActions['candidates'];
   backToOverview: boolean;
@@ -186,6 +189,23 @@ function activePanel(props: Panels) {
     return 'teams';
   }
   return props.panel === 'music' && hasMusic(props.plan) ? 'music' : 'order';
+}
+
+function PlanScheduling(props: Panels) {
+  const { plan, team, automatic, rights } = props;
+  if (!automatic || !team || team.withdrawOnly || plan.cancelled || plan.archived) {
+    return null;
+  }
+  const positions = team.positions.filter(
+    (row) => row.teamId && !row.unlinked && canAssignPosition(rights, row.led),
+  );
+  return positions.length ? (
+    <AutomaticDialog
+      action={automatic}
+      roles={positions}
+      plans={[{ id: plan.id, version: plan.version, date: plan.date, title: plan.title }]}
+    />
+  ) : null;
 }
 
 function PlanMailing(props: Panels) {
@@ -308,7 +328,10 @@ function PlanPanels(props: Panels) {
         <OrderPanel {...props} columns={columns} times={times} printing={printing} />
         {staffing && (
           <TabsContent value="teams" className="print:hidden">
-            <PlanMailing {...props} />
+            <div className="flex flex-wrap gap-2">
+              <PlanScheduling {...props} />
+              <PlanMailing {...props} />
+            </div>
             <ServiceTeam
               {...staffing}
               serviceId={props.service.selected}

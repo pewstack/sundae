@@ -233,6 +233,7 @@ async function savePlan(
         respondedAt: null,
         requestId: null,
         declineReason: null,
+        declinedUsers: null,
       })
       .where(
         and(

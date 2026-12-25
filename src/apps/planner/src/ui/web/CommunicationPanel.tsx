@@ -146,12 +146,20 @@ function Rules(props: {
       >
         <fieldset disabled={busy} className="grid min-w-0 gap-3 pt-3">
           {props.canReopen && (
-            <Field label={t('decline_policy')}>
+            <Field
+              label={t('decline_policy')}
+              description={rule.declines === 'refill' ? t('refill_hint') : undefined}
+            >
               <NativeSelect
                 value={rule.declines ?? 'manual'}
                 onChange={(event) => {
                   const declines = event.target.value;
-                  if (declines === 'manual' || declines === 'reopen' || declines === 'notify') {
+                  if (
+                    declines === 'manual' ||
+                    declines === 'reopen' ||
+                    declines === 'notify' ||
+                    declines === 'refill'
+                  ) {
                     setRule({ ...rule, declines });
                   }
                 }}
@@ -159,6 +167,7 @@ function Rules(props: {
                 <NativeSelectOption value="manual">{t('decline_manual')}</NativeSelectOption>
                 <NativeSelectOption value="reopen">{t('decline_reopen')}</NativeSelectOption>
                 <NativeSelectOption value="notify">{t('decline_notify')}</NativeSelectOption>
+                <NativeSelectOption value="refill">{t('decline_refill')}</NativeSelectOption>
               </NativeSelect>
             </Field>
           )}

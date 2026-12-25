@@ -20,7 +20,7 @@ export const plannerCommunicationRuleTable = pgTable(
     declinePolicy: jsonb('decline_policy').$type<{
       userId: string;
       membership: string;
-      mode: 'reopen' | 'notify';
+      mode: 'reopen' | 'notify' | 'refill';
     }>(),
   },
   (table) => [primaryKey({ columns: [table.churchId, table.teamId] })],

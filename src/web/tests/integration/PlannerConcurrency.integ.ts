@@ -16,6 +16,7 @@ import {
   sendMailing,
   deliverNotifications,
   changeSchedule,
+  automaticSchedule,
   planBatch,
   readCandidates,
   readSubstitutes,
@@ -1425,6 +1426,35 @@ async function signupPlans(db: Database) {
     second: claims?.find((row) => row.id === second),
   };
 }
+
+test.describe('Automatic scheduling races', () => {
+  test('admits only one of two simultaneous proposals for the same volunteer', async () => {
+    await withPostgres(async (db) => {
+      const { scope, first, second } = await signupPlans(db);
+      await db.$client.query("DELETE FROM planner_qualification WHERE user_id='musician'");
+      const run = async (input: unknown) =>
+        await automaticSchedule({ ...scope, userId: 'editor', input });
+      const prepare = async (id?: string) => {
+        const input = { plans: [{ id, version: 1 }], choices: [] };
+        const proposal = await run({ ...input, type: 'review' });
+        if (typeof proposal === 'string' || !('seats' in proposal)) {
+          throw new Error('Missing proposal');
+        }
+        expect(proposal.seats).toMatchObject([{ selected: 'reader' }]);
+        return { ...input, type: 'apply', fingerprint: proposal.fingerprint };
+      };
+      const a = await prepare(first?.id);
+      const b = await prepare(second?.id);
+      const results = await Promise.all([run(a), run(b)]);
+      expect(results).toContain('conflict');
+      expect(results).toContainEqual(expect.objectContaining({ runId: expect.any(String) }));
+      const saved = await db.$client.query(
+        'SELECT user_id, status FROM planner_position WHERE signup_id IS NULL',
+      );
+      expect(saved.rows).toEqual([{ user_id: 'reader', status: 'assigned' }]);
+    });
+  });
+});
 
 test.describe('Planner signup races', () => {
   test('records only the winning reply and its reason on a pending invitation', async () => {

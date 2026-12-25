@@ -181,14 +181,14 @@ function currentRule(data: Audience, item: Notice) {
   const { ruleVersion, teamId } = item.scope;
   if (ruleVersion !== undefined) {
     const rule = data.rules.get(teamId ?? '');
-    const signup = item.content.kind === 'signup';
-    const source = signup ? rule?.declinePolicy : rule;
+    const declineRule = item.content.kind === 'signup' || item.content.kind === 'request';
+    const source = declineRule ? rule?.declinePolicy : rule;
     const author = source && assignee(source, data.accounts);
     if (
       !rule ||
       rule.version !== ruleVersion ||
       !author ||
-      !(signup ? canReopen(data, rule.teamId, author) : manages(data, rule.teamId, author))
+      !(declineRule ? canReopen(data, rule.teamId, author) : manages(data, rule.teamId, author))
     ) {
       return false;
     }

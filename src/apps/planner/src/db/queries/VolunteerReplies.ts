@@ -1,12 +1,18 @@
 import { and, eq } from 'drizzle-orm';
 import type { PlannerResult, VolunteerChange } from '../../contracts';
+import { dateAtOffset } from '../../Schedule';
 import { remainingDuty } from '../../Volunteers';
 import type { plannerPlanTable as plan } from '../index';
-import { plannerCommunicationRuleTable as rules, plannerPositionTable as position } from '../index';
+import {
+  plannerCommunicationRuleTable as rules,
+  plannerDeliveryTable as delivery,
+  plannerPositionTable as position,
+} from '../index';
 import { availableReplacements, coverageDuty, opportunities, substituteChoices } from './Coverage';
 import { staffingAccess } from './Ministries';
 import type { Account, Audience } from './Notices';
 import { audience, canReopen, enqueue, identity } from './Notices';
+import { opening, ranking } from './RankVolunteers';
 import { notifyReply } from './ScheduleNotices';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import { assignee, lockVolunteers } from './Volunteers';
@@ -17,6 +23,7 @@ type Context = {
   row: PositionRow;
   data: Audience;
   actor: Account;
+  locale: string;
 };
 
 async function update(scope: ChurchScope, row: PositionRow, values: Partial<PositionRow>) {
@@ -31,8 +38,74 @@ async function update(scope: ChurchScope, row: PositionRow, values: Partial<Posi
   return saved;
 }
 
-// The plan is locked and the decline is recorded. Automatic refill can use the same
-// candidate selection here before falling back to an open signup sheet.
+// An explicit team policy can invite one warning-free volunteer. The ordinary
+// request outbox rechecks the rule, membership and warnings before delivery.
+async function refill(
+  scope: ChurchScope,
+  options: Context & {
+    author: Account;
+    rule: typeof rules.$inferSelect;
+  },
+) {
+  const { data, draft, row, author, rule } = options;
+  const now = Date.now();
+  const slot = opening({ data, draft, row, now });
+  if (!slot?.people.length || row.status !== 'declined') {
+    return false;
+  }
+  const { rank } = await ranking(scope, { data, openings: [slot], now });
+  const first = rank(slot).candidates.find((candidate) => !candidate.preferences?.length);
+  const person = first && data.accounts.get(first.userId);
+  if (!person) {
+    return false;
+  }
+  const requestId = crypto.randomUUID();
+  await update(scope, row, {
+    ...identity(person),
+    status: 'pending',
+    requestId,
+    signupId: null,
+    respondedAt: null,
+    declineReason: null,
+    attendance: null,
+  });
+  await scope.db.insert(delivery).values({
+    id: crypto.randomUUID(),
+    churchId: scope.churchId,
+    positionId: row.id,
+    requestId,
+    reminder: false,
+    locale: options.locale,
+    outcome: 'queued',
+  });
+  await enqueue(scope, [
+    {
+      person,
+      event: requestId,
+      scope: {
+        teamId: rule.teamId,
+        ruleVersion: rule.version,
+        actor: identity(author),
+        positions: [{ id: row.id, requestId, reviewed: { unavailable: false, overlap: false } }],
+      },
+      content: {
+        kind: 'request',
+        dates: [
+          ...new Set(
+            slot.times
+              .filter((time) => time.kind === 'service')
+              .map((time) => dateAtOffset(draft.date, time.dayOffset)),
+          ),
+        ].toSorted(),
+        team: row.name,
+        name: author.name,
+        body: rule.settings.requestText,
+      },
+    },
+  ]);
+  return true;
+}
+
 async function reopenAfterDecline(scope: ChurchScope, context: Context) {
   const { data, draft, row } = context;
   const { teamId } = row;
@@ -62,6 +135,9 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
     target: row,
   });
   if (access.unlinked) {
+    return;
+  }
+  if (policy.mode === 'refill' && (await refill(scope, { ...context, author, rule }))) {
     return;
   }
   const offerId = crypto.randomUUID();
@@ -110,6 +186,9 @@ async function reply(
     respondedAt: new Date(),
     substitute: null,
     declineReason: change.reason ?? null,
+    ...(response === 'declined' && {
+      declinedUsers: [...new Set([...(row.declinedUsers ?? []), actor.userId])],
+    }),
   });
   await notifyReply(scope, { ...draft, data, row: saved, response });
   if (response === 'declined') {
@@ -197,8 +276,23 @@ async function claim(
   return 'ok';
 }
 
+function replyParticipants(context: Context, change: VolunteerChange) {
+  const { actor, row, data } = context;
+  const ids = [actor.userId];
+  const declining =
+    change.type === 'withdraw' || (change.type === 'respond' && change.response === 'declined');
+  if ((change.type === 'askSubstitute' || declining) && row.teamId) {
+    const members = data.teams.get(row.teamId)?.members ?? [];
+    ids.push(...members.filter((member) => member.active).map((member) => member.userId));
+  }
+  if (row.userId) {
+    ids.push(row.userId);
+  }
+  return ids;
+}
+
 export async function volunteerReply(
-  scope: ChurchScope & { userId: string },
+  scope: ChurchScope & { userId: string; locale: string },
   input: { change: VolunteerChange; draft: Draft; row?: PositionRow },
 ): Promise<PlannerResult> {
   const { row, draft, change } = input;
@@ -213,16 +307,8 @@ export async function volunteerReply(
   if ('requestId' in change && assignee(row, data.accounts) !== actor) {
     return 'conflict';
   }
-  const ids = [actor.userId];
-  if (change.type === 'askSubstitute' && row.teamId) {
-    const members = data.teams.get(row.teamId)?.members ?? [];
-    ids.push(...members.filter((member) => member.active).map((member) => member.userId));
-  }
-  if (row.userId) {
-    ids.push(row.userId);
-  }
-  await lockVolunteers(scope.db, ids);
-  const context = { row, draft, actor, data };
+  const context = { row, draft, actor, data, locale: scope.locale };
+  await lockVolunteers(scope.db, replyParticipants(context, change));
   if (change.type === 'signup' || change.type === 'answerSubstitute') {
     return await claim(scope, context, change);
   }

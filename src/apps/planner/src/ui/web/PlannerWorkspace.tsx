@@ -317,6 +317,22 @@ function IndexHeader(
   );
 }
 
+function guardStaffing<Input, Result>(
+  action: ((input: Input) => Promise<Result>) | undefined,
+  revoke: () => void,
+) {
+  return (
+    action &&
+    (async (input: Input) => {
+      const result = await action(input);
+      if (result === 'unavailable') {
+        revoke();
+      }
+      return result;
+    })
+  );
+}
+
 function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useAccess> }) {
   const t = useTranslations('Planner');
   const { view, snapshot, rights } = props;
@@ -334,7 +350,6 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       props.onNavigate(listView(view, rights.canViewDrafts));
     }
   }
-  const handleSchedule = props.actions.schedule;
   const [pending, startTransition] = useTransition();
   const { music, completion, revoke, changed, verify } = props.access;
 
@@ -426,6 +441,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           disconnected={disconnected}
           plan={active}
           {...selection}
+          automatic={guardStaffing(props.actions.automatic, revoke)}
           mailing={props.actions.mailing}
           candidates={props.actions.candidates}
           onRefresh={props.onRefresh}
@@ -435,16 +451,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           songLink={props.songLink}
           snapshot={snapshot}
           completion={completion}
-          onSchedule={
-            handleSchedule &&
-            (async (change) => {
-              const result = await handleSchedule(change);
-              if (result === 'unavailable') {
-                revoke();
-              }
-              return result;
-            })
-          }
+          onSchedule={guardStaffing(props.actions.schedule, revoke)}
           rights={rights}
           changed={changed}
           refresh={refresh}

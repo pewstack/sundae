@@ -178,6 +178,53 @@ function matrix(options: {
 }
 
 describe(OverviewWorkspace, () => {
+  it('suggests volunteers only for selected current plans and discards a stale review', async () => {
+    const automatic = vi
+      .fn<NonNullable<OverviewActions['automatic']>>()
+      .mockResolvedValue('conflict');
+    const actions = {
+      automatic,
+      batch: vi.fn<OverviewActions['batch']>(),
+      copy: vi.fn<OverviewActions['copy']>(),
+      sources: vi.fn<OverviewActions['sources']>(),
+      choices: vi.fn<OverviewActions['choices']>(),
+    };
+    const team = {
+      people: [],
+      roles: [{ ...sound, teamId: 'team', time: null, serviceTypeId: sunday.id }],
+    };
+    await render(
+      matrix({
+        actions,
+        overview: {
+          ...overview,
+          team,
+          compare: true,
+          plans: [
+            { ...prior, cancelled: false },
+            plan,
+            next,
+            { ...plan, id: 'cancelled', cancelled: true },
+          ],
+        },
+      }),
+    );
+    await page.getByRole('button', { name: 'Auto-schedule' }).click();
+    await page.getByRole('button', { name: 'Suggest volunteers' }).click();
+    expect(automatic).toHaveBeenCalledExactlyOnceWith({
+      type: 'review',
+      plans: [
+        { id: plan.id, version: 1 },
+        { id: next.id, version: 1 },
+      ],
+      choices: [],
+    });
+    await expect.element(page.getByText(english.Planner.schedule_changed)).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Assign volunteers' }))
+      .not.toBeInTheDocument();
+  });
+
   it('aligns chronological dates and keeps same-day plans and service links distinct', async () => {
     await page.viewport(1440, 960);
     const evening = {

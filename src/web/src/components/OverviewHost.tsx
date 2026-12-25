@@ -26,6 +26,7 @@ export function OverviewHost(
   const navigate = usePlannerNavigation(props, props.view);
   const { planLink, columnPath } = overviewLinks(root, props);
   const { actions } = props;
+  const handleAutomatic = actions?.automatic;
   // A background refresh can replace the actions while a rotation is still pending.
   const [denied, revoke] = useReducer(
     (current: OverviewActions | null, key: string) =>
@@ -53,6 +54,7 @@ export function OverviewHost(
       actions={
         actions && {
           mailing: actions.mailing,
+          automatic: handleAutomatic && (async (input) => await guard(handleAutomatic(input))),
           batch: async (input, fingerprint) => await guard(actions.batch(input, fingerprint)),
           copy: async (input) => await guard(actions.copy(input)),
           sources: async () => await guard(actions.sources()),

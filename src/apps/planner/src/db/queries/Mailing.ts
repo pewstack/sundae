@@ -221,7 +221,7 @@ export async function sendMailing(options: Options & { locale: string }): Promis
       await db.insert(delivery).values(bookings);
       await db
         .update(position)
-        .set({ requestId: delivery.requestId, status: 'pending' })
+        .set({ requestId: delivery.requestId, status: 'pending', automatic: null })
         .from(delivery)
         .where(
           and(

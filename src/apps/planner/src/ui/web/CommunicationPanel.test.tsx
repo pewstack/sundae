@@ -72,21 +72,24 @@ describe(CommunicationPanel, () => {
     await expect.element(page.getByText('Meet at noon')).toBeVisible();
   });
 
-  it('saves lead times and reusable notes with the reviewed team version', async () => {
-    const { save } = await panel();
-    await page.getByText('Team conversations and settings').click();
-    await page.getByText('Reminders and templates').click();
-    await page
-      .getByRole('combobox', { name: 'When someone declines or withdraws' })
-      .selectOptions('notify');
-    await page.getByRole('spinbutton', { name: 'Rehearsal reminder' }).fill('45');
-    await page.getByRole('textbox', { name: 'Team message template' }).fill('Welcome');
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    expect(save).toHaveBeenCalledExactlyOnceWith({
-      type: 'rule',
-      rule: { ...rule, rehearsal: 45, messageText: 'Welcome', declines: 'notify' },
-    });
-  });
+  it.each(['notify', 'refill'])(
+    'saves lead times and the %s policy with the reviewed team version',
+    async (declines) => {
+      const { save } = await panel();
+      await page.getByText('Team conversations and settings').click();
+      await page.getByText('Reminders and templates').click();
+      await page
+        .getByRole('combobox', { name: 'When someone declines or withdraws' })
+        .selectOptions(declines);
+      await page.getByRole('spinbutton', { name: 'Rehearsal reminder' }).fill('45');
+      await page.getByRole('textbox', { name: 'Team message template' }).fill('Welcome');
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      expect(save).toHaveBeenCalledExactlyOnceWith({
+        type: 'rule',
+        rule: { ...rule, rehearsal: 45, messageText: 'Welcome', declines },
+      });
+    },
+  );
 
   it('registers a device only after the user opts in', async () => {
     const { save, push } = await panel();

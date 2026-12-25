@@ -40,6 +40,23 @@ export const plannerPositionTable = pgTable(
     seat: integer('seat'),
     signupId: text('signup_id'),
     declineReason: text('decline_reason'),
+    declinedUsers: jsonb('declined_users').$type<string[]>(),
+    automatic: jsonb('automatic').$type<{
+      runId: string;
+      actor: string;
+      count: number;
+      version: number;
+      previous: {
+        signupId: string | null;
+        userId: string | null;
+        membership: string | null;
+        requestId: string | null;
+        status: ResponseStatus | null;
+        respondedAt: string | null;
+        declineReason: string | null;
+        attendance: CallRules | null;
+      };
+    }>(),
     substitute: jsonb('substitute').$type<{ id: string; userId: string; membership: string }>(),
   },
   (table) => [

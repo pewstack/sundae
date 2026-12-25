@@ -121,7 +121,7 @@ async function prepareMessage(
   if (change.type === 'request' && row.status === 'assigned') {
     await db
       .update(position)
-      .set({ requestId, status: 'pending' })
+      .set({ requestId, status: 'pending', automatic: null })
       .where(positionTarget(scope, row));
   } else if (change.type !== 'remind' || row.status !== 'pending' || !canRemind) {
     return 'conflict';
@@ -253,6 +253,8 @@ async function assign(options: {
       requestId: null,
       signupId: null,
       declineReason: null,
+      automatic: null,
+      declinedUsers: null,
       substitute: null,
     })
     .where(positionTarget(scope, target));

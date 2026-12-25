@@ -39,6 +39,19 @@ function accessFor(options: { data: Audience; draft: Schedule; row: PositionRow 
   });
 }
 
+export function qualifiedReplacements(options: {
+  data: Audience;
+  draft: Schedule;
+  row: PositionRow;
+}) {
+  const { data, row } = options;
+  const access = accessFor(options);
+  const excluded = new Set([row.userId, ...(row.declinedUsers ?? [])]);
+  return [...data.accounts.values()].filter(
+    (person) => !excluded.has(person.userId) && access.eligible(person.userId),
+  );
+}
+
 /**
  * Finds qualified, available replacements for a linked opening.
  * @param scope Church and current transaction.
@@ -53,10 +66,7 @@ export async function availableReplacements(
   if (!row.teamId || !coverageDuty({ draft, row, now: Date.now() })) {
     return [];
   }
-  const access = accessFor(options);
-  const candidates = [...data.accounts.values()].filter(
-    (person) => person.userId !== row.userId && access.eligible(person.userId),
-  );
+  const candidates = qualifiedReplacements(options);
   if (!candidates.length) {
     return [];
   }
@@ -203,7 +213,12 @@ export async function opportunities(
     const { row, serviceTypeId } = draft;
     const access = staffingAccess({ teams, serviceTypeId, userId: actor.userId, target: row });
     const duty = coverageDuty({ draft, row, now });
-    if (!duty || !access.eligible(actor.userId) || row.userId === actor.userId) {
+    if (
+      !duty ||
+      !access.eligible(actor.userId) ||
+      row.userId === actor.userId ||
+      row.declinedUsers?.includes(actor.userId)
+    ) {
       return [];
     }
     const owner = assignee(row, accounts);

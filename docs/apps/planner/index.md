@@ -154,6 +154,20 @@ For example, assign Grace to the last opening and the open count drops to zero. 
 
 **Unfilled positions** shows unconfirmed positions with duties remaining, grouped by the month of the plan date. Use the month arrows to change months and **Next page** for more positions in the same month. Conflict warnings include duties on other pages and in other months. Select a row to open it in Teams.
 
+### Suggest volunteers for one or more plans {#automatic}
+
+1. Open a draft’s **Teams** tab for one plan, or **Overview** for several. Choose **Auto-schedule**. The Teams review covers all starts on that plan, even when the board is filtered to one time. Overview follows your dates, service type, series and season across pages and excludes the comparison period.
+2. Select up to 24 plans and optionally narrow the review to one team. Choose **Suggest volunteers**. You need assignment permission for the team. Delegated leaders see suggestions only for teams they actively lead.
+3. Review each numbered place, including the calls and service starts in the plan’s time zone. Choose another available volunteer or **Leave open**. Planner recalculates the other places around your choices. Check the revised proposals and any preference warnings before applying.
+4. Choose **Assign volunteers**. Planner checks the review again before saving the whole batch as unsent assignments. If the review is stale, refresh and make a new review. Filling a position closes its signup sheet. [Review and send requests](#messages) separately.
+5. To reverse the batch, choose **Undo assignments** on the same screen before navigating away or starting another batch. Only the original coordinator can undo it. All affected plans must still be unchanged, and the assignments must remain unsent with a future service. Undo restores earlier declines and signup sheets together. After a later change, open individual positions to make corrections.
+
+Planner considers open and declined places on linked ministry teams with a future service. It leaves custom positions, existing assignments, invitations and confirmations alone. Cancelled and archived plans are excluded. It checks active qualifications, unavailable dates, blocks, shared conflicts, other duties and the [monthly limits](#availability) for both the person and the team. Each new proposed duty counts in later checks, including on other plans.
+
+After your choices, Planner starts with the places that have the fewest options. It favors preferred weeks, service starts and confirmed household preferences, then lighter workloads and earlier **Last scheduled** dates. **Service days** counts distinct local dates already scheduled or proposed within four weeks either side of the first service start.
+
+Each suggestion explains what gave that volunteer priority over the next match, whether several people tied or whether only one qualified person was available. A gap explains whether the place lacks eligible members, available time or room within a monthly limit. You can leave a gap open for signup or discuss a manual exception.
+
 ### Open a signup sheet {#signup}
 
 1. In **Teams**, select an open or declined ministry position and choose **Open for signup**. You need permission to assign volunteers to that team. Repeat for each place you want to offer. Custom positions and labels have no qualification list and stay under coordinator control.
@@ -169,6 +183,7 @@ With both assignment and request permissions for the team, open **My schedule �
 - **Keep signup closed** leaves the decision to a coordinator. This is the default for new and existing teams.
 - **Reopen for signup** lists the position for other eligible volunteers.
 - **Reopen and notify eligible volunteers** also sends an inbox notice. Email and push follow the team message preferences and require the [notification worker](../../self-hosting.md#planner-notifications).
+- **Invite the best available replacement or reopen signup** sends one request automatically, using the team’s request text. The person must still accept. Planner skips anyone with a conflict, preference warning or earlier decline for that place in the same sequence. If the next person declines, Planner looks again. When nobody qualifies it opens signup without sending another invitation.
 
 The policy applies to future replies while its author retains permission. Changes to reminder text by a request coordinator leave the policy in place.
 
@@ -203,7 +218,7 @@ Use **Add date** for a whole day in each plan’s time zone. Existing dates keep
 2. Select **Part of the day** for specific hours. An earlier end time carries into the next day, including after the last date. A duty starting exactly when the block ends is clear. During a clock change, both occurrences of a repeated hour count and skipped minutes never match.
 3. Choose **Save changes**. Edit or remove an entry to change the whole pattern. A changed schedule or preference can add a warning to an existing request. Your replies and assignments stay intact.
 
-Open **Serving preferences** to set a monthly maximum for this church and individual teams you serve on. Leave a limit empty for no cap or enter zero to flag every service. Multiple roles or starts on one local service date count once. Rehearsals and other calls count toward availability conflicts only. Coordinators see counts that include unsent assignments and proposed rotations. Your personal warnings use requests you have received.
+Open **Serving preferences** to set a monthly maximum for this church and individual teams you serve on. Leave a limit empty for no cap or enter zero to exclude all service dates from automatic scheduling. Monthly limits block automatic proposals and replacements. Manual assignments and rotations show warnings so you can review exceptions. Multiple roles or starts on one local service date count once. Rehearsals and other calls count toward availability conflicts only. Coordinators see counts that include unsent assignments and proposed rotations. Your personal warnings use requests you have received.
 
 Choose preferred weeks of the month (1–7, 8–14, 15–21, 22–28, 29–31) and add preferred service starts in the plan’s local time. An empty list accepts any week or time. All selected service starts must fit. Coordinators see warning categories and can review exceptions. They cannot see your list of dates, limits or preferred times. If another device changed your settings, refresh and check them before saving again.
 
@@ -278,7 +293,7 @@ Individual requests and reminders use your saved notification language or the co
 - Scroll within the table for up to 12 plans per page. Use **Previous page** and **Next page** for more dates. On a phone, use **Previous plan** and **Next plan** to see one column at a time.
 - Collapse **Plan**, **Music** or **Teams** independently. Use **Rows** to show series, season, theme or worship leader, or hide readiness or positions. Use consistent series and season names in **Edit plan** to make filtering easier.
 
-**Check the dates before a batch.** Workload, copying and rotations use the selected dates and service type across all pages. They include plans hidden by **Sermon series** or **Season** and exclude the comparison period. **Plan multiple services** uses the dates you enter in its own form.
+**Check the dates before a batch.** Workload, copying and rotations use the selected dates and service type across all pages. They include plans hidden by **Sermon series** or **Season** and exclude the comparison period. [Auto-schedule](#automatic) uses only the filtered plans you select. **Plan multiple services** uses the dates you enter in its own form.
 
 ### Follow a cell to its plan
 

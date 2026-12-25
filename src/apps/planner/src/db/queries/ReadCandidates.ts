@@ -47,7 +47,7 @@ export async function candidateWarnings(
     });
 }
 
-async function lastScheduled(scope: ChurchScope, accounts: Accounts) {
+export async function lastScheduled(scope: ChurchScope, accounts: Accounts) {
   const localDay = sql`${plan.date} + coalesce((slot->>'dayOffset')::int, 0)`;
   const rows = await scope.db
     .select({

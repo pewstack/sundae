@@ -1,4 +1,6 @@
 import type {
+  AutomaticAction,
+  AutomaticResult,
   BatchReview,
   CommunicationActions,
   MailingActions,
@@ -17,7 +19,6 @@ import type {
   PlanSource,
   ReviewedPosition,
   PlannerActions,
-  PlannerResult,
   PlannerSnapshot,
   PlannerView,
   SongPlanActions,
@@ -47,6 +48,7 @@ import {
   readOverview,
   readCopyChoices,
   readCopySources,
+  automaticSchedule,
   planBatch,
   calendarGeneration,
   changeCalendar,
@@ -254,13 +256,13 @@ function revalidatePlanner() {
   revalidatePath('/[locale]/(auth)/(dashboard)/[organizationSlug]/[churchSlug]/planner', 'layout');
 }
 
-async function writePlanner<Input, Result extends PlannerResult | BatchReview>(
+async function writePlanner<Input, Result extends AutomaticResult | BatchReview>(
   write: (input: Input) => Promise<Result>,
   input: Input,
 ): Promise<Result | 'failed'> {
   try {
     const result = await write(input);
-    if (result === 'ok') {
+    if (result === 'ok' || (typeof result === 'object' && 'runId' in result)) {
       revalidatePlanner();
     }
     return result;
@@ -414,7 +416,7 @@ function communicationActions(target: Target): CommunicationActions {
   };
 }
 
-function inSelection(input: Mailing, plans: Mailing['plans']) {
+function inSelection(input: Pick<Mailing, 'plans'>, plans: Mailing['plans']) {
   return (
     Array.isArray(input?.plans) &&
     input.plans.length <= 24 &&
@@ -422,6 +424,26 @@ function inSelection(input: Mailing, plans: Mailing['plans']) {
       plans.some((allowed) => allowed.id === row?.id && allowed.version === row.version),
     )
   );
+}
+
+function automaticAction(target: Target, plans: Mailing['plans']): AutomaticAction {
+  return async (input) => {
+    'use server';
+    const current = await resolveAccess(target);
+    if (!current || !mayAssign(current.rights)) {
+      return 'unavailable';
+    }
+    const allowed =
+      input?.type === 'undo'
+        ? Array.isArray(input.planIds) &&
+          input.planIds.length <= 24 &&
+          input.planIds.every((id) => plans.some((plan) => plan.id === id))
+        : inSelection(input, plans);
+    if (!allowed) {
+      return 'conflict';
+    }
+    return await writePlanner(automaticSchedule, { ...current, input });
+  };
 }
 
 function mailingActions(target: Target, plans: Mailing['plans']): MailingActions {
@@ -693,6 +715,10 @@ function teamActions(options: {
       reviewedWarnings,
       ledPositions: team.positions.filter((entry) => entry.led).map((entry) => entry.id),
     }),
+    automatic:
+      options.canAssign && !team.withdrawOnly
+        ? automaticAction(target, [{ id: source.id, version: source.version }])
+        : undefined,
     candidates:
       options.canAssign && !team.withdrawOnly ? candidateAction(target, source) : undefined,
   };
@@ -716,7 +742,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   const published = !rights.canViewDrafts || Boolean(selected?.published);
   const { active } = snapshot;
   const source = planSource(active, published);
-  const { reviewedWarnings, candidates, schedule } = teamActions({
+  const { reviewedWarnings, candidates, schedule, automatic } = teamActions({
     target,
     source,
     team: rights.canViewTeam ? snapshot.team : undefined,
@@ -729,6 +755,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   const review = publisherReview(snapshot, access);
   const templates = view === 'templates';
   const actions: PlannerActions = {
+    automatic,
     mailing:
       source && schedule && (rights.canSendRequests || rights.canRequestLed)
         ? mailingActions(target, [{ id: source.id, version: source.version }])
@@ -804,6 +831,22 @@ export async function getOverviewAccess(
   const { period } = overview;
   const mailing = access.rights.canSendRequests || access.rights.canRequestLed;
   const actions: OverviewActions = {
+    automatic:
+      mayAssign(access.rights) && overview.team
+        ? automaticAction(
+            target,
+            overview.plans.flatMap((row) =>
+              row.draft &&
+              !row.cancelled &&
+              row.date >= period.from &&
+              row.date <= period.to &&
+              (!view.series || row.series === view.series) &&
+              (!view.season || row.season === view.season)
+                ? [{ id: row.id, version: row.draft.version }]
+                : [],
+            ),
+          )
+        : undefined,
     mailing: mailing
       ? mailingActions(
           target,

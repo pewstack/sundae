@@ -8,6 +8,7 @@ import {
   plannerPositionTable as position,
   plannerUnavailableTable as unavailable,
 } from '../index';
+import type { SchedulingCalendar } from './PreferenceWarnings';
 import { preferenceLookup } from './PreferenceWarnings';
 import { scheduleSlots } from './Slots';
 import type { ChurchScope, roster } from './Volunteers';
@@ -24,6 +25,7 @@ export async function dutyWarnings(
   options: {
     accounts: Awaited<ReturnType<typeof roster>>;
     users?: string[];
+    calendar?: SchedulingCalendar;
     omitPositionId?: string;
     intervals?: ProposedDuty['intervals'];
     proposals?: ProposedDuty[];
@@ -132,6 +134,7 @@ export async function dutyWarnings(
     proposals,
     omitPositionId,
     personal: !!personal,
+    calendar: options.calendar,
     now,
   });
   const byUser = Map.groupBy([...busy, ...proposals], (row) => row.userId);
