@@ -198,7 +198,12 @@ export const plannerChangeSchema = z.discriminatedUnion('type', [
     collectionId: id,
     collectionVersion: version.positive(),
   }),
-  z.strictObject({ type: z.literal('order'), ...target, order }),
+  z.strictObject({
+    type: z.literal('order'),
+    ...target,
+    order,
+    repeat: z.strictObject({ source: id, copy: id }).optional(),
+  }),
   z.strictObject({ type: z.literal('saveTemplate'), ...target, name: text(100).min(1) }),
   z.strictObject({ type: z.literal('useTemplate'), id, date, newId: id }),
   z.strictObject({ type: z.literal('copy'), ...target, date, newId: id }),

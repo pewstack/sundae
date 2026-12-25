@@ -13,7 +13,9 @@ import type {
 } from './Availability';
 import type { MailingActions } from './Communication';
 import type { LiveActions, LiveSlot } from './Live';
+import type { Attachment, MediaActions, MediaChoice } from './Media';
 
+export * from './Media';
 export type * from './Availability';
 export type * from './Live';
 export type * from './Communication';
@@ -95,7 +97,7 @@ export type Plan = PlanEdit & {
 };
 
 export type PlanDifference =
-  | { kind: 'first' | 'reordered' | 'target_changed' }
+  | { kind: 'media_changed' | 'first' | 'reordered' | 'target_changed' }
   | {
       kind: 'details';
       fields: (
@@ -210,6 +212,9 @@ export function servicesLayout(view: PlannerView) {
 }
 
 export type PlannerSnapshot = {
+  attachments?: Attachment[];
+  mediaChoices?: MediaChoice[];
+  recurring?: Record<string, { files: Attachment[]; choices: MediaChoice[] }>;
   types: ServiceType[];
   timezone: string;
   plans: PlanSummary[];
@@ -305,7 +310,7 @@ export type PlannerChange =
       collectionId: string;
       collectionVersion: number;
     })
-  | (Target & { type: 'order'; order: Plan['order'] })
+  | (Target & { type: 'order'; order: Plan['order']; repeat?: { source: string; copy: string } })
   | (Target & { type: 'saveTemplate'; name: string })
   | { type: 'useTemplate'; id: string; date: string; newId: string }
   | (Target & { type: 'copy'; date: string; newId: string })
@@ -324,6 +329,7 @@ export type PlannerResult =
   | 'duplicate_template'
   | 'service_in_use'
   | 'position_in_use'
+  | 'position_has_files'
   | 'schedule_locked'
   | 'review_schedule'
   | 'reschedule_access'
@@ -364,6 +370,7 @@ export type MusicActions = {
 };
 
 export type PlannerActions = {
+  media?: MediaActions;
   live?: LiveActions;
   draft?: DraftAction;
   repeat?: (input: Recurrence, fingerprint?: string) => Promise<BatchReview | PlannerResult>;

@@ -449,6 +449,9 @@ async function editPosition(options: {
     return 'ok';
   }
   if (change.type === 'remove') {
+    if (draft.media.some((pin) => pin.positionId === target.id)) {
+      return 'position_has_files';
+    }
     if (draft.order.items.some((item) => item.positionId === target.id)) {
       return 'position_in_use';
     }

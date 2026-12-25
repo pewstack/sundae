@@ -274,6 +274,85 @@ async function readTranslations(page: Page, link: string) {
 test.describe.configure({ mode: 'parallel' });
 
 test.describe('Planner', () => {
+  test('streams a private backing track to a phone only while the published reader has access', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow();
+    const reader = await browser.newPage({ viewport: { width: 360, height: 740 } });
+    const settings = await page.context().newPage();
+    const { link, member, saveRole } = await openPlannerRole({ settings, reader, baseURL });
+    await saveRole();
+    await page.goto(link);
+    await page.getByRole('button', { name: 'Attach to plan' }).click();
+    const dialog = page.getByRole('dialog');
+    const filename = 'Répétition.wav';
+    // Silent mono PCM, larger than both the action and proxy body limits.
+    const buffer = Buffer.alloc(14_400_044);
+    buffer.write('RIFF');
+    buffer.writeUInt32LE(buffer.length - 8, 4);
+    buffer.write('WAVEfmt ', 8);
+    buffer.writeUInt32LE(16, 16);
+    buffer.writeUInt16LE(1, 20);
+    buffer.writeUInt16LE(1, 22);
+    buffer.writeUInt32LE(8000, 24);
+    buffer.writeUInt32LE(16_000, 28);
+    buffer.writeUInt16LE(2, 32);
+    buffer.writeUInt16LE(16, 34);
+    buffer.write('data', 36);
+    buffer.writeUInt32LE(buffer.length - 44, 40);
+    await dialog
+      .getByLabel('Choose file')
+      .setInputFiles({ name: filename, mimeType: 'audio/wav', buffer });
+    await dialog.getByRole('button', { name: 'Upload file' }).click();
+    const attach = dialog.getByRole('button', { name: 'Attach file' });
+    await expect(attach).toBeEnabled();
+    await dialog.getByRole('searchbox').fill('Répét');
+    await dialog.getByRole('button', { name: 'Search files' }).click();
+    await attach.click();
+    await expect(dialog).toBeHidden();
+    const download = page.getByRole('link', { name: 'Download' });
+    await expect(download).toBeVisible();
+    const href = await download.getAttribute('href');
+    const path = href?.split('?')[0];
+    if (!path) {
+      throw new Error('Missing media link');
+    }
+    const denied = await reader.request.get(path);
+    expect(denied.status()).toBe(404);
+    await page.getByRole('button', { name: 'Member preview' }).click();
+    await approve(page, 'Publish plan');
+    await reader.goto(page.url());
+    await expect(reader.getByRole('button', { name: 'Media library' })).toHaveCount(0);
+    await reader.getByRole('button', { name: 'Preview file' }).click();
+    await expect
+      .poll(
+        async () =>
+          await reader.locator('audio').evaluate((node: HTMLAudioElement) => node.duration),
+      )
+      .toBeCloseTo(900);
+    const range = async () => await reader.request.get(path, { headers: { Range: 'bytes=8-15' } });
+    const part = await range();
+    expect(part.status()).toBe(206);
+    expect(part.headers()['content-range']).toBe(`bytes 8-15/${buffer.length}`);
+    expect(part.headers()['content-disposition']).toContain('inline');
+    expect(part.headers()['cache-control']).toContain('no-store');
+    const segment = await part.body();
+    expect(segment.toString()).toBe('WAVEfmt ');
+    const full = await reader.request.get(`${path}?download=1`);
+    expect(full.headers()['content-disposition']).toContain(
+      "attachment; filename*=UTF-8''R%C3%A9p%C3%A9tition.wav",
+    );
+    const downloaded = await full.body();
+    expect(downloaded.equals(buffer)).toBeTruthy();
+    await member.getByRole('checkbox', { name: 'Read Service plans' }).uncheck();
+    await saveRole();
+    const revoked = await range();
+    expect(revoked.status()).toBe(404);
+    await reader.close();
+  });
+
   test('runs Live across a phone, a director and a dedicated confidence monitor', async ({
     page,
     browser,

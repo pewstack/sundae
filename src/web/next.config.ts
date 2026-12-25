@@ -29,6 +29,14 @@ const baseConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT_STANDALONE === 'true' ? 'standalone' : undefined,
   // Let file tracing reach workspace packages outside this app directory
   outputFileTracingRoot: monorepoRoot,
+  // The optimizer caches derivatives. Keep private storage behind the authenticated route.
+  images: {
+    localPatterns: [
+      { pathname: '/_next/static/media/**' },
+      { pathname: '/assets/**' },
+      { pathname: '/brand/**' },
+    ],
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   reactCompiler: process.env.NODE_ENV === 'production', // Keep the development environment fast

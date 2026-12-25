@@ -2,6 +2,7 @@ import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, DrizzleQueryError, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type {
   Position,
+  MediaPin,
   PlanEdit,
   PlannerChange,
   PlannerResult,
@@ -10,6 +11,7 @@ import type {
   ServiceType,
   TeamCalls,
 } from '../../contracts';
+import { attachmentLimit } from '../../contracts/Media';
 import { copySchedule, reconcileOrder, validOrderScope } from '../../Order';
 import { canChangePlan } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
@@ -385,6 +387,28 @@ async function validMembers(
   return true;
 }
 
+function orderMedia(options: {
+  current: { order: ServiceOrder; media: MediaPin[] };
+  order: ServiceOrder;
+  repeat?: { source: string; copy: string };
+}) {
+  const { current, order, repeat } = options;
+  const kept = new Set(order.items.map((row) => row.id));
+  const media = current.media.filter((pin) => !pin.itemId || kept.has(pin.itemId));
+  if (repeat) {
+    if (
+      !kept.has(repeat.source) ||
+      !kept.has(repeat.copy) ||
+      current.order.items.some((item) => item.id === repeat.copy)
+    ) {
+      return null;
+    }
+    const copied = media.filter((pin) => pin.itemId === repeat.source);
+    media.push(...copied.map((pin) => ({ ...pin, itemId: repeat.copy })));
+  }
+  return media.length <= attachmentLimit ? media : null;
+}
+
 async function saveOrder(
   scope: Scope,
   change: Extract<PlannerChange, { type: 'order' | 'importCollection' | 'appendSong' }>,
@@ -392,7 +416,7 @@ async function saveOrder(
   const { db, churchId } = scope;
   const target = and(planTarget(churchId, change), eq(plan.archived, false));
   const [current] = await db
-    .select({ times: plan.times, order: plan.order, cancelled: plan.cancelled })
+    .select({ times: plan.times, order: plan.order, cancelled: plan.cancelled, media: plan.media })
     .from(plan)
     .where(target)
     .for('update');
@@ -434,9 +458,17 @@ async function saveOrder(
       }
     }
   }
+  const media = orderMedia({
+    current,
+    order,
+    repeat: change.type === 'order' ? change.repeat : undefined,
+  });
+  if (!media) {
+    return 'invalid_order';
+  }
   const [updated] = await db
     .update(plan)
-    .set({ order, version: change.version + 1 })
+    .set({ order, version: change.version + 1, media })
     .where(target)
     .returning({ id: plan.id });
   return updated ? 'ok' : 'conflict';
@@ -459,6 +491,7 @@ async function reusePlan(
     timezone,
     venue,
     ...copySchedule({
+      media: source.media,
       times: source.times,
       teamCalls: source.teamCalls,
       order,
@@ -513,7 +546,7 @@ export async function publishPlan(
     return 'conflict';
   }
   const [type] = await db
-    .select({ name: serviceType.name })
+    .select({ name: serviceType.name, media: serviceType.media })
     .from(serviceType)
     .where(
       and(
@@ -561,6 +594,7 @@ export async function publishPlan(
     order,
     leaders,
     serviceName: type.name,
+    media: [...type.media, ...draft.media],
     version: change.version + 1,
   };
   const changes = planChanges(next, previous);
@@ -723,6 +757,7 @@ async function applyChange(scope: Editor, change: PlannerChange): Promise<Planne
       scripture: '',
       notes: '',
       ...copySchedule({
+        media: source.media,
         times: source.times,
         teamCalls: source.teamCalls,
         positions: source.positions,

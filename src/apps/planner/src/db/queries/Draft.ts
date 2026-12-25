@@ -75,6 +75,7 @@ async function readSource(scope: Scope, type: ServiceType, source: DraftSource) 
     return row;
   }
   return {
+    media: [],
     timezone: type.timezone,
     venue: type.venue,
     times: [
@@ -98,7 +99,7 @@ export async function draftBasis(scope: Scope, type: ServiceType, source: DraftS
   if (!base) {
     return 'conflict' as const;
   }
-  const { times, timezone, venue, teamCalls } = base;
+  const { times, timezone, venue, teamCalls, media } = base;
   const order = await reusableOrder(scope, base.order);
   if (!validOrderScope(order, times)) {
     return 'invalid_order' as const;
@@ -124,6 +125,7 @@ export async function draftBasis(scope: Scope, type: ServiceType, source: DraftS
       teamCalls,
       order,
       definitions,
+      media,
     ]),
   );
   const manual = revisionIds(base.order).length - revisionIds(order).length;
@@ -134,7 +136,7 @@ export async function draftBasis(scope: Scope, type: ServiceType, source: DraftS
     details: 'details' in base ? base.details : undefined,
     timezone,
     venue,
-    schedule: { times, order, positions, teamCalls },
+    schedule: { times, order, positions, teamCalls, media },
   };
 }
 
@@ -175,7 +177,7 @@ export async function prepareDraft(
     ...base,
     timezone: edit.timezone,
     venue: edit.venue,
-    schedule: { times, order, positions, teamCalls },
+    schedule: { times, order, positions, teamCalls, media: base.schedule.media },
   };
 }
 

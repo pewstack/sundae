@@ -1,4 +1,5 @@
 import type {
+  MediaActions,
   AutomaticAction,
   LiveActions,
   LiveAudience,
@@ -42,6 +43,8 @@ import {
   plannerRights,
 } from '@sundae/app-planner/permissions';
 import {
+  searchMedia,
+  changeMedia,
   readMusicHistory,
   readLive,
   changeLive,
@@ -268,6 +271,60 @@ function musicActions(options: {
 
 function revalidatePlanner() {
   revalidatePath('/[locale]/(auth)/(dashboard)/[organizationSlug]/[churchSlug]/planner', 'layout');
+}
+
+function mediaReview(options: {
+  media?: MediaActions;
+  published: boolean;
+  snapshot: PlannerSnapshot;
+}) {
+  const { media, published, snapshot } = options;
+  const { active, types, attachments } = snapshot;
+  const serviceTypeVersion =
+    !published && active
+      ? types.find((type) => type.id === active.serviceTypeId)?.version
+      : undefined;
+  const publisherFiles = !published && Boolean(attachments?.length);
+  const mediaGrant = media ? 'canManageMedia' : publisherFiles && 'canPublish';
+  return { mediaGrant, serviceTypeVersion } as const;
+}
+
+function libraryActions(
+  target: Target,
+  published: boolean,
+  rights: ReturnType<typeof plannerRights>,
+): MediaActions | undefined {
+  if (published || !rights.canManageMedia) {
+    return undefined;
+  }
+  return {
+    churchId: target.churchId,
+    userId: target.userId,
+    search: async (input) => {
+      'use server';
+      const current = await resolveAccess(target);
+      return current?.rights.canManageMedia
+        ? await privateRead('media library', searchMedia({ ...current, input }))
+        : null;
+    },
+    change: async (change) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current?.rights.canManageMedia) {
+        return 'unavailable';
+      }
+      try {
+        const result = await changeMedia({ ...current, storage: appRuntime.storage, change });
+        if (result === 'ok' && (change.type === 'attach' || change.type === 'detach')) {
+          revalidatePlanner();
+        }
+        return result;
+      } catch {
+        appRuntime.logger.error('Planner media change failed');
+        return 'failed';
+      }
+    },
+  };
 }
 
 async function writePlanner<Input, Result extends AutomaticResult | BatchReview>(
@@ -918,7 +975,10 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   const review = publisherReview(snapshot, access);
   const templates = view === 'templates';
   const creating = !published && rights.canCreate;
+  const media = libraryActions(target, published, rights);
+  const { mediaGrant, serviceTypeVersion } = mediaReview({ media, published, snapshot });
   const actions: PlannerActions = {
+    media,
     ...creationActions(target, creating),
     live: planLiveActions({ target, snapshot, backstage: rights.canViewBackstage }),
     previewReschedule: rescheduleAction({ target, source, rights }),
@@ -957,6 +1017,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
       if (
         !current ||
         (!published && !current.rights.canViewDrafts) ||
+        (mediaGrant && !current.rights[mediaGrant]) ||
         (templates && !current.rights.canViewTemplates) ||
         (creating && !current.rights.canCreate) ||
         (coordinator && !current.coordinatorId) ||
@@ -967,7 +1028,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
         return null;
       }
       return source
-        ? await planStatus({ ...current, target: source, reviewedWarnings })
+        ? await planStatus({ ...current, target: source, reviewedWarnings, serviceTypeVersion })
         : {
             music: Boolean(current.songs),
             changed: false,

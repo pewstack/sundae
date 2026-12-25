@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { foreignKey, jsonb, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
-import type { PlanTime, Position, ServiceOrder, TeamCalls } from '../../contracts';
+import type { MediaPin, PlanTime, Position, ServiceOrder, TeamCalls } from '../../contracts';
 import { plannerServiceTypeTable } from './PlannerServiceType';
 
 export const plannerTemplateTable = pgTable(
@@ -8,6 +8,7 @@ export const plannerTemplateTable = pgTable(
   {
     churchId: text('church_id').notNull(),
     id: text('id').notNull(),
+    media: jsonb('media').$type<MediaPin[]>().default([]).notNull(),
     name: text('name').notNull(),
     serviceTypeId: text('service_type_id').notNull(),
     timezone: text('timezone').notNull(),

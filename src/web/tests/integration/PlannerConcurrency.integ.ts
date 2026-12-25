@@ -6,12 +6,14 @@ import type {
   Dispatch,
   OrderItem,
   PlannerResult,
+  MediaResult,
   ServiceOrder,
 } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import { plannerRights } from '@sundae/app-planner/permissions';
 import {
   changePlanner,
+  changeMedia,
   changeLive,
   readLive,
   previewMailing,
@@ -31,6 +33,7 @@ import {
 } from '@sundae/app-planner/queries';
 import type { Database } from '@sundae/libs/db';
 import { fullPermissionSet } from '@sundae/libs/registry';
+import { createFileStorage } from '@sundae/libs/storage';
 import { deliverEmail } from '@/libs/EmailTransport';
 import { waitForBlockedQueries, withPostgres } from './PostgresFixture';
 import { initializeSongs } from './SongsFixture';
@@ -222,7 +225,7 @@ async function revokeWhileQueued(
   db: Database,
   options: {
     lock: 'planner_plan' | 'planner_publication';
-    write: () => Promise<PlannerResult>;
+    write: () => Promise<PlannerResult | MediaResult>;
     revoke: string;
   },
 ) {
@@ -329,6 +332,47 @@ test.describe('Planner rescheduling', () => {
       expect(schedule?.duties[0]?.venue).toBe('');
       const deliveries = await db.$client.query('SELECT id FROM planner_delivery');
       expect(deliveries.rows).toEqual([]);
+    });
+  });
+});
+
+test.describe('Planner media access', () => {
+  test('rechecks library access after a concurrent draft edit releases its lock', async () => {
+    await withPostgres(async (db) => {
+      const { id } = await createPlan(db);
+      const fileId = crypto.randomUUID();
+      await db.$client.query(`
+        UPDATE church_role SET permission =
+          '{"planner.plans":["read"],"planner.drafts":["read","write"],"planner.media":["write"]}'
+          WHERE id = 'north-member';
+        INSERT INTO planner_asset (church_id,id,title,latest) VALUES ('north','asset','Stage',1);
+        INSERT INTO planner_file (church_id,id,asset_id,revision,filename,content_type,size)
+          VALUES ('north','${fileId}','asset',1,'Cue.pdf','application/pdf',8);
+      `);
+      const storage = createFileStorage({ directory: test.info().outputPath('files') });
+      const actor = { db, storage, churchId: 'north', userId: 'reader' };
+      const target = { type: 'plan', id, version: 1 };
+      const change = { type: 'attach', target, fileId };
+      const result = await revokeWhileQueued(db, {
+        lock: 'planner_plan',
+        write: async () => await changeMedia({ ...actor, change }),
+        revoke:
+          "UPDATE church_role SET permission = (permission::jsonb - 'planner.media')::text WHERE id = 'north-member'",
+      });
+      expect(result).toBe('unavailable');
+      const draft = await db.$client.query('SELECT media, version FROM planner_plan');
+      expect(draft.rows).toEqual([{ media: [], version: 1 }]);
+
+      const owner = { ...actor, userId: 'editor' };
+      // While the file is locked, deletion must never pass a just-committed reference.
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute('SELECT id FROM planner_file FOR SHARE');
+        const remove = changeMedia({ ...owner, change: { type: 'delete', fileId } });
+        await waitForBlockedQueries(db, 1);
+        await tx.execute(`UPDATE planner_plan SET media = '[{"fileId":"${fileId}"}]'`);
+        return { remove };
+      });
+      expect(await pending.remove).toBe('media_used');
     });
   });
 });

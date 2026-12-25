@@ -3,6 +3,8 @@ import type { OrderItem, Plan, PlannerSnapshot, Rotation } from '@sundae/app-pla
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
   changeMinistry,
+  searchMedia,
+  changeMedia,
   previewMailing,
   previewReschedule,
   sendMailing,
@@ -228,6 +230,29 @@ describe(getPlannerAccess, () => {
     vi.mocked(getSession, partial).mockResolvedValue({ user: { id: 'guest' } });
     await expect(viewer.actions.live?.load(poll)).resolves.toBeNull();
     expect(changeLive).not.toHaveBeenCalled();
+  });
+
+  it('omits library controls from the member view', async () => {
+    grant({ ...drafts, 'planner.media': ['write'] });
+    const published = await getPlannerAccess(params, member);
+    expect(published.actions.media).toBeUndefined();
+  });
+
+  it('binds library actions to the church and rechecks access after revocation', async () => {
+    grant({ ...drafts, 'planner.media': ['write'] });
+    const { actions } = await getPlannerAccess(params, list);
+    const input = { query: 'Guide', page: 0 };
+    await actions.media?.search(input);
+    expect(searchMedia).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ churchId: church.id, userId: 'planner', input }),
+    );
+    grant(drafts);
+    await expect(actions.media?.search(input)).resolves.toBeNull();
+    await expect(
+      actions.media?.change({ type: 'delete', fileId: crypto.randomUUID() }),
+    ).resolves.toBe('unavailable');
+    expect(changeMedia).not.toHaveBeenCalled();
+    await expect(actions.verify()).resolves.toBeNull();
   });
 
   it('rechecks draft creation access from Services and Compare weeks', async () => {

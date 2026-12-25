@@ -1,8 +1,10 @@
 import { Socket } from 'node:net';
+import { Readable } from 'node:stream';
 import { mock } from 'node:test';
 import { expect, test } from '@playwright/test';
 import { createChurch, setChurchTimezone } from '@sundae/app-churches/queries';
 import type {
+  MediaChange,
   OrderItem,
   Dispatch,
   ScheduleChange,
@@ -17,6 +19,10 @@ import { planTarget, selectablePlans } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import { plannerRights } from '@sundae/app-planner/permissions';
 import {
+  changeMedia,
+  searchMedia,
+  readMediaObject,
+  uploadMedia,
   calendarGeneration,
   previewMailing,
   previewReschedule,
@@ -58,6 +64,7 @@ import type { CollectionEdit, SongEdit } from '@sundae/app-songs/contracts';
 import { changeSongs, lookupSong, readCollectionChoices } from '@sundae/app-songs/queries';
 import type { Database } from '@sundae/libs/db';
 import { fullPermissionSet } from '@sundae/libs/registry';
+import { createFileStorage } from '@sundae/libs/storage';
 import { deliverEmail } from '@/libs/EmailTransport';
 import { openStore } from './StoreFixture';
 
@@ -1014,6 +1021,286 @@ test.describe('Planner publication', () => {
     store = await resetPlanner();
     expect(await store.save({ type: 'serviceType', serviceType })).toBe('ok');
     expect(await store.save({ type: 'plan', plan })).toBe('ok');
+  });
+
+  test('cleans up failed uploads and hides retired versions while object removal is retried', async () => {
+    const { db } = store;
+    const storage = createFileStorage({ directory: test.info().outputPath('private') });
+    const actor = { ...north, db, storage };
+    const upload = async (input: { filename: string; size: number; assetId?: string }) =>
+      await uploadMedia({
+        ...actor,
+        input,
+        body: Readable.from([Buffer.from('%PD'), Buffer.from('F-1.6')]),
+      });
+    const pdf = { filename: 'Report.pdf', size: 8 };
+    expect(await upload({ ...pdf, filename: 'Report.png' })).toBe('media_format');
+    expect(await upload({ ...pdf, size: 9 })).toBe('media_size');
+    expect(await upload({ ...pdf, assetId: crypto.randomUUID() })).toBe('conflict');
+    const input = { query: '', page: 0 };
+    expect(await searchMedia({ ...actor, input })).toMatchObject({ results: [] });
+    expect(await upload(pdf)).toBe('ok');
+    const result = await searchMedia({ ...actor, input });
+    const version = result?.results[0];
+    if (!version) {
+      throw new Error('Missing PDF');
+    }
+    const { assetId, id } = version;
+    await db.$client.query(
+      "INSERT INTO church_app (id,church_id,app_id,enabled) VALUES ('other','south','planner',true)",
+    );
+    const other = { ...actor, churchId: south.churchId };
+    expect(await searchMedia({ ...other, input })).toMatchObject({ results: [] });
+    expect(await readMediaObject({ ...other, organizationId: 'org', id })).toBeNull();
+    expect(await changeMedia({ ...other, change: { type: 'delete', fileId: id } })).toBe(
+      'conflict',
+    );
+    const rename = { type: 'rename', assetId, title: 'Rehearsal' };
+    expect(await changeMedia({ ...actor, change: rename })).toBe('ok');
+    expect(await searchMedia({ ...actor, input: { ...input, query: 'REHEARSAL' } })).toMatchObject({
+      results: [{ filename: pdf.filename, contentType: 'application/pdf' }],
+    });
+    const change = { type: 'delete', fileId: id };
+    const unavailable = {
+      ...storage,
+      remove: () => {
+        throw new Error('Disconnected');
+      },
+    };
+    await expect(changeMedia({ ...actor, change, storage: unavailable })).rejects.toThrow(
+      'Disconnected',
+    );
+    expect(await readMediaObject({ ...actor, organizationId: 'org', id })).toBeNull();
+    expect(await searchMedia({ ...actor, input })).toMatchObject({ results: [{ deleting: true }] });
+    expect(await changeMedia({ ...actor, change })).toBe('ok');
+    expect(await changeMedia({ ...actor, change: rename })).toBe('conflict');
+    expect(await searchMedia({ ...actor, input })).toMatchObject({ results: [] });
+  });
+
+  test('retains the file on a repeated item when the original is removed and releases it on detach', async () => {
+    const { db } = store;
+    const storage = createFileStorage({ directory: test.info().outputPath('private') });
+    const actor = { ...north, db, storage };
+    const input = { filename: 'Cue.txt', size: 3 };
+    expect(await uploadMedia({ ...actor, input, body: Readable.from([Buffer.from('Cue')]) })).toBe(
+      'ok',
+    );
+    const found = await searchMedia({ ...actor, input: { query: 'Cue', page: 0 } });
+    const fileId = found?.results[0]?.id;
+    if (!fileId) {
+      throw new Error('Missing cue');
+    }
+    const edit = async (change: MediaChange) => await changeMedia({ ...actor, change });
+    const original = baptism(plan.times[0]?.id ?? '');
+    const copy = { ...original, id: crypto.randomUUID() };
+    const save = async (
+      version: number,
+      items: OrderItem[],
+      repeat?: { source: string; copy: string },
+    ) =>
+      await store.save({
+        type: 'order',
+        id: plan.id,
+        version,
+        order: { items, targetMinutes: null },
+        repeat,
+      });
+    expect(await save(1, [original])).toBe('ok');
+    const target = { type: 'plan' as const, id: plan.id, itemId: original.id, version: 2 };
+    expect(await edit({ type: 'attach', target, fileId })).toBe('ok');
+    expect(await edit({ type: 'attach', target: { ...target, version: 3 }, fileId })).toBe(
+      'media_duplicate',
+    );
+    expect(await save(3, [original, copy], { source: original.id, copy: copy.id })).toBe('ok');
+    expect(await save(4, [copy])).toBe('ok');
+    const remaining = await store.read(view);
+    expect(remaining?.attachments).toMatchObject([{ id: fileId, itemId: copy.id }]);
+    expect(await edit({ type: 'delete', fileId })).toBe('media_used');
+    expect(
+      await edit({ type: 'detach', fileId, target: { ...target, version: 5, itemId: copy.id } }),
+    ).toBe('ok');
+    expect(await edit({ type: 'delete', fileId })).toBe('ok');
+  });
+
+  test('pins recurring, plan and position files through publication, replacement and withdrawal', async () => {
+    const { db } = store;
+    const storage = createFileStorage({ directory: test.info().outputPath('objects') });
+    const actor = { ...north, db, storage };
+    const search = async (query: string) =>
+      await searchMedia({ ...actor, input: { query, page: 0 } });
+    const upload = async (filename: string, assetId?: string) => {
+      const bytes = Buffer.from('Sunday production notes');
+      expect(
+        await uploadMedia({
+          ...actor,
+          input: { filename, size: bytes.length, assetId },
+          body: Readable.from([bytes]),
+        }),
+      ).toBe('ok');
+      const found = await search(filename);
+      const [version] = found?.results ?? [];
+      if (!version) {
+        throw new Error('Missing media version');
+      }
+      return version;
+    };
+    const first = await upload('Stage cues.txt');
+    const second = await upload('Revised.txt', first.assetId);
+    const slides = await upload('Slides.pptx');
+    const restricted = await upload('Projection.txt');
+    expect(second.revision).toBe(2);
+    expect(await search('STAGE')).toMatchObject({ results: [{ id: second.id }, { id: first.id }] });
+    const edit = async (change: MediaChange) => await changeMedia({ ...actor, change });
+    const read = async (id: string, organizationId = 'org') =>
+      await readMediaObject({ ...reader, db, organizationId, id });
+    await db.$client.query(`
+      INSERT INTO organization_member (id,user_id,organization_id,role) VALUES ('b','musician','org','member');
+      INSERT INTO church_member (id,church_id,user_id) VALUES ('direct','north','musician');
+      INSERT INTO church_role (id,church_id,name,permission) VALUES ('read','north','member','{"planner.plans":["read"]}');
+    `);
+    expect(
+      await searchMedia({ ...actor, userId: 'musician', input: { query: '', page: 0 } }),
+    ).toBeNull();
+    expect(
+      await changeMedia({
+        ...actor,
+        userId: 'musician',
+        change: { type: 'delete', fileId: first.id },
+      }),
+    ).toBe('unavailable');
+    const positionId = crypto.randomUUID();
+    await db.$client.query(
+      `INSERT INTO planner_position (church_id,plan_id,id,name,user_id,membership,status)
+      VALUES ('north',$1,$2,'Projection','musician','["b","direct"]','assigned')`,
+      [plan.id, positionId],
+    );
+    const item = baptism(plan.times[0]?.id ?? '');
+    const order = { items: [item], targetMinutes: null };
+    expect(await store.save({ type: 'order', id: plan.id, version: 1, order })).toBe('ok');
+    const recurring = { type: 'service', id: serviceType.id, version: 1 } as const;
+    const target = { type: 'plan', id: plan.id, version: 2 } as const;
+    expect(await edit({ type: 'attach', target: recurring, fileId: first.id })).toBe('ok');
+    expect(await edit({ type: 'attach', target, fileId: slides.id })).toBe('ok');
+    expect(await edit({ type: 'attach', target, fileId: second.id })).toBe('conflict');
+    const itemTarget = { ...target, version: 3, itemId: item.id };
+    expect(
+      await edit({
+        type: 'attach',
+        target: itemTarget,
+        fileId: restricted.id,
+        positionId: crypto.randomUUID(),
+      }),
+    ).toBe('invalid');
+    expect(
+      await edit({ type: 'attach', target: itemTarget, fileId: restricted.id, positionId }),
+    ).toBe('ok');
+    expect(await read(first.id)).toBeNull();
+    expect(JSON.stringify(await store.read(view, reviewer))).not.toContain(first.filename);
+    const approveFiles = async (version: number, serviceTypeVersion: number) =>
+      await changePlanner({
+        db,
+        ...north,
+        publisher,
+        change: { ...approve, version, serviceTypeVersion },
+      });
+    const review = { ...actor, target: { source: 'draft' as const, id: plan.id, version: 4 } };
+    expect(await planStatus({ ...review, serviceTypeVersion: 1 })).toMatchObject({ changed: true });
+    expect(await planStatus({ ...review, serviceTypeVersion: 2 })).toMatchObject({
+      changed: false,
+    });
+    expect(await approveFiles(4, 1)).toBe('conflict');
+    expect(await approveFiles(4, 2)).toBe('ok');
+    expect(await read(first.id)).toMatchObject({ id: first.id });
+    expect(await read(first.id, 'other')).toBeNull();
+    expect(await read(restricted.id)).toBeNull();
+    const published = async () => await store.read({ ...view, published: true }, reader);
+    expect(JSON.stringify(await published())).not.toContain(restricted.id);
+    await db.$client.query("UPDATE planner_position SET status='pending'");
+    expect(await read(restricted.id)).toMatchObject({ id: restricted.id });
+    const invitation = await published();
+    expect(invitation?.attachments?.map((row) => row.id)).toEqual([
+      first.id,
+      slides.id,
+      restricted.id,
+    ]);
+    expect(JSON.stringify(await published())).not.toContain(positionId);
+    await db.$client.query("UPDATE planner_position SET status='declined'");
+    expect(await read(restricted.id)).toBeNull();
+    await db.$client.query("UPDATE planner_position SET status='accepted', membership='former'");
+    expect(await read(restricted.id)).toBeNull();
+    expect(
+      await edit({
+        type: 'attach',
+        target: { ...recurring, version: 2 },
+        fileId: second.id,
+        replace: first.id,
+      }),
+    ).toBe('ok');
+    expect(await store.read(view)).toMatchObject({ pendingChanges: [{ kind: 'media_changed' }] });
+    expect(await store.read(past)).toMatchObject({
+      plans: [{ publication: 'unpublished_changes' }],
+    });
+    expect(await read(second.id)).toBeNull();
+    expect(await edit({ type: 'delete', fileId: first.id })).toBe('media_used');
+    expect(await approveFiles(5, 3)).toBe('ok');
+    expect(await read(first.id)).toBeNull();
+    expect(await read(second.id)).toMatchObject({ filename: second.filename });
+    expect(await edit({ type: 'delete', fileId: first.id })).toBe('ok');
+    expect(await storage.get(first.url.slice('/api/storage/'.length))).toBeUndefined();
+    async function verifyCopies() {
+      expect(
+        await store.save({ type: 'saveTemplate', name: 'Production', version: 6, id: plan.id }),
+      ).toBe('ok');
+      const setup = await store.read('templates');
+      const template = setup?.templates?.[0];
+      const newId = crypto.randomUUID();
+      expect(
+        await store.save({
+          type: 'useTemplate',
+          id: template?.id ?? '',
+          newId,
+          date: '2034-01-08',
+        }),
+      ).toBe('ok');
+      const copy = await store.read({ ...upcoming, plan: newId });
+      const linked = copy?.attachments?.find((pin) => pin.id === restricted.id);
+      if (!linked || !copy?.active) {
+        throw new Error('Missing copied item file');
+      }
+      expect(linked.itemId).toBe(copy.active.order.items[0]?.id);
+      expect(linked.itemId).not.toBe(item.id);
+      expect(linked.positionId).toBe(copy?.mediaChoices?.[0]?.id);
+      expect(linked.positionId).not.toBe(positionId);
+      expect(
+        await copyItems({
+          ...actor,
+          input: {
+            source: { id: plan.id, version: 6 },
+            destination: { id: newId, version: 1 },
+            items: [item.id],
+          },
+        }),
+      ).toBe('ok');
+      const compared = await store.read({ ...upcoming, plan: newId });
+      expect(compared?.attachments?.filter((pin) => pin.itemId).map((pin) => pin.itemId)).toEqual(
+        compared?.active?.order.items.map((row) => row.id),
+      );
+    }
+    await verifyCopies();
+    expect(
+      await changePlanner({
+        ...actor,
+        publisher,
+        change: { type: 'cancel', id: plan.id, version: 6, cancelled: true },
+      }),
+    ).toBe('ok');
+    expect(await read(second.id)).toBeNull();
+    expect(await published()).toMatchObject({ attachments: [] });
+    await db.$client.query('DELETE FROM planner_plan');
+    expect(await edit({ type: 'delete', fileId: restricted.id })).toBe('media_used');
+    await db.$client.query("UPDATE church_app SET enabled=false WHERE app_id='planner'");
+    expect(await readMediaObject({ ...actor, organizationId: 'org', id: second.id })).toBeNull();
+    expect(await search('')).toBeNull();
   });
 
   test('keeps Live on the approved start through draft edits, republication and a time change', async () => {
@@ -6650,6 +6937,58 @@ test.describe('Ministry teams', () => {
       role,
     };
   }
+
+  test('limits a recurring file to invited seats of a currently qualified ministry role', async () => {
+    const { scope, keys, member, manage, store } = await setup();
+    const storage = createFileStorage({ directory: test.info().outputPath('team') });
+    const actor = { ...scope, storage };
+    const { db } = scope;
+    const filename = 'Keys.key';
+    expect(
+      await uploadMedia({
+        ...actor,
+        input: { filename, size: 5 },
+        body: Readable.from([Buffer.from('stage')]),
+      }),
+    ).toBe('ok');
+    const libraryPage = await searchMedia({ ...scope, input: { query: '', page: 0 } });
+    const fileId = libraryPage?.results[0]?.id;
+    const typePage = await readPlanner({ ...scope, rights: admin });
+    const role = typePage?.recurring?.[serviceType.id]?.choices.find(
+      (choice) => choice.id === keys.teamPositionId,
+    );
+    if (!role || !fileId) {
+      throw new Error('Missing recurring destination');
+    }
+    const target = { type: 'service', id: serviceType.id, version: 1 };
+    const change = { type: 'attach', target, teamId, positionId: role.id, fileId };
+    expect(await changeMedia({ ...actor, change })).toBe('ok');
+    expect(
+      await changePlanner({
+        ...scope,
+        rights: admin,
+        publisher: { id: 'editor', name: 'Sam' },
+        change: { type: 'publish', id: draft.id, version: 1, serviceTypeVersion: 2 },
+      }),
+    ).toBe('ok');
+    const view = { ...upcoming, published: true, plan: draft.id };
+    const open = async () =>
+      await readMediaObject({ ...reader, db, id: fileId, organizationId: 'org' });
+    expect(await open()).toBeNull();
+    await db.$client.query(`UPDATE planner_position SET status='accepted', user_id='musician',
+      membership='["b","m"]' WHERE name='Drums'`);
+    expect(await open()).toBeNull();
+    await db.$client.query(
+      `UPDATE planner_position SET status='pending', user_id='musician',
+      membership='["b","m"]' WHERE id=$1`,
+      [keys.id],
+    );
+    expect(await open()).toMatchObject({ filename });
+    expect(await store.read(view, reader)).toMatchObject({ attachments: [{ filename }] });
+    expect(await manage({ ...member('musician', 5), positionIds: [] })).toBe('ok');
+    expect(await open()).toBeNull();
+    expect(await store.read(view, reader)).toMatchObject({ attachments: [] });
+  });
 
   async function sheet() {
     const fixture = await setup();

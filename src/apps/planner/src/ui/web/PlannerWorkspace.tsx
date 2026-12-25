@@ -19,6 +19,8 @@ import type {
 } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { dateAtOffset, localDate } from '../../Schedule';
+import { LibraryDialog } from './MediaLibrary';
+import type { Library } from './MediaLibrary';
 import { CreationWorkspace, initialPlanDay, NewPlan } from './NewPlan';
 import { PlanDetail } from './PlanDetail';
 import { PlanList } from './PlanList';
@@ -187,6 +189,7 @@ function workspaceSection(options: {
 }
 
 type WorkspaceProps = {
+  library?: Library;
   churchName: string;
   rights: PlannerRights;
   monitorLink?: (time: LiveTime, display: LiveAudience) => string;
@@ -275,7 +278,7 @@ function listView(view: PlannerView, canViewDrafts: boolean): PlannerView {
 type ContentProps = WorkspaceProps & { navigation: PlanNavigation };
 
 function IndexHeader(
-  props: Pick<WorkspaceProps, 'view' | 'snapshot' | 'churchName' | 'rights'> & {
+  props: Pick<WorkspaceProps, 'view' | 'snapshot' | 'churchName' | 'rights' | 'library'> & {
     refresh: React.ReactNode;
     onSave: PlannerActions['change'];
   },
@@ -295,6 +298,7 @@ function IndexHeader(
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
           {props.refresh}
+          {setup && props.library && <LibraryDialog actions={props.library} />}
           {setup && view && initial && props.rights.canCreate && (
             <NewPlan initial={initial} day={initialPlanDay(view, snapshot)} />
           )}
@@ -418,6 +422,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
         {!disconnected && warning}
         <PlanDetail
           key={active.id}
+          library={props.library}
           disconnected={disconnected}
           plan={active}
           {...selection}
@@ -469,6 +474,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
   const index = (
     <div data-private="" className="wrap-anywhere">
       <IndexHeader
+        library={props.library}
         view={view}
         snapshot={snapshot}
         churchName={props.churchName}
@@ -492,7 +498,13 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       )}
       {templates && <Templates templates={templates} types={types} rights={rights} />}
       {section === 'service_types' && (
-        <ServiceTypes types={types} canEdit={rights.canManageTypes} onSave={save} />
+        <ServiceTypes
+          library={props.library}
+          recurring={snapshot.recurring}
+          types={types}
+          canEdit={rights.canManageTypes}
+          onSave={save}
+        />
       )}
     </div>
   );

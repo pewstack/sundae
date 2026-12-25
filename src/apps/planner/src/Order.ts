@@ -1,5 +1,6 @@
 import type {
   CallRules,
+  MediaPin,
   TeamCalls,
   MusicPlacement,
   OrderItem,
@@ -78,7 +79,16 @@ export function reconcileOrder(order: ServiceOrder, times: PlanTime[]) {
   return items.some((item) => item.serviceIds?.length === 0) ? null : { ...order, items };
 }
 
+function mediaTarget(ids: Map<string, string | undefined>, id: string) {
+  const next = ids.get(id);
+  if (!next) {
+    throw new Error('Missing media target');
+  }
+  return next;
+}
+
 export function copySchedule(source: {
+  media?: MediaPin[];
   times: PlanTime[];
   order: ServiceOrder;
   positions?: Position[];
@@ -123,7 +133,19 @@ export function copySchedule(source: {
     id: crypto.randomUUID(),
     serviceIds: item.serviceIds?.map(serviceId) ?? null,
   }));
-  return { times, positions, teamCalls, order: { ...source.order, items } };
+  const itemIds = new Map(source.order.items.map((row, index) => [row.id, items[index]?.id]));
+  const media = source.media?.map((pin) => ({
+    ...pin,
+    ...(pin.itemId && { itemId: mediaTarget(itemIds, pin.itemId) }),
+    ...(pin.positionId && { positionId: mediaTarget(replacements, pin.positionId) }),
+  }));
+  return {
+    times,
+    positions,
+    teamCalls,
+    order: { ...source.order, items },
+    ...(media && { media }),
+  };
 }
 
 export function timeOrder(order: ServiceOrder, serviceId: string) {

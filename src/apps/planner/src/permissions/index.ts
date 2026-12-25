@@ -3,6 +3,7 @@ import type { PersonalChange, PlannerChange, ScheduleChange, VolunteerChange } f
 
 export const plannerResources = {
   plans: 'planner.plans',
+  media: 'planner.media',
   drafts: 'planner.drafts',
   creation: 'planner.creation',
   order: 'planner.order',
@@ -40,6 +41,7 @@ function liveRights(canRead: boolean, grants: PermissionSet) {
 
 export const plannerPermissions = [
   resource('plans', ['read']),
+  resource('media', ['write']),
   resource('drafts', ['read', 'write']),
   resource('creation', ['write']),
   resource('order', ['write']),
@@ -74,6 +76,7 @@ export function plannerRights(grant: PermissionSet) {
   return {
     canRead,
     canViewDrafts,
+    canManageMedia: canViewDrafts && write('media'),
     canEditDetails: canViewDrafts && write('drafts'),
     canCreate,
     canEditOrder: canViewDrafts && write('order'),

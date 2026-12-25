@@ -1,4 +1,5 @@
 import type {
+  MediaPin,
   OrderItem,
   OverviewRole,
   OverviewService,
@@ -12,6 +13,7 @@ import type {
   ServiceOrder,
   TeamPosition,
 } from './contracts';
+import { attachmentLimit } from './contracts/Media';
 import { includesService, maxItems, orderedItems, validOrderScope } from './Order';
 import { dateAtOffset, dayOffset } from './Schedule';
 import { appliesToService, positionGroup, serviceScope } from './Volunteers';
@@ -134,7 +136,13 @@ export function rotationScope(
     : { time: null, starts };
 }
 
-type Schedule = { times: PlanTime[]; timezone: string; positions: Position[]; order: ServiceOrder };
+type Schedule = {
+  media?: MediaPin[];
+  times: PlanTime[];
+  timezone: string;
+  positions: Position[];
+  order: ServiceOrder;
+};
 
 function matchService(source: Schedule, destination: Schedule, id: string): string | undefined {
   const slot = source.times.find((time) => time.id === id && time.kind === 'service');
@@ -175,6 +183,7 @@ function matchPosition(source: Schedule, destination: Schedule, id: string): str
 // Append within sections. Any unmappable reference fails the entire selection.
 export function appendSelection(source: Schedule, destination: Schedule) {
   const items = [...destination.order.items];
+  const media = [...(destination.media ?? [])];
   if (items.length + source.order.items.length > maxItems) {
     return null;
   }
@@ -191,14 +200,25 @@ export function appendSelection(source: Schedule, destination: Schedule) {
       }
       serviceIds.push(replacement);
     }
+    const itemId = crypto.randomUUID();
+    for (const pin of source.media ?? []) {
+      if (pin.itemId !== item.id) {
+        continue;
+      }
+      const audience = pin.positionId && matchPosition(source, destination, pin.positionId);
+      if ((pin.positionId && !audience) || media.length >= attachmentLimit) {
+        return null;
+      }
+      media.push({ ...pin, itemId, positionId: audience });
+    }
     items.push({
       ...item,
-      id: crypto.randomUUID(),
+      id: itemId,
       positionId,
       leader: positionId ? '' : item.leader,
       serviceIds: item.serviceIds ? serviceIds : null,
     });
   }
   const order = { ...destination.order, items: orderedItems(items) };
-  return validOrderScope(order, destination.times) ? order : null;
+  return validOrderScope(order, destination.times) ? { ...order, media } : null;
 }

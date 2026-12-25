@@ -14,7 +14,12 @@ const span = {
 };
 
 describe('Telemetry privacy', () => {
-  describe.each(['/api/auth/verify-email', '/api/planner/calendar.ics'])('%s', (path) => {
+  describe.each([
+    '/api/auth/verify-email',
+    '/api/planner/calendar.ics',
+    '/api/planner/media',
+    '/api/storage/org/one/church/one/planner-media/file',
+  ])('%s', (path) => {
     const target = `${path}?token=${marker}`;
     const url = `https://example.org${target}`;
 

@@ -6,7 +6,11 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { PlanSource, PlannerChange, ReviewedPosition, ServiceOrder } from '../../contracts';
 import { maxItems, newItem, orderedItems, revisionIds, withoutChartDetails } from '../../Order';
 import type { PlannerRights } from '../../permissions';
-import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
+import {
+  plannerPlanTable as plan,
+  plannerPublicationTable as publication,
+  plannerServiceTypeTable as service,
+} from '../index';
 import { warningsChanged } from './ReadSchedule';
 
 export type Scope = {
@@ -18,7 +22,9 @@ export type Scope = {
 
 type Access = Scope & { rights: PlannerRights; target: PlanSource };
 
-export async function planStatus(options: Access & { reviewedWarnings?: ReviewedPosition[] }) {
+export async function planStatus(
+  options: Access & { reviewedWarnings?: ReviewedPosition[]; serviceTypeVersion?: number },
+) {
   const { db, churchId, rights, target, coordinatorId, reviewedWarnings } = options;
   const published = target.source === 'published';
   if (!rights.canRead || (!published && !rights.canViewDrafts)) {
@@ -30,13 +36,23 @@ export async function planStatus(options: Access & { reviewedWarnings?: Reviewed
       version: source.version,
       archived: source.archived,
       cancelled: source.cancelled,
+      serviceTypeVersion: service.version,
     })
     .from(source)
+    .leftJoin(
+      service,
+      and(eq(service.churchId, source.churchId), eq(service.id, source.serviceTypeId)),
+    )
     .where(and(eq(source.churchId, churchId), eq(source.id, target.id)));
   if (!record || (published && record.archived)) {
     return null;
   }
-  let changed = record.version !== target.version;
+  // Recurring files can change without an edit to this draft.
+  let changed =
+    record.version !== target.version ||
+    (!published &&
+      options.serviceTypeVersion !== undefined &&
+      options.serviceTypeVersion !== record.serviceTypeVersion);
   if (!changed && !published && coordinatorId && reviewedWarnings) {
     changed = await warningsChanged(
       { db, churchId, userId: coordinatorId, planId: target.id },

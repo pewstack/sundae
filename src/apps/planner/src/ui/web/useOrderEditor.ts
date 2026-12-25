@@ -243,13 +243,17 @@ export function useOrderEditor(options: EditorOptions) {
   }
   const missing = useLinkedItem({ ...options, enabled, onEdit: edit });
 
-  function saveRows(items: OrderItem[], result: Feedback) {
+  function saveRows(
+    items: OrderItem[],
+    result: Feedback & { repeat?: { source: string; copy: string } },
+  ) {
     void submit(
       {
         type: 'order',
         id: plan.id,
         version: plan.version,
         order: { ...plan.order, items },
+        ...(result.repeat && { repeat: result.repeat }),
       },
       result,
     );
@@ -286,6 +290,7 @@ export function useOrderEditor(options: EditorOptions) {
         placement: undefined,
       };
       saveRows(items.toSpliced(index + 1, 0, copy), {
+        repeat: { source: item.id, copy: copy.id },
         message: t('repeated_item', { name: item.title || t('placeholder') }),
         focus: `edit-${copy.id}`,
       });

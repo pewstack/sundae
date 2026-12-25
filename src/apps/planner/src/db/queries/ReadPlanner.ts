@@ -15,13 +15,14 @@ import {
 } from '../index';
 import { completionStatuses } from './Completion';
 import { liveSlots } from './Live';
+import { draftMedia, publishedMedia, recurringMedia } from './MediaAccess';
 import type { Scope } from './Music';
 import { adjacentPlans, dateFilter, firstService, pageSize, readPlanIndex } from './PlanIndex';
 import { readTeam, scheduleStarts } from './ReadSchedule';
 import { starts } from './Starts';
 import { resolveLeaders, roster } from './Volunteers';
 
-const { churchId: _church, ...typeFields } = getTableColumns(serviceType);
+const { churchId: _church, media: _media, ...typeFields } = getTableColumns(serviceType);
 const {
   churchId: _owner,
   teamCalls: _teamCalls,
@@ -41,6 +42,7 @@ async function detail(
     churchId: string;
     id: string;
     published: boolean;
+    userId?: string;
     rights: PlannerRights;
     coordinatorId?: string;
     songs?: Scope['songs'];
@@ -80,6 +82,7 @@ async function detail(
       publishedAt: _at,
       changes: _changes,
       serviceName: _name,
+      media: _pins,
       ...fields
     } = approved.record;
     const completions =
@@ -96,19 +99,29 @@ async function detail(
         order: withoutLeaderLinks(fields.order),
         starts: approved.starts,
       },
+      pendingChanges: undefined,
+      attachments: fields.cancelled
+        ? []
+        : await publishedMedia({ db, churchId, userId: options.userId }, approved.record),
       publication: metadata,
       liveTimes,
       completions,
     };
   }
-  const [active] = await db
-    .select({ ...planFields, starts: scheduleStarts })
+  const [row] = await db
+    .select({ ...planFields, recurring: serviceType.media, starts: scheduleStarts })
     .from(plan)
+    .innerJoin(
+      serviceType,
+      and(eq(serviceType.churchId, plan.churchId), eq(serviceType.id, plan.serviceTypeId)),
+    )
     .where(and(eq(plan.churchId, churchId), eq(plan.id, id)));
-  const type = types.find((row) => row.id === active?.serviceTypeId);
-  if (!active || !type) {
+  const type = types.find((entry) => entry.id === row?.serviceTypeId);
+  if (!row || !type) {
     return null;
   }
+  const { media: local, recurring, ...active } = row;
+  const media = [...recurring, ...local];
   const { order, choices, leaders } = await resolveLeaders({ db, churchId, coordinatorId }, active);
   return {
     active: {
@@ -118,13 +131,14 @@ async function detail(
           ? order
           : withoutLeaderLinks(order),
     },
+    ...(await draftMedia({ db, churchId, rights: options.rights }, { active, media, choices })),
     leaders: options.rights.canEditOrder ? choices : undefined,
     publication: metadata,
     liveTimes,
     requiresSongsToPublish:
       options.rights.canPublish && requiresSongsToPublish(order, approved?.record.order),
     pendingChanges: planChanges(
-      { ...active, order, leaders, serviceName: type.name },
+      { ...active, order, leaders, media, serviceName: type.name },
       approved?.record,
     ),
   };
@@ -177,7 +191,7 @@ async function prepareMusic(
     .map(({ userId, name }) => ({ userId, name }));
 }
 
-type ReadScope = Scope & { rights: PlannerRights };
+type ReadScope = Scope & { rights: PlannerRights; userId?: string };
 
 async function verifiedCoordinator(
   scope: ReadScope,
@@ -193,6 +207,18 @@ async function verifiedCoordinator(
   }
   const accounts = await roster(scope, [coordinatorId]);
   return accounts.get(coordinatorId)?.rights.canViewTeam ? coordinatorId : undefined;
+}
+
+async function typeAttachments(options: ReadScope) {
+  const { db, churchId, rights } = options;
+  if (rights.canManageMedia && rights.canManageTypes) {
+    const recurring = await db
+      .select({ id: serviceType.id, media: serviceType.media })
+      .from(serviceType)
+      .where(eq(serviceType.churchId, churchId));
+    return { recurring: await recurringMedia({ db, churchId }, recurring) };
+  }
+  return {};
 }
 
 export async function readSnapshot(
@@ -248,7 +274,7 @@ export async function readSnapshot(
     };
   }
   if (!view) {
-    return base;
+    return { ...base, ...(await typeAttachments(options)) };
   }
   const source = published ? publication : plan;
   const coordinatorId = await verifiedCoordinator(options, view);
@@ -266,6 +292,7 @@ export async function readSnapshot(
   const selected = await detail(db, {
     churchId,
     id: view.plan,
+    userId: options.userId,
     published,
     types,
     coordinatorId,
@@ -297,6 +324,7 @@ export async function readPlanner(options: {
   rights: PlannerRights;
   songs?: Scope['songs'];
   coordinatorId?: string;
+  userId?: string;
   view?: PlannerView | 'templates';
 }): Promise<PlannerSnapshot | null> {
   return await options.db.transaction(async (db) => await readSnapshot({ ...options, db }), {

@@ -20,3 +20,5 @@ export { plannerAvailabilityTable } from './schema/PlannerAvailability';
 export { plannerHouseholdTable } from './schema/PlannerHousehold';
 export { plannerRescheduleTable } from './schema/PlannerReschedule';
 export { plannerLiveTable } from './schema/PlannerLive';
+export { plannerAssetTable } from './schema/PlannerAsset';
+export { plannerFileTable } from './schema/PlannerFile';

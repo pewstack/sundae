@@ -65,16 +65,17 @@ export async function copyItems(options: {
       return 'invalid_chart';
     }
     const positions = await positionsFor(scope, to.id);
-    const order = appendSelection(
+    const copy = appendSelection(
       { ...from, order: allowed, positions: await positionsFor(scope, from.id) },
       { ...to, positions },
     );
-    if (!order || !validLeaders(order, positions)) {
+    if (!copy || !validLeaders(copy, positions)) {
       return 'copy_mismatch';
     }
+    const { media, ...order } = copy;
     await db
       .update(plan)
-      .set({ order, version: to.version + 1 })
+      .set({ order, media, version: to.version + 1 })
       .where(and(eq(plan.churchId, churchId), eq(plan.id, to.id)));
     return 'ok';
   });

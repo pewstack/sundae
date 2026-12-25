@@ -17,6 +17,7 @@ Start with **Service plans → Read** for every Planner role. This lets members 
 | Edit an existing plan’s details, notes and times | **Drafts → Read and Write** |
 | Create, copy or repeat plans, including from templates | **Drafts → Read** and **Plan creation → Write** |
 | Edit the order, copy items across weeks or add songs | **Drafts → Read** and **Order of service → Write** |
+| Manage the private [media library](#media) | **Drafts → Read** and **Media library → Write**. Add edit permission for each attachment destination. |
 | Save shared templates | **Drafts → Read** and **Plan templates → Write** |
 | Set service types and defaults | **Drafts → Read** and **Service types → Write** |
 | Review and publish a plan | **Drafts → Read** and **Plan publishing → Write** |
@@ -94,6 +95,22 @@ Tab to a title and press Enter. On desktop, focus moves to the editor heading. S
 - If someone saved first, choose **Review latest draft**. Compare their values with yours. **Reapply changes** keeps your values where edits conflict. If they removed the item, use **Add as a new item** to recreate it. Neither action saves yet.
 - Check the chart version, key and times before choosing **Save changes**. If someone changed the pinned chart and you lack Songs access, Planner keeps the latest chart and key alongside your other edits. You can still choose a different key.
 - If another editor archived the plan, your unsaved order edit stays in the open tab while you retain access. Choose **Restore plan** if available, or ask someone with permission to restore it and choose **Refresh** in the editor. Review and reapply your changes before saving.
+
+## Share files and backing tracks {#media}
+
+Open **Services → Media library** to upload a file or search by title or filename. Each church has its own library. **Rename asset** changes the private title for all versions. **Upload new version** adds a separate file. Earlier drafts, templates and publications keep their original versions.
+
+- On **Service types**, choose **Attach recurring file** for a production guide or other resource used at every service of that type. Requires service type editing.
+- In a draft, choose **Attach to plan** for that date’s slides or run sheet. Requires draft writing.
+- On a saved order item, choose **Attach to item** for a clip, cue sheet or backing track. Requires order editing.
+
+Choose **All plan readers** or restrict the file to a position before selecting **Attach file**. A recurring file can use a linked ministry role across plans. A plan or item file can use a particular place on that plan. Use **Change attachment** to choose a different version or audience, or **Detach** to remove the link. Review each plan and publish it to share the changes, including changes to recurring files. Library managers can access all versions. Publishers can review the files on active drafts without browsing the library.
+
+Members open the published plan. Volunteers can follow **Open published order** from **My schedule**. Position files require a pending or accepted request for a matching service and current membership. Team positions also require an active, qualified volunteer and a linked team. Clearing or declining an assignment, cancelling or archiving a service, or withdrawing a file on republication removes that route to access. A version shared in another active publication remains available to its audience there. Restrict every use of a private file. Existing downloads stay on the recipient’s device.
+
+**Preview file** opens PDFs, images, audio and video when supported by the browser. Choose **Download** for other codecs, slides and production documents. The limit is 256 MiB per file. Examples include PDF, JPEG, PNG, GIF, WebP, MP3, AAC, WAV, FLAC, M4A, MP4, MOV, WebM, PowerPoint, Keynote, ProPresenter, Word, spreadsheets, text and ZIP archives. Only upload files you have permission to share.
+
+Plan copies, templates and repeated plans keep file versions and remap item and position links. **Compare weeks** copies the selected items’ files with them. A missing or ambiguous position prevents the copy. Removing an item removes its draft links. Detach position files before deleting that position. **Delete version** permanently removes an unused version, including its library entry if it was the last version. Any reference from a service type, draft, template or publication protects the file, including references in archived plans.
 
 ## Approve, share and print
 

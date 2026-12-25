@@ -1,8 +1,8 @@
 import type { NodeOptions } from '@sentry/nextjs';
 
-// Both routes carry bearer tokens. A redirect or log may contain the URL with encoded slashes.
+// Protect bearer tokens, private file identifiers and upload metadata, including encoded paths.
 export const privateUrlPattern =
-  /(?:\/|%2f)api(?:\/|%2f)(?:auth(?:\/|%2f)verify-email|planner(?:\/|%2f)calendar\.ics)(?![\w.-])/iu;
+  /(?:\/|%2f)api(?:\/|%2f)(?:auth(?:\/|%2f)verify-email|planner(?:\/|%2f)(?:calendar\.ics|media)|storage(?:\/|%2f)org(?:\/|%2f)[\w.-]+(?:\/|%2f)church(?:\/|%2f)[\w.-]+(?:\/|%2f)planner-media)(?![\w.-])/iu;
 
 /**
  * Excludes the whole record when a private path and its query may be in separate fields.

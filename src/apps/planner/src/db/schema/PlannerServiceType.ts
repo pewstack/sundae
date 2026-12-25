@@ -1,6 +1,7 @@
 import { churchTable } from '@sundae/app-churches/db';
 import { sql } from 'drizzle-orm';
-import { integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import type { MediaPin } from '../../contracts';
 
 export const plannerServiceTypeTable = pgTable(
   'planner_service_type',
@@ -9,6 +10,7 @@ export const plannerServiceTypeTable = pgTable(
       .notNull()
       .references(() => churchTable.id, { onDelete: 'cascade' }),
     id: text('id').notNull(),
+    media: jsonb('media').$type<MediaPin[]>().default([]).notNull(),
     name: text('name').notNull(),
     venue: text('venue').notNull(),
     timezone: text('timezone').notNull(),

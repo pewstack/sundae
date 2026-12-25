@@ -14,7 +14,11 @@ import { roleCoverage } from '../../MultiWeek';
 import type { PlannerRights } from '../../permissions';
 import { publicationFields } from '../../Publication';
 import { localDate, maxDayOffset, slotClock } from '../../Schedule';
-import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
+import {
+  plannerPlanTable as plan,
+  plannerPublicationTable as publication,
+  plannerServiceTypeTable as service,
+} from '../index';
 import { serviceStaffing } from './ServiceStaffing';
 import { slotsFor } from './Slots';
 import type { ChurchScope } from './Volunteers';
@@ -207,12 +211,17 @@ async function draftSummaries(
       sameDetails: sql<boolean>`${and(
         ...publicationFields.map((field) => eq(plan[field], publication[field])),
         eq(plan.times, publication.times),
+        sql`(${service.media} || ${plan.media}) = ${publication.media}`,
         eq(plan.serviceTypeId, publication.serviceTypeId),
         sql`${plan.order}->'targetMinutes' IS NOT DISTINCT FROM ${publication.order}->'targetMinutes'`,
       )}`,
       comparison: orderComparison,
     })
     .from(plan)
+    .innerJoin(
+      service,
+      and(eq(service.churchId, plan.churchId), eq(service.id, plan.serviceTypeId)),
+    )
     .innerJoin(
       publication,
       and(eq(publication.churchId, plan.churchId), eq(publication.id, plan.id)),

@@ -355,6 +355,7 @@ function Leader(props: { name: string }) {
 }
 
 export function OrderView(props: {
+  files?: (itemId: string) => React.ReactNode;
   times: OrderTimes;
   columns?: typeof defaultColumns;
   editing?: Editing;
@@ -478,6 +479,7 @@ export function OrderView(props: {
                             {item.leader}
                           </span>
                         )}
+                        {props.files?.(item.id)}
                         <ItemNotes item={item} music={props.music} title={labels.title} />
                       </TableHead>
                       {!heading && (

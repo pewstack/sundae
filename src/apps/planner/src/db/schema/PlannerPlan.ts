@@ -10,13 +10,14 @@ import {
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
-import type { PlanTime, ServiceOrder, TeamCalls } from '../../contracts';
+import type { MediaPin, PlanTime, ServiceOrder, TeamCalls } from '../../contracts';
 import { plannerServiceTypeTable } from './PlannerServiceType';
 
 export function planColumns() {
   return {
     churchId: text('church_id').notNull(),
     id: text('id').notNull(),
+    media: jsonb('media').$type<MediaPin[]>().default([]).notNull(),
     serviceTypeId: text('service_type_id').notNull(),
     date: date('date').notNull(),
     timezone: text('timezone').notNull(),

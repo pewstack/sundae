@@ -2,8 +2,10 @@ import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { PencilIcon, CalendarPlusIcon, PlusIcon } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import type { PlannerActions, ServiceType } from '../../contracts';
+import type { PlannerActions, PlannerSnapshot, ServiceType } from '../../contracts';
+import { Attachments } from './Attachments';
 import { ChangeDialog } from './ChangeDialog';
+import type { Library } from './MediaLibrary';
 
 export function TypeEditor(props: {
   timezone: string;
@@ -46,6 +48,8 @@ export function TypeEditor(props: {
 }
 
 export function ServiceTypes(props: {
+  library?: Library;
+  recurring?: PlannerSnapshot['recurring'];
   types: ServiceType[];
   canEdit: boolean;
   onSave: PlannerActions['change'];
@@ -71,6 +75,15 @@ export function ServiceTypes(props: {
               {type.venue && ` · ${type.venue}`}
             </p>
           </div>
+          {props.canEdit && props.library && (
+            <Attachments
+              draft
+              files={props.recurring?.[type.id]?.files}
+              actions={props.library}
+              choices={props.recurring?.[type.id]?.choices}
+              target={{ type: 'service', id: type.id, version: type.version }}
+            />
+          )}
           {props.canEdit && (
             <TypeEditor type={type} timezone={type.timezone} onSave={props.onSave} />
           )}

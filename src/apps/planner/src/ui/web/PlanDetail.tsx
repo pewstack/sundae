@@ -17,10 +17,12 @@ import type { PlannerRights } from '../../permissions';
 import { matchesReview, publicationReview } from '../../Publication';
 import { slotClock } from '../../Schedule';
 import { attendsTime } from '../../Volunteers';
+import { Attachments } from './Attachments';
 import { AutomaticDialog } from './AutomaticDialog';
 import { CompletionDialog } from './CompletionDialog';
 import { LivePanel } from './LivePanel';
 import { MailingDialog } from './MailingDialog';
+import type { Library } from './MediaLibrary';
 import { MusicView } from './MusicView';
 import { hideCharts } from './OrderDraft';
 import { OrderEditor, OrderTools, OrderStatus } from './OrderEditor';
@@ -75,6 +77,7 @@ function useInformationRail() {
 }
 
 type DetailProps = {
+  library?: Library;
   plan: Plan;
   disconnected: boolean;
   service: ServiceSelection;
@@ -178,6 +181,23 @@ function OrderPanel(
     <TabsContent forceMount value="order" className="data-[state=inactive]:hidden print:block!">
       <OrderStatus editor={editor} onRefresh={props.onRefresh} />
       <OrderView
+        files={(itemId) => (
+          <Attachments
+            draft={Boolean(props.snapshot.pendingChanges)}
+            actions={
+              props.editing &&
+              !props.plan.archived &&
+              !props.plan.cancelled &&
+              !editor.draft &&
+              !editor.pending
+                ? props.library
+                : undefined
+            }
+            target={{ type: 'plan', id: props.plan.id, version: props.plan.version, itemId }}
+            files={props.snapshot.attachments?.filter((file) => file.itemId === itemId)}
+            choices={props.snapshot.mediaChoices}
+          />
+        )}
         times={times}
         columns={props.columns}
         music={Boolean(props.music)}
@@ -463,6 +483,28 @@ function ServiceReports(props: DetailProps) {
   );
 }
 
+function PlanAttachments(props: DetailProps & { editor: Editor; viewingDraft: boolean }) {
+  const { rights, editor, plan } = props;
+  return (
+    <Attachments
+      draft={Boolean(props.snapshot.pendingChanges)}
+      actions={
+        props.viewingDraft &&
+        rights.canEditDetails &&
+        !editor.draft &&
+        !editor.pending &&
+        !plan.archived &&
+        !plan.cancelled
+          ? props.library
+          : undefined
+      }
+      target={{ type: 'plan', id: plan.id, version: plan.version }}
+      choices={props.snapshot.mediaChoices}
+      files={props.snapshot.attachments?.filter((file) => !file.itemId)}
+    />
+  );
+}
+
 export function PlanDetail(props: DetailProps) {
   const t = useTranslations('Planner');
   const { plan, music } = visiblePlan(props);
@@ -575,6 +617,7 @@ export function PlanDetail(props: DetailProps) {
         />
       )}
       {!draft && rights.canReport && <ServiceReports {...props} />}
+      <PlanAttachments {...props} editor={editor} viewingDraft={viewingDraft} />
       <PlanPanels
         {...props}
         {...selection}

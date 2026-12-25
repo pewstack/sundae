@@ -1,5 +1,6 @@
 import type {
   DutyPublication,
+  MediaPin,
   OrderItem,
   PlanDifference,
   PlanEdit,
@@ -11,6 +12,7 @@ import type {
 import { includesService, orderedItems } from './Order';
 
 type Contents = PlanEdit & {
+  media?: MediaPin[];
   order: ServiceOrder;
   serviceName: string;
   leaders?: Record<string, string>;
@@ -150,6 +152,9 @@ export function planChanges(next: Contents, previous?: Contents): PlanDifference
   }
   if (details.fields.length) {
     changes.push(details);
+  }
+  if (JSON.stringify(previous.media ?? []) !== JSON.stringify(next.media ?? [])) {
+    changes.push({ kind: 'media_changed' });
   }
   if (previous.order.targetMinutes !== next.order.targetMinutes) {
     changes.push({ kind: 'target_changed' });

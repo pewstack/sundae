@@ -21,3 +21,5 @@ export { previewMailing, sendMailing } from './Mailing';
 export { deliverNotifications } from './DeliverNotices';
 export { scheduleNotifications } from './ScheduleNotices';
 export { changeLive, readLive } from './Live';
+export { uploadMedia, searchMedia, changeMedia } from './MediaLibrary';
+export { readMediaObject } from './MediaAccess';

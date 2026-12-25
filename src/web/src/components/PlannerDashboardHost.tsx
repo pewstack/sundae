@@ -3,6 +3,8 @@
 import type {
   OverviewView,
   PlannerActions,
+  MediaActions,
+  MediaResult,
   PlannerSnapshot,
   PlannerView,
 } from '@sundae/app-planner/contracts';
@@ -13,6 +15,43 @@ import type { FilterNavigation } from '@/libs/PlannerNavigation';
 import { overviewPath, plannerPath } from '@/libs/PlannerNavigation';
 import { songsPath } from '@/libs/SongsNavigation';
 import { usePlannerNavigation } from './usePlannerNavigation';
+
+function libraryAccess(actions?: MediaActions) {
+  return (
+    actions && {
+      ...actions,
+      async upload(file: File, assetId?: string): Promise<MediaResult> {
+        const response = await fetch('/api/planner/media', {
+          method: 'POST',
+          headers: {
+            'X-Planner-User': actions.userId,
+            'X-Planner-Church': actions.churchId,
+            'X-Planner-Filename': encodeURIComponent(file.name),
+            ...(assetId && { 'X-Planner-Asset': assetId }),
+          },
+          body: file,
+        });
+        switch (response.status) {
+          case 201: {
+            return 'ok';
+          }
+          case 404: {
+            return 'unavailable';
+          }
+          case 413: {
+            return 'media_size';
+          }
+          case 415: {
+            return 'media_format';
+          }
+          default: {
+            return 'failed';
+          }
+        }
+      },
+    }
+  );
+}
 
 export function PlannerDashboardHost(
   props: FilterNavigation & {
@@ -41,6 +80,7 @@ export function PlannerDashboardHost(
     <PlannerWorkspace
       {...props}
       {...links}
+      library={libraryAccess(props.actions.media)}
       onNavigate={(view, options?: { replace: boolean }) => {
         navigate({
           path: (filterId) => plannerPath(root, { ...view, filterId }),
