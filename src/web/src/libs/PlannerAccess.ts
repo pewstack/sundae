@@ -23,7 +23,13 @@ import type {
   PlannerView,
   SongPlanActions,
 } from '@sundae/app-planner/contracts';
-import { matchesReview, publicationReview } from '@sundae/app-planner/contracts';
+import {
+  matchesReview,
+  planTarget,
+  publicationReview,
+  selectablePlans,
+  selectionLimit,
+} from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
   canChangePlan,
@@ -421,7 +427,9 @@ function communicationActions(target: Target): CommunicationActions {
 function inSelection(input: Pick<Mailing, 'plans'>, plans: Mailing['plans']) {
   return (
     Array.isArray(input?.plans) &&
-    input.plans.length <= 24 &&
+    input.plans.length > 0 &&
+    input.plans.length <= selectionLimit &&
+    new Set(input.plans.map((row) => row?.id)).size === input.plans.length &&
     input.plans.every((row) =>
       plans.some((allowed) => allowed.id === row?.id && allowed.version === row.version),
     )
@@ -438,7 +446,7 @@ function automaticAction(target: Target, plans: Mailing['plans']): AutomaticActi
     const allowed =
       input?.type === 'undo'
         ? Array.isArray(input.planIds) &&
-          input.planIds.length <= 24 &&
+          input.planIds.length <= selectionLimit &&
           input.planIds.every((id) => plans.some((plan) => plan.id === id))
         : inSelection(input, plans);
     if (!allowed) {
@@ -448,7 +456,12 @@ function automaticAction(target: Target, plans: Mailing['plans']): AutomaticActi
   };
 }
 
-function mailingActions(target: Target, plans: Mailing['plans']): MailingActions {
+function mailingActions(options: {
+  target: Target;
+  plans: Mailing['plans'];
+  upcomingServicesOnly?: boolean;
+}): MailingActions {
+  const { target, plans, upcomingServicesOnly } = options;
   return {
     scheduler: Boolean(Env.PLANNER_JOB_SECRET),
     preview: async (input) => {
@@ -461,7 +474,10 @@ function mailingActions(target: Target, plans: Mailing['plans']): MailingActions
       ) {
         return null;
       }
-      return await privateRead('request preview', previewMailing({ ...current, input }));
+      return await privateRead(
+        'request preview',
+        previewMailing({ ...current, input, upcomingServicesOnly }),
+      );
     },
     send: async (input) => {
       'use server';
@@ -473,7 +489,12 @@ function mailingActions(target: Target, plans: Mailing['plans']): MailingActions
       ) {
         return 'unavailable';
       }
-      return await writePlanner(sendMailing, { ...current, input, locale: target.locale });
+      return await writePlanner(sendMailing, {
+        ...current,
+        input,
+        locale: target.locale,
+        upcomingServicesOnly,
+      });
     },
   };
 }
@@ -820,7 +841,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
     automatic,
     mailing:
       source && schedule && (rights.canSendRequests || rights.canRequestLed)
-        ? mailingActions(target, [{ id: source.id, version: source.version }])
+        ? mailingActions({ target, plans: [{ id: source.id, version: source.version }] })
         : undefined,
     candidates,
     schedule,
@@ -896,6 +917,7 @@ export async function getOverviewAccess(
   }
   const { period } = overview;
   const mailing = access.rights.canSendRequests || access.rights.canRequestLed;
+  const eligible = selectablePlans(overview, view).map(planTarget);
   const actions: OverviewActions = {
     draft: access.rights.canCreate ? draftAction(target) : undefined,
     create: access.rights.canCreate
@@ -909,38 +931,21 @@ export async function getOverviewAccess(
         }
       : undefined,
     automatic:
-      mayAssign(access.rights) && overview.team
-        ? automaticAction(
-            target,
-            overview.plans.flatMap((row) =>
-              row.draft &&
-              !row.cancelled &&
-              row.date >= period.from &&
-              row.date <= period.to &&
-              (!view.series || row.series === view.series) &&
-              (!view.season || row.season === view.season)
-                ? [{ id: row.id, version: row.draft.version }]
-                : [],
-            ),
-          )
-        : undefined,
+      mayAssign(access.rights) && overview.team ? automaticAction(target, eligible) : undefined,
     mailing: mailing
-      ? mailingActions(
-          target,
-          overview.plans.flatMap((row) =>
-            row.draft && !row.cancelled ? [{ id: row.id, version: row.draft.version }] : [],
-          ),
-        )
+      ? mailingActions({ target, plans: eligible, upcomingServicesOnly: true })
       : undefined,
-    sources: async () => {
+    sources: async (plans) => {
       'use server';
       const current = await resolveAccess(target);
-      return current?.rights.canEditOrder ? await readCopySources({ ...current, period }) : null;
+      return current?.rights.canEditOrder && inSelection({ plans }, eligible)
+        ? await readCopySources({ ...current, period, ids: plans.map((plan) => plan.id) })
+        : null;
     },
     choices: async (source) => {
       'use server';
       const current = await resolveAccess(target);
-      return current?.rights.canEditOrder
+      return current?.rights.canEditOrder && inSelection({ plans: [source] }, eligible)
         ? await readCopyChoices({ ...current, period, source })
         : null;
     },
@@ -953,13 +958,27 @@ export async function getOverviewAccess(
       ) {
         return 'unavailable';
       }
-      return await writePlanner(planBatch, { ...current, input, fingerprint });
+      if (
+        input?.type === 'rotate' &&
+        (input.from !== period.from || input.to !== period.to || !inSelection(input, eligible))
+      ) {
+        return 'conflict';
+      }
+      return await writePlanner(planBatch, {
+        ...current,
+        input,
+        fingerprint,
+        upcomingServicesOnly: true,
+      });
     },
     copy: async (input) => {
       'use server';
       const current = await resolveAccess(target);
       if (!current?.rights.canEditOrder) {
         return 'unavailable';
+      }
+      if (!inSelection({ plans: [input?.source, input?.destination] }, eligible)) {
+        return 'conflict';
       }
       return await writePlanner(copyItems, { ...current, input });
     },

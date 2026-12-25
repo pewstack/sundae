@@ -69,7 +69,7 @@ export function OverviewHost(
           automatic: handleAutomatic && (async (input) => await guard(handleAutomatic(input))),
           batch: async (input, fingerprint) => await guard(actions.batch(input, fingerprint)),
           copy: async (input) => await guard(actions.copy(input)),
-          sources: async () => await guard(actions.sources()),
+          sources: async (plans) => await guard(actions.sources(plans)),
           choices: async (source) => await guard(actions.choices(source)),
         }
       }

@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { plannerApp } from '../../AppDefinition';
 import type {
+  MailingActions,
   OrderItem,
   Overview,
   OverviewActions,
@@ -102,7 +103,7 @@ const plan = {
   services: [summary(late), summary(early)],
   cancelled: false,
   coverage: roleCoverage(roles),
-  draft: { version: 1 },
+  draft: { version: 1, roleIndexes: [0] },
 };
 const prior = {
   ...plan,
@@ -180,6 +181,7 @@ function matrix(options: {
 
 describe(OverviewWorkspace, () => {
   it('suggests volunteers only for selected current plans and discards a stale review', async () => {
+    await page.viewport(1440, 960);
     const automatic = vi
       .fn<NonNullable<OverviewActions['automatic']>>()
       .mockResolvedValue('conflict');
@@ -204,12 +206,17 @@ describe(OverviewWorkspace, () => {
           plans: [
             { ...prior, cancelled: false },
             plan,
+            { ...plan, id: 'gap', date: '2027-05-12' },
             next,
             { ...plan, id: 'cancelled', cancelled: true },
           ],
         },
       }),
     );
+    const boxes = page.getByRole('table').getByRole('checkbox');
+    expect(boxes.elements()).toHaveLength(3);
+    await boxes.first().click();
+    await boxes.last().click();
     await page.getByRole('button', { name: 'Auto-schedule' }).click();
     await page.getByRole('button', { name: 'Suggest volunteers' }).click();
     expect(automatic).toHaveBeenCalledExactlyOnceWith({
@@ -512,6 +519,7 @@ describe(OverviewWorkspace, () => {
     await expect.element(name).toBeVisible();
     await unassigned.click();
     await expect.element(name).not.toBeInTheDocument();
+    await page.getByRole('table').getByRole('checkbox').click();
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
     await page.getByRole('checkbox', { name: 'Kai' }).click();
     await expect.element(page.getByRole('button', { name: 'Review dates' })).toBeEnabled();
@@ -546,37 +554,93 @@ describe(OverviewWorkspace, () => {
     await expect.element(page.getByText(offset)).toBeVisible();
   });
 
-  it('retains the active period for copy, workload and rotation when comparing a filtered subset', async () => {
+  it('reviews only checked dates across a gap and clears targets when filters change', async () => {
     await page.viewport(1440, 960);
+    const last = { ...plan, id: 'last', title: 'The well', date: '2027-05-23' };
     const options = {
       ...overview,
-      plans: [{ ...prior, cancelled: false }, plan, next],
+      plans: [{ ...prior, cancelled: false }, plan, next, last],
       compare: true,
     };
+    const targets = [
+      { id: plan.id, version: 1 },
+      { id: last.id, version: 1 },
+    ];
+    const preview = vi.fn<MailingActions['preview']>().mockResolvedValue({
+      fingerprint: 'review',
+      template: '',
+      recipients: [
+        { name: 'Eli', dates: [plan.date, last.date], overlap: false, unavailable: false },
+      ],
+    });
+    const send = vi.fn<MailingActions['send']>().mockResolvedValue('ok');
     const actions = {
       batch: vi.fn<OverviewActions['batch']>().mockResolvedValue('failed'),
       copy: vi.fn<OverviewActions['copy']>(),
-      sources: vi.fn<OverviewActions['sources']>().mockResolvedValue([plan.id, next.id]),
+      sources: vi.fn<OverviewActions['sources']>().mockResolvedValue([plan.id, next.id, last.id]),
       choices: vi.fn<OverviewActions['choices']>().mockResolvedValue(music),
+      mailing: { preview, send },
     };
-    await render(matrix({ overview: options, view: { series: plan.series }, actions }));
-    await expect.element(page.getByText(next.title)).not.toBeInTheDocument();
+    const screen = await render(matrix({ overview: options, actions }));
+    const boxes = page.getByRole('table').getByRole('checkbox');
+    const review = page.getByRole('button', { name: 'Review requests' });
+    await expect.element(review).not.toBeInTheDocument();
+    await boxes.last().click();
+    await boxes.first().click();
+    await expect.element(boxes.first()).toBeChecked();
+    await expect.element(boxes.nth(1)).not.toBeChecked();
+    const bar = page.getByRole('region', { name: '2 plans selected' });
+    await expect.element(bar).toHaveTextContent('May 9 and May 23 · All service times');
     await expect.element(page.getByText(/Accepted 1/u)).toBeVisible();
     await page.getByRole('button', { name: 'Copy selected items' }).click();
+    expect(actions.sources).toHaveBeenCalledExactlyOnceWith(targets);
     const from = page.getByRole('combobox', { name: 'Copy from' });
     await expect.element(from).not.toHaveTextContent(prior.title);
-    await expect.element(from).toHaveTextContent(next.title);
+    await expect.element(from).not.toHaveTextContent(next.title);
     await from.selectOptions(plan.id);
-    await expect
-      .element(page.getByRole('combobox', { name: 'Append to' }))
-      .not.toHaveTextContent(prior.title);
+    const to = page.getByRole('combobox', { name: 'Append to' });
+    await expect.element(to).not.toHaveTextContent(next.title);
+    await expect.element(to).toHaveTextContent(last.title);
     await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await review.click();
+    await page.getByRole('button', { name: 'Review recipients' }).click();
+    expect(preview).toHaveBeenCalledExactlyOnceWith({ audience: 'request', plans: targets });
+    expect(send).not.toHaveBeenCalled();
+    await page.getByRole('button', { name: 'Send message' }).click();
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ audience: 'request', plans: targets, fingerprint: 'review' }),
+    );
+    await userEvent.keyboard('{Escape}');
+    await page.getByRole('button', { name: 'Clear selection' }).click();
+    await expect.element(bar).not.toBeInTheDocument();
+    await boxes.nth(1).click();
+    const view = { series: plan.series };
+    await screen.rerender(matrix({ overview: options, view, actions }));
+    await expect.element(review).not.toBeInTheDocument();
+    await expect.element(page.getByText(next.title)).not.toBeInTheDocument();
+    await boxes.first().click();
+    await boxes.last().click();
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
     await page.getByRole('checkbox', { name: 'Eli' }).click();
     await page.getByRole('button', { name: 'Review dates' }).click();
     expect(actions.batch.mock.calls).toStrictEqual([
-      [expect.objectContaining({ type: 'rotate', ...period }), undefined],
+      [expect.objectContaining({ type: 'rotate', ...period, plans: targets }), undefined],
     ]);
+  });
+
+  it('drops all checked targets when a selected service moves during review', async () => {
+    await page.viewport(1200, 800);
+    const options = { ...overview, plans: [plan, next] };
+    const screen = await render(matrix({ overview: options }));
+    const checks = page.getByRole('table').getByRole('checkbox');
+    await checks.first().click();
+    await checks.last().click();
+    await page.getByRole('button', { name: 'Rotate volunteers' }).click();
+    const moved = { ...next, date: '2027-05-17' };
+    await screen.rerender(matrix({ overview: { ...options, plans: [plan, moved] } }));
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(checks.first()).not.toBeChecked();
+    await expect.element(checks.last()).not.toBeChecked();
   });
 
   it('copies from another page and discards a late response from an earlier selection', async () => {
@@ -599,9 +663,13 @@ describe(OverviewWorkspace, () => {
       ...plan,
       id: String(index),
       date: dateAtOffset(period.from, index),
-      draft: { version: index + 1 },
+      draft: { version: index + 1, roleIndexes: [0] },
     }));
-    await render(matrix({ overview: { ...overview, plans }, actions, columns: plans.slice(12) }));
+    const options = { overview: { ...overview, plans }, actions };
+    const screen = await render(matrix({ ...options, columns: plans.slice(0, 12) }));
+    await page.getByRole('table').getByRole('checkbox').first().click();
+    await screen.rerender(matrix({ ...options, columns: plans.slice(12), view: { column: '12' } }));
+    await page.getByRole('table').getByRole('checkbox').click();
     await page.getByRole('button', { name: 'Copy selected items' }).click();
     expect(actions.choices).not.toHaveBeenCalled();
     const from = page.getByRole('combobox', { name: 'Copy from' });
@@ -662,6 +730,7 @@ describe(OverviewWorkspace, () => {
       }),
     );
     await expect.element(page.getByText('Drafts', { exact: true })).toBeVisible();
+    await expect.element(page.getByRole('checkbox')).not.toBeInTheDocument();
     await expect.element(page.getByText('Volunteer workload', { exact: true })).toBeVisible();
     await expect
       .element(page.getByText(/Add song|Rotate volunteers|Plan multiple services/u))

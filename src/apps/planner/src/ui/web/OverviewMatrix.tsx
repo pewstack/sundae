@@ -16,7 +16,7 @@ import {
   UsersIcon,
 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import type { MatrixLinks, OverviewColumn } from './OverviewCells';
+import type { ColumnSelection, MatrixLinks, OverviewColumn } from './OverviewCells';
 import {
   Confirmed,
   overviewColumn,
@@ -49,19 +49,19 @@ function Section(props: {
         <TableHead
           scope="rowgroup"
           colSpan={navigation.visible.length + 1}
-          className="rounded-sm bg-accent p-0"
+          className="rounded-sm border-y-2 border-sheet bg-accent p-0"
         >
           <Button
             variant="ghost"
-            className="sticky start-0 gap-2 px-2 text-heading-3 text-heading outline-offset-[-2px]"
+            className="sticky start-0 gap-2 px-2 text-heading-3 text-accent-foreground outline-offset-[-2px]"
             aria-expanded={expanded}
             onClick={() => {
               navigation.handleToggle(section);
             }}
           >
-            <ChevronDownIcon aria-hidden="true" className={expanded ? undefined : '-rotate-90'} />
             <Icon className="text-primary" aria-hidden="true" />
             {t(section)}
+            <ChevronDownIcon aria-hidden="true" className={expanded ? undefined : '-rotate-90'} />
           </Button>
         </TableHead>
       </TableRow>
@@ -78,12 +78,16 @@ function Row(
   },
 ) {
   return (
-    <TableRow data-row={props.name} className="[&:not(:last-child)>*]:border-b [&>*]:border-border">
+    <TableRow data-row={props.name} className="[&>*]:border-b [&>*]:border-border">
       <TableHead scope="row" className="sticky start-0 z-10 bg-sheet font-semibold">
         {props.label}
       </TableHead>
       {props.columns.map((column) => (
-        <TableCell key={column.plan.id} data-plan={column.plan.id} className="border-s">
+        <TableCell
+          key={column.plan.id}
+          data-plan={column.plan.id}
+          className={cn('border-s', column.checked && 'bg-accent/25')}
+        >
           {props.children(column)}
         </TableCell>
       ))}
@@ -128,12 +132,14 @@ function PlanRows(props: Columns & { navigation: OverviewNavigation }) {
 function MusicRows(props: Columns & { navigation: OverviewNavigation }) {
   const t = useTranslations('Planner');
   const { columns, navigation } = props;
-  const extra = columns.some(({ slots }) => slots.additional_songs.length);
+
   return (
     <Section section="music_tab" navigation={navigation}>
       {(['opening', 'response', 'closing', 'additional_songs'] as const).map(
         (slot) =>
-          (slot !== 'additional_songs' || extra) && (
+          (slot === 'opening' ||
+            slot === 'closing' ||
+            columns.some(({ slots }) => slots[slot].length)) && (
             <Row key={slot} columns={columns} name={slot} label={t(slot)}>
               {(column) => <Songs column={column} slot={slot} />}
             </Row>
@@ -226,6 +232,7 @@ export function OverviewMatrix(
   props: MatrixLinks & {
     coordinator: boolean;
     count: number;
+    selection: ColumnSelection;
     navigation: OverviewNavigation;
   },
 ) {
@@ -254,15 +261,15 @@ export function OverviewMatrix(
             : { minWidth: `calc(9rem + ${columns.length} * max(12rem, (100cqw - 9rem) / 4))` }
         }
       >
-        <TableHeader className="group/header sticky top-0 z-20 bg-sheet data-[pin-dates]:static">
-          <TableRow className="group-data-[pin-dates]/header:sticky group-data-[pin-dates]/header:top-0 group-data-[pin-dates]/header:z-20">
+        <TableHeader className="sticky top-0 z-20 bg-sheet data-[pin-dates]:static">
+          <TableRow className="data-[sticky]:sticky data-[sticky]:top-0 data-[sticky]:z-20">
             <TableHead
               className={cn('sticky start-0 z-10 bg-sheet px-1', compact ? 'w-[36%]' : 'w-36')}
             >
               <PlanNavigation navigation={navigation} count={props.count} />
             </TableHead>
             {columns.map((column) => (
-              <PlanHeading key={column.plan.id} column={column} />
+              <PlanHeading key={column.plan.id} column={column} selection={props.selection} />
             ))}
           </TableRow>
           <TableRow>

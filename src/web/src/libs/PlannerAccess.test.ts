@@ -128,20 +128,34 @@ const teams = { ...list, plan: active.id, panel: 'teams', positionId } as const;
 const team = { positions: [] };
 const member = { ...list, plan: active.id, published: true };
 const period = { from: list.day, to: '2027-05-30', serviceTypeId: summary.serviceTypeId };
-const overview = { period, compare: false, types: [], plans: [], columns: [] };
-const rotation: Rotation = {
-  ...period,
-  type: 'rotate',
-  name: 'Sound',
-  time: null,
-  every: 1,
-  users: ['sam'],
-};
 const source = { id: active.id, version: active.version };
 const copy = {
   source,
   destination: { id: crypto.randomUUID(), version: 1 },
   items: [crypto.randomUUID()],
+};
+
+const overview = {
+  period,
+  compare: false,
+  types: [],
+  plans: [source, copy.destination].map(({ id, version }) => ({
+    ...summary,
+    id,
+    service: 'Sunday',
+    services: [],
+    draft: { version },
+  })),
+  columns: [],
+};
+const rotation: Rotation = {
+  ...period,
+  type: 'rotate',
+  plans: [source],
+  name: 'Sound',
+  time: null,
+  every: 1,
+  users: ['sam'],
 };
 
 function grant(permissions: PermissionSet) {
@@ -383,7 +397,7 @@ describe(getPlannerAccess, () => {
     const refreshed = await getOverviewAccess(params, period);
     expect(refreshed.actions).toBeUndefined();
     await expect(multi.actions?.copy(copy)).resolves.toBe('unavailable');
-    await expect(multi.actions?.sources()).resolves.toBeNull();
+    await expect(multi.actions?.sources([source])).resolves.toBeNull();
     expect(copyItems).not.toHaveBeenCalled();
   });
 
@@ -1048,7 +1062,7 @@ describe(getOverviewAccess, () => {
       compare: true,
     });
     vi.mocked(readCopySources).mockResolvedValue([source.id]);
-    await expect(actions?.sources()).resolves.toStrictEqual([source.id]);
+    await expect(actions?.sources([source])).resolves.toStrictEqual([source.id]);
     expect(readCopySources).toHaveBeenCalledWith(
       expect.objectContaining({ period, churchId: church.id }),
     );
@@ -1059,11 +1073,41 @@ describe(getOverviewAccess, () => {
     );
   });
 
+  it.each([copy.destination, { ...source, version: 99 }])(
+    'rejects a hidden or stale overview target before reading or writing in case %#',
+    async (hidden) => {
+      grant({ ...coordinator, 'planner.requests': ['write'] });
+      vi.mocked(readOverview).mockResolvedValue({
+        ...overview,
+        team: { roles: [], people: [] },
+        plans: overview.plans.map((plan) => ({
+          ...plan,
+          series: plan.id === source.id ? 'Water' : 'Other',
+        })),
+      });
+      const { actions } = await getOverviewAccess(params, { ...period, series: 'Water' });
+      const plans = [hidden];
+      const results = await Promise.all([
+        actions?.batch({ ...rotation, plans }),
+        actions?.automatic?.({ type: 'review', choices: [], plans }),
+        actions?.mailing?.preview({ plans, audience: 'request' }),
+        actions?.sources(plans),
+        actions?.choices(hidden),
+        actions?.copy({ ...copy, destination: hidden }),
+      ]);
+      expect(results).toStrictEqual(['conflict', 'conflict', null, null, null, 'conflict']);
+      expect(planBatch).not.toHaveBeenCalled();
+      expect(copyItems).not.toHaveBeenCalled();
+      expect(previewMailing).not.toHaveBeenCalled();
+      expect(automaticSchedule).not.toHaveBeenCalled();
+    },
+  );
+
   it('refuses both copy reads after edit loss', async () => {
     vi.mocked(readOverview).mockResolvedValue(overview);
     const { actions } = await getOverviewAccess(params, period);
     grant(reader);
-    await expect(actions?.sources()).resolves.toBeNull();
+    await expect(actions?.sources([source])).resolves.toBeNull();
     await expect(actions?.choices(source)).resolves.toBeNull();
     expect(readCopySources).not.toHaveBeenCalled();
     expect(readCopyChoices).not.toHaveBeenCalled();

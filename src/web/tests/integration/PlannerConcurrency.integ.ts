@@ -144,7 +144,9 @@ async function rotationOpenings(db: Database) {
 
 async function reviewRotation(db: Database, rotation: { serviceTypeId: string; users: string[] }) {
   const period = await db.$client.query<{ from: string; to: string }>(
-    'SELECT min(date)::text AS "from", max(date)::text AS "to" FROM planner_plan WHERE service_type_id = $1',
+    `SELECT min(date)::text AS "from", max(date)::text AS "to",
+      json_agg(json_build_object('id', id, 'version', version)) AS plans
+      FROM planner_plan WHERE service_type_id = $1`,
     [rotation.serviceTypeId],
   );
   const input = {

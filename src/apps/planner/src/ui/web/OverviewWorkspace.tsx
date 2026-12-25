@@ -5,18 +5,22 @@ import { WorkspacePageHeader } from '@sundae/design-system/components/workspace'
 import { CalendarDaysIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { OverviewActions, Period, PlannerView, Workload } from '../../contracts';
+import type {
+  OverviewActions,
+  OverviewSummary,
+  Period,
+  PlannerView,
+  Workload,
+} from '../../contracts';
+import { selectablePlans, selectionLimit } from '../../contracts';
 import { filteredPlans, periodLength } from '../../MultiWeek';
 import { mayAssign } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
-import { AutomaticDialog } from './AutomaticDialog';
-import { BatchDialog } from './BatchDialog';
-import { CopySelection } from './CopySelection';
-import { MailingDialog } from './MailingDialog';
 import { CreationWorkspace, NewPlan } from './NewPlan';
 import type { OverviewFilters } from './OverviewControls';
-import { OverviewControls } from './OverviewControls';
+import { OverviewControls, PeriodNavigation } from './OverviewControls';
 import { OverviewMatrix } from './OverviewMatrix';
+import { OverviewSelection } from './OverviewSelection';
 import { ServicesTabs } from './ServicesTabs';
 import { useOverviewNavigation } from './useOverviewNavigation';
 
@@ -102,65 +106,75 @@ function Workloads(props: { people: Workload[]; period: Period }) {
   );
 }
 
-function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
-  const { period, team, plans } = props.overview;
-  const { batch: handleBatch } = props.actions;
-  const initial =
-    props.overview.types.find((type) => type.id === period.serviceTypeId) ??
-    props.overview.types[0];
-  // Rotations and copies use the full period. Messages and suggestions use the filtered dates.
-  const current = plans.filter(
-    (plan) =>
-      plan.date >= period.from &&
-      plan.date <= period.to &&
-      (!period.serviceTypeId || period.serviceTypeId === plan.serviceTypeId),
+function planIdentity(plan: OverviewSummary) {
+  return JSON.stringify([
+    plan.id,
+    plan.serviceTypeId,
+    plan.date,
+    plan.services.map((slot) => [slot.serviceId, slot.time]),
+  ]);
+}
+
+function usePlanSelection(props: Props) {
+  const { actions, overview, rights, view } = props;
+  const [picked, setPicked] = useState(new Map<string, string>());
+  const canRotate = mayAssign(rights) && Boolean(overview.team?.roles.length);
+  const canMail = Boolean(actions?.mailing) && (rights.canSendRequests || rights.canRequestLed);
+  const enabled = actions && (rights.canEditOrder || canRotate || canMail);
+  const available = enabled ? selectablePlans(overview, view) : [];
+  const selected = available.filter(
+    (plan) => picked.has(plan.id) && picked.get(plan.id) === planIdentity(plan),
   );
-  const selectedPlans = filteredPlans(current, props.view).flatMap((row) =>
-    row.draft && !row.cancelled
-      ? [
-          {
-            id: row.id,
-            version: row.draft.version,
-            title: row.title || row.service,
-            date: row.date,
-          },
-        ]
-      : [],
-  );
+
+  function clear() {
+    setPicked(new Map());
+  }
+
+  // A refresh may move or cancel a plan. Never retain a hidden selection.
+  if (selected.length !== picked.size) {
+    clear();
+  }
+
+  function handleToggle(id: string) {
+    const next = new Map(picked);
+    const plan = available.find((row) => row.id === id);
+    if (!next.delete(id) && plan && next.size < selectionLimit) {
+      next.set(id, planIdentity(plan));
+    }
+    setPicked(next);
+  }
+
+  return {
+    selection: {
+      ids: [...picked.keys()],
+      available: new Set(available.map((plan) => plan.id)),
+      onToggle: handleToggle,
+    },
+    selected,
+    clear,
+  };
+}
+
+function EmptyComparison(props: OverviewFilters) {
+  const t = useTranslations('Planner');
+  const { period, compare } = props.overview;
+  const { series, season } = props.view ?? {};
+  const hasFilter = Boolean(series ?? season ?? period.serviceTypeId);
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2 @max-xl:[&>output]:order-last @max-xl:[&>output]:basis-full">
-      {props.actions.automatic &&
-        team?.roles.some((role) => role.teamId) &&
-        mayAssign(props.rights) &&
-        selectedPlans.length > 0 && (
-          <AutomaticDialog
-            action={props.actions.automatic}
-            roles={team.roles}
-            plans={selectedPlans}
-          />
-        )}
-      {props.actions.mailing && selectedPlans.length > 0 && (
-        <MailingDialog
-          teams={team?.messageTeams}
-          actions={props.actions.mailing}
-          custom={props.rights.canSendRequests}
-          plans={selectedPlans}
-        />
+    <Empty className="py-12">
+      <CalendarDaysIcon aria-hidden="true" />
+      <h2 className="text-heading-3">{t(hasFilter ? 'no_results' : 'empty_range')}</h2>
+      {period.serviceTypeId && !series && !season && (
+        <Button
+          variant="link"
+          onClick={() => {
+            props.onPeriod({ from: period.from, to: period.to }, compare, {});
+          }}
+        >
+          {t('clear_filters')}
+        </Button>
       )}
-      {props.rights.canEditOrder && current.length > 1 && (
-        <CopySelection
-          plans={current}
-          actions={props.actions}
-          enabled={Boolean(props.overview.canCopy)}
-        />
-      )}
-      {team && mayAssign(props.rights) && (
-        <BatchDialog overview={props.overview} onBatch={handleBatch} />
-      )}
-      {props.rights.canCreate && initial && (
-        <NewPlan multiple initial={initial} day={period.from} />
-      )}
-    </div>
+    </Empty>
   );
 }
 
@@ -172,6 +186,7 @@ function Comparison(props: Props) {
   const { canViewDrafts, canViewTeam } = props.rights;
   const team = canViewTeam && overview.team;
   const filtered = filteredPlans(plans, props.view);
+  const { selection, selected, clear } = usePlanSelection(props);
   const navigation = useOverviewNavigation({
     plans: filtered,
     columns: overview.columns,
@@ -180,7 +195,6 @@ function Comparison(props: Props) {
   });
   const handleCreate = actions?.create;
   const initial = types.find((type) => type.id === period.serviceTypeId) ?? types[0];
-  const hasFilter = Boolean(series ?? season ?? period.serviceTypeId);
   return (
     <div
       className="@container/overview grid min-w-0 grid-cols-1 gap-2 pb-6 wrap-anywhere"
@@ -188,7 +202,7 @@ function Comparison(props: Props) {
     >
       <WorkspacePageHeader
         heading={t('services')}
-        className="@max-xl:flex-col @max-xl:items-stretch"
+        className="[&>div:first-child]:flex-auto"
         badge={
           <Badge variant={canViewDrafts ? 'secondary' : 'published'}>
             {t(canViewDrafts ? 'drafts' : 'published')}
@@ -202,6 +216,7 @@ function Comparison(props: Props) {
       />
       <ServicesTabs
         view="overview"
+        range={<PeriodNavigation {...props} />}
         types={types}
         serviceTypeId={period.serviceTypeId}
         onType={(serviceTypeId) => {
@@ -219,17 +234,21 @@ function Comparison(props: Props) {
         }}
       >
         <div className="grid min-w-0 grid-cols-1 gap-2 pt-2">
-          {actions && types.length > 0 && <OverviewActionsBar {...props} actions={actions} />}
           <OverviewControls
             {...props}
             coordinator={Boolean(team)}
             rows={navigation.rows}
             onToggle={navigation.handleToggle}
-          />
+          >
+            {actions && props.rights.canCreate && initial && (
+              <NewPlan multiple initial={initial} day={period.from} />
+            )}
+          </OverviewControls>
           {filtered.length ? (
             <OverviewMatrix
               navigation={navigation}
               count={filtered.length}
+              selection={selection}
               coordinator={Boolean(team)}
               planLink={props.planLink}
               published={!canViewDrafts}
@@ -237,20 +256,19 @@ function Comparison(props: Props) {
               returnTo={{ type: 'overview', ...period, compare, series, season, column }}
             />
           ) : (
-            <Empty className="py-12">
-              <CalendarDaysIcon aria-hidden="true" />
-              <h2 className="text-heading-3">{t(hasFilter ? 'no_results' : 'empty_range')}</h2>
-              {period.serviceTypeId && !series && !season && (
-                <Button
-                  variant="link"
-                  onClick={() => {
-                    props.onPeriod({ from: period.from, to: period.to }, compare, {});
-                  }}
-                >
-                  {t('clear_filters')}
-                </Button>
-              )}
-            </Empty>
+            <EmptyComparison {...props} />
+          )}
+          {actions && selected.length > 0 && (
+            <OverviewSelection
+              overview={overview}
+              selected={selected}
+              actions={actions}
+              rights={props.rights}
+              onClear={() => {
+                clear();
+                navigation.viewport.current?.focus();
+              }}
+            />
           )}
           {team && <Workloads people={team.people} period={period} />}
         </div>
@@ -270,7 +288,15 @@ export function OverviewWorkspace(props: Props) {
         props.onPeriod(period, false, {});
       }}
     >
-      <Comparison {...props} />
+      <Comparison
+        key={JSON.stringify([
+          props.overview.period,
+          props.overview.compare,
+          props.view?.series,
+          props.view?.season,
+        ])}
+        {...props}
+      />
     </CreationWorkspace>
   );
 }

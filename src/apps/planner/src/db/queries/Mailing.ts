@@ -16,7 +16,13 @@ import type { Account, Enqueue } from './Notices';
 import { readDuties } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 
-type Options = { db: Database; churchId: string; userId: string; input: unknown };
+type Options = {
+  db: Database;
+  churchId: string;
+  userId: string;
+  input: unknown;
+  upcomingServicesOnly?: boolean;
+};
 type Duty = NonNullable<Awaited<ReturnType<typeof readDuties>>>['result'][number];
 
 function datesFor(duties: Duty[]) {
@@ -69,7 +75,11 @@ function groupRecipients(options: {
   }
 }
 
-async function prepare(scope: ChurchScope & { userId: string }, input: Mailing, write: boolean) {
+async function prepare(
+  scope: ChurchScope & Pick<Options, 'userId' | 'upcomingServicesOnly'>,
+  input: Mailing,
+  write: boolean,
+) {
   const { db, churchId, userId } = scope;
   const { plans, teamId } = input;
   const query = db
@@ -106,14 +116,24 @@ async function prepare(scope: ChurchScope & { userId: string }, input: Mailing, 
     return null;
   }
   const people = new Map<Account, Duty[]>();
+  const now = Date.now();
   const request = input.audience === 'request';
   for (const record of records) {
     // oxlint-disable-next-line no-await-in-loop -- Keep one plan’s conflict calculation in memory at a time.
-    const duties = await readDuties(
-      { ...scope, accounts: data.accounts, planId: record.id },
-      Date.now(),
-    );
-    groupRecipients({ input, data, userId, actor, people, duties: duties?.result ?? [] });
+    const duties = await readDuties({ ...scope, accounts: data.accounts, planId: record.id }, now);
+    const rows = duties?.result ?? [];
+    groupRecipients({
+      input,
+      data,
+      userId,
+      actor,
+      people,
+      duties: scope.upcomingServicesOnly
+        ? rows.filter(({ row, times }) =>
+            times.some((slot) => slot.kind === 'service' && (row.starts[slot.id] ?? 0) > now),
+          )
+        : rows,
+    });
   }
   const recipients = [...people].map(([person, duties]) => ({
     name: person.name,

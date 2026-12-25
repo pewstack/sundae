@@ -2110,18 +2110,8 @@ test.describe('Multi-week planning', () => {
     const primary = header.getByRole('button', { name: 'Plan multiple services' });
     const copy = header.getByRole('button', { name: 'Copy selected items' });
     const rotate = header.getByRole('button', { name: 'Rotate volunteers' });
-    await expect(copy).toHaveAttribute('title', 'Copy selected items');
-    await expect(rotate).toHaveAttribute('title', 'Rotate volunteers');
-    const controls = await Promise.all([
-      copy.boundingBox(),
-      rotate.boundingBox(),
-      primary.boundingBox(),
-    ]);
-    for (const box of controls) {
-      expect(box?.width).toBeGreaterThanOrEqual(44);
-      expect(box?.height).toBeGreaterThanOrEqual(44);
-      expect(box?.y).toBe(controls[0]?.y);
-    }
+    await expect(copy).toHaveCount(0);
+    await expect(rotate).toHaveCount(0);
     await page.getByRole('button', { name: 'Rows' }).press('Enter');
     await page.getByRole('menuitemcheckbox', { name: 'Worship leader' }).press('Enter');
     await page.getByRole('menuitemcheckbox', { name: 'Theme' }).press('Enter');
@@ -2153,20 +2143,50 @@ test.describe('Multi-week planning', () => {
       );
     }
     /* oxlint-enable no-await-in-loop */
+    const check = matrix.getByRole('checkbox');
+    await check.press('Space');
+    await next.press('Enter');
+    await expect(check).not.toBeChecked();
+    await next.press('Enter');
+    await check.press('Space');
+    const bar = page.getByRole('region', { name: '2 plans selected' });
+    await expect(bar).toContainText('Mar 3 and Mar 17 · All service times');
+    await expect(copy).toHaveAttribute('title', 'Copy selected items');
+    await expect(rotate).toHaveAttribute('title', 'Rotate volunteers');
+    const controls = await Promise.all([
+      copy.boundingBox(),
+      rotate.boundingBox(),
+      primary.boundingBox(),
+      bar.getByRole('button', { name: 'Review requests' }).boundingBox(),
+    ]);
+    for (const box of controls) {
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
     await rotate.press('Enter');
     await dialog.getByRole('checkbox', { name: 'Owner' }).press('Space');
     await dialog.getByRole('button', { name: 'Review dates' }).press('Enter');
-    await expect(dialog.getByText('Planned changes · 3')).toBeVisible();
+    await expect(dialog.getByText('Planned changes · 2')).toBeVisible();
+    await expect(dialog).not.toContainText('March 10');
     await dialog.getByRole('button', { name: 'Assign volunteers' }).press('Enter');
     await expect(page.getByText('Volunteers assigned · No requests sent')).toBeVisible();
-    await expect(page.getByText(/Assigned 3 · Pending 0/u)).toBeVisible();
+    await expect(page.getByText(/Assigned 2 · Pending 0/u)).toBeVisible();
     await copy.press('Enter');
+    await expect(dialog.getByLabel('Copy from')).not.toContainText('2030-03-10');
     await dialog.getByLabel('Copy from').selectOption({ index: 1 });
+    await expect(dialog.getByLabel('Append to')).toContainText('2030-03-17');
     await dialog.getByLabel('Append to').selectOption({ index: 1 });
     await dialog.getByRole('checkbox', { name: /Dawn/u }).press('Space');
     await dialog.getByRole('button', { name: 'Append items · 1' }).press('Enter');
-    await next.press('Enter');
     await expect(matrix).toContainText('Keys set · 2/2');
+    await bar.getByRole('button', { name: 'Clear selection' }).press('Enter');
+    await expect(check).not.toBeChecked();
+    await page.getByRole('button', { name: 'Previous plan', exact: true }).press('Enter');
+    await expect(matrix).toContainText('Keys set · 1/1');
+    await expect(matrix.getByRole('link', { name: 'Open' })).toBeVisible();
     await page.getByRole('button', { name: 'Next period' }).press('Enter');
     await expect(matrix).toHaveCount(0);
     await page.getByRole('button', { name: 'Compare with previous period' }).press('Enter');
@@ -2184,7 +2204,7 @@ test.describe('Multi-week planning', () => {
     const right = await dates.last().boundingBox();
     expect(left?.y).toBe(right?.y);
     const filtered = page.url();
-    const piano = matrix.getByRole('row', { name: /Piano/u }).getByRole('link').first();
+    const piano = matrix.getByRole('row', { name: /Piano/u }).getByRole('link').last();
     await piano.press('Enter');
     await expect(page).toHaveURL(/position=/u);
     expect(filtered + page.url()).not.toMatch(/Freedom|[?&](?:series|season)=/u);
@@ -2198,7 +2218,7 @@ test.describe('Multi-week planning', () => {
     const song = matrix
       .getByRole('row', { name: /Opening song/u })
       .getByRole('link')
-      .first();
+      .last();
     await song.press('Enter');
     await expect(page).toHaveURL(/item=/u);
     await expect(orderEditor(page).getByLabel('Title', { exact: true })).toHaveValue('Dawn');
@@ -2206,7 +2226,7 @@ test.describe('Multi-week planning', () => {
     await page.getByRole('button', { name: 'Back to week comparison' }).press('Enter');
     await expect(page).toHaveURL(filtered);
     await expect(song).toBeFocused();
-    await dates.first().press('Enter');
+    await dates.last().press('Enter');
     await expect(page.getByRole('button', { name: 'Edit item Dawn' })).toHaveCount(2);
     await page.getByRole('button', { name: 'Add item' }).press('Enter');
     await item.getByLabel('Item type').selectOption('placeholder');

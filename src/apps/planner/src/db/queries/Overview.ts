@@ -38,6 +38,7 @@ import { churchCalendar } from './ChurchCalendar';
 import { ministries, staffingAccess } from './Ministries';
 import type { Scope } from './Music';
 import { publishedTypes, readSnapshot } from './ReadPlanner';
+import { scheduleSlots } from './Slots';
 import type { ChurchScope } from './Volunteers';
 import { assignee, roster, staffingRole } from './Volunteers';
 
@@ -78,7 +79,9 @@ function inPeriod(source: Source, options: { churchId: string; period: Period })
   );
 }
 
-async function overviewRows(options: ChurchScope & { period: Period; canViewDrafts: boolean }) {
+async function overviewRows(
+  options: ChurchScope & { period: Period; canViewDrafts: boolean; instant: string },
+) {
   const { db, canViewDrafts } = options;
   const source = canViewDrafts ? plan : publication;
   return await db
@@ -92,6 +95,10 @@ async function overviewRows(options: ChurchScope & { period: Period; canViewDraf
       times: serviceTimes(source),
       cancelled: source.cancelled,
       version: source.version,
+      upcoming: canViewDrafts
+        ? sql<string[]>`ARRAY(SELECT service_id FROM (${scheduleSlots}) duties
+            WHERE service_id IS NOT NULL AND starts_at > ${options.instant}::timestamptz)`
+        : sql<string[]>`ARRAY[]::text[]`,
       ...(canViewDrafts ? {} : { service: publication.serviceName }),
     })
     .from(source)
@@ -108,6 +115,7 @@ export async function readCopySources(
     rights: PlannerRights;
     period: Period;
     firstOnly?: boolean;
+    ids?: string[];
   },
 ) {
   if (!options.rights.canEditOrder) {
@@ -116,7 +124,13 @@ export async function readCopySources(
   const query = options.db
     .select({ id: plan.id })
     .from(plan)
-    .where(and(inPeriod(plan, options), sql`jsonb_array_length(${plan.order}->'items') > 0`));
+    .where(
+      and(
+        inPeriod(plan, options),
+        options.ids && inArray(plan.id, options.ids),
+        sql`jsonb_array_length(${plan.order}->'items') > 0`,
+      ),
+    );
   const rows = options.firstOnly ? await query.limit(1) : await query;
   return rows.map((row) => row.id);
 }
@@ -231,9 +245,13 @@ function collectRole(options: {
   record: Records[number];
   row: OverviewRole;
   eligible: Record<string, string[]>;
-  roles: Map<string, RotationRole>;
+  roles: Map<string, { role: RotationRole; index: number }>;
+  roleIndexes: Map<string, Set<number>>;
 }) {
-  const { teams, userId, rights, record, row, eligible, roles } = options;
+  const { teams, userId, rights, record, row, eligible, roles, roleIndexes } = options;
+  if (!record.upcoming.some((id) => appliesToService(row, id))) {
+    return;
+  }
   const access = staffingAccess({
     teams,
     userId,
@@ -256,7 +274,11 @@ function collectRole(options: {
     group: team?.name ?? row.group,
     ...rotationScope(row, record.times),
   };
-  roles.set(JSON.stringify(role), role);
+  const key = JSON.stringify(role);
+  const entry = roles.get(key) ?? { role, index: roles.size };
+  roles.set(key, entry);
+  const indexes = roleIndexes.get(record.id) ?? new Set<number>();
+  roleIndexes.set(record.id, indexes.add(entry.index));
 }
 
 async function teamStats(
@@ -304,7 +326,8 @@ async function teamStats(
     )
     .map(({ id, name }) => ({ id, name }));
   const eligible: Record<string, string[]> = {};
-  const roles = new Map<string, RotationRole>();
+  const roles = new Map<string, { role: RotationRole; index: number }>();
+  const roleIndexes = new Map<string, Set<number>>();
   const byPlan = new Map<string, OverviewRole[]>();
   for (const row of positions) {
     const record = plans.get(row.planId);
@@ -329,13 +352,23 @@ async function teamStats(
         }
       }
     }
-    collectRole({ teams, userId: coordinatorId, rights, record, row: slot, eligible, roles });
+    collectRole({
+      teams,
+      userId: coordinatorId,
+      rights,
+      record,
+      row: slot,
+      eligible,
+      roles,
+      roleIndexes,
+    });
   }
   return {
     byPlan,
+    roleIndexes,
     team: {
       messageTeams,
-      roles: [...roles.values()],
+      roles: [...roles.values()].map((entry) => entry.role),
       ...(ids.length && { eligible }),
       people: [...people.values()].map((person) => ({ ...person, dates: person.dates.toSorted() })),
     },
@@ -387,29 +420,39 @@ export async function readOverview(options: {
       const records = await overviewRows({
         ...scope,
         period: range,
+        instant: calendar.instant,
         canViewDrafts,
       });
       const stats =
         rights.canViewTeam && coordinatorId
           ? await teamStats({ ...scope, records, period, coordinatorId })
           : undefined;
-      const plans = records.map(({ times, version, service, ...row }): OverviewSummary => {
-        const positions = stats && !row.cancelled ? (stats.byPlan.get(row.id) ?? []) : undefined;
-        return {
-          ...row,
-          ...(positions && { coverage: roleCoverage(positions) }),
-          service: service ?? names.get(row.serviceTypeId) ?? '',
-          services: times.map(({ id, time, dayOffset }) => ({
-            serviceId: id,
-            time: slotClock({ time, dayOffset }, row.date),
-            ...(dayOffset && { dayOffset }),
-            ...(positions && {
-              coverage: roleCoverage(positions.filter((role) => appliesToService(role, id))),
-            }),
-          })),
-          ...(canViewDrafts && row.date >= period.from && { draft: { version } }),
-        };
-      });
+      const plans = records.map(
+        ({ times, version, service, upcoming, ...row }): OverviewSummary => {
+          const positions = stats && !row.cancelled ? (stats.byPlan.get(row.id) ?? []) : undefined;
+          return {
+            ...row,
+            ...(positions && { coverage: roleCoverage(positions) }),
+            service: service ?? names.get(row.serviceTypeId) ?? '',
+            services: times.map(({ id, time, dayOffset }) => ({
+              serviceId: id,
+              time: slotClock({ time, dayOffset }, row.date),
+              ...(dayOffset && { dayOffset }),
+              ...(positions && {
+                coverage: roleCoverage(positions.filter((role) => appliesToService(role, id))),
+              }),
+            })),
+            ...(upcoming.length > 0 &&
+              !row.cancelled &&
+              row.date >= period.from && {
+                draft: {
+                  version,
+                  ...(stats && { roleIndexes: [...(stats.roleIndexes.get(row.id) ?? [])] }),
+                },
+              }),
+          };
+        },
+      );
       const sources = await readCopySources({
         ...scope,
         rights,

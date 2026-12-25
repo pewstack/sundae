@@ -24,27 +24,32 @@ import type {
   OverviewActions,
   PlannerResult,
   Rotation,
+  RotationRole,
 } from '../../contracts';
 import { slotClock } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
 import { useDialogGuard } from './PlannerGuard';
 import { ReviewDates } from './ReviewDates';
 
+type Choice = RotationRole & Pick<Rotation, 'plans'>;
+
 type Options = {
+  roles: Choice[];
   overview: Overview;
   onBatch: OverviewActions['batch'];
 };
 
 function initialRule(options: Options): Rotation {
-  const { period, types, team } = options.overview;
+  const { period, types } = options.overview;
   const serviceTypeId = period.serviceTypeId ?? types[0]?.id ?? '';
   return {
     type: 'rotate',
     serviceTypeId,
     name: '',
     time: null,
-    ...team?.roles[0],
-    group: positionGroup(team?.roles[0]?.group),
+    plans: [],
+    ...options.roles[0],
+    group: positionGroup(options.roles[0]?.group),
     from: period.from,
     to: period.to,
     every: 1,
@@ -53,6 +58,7 @@ function initialRule(options: Options): Rotation {
 }
 
 function RotationFields(props: {
+  roles: Choice[];
   overview: Overview;
   rule: Rotation;
   update: (rule: Rotation) => void;
@@ -63,7 +69,7 @@ function RotationFields(props: {
   if (!team) {
     return null;
   }
-  const index = team.roles.findIndex(
+  const index = props.roles.findIndex(
     (row) =>
       row.teamId === rule.teamId &&
       row.teamPositionId === rule.teamPositionId &&
@@ -77,14 +83,17 @@ function RotationFields(props: {
   return (
     <>
       <p className="text-label text-primary">
-        {rule.from} – {rule.to}
+        {overview.plans
+          .filter((plan) => rule.plans.some((target) => target.id === plan.id))
+          .map((plan) => [plan.date, plan.title || plan.service].join(' · '))
+          .join(' / ')}
       </p>
       <Field label={t('position')}>
         <NativeSelect
           required
           value={index}
           onChange={(event) => {
-            const role = team.roles[Number(event.target.value)];
+            const role = props.roles[Number(event.target.value)];
             if (role) {
               update({
                 type: 'rotate',
@@ -98,7 +107,7 @@ function RotationFields(props: {
             }
           }}
         >
-          {team.roles.map((row, i) => (
+          {props.roles.map((row, i) => (
             <NativeSelectOption value={i} key={JSON.stringify(row)}>
               {types.find((type) => type.id === row.serviceTypeId)?.name} ·{' '}
               {positionGroup(row.group) ?? t('ungrouped')} · {row.name}
@@ -168,7 +177,7 @@ export function BatchDialog(props: Options) {
   const label = t('rotation');
 
   // The last matching position can roll out of the default range at midnight.
-  if (!open && !props.overview.team?.roles.length) {
+  if (!open && !props.roles.length) {
     return null;
   }
 
@@ -218,12 +227,12 @@ export function BatchDialog(props: Options) {
         <DialogTrigger asChild>
           <Button
             variant="outline"
-            className="@max-xl:size-11 @max-xl:shrink-0 @max-xl:p-0"
+            className="border-primary text-primary"
             aria-label={label}
             title={label}
           >
             <UsersIcon aria-hidden="true" />
-            <span className="@max-xl:hidden">{label}</span>
+            {label}
           </Button>
         </DialogTrigger>
         {guard.confirmation}
@@ -246,7 +255,12 @@ export function BatchDialog(props: Options) {
               disabled={busy || Boolean(review)}
               className={review ? 'hidden' : 'grid min-w-0 gap-2'}
             >
-              <RotationFields overview={props.overview} rule={rule} update={update} />
+              <RotationFields
+                roles={props.roles}
+                overview={props.overview}
+                rule={rule}
+                update={update}
+              />
             </fieldset>
             {review && (
               <ReviewDates review={review} rule={rule} disabled={busy} overview={props.overview} />

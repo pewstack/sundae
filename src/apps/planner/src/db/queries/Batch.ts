@@ -173,6 +173,7 @@ export async function planBatch(options: {
   churchId: string;
   rights: PlannerRights;
   coordinatorId?: string;
+  upcomingServicesOnly?: boolean;
   songs?: Scope['songs'];
   input: unknown;
   fingerprint?: string;
@@ -199,7 +200,14 @@ export async function planBatch(options: {
       return await repeat(scope, data);
     }
     return options.coordinatorId
-      ? await rotate({ ...scope, coordinatorId: options.coordinatorId }, data)
+      ? await rotate(
+          {
+            ...scope,
+            coordinatorId: options.coordinatorId,
+            upcomingServicesOnly: options.upcomingServicesOnly,
+          },
+          data,
+        )
       : 'unavailable';
   });
 }

@@ -64,6 +64,7 @@ export function NewPlan(props: {
     return (
       <Button
         id="new-series"
+        variant="outline"
         className="@max-sm:size-11 @max-sm:p-0 @sm:@max-xl:min-h-11 @sm:@max-xl:flex-1 @sm:@max-xl:px-1"
         aria-label={repeat}
         title={repeat}

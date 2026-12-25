@@ -9,6 +9,11 @@ import { BatchDialog } from './BatchDialog';
 import { blankDraft } from './DraftFixture';
 import { CreationWorkspace, NewPlan } from './NewPlan';
 
+const plans = [
+  { id: 'one', version: 1 },
+  { id: 'two', version: 2 },
+];
+
 const overview: Overview = {
   period: { from: '2030-03-03', to: '2030-03-31' },
   compare: false,
@@ -189,7 +194,11 @@ describe(BatchDialog, () => {
     };
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
-        <BatchDialog overview={{ ...overview, team }} onBatch={vi.fn<OverviewActions['batch']>()} />
+        <BatchDialog
+          roles={team.roles.map((row) => ({ ...row, plans }))}
+          overview={{ ...overview, team }}
+          onBatch={vi.fn<OverviewActions['batch']>()}
+        />
       </IntlProvider>,
     );
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
@@ -231,7 +240,11 @@ describe(BatchDialog, () => {
       .mockResolvedValueOnce('ok');
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
-        <BatchDialog overview={{ ...overview, team }} onBatch={batch} />
+        <BatchDialog
+          roles={team.roles.map((row) => ({ ...row, plans }))}
+          overview={{ ...overview, team }}
+          onBatch={batch}
+        />
       </IntlProvider>,
     );
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
@@ -259,6 +272,7 @@ describe(BatchDialog, () => {
       ...role,
       group: 'Production',
       type: 'rotate',
+      plans,
       every: 1,
       users: ['grace'],
     };

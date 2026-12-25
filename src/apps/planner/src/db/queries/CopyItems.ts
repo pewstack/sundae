@@ -1,5 +1,5 @@
 import type { Database } from '@sundae/libs/db';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { PlannerResult } from '../../contracts';
 import { appendSelection } from '../../MultiWeek';
 import { revisionIds } from '../../Order';
@@ -9,6 +9,7 @@ import { validLeaders } from '../../Volunteers';
 import { plannerPlanTable as plan } from '../index';
 import type { Scope } from './Music';
 import { reusableOrder } from './Music';
+import { scheduleSlots } from './Slots';
 import { positionsFor } from './Volunteers';
 
 export async function copyItems(options: {
@@ -36,6 +37,12 @@ export async function copyItems(options: {
         and(
           eq(plan.churchId, churchId),
           eq(plan.archived, false),
+          eq(plan.cancelled, false),
+          or(
+            eq(plan.id, source.id),
+            sql`EXISTS (SELECT FROM (${scheduleSlots}) duties
+              WHERE service_id IS NOT NULL AND starts_at > clock_timestamp())`,
+          ),
           inArray(plan.id, [source.id, destination.id]),
         ),
       )
@@ -43,7 +50,7 @@ export async function copyItems(options: {
       .for('update');
     const from = rows.find((row) => row.id === source.id && row.version === source.version);
     const to = rows.find((row) => row.id === destination.id && row.version === destination.version);
-    if (!from || !to || to.cancelled) {
+    if (!from || !to) {
       return 'conflict';
     }
     const selected = {

@@ -135,8 +135,11 @@ export function useOverviewNavigation(options: {
         // Keep long titles and schedules in the flow on short or zoomed screens.
         const tall = header.offsetHeight > element.clientHeight / 2;
         header.toggleAttribute('data-pin-dates', tall);
-        const pinned = tall ? header.rows[0] : header;
-        element.style.scrollPaddingTop = `${pinned?.offsetHeight ?? 0}px`;
+        const [firstRow] = header.rows;
+        const pinFirst = tall && firstRow && firstRow.offsetHeight <= element.clientHeight / 2;
+        firstRow?.toggleAttribute('data-sticky', Boolean(pinFirst));
+        const pinned = pinFirst ? firstRow : header;
+        element.style.scrollPaddingTop = tall && !pinFirst ? '0px' : `${pinned.offsetHeight}px`;
       }
     });
     if (element) {

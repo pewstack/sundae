@@ -13,7 +13,7 @@ import { Field } from '@sundae/design-system/components/field';
 import { Label } from '@sundae/design-system/components/label';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Textarea } from '@sundae/design-system/components/textarea';
-import { SendIcon } from 'lucide-react';
+import { ArrowRightIcon, SendIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { hasWarnings } from '../../Availability';
@@ -25,6 +25,7 @@ type Props = {
   actions: MailingActions;
   plans: Choice[];
   custom: boolean;
+  reviewRequests?: boolean;
 };
 
 function Recipients(props: { review: MailingReview }) {
@@ -95,7 +96,7 @@ function Composer(props: Props) {
   }
 
   async function send() {
-    if (!preview) {
+    if (!preview || busy) {
       return;
     }
     setBusy(true);
@@ -226,15 +227,22 @@ export function MailingDialog(props: Props) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          className="@max-xl/overview:size-11 @max-xl/overview:shrink-0 @max-xl/overview:p-0"
-          aria-label={t('bulk_send')}
-          title={t('bulk_send')}
-        >
-          <SendIcon aria-hidden="true" />
-          <span className="@max-xl/overview:hidden">{t('bulk_send')}</span>
-        </Button>
+        {props.reviewRequests ? (
+          <Button>
+            {t('review_requests')}
+            <ArrowRightIcon aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            className="@max-xl/overview:size-11 @max-xl/overview:shrink-0 @max-xl/overview:p-0"
+            aria-label={t('bulk_send')}
+            title={t('bulk_send')}
+          >
+            <SendIcon aria-hidden="true" />
+            <span className="@max-xl/overview:hidden">{t('bulk_send')}</span>
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent data-private="">
         <DialogHeader>

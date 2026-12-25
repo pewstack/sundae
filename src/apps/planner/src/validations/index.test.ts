@@ -140,6 +140,7 @@ describe('Position groups', () => {
   const regroup = { ...target, type: 'regroup', positionId: crypto.randomUUID() };
   const rotate = {
     type: 'rotate',
+    plans: [target],
     serviceTypeId: plan.serviceTypeId,
     name: 'Sound',
     time: null,
@@ -148,6 +149,15 @@ describe('Position groups', () => {
     users: ['sam'],
     every: 1,
   };
+
+  it.each([
+    { reason: 'missing plans', plans: undefined },
+    { reason: 'an empty selection', plans: [] },
+    { reason: 'duplicate plans', plans: [target, target] },
+    { reason: 'an invalid version', plans: [{ ...target, version: 0 }] },
+  ])('rejects a rotation with $reason', ({ plans }) => {
+    expect(batchSchema.safeParse({ ...rotate, plans }).success).toBeFalsy();
+  });
 
   it.each([
     { fields: {}, group: null },

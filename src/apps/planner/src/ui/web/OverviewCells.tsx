@@ -1,7 +1,9 @@
 import { Badge } from '@sundae/design-system/components/badge';
+import { Checkbox } from '@sundae/design-system/components/checkbox';
 import { Progress } from '@sundae/design-system/components/progress';
 import { TableCell, TableHead } from '@sundae/design-system/components/table';
-import { ArrowUpRightIcon, PlusIcon } from 'lucide-react';
+import { cn } from '@sundae/design-system/lib/utils';
+import { PlusIcon } from 'lucide-react';
 import { useId } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type {
@@ -13,6 +15,7 @@ import type {
   OverviewSong,
   PlannerView,
 } from '../../contracts';
+import { selectionLimit } from '../../contracts';
 import { musicReadiness } from '../../MultiWeek';
 import { includesService } from '../../Order';
 import { dateAtOffset, localDate } from '../../Schedule';
@@ -90,7 +93,16 @@ function songSlots(music: OverviewSong[], services: OverviewService[]) {
   return { slots, splitMusic };
 }
 
-export function overviewColumn(plan: OverviewPlan, links: MatrixLinks) {
+export type ColumnSelection = {
+  ids: string[];
+  available: Set<string>;
+  onToggle: (id: string) => void;
+};
+
+export function overviewColumn(
+  plan: OverviewPlan,
+  links: MatrixLinks & { selection: ColumnSelection },
+) {
   const view: PlannerView = {
     tab:
       dateAtOffset(plan.date, Math.max(0, ...plan.services.map((slot) => slot.dayOffset ?? 0))) <
@@ -110,6 +122,9 @@ export function overviewColumn(plan: OverviewPlan, links: MatrixLinks) {
     services,
     ...songSlots(plan.music, services),
     previous: plan.date < links.returnTo.from,
+    checked: links.selection.ids.includes(plan.id),
+    showService: !links.returnTo.serviceTypeId,
+    showYear: plan.date.slice(0, 4) !== links.returnTo.from.slice(0, 4),
     canEditOrder: links.canEditOrder,
     link: (target: Target = {}) => links.planLink({ ...view, ...target }),
   };
@@ -117,42 +132,76 @@ export function overviewColumn(plan: OverviewPlan, links: MatrixLinks) {
 
 export type OverviewColumn = ReturnType<typeof overviewColumn>;
 
-export function PlanHeading(props: { column: OverviewColumn }) {
+export function PlanHeading(props: { column: OverviewColumn; selection: ColumnSelection }) {
   const format = useFormatter();
-  const { plan, link } = props.column;
+  const t = useTranslations('Planner');
+  const { plan, link, checked, showYear } = props.column;
+  const { selection } = props;
   const date = format.dateTime(new Date(plan.date), {
     timeZone: 'UTC',
-    weekday: 'short',
     day: 'numeric',
     month: 'short',
-    year: 'numeric',
+    year: showYear ? 'numeric' : undefined,
   });
+  const label = [date, plan.title, plan.service].filter(Boolean).join(' · ');
   return (
-    <TableHead data-plan={plan.id} className="border-s border-border bg-sheet pb-0 align-bottom">
+    <TableHead
+      data-plan={plan.id}
+      className={cn(
+        'border-s border-border pb-0 align-top',
+        checked ? 'rounded-t-sm bg-accent' : 'bg-sheet',
+      )}
+    >
       <SeriesArt
+        fallback
         series={plan.series}
-        className="mb-1.5 aspect-[7/2] max-h-16 w-full max-w-72 rounded-sm [@media(height<36rem)]:hidden"
+        className="mb-1.5 aspect-[16/5] max-h-20 w-full rounded-sm [@media(height<36rem)]:hidden"
       />
-      <a
-        href={link()}
-        aria-label={[date, plan.title, plan.service].filter(Boolean).join(' · ')}
-        className="flex min-h-target items-center gap-1 rounded-sm text-heading-3 text-primary hover:underline"
-      >
-        <time dateTime={plan.date}>{date}</time>
-        <ArrowUpRightIcon className="size-4 shrink-0" aria-hidden="true" />
-      </a>
+      <div className="flex items-start gap-3">
+        {selection.available.has(plan.id) && (
+          <Checkbox
+            className="mt-2 size-5 rounded-sm border-heading"
+            checked={checked}
+            disabled={!checked && selection.ids.length >= selectionLimit}
+            aria-label={t('select_column', {
+              plan: [label, plan.services.map((slot) => slot.time).join(' / ')].join(' · '),
+            })}
+            onCheckedChange={() => {
+              selection.onToggle(plan.id);
+            }}
+          />
+        )}
+        <a
+          href={link()}
+          aria-label={label}
+          className="grid min-h-target min-w-0 rounded-sm hover:text-primary hover:underline"
+        >
+          <time className="text-heading-2" dateTime={plan.date}>
+            {date}
+          </time>
+          <span className="text-body-md font-normal">{plan.title || plan.service}</span>
+        </a>
+      </div>
     </TableHead>
   );
 }
 
 export function PlanTimes(props: { column: OverviewColumn }) {
   const t = useTranslations('Planner');
-  const { plan, services, previous, link } = props.column;
+  const { plan, services, previous, link, checked, showService } = props.column;
   return (
-    <TableCell data-plan={plan.id} className="border-s border-border bg-sheet pt-0 align-top">
-      <p className="text-heading-2 text-heading">{plan.title || plan.service}</p>
-      {plan.title && <p className="text-caption text-subtle-foreground">{plan.service}</p>}
-      <div className="flex flex-wrap items-center gap-x-1.5 text-subtle-foreground" data-numeric>
+    <TableCell
+      data-plan={plan.id}
+      className={cn(
+        'border-s border-border pt-0 align-top',
+        checked ? 'rounded-b-sm bg-accent' : 'bg-sheet',
+      )}
+    >
+      <div
+        className="flex flex-wrap items-center gap-x-1.5 text-caption text-subtle-foreground"
+        data-numeric
+      >
+        {showService && plan.title && <span>{plan.service}</span>}
         {services.map((service) => (
           <a
             key={service.serviceId}
@@ -162,7 +211,7 @@ export function PlanTimes(props: { column: OverviewColumn }) {
             {service.time}
           </a>
         ))}
-        <span className="text-caption">{plan.timezone.replaceAll('_', ' ')}</span>
+        <span>{plan.timezone.replaceAll('_', ' ')}</span>
       </div>
       <div className="flex flex-wrap gap-1">
         {previous && <Badge variant="secondary">{t('previous_period')}</Badge>}
@@ -354,7 +403,7 @@ export function Readiness(props: { column: OverviewColumn }) {
         return (
           <a
             aria-describedby={timeLabel}
-            className="grid gap-0.5 rounded-sm text-caption hover:underline"
+            className="flex min-h-target flex-wrap items-center gap-x-2 gap-y-1 rounded-sm text-caption hover:underline"
             href={column.link({
               panel: songs && !column.plan.cancelled ? 'music' : 'order',
               serviceId,

@@ -13,6 +13,7 @@ import type {
   PlannerView,
   ServiceType,
 } from '@sundae/app-planner/contracts';
+import { planTarget, selectablePlans } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import { plannerRights } from '@sundae/app-planner/permissions';
 import {
@@ -4988,7 +4989,8 @@ test.describe('Volunteer scheduling', () => {
       { time: '11:00', dayOffset: 0 },
       { time: '11:00', dayOffset: 1 },
     ]);
-    const rotation = { ...period, ...role, type: 'rotate', users: ['musician'], every: 1 };
+    const plans = matrix ? selectablePlans(matrix).map(planTarget) : [];
+    const rotation = { ...period, ...role, plans, type: 'rotate', users: ['musician'], every: 1 };
     expect(
       await schedule({ type: 'availability', date: '2031-03-05', unavailable: true }, 'musician'),
     ).toBe('ok');
@@ -5454,6 +5456,80 @@ test.describe('Volunteer scheduling', () => {
     }
   });
 
+  test('rotates noncontiguous selected plans without changing a gap or another plan that day', async () => {
+    const open = async (date: string) => {
+      const target = await create(date);
+      expect(await schedule({ ...target, type: 'assign', version: 3, userId: null })).toBe('ok');
+      return { id: target.id, version: 4 };
+    };
+    const first = await open(period.from);
+    const gap = await open('2031-03-09');
+    const last = await open('2031-03-16');
+    const other = await create(period.from);
+    const input = {
+      ...period,
+      type: 'rotate',
+      plans: [last, first],
+      name: 'Piano',
+      time: '11:00',
+      every: 1,
+      users: ['musician', 'editor'],
+    };
+    const scope = {
+      ...north,
+      db: store.db,
+      locale: 'en',
+      coordinatorId: 'editor',
+      upcomingServicesOnly: true,
+    };
+    const review = await planBatch({ ...scope, input });
+    if (typeof review === 'string') {
+      throw new TypeError(review);
+    }
+    expect(review.dates).toMatchObject([
+      { plan: { id: first.id, times: ['11:00'] }, userId: 'musician', warnings: { overlap: true } },
+      { plan: { id: last.id, times: ['11:00'] }, userId: 'editor' },
+    ]);
+    const alternate = await preview({ ...input, every: 2 });
+    expect(alternate.dates.map((row) => row.plan?.id)).toEqual([first.id]);
+    expect(await batch({ ...input, plans: [] })).toBe('invalid');
+    expect(await batch({ ...input, plans: [first, first] })).toBe('invalid');
+    expect(await batch({ ...input, plans: [first, { ...last, version: 3 }] })).toBe('conflict');
+    expect(await batch({ ...input, to: '2031-03-09' })).toBe('conflict');
+    expect(await batch({ ...input, plans: [first, gap] }, review.fingerprint)).toBe('conflict');
+    expect(await planBatch({ ...scope, input, fingerprint: review.fingerprint })).toBe('ok');
+    expect(await batch(input, review.fingerprint)).toBe('conflict');
+    expect(await detail(gap.id)).toMatchObject({
+      active: { version: gap.version },
+      team: { positions: [{ status: 'open' }] },
+    });
+    expect(await detail(other.id)).toMatchObject({ active: { version: 3 } });
+    expect(deliveries).toHaveLength(0);
+
+    const matrix = await overview(north, 'editor');
+    const plans = matrix ? selectablePlans(matrix).map(planTarget) : [];
+    const mail = {
+      plans: plans.filter((row) => [first.id, last.id].includes(row.id)),
+      audience: 'request',
+    };
+    const previewed = await previewMailing({ ...scope, input: mail });
+    expect(previewed?.recipients).toHaveLength(2);
+    const request = {
+      ...mail,
+      nonce: crypto.randomUUID(),
+      body: '',
+      fingerprint: previewed?.fingerprint,
+    };
+    expect(await sendMailing({ ...scope, input: request })).toBe('ok');
+    expect(await sendMailing({ ...scope, input: request })).toBe('conflict');
+    expect(await detail(other.id)).toMatchObject({
+      active: { version: 3 },
+      team: { positions: [{ status: 'assigned' }] },
+    });
+    expect(await detail(first.id)).toMatchObject({ team: { positions: [{ status: 'pending' }] } });
+    expect(await detail(last.id)).toMatchObject({ team: { positions: [{ status: 'pending' }] } });
+  });
+
   test('keeps proposals and skips in turn order across plans on the same day', async () => {
     const date = period.from;
     const morning = { ...plan, id: '00000000-0000-4000-8000-000000000001', date, title: 'Morning' };
@@ -5477,6 +5553,10 @@ test.describe('Volunteer scheduling', () => {
     const rotation = {
       ...period,
       type: 'rotate',
+      plans: [
+        { id: morning.id, version: 2 },
+        { id: evening.id, version: 3 },
+      ],
       name: 'Host',
       time: null,
       every: 1,
@@ -5522,7 +5602,8 @@ test.describe('Volunteer scheduling', () => {
     );
     const restricted = await overview(north, 'musician');
     expect(restricted?.team).toBeUndefined();
-    const rotation = { type: 'rotate', ...period, ...role, every: 1, users: ['editor'] };
+    const plans = result ? selectablePlans(result).map(planTarget) : [];
+    const rotation = { type: 'rotate', ...period, ...role, plans, every: 1, users: ['editor'] };
     const ungrouped = await preview(rotation);
     expect(ungrouped.dates).toMatchObject([
       { date: period.from, plan: { id, times: ['11:00'] }, skip: 'occupied' },
@@ -5598,6 +5679,7 @@ test.describe('Volunteer scheduling', () => {
     const rotation = {
       type: 'rotate',
       ...period,
+      plans: [{ id: late.id, version: 4 }],
       name: early.name,
       time: '09:00',
       every: 1,
@@ -5660,6 +5742,7 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...target, type: 'assign', version: 3, userId: null })).toBe('ok');
     const rotation = {
       type: 'rotate',
+      plans: [{ id: target.id, version: 4 }],
       from: date,
       to: date,
       serviceTypeId: serviceType.id,
@@ -5668,9 +5751,16 @@ test.describe('Volunteer scheduling', () => {
       every: 1,
       users: ['musician'],
     };
+    const scope = { ...north, db: store.db, coordinatorId: 'editor', upcomingServicesOnly: true };
+    const matrix = await readOverview({ ...scope, view: { from: date, to: date } });
+    expect(matrix?.plans[0]?.draft).toBeUndefined();
+    expect(await planBatch({ ...scope, input: rotation })).toBe('conflict');
+    // Individual scheduling can still cover an upcoming call after the last service.
     const review = await preview(rotation);
     expect(review.dates).toMatchObject([{ date, userId: 'musician' }]);
     expect(await batch(rotation, review.fingerprint)).toBe('ok');
+    const input = { plans: [{ id: target.id, version: 5 }], audience: 'request' };
+    expect(await previewMailing({ ...scope, input })).toMatchObject({ recipients: [] });
     expect(await openings()).toMatchObject([{ planId: target.id }]);
     expect(await schedule({ ...target, type: 'request', version: 5 })).toBe('ok');
     expect(await schedule({ ...target, type: 'retry', version: 6 })).toBe('ok');
@@ -5714,6 +5804,10 @@ test.describe('Volunteer scheduling', () => {
     const snapshot = await detail(plan.id);
     const matrix = await readOverview({ ...scope, view: { from: date, to: date } });
     const summary = matrix?.columns[0];
+    expect(matrix).toMatchObject({
+      team: { roles: [{ name: 'Host' }, { name: 'Slides' }] },
+      plans: [{ draft: { roleIndexes: [0, 1] } }],
+    });
     const coverage = { required: 6, accepted: 1 };
     const agenda = await readAsCoordinator(upcoming);
     expect(agenda).toMatchObject({ plans: [{ coverage }] });
@@ -5823,6 +5917,7 @@ test.describe('Volunteer scheduling', () => {
     );
     const rotation = await preview({
       type: 'rotate',
+      plans: [{ id, version: 5 }],
       from: date,
       to: date,
       serviceTypeId: serviceType.id,
@@ -6010,7 +6105,9 @@ test.describe('Volunteer scheduling', () => {
       plan.times.map((slot) => (slot.kind === 'rehearsal' ? { ...slot, dayOffset: -25 } : slot)),
     );
     expect(extra.id).not.toBe(target.id);
+    const matrix = await overview();
     const rotation = {
+      plans: matrix ? selectablePlans(matrix).map(planTarget) : [],
       type: 'rotate',
       ...period,
       name: 'Piano',
@@ -7873,8 +7970,13 @@ test.describe('Ministry teams', () => {
         },
         'musician',
       );
+    const newId = crypto.randomUUID();
     const rotation = {
       type: 'rotate',
+      plans: [
+        { id: draft.id, version: 1 },
+        { id: newId, version: 1 },
+      ],
       from: draft.date,
       to: '2099-03-31',
       serviceTypeId: serviceType.id,
@@ -7889,7 +7991,6 @@ test.describe('Ministry teams', () => {
     };
     const batch = async (fingerprint?: string) =>
       await planBatch({ ...north, db, coordinatorId: 'editor', input: rotation, fingerprint });
-    const newId = crypto.randomUUID();
     expect(
       await store.save({ type: 'copy', id: draft.id, version: 1, newId, date: '2099-03-08' }),
     ).toBe('ok');
@@ -7987,7 +8088,8 @@ test.describe('Ministry teams', () => {
     const role = overview.team.roles.find(
       (row) => row.teamPositionId === keys.teamPositionId && row.seat === 1,
     );
-    const rotation = { ...period, ...role, type: 'rotate', users: ['musician'], every: 1 };
+    const plans = selectablePlans(overview).map(planTarget);
+    const rotation = { ...period, ...role, plans, type: 'rotate', users: ['musician'], every: 1 };
     expect(await batch({ ...rotation, users: ['leader'] })).toBe('unavailable');
     expect(await batch({ ...rotation, teamId: undefined })).toBe('invalid');
     expect(await batch({ ...rotation, teamId: crypto.randomUUID() })).toBe('unavailable');

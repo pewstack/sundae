@@ -16,13 +16,14 @@ import { NativeSelect, NativeSelectOption } from '@sundae/design-system/componen
 import { CopyIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { CopyChoice, OverviewActions, OverviewSummary, PlannerResult } from '../../contracts';
+import { planTarget } from '../../contracts';
+import type { CopyChoice, OverviewActions, SelectablePlan, PlannerResult } from '../../contracts';
 
 function PlanPicker(props: {
   label: string;
-  plans: OverviewSummary[];
-  selected?: OverviewSummary;
-  select: (plan?: OverviewSummary) => void;
+  plans: SelectablePlan[];
+  selected?: SelectablePlan;
+  select: (plan?: SelectablePlan) => void;
 }) {
   const t = useTranslations('Planner');
   return (
@@ -52,22 +53,22 @@ function PlanPicker(props: {
 }
 
 export function CopySelection(props: {
-  plans: OverviewSummary[];
+  plans: SelectablePlan[];
   enabled: boolean;
   actions: Pick<OverviewActions, 'sources' | 'choices' | 'copy'>;
 }) {
   const t = useTranslations('Planner');
   const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState<OverviewSummary>();
-  const [to, setTo] = useState<OverviewSummary>();
+  const [from, setFrom] = useState<SelectablePlan>();
+  const [to, setTo] = useState<SelectablePlan>();
   const [items, setItems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<PlannerResult>();
-  const [sources, setSources] = useState<OverviewSummary[]>();
+  const [sources, setSources] = useState<SelectablePlan[]>();
   const [choices, setChoices] = useState<CopyChoice[]>();
   const request = useRef(0);
 
-  function resetSelection(plan?: OverviewSummary) {
+  function resetSelection(plan?: SelectablePlan) {
     request.current += 1;
     setFrom(plan);
     setItems([]);
@@ -87,7 +88,7 @@ export function CopySelection(props: {
       return;
     }
     const generation = request.current;
-    const ids = await props.actions.sources().catch(() => null);
+    const ids = await props.actions.sources(props.plans.map(planTarget)).catch(() => null);
     if (generation !== request.current) {
       return;
     }
@@ -99,15 +100,13 @@ export function CopySelection(props: {
     setSources(props.plans.filter((plan) => eligible.has(plan.id)));
   }
 
-  async function selectSource(plan?: OverviewSummary) {
+  async function selectSource(plan?: SelectablePlan) {
     resetSelection(plan);
     const generation = request.current;
-    if (!plan?.draft) {
+    if (!plan) {
       return;
     }
-    const result = await props.actions
-      .choices({ id: plan.id, version: plan.draft.version })
-      .catch(() => null);
+    const result = await props.actions.choices(planTarget(plan)).catch(() => null);
     if (generation === request.current) {
       if (result) {
         setChoices(result);
@@ -118,14 +117,14 @@ export function CopySelection(props: {
   }
 
   async function submit() {
-    if (!from?.draft || !to?.draft || busy) {
+    if (!from || !to || busy) {
       return;
     }
     setBusy(true);
     const result = await props.actions
       .copy({
-        source: { id: from.id, version: from.draft.version },
-        destination: { id: to.id, version: to.draft.version },
+        source: planTarget(from),
+        destination: planTarget(to),
         items,
       })
       .catch(() => 'failed' as const);
@@ -147,13 +146,12 @@ export function CopySelection(props: {
         <DialogTrigger asChild>
           <Button
             variant="outline"
-            className="@max-xl:size-11 @max-xl:shrink-0 @max-xl:p-0"
+            size="icon"
             aria-label={t('copy_items')}
             title={t('copy_items')}
             disabled={!props.enabled}
           >
             <CopyIcon aria-hidden="true" />
-            <span className="@max-xl:hidden">{t('copy_items')}</span>
           </Button>
         </DialogTrigger>
         <DialogContent data-private="">
@@ -178,7 +176,7 @@ export function CopySelection(props: {
             {from && (
               <PlanPicker
                 label={t('destination_plan')}
-                plans={props.plans.filter((plan) => plan.id !== from.id && !plan.cancelled)}
+                plans={props.plans.filter((plan) => plan.id !== from.id)}
                 selected={to}
                 select={setTo}
               />

@@ -9,6 +9,7 @@ import type {
   PlannerChange,
   ScheduleChange,
 } from '../contracts';
+import { selectionLimit } from '../contracts';
 import { preferenceWarnings } from '../contracts/Availability';
 import { songPageSize } from '../History';
 import { kinds, maxItems, placements, safeResource, sections, validPlacement } from '../Order';
@@ -378,12 +379,14 @@ export const ministrySchema = z.discriminatedUnion('type', [
   }),
 ]) satisfies z.ZodType<MinistryChange>;
 
+const selectedPlans = z
+  .array(z.strictObject(target))
+  .min(1)
+  .max(selectionLimit)
+  .refine((rows) => unique(rows.map((row) => row.id)));
+
 const automaticSelection = {
-  plans: z
-    .array(z.strictObject(target))
-    .min(1)
-    .max(24)
-    .refine((rows) => unique(rows.map((row) => row.id))),
+  plans: selectedPlans,
   teamId: id.optional(),
   choices: z
     .array(z.strictObject({ positionId: id, userId: text(255).min(1).nullable() }))
@@ -400,7 +403,7 @@ export const automaticSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('undo'),
     runId: id,
-    planIds: z.array(id).min(1).max(24).refine(unique),
+    planIds: z.array(id).min(1).max(selectionLimit).refine(unique),
   }),
 ]) satisfies z.ZodType<AutomaticInput>;
 
@@ -431,6 +434,7 @@ export const batchSchema = z
     }),
     z.strictObject({
       type: z.literal('rotate'),
+      plans: selectedPlans,
       ...rotationLink,
       serviceTypeId: id,
       name: text(100).min(1),

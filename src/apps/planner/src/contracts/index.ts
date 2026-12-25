@@ -634,7 +634,7 @@ export type OverviewSummary = Pick<
   service: string;
   coverage?: Coverage;
   services: Pick<OverviewService, 'serviceId' | 'time' | 'dayOffset' | 'coverage'>[];
-  draft?: { version: number };
+  draft?: { version: number; roleIndexes?: number[] };
 };
 
 export type OverviewPlan = Omit<OverviewSummary, 'services' | 'draft'> &
@@ -681,6 +681,28 @@ export type Overview = {
   };
 };
 
+export type SelectablePlan = OverviewSummary & Required<Pick<OverviewSummary, 'draft'>>;
+
+export const selectionLimit = 24;
+
+export function selectablePlans(overview: Overview, view?: OverviewView) {
+  const { period } = overview;
+  return overview.plans.filter(
+    (plan): plan is SelectablePlan =>
+      Boolean(plan.draft) &&
+      !plan.cancelled &&
+      plan.date >= period.from &&
+      plan.date <= period.to &&
+      (!period.serviceTypeId || plan.serviceTypeId === period.serviceTypeId) &&
+      (!view?.series || plan.series === view.series) &&
+      (!view?.season || plan.season === view.season),
+  );
+}
+
+export function planTarget(plan: SelectablePlan): Target {
+  return { id: plan.id, version: plan.draft.version };
+}
+
 export type Recurrence = {
   type: 'repeat';
   serviceTypeId: string;
@@ -696,6 +718,7 @@ export type Recurrence = {
 
 export type Rotation = RotationRole & {
   type: 'rotate';
+  plans: Target[];
   from: string;
   to: string;
   every: number;
@@ -764,7 +787,7 @@ export type OverviewActions = {
   create?: PlannerActions['change'];
   automatic?: AutomaticAction;
   mailing?: MailingActions;
-  sources: () => Promise<string[] | null>;
+  sources: (plans: Target[]) => Promise<string[] | null>;
   choices: (source: Target) => Promise<CopyChoice[] | null>;
   batch: (input: Batch, fingerprint?: string) => Promise<BatchReview | PlannerResult>;
   copy: (input: CopyItems) => Promise<PlannerResult>;

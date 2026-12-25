@@ -15,7 +15,6 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   Rows3Icon,
-  SlidersHorizontalIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
@@ -117,15 +116,21 @@ function FilterForm(props: OverviewFilters) {
   );
 }
 
-function Filters(props: OverviewFilters) {
+function Filters(props: OverviewFilters & { range: string }) {
   const t = useTranslations('Planner');
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline">
-          <SlidersHorizontalIcon aria-hidden="true" />
-          {t('filters')}
+        <Button
+          variant="outline"
+          title={t('filters')}
+          aria-label={t('filters')}
+          aria-description={props.range}
+          className="min-w-0 flex-1 justify-between px-2"
+        >
+          <span data-numeric>{props.range}</span>
+          <ChevronDownIcon aria-hidden="true" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={t('filters')} data-private="">
@@ -141,7 +146,7 @@ function Filters(props: OverviewFilters) {
   );
 }
 
-function PeriodNavigation(props: OverviewFilters) {
+export function PeriodNavigation(props: OverviewFilters) {
   const t = useTranslations('Planner');
   const format = useFormatter();
   const { period, compare } = props.overview;
@@ -155,55 +160,38 @@ function PeriodNavigation(props: OverviewFilters) {
     year: 'numeric',
   });
   return (
-    <>
-      <div className="flex min-w-0 items-center gap-2">
-        <Button
-          size="icon"
-          variant="outline"
-          aria-label={t('previous_period')}
-          disabled={!canCompare || (compare && movePeriod(previous, -1).from < '0001-01-01')}
-          onClick={() => {
-            props.onPeriod(previous, compare);
-          }}
-        >
-          <ChevronLeftIcon aria-hidden="true" />
-        </Button>
-        <span className="text-center text-heading-3 text-heading" data-numeric>
-          {/* Server and browser ICU versions can use different spaces around the dash. */}
-          {range.replaceAll('\u2009', ' ')}
-        </span>
-        <Button
-          size="icon"
-          variant="outline"
-          aria-label={t('next_period')}
-          disabled={next.to < period.to}
-          onClick={() => {
-            props.onPeriod(next, compare);
-          }}
-        >
-          <ChevronRightIcon aria-hidden="true" />
-        </Button>
-      </div>
+    <div className="flex min-w-0 items-center gap-1 @max-3xl/services:w-full">
       <Button
-        aria-pressed={compare}
-        aria-label={t('compare')}
-        title={t('compare')}
-        disabled={!canCompare && !compare}
-        variant={compare ? 'secondary' : 'ghost'}
-        className="ms-auto px-2"
+        size="icon"
+        variant="outline"
+        aria-label={t('previous_period')}
+        disabled={!canCompare || (compare && movePeriod(previous, -1).from < '0001-01-01')}
         onClick={() => {
-          props.onPeriod(period, !compare);
+          props.onPeriod(previous, compare);
         }}
       >
-        <CalendarRangeIcon aria-hidden="true" />
-        <span className="hidden @5xl:inline">{t('compare')}</span>
+        <ChevronLeftIcon aria-hidden="true" />
       </Button>
-    </>
+      {/* Server and browser ICU versions can use different spaces around the dash. */}
+      <Filters {...props} range={range.replaceAll('\u2009', ' ')} />
+      <Button
+        size="icon"
+        variant="outline"
+        aria-label={t('next_period')}
+        disabled={next.to < period.to}
+        onClick={() => {
+          props.onPeriod(next, compare);
+        }}
+      >
+        <ChevronRightIcon aria-hidden="true" />
+      </Button>
+    </div>
   );
 }
 
 export function OverviewControls(
   props: OverviewFilters & {
+    children?: React.ReactNode;
     rows: RowSettings;
     coordinator: boolean;
     onToggle: (row: RowOption) => void;
@@ -211,11 +199,24 @@ export function OverviewControls(
 ) {
   const t = useTranslations('Planner');
   const { overview, view } = props;
+  const { period, compare } = overview;
   return (
-    <div className="grid min-w-0 gap-2 border-b border-border py-3">
+    <div className="grid min-w-0 gap-2 pb-1">
       <div className="flex flex-wrap items-center gap-2">
-        <PeriodNavigation {...props} />
-        <Filters {...props} />
+        <Button
+          aria-pressed={compare}
+          aria-label={t('compare')}
+          title={t('compare')}
+          disabled={movePeriod(period, -1).from < '0001-01-01' && !compare}
+          variant={compare ? 'secondary' : 'ghost'}
+          className="px-2"
+          onClick={() => {
+            props.onPeriod(period, !compare);
+          }}
+        >
+          <CalendarRangeIcon aria-hidden="true" />
+          <span className="hidden @5xl:inline">{t('compare')}</span>
+        </Button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="outline">
@@ -244,6 +245,7 @@ export function OverviewControls(
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        <div className="ms-auto">{props.children}</div>
       </div>
       {(view?.series ?? view?.season) && (
         <div className="flex flex-wrap items-center gap-2 text-body-sm">

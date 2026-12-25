@@ -12,7 +12,11 @@ import { scheduleStarts } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { lockVolunteers, roster } from './Volunteers';
 
-type Scope = ChurchScope & { coordinatorId: string; fingerprint?: string };
+type Scope = ChurchScope & {
+  coordinatorId: string;
+  fingerprint?: string;
+  upcomingServicesOnly?: boolean;
+};
 
 async function lockPlans(scope: ChurchScope, input: Rotation) {
   const { db, churchId } = scope;
@@ -33,6 +37,10 @@ async function lockPlans(scope: ChurchScope, input: Rotation) {
       and(
         eq(plan.churchId, churchId),
         eq(plan.serviceTypeId, input.serviceTypeId),
+        inArray(
+          plan.id,
+          input.plans.map((target) => target.id),
+        ),
         eq(plan.archived, false),
         eq(plan.cancelled, false),
         between(plan.date, input.from, input.to),
@@ -44,7 +52,7 @@ async function lockPlans(scope: ChurchScope, input: Rotation) {
 
 type Selection = { input: Rotation; records: Awaited<ReturnType<typeof lockPlans>> };
 
-async function candidates(scope: ChurchScope, selection: Selection) {
+async function candidates(scope: Scope, selection: Selection) {
   const { db, churchId } = scope;
   const { input, records } = selection;
   const rows = await db
@@ -86,13 +94,16 @@ async function candidates(scope: ChurchScope, selection: Selection) {
         return [];
       }
       const { intervals, times } = remainingDuty({ ...record, ...first, now });
-      if (!intervals.length) {
+      if (
+        !intervals.length ||
+        (scope.upcomingServicesOnly &&
+          !intervals.some((slot) => slot.sharedSlotId === null && slot.start > now))
+      ) {
         return [];
       }
       return [{ ...record, times, intervals, slot: matching.length === 1 ? first : undefined }];
     })
-    .toSorted((a, b) => a.date.localeCompare(b.date))
-    .filter((_, index) => index % input.every === 0);
+    .toSorted((a, b) => a.date.localeCompare(b.date));
 }
 
 type Proposal = {
@@ -110,7 +121,12 @@ async function reviewRotation(
   selection: Selection & { accounts: Awaited<ReturnType<typeof roster>> },
 ) {
   const { input, accounts } = selection;
-  const rows = await candidates(scope, selection);
+  const matching = await candidates(scope, selection);
+  // An expired or missing position must not move later turns onto different plans.
+  if (scope.upcomingServicesOnly && matching.length !== input.plans.length) {
+    return null;
+  }
+  const rows = matching.filter((_, index) => index % input.every === 0);
   const proposals = new Map<string, Proposal>();
   for (const [index, row] of rows.entries()) {
     const { slot, id, timezone } = row;
@@ -150,10 +166,7 @@ async function reviewRotation(
       ? { ...entry, userId: proposal.userId, warnings: warnings(proposal) }
       : { ...entry, skip: row.slot ? 'occupied' : 'ambiguous' };
   });
-  const versions = rows.map((row) => [row.id, row.version]);
-  const fingerprint = await digest(
-    JSON.stringify([scope.churchId, input, versions, changes, dates]),
-  );
+  const fingerprint = await digest(JSON.stringify([scope.churchId, input, changes, dates]));
   const { serviceTypeId, name, group, time } = input;
   return {
     changes,
@@ -179,6 +192,15 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
   const { churchId, db, coordinatorId } = scope;
   // Match individual assignments: lock plans, then eligibility, then volunteers.
   const records = await lockPlans(scope, input);
+  if (
+    records.length !== input.plans.length ||
+    records.some(
+      (row) =>
+        !input.plans.some((target) => target.id === row.id && target.version === row.version),
+    )
+  ) {
+    return 'conflict';
+  }
   const lock = scope.fingerprint === undefined ? undefined : 'assignment';
   const accounts = await roster({ ...scope, lock }, [coordinatorId, ...input.users]);
   const teams = await ministries({
@@ -204,7 +226,11 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
   if (lock && records.length) {
     await lockVolunteers(db, input.users);
   }
-  const { changes, review } = await reviewRotation(scope, { input, records, accounts });
+  const result = await reviewRotation(scope, { input, records, accounts });
+  if (!result) {
+    return 'conflict';
+  }
+  const { changes, review } = result;
   if (scope.fingerprint === undefined) {
     return review;
   }
