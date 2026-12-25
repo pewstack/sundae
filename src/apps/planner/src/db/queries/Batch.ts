@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, PlanTime, Recurrence } from '../../contracts';
 import { recurrenceDates } from '../../MultiWeek';
 import { copySchedule } from '../../Order';
-import { mayAssign } from '../../permissions';
+import { permitsType, mayAssign } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { batchSchema } from '../../validations';
 import {
@@ -11,12 +11,13 @@ import {
   plannerPositionTable as position,
   plannerServiceTypeTable as service,
 } from '../index';
+import { currentRights } from './Access';
 import { digest } from './Digest';
 import { draftBasis, prepareDraft } from './Draft';
 import type { Scope } from './Music';
 import { rotate } from './Rotation';
 
-type ScopeWithReview = Scope & { fingerprint?: string };
+type ScopeWithReview = Scope & { rights: PlannerRights; fingerprint?: string };
 
 async function clockError(
   scope: Scope,
@@ -171,6 +172,7 @@ async function repeat(
 export async function planBatch(options: {
   db: Database;
   churchId: string;
+  userId?: string;
   rights: PlannerRights;
   coordinatorId?: string;
   upcomingServicesOnly?: boolean;
@@ -186,7 +188,11 @@ export async function planBatch(options: {
     return 'invalid';
   }
   const { data } = parsed;
-  if (data.type === 'repeat' ? !options.rights.canCreate : !mayAssign(options.rights)) {
+  const rights = await currentRights(options);
+  if (!rights.canViewDrafts || !permitsType(rights, data.serviceTypeId)) {
+    return 'unavailable';
+  }
+  if (data.type === 'repeat' ? !rights.canCreate : !mayAssign(rights)) {
     return 'unavailable';
   }
   return await options.db.transaction(async (db) => {
@@ -194,6 +200,7 @@ export async function planBatch(options: {
       db,
       churchId: options.churchId,
       songs: options.songs,
+      rights,
       fingerprint: options.fingerprint,
     };
     if (data.type === 'repeat') {

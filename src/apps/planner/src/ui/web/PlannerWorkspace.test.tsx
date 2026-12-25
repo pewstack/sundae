@@ -103,6 +103,7 @@ function workspace(
     music?: PlannerActions['music'];
     musicSuspended?: boolean;
     musicians?: PlannerSnapshot['musicians'];
+    extraNotes?: PlannerSnapshot['extraNotes'];
     songLink?: (arrangementId: string) => string;
     leaders?: PlannerSnapshot['leaders'];
     onRefresh?: () => void;
@@ -147,6 +148,7 @@ function workspace(
           completions: options.completions,
           team: options.team,
           musicians: options.musicians,
+          extraNotes: options.extraNotes,
           musicSuspended: options.musicSuspended,
           leaders: options.leaders,
           adjacent: options.adjacent,
@@ -881,6 +883,46 @@ describe(PlannerWorkspace, () => {
     await expect.element(length).toHaveAttribute('aria-checked', 'false');
     await userEvent.keyboard('{Escape}');
     await expect.element(columns).toHaveFocus();
+  });
+
+  it('prints only shared and selected team notes on plans and order items', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const category = { category: 'Production', categoryId: 'production' };
+    const itemId = sunday.order.items[2]?.id;
+    const extraNotes: PlannerSnapshot['extraNotes'] = [
+      { ...category, id: '1', audience: 'everyone', text: 'Foyer opens early' },
+      {
+        ...category,
+        id: '2',
+        audience: 'team',
+        teamId: 'band',
+        team: 'Band',
+        text: 'Check monitors',
+        itemId,
+      },
+      {
+        ...category,
+        id: '3',
+        audience: 'team',
+        teamId: 'hosts',
+        team: 'Hosts',
+        text: 'Open the side entrance',
+      },
+      { ...category, id: '4', audience: 'private', text: 'Coordinator reminder' },
+    ];
+    await render(workspace(verify, { plan: sunday, extraNotes }));
+    const choice = page.getByRole('combobox', { name: 'Print for' });
+    const printed = () =>
+      extraNotes
+        .filter((note) => !page.getByText(note.text).element().closest('[class~="print:hidden"]'))
+        .map((note) => note.id);
+    expect(printed()).toStrictEqual(['1']);
+    await choice.selectOptions('band');
+    expect(printed()).toStrictEqual(['1', '2']);
+    await choice.selectOptions('hosts');
+    expect(printed()).toStrictEqual(['1', '3']);
+    await choice.selectOptions('mine');
+    expect(printed()).toStrictEqual(['1', '2', '3']);
   });
 
   it('withdraws the published order before printing when verification denies access', async () => {

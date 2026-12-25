@@ -11,6 +11,7 @@ import {
   plannerPublicationTable as publication,
   plannerServiceTypeTable as service,
 } from '../index';
+import { planFilter } from './Access';
 import { describeFile, mediaOwner } from './MediaLibrary';
 import { positionChoices, roleChoices } from './MediaPins';
 import { ministries, staffingAccess } from './Ministries';
@@ -193,6 +194,7 @@ async function mayRead(scope: Viewer, id: string) {
       .where(
         and(
           eq(plan.churchId, churchId),
+          planFilter(plan, actor.rights),
           eq(plan.archived, false),
           eq(plan.cancelled, false),
           or(sql`${plan.media} @> ${pin}::jsonb`, sql`${service.media} @> ${pin}::jsonb`),
@@ -207,6 +209,7 @@ async function mayRead(scope: Viewer, id: string) {
   // order for a restricted file when the reader has a matching commitment.
   const shared = and(
     eq(publication.churchId, churchId),
+    planFilter(publication, actor.rights),
     eq(publication.archived, false),
     eq(publication.cancelled, false),
     sql`${publication.media} @> ${pin}::jsonb`,

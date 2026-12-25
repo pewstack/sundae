@@ -12,7 +12,7 @@ import type {
   PlannerPanel,
   PlannerSnapshot,
 } from '../../contracts';
-import { canAssignPosition } from '../../permissions';
+import { canAssignPosition, staffingOnly } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { matchesReview, publicationReview } from '../../Publication';
 import { slotClock } from '../../Schedule';
@@ -31,6 +31,7 @@ import { ServicePicker, useOrderTimes } from './OrderTimes';
 import { defaultColumns, OrderColumns, OrderView } from './OrderView';
 import { ArchivePlan, PlanHeader } from './PlanHeader';
 import { OrderGuard } from './PlannerGuard';
+import { PlanNotes, PrintRecipient } from './PlanNotes';
 import { PlanRail } from './PlanRail';
 import { MemberTools, Review } from './PublicationTools';
 import type { TeamFocus } from './Team';
@@ -163,6 +164,7 @@ function subscribeToPrint(notify: () => void) {
 type Panels = DetailProps &
   ReturnType<typeof teamSelection> & {
     editing: boolean;
+    notes: (itemId?: string) => React.ReactNode;
     editor: Editor;
     restore: React.ReactNode;
     expanded: boolean;
@@ -182,21 +184,24 @@ function OrderPanel(
       <OrderStatus editor={editor} onRefresh={props.onRefresh} />
       <OrderView
         files={(itemId) => (
-          <Attachments
-            draft={Boolean(props.snapshot.pendingChanges)}
-            actions={
-              props.editing &&
-              !props.plan.archived &&
-              !props.plan.cancelled &&
-              !editor.draft &&
-              !editor.pending
-                ? props.library
-                : undefined
-            }
-            target={{ type: 'plan', id: props.plan.id, version: props.plan.version, itemId }}
-            files={props.snapshot.attachments?.filter((file) => file.itemId === itemId)}
-            choices={props.snapshot.mediaChoices}
-          />
+          <>
+            {props.notes(itemId)}
+            <Attachments
+              draft={Boolean(props.snapshot.pendingChanges)}
+              actions={
+                props.editing &&
+                !props.plan.archived &&
+                !props.plan.cancelled &&
+                !editor.draft &&
+                !editor.pending
+                  ? props.library
+                  : undefined
+              }
+              target={{ type: 'plan', id: props.plan.id, version: props.plan.version, itemId }}
+              files={props.snapshot.attachments?.filter((file) => file.itemId === itemId)}
+              choices={props.snapshot.mediaChoices}
+            />
+          </>
         )}
         times={times}
         columns={props.columns}
@@ -213,6 +218,9 @@ function OrderPanel(
 function activePanel(props: Panels) {
   if (props.panel === 'live') {
     return 'live';
+  }
+  if (props.snapshot.pendingChanges && staffingOnly(props.rights)) {
+    return props.team ? 'teams' : 'live';
   }
   if (props.panel === 'teams' && props.team) {
     return 'teams';
@@ -259,8 +267,29 @@ function PlanMailing(props: Panels) {
   );
 }
 
-function PlanPanels(props: Panels) {
+function PanelTabs(props: {
+  orderVisible: boolean;
+  team?: Panels['team'];
+  music: boolean;
+  teamsTab: React.Ref<HTMLButtonElement>;
+}) {
+  const { orderVisible, team, music, teamsTab } = props;
   const t = useTranslations('Planner');
+  return (
+    <TabsList aria-label={t('plan_panels')}>
+      {orderVisible && <TabsTrigger value="order">{t('order_tab')}</TabsTrigger>}
+      {team && (
+        <TabsTrigger ref={teamsTab} value="teams">
+          {t('teams_tab')}
+        </TabsTrigger>
+      )}
+      {music && <TabsTrigger value="music">{t('music_tab')}</TabsTrigger>}
+      <TabsTrigger value="live">{t('live_tab')}</TabsTrigger>
+    </TabsList>
+  );
+}
+
+function PlanPanels(props: Panels) {
   const { editor, plan, team, entry } = props;
   const [focus, setFocus] = useState<TeamFocus>();
   const save = useTeamChange(props);
@@ -296,6 +325,7 @@ function PlanPanels(props: Panels) {
   const [columns, setColumns] = useState(defaultColumns);
   const teamsTab = useRef<HTMLButtonElement>(null);
   const panel = activePanel(props);
+  const orderVisible = !props.snapshot.pendingChanges || !staffingOnly(props.rights);
   return (
     <div
       className="flex min-w-0 flex-col gap-4 data-[picker=true]:flex-row @5xl/plan:flex-row print:block"
@@ -326,16 +356,7 @@ function PlanPanels(props: Panels) {
         activationMode={editor.dirty ? 'manual' : 'automatic'}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 print:hidden">
-          <TabsList aria-label={t('plan_panels')}>
-            <TabsTrigger value="order">{t('order_tab')}</TabsTrigger>
-            {team && (
-              <TabsTrigger ref={teamsTab} value="teams">
-                {t('teams_tab')}
-              </TabsTrigger>
-            )}
-            {music && <TabsTrigger value="music">{t('music_tab')}</TabsTrigger>}
-            <TabsTrigger value="live">{t('live_tab')}</TabsTrigger>
-          </TabsList>
+          <PanelTabs orderVisible={orderVisible} team={team} music={music} teamsTab={teamsTab} />
           {panel === 'teams' && (
             <div className="ms-auto min-w-0">
               <TeamTime
@@ -355,7 +376,9 @@ function PlanPanels(props: Panels) {
             </div>
           )}
         </div>
-        <OrderPanel {...props} columns={columns} times={times} printing={printing} />
+        {orderVisible && (
+          <OrderPanel {...props} columns={columns} times={times} printing={printing} />
+        )}
         {staffing && (
           <TabsContent value="teams" className="print:hidden">
             <div className="flex flex-wrap gap-2">
@@ -529,6 +552,19 @@ export function PlanDetail(props: DetailProps) {
     serviceId: props.service.selected,
     onSave: props.onSave,
   });
+  const [printFor, setPrintFor] = useState('everyone');
+  function notes(itemId?: string) {
+    return (
+      <PlanNotes
+        snapshot={props.snapshot}
+        rights={rights}
+        itemId={itemId}
+        printFor={printFor}
+        preview={Boolean(preview)}
+        onSave={viewingDraft && !editor.draft && !editor.pending ? props.onSave : undefined}
+      />
+    );
+  }
   const expanded = rail.expanded && !selection.entry && !editor.draft;
   const detail = (
     <article
@@ -564,6 +600,11 @@ export function PlanDetail(props: DetailProps) {
             >
               <PanelLeftIcon aria-hidden="true" />
             </Button>
+            <PrintRecipient
+              notes={props.snapshot.extraNotes}
+              value={printFor}
+              onChange={setPrintFor}
+            />
             {props.refresh}
           </>
         }
@@ -617,10 +658,12 @@ export function PlanDetail(props: DetailProps) {
         />
       )}
       {!draft && rights.canReport && <ServiceReports {...props} />}
+      {notes()}
       <PlanAttachments {...props} editor={editor} viewingDraft={viewingDraft} />
       <PlanPanels
         {...props}
         {...selection}
+        notes={notes}
         editor={editor}
         restore={canChangeStatus && <ArchivePlan plan={plan} onSave={props.onSave} />}
         plan={plan}

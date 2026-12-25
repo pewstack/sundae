@@ -336,6 +336,32 @@ test.describe('Planner rescheduling', () => {
   });
 });
 
+test.describe('Planner access limits', () => {
+  test('denies a queued order save after an administrator limits access', async () => {
+    await withPostgres(async (db) => {
+      const { id } = await createPlan(db);
+      await db.$client.query(`UPDATE church_role SET permission =
+        '{"planner.plans":["read"],"planner.drafts":["read"],"planner.order":["write"]}' WHERE id='north-member'`);
+      const result = await revokeWhileQueued(db, {
+        lock: 'planner_plan',
+        write: async () =>
+          await changePlanner({
+            db,
+            churchId: 'north',
+            userId: 'reader',
+            rights: admin,
+            change: { type: 'order', id, version: 1, order: { items: [], targetMinutes: 45 } },
+          }),
+        revoke: `INSERT INTO planner_settings(church_id, version, restrictions)
+          VALUES ('north',1,'[{"userId":"reader","assignedOnly":true,"serviceTypeIds":null}]')`,
+      });
+      expect(result).toBe('unavailable');
+      const plan = await db.$client.query('SELECT version FROM planner_plan');
+      expect(plan.rows).toEqual([{ version: 1 }]);
+    });
+  });
+});
+
 test.describe('Planner media access', () => {
   test('rechecks library access after a concurrent draft edit releases its lock', async () => {
     await withPostgres(async (db) => {

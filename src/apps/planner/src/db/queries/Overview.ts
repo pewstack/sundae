@@ -24,7 +24,12 @@ import {
   serviceSummary,
 } from '../../MultiWeek';
 import { orderedItems } from '../../Order';
-import { canAssignPosition, canSendForPosition } from '../../permissions';
+import {
+  delegatedLeader,
+  staffingOnly,
+  canAssignPosition,
+  canSendForPosition,
+} from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { dateAtOffset, slotClock } from '../../Schedule';
 import { copyItemsSchema, overviewSchema } from '../../validations';
@@ -34,12 +39,13 @@ import {
   plannerPublicationTable as publication,
   plannerPositionTable as position,
 } from '../index';
+import { currentRights, planFilter } from './Access';
 import { churchCalendar } from './ChurchCalendar';
 import { ministries, staffingAccess } from './Ministries';
 import type { Scope } from './Music';
 import { publishedTypes, readSnapshot } from './ReadPlanner';
 import { scheduleSlots } from './Slots';
-import type { ChurchScope } from './Volunteers';
+import type { PositionRow, ChurchScope } from './Volunteers';
 import { assignee, roster, staffingRole } from './Volunteers';
 
 type Source = typeof plan | typeof publication;
@@ -69,10 +75,14 @@ function projectedItems(source: Source, mode: 'matrix' | 'copy') {
   )`;
 }
 
-function inPeriod(source: Source, options: { churchId: string; period: Period }) {
+function inPeriod(
+  source: Source,
+  options: { churchId: string; period: Period; rights: PlannerRights },
+) {
   const { churchId, period } = options;
   return and(
     eq(source.churchId, churchId),
+    planFilter(source, options.rights),
     eq(source.archived, false),
     between(source.date, period.from, period.to),
     period.serviceTypeId ? eq(source.serviceTypeId, period.serviceTypeId) : undefined,
@@ -80,7 +90,12 @@ function inPeriod(source: Source, options: { churchId: string; period: Period })
 }
 
 async function overviewRows(
-  options: ChurchScope & { period: Period; canViewDrafts: boolean; instant: string },
+  options: ChurchScope & {
+    period: Period;
+    rights: PlannerRights;
+    canViewDrafts: boolean;
+    instant: string;
+  },
 ) {
   const { db, canViewDrafts } = options;
   const source = canViewDrafts ? plan : publication;
@@ -112,6 +127,7 @@ type Records = Awaited<ReturnType<typeof overviewRows>>;
 // nonempty draft until the editor actually opens the source picker.
 export async function readCopySources(
   options: ChurchScope & {
+    userId?: string;
     rights: PlannerRights;
     period: Period;
     firstOnly?: boolean;
@@ -126,7 +142,7 @@ export async function readCopySources(
     .from(plan)
     .where(
       and(
-        inPeriod(plan, options),
+        inPeriod(plan, { ...options, rights: await currentRights(options) }),
         options.ids && inArray(plan.id, options.ids),
         sql`jsonb_array_length(${plan.order}->'items') > 0`,
       ),
@@ -137,6 +153,7 @@ export async function readCopySources(
 
 export async function readCopyChoices(
   options: ChurchScope & {
+    userId?: string;
     rights: PlannerRights;
     period: Period;
     source: unknown;
@@ -151,7 +168,7 @@ export async function readCopyChoices(
     .from(plan)
     .where(
       and(
-        inPeriod(plan, options),
+        inPeriod(plan, { ...options, rights: await currentRights(options) }),
         eq(plan.id, target.data.id),
         eq(plan.version, target.data.version),
       ),
@@ -178,6 +195,7 @@ async function overviewColumns(
     view: OverviewView;
     plans: OverviewSummary[];
     canViewDrafts: boolean;
+    rights: PlannerRights;
     music: boolean;
     byPlan?: Map<string, OverviewRole[]>;
   },
@@ -201,7 +219,10 @@ async function overviewColumns(
       worshipLeader: source.worshipLeader,
       timezone: source.timezone,
       scripture: source.scripture,
-      items: projectedItems(source, 'matrix'),
+      items:
+        canViewDrafts && staffingOnly(options.rights)
+          ? sql<SummaryItem[]>`'[]'::jsonb`
+          : projectedItems(source, 'matrix'),
     })
     .from(source)
     .where(
@@ -281,6 +302,46 @@ function collectRole(options: {
   roleIndexes.set(record.id, indexes.add(entry.index));
 }
 
+function restrictPeople(
+  people: Map<string, Workload>,
+  teams: Awaited<ReturnType<typeof ministries>>,
+  coordinatorId: string,
+) {
+  const visible = new Set(
+    [...teams.values()]
+      .filter((team) =>
+        team.members.some(
+          (person) => person.active && person.leader && person.userId === coordinatorId,
+        ),
+      )
+      .flatMap((team) =>
+        team.members.filter((person) => person.active).map((person) => person.userId),
+      ),
+  );
+  for (const id of people.keys()) {
+    if (!visible.has(id)) {
+      people.delete(id);
+    }
+  }
+}
+
+function recordWorkload(options: {
+  person?: Workload;
+  row: Pick<PositionRow, 'status' | 'serviceId' | 'serviceIds'>;
+  record: Records[number];
+}) {
+  const { person, row, record } = options;
+  if (person && row.status && row.status !== 'declined') {
+    person[row.status] += 1;
+    for (const service of record.times) {
+      const date = dateAtOffset(record.date, service.dayOffset);
+      if (appliesToService(row, service.id) && !person.dates.includes(date)) {
+        person.dates.push(date);
+      }
+    }
+  }
+}
+
 async function teamStats(
   options: ChurchScope & { coordinatorId: string; period: Period; records: Records },
 ) {
@@ -315,6 +376,9 @@ async function teamStats(
     .orderBy(position.name, position.id);
   const ids = [...new Set(positions.flatMap((row) => (row.teamId ? [row.teamId] : [])))];
   const teams = await ministries({ db, churchId, accounts, ids });
+  if (delegatedLeader(rights)) {
+    restrictPeople(people, teams, coordinatorId);
+  }
   const messageTeams = [...teams.values()]
     .filter((team) =>
       canSendForPosition(
@@ -334,6 +398,17 @@ async function teamStats(
     if (!record) {
       continue;
     }
+    if (
+      delegatedLeader(rights) &&
+      !staffingAccess({
+        teams,
+        userId: coordinatorId,
+        serviceTypeId: record.serviceTypeId,
+        target: row,
+      }).led
+    ) {
+      continue;
+    }
     const member = assignee(row, accounts);
     const slot = staffingRole(row, member);
     const slots = byPlan.get(record.id) ?? [];
@@ -342,16 +417,7 @@ async function teamStats(
     if (record.date < period.from) {
       continue;
     }
-    const person = member && people.get(member.userId);
-    if (person && row.status && row.status !== 'declined') {
-      person[row.status] += 1;
-      for (const service of record.times) {
-        const date = dateAtOffset(record.date, service.dayOffset);
-        if (appliesToService(row, service.id) && !person.dates.includes(date)) {
-          person.dates.push(date);
-        }
-      }
-    }
+    recordWorkload({ person: member && people.get(member.userId), row, record });
     collectRole({
       teams,
       userId: coordinatorId,
@@ -378,6 +444,7 @@ async function teamStats(
 export async function readOverview(options: {
   db: Database;
   churchId: string;
+  userId?: string;
   rights: PlannerRights;
   coordinatorId?: string;
   songs?: Scope['songs'];
@@ -388,16 +455,17 @@ export async function readOverview(options: {
   if (!parsed.success || !options.rights.canRead) {
     return null;
   }
-  const { churchId, rights, coordinatorId } = options;
-  const { canViewDrafts } = rights;
+  const { churchId, coordinatorId } = options;
   const { serviceTypeId, compare = false } = parsed.data;
   return await options.db.transaction(
     async (db) => {
-      const scope = { db, churchId };
-      const calendar = await churchCalendar({ ...scope, now: options.now });
+      const calendar = await churchCalendar({ db, churchId, now: options.now });
       if (!calendar) {
         return null;
       }
+      const rights = await currentRights({ ...options, db }, calendar.restrictions);
+      const { canViewDrafts } = rights;
+      const scope = { db, churchId, rights };
       const from = parsed.data.from ?? calendar.today;
       const period = { from, to: parsed.data.to ?? dateAtOffset(from, 27), serviceTypeId };
       const range = compare ? { ...period, from: movePeriod(period, -1).from } : period;
@@ -415,7 +483,7 @@ export async function readOverview(options: {
             view: rights.canCreate ? 'templates' : undefined,
           })
         : null;
-      const types = setup?.types ?? (await publishedTypes(db, churchId));
+      const types = setup?.types ?? (await publishedTypes(db, churchId, rights));
       const names = new Map(types.map((type) => [type.id, type.name]));
       const records = await overviewRows({
         ...scope,

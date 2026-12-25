@@ -14,16 +14,17 @@ import { allows } from '@sundae/libs/registry';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { plannerApp } from '../../AppDefinition';
 import type {
+  Restriction,
   LeaderChoice,
   OrderItem,
   Position,
   ServiceOrder,
   TeamPosition,
 } from '../../contracts';
-import { plannerRights } from '../../permissions';
+import { plannerRights, restrictRights } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { positionGroup, teamLink } from '../../Volunteers';
-import { plannerPositionTable as position } from '../index';
+import { plannerPositionTable as position, plannerSettingsTable as settings } from '../index';
 import type { Scope } from './Music';
 
 export type ChurchScope = { db: DbExecutor; churchId: string };
@@ -34,6 +35,7 @@ type Account = {
   churchMemberId: string | null;
   name: string;
   verifiedEmail: string | null;
+  admin: boolean;
   rights: PlannerRights;
   canReadSongs: boolean;
   canEditSongs: boolean;
@@ -120,6 +122,8 @@ export async function plannerAccounts(
       churchMember: churchMemberTable.id,
       churchRole: churchMemberTable.role,
       grant: churchRoleTable.permission,
+      restriction: sql<Restriction | null>`(SELECT rule FROM jsonb_array_elements(${settings.restrictions}) rule
+        WHERE rule->>'userId' = ${userTable.id})`,
     })
     .from(churchTable)
     .innerJoin(
@@ -134,6 +138,7 @@ export async function plannerAccounts(
       organizationMemberTable,
       eq(organizationMemberTable.organizationId, churchTable.organizationId),
     )
+    .leftJoin(settings, eq(settings.churchId, churchTable.id))
     .innerJoin(userTable, eq(userTable.id, organizationMemberTable.userId))
     .leftJoin(
       churchMemberTable,
@@ -170,7 +175,9 @@ export async function plannerAccounts(
       grant: parsePermissionSet(row.grant),
       apps: songs ? [plannerApp, songsApp] : [plannerApp],
     });
-    const rights = plannerRights(permissions);
+    const admin = role === 'admin';
+    const restriction = admin ? undefined : (row.restriction ?? undefined);
+    const rights = restrictRights(plannerRights(permissions), restriction);
     if (rights.canRead) {
       accounts.push({
         churchId: row.churchId,
@@ -181,6 +188,7 @@ export async function plannerAccounts(
           organizationMemberId: row.orgMember,
           churchMemberId: row.churchMember,
           membership: JSON.stringify([row.orgMember, row.churchMember]),
+          admin,
           rights,
           canReadSongs: songs && allows(permissions, { 'songs.library': ['read'] }),
           canEditSongs: songs && allows(permissions, { 'songs.library': ['write'] }),
@@ -222,6 +230,7 @@ export async function lockPlanAccess(
   return {
     db,
     churchId,
+    rights: actor.rights,
     canPublish: publisher?.id === userId && actor.rights.canPublish,
     canReport: actor.rights.canReport,
     canChangeStatus: actor.rights.canChangeStatus,

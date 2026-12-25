@@ -148,6 +148,13 @@
       "when": 1798232730605,
       "tag": "0020_planner_media",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798234000000,
+      "tag": "0021_planner_notes",
+      "breakpoints": true
     }
   ]
 }

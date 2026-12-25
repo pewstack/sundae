@@ -2,6 +2,7 @@ import type { LiveBoard, LiveCommand, LiveItem, LiveMessage, ServiceOrder } from
 import { includesService, orderedItems } from './Order';
 
 export type Run = {
+  serviceTypeId?: string;
   items: (LiveItem & { cues: string[] })[];
   messages: LiveMessage[];
   activeCue?: string;

@@ -274,6 +274,61 @@ async function readTranslations(page: Page, link: string) {
 test.describe.configure({ mode: 'parallel' });
 
 test.describe('Planner', () => {
+  test('configures note categories and limits a volunteer to assigned plans', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow();
+    const reader = await browser.newPage({ viewport: { width: 360, height: 740 } });
+    const { root, link, saveRole } = await openPlannerRole({ settings: page, reader, baseURL });
+    await saveRole();
+    const settings = `${root}/north/planner/service-types`;
+    await page.goto(settings);
+    await page.getByText('Note categories', { exact: true }).click();
+    await page.getByLabel('Category name').fill('Hospitality');
+    await page.getByRole('button', { name: 'Save category' }).click();
+    await expect(page.getByText('Settings saved')).toBeVisible();
+    await page.goto(link);
+    const dialog = page.getByRole('dialog');
+    const add = async (text: string, audience: string) => {
+      await page.getByRole('button', { name: 'Add note', exact: true }).click();
+      await dialog.getByLabel('Visible to').selectOption(audience);
+      await dialog.getByLabel('Note text').fill(text);
+      await dialog.getByRole('button', { name: 'Save note' }).click();
+      await expect(page.getByText(text, { exact: true })).toBeVisible();
+    };
+    await add('Confirm welcome desk staffing', 'private');
+    await add('Meet in the foyer', 'everyone');
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByText('Confirm welcome desk staffing')).toBeHidden();
+    await expect(page.getByText('Meet in the foyer')).toBeVisible();
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByRole('button', { name: 'Member preview' }).click();
+    await expect(page.getByText('Confirm welcome desk staffing')).toHaveCount(0);
+    await approve(page, 'Publish plan');
+    const published = page.url();
+    await reader.goto(published);
+    await expect(reader.getByText('Meet in the foyer')).toBeVisible();
+    const publishedPage = await reader.request.get(published);
+    expect(await publishedPage.text()).not.toContain('Confirm welcome desk staffing');
+    await page.goto(settings);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.getByText('Plan access', { exact: true }).click();
+    await page.getByLabel('Planner member').selectOption({ index: 1 });
+    await page.getByRole('checkbox', { name: 'All service types' }).click();
+    await page.getByRole('checkbox', { name: 'Sunday worship' }).click();
+    await page.getByRole('checkbox', { name: 'Assigned plans only' }).click();
+    await page.getByRole('button', { name: 'Save access' }).click();
+    await expect(page.getByText('Settings saved')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      360,
+    );
+    const revokedPage = await reader.request.get(published);
+    expect(revokedPage.status()).toBe(404);
+    await reader.close();
+  });
+
   test('streams a private backing track to a phone only while the published reader has access', async ({
     page,
     browser,

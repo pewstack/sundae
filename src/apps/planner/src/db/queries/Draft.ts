@@ -10,6 +10,7 @@ import type {
   ServiceType,
 } from '../../contracts';
 import { reconcileOrder, revisionIds, validOrderScope } from '../../Order';
+import { permitsType } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { chronological, dateAtOffset, localDate } from '../../Schedule';
 import { draftRequestSchema } from '../../validations';
@@ -19,13 +20,18 @@ import {
   plannerServiceTypeTable as service,
   plannerTemplateTable as template,
 } from '../index';
+import { currentRights, planFilter } from './Access';
 import { digest } from './Digest';
 import { draftPositions } from './Ministries';
 import type { Scope } from './Music';
 import { reusableOrder } from './Music';
 import { definition, positionsFor } from './Volunteers';
 
-async function readSource(scope: Scope, type: ServiceType, source: DraftSource) {
+async function readSource(
+  scope: Scope & { rights: PlannerRights },
+  type: ServiceType,
+  source: DraftSource,
+) {
   const { db, churchId } = scope;
   if (source.kind === 'previous') {
     const [row] = await db
@@ -35,6 +41,7 @@ async function readSource(scope: Scope, type: ServiceType, source: DraftSource) 
         and(
           eq(plan.churchId, churchId),
           eq(plan.serviceTypeId, type.id),
+          planFilter(plan, scope.rights),
           eq(plan.id, source.id),
           eq(plan.version, source.version),
         ),
@@ -94,7 +101,11 @@ async function readSource(scope: Scope, type: ServiceType, source: DraftSource) 
 }
 
 // Read the same definitions under lock for the preview, single insert and batch review.
-export async function draftBasis(scope: Scope, type: ServiceType, source: DraftSource) {
+export async function draftBasis(
+  scope: Scope & { rights: PlannerRights },
+  type: ServiceType,
+  source: DraftSource,
+) {
   const base = await readSource(scope, type, source);
   if (!base) {
     return 'conflict' as const;
@@ -141,7 +152,7 @@ export async function draftBasis(scope: Scope, type: ServiceType, source: DraftS
 }
 
 export async function prepareDraft(
-  scope: Scope,
+  scope: Scope & { rights: PlannerRights },
   options: { type: ServiceType; plan: PlanEdit; basis: DraftBasis },
 ) {
   const { type, plan: edit, basis } = options;
@@ -201,6 +212,7 @@ function chooseSource(request: DraftRequest, plans: DraftOptions['plans']): Draf
 export async function readDraft(options: {
   db: Database;
   churchId: string;
+  userId?: string;
   rights: PlannerRights;
   songs?: Scope['songs'];
   request: unknown;
@@ -211,6 +223,10 @@ export async function readDraft(options: {
   }
   const { churchId } = options;
   const { serviceTypeId, day } = parsed.data;
+  const rights = await currentRights(options);
+  if (!rights.canCreate || !permitsType(rights, serviceTypeId)) {
+    return null;
+  }
   return await options.db.transaction(async (db) => {
     const [type] = await db
       .select()
@@ -232,6 +248,7 @@ export async function readDraft(options: {
         and(
           eq(plan.churchId, churchId),
           eq(plan.serviceTypeId, serviceTypeId),
+          planFilter(plan, rights),
           eq(plan.archived, false),
           eq(plan.cancelled, false),
         ),
@@ -243,7 +260,7 @@ export async function readDraft(options: {
       .where(and(eq(template.churchId, churchId), eq(template.serviceTypeId, serviceTypeId)))
       .orderBy(template.name);
     const source = chooseSource(parsed.data, plans);
-    const base = await draftBasis({ db, churchId, songs: options.songs }, type, source);
+    const base = await draftBasis({ db, churchId, rights, songs: options.songs }, type, source);
     if (typeof base === 'string') {
       return { plans, templates, source, preview: base };
     }

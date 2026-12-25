@@ -1,7 +1,12 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { PlanEdit, PlanTime, ReschedulePosition, RescheduleReview } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
-import { canAssignPosition, canSendForPosition } from '../../permissions';
+import {
+  canAssignPosition,
+  canSendForPosition,
+  delegatedLeader,
+  permitsType,
+} from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { dutyTimes, remainingTimes, slotMinutes } from '../../Volunteers';
 import {
@@ -180,7 +185,11 @@ export async function reviewImpact(
       return 'reschedule_access';
     }
     const person = assignee(row, data.accounts);
-    if (person && access.eligible(person.userId)) {
+    if (
+      person &&
+      permitsType(person.rights, edit.serviceTypeId) &&
+      access.eligible(person.userId)
+    ) {
       eligible.add(row.id);
     }
   }
@@ -216,6 +225,16 @@ export async function reviewImpact(
   const positions = impact.affected.map(describePosition);
   // Only existing invitations and replies belong in the read-only group.
   const unchanged = impact.duties
+    .filter(
+      ({ row }) =>
+        !delegatedLeader(actor.rights) ||
+        staffingAccess({
+          teams: data.teams,
+          userId: actor.userId,
+          serviceTypeId: edit.serviceTypeId,
+          target: row,
+        }).led,
+    )
     .filter(
       ({ row, changed }) =>
         !changed && (locksSchedule(row) || (!cancelled && row.status === 'declined')),

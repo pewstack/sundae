@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { NoticeContent, NoticeKind, NotificationPreferences } from '../../contracts';
-import { canAssignPosition, canSendForPosition } from '../../permissions';
+import { permitsType, canAssignPosition, canSendForPosition } from '../../permissions';
 import {
   plannerCommunicationRuleTable as rule,
   plannerDeviceTable as device,
@@ -56,6 +56,12 @@ export function member(data: Audience, teamId: string, userId: string) {
 
 export function manages(data: Audience, teamId: string, actor: Account) {
   return (
+    (!actor.rights.restriction ||
+      Boolean(
+        teamId &&
+        data.teams.get(teamId)?.serviceTypeIds.length &&
+        data.teams.get(teamId)?.serviceTypeIds.every((id) => permitsType(actor.rights, id)),
+      )) &&
     (!teamId || data.teams.has(teamId)) &&
     canSendForPosition(actor.rights, member(data, teamId, actor.userId)?.leader)
   );
@@ -76,7 +82,10 @@ export function leads(data: Audience, row: PositionRow, serviceTypeId: string, p
     serviceTypeId,
     userId: person.userId,
   });
-  return person.rights.canSendRequests || (person.rights.canViewTeam && access.led);
+  return (
+    permitsType(person.rights, serviceTypeId) &&
+    (person.rights.canSendRequests || (person.rights.canViewTeam && access.led))
+  );
 }
 
 export function defaults(locale: string): NotificationPreferences {

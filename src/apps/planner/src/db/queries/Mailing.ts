@@ -1,7 +1,7 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Mailing, MailingReview, Plan, PlannerResult, PlanTime } from '../../contracts';
-import { canSendForPosition } from '../../permissions';
+import { permitsType, canSendForPosition } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { mailingSchema, sendSchema } from '../../validations/Communication';
 import { remainingDuty } from '../../Volunteers';
@@ -12,7 +12,7 @@ import {
 } from '../index';
 import { digest } from './Digest';
 import { staffingAccess } from './Ministries';
-import { audience, enqueue, identity, manages } from './Notices';
+import { audience, enqueue, identity, member } from './Notices';
 import type { Account, Enqueue } from './Notices';
 import { readDuties } from './ReadSchedule';
 import type { ChurchScope, PositionRow } from './Volunteers';
@@ -75,12 +75,37 @@ function groupRecipients(options: {
       serviceTypeId: row.serviceTypeId,
       userId,
     });
-    if (canSendForPosition(actor.rights, access.led) && access.eligible(user.userId)) {
+    if (
+      permitsType(user.rights, row.serviceTypeId) &&
+      canSendForPosition(actor.rights, access.led) &&
+      access.eligible(user.userId)
+    ) {
       const group = people.get(user) ?? [];
       group.push(duty);
       people.set(user, group);
     }
   }
+}
+
+function permittedSender(options: {
+  data: Awaited<ReturnType<typeof audience>>;
+  userId: string;
+  teamId?: string;
+  records: { serviceTypeId: string }[];
+}) {
+  const { data, userId, teamId, records } = options;
+  const actor = data.accounts.get(userId);
+  if (
+    !actor ||
+    records.some((record) => !permitsType(actor.rights, record.serviceTypeId)) ||
+    (!actor.rights.canSendRequests && !actor.rights.canRequestLed) ||
+    (teamId !== undefined &&
+      (!data.teams.has(teamId) ||
+        !canSendForPosition(actor.rights, member(data, teamId, userId)?.leader)))
+  ) {
+    return null;
+  }
+  return actor;
 }
 
 async function prepare(
@@ -91,7 +116,7 @@ async function prepare(
   const { db, churchId, userId } = scope;
   const { plans, teamId } = input;
   const query = db
-    .select({ id: plan.id, version: plan.version })
+    .select({ id: plan.id, version: plan.version, serviceTypeId: plan.serviceTypeId })
     .from(plan)
     .where(
       and(
@@ -115,12 +140,8 @@ async function prepare(
     return null;
   }
   const data = await audience(scope, write ? 'dispatch' : undefined);
-  const actor = data.accounts.get(userId);
-  if (
-    !actor ||
-    (!actor.rights.canSendRequests && !actor.rights.canRequestLed) ||
-    (teamId !== undefined && !manages(data, teamId, actor))
-  ) {
+  const actor = permittedSender({ data, userId, teamId, records });
+  if (!actor) {
     return null;
   }
   const people = new Map<Account, Duty[]>();

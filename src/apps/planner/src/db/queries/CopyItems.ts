@@ -3,10 +3,12 @@ import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { PlannerResult } from '../../contracts';
 import { appendSelection } from '../../MultiWeek';
 import { revisionIds } from '../../Order';
+import { permitsType } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { copyItemsSchema } from '../../validations';
 import { validLeaders } from '../../Volunteers';
 import { plannerPlanTable as plan } from '../index';
+import { currentRights, planFilter } from './Access';
 import type { Scope } from './Music';
 import { reusableOrder } from './Music';
 import { scheduleSlots } from './Slots';
@@ -15,6 +17,7 @@ import { positionsFor } from './Volunteers';
 export async function copyItems(options: {
   db: Database;
   churchId: string;
+  userId?: string;
   rights: PlannerRights;
   songs?: Scope['songs'];
   input: unknown;
@@ -36,6 +39,7 @@ export async function copyItems(options: {
       .where(
         and(
           eq(plan.churchId, churchId),
+          planFilter(plan, await currentRights({ ...options, db })),
           eq(plan.archived, false),
           eq(plan.cancelled, false),
           or(
@@ -48,6 +52,10 @@ export async function copyItems(options: {
       )
       .orderBy(plan.id)
       .for('update');
+    const rights = await currentRights({ ...options, db });
+    if (!rights.canEditOrder || rows.some((row) => !permitsType(rights, row.serviceTypeId))) {
+      return 'unavailable';
+    }
     const from = rows.find((row) => row.id === source.id && row.version === source.version);
     const to = rows.find((row) => row.id === destination.id && row.version === destination.version);
     if (!from || !to) {

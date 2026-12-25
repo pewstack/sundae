@@ -6,7 +6,7 @@ import type {
   AutomaticReview,
   AutomaticSelection,
 } from '../../contracts';
-import { canAssignPosition, mayAssign } from '../../permissions';
+import { permitsType, canAssignPosition, mayAssign } from '../../permissions';
 import { chronological } from '../../Schedule';
 import { automaticSchema } from '../../validations';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
@@ -104,7 +104,12 @@ async function prepare(
   if (input.choices.some((choice) => !available.has(choice.positionId))) {
     return null;
   }
-  const { rank, reserve, warnings } = await ranking(scope, { data, openings, now });
+  const { rank, reserve, warnings } = await ranking(scope, {
+    data,
+    openings,
+    now,
+    rights: actor.rights,
+  });
   // Honor explicit choices first, then protect roles with the fewest viable
   // volunteers. For equal pools, fill the role needing more people together.
   const demand = new Map<string, number>();
@@ -312,7 +317,11 @@ export async function automaticSchedule(options: {
       }
       const data = await audience(scope, write ? 'assignment' : undefined);
       const actor = data.accounts.get(options.userId);
-      if (!actor || !mayAssign(actor.rights)) {
+      if (
+        !actor ||
+        !mayAssign(actor.rights) ||
+        [...drafts.values()].some((draft) => !permitsType(actor.rights, draft.serviceTypeId))
+      ) {
         return 'unavailable';
       }
       const positions = await positionsFor(scope, [...drafts.keys()]);

@@ -2,10 +2,12 @@ import type { Database } from '@sundae/libs/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { hasWarnings } from '../../Availability';
 import type { Candidate, Plan, Position, TeamCalls } from '../../contracts';
-import { canAssignPosition } from '../../permissions';
+import type { PlannerRights } from '../../permissions';
+import { permitsType, canAssignPosition } from '../../permissions';
 import { candidateRequestSchema } from '../../validations';
 import { remainingDuty } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
+import { planFilter } from './Access';
 import { dutyWarnings } from './DutyWarnings';
 import { ministries, staffingAccess } from './Ministries';
 import { scheduleStarts, selectedService } from './Slots';
@@ -47,7 +49,7 @@ export async function candidateWarnings(
     });
 }
 
-export async function lastScheduled(scope: ChurchScope, accounts: Accounts) {
+export async function lastScheduled(scope: ChurchScope, accounts: Accounts, rights: PlannerRights) {
   const localDay = sql`${plan.date} + coalesce((slot->>'dayOffset')::int, 0)`;
   const rows = await scope.db
     .select({
@@ -64,6 +66,7 @@ export async function lastScheduled(scope: ChurchScope, accounts: Accounts) {
     .where(
       and(
         eq(plan.churchId, scope.churchId),
+        planFilter(plan, rights),
         eq(plan.archived, false),
         sql`${localDay} < (CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date`,
         eq(plan.cancelled, false),
@@ -130,6 +133,7 @@ export async function readCandidates(options: {
         .where(
           and(
             eq(plan.churchId, churchId),
+            planFilter(plan, rights),
             eq(plan.id, id),
             eq(plan.version, version),
             eq(plan.cancelled, false),
@@ -160,11 +164,11 @@ export async function readCandidates(options: {
         // A personal call can outlast all duties available to a replacement.
         return remainingDuty({ ...draft, now: Date.now() }).times.length ? [] : null;
       }
-      const dates = await lastScheduled(scope, accounts);
+      const dates = await lastScheduled(scope, accounts, rights);
       const available: Candidate[] = [];
       const flagged: Candidate[] = [];
       for (const member of accounts.values()) {
-        if (!access.eligible(member.userId)) {
+        if (!permitsType(member.rights, draft.serviceTypeId) || !access.eligible(member.userId)) {
           continue;
         }
         const flags = warnings(member.userId);

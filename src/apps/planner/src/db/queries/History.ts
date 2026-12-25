@@ -23,23 +23,37 @@ import {
   plannerPositionTable as position,
   plannerPublicationTable as publication,
 } from '../index';
+import { currentRights, planFilter } from './Access';
 import { churchCalendar } from './ChurchCalendar';
 import { planStatus } from './Music';
 import type { Scope } from './Music';
 import { assignee, roster } from './Volunteers';
 
-type MusicScope = Scope & { rights: PlannerRights };
+type MusicScope = Scope & { userId?: string; rights: PlannerRights };
 
 const appearancePageSize = 12;
-type HistoryPeriod = { churchId: string; from: string; through: string; instant: string };
+type HistoryPeriod = {
+  rights: PlannerRights;
+  churchId: string;
+  from: string;
+  through: string;
+  instant: string;
+};
 
 // Lifetime boundaries follow service instants, even when two plans use
 // different zones. The date shown and counted is always the plan's local date.
+function visibleAppearance(rights: PlannerRights) {
+  const filter = planFilter(publication, rights);
+  return filter
+    ? sql`AND EXISTS (SELECT FROM ${publication} WHERE ${publication.churchId} = m.church_id AND ${publication.id} = m.plan_id AND ${filter})`
+    : sql``;
+}
+
 function summaries(period: HistoryPeriod, view?: HistoryView) {
   const selected = !view;
   const { page, filter: rotation, search } = view ?? initialHistory;
   const instant = sql`${period.instant}::timestamptz`;
-  const scope = sql`m.church_id = s.church_id AND m.song_id = s.id
+  const scope = sql`m.church_id = s.church_id AND m.song_id = s.id ${visibleAppearance(period.rights)}
     ${selected ? sql`AND (q."arrangementId" IS NULL OR m.arrangement_id = q."arrangementId")` : sql``}`;
   const recent = sql`m.date BETWEEN ${period.from}::date AND ${period.through}::date`;
   // Allow for services east of UTC on the first local day, then apply the exact date range.
@@ -96,7 +110,7 @@ function summaries(period: HistoryPeriod, view?: HistoryView) {
         FROM ${arrangement} a
         WHERE a.church_id = matches.church_id AND a.song_id = matches."songId"
           AND EXISTS (SELECT FROM ${appearance} m WHERE m.church_id = a.church_id
-            AND m.song_id = a.song_id AND m.arrangement_id = a.id)
+            AND m.song_id = a.song_id AND m.arrangement_id = a.id ${visibleAppearance(period.rights)})
         ORDER BY a.name, a.id
         LIMIT ${songPageSize + 1} OFFSET ${selected ? sql`coalesce(q."arrangementPage", 0) * ${songPageSize}::int` : sql`0`}
       ) AS arrangements
@@ -127,7 +141,7 @@ function appearancePage(period: HistoryPeriod, upcoming: boolean) {
   const direction = upcoming ? sql`ASC` : sql`DESC`;
   const order = sql`instant ${direction}, plan_id ${direction}, ordinal ${direction},
     performed ${direction}, service_id ${direction}`;
-  const source = sql`FROM ${appearance} WHERE church_id = ${churchId} AND song_id = q."songId"
+  const source = sql`FROM ${appearance} m WHERE church_id = ${churchId} ${visibleAppearance(period.rights)} AND song_id = q."songId"
     AND (q."arrangementId" IS NULL OR arrangement_id = q."arrangementId")`;
   // Stop each index scan at the end of the requested page. Merge those
   // locators before reading any private fields from the two documents.
@@ -214,7 +228,11 @@ export async function readMusicHistory(
   const { today: through, instant } = calendar;
   const from = dateAtOffset(through, -89);
   const query = parsed.data;
-  const period = { churchId, instant, from, through };
+  const rights = await currentRights(scope, calendar.restrictions);
+  if (!rights.canViewHistory) {
+    return null;
+  }
+  const period = { churchId, instant, from, through, rights };
   const result = await db.execute<Summary>(
     'page' in query
       ? summaries(period, query)
@@ -313,7 +331,7 @@ export async function recallKey(scope: MusicScope & { target: PlanSource; input:
     FROM ${appearance} m
     JOIN ${completion} c ON c.church_id = m.church_id AND c.plan_id = m.plan_id AND c.service_id = m.service_id
     WHERE m.church_id = ${scope.churchId} AND m.song_id = ${chart.songId}
-      AND m.arrangement_id = ${chart.arrangementId} AND m.performed
+      AND m.arrangement_id = ${chart.arrangementId} AND m.performed ${visibleAppearance(await currentRights(scope))}
       AND c.songs->m.ordinal->>'memberId' = ${leader}
     ORDER BY m.instant DESC, m.plan_id DESC, m.ordinal DESC, m.service_id DESC LIMIT 1
   `);

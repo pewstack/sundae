@@ -14,7 +14,7 @@ import type {
   PersonalChange,
   ScheduleEmail,
 } from '../../contracts';
-import { canChangeSchedule, canSendForPosition } from '../../permissions';
+import { permitsType, canChangeSchedule, canSendForPosition } from '../../permissions';
 import { scheduleChangeSchema } from '../../validations';
 import { dutyScopeError, remainingDuty, validDuties } from '../../Volunteers';
 import {
@@ -459,15 +459,23 @@ async function editPosition(options: {
     return 'ok';
   }
   if (change.type === 'assign') {
-    if (change.userId && !access.eligible(change.userId)) {
+    const candidate = change.userId && accounts.get(change.userId);
+    if (
+      change.userId &&
+      (!candidate ||
+        !permitsType(candidate.rights, draft.serviceTypeId) ||
+        !access.eligible(change.userId))
+    ) {
       return 'invalid';
     }
     return await assign({ scope, draft, change, target, accounts });
   }
+  const recipient = assignee(target, accounts);
   if (
+    !recipient ||
+    !permitsType(recipient.rights, draft.serviceTypeId) ||
     !target.userId ||
     !access.eligible(target.userId) ||
-    !assignee(target, accounts) ||
     (await staleWarnings(scope, { row: target, accounts }))
   ) {
     return 'conflict';
@@ -531,7 +539,7 @@ async function apply(options: {
   }
   const accounts = await scheduleAccounts(scope, { change, target });
   const actor = accounts.get(userId);
-  if (!actor) {
+  if (!actor || !permitsType(actor.rights, draft.serviceTypeId)) {
     return 'unavailable';
   }
   const access = await slotAccess(scope, { accounts, target, serviceTypeId: draft.serviceTypeId });
@@ -717,10 +725,12 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
       serviceTypeId: active.serviceTypeId,
     });
     const rights = accounts.get(userId)?.rights;
-    const canSend = rights && canSendForPosition(rights, access.led);
+    const canSend =
+      rights && permitsType(rights, active.serviceTypeId) && canSendForPosition(rights, access.led);
     if (
       !canSend ||
       !recipient ||
+      !permitsType(recipient.rights, active.serviceTypeId) ||
       !access.eligible(recipient.userId) ||
       (await staleWarnings(scope, { row, accounts, booked: true }))
     ) {

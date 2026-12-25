@@ -5,12 +5,14 @@ import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { PlanSource, PlannerChange, ReviewedPosition, ServiceOrder } from '../../contracts';
 import { maxItems, newItem, orderedItems, revisionIds, withoutChartDetails } from '../../Order';
+import { staffingOnly } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import {
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
   plannerServiceTypeTable as service,
 } from '../index';
+import { currentRights, planFilter } from './Access';
 import { warningsChanged } from './ReadSchedule';
 
 export type Scope = {
@@ -20,7 +22,7 @@ export type Scope = {
   songs?: { userId: string; canEdit: boolean };
 };
 
-type Access = Scope & { rights: PlannerRights; target: PlanSource };
+type Access = Scope & { userId?: string; rights: PlannerRights; target: PlanSource };
 
 export async function planStatus(
   options: Access & { reviewedWarnings?: ReviewedPosition[]; serviceTypeVersion?: number },
@@ -43,7 +45,13 @@ export async function planStatus(
       service,
       and(eq(service.churchId, source.churchId), eq(service.id, source.serviceTypeId)),
     )
-    .where(and(eq(source.churchId, churchId), eq(source.id, target.id)));
+    .where(
+      and(
+        eq(source.churchId, churchId),
+        planFilter(source, await currentRights(options)),
+        eq(source.id, target.id),
+      ),
+    );
   if (!record || (published && record.archived)) {
     return null;
   }
@@ -77,6 +85,9 @@ export async function readPlannerMusic(options: Access & { previewId?: string })
   if (!options.rights.canRead || (!published && !options.rights.canViewDrafts) || !songs) {
     return null;
   }
+  if (!published && staffingOnly(options.rights)) {
+    return null;
+  }
   const source = published ? publication : plan;
   const [record] = await db
     .select({ order: source.order })
@@ -84,6 +95,7 @@ export async function readPlannerMusic(options: Access & { previewId?: string })
     .where(
       and(
         eq(source.churchId, churchId),
+        planFilter(source, await currentRights(options)),
         eq(source.id, target.id),
         eq(source.version, target.version),
         eq(source.archived, false),

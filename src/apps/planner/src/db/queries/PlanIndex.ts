@@ -11,6 +11,7 @@ import type {
 } from '../../contracts';
 import { servicesLayout } from '../../contracts';
 import { roleCoverage } from '../../MultiWeek';
+import { delegatedLeader } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { publicationFields } from '../../Publication';
 import { localDate, maxDayOffset, slotClock } from '../../Schedule';
@@ -19,10 +20,19 @@ import {
   plannerPublicationTable as publication,
   plannerServiceTypeTable as service,
 } from '../index';
+import { planFilter } from './Access';
+import { ministries, staffingAccess } from './Ministries';
 import { serviceStaffing } from './ServiceStaffing';
 import { slotsFor } from './Slots';
 import type { ChurchScope } from './Volunteers';
-import { assignee, leaderAccounts, positionsFor, resolveOrder, staffingRole } from './Volunteers';
+import {
+  roster,
+  assignee,
+  leaderAccounts,
+  positionsFor,
+  resolveOrder,
+  staffingRole,
+} from './Volunteers';
 
 export const pageSize = 20;
 type Source = typeof plan | typeof publication;
@@ -61,9 +71,10 @@ function listOrder({ source, view, nextId }: IndexScope) {
   return nextId ? sql`(${source.id} = ${nextId}) DESC, ${order}` : order;
 }
 
-function matchingPlans({ source, churchId, view }: IndexScope) {
+function matchingPlans({ source, churchId, view, rights }: IndexScope) {
   return and(
     eq(source.churchId, churchId),
+    planFilter(source, rights),
     dateFilter(view.tab, source),
     source === publication ? eq(source.archived, false) : undefined,
     view.serviceTypeId ? eq(source.serviceTypeId, view.serviceTypeId) : undefined,
@@ -211,6 +222,7 @@ async function draftSummaries(
       sameDetails: sql<boolean>`${and(
         ...publicationFields.map((field) => eq(plan[field], publication[field])),
         eq(plan.times, publication.times),
+        sql`coalesce((select jsonb_agg(note) from jsonb_array_elements(${plan.extraNotes}) note where note->>'audience' <> 'private'), '[]'::jsonb) = ${publication.extraNotes}`,
         sql`(${service.media} || ${plan.media}) = ${publication.media}`,
         eq(plan.serviceTypeId, publication.serviceTypeId),
         sql`${plan.order}->'targetMinutes' IS NOT DISTINCT FROM ${publication.order}->'targetMinutes'`,
@@ -241,9 +253,25 @@ async function draftSummaries(
       { plan: featured, services, positions: byPlan.get(featured.id) ?? [] },
     );
   }
+  const teams =
+    coordinatorId && delegatedLeader(scope.rights)
+      ? await ministries({ db, churchId, accounts: await roster(scope, [coordinatorId]) })
+      : undefined;
   const comparisons = new Map(pairs.map((pair) => [pair.id, pair]));
   return rows.map((row) => {
-    const slots = byPlan.get(row.id) ?? [];
+    const all = byPlan.get(row.id) ?? [];
+    const slots =
+      teams && coordinatorId
+        ? all.filter(
+            (target) =>
+              staffingAccess({
+                teams,
+                userId: coordinatorId,
+                serviceTypeId: row.serviceTypeId,
+                target,
+              }).led,
+          )
+        : all;
     const coverage =
       coordinatorId && !row.cancelled
         ? roleCoverage(slots.map((slot) => staffingRole(slot, assignee(slot, accounts))))
@@ -263,7 +291,7 @@ async function draftSummaries(
     }
     const { order, leaders } = resolveOrder({
       order: { items: comparison.linked, targetMinutes: null },
-      positions: slots,
+      positions: all,
       accounts,
     });
     const changed = comparison.linked.some(
@@ -337,7 +365,9 @@ export async function readPlanIndex(options: IndexScope) {
   return { plans, hasNext: rows.length > pageSize, calendar: await calendarFor(scope) };
 }
 
-export async function adjacentPlans(scope: ChurchScope & { source: Source; active: Plan }) {
+export async function adjacentPlans(
+  scope: ChurchScope & { source: Source; active: Plan; rights: PlannerRights },
+) {
   const { db, churchId, source, active } = scope;
   const entry = sql`jsonb_build_object('id', ${source.id}, 'title', ${source.title}, 'date', ${source.date})`;
   const order = chronology(source, asc);
@@ -351,6 +381,7 @@ export async function adjacentPlans(scope: ChurchScope & { source: Source; activ
     .where(
       and(
         eq(source.churchId, churchId),
+        planFilter(source, scope.rights),
         eq(source.serviceTypeId, active.serviceTypeId),
         eq(source.archived, active.archived),
       ),

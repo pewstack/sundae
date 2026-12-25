@@ -9,6 +9,7 @@ import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
 } from '../index';
+import { typeFilter } from './Access';
 import { digest, hex } from './Digest';
 import { scheduleStarts } from './ReadSchedule';
 import { roster } from './Volunteers';
@@ -116,6 +117,7 @@ export async function readCalendar(database: Database, token: string) {
         .where(
           and(
             eq(plan.churchId, churchId),
+            typeFilter(plan.serviceTypeId, actor.rights),
             eq(position.userId, userId),
             eq(position.membership, membership),
             eq(position.status, 'accepted'),

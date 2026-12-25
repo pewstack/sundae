@@ -136,7 +136,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 ### Planner migrations
 
-Fresh databases run `0000`–`0020`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0020`, even if Planner is disabled.
+Fresh databases run `0000`–`0021`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0021`, even if Planner is disabled.
 
 | Migration | Change |
 | --- | --- |
@@ -158,6 +158,7 @@ Fresh databases run `0000`–`0020`. An installation already at `0002_parallel_k
 | `0018_planner_reschedule` | Adds a private history of [schedule changes](./apps/planner/index.md#reschedule) and prior responses per plan version. Existing requests, replies and calendars stay intact. The migration sends no notifications. |
 | `0019_planner_live` | Adds [Live](./apps/planner/index.md#live) runs, timing snapshots and backstage messages per church, plan and service start. No backfill or new grants for custom roles. |
 | `0020_planner_media` | Adds church assets, immutable file versions and empty attachment lists to service types, plans, templates and publications. Existing custom roles receive no library access. |
+| `0021_planner_notes` | Adds per-church [access limits](./apps/planner/index.md#limit-plan-access) and note categories, plus empty categorized note lists on drafts and publications. Existing note fields remain shared. Custom roles receive no private note grant. The migration records the current publication’s service type on each existing Live run so later service type changes cannot expose its frozen order. |
 
 Live uses authenticated web requests about every two seconds per visible display and the PostgreSQL clock. Keep database time synchronized and allow these requests through the proxy. Unchanged polls return a clock sample and a revision marker. No additional worker, push provider or persistent connection is needed. Treat backups as private. Each run stores its frozen order, director and up to 30 recent messages. Deleting the parent publication removes the run.
 

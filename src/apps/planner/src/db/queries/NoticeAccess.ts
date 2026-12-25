@@ -1,12 +1,13 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { InboxEntry } from '../../contracts';
-import { canSendForPosition } from '../../permissions';
+import { permitsType, canSendForPosition } from '../../permissions';
 import { remainingDuty } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
   plannerPublicationTable as publication,
 } from '../index';
+import { planFilter } from './Access';
 import { opportunities } from './Coverage';
 import { mailingDates } from './Mailing';
 import { staffingAccess } from './Ministries';
@@ -25,7 +26,10 @@ type PermittedNotice = {
   superseded?: Reference[];
 };
 
-async function noticeSlots(scope: ChurchScope, options: { ids: string[]; now: number }) {
+async function noticeSlots(
+  scope: ChurchScope,
+  options: { ids: string[]; now: number; person: Account },
+) {
   const { ids, now } = options;
   if (!ids.length) {
     return new Map<string, never>();
@@ -49,6 +53,7 @@ async function noticeSlots(scope: ChurchScope, options: { ids: string[]; now: nu
         eq(publication.churchId, plan.churchId),
         eq(publication.id, plan.id),
         eq(publication.archived, false),
+        planFilter(publication, options.person.rights),
       ),
     )
     .where(
@@ -183,7 +188,13 @@ function validAssignment(options: SlotOptions, slot: Slot) {
 function validSlot(options: SlotOptions) {
   const { data, person, actor, item, ref, slots } = options;
   const slot = slots.get(ref.id);
-  if (!slot || !matchesClock(options, slot)) {
+  if (
+    !slot ||
+    !permitsType(person.rights, slot.serviceTypeId) ||
+    (actor && !permitsType(actor.rights, slot.serviceTypeId)) ||
+    (item.content.kind === 'publication' && slot.published === null) ||
+    !matchesClock(options, slot)
+  ) {
     return false;
   }
   const { row, serviceTypeId } = slot;
@@ -276,7 +287,7 @@ export async function visibleNotices(
 ) {
   const { data, items, dispatch } = options;
   const ids = items.flatMap((item) => item.scope.positions?.map((row) => row.id) ?? []);
-  const slots = await noticeSlots(scope, { ids, now: options.now });
+  const slots = await noticeSlots(scope, { ids, now: options.now, person: options.person });
   const offers = items.filter((item) => item.scope.offerId);
   const current = offers.length
     ? await opportunities(scope, {

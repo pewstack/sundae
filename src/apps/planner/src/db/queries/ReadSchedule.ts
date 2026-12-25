@@ -13,7 +13,8 @@ import type {
   TeamCalls,
   Warnings,
 } from '../../contracts';
-import { canAssignPosition, canSendForPosition } from '../../permissions';
+import type { PlannerRights } from '../../permissions';
+import { delegatedLeader, canAssignPosition, canSendForPosition } from '../../permissions';
 import { assignmentPublication } from '../../Publication';
 import { maxDayOffset } from '../../Schedule';
 import { plannerViewSchema } from '../../validations/View';
@@ -32,6 +33,7 @@ import {
   plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
 } from '../index';
+import { planFilter, typeFilter } from './Access';
 import { readAvailability } from './Availability';
 import { coverageDuty, opportunities } from './Coverage';
 import { combinedSchedule } from './CrossChurch';
@@ -107,7 +109,10 @@ type BoardScope = ChurchScope & {
 };
 type Accounts = Awaited<ReturnType<typeof roster>>;
 
-async function dutyRows(scope: BoardScope, options: { membership: string; now: number }) {
+async function dutyRows(
+  scope: BoardScope,
+  options: { membership: string; now: number; rights: PlannerRights },
+) {
   const { db, churchId, personalPage, userId, planId } = scope;
   const personal = personalPage !== undefined;
   // A rehearsal may fall on either side of the service. Include both plans'
@@ -152,6 +157,7 @@ async function dutyRows(scope: BoardScope, options: { membership: string; now: n
     .where(
       and(
         eq(plan.churchId, churchId),
+        personal ? typeFilter(plan.serviceTypeId, options.rights) : undefined,
         eq(plan.archived, false),
         scope.accounts ? inArray(position.userId, [...scope.accounts.keys()]) : undefined,
         personal
@@ -254,7 +260,7 @@ export async function readDuties(scope: BoardScope, now: number) {
   if (!actor || (!personal && !actor.rights.canViewTeam)) {
     return null;
   }
-  const rows = await dutyRows(scope, { membership: actor.membership, now });
+  const rows = await dutyRows(scope, { membership: actor.membership, now, rights: actor.rights });
   const duties = rows.map((row) => assignedDuty(row, { accounts, now }));
   const { visible, covers, hasNext } = visibleDuties(scope, duties);
   const { db, churchId } = scope;
@@ -436,6 +442,16 @@ async function planCalls(scope: ChurchScope, id: string): Promise<TeamCalls> {
   return record?.teamCalls ?? {};
 }
 
+function visibleStaffing(positions: TeamPosition[], teamCalls: TeamCalls, scoped: boolean) {
+  const visible = scoped ? positions.filter((row) => row.led) : positions;
+  const calls = scoped
+    ? Object.fromEntries(
+        Object.entries(teamCalls).filter(([id]) => visible.some((row) => row.teamId === id)),
+      )
+    : teamCalls;
+  return { visible, calls };
+}
+
 async function ministryBoard(
   scope: ChurchScope & { userId: string; active: Plan },
   data: {
@@ -475,9 +491,11 @@ async function ministryBoard(
       entry.declineReason = reason;
     }
   }
+  const scoped = rights ? delegatedLeader(rights) : false;
+  const { visible, calls } = visibleStaffing(positions, teamCalls, scoped);
   return {
-    positions,
-    ...(Object.keys(teamCalls).length && { teamCalls }),
+    positions: visible,
+    ...(Object.keys(calls).length && { teamCalls: calls }),
     ...(withdrawOnly && { withdrawOnly }),
     ...(choices.length && { ministries: choices }),
   };
@@ -558,6 +576,7 @@ async function personalDuties(
     entry.teamId && entry.status !== 'declined' ? [entry.teamId] : [],
   );
   const teams = await ministries({ ...scope, accounts: data.accounts, ids });
+  const rights = data.accounts.get(userId)?.rights;
   const published = data.result.flatMap(({ row }) =>
     row.published && !row.cancelled ? [row.published] : [],
   );
@@ -573,6 +592,7 @@ async function personalDuties(
         .where(
           and(
             eq(publication.churchId, scope.churchId),
+            rights ? planFilter(publication, rights) : sql`false`,
             inArray(publication.id, published),
             eq(publication.archived, false),
             eq(publication.cancelled, false),

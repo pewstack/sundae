@@ -19,6 +19,7 @@ import { planTarget, selectablePlans } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import { plannerRights } from '@sundae/app-planner/permissions';
 import {
+  changeSettings,
   changeMedia,
   searchMedia,
   readMediaObject,
@@ -6938,6 +6939,375 @@ test.describe('Ministry teams', () => {
     };
   }
 
+  test('projects categorized notes per reader and keeps coordinator notes out of approved data', async () => {
+    const { scope, store, manage, member } = await setup();
+    const category = {
+      id: crypto.randomUUID(),
+      name: 'Production',
+      scope: 'both',
+      archived: false,
+    };
+    const settings = { type: 'category', version: 0, category };
+    expect(await changeSettings({ ...scope, userId: 'leader', change: settings })).toBe(
+      'unavailable',
+    );
+    expect(await changeSettings({ ...scope, change: settings })).toBe('ok');
+    expect(await changeSettings({ ...scope, change: settings })).toBe('conflict');
+    const item = { ...baptism(''), serviceIds: null };
+    const { id } = draft;
+    expect(
+      await store.save({
+        type: 'order',
+        id,
+        version: 1,
+        order: { items: [item], targetMinutes: null },
+      }),
+    ).toBe('ok');
+    const change = { type: 'note', id, settingsVersion: 1 } as const;
+    const note = {
+      id: crypto.randomUUID(),
+      categoryId: category.id,
+      text: 'Team monitor',
+      audience: 'team',
+      teamId,
+      itemId: item.id,
+    } as const;
+    expect(
+      await store.save({ ...change, version: 2, note: { ...note, teamId: crypto.randomUUID() } }),
+    ).toBe('invalid');
+    expect(await store.save({ ...change, version: 2, note })).toBe('ok');
+    const hidden = {
+      id: crypto.randomUUID(),
+      categoryId: category.id,
+      text: 'Confidential reminder',
+      audience: 'private',
+    } as const;
+    expect(await store.save({ ...change, version: 3, note: hidden })).toBe('ok');
+    const general = {
+      id: crypto.randomUUID(),
+      categoryId: category.id,
+      text: 'Open doors',
+      audience: 'everyone',
+    } as const;
+    expect(await store.save({ ...change, version: 4, note: general })).toBe('ok');
+    const view = { ...upcoming, plan: id };
+    const restricted = await store.read(view, reviewer);
+    expect(JSON.stringify(restricted)).not.toContain(hidden.text);
+    expect(JSON.stringify(restricted)).not.toContain(note.text);
+    const delegated = await store.read(view, {
+      ...north,
+      userId: 'leader',
+      rights: plannerRights(grants),
+    });
+    expect(delegated?.active?.order.items).toEqual([]);
+    expect(JSON.stringify(delegated)).not.toContain(item.title);
+    expect(await store.read(view)).toMatchObject({ extraNotes: [note, hidden, general] });
+    const approve = { type: 'publish', id, version: 5, serviceTypeVersion: 1 };
+    expect(
+      await changePlanner({
+        ...scope,
+        rights: admin,
+        publisher: { id: 'editor', name: 'Sam' },
+        change: approve,
+      }),
+    ).toBe('ok');
+    const approved = { ...view, published: true };
+    const stored = await scope.db.$client.query('SELECT extra_notes FROM planner_publication');
+    expect(JSON.stringify(stored.rows)).not.toContain(hidden.text);
+    expect(await store.read(approved, reader)).toMatchObject({ extraNotes: [note, general] });
+    expect(await manage({ ...member('musician', 5), active: false })).toBe('ok');
+    const revoked = await store.read(approved, reader);
+    expect(revoked?.extraNotes).toMatchObject([general]);
+    expect(JSON.stringify(revoked)).not.toContain(note.text);
+    expect(
+      await store.save({ ...change, version: 6, note: { ...hidden, text: 'New private text' } }),
+    ).toBe('ok');
+    const privateEdit = await store.read(view);
+    expect(privateEdit?.pendingChanges).toEqual([]);
+    expect(
+      await store.save({ ...change, version: 7, note: { ...general, text: 'New draft' } }),
+    ).toBe('ok');
+    const sharedEdit = await store.read(view);
+    expect(sharedEdit?.pendingChanges).toMatchObject([{ kind: 'details', fields: ['notes'] }]);
+    const previous = await store.read(approved, reader);
+    expect(previous?.extraNotes).toMatchObject([general]);
+    const newId = crypto.randomUUID();
+    expect(await store.save({ type: 'copy', id, newId, version: 8, date: '2099-03-08' })).toBe(
+      'ok',
+    );
+    const copied = await store.read({ ...view, plan: newId });
+    expect(copied?.extraNotes).toBeUndefined();
+    expect(copied?.active?.notes).toBe(draft.notes);
+    expect(
+      await changeSettings({
+        ...scope,
+        change: { ...settings, version: 1, category: { ...category, archived: true } },
+      }),
+    ).toBe('ok');
+    expect(await store.save({ ...change, version: 8, note: general })).toBe('conflict');
+    expect(await store.save({ ...change, settingsVersion: 2, version: 8, note: general })).toBe(
+      'invalid',
+    );
+  });
+
+  test('scopes an editor across Services, Compare weeks, creation, music, scheduling and Live', async () => {
+    const { scope, store, target, candidates, schedule } = await setup();
+    const { db } = scope;
+    const grantsForEditor = {
+      ...grants,
+      'planner.order': ['write'],
+      'planner.creation': ['write'],
+      'planner.drafts': ['read', 'write'],
+      'planner.publication': ['write'],
+      'planner.live': ['read', 'write'],
+      'planner.media': ['write'],
+      'planner.history': ['read'],
+    } as const;
+    await db.$client.query('UPDATE church_role SET permission=$1 WHERE name=$2', [
+      JSON.stringify(grantsForEditor),
+      'lead',
+    ]);
+    const actor = {
+      ...scope,
+      userId: 'leader',
+      coordinatorId: 'leader',
+      rights: plannerRights(grantsForEditor),
+    };
+    const forbidden = {
+      ...draft,
+      id: crypto.randomUUID(),
+      serviceTypeId: second.id,
+      title: 'Midweek secret',
+    };
+    expect(await store.save({ type: 'plan', plan: forbidden })).toBe('ok');
+    const restriction = { userId: 'leader', serviceTypeIds: [serviceType.id], assignedOnly: false };
+    const change = { type: 'access', restriction, version: 0 };
+    expect(await changeSettings({ ...scope, change })).toBe('ok');
+    expect(await changeSettings({ ...actor, change: { ...change, version: 1 } })).toBe(
+      'unavailable',
+    );
+    const list = await readPlanner({ ...actor, view: upcoming });
+    expect(list?.types.map((row) => row.id)).toEqual([serviceType.id]);
+    expect(list?.plans.map((row) => row.id)).toEqual([draft.id]);
+    expect(await readPlanner({ ...actor, view: { ...upcoming, plan: forbidden.id } })).toBeNull();
+    const search = await readPlanner({ ...actor, view: { ...upcoming, search: 'Midweek' } });
+    expect(search?.plans).toEqual([]);
+    const period = { from: draft.date, to: '2099-03-15', compare: true };
+    const overview = await readOverview({ ...actor, view: period });
+    expect(overview?.plans.map((row) => row.id)).toEqual([draft.id]);
+    const destinations = await readSongDestinations(actor);
+    expect(destinations.map((row) => row.id)).toEqual([draft.id]);
+    expect(await readDraft({ ...actor, request: { serviceTypeId: second.id } })).toBeNull();
+    expect(await readDraft({ ...actor, request: { serviceTypeId: serviceType.id } })).toBeTruthy();
+    expect(await searchMedia({ ...actor, input: { query: '', page: 0 } })).toBeNull();
+    const history = await readMusicHistory({
+      ...actor,
+      songs: { userId: 'leader', canEdit: false },
+    });
+    expect(history?.songs).toEqual([]);
+    expect(await candidates(target)).toHaveLength(1);
+    expect(await schedule({ ...target, type: 'assign', userId: 'musician' })).toBe('ok');
+    const openings = await readOpenings({ ...scope, view: { month: '2099-03', page: 0 } });
+    const hidden = openings?.rows.find((row) => row.planId === forbidden.id);
+    expect(hidden).toBeDefined();
+    const wrong = { id: forbidden.id, version: 1, positionId: hidden?.position.id };
+    expect(await candidates(wrong)).toBeNull();
+    expect(await schedule({ ...wrong, type: 'assign', userId: 'musician' })).toBe('unavailable');
+    const scopedOpenings = await readOpenings({ ...actor, view: { month: '2099-03', page: 0 } });
+    expect(scopedOpenings?.rows.some((row) => row.planId === forbidden.id)).toBe(false);
+    const order = { items: [{ ...baptism(''), serviceIds: null }], targetMinutes: null };
+    const save = async (input: unknown) =>
+      await changePlanner({ ...actor, change: input, publisher: { id: 'leader', name: 'Kim' } });
+    expect(await save({ type: 'order', id: forbidden.id, version: 1, order })).toBe('unavailable');
+    expect(await save({ type: 'order', id: draft.id, version: 2, order })).toBe('ok');
+    expect(
+      await save({ type: 'plan', plan: { ...draft, version: 3, serviceTypeId: second.id } }),
+    ).toBe('unavailable');
+    expect(await save({ type: 'plan', plan: { ...forbidden, id: crypto.randomUUID() } })).toBe(
+      'unavailable',
+    );
+    expect(await save({ type: 'plan', plan: { ...draft, id: crypto.randomUUID() } })).toBe('ok');
+    expect(await save({ type: 'publish', id: draft.id, version: 3, serviceTypeVersion: 1 })).toBe(
+      'ok',
+    );
+    const published = await readPlanner({
+      ...actor,
+      view: { ...upcoming, plan: draft.id, published: true },
+    });
+    const slot = published?.liveTimes?.[0];
+    const poll = {
+      ...actor,
+      planId: draft.id,
+      audience: 'confidence' as const,
+      input: { serviceId: slot?.serviceId, start: slot?.start, device: crypto.randomUUID() },
+    };
+    expect(await readLive(poll)).toBeTruthy();
+    const start = { ...poll, input: { ...poll.input, token: '4', command: { type: 'start' } } };
+    expect(await changeLive(start)).toBe('ok');
+    const reassign = async (version: number, serviceTypeIds: string[]) =>
+      await changeSettings({
+        ...scope,
+        change: { ...change, version, restriction: { ...restriction, serviceTypeIds } },
+      });
+    expect(await reassign(1, [second.id])).toBe('ok');
+    expect(await readLive(poll)).toBeNull();
+    expect(await changeLive(start)).toBe('unavailable');
+    expect(
+      await planStatus({ ...actor, target: { source: 'published', id: draft.id, version: 4 } }),
+    ).toBeNull();
+    expect(await save({ type: 'order', id: draft.id, version: 4, order })).toBe('unavailable');
+    expect(await reassign(2, [second.id, serviceType.id])).toBe('ok');
+    const expanded = await readPlanner({ ...actor, view: upcoming });
+    expect(expanded?.plans).toHaveLength(3);
+    // Stagger the move to exercise both sides of the draft and publication boundary.
+    await db.$client.query('UPDATE planner_plan SET service_type_id=$1 WHERE id=$2', [
+      second.id,
+      draft.id,
+    ]);
+    expect(await reassign(3, [second.id])).toBe('ok');
+    expect(await readPlanner({ ...actor, view: { ...upcoming, plan: draft.id } })).toBeNull();
+    const basis = await readDraft({ ...actor, request: { serviceTypeId: second.id } });
+    expect(basis?.plans.map((row) => row.id)).toEqual([forbidden.id]);
+    await db.$client.query('UPDATE planner_publication SET service_type_id=$1 WHERE id=$2', [
+      second.id,
+      draft.id,
+    ]);
+    expect(await readPlanner({ ...actor, view: { ...upcoming, plan: draft.id } })).toBeTruthy();
+    expect(await readLive(poll)).toBeNull();
+    expect(await changeLive(start)).toBe('unavailable');
+  });
+
+  test('revokes an assigned-only order on decline, loss of qualification or a changed service', async () => {
+    const { scope, store, target, schedule, manage, member } = await setup();
+    const { db } = scope;
+    const restriction = { userId: 'musician', serviceTypeIds: null, assignedOnly: true };
+    expect(
+      await changeSettings({ ...scope, change: { type: 'access', version: 0, restriction } }),
+    ).toBe('ok');
+    const { id } = draft;
+    const open = async () => await store.read({ ...upcoming, plan: id }, reader);
+    const approve = { type: 'publish', id, version: 1, serviceTypeVersion: 1 };
+    expect(
+      await changePlanner({
+        ...scope,
+        rights: admin,
+        publisher: { id: 'editor', name: 'Sam' },
+        change: approve,
+      }),
+    ).toBe('ok');
+    expect(await open()).toBeNull();
+    expect(await schedule({ ...target, type: 'assign', version: 2, userId: 'musician' })).toBe(
+      'ok',
+    );
+    expect(await open()).toBeNull();
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    const pending = await open();
+    expect(pending?.active?.id).toBe(id);
+    const list = await store.read(upcoming, reader);
+    expect(list?.plans.map((row) => row.id)).toEqual([id]);
+    const personal = await readPersonalSchedule({ ...reader, db });
+    const requestId = personal?.duties[0]?.requestId;
+    expect(await manage({ ...member('musician', 5), active: false })).toBe('ok');
+    expect(await open()).toBeNull();
+    expect(await manage(member('musician', 6))).toBe('ok');
+    await db.$client.query('UPDATE planner_position SET service_id=$1 WHERE id=$2', [
+      crypto.randomUUID(),
+      target.positionId,
+    ]);
+    expect(await open()).toBeNull();
+    await db.$client.query('UPDATE planner_position SET service_id=null WHERE id=$1', [
+      target.positionId,
+    ]);
+    expect(
+      await schedule({ type: 'respond', id, requestId, response: 'declined' }, 'musician'),
+    ).toBe('ok');
+    expect(await open()).toBeNull();
+    const declined = await store.read(upcoming, reader);
+    expect(declined?.types).toEqual([]);
+    const afterDecline = await readPersonalSchedule({ ...reader, db });
+    expect(afterDecline?.duties[0]?.publication).toBeUndefined();
+  });
+
+  test('withdraws shared media, personal notices and calendar events outside the selected types', async () => {
+    const { scope, schedule, target } = await setup();
+    const { db } = scope;
+    const storage = createFileStorage({ directory: test.info().outputPath('restricted') });
+    const filename = 'Welcome.key';
+    expect(
+      await uploadMedia({
+        ...scope,
+        storage,
+        input: { filename, size: 5 },
+        body: Readable.from([Buffer.from('stage')]),
+      }),
+    ).toBe('ok');
+    const page = await searchMedia({ ...scope, input: { query: '', page: 0 } });
+    const fileId = page?.results[0]?.id;
+    if (!fileId) {
+      throw new Error('Missing media');
+    }
+    const change = {
+      type: 'attach',
+      target: { type: 'service', id: serviceType.id, version: 1 },
+      fileId,
+    };
+    expect(await changeMedia({ ...scope, storage, change })).toBe('ok');
+    expect(
+      await changePlanner({
+        ...scope,
+        rights: admin,
+        publisher: { id: 'editor', name: 'Sam' },
+        change: { type: 'publish', id: draft.id, version: 1, serviceTypeVersion: 2 },
+      }),
+    ).toBe('ok');
+    const viewer = { ...reader, db, locale: 'en' };
+    const open = async () =>
+      await readMediaObject({ ...viewer, id: fileId, organizationId: 'org' });
+    const restrict = async (version: number, id: string) =>
+      await changeSettings({
+        ...scope,
+        change: {
+          type: 'access',
+          version,
+          restriction: { userId: 'musician', assignedOnly: true, serviceTypeIds: [id] },
+        },
+      });
+    expect(await restrict(0, serviceType.id)).toBe('ok');
+    expect(await open()).toBeNull();
+    expect(await schedule({ ...target, type: 'assign', version: 2, userId: 'musician' })).toBe(
+      'ok',
+    );
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    expect(await open()).toMatchObject({ filename });
+    const pending = await readPersonalSchedule(viewer);
+    const requestId = pending?.duties[0]?.requestId;
+    const notice = await readCommunications(viewer);
+    expect(notice?.inbox.length).toBeGreaterThan(0);
+    expect(await restrict(1, second.id)).toBe('ok');
+    expect(await open()).toBeNull();
+    const hidden = await readCommunications(viewer);
+    expect(hidden?.inbox).toEqual([]);
+    expect(
+      await schedule(
+        { type: 'respond', id: draft.id, requestId, response: 'accepted' },
+        'musician',
+      ),
+    ).toBe('unavailable');
+    expect(await restrict(2, serviceType.id)).toBe('ok');
+    expect(
+      await schedule(
+        { type: 'respond', id: draft.id, requestId, response: 'accepted' },
+        'musician',
+      ),
+    ).toBe('ok');
+    const token = await changeCalendar({ ...viewer, operation: 'generate' });
+    const feed = await readCalendar(db, token ?? '');
+    expect(feed?.events.length).toBeGreaterThan(0);
+    expect(await restrict(3, second.id)).toBe('ok');
+    expect(await readCalendar(db, token ?? '')).toMatchObject({ events: [] });
+    expect(await open()).toBeNull();
+  });
+
   test('limits a recurring file to invited seats of a currently qualified ministry role', async () => {
     const { scope, keys, member, manage, store } = await setup();
     const storage = createFileStorage({ directory: test.info().outputPath('team') });
@@ -8891,8 +9261,9 @@ test.describe('Ministry teams', () => {
     };
     expect(await schedule(add, 'editor')).toBe('ok');
     const rows = await detail(draft.id, 'leader');
-    const otherPosition = rows.find((row) => row.teamId === id);
-    expect(otherPosition?.led).toBe(false);
+    expect(rows.some((row) => row.teamId === id)).toBe(false);
+    const allPositions = await detail(draft.id);
+    const otherPosition = allPositions.find((row) => row.teamId === id);
     const request = { id: draft.id, positionId: otherPosition?.id, version: 2 };
     expect(await candidates(request)).toBeNull();
     expect(await candidates(request, 'editor')).toEqual([]);

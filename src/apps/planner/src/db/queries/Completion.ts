@@ -3,12 +3,14 @@ import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Completion, Performance, PlannerResult, PlanSource } from '../../contracts';
 import { includesService, orderedItems } from '../../Order';
+import { permitsType } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { completionSchema } from '../../validations';
 import {
   plannerCompletionTable as completion,
   plannerPublicationTable as publication,
 } from '../index';
+import { currentRights, planFilter } from './Access';
 import type { Scope } from './Music';
 import { starts } from './Starts';
 import { lockPlanAccess, roster } from './Volunteers';
@@ -74,12 +76,18 @@ async function loadReport(
   const { churchId, target, serviceId } = options;
   // Serialize corrections and first inserts on the same approved version.
   const [approved] = await db
-    .select({ order: publication.order, leaders: publication.leaders, clocks: starts(publication) })
+    .select({
+      serviceTypeId: publication.serviceTypeId,
+      order: publication.order,
+      leaders: publication.leaders,
+      clocks: starts(publication),
+    })
     .from(publication)
     .where(
       and(
         eq(publication.churchId, churchId),
         eq(publication.id, target.id),
+        planFilter(publication, await currentRights({ ...options, db })),
         eq(publication.version, target.version),
         eq(publication.archived, false),
         eq(publication.cancelled, false),
@@ -94,7 +102,11 @@ async function loadReport(
     return 'unavailable';
   }
   const scope = await lockPlanAccess({ ...options, db });
-  if (!scope?.canReport || (!scope.songs && hasLibrarySong(approved, serviceId))) {
+  if (
+    !scope?.canReport ||
+    !permitsType(scope.rights, approved.serviceTypeId) ||
+    (!scope.songs && hasLibrarySong(approved, serviceId))
+  ) {
     return 'unavailable';
   }
   const [saved] = await db

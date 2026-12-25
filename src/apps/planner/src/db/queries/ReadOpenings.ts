@@ -2,6 +2,7 @@ import type { Database } from '@sundae/libs/db';
 import type { SQL } from 'drizzle-orm';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { OpeningPage, OpeningsView, PositionWarnings } from '../../contracts';
+import { delegatedLeader } from '../../permissions';
 import { maxDayOffset, slotClock } from '../../Schedule';
 import { openingsViewSchema } from '../../validations/View';
 import { remainingDuty } from '../../Volunteers';
@@ -11,6 +12,8 @@ import {
   plannerServiceTypeTable as service,
   plannerUnavailableTable as unavailable,
 } from '../index';
+import { planFilter } from './Access';
+import { ministries } from './Ministries';
 import { pageSize } from './PlanIndex';
 import { preferenceLookup } from './PreferenceWarnings';
 import { positionDetails, scheduleStarts } from './ReadSchedule';
@@ -100,7 +103,8 @@ export async function readOpenings(options: {
     async (db) => {
       const scope = { db, churchId };
       const accounts = await roster(scope);
-      if (!accounts.get(userId)?.rights.canViewTeam) {
+      const rights = accounts.get(userId)?.rights;
+      if (!rights?.canViewTeam) {
         return null;
       }
       const now = new Date().toISOString();
@@ -108,7 +112,17 @@ export async function readOpenings(options: {
         [...accounts].map(([id, account]) => [id, account.membership]),
       );
       // An accepted position reopens when its original membership is revoked.
-      const opening = sql`
+      const teams = delegatedLeader(rights) ? await ministries({ ...scope, accounts }) : undefined;
+      const led =
+        teams &&
+        [...teams.values()].filter((team) =>
+          team.members.some((person) => person.userId === userId && person.active && person.leader),
+        );
+      const allowed =
+        led &&
+        sql`EXISTS (SELECT FROM jsonb_to_recordset(${JSON.stringify(led.map((team) => ({ id: team.id, types: team.serviceTypeIds })))}::jsonb) permitted(id text,types jsonb)
+        WHERE permitted.id = ${position.teamId} AND permitted.types ? ${plan.serviceTypeId})`;
+      const opening = sql`${planFilter(plan, rights) ?? sql`true`} AND ${allowed ?? sql`true`} AND
         (${position.status} = 'accepted' AND
           ${position.membership} = ${JSON.stringify(memberships)}::jsonb ->> ${position.userId}) IS NOT TRUE
         AND EXISTS (SELECT FROM (${slots}) duty WHERE duty.ends_at > ${now}::timestamptz)`;

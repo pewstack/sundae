@@ -3,20 +3,24 @@ import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { Plan, PlannerSnapshot, PlannerView, ServiceOrder } from '../../contracts';
 import { maxItems, withoutChartDetails } from '../../Order';
+import { staffingOnly } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { slotClock } from '../../Schedule';
 import { plannerViewSchema } from '../../validations';
 import {
+  plannerSettingsTable as settings,
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
+import { currentRights, planFilter, readSettings, typeFilter } from './Access';
 import { completionStatuses } from './Completion';
 import { liveSlots } from './Live';
 import { draftMedia, publishedMedia, recurringMedia } from './MediaAccess';
 import type { Scope } from './Music';
+import { visibleNotes } from './Notes';
 import { adjacentPlans, dateFilter, firstService, pageSize, readPlanIndex } from './PlanIndex';
 import { readTeam, scheduleStarts } from './ReadSchedule';
 import { starts } from './Starts';
@@ -47,6 +51,7 @@ async function detail(
     coordinatorId?: string;
     songs?: Scope['songs'];
     types: PlannerSnapshot['types'];
+    config: typeof settings.$inferSelect | null;
   },
 ) {
   const { churchId, id, published, types, coordinatorId } = options;
@@ -57,6 +62,7 @@ async function detail(
       and(
         eq(publication.churchId, churchId),
         eq(publication.id, id),
+        planFilter(publication, options.rights),
         published ? eq(publication.archived, false) : undefined,
       ),
     );
@@ -68,7 +74,10 @@ async function detail(
   };
   const liveTimes =
     approved && !approved.record.archived && !approved.record.cancelled
-      ? await liveSlots({ db, churchId, backstage: options.rights.canViewBackstage }, approved)
+      ? await liveSlots(
+          { db, churchId, rights: options.rights, backstage: options.rights.canViewBackstage },
+          approved,
+        )
       : undefined;
   if (published) {
     if (!approved) {
@@ -83,6 +92,7 @@ async function detail(
       changes: _changes,
       serviceName: _name,
       media: _pins,
+      extraNotes,
       ...fields
     } = approved.record;
     const completions =
@@ -94,6 +104,7 @@ async function detail(
           )
         : undefined;
     return {
+      ...(await visibleNotes({ ...options, db }, { ...fields, extraNotes, published })),
       active: {
         ...fields,
         order: withoutLeaderLinks(fields.order),
@@ -115,15 +126,16 @@ async function detail(
       serviceType,
       and(eq(serviceType.churchId, plan.churchId), eq(serviceType.id, plan.serviceTypeId)),
     )
-    .where(and(eq(plan.churchId, churchId), eq(plan.id, id)));
+    .where(and(eq(plan.churchId, churchId), eq(plan.id, id), planFilter(plan, options.rights)));
   const type = types.find((entry) => entry.id === row?.serviceTypeId);
   if (!row || !type) {
     return null;
   }
-  const { media: local, recurring, ...active } = row;
+  const { media: local, recurring, extraNotes, ...active } = row;
   const media = [...recurring, ...local];
   const { order, choices, leaders } = await resolveLeaders({ db, churchId, coordinatorId }, active);
   return {
+    ...(await visibleNotes({ ...options, db }, { ...active, extraNotes, published })),
     active: {
       ...active,
       order:
@@ -138,14 +150,14 @@ async function detail(
     requiresSongsToPublish:
       options.rights.canPublish && requiresSongsToPublish(order, approved?.record.order),
     pendingChanges: planChanges(
-      { ...active, order, leaders, media, serviceName: type.name },
+      { ...active, extraNotes, order, leaders, media, serviceName: type.name },
       approved?.record,
     ),
   };
 }
 
 // Build the filter from approved names, even when a service type has since been renamed.
-export async function publishedTypes(db: DbExecutor, churchId: string) {
+export async function publishedTypes(db: DbExecutor, churchId: string, rights: PlannerRights) {
   return await db
     .selectDistinctOn([publication.serviceTypeId], {
       id: publication.serviceTypeId,
@@ -156,7 +168,13 @@ export async function publishedTypes(db: DbExecutor, churchId: string) {
       time: firstService(publication),
     })
     .from(publication)
-    .where(and(eq(publication.churchId, churchId), eq(publication.archived, false)))
+    .where(
+      and(
+        eq(publication.churchId, churchId),
+        eq(publication.archived, false),
+        planFilter(publication, rights),
+      ),
+    )
     .orderBy(publication.serviceTypeId, desc(publication.publishedAt), publication.id);
 }
 
@@ -215,36 +233,66 @@ async function typeAttachments(options: ReadScope) {
     const recurring = await db
       .select({ id: serviceType.id, media: serviceType.media })
       .from(serviceType)
-      .where(eq(serviceType.churchId, churchId));
+      .where(and(eq(serviceType.churchId, churchId), typeFilter(serviceType.id, rights)));
     return { recurring: await recurringMedia({ db, churchId }, recurring) };
   }
   return {};
 }
 
+async function planDetail(options: Parameters<typeof detail>[1] & { db: DbExecutor }) {
+  const { db, churchId, published, rights, coordinatorId } = options;
+  const source = published ? publication : plan;
+  const selected = await detail(db, options);
+  if (!selected) {
+    return null;
+  }
+  if (!published && staffingOnly(rights)) {
+    selected.active.order = { items: [], targetMinutes: null };
+    selected.pendingChanges = [];
+    // Published metadata remains available to open the existing member copy.
+    selected.extraNotes = selected.extraNotes?.filter((note) => !note.itemId);
+  }
+  const adjacent = await adjacentPlans({ db, churchId, rights, source, active: selected.active });
+  const staffing =
+    coordinatorId && !published && !selected.active.archived
+      ? await readTeam({ db, churchId, userId: coordinatorId, active: selected.active })
+      : undefined;
+  const { team, accounts } = staffing ?? {};
+  const musicians = await prepareMusic(options, { selected, accounts });
+  const musicSuspended = Boolean(selected.active.archived && options.songs);
+  return { ...selected, adjacent, musicians, team, musicSuspended };
+}
+
 export async function readSnapshot(
   options: ReadScope & { view?: PlannerView | 'templates' },
 ): Promise<PlannerSnapshot | null> {
-  const { db, churchId, rights } = options;
+  const { db, churchId } = options;
   const templates = options.view === 'templates';
   const parsed = plannerViewSchema.optional().safeParse(templates ? undefined : options.view);
-  if (!parsed.success || !rights.canRead || (templates && !rights.canViewTemplates)) {
+  if (!parsed.success || !options.rights.canRead) {
     return null;
   }
   const view = parsed.data;
-  const [church] = await db
-    .select({ timezone: churchTable.timezone })
+  const [record] = await db
+    .select({ timezone: churchTable.timezone, config: settings })
     .from(churchTable)
+    .leftJoin(settings, eq(settings.churchId, churchTable.id))
     .where(eq(churchTable.id, churchId));
-  if (!church) {
+  if (!record) {
+    return null;
+  }
+  const { config, ...church } = record;
+  const rights = await currentRights(options, config?.restrictions ?? []);
+  if (templates && !rights.canViewTemplates) {
     return null;
   }
   const published = !rights.canViewDrafts || Boolean(view?.published);
   const types = published
-    ? await publishedTypes(db, churchId)
+    ? await publishedTypes(db, churchId, rights)
     : await db
         .select(typeFields)
         .from(serviceType)
-        .where(eq(serviceType.churchId, churchId))
+        .where(and(eq(serviceType.churchId, churchId), typeFilter(serviceType.id, rights)))
         .orderBy(serviceType.name);
   const base = { ...church, types, plans: [], hasNext: false };
   if (templates) {
@@ -259,7 +307,7 @@ export async function readSnapshot(
         count: sql<number>`jsonb_array_length(${template.order}->'items')`,
       })
       .from(template)
-      .where(eq(template.churchId, churchId))
+      .where(and(eq(template.churchId, churchId), typeFilter(template.serviceTypeId, rights)))
       .orderBy(template.name);
     return {
       ...base,
@@ -274,11 +322,15 @@ export async function readSnapshot(
     };
   }
   if (!view) {
-    return { ...base, ...(await typeAttachments(options)) };
+    return {
+      ...base,
+      ...(await typeAttachments({ ...options, rights })),
+      ...(rights.canManageTypes && { settings: await readSettings(options) }),
+    };
   }
   const source = published ? publication : plan;
-  const coordinatorId = await verifiedCoordinator(options, view);
-  const scope = { db, churchId, source, coordinatorId };
+  const coordinatorId = await verifiedCoordinator({ ...options, rights }, view);
+  const scope = { db, churchId, source, coordinatorId, rights };
   if (!view.plan) {
     const index = await readPlanIndex({
       ...scope,
@@ -289,7 +341,9 @@ export async function readSnapshot(
     });
     return { ...base, ...index };
   }
-  const selected = await detail(db, {
+  const result = await planDetail({
+    db,
+    config,
     churchId,
     id: view.plan,
     userId: options.userId,
@@ -299,18 +353,7 @@ export async function readSnapshot(
     songs: options.songs,
     rights,
   });
-  if (!selected) {
-    return null;
-  }
-  const adjacent = await adjacentPlans({ ...scope, active: selected.active });
-  const staffing =
-    coordinatorId && !published && !selected.active.archived
-      ? await readTeam({ db, churchId, userId: coordinatorId, active: selected.active })
-      : undefined;
-  const { team, accounts } = staffing ?? {};
-  const musicians = await prepareMusic({ ...options, coordinatorId }, { selected, accounts });
-  const musicSuspended = Boolean(selected.active.archived && options.songs);
-  return { ...base, ...selected, adjacent, musicians, team, musicSuspended };
+  return result && { ...base, ...result };
 }
 
 /**
@@ -341,9 +384,11 @@ export async function readPlanner(options: {
 export async function readSongDestinations(options: {
   db: Database;
   churchId: string;
+  userId?: string;
   rights: PlannerRights;
 }) {
-  if (!options.rights.canEditOrder) {
+  const rights = await currentRights(options);
+  if (!rights.canEditOrder) {
     return [];
   }
   const time = firstService(plan);
@@ -364,6 +409,7 @@ export async function readSongDestinations(options: {
     .where(
       and(
         eq(plan.churchId, options.churchId),
+        planFilter(plan, rights),
         dateFilter('upcoming', plan),
         eq(plan.cancelled, false),
         sql`jsonb_array_length(${plan.order}->'items') < ${maxItems}`,

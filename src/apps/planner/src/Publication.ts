@@ -3,6 +3,7 @@ import type {
   MediaPin,
   OrderItem,
   PlanDifference,
+  PlanNote,
   PlanEdit,
   PlannerChange,
   PlannerSnapshot,
@@ -12,6 +13,7 @@ import type {
 import { includesService, orderedItems } from './Order';
 
 type Contents = PlanEdit & {
+  extraNotes?: PlanNote[];
   media?: MediaPin[];
   order: ServiceOrder;
   serviceName: string;
@@ -132,6 +134,10 @@ export const publicationFields = [
   'notes',
 ] as const;
 
+function sharedNotes(source: Contents) {
+  return JSON.stringify(source.extraNotes?.filter((note) => note.audience !== 'private') ?? []);
+}
+
 // Persist structured differences, so the member can read or share them in their own language.
 export function planChanges(next: Contents, previous?: Contents): PlanDifference[] {
   if (!previous) {
@@ -149,6 +155,9 @@ export function planChanges(next: Contents, previous?: Contents): PlanDifference
   }
   if (JSON.stringify(previous.times) !== JSON.stringify(next.times)) {
     details.fields.push('schedule');
+  }
+  if (!details.fields.includes('notes') && sharedNotes(next) !== sharedNotes(previous)) {
+    details.fields.push('notes');
   }
   if (details.fields.length) {
     changes.push(details);

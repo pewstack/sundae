@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import type { Opportunity, PlannerResult, VolunteerChange } from '../../contracts';
+import { permitsType } from '../../permissions';
 import { dutyScopeError, remainingDuty, serviceScope } from '../../Volunteers';
 import type { plannerPlanTable as plan } from '../index';
 import {
@@ -53,7 +54,7 @@ async function refill(
   if (!slot?.people.length || row.status !== 'declined') {
     return false;
   }
-  const { rank } = await ranking(scope, { data, openings: [slot], now });
+  const { rank } = await ranking(scope, { data, openings: [slot], now, rights: author.rights });
   const first = rank(slot).candidates.find((candidate) => !candidate.preferences?.length);
   const person = first && data.accounts.get(first.userId);
   if (!person) {
@@ -348,7 +349,12 @@ export async function volunteerReply(
   }
   const data = await audience(scope, 'assignment');
   const actor = data.accounts.get(scope.userId);
-  if (!actor) {
+  if (
+    !actor ||
+    !permitsType(actor.rights, draft.serviceTypeId) ||
+    (actor.rights.restriction?.assignedOnly &&
+      (change.type === 'signup' || change.type === 'answerSubstitute'))
+  ) {
     return 'unavailable';
   }
   if ('requestId' in change && assignee(row, data.accounts) !== actor) {

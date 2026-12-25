@@ -1,6 +1,7 @@
 import type { Proposal } from '../../Availability';
 import { services } from '../../Availability';
 import type { AutomaticReview, Suggestion } from '../../contracts';
+import type { PlannerRights } from '../../permissions';
 import { overlaps } from '../../Volunteers';
 import { coverageDuty, qualifiedReplacements } from './Coverage';
 import { dutyWarnings } from './DutyWarnings';
@@ -80,6 +81,7 @@ export async function ranking(
   options: {
     data: Audience;
     openings: Opening[];
+    rights: PlannerRights;
     now: number;
   },
 ) {
@@ -95,7 +97,9 @@ export async function ranking(
     calendar,
     now,
   });
-  const last = users.length ? await lastScheduled(scope, data.accounts) : new Map<string, string>();
+  const last = users.length
+    ? await lastScheduled(scope, data.accounts, options.rights)
+    : new Map<string, string>();
   const proposed = new Map<string, Proposal[]>();
 
   function rank(slot: Opening) {

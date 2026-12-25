@@ -14,6 +14,7 @@ import type {
 import type { MailingActions } from './Communication';
 import type { LiveActions, LiveSlot } from './Live';
 import type { Attachment, MediaActions, MediaChoice } from './Media';
+import type { NoteInput, NoteOptions, PlanNote, PlannerSettings, SettingsChange } from './Notes';
 
 export * from './Media';
 export type * from './Availability';
@@ -211,7 +212,12 @@ export function servicesLayout(view: PlannerView) {
   return view.layout ?? (view.month || view.day || view.groupId ? 'calendar' : 'agenda');
 }
 
+export type * from './Notes';
+
 export type PlannerSnapshot = {
+  settings?: PlannerSettings;
+  extraNotes?: PlanNote[];
+  noteOptions?: NoteOptions;
   attachments?: Attachment[];
   mediaChoices?: MediaChoice[];
   recurring?: Record<string, { files: Attachment[]; choices: MediaChoice[] }>;
@@ -291,6 +297,7 @@ export type DraftOptions = {
 export type DraftAction = (request: DraftRequest) => Promise<DraftOptions | null>;
 
 export type PlannerChange =
+  | (Target & { type: 'note'; settingsVersion: number; note: NoteInput; remove?: boolean })
   | (Target & {
       type: 'publish';
       notify?: boolean;
@@ -370,6 +377,7 @@ export type MusicActions = {
 };
 
 export type PlannerActions = {
+  configure?: (change: SettingsChange) => Promise<PlannerResult>;
   media?: MediaActions;
   live?: LiveActions;
   draft?: DraftAction;

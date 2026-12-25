@@ -12,8 +12,10 @@ import type {
 } from '../../contracts';
 import { applyCommand, endRun, liveBoard, prepareRun } from '../../Live';
 import type { Run } from '../../Live';
+import { permitsType } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { plannerLiveTable as live, plannerPublicationTable as publication } from '../index';
+import { currentRights, planFilter } from './Access';
 import { starts } from './Starts';
 import type { ChurchScope } from './Volunteers';
 import { roster } from './Volunteers';
@@ -55,6 +57,7 @@ function visible(options: Scope) {
   return and(
     eq(publication.churchId, options.churchId),
     eq(publication.id, options.planId),
+    planFilter(publication, options.rights),
     eq(publication.archived, false),
     eq(publication.cancelled, false),
   );
@@ -69,8 +72,15 @@ function runKey(options: Pick<Scope, 'churchId' | 'planId'>, time: LiveTime) {
   );
 }
 
+function visibleRun(rights: PlannerRights) {
+  const ids = rights.restriction?.serviceTypeIds;
+  return ids
+    ? sql`(${live.revision} IS NULL OR ${live.run}->>'serviceTypeId' IN ${ids})`
+    : undefined;
+}
+
 export async function liveSlots(
-  scope: ChurchScope & { backstage: boolean },
+  scope: ChurchScope & { backstage: boolean; rights: PlannerRights },
   approved: {
     record: typeof publication.$inferSelect;
     starts: Record<string, number>;
@@ -95,7 +105,9 @@ export async function liveSlots(
       timezone: sql<string>`${live.run}->>'timezone'`,
     })
     .from(live)
-    .where(and(eq(live.churchId, scope.churchId), eq(live.planId, record.id)))
+    .where(
+      and(eq(live.churchId, scope.churchId), eq(live.planId, record.id), visibleRun(scope.rights)),
+    )
     .orderBy(live.start);
   return [
     ...slots,
@@ -140,7 +152,7 @@ export async function readLive(
     })
     .from(publication)
     .leftJoin(live, runKey(options, parsed.data))
-    .where(visible(options));
+    .where(and(visible({ ...options, rights: actor.rights }), visibleRun(actor.rights)));
   if (!row || (!row.scheduled && !backstage)) {
     return null;
   }
@@ -181,20 +193,21 @@ export async function changeLive(
     const [approved] = await db
       .select({
         clocks,
+        serviceTypeId: publication.serviceTypeId,
         order: command.type === 'start' ? publication.order : sql<null>`null`,
         version: publication.version,
         timezone: publication.timezone,
         publishedAt: publication.publishedAt,
       })
       .from(publication)
-      .where(visible(options))
+      .where(visible({ ...options, rights: await currentRights({ ...options, db }) }))
       .for('update');
     if (!approved || approved.clocks[serviceId] !== start) {
       return 'unavailable';
     }
     const accounts = await roster({ db, churchId, lock: 'assignment' }, [userId]);
     const account = accounts.get(userId);
-    if (!account?.rights.canViewBackstage) {
+    if (!account?.rights.canViewBackstage || !permitsType(account.rights, approved.serviceTypeId)) {
       return 'unavailable';
     }
     const actor = {
@@ -207,6 +220,9 @@ export async function changeLive(
       .select({ run: live.run })
       .from(live)
       .where(runKey(options, parsed.data));
+    if (saved && !permitsType(account.rights, saved.run.serviceTypeId ?? '')) {
+      return 'unavailable';
+    }
     const run =
       saved?.run ??
       (approved.order && prepareRun({ ...approved, order: approved.order, serviceId }));
@@ -217,7 +233,10 @@ export async function changeLive(
     if (result !== 'ok') {
       return result;
     }
-    const values = { run, revision: crypto.randomUUID() };
+    const values = {
+      run: { ...run, serviceTypeId: run.serviceTypeId ?? approved.serviceTypeId },
+      revision: crypto.randomUUID(),
+    };
     await db
       .insert(live)
       .values({ churchId, planId, serviceId, start, ...values })

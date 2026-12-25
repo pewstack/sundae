@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Plan, PlannerActions, PlannerSnapshot } from '../../contracts';
+import { staffingOnly } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
@@ -260,6 +261,38 @@ function PublicationStatus(props: { snapshot: PlannerSnapshot; preview: boolean 
   return <Badge variant="published">{t('published')}</Badge>;
 }
 
+function PrintControls(props: {
+  editing: boolean;
+  plan: Plan;
+  rights: PlannerRights;
+  onVerify: () => Promise<boolean>;
+  onPreview: () => void;
+}) {
+  const t = useTranslations('Planner');
+  const { editing, plan } = props;
+  if (editing && staffingOnly(props.rights)) {
+    return null;
+  }
+  return (
+    <>
+      <PrintOrder onVerify={props.onVerify} />
+      {editing && !plan.archived && !plan.cancelled && (
+        <Button
+          id="planner-preview"
+          variant="outline"
+          className="max-w-full @max-sm/plan:size-control @max-sm/plan:px-0"
+          aria-label={t('preview')}
+          title={t('preview')}
+          onClick={props.onPreview}
+        >
+          <EyeIcon aria-hidden="true" />
+          <span className="hidden @sm/plan:inline">{t('preview')}</span>
+        </Button>
+      )}
+    </>
+  );
+}
+
 export function PlanHeader(props: {
   previewReschedule?: PlannerActions['previewReschedule'];
   plan: Plan;
@@ -324,20 +357,13 @@ export function PlanHeader(props: {
       </div>
       <div className="flex max-w-full flex-wrap items-center gap-2 print:hidden">
         {props.controls}
-        <PrintOrder onVerify={props.onVerify} />
-        {editing && !plan.archived && !plan.cancelled && (
-          <Button
-            id="planner-preview"
-            variant="outline"
-            className="max-w-full @max-sm/plan:size-control @max-sm/plan:px-0"
-            aria-label={t('preview')}
-            title={t('preview')}
-            onClick={props.onPreview}
-          >
-            <EyeIcon aria-hidden="true" />
-            <span className="hidden @sm/plan:inline">{t('preview')}</span>
-          </Button>
-        )}
+        <PrintControls
+          editing={Boolean(editing)}
+          plan={plan}
+          rights={props.rights}
+          onVerify={props.onVerify}
+          onPreview={props.onPreview}
+        />
         {editing && (
           <PlanMenu
             previewReschedule={props.previewReschedule}

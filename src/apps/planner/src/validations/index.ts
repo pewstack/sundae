@@ -169,7 +169,45 @@ const order = z.strictObject({
     .refine((items) => new Set(items.map((entry) => entry.id)).size === items.length),
 });
 
+export const settingsSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('access'),
+    version,
+    restriction: z.strictObject({
+      userId: text(255).min(1),
+      assignedOnly: z.boolean(),
+      serviceTypeIds: z.array(id).min(1).max(500).nullable(),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('category'),
+    version,
+    category: z.strictObject({
+      id,
+      name: text(80).min(1),
+      scope: z.enum(['plan', 'item', 'both']),
+      archived: z.boolean(),
+    }),
+  }),
+]);
+
 export const plannerChangeSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('note'),
+    ...target,
+    settingsVersion: version,
+    remove: z.boolean().optional(),
+    note: z
+      .strictObject({
+        id,
+        categoryId: id,
+        itemId: id.optional(),
+        text: text(2000).min(1),
+        audience: z.enum(['everyone', 'team', 'private']),
+        teamId: id.optional(),
+      })
+      .refine((value) => (value.audience === 'team') === Boolean(value.teamId)),
+  }),
   z.strictObject({
     type: z.literal('publish'),
     notify: z.boolean().optional(),

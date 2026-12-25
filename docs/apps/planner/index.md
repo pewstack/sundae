@@ -15,6 +15,7 @@ Start with **Service plans → Read** for every Planner role. This lets members 
 | To let someone… | Add these permissions |
 | --- | --- |
 | Edit an existing plan’s details, notes and times | **Drafts → Read and Write** |
+| Read and edit private coordinator notes | **Drafts → Read** and **Private coordinator notes → Write** |
 | Create, copy or repeat plans, including from templates | **Drafts → Read** and **Plan creation → Write** |
 | Edit the order, copy items across weeks or add songs | **Drafts → Read** and **Order of service → Write** |
 | Manage the private [media library](#media) | **Drafts → Read** and **Media library → Write**. Add edit permission for each attachment destination. |
@@ -30,7 +31,7 @@ Start with **Service plans → Read** for every Planner role. This lets members 
 
 With **Drafts → Read** and **Volunteer scheduling → Read**, choose which team duties to delegate. **Volunteer positions → Write** lets someone add, regroup and remove positions and set team and position call times. **Volunteer scheduling → Write** lets them assign, clear and rotate volunteers and adjust an individual’s attendance. **Volunteer requests → Write** lets them send requests, reminders and retries. Grant just the last of these three to someone who follows up on assignments made by another coordinator.
 
-For narrower scheduling access, start with the same three read permissions. Give **Assignments for teams you lead → Write** for assigning, adjusting attendance, clearing and rotating, or **Requests for teams you lead → Write** for sending, reminding and retrying. Each applies only to linked positions on teams the person actively leads. Read access still covers the church’s drafts and staffing. Church-wide write grants continue to apply everywhere, so leave those unchecked for a team delegate.
+For narrower scheduling access, start with the same three read permissions. Give **Assignments for teams you lead → Write** for assigning, adjusting attendance, clearing and rotating, or **Requests for teams you lead → Write** for sending, reminding and retrying. Each applies only to linked positions on teams the person actively leads. A delegate with only these scheduling grants sees staffing for the teams they actively lead. They can see draft dates and details. Their team duties do not unlock the draft order, private notes or other teams’ assignments. Leave church-wide scheduling and editorial grants unchecked for a team delegate.
 
 **Ministry teams → Write** allows someone with those read permissions to manage all the church’s rosters, leaders, roles and service links. Reserve it for trusted managers who can choose leaders, including themselves. Marking someone as a leader grants no Planner permissions by itself.
 
@@ -41,6 +42,23 @@ Church admins and organization owners and admins have all permissions. Upgrading
 Check the church in the header before editing or sharing. Permissions can differ by church. Member links require sign-in. Keep your [private calendar URL](#calendar) secret.
 
 Under **Organization → Churches**, check **Church time zone** and choose **Save time zone** (requires **Church settings → Write**). New churches start with the organization’s time zone or UTC. This sets today in Overview and Music history and the default for new service types. Existing schedules keep their time zones.
+
+## Limit plan access
+
+Church administrators and organization owners and administrators can open **Service types → Plan access**. Choose a Planner member. Clear **All service types**, select one or more types and choose **Save access**. A Sunday coordinator with draft, creation, order and publication permissions can now create, edit and publish Sunday plans. Add another type to cover that service too. These limits narrow the current church role and stay with the account in this church. Administrators always have full access.
+
+- The selection applies to Services, Compare weeks, search, templates, scheduling, reports, Songs destinations and history, Live, file links and calendars. Moving an existing plan requires access to both types. During a move, have someone with access to both the draft and published types republish the order.
+- Restricted coordinators can edit permitted types with the existing service type grant. Creating types, managing the shared media library and maintaining the church team directory require unrestricted access. Team-wide communication rules require access to every service type linked to that team. Use plan requests for a particular service instead.
+- Choose **Assigned plans only** for a volunteer. This suspends draft, management, backstage, signup and reporting privileges. A pending or accepted request opens an active published plan when at least one assigned service is also on the approved timetable. Linked positions require active membership, qualification and a current service link. An unsent assignment, a declined invitation or a substitute offer gives no order access. Volunteers still receive personal scheduling details before publication and can answer requests. Their existing commitments remain in My schedule and accepted duties in their calendar within the selected service types.
+- To restore the church role, select **All service types**, clear **Assigned plans only** and save. Changing access does not cancel duties or recall downloads and paper copies.
+
+## Categorized notes
+
+1. As an administrator, open **Service types → Note categories**, choose **New category**, give it a name and select plans, order items or both. Save up to 100 categories. Select an existing category to rename or archive it. Existing notes retain their labels and audience. Restore the category to use it again.
+2. On a saved draft, choose **Add note** above the order or under an item. Select a category, choose **Visible to**, enter the note and save. The plan editor manages plan notes and the order editor manages item notes. Use **Edit note** to change or remove one. Removing an item also removes its notes from the draft.
+3. **All plan readers** shares the note when published. A team note goes to active members of that team while it is linked to the service type. Each reader still needs plan access. Editors responsible for that note and publishers can review it in the draft. Removing someone from the team withdraws that team’s notes from their next read, including on an existing member link.
+4. **Private to coordinators** requires the private notes permission. These notes stay in the draft, outside member preview, publication, printouts, Live and messages. Private-only changes need no republication. Republish other note changes to update the approved copy.
+5. The original notes, music, technical and transition fields still go to all readers on publication. Keep sensitive information in categorized notes. Categorized notes stay with their original plan and item. Copies, repeats and templates omit them.
 
 ## Find a plan
 
@@ -126,6 +144,8 @@ Publishing makes plan and item notes visible to readers, including music and tec
 4. After rehearsal, choose **Open draft**, change a song from D to E and save. **More actions → View published plan** still shows D. Return to the draft, review **Member preview**, then confirm **Republish plan**. The same link now shows E. Ask players to refresh open charts, read **Latest changes** and replace old printouts.
 
 For an approved paper copy, open the published plan. From **Order** or **Music**, choose **Print full order**. Check the date, time zone, publication details and page breaks in A4 or Letter preview.
+
+When team notes are visible, **Print for** defaults to **All plan readers**. Select one team to include its notes alongside shared notes, or **Me and all my teams** for all team notes you can see. Check the recipient before distributing paper copies.
 
 Every time prints, with one row per item, leaders, keys, cues and notes, even with columns hidden. For more than four times, read each line as service start → item start. Controls and private scheduling details stay off the page. Print individual charts in [Songs](../songs/index.md#read-or-print-your-part).
 

@@ -1,8 +1,15 @@
 import type { AppPermission, PermissionAction, PermissionSet } from '@sundae/libs/registry';
-import type { PersonalChange, PlannerChange, ScheduleChange, VolunteerChange } from '../contracts';
+import type {
+  Restriction,
+  PersonalChange,
+  PlannerChange,
+  ScheduleChange,
+  VolunteerChange,
+} from '../contracts';
 
 export const plannerResources = {
   plans: 'planner.plans',
+  privateNotes: 'planner.privateNotes',
   media: 'planner.media',
   drafts: 'planner.drafts',
   creation: 'planner.creation',
@@ -41,6 +48,7 @@ function liveRights(canRead: boolean, grants: PermissionSet) {
 
 export const plannerPermissions = [
   resource('plans', ['read']),
+  resource('privateNotes', ['write']),
   resource('media', ['write']),
   resource('drafts', ['read', 'write']),
   resource('creation', ['write']),
@@ -60,12 +68,23 @@ export const plannerPermissions = [
   resource('history', ['read']),
 ] as const satisfies readonly AppPermission<string>[];
 
+function teamRights(canViewTeam: boolean, write: (key: Resource) => boolean) {
+  return {
+    canManageTeams: canViewTeam && write('teams'),
+    canAssignLed: canViewTeam && write('teamAssignments'),
+    canRequestLed: canViewTeam && write('teamRequests'),
+    canAssign: canViewTeam && write('scheduling'),
+    canManagePositions: canViewTeam && write('positions'),
+    canSendRequests: canViewTeam && write('requests'),
+  };
+}
+
 /**
  * Resolves the same prerequisites for navigation, server actions and locked roster reads.
  * @param grant Current church permissions.
  * @returns The Planner operations available in this church.
  */
-export function plannerRights(grant: PermissionSet) {
+function baseRights(grant: PermissionSet) {
   const read = (key: Resource) => grant[plannerResources[key]]?.includes('read') ?? false;
   const write = (key: Resource) => grant[plannerResources[key]]?.includes('write') ?? false;
   const canRead = read('plans');
@@ -76,6 +95,7 @@ export function plannerRights(grant: PermissionSet) {
   return {
     canRead,
     canViewDrafts,
+    canUsePrivateNotes: canViewDrafts && write('privateNotes'),
     canManageMedia: canViewDrafts && write('media'),
     canEditDetails: canViewDrafts && write('drafts'),
     canCreate,
@@ -86,22 +106,66 @@ export function plannerRights(grant: PermissionSet) {
     canPublish: canViewDrafts && write('publication'),
     canChangeStatus: canViewDrafts && write('status'),
     canViewTeam,
-    canManageTeams: canViewTeam && write('teams'),
-    canAssignLed: canViewTeam && write('teamAssignments'),
-    canRequestLed: canViewTeam && write('teamRequests'),
-    canAssign: canViewTeam && write('scheduling'),
-    canManagePositions: canViewTeam && write('positions'),
-    canSendRequests: canViewTeam && write('requests'),
+    ...teamRights(canViewTeam, write),
     ...liveRights(canRead, grant),
     canReport: canRead && write('reports'),
     canViewHistory: canRead && read('history'),
   };
 }
 
-export type PlannerRights = ReturnType<typeof plannerRights>;
+export type PlannerRights = ReturnType<typeof baseRights> & { restriction?: Restriction };
+
+export function plannerRights(grant: PermissionSet): PlannerRights {
+  return baseRights(grant);
+}
+
+export function restrictRights(rights: PlannerRights, restriction?: Restriction): PlannerRights {
+  if (!restriction) {
+    return rights;
+  }
+  if (restriction.assignedOnly) {
+    return { ...plannerRights({}), canRead: rights.canRead, restriction };
+  }
+  return { ...rights, canManageMedia: false, canManageTeams: false, restriction };
+}
+
+export function permitsType(rights: PlannerRights, id: string) {
+  return rights.restriction?.serviceTypeIds?.includes(id) ?? true;
+}
+
+export function delegatedLeader(rights: PlannerRights) {
+  return (
+    (rights.canAssignLed || rights.canRequestLed) &&
+    !rights.canAssign &&
+    !rights.canSendRequests &&
+    !rights.canManagePositions &&
+    !rights.canManageTeams
+  );
+}
+
+export function staffingOnly(rights: PlannerRights) {
+  return (
+    delegatedLeader(rights) &&
+    !rights.canEditOrder &&
+    !rights.canPublish &&
+    !rights.canEditDetails &&
+    !rights.canCreate &&
+    !rights.canSaveTemplates
+  );
+}
+
+export function mayEditNote(rights: PlannerRights, note: { itemId?: string; audience: string }) {
+  if (note.audience === 'private') {
+    return rights.canUsePrivateNotes && !(note.itemId && staffingOnly(rights));
+  }
+  return note.itemId ? rights.canEditOrder : rights.canEditDetails;
+}
 
 export function canChangePlan(rights: PlannerRights, change: PlannerChange) {
   switch (change?.type) {
+    case 'note': {
+      return change.note && mayEditNote(rights, change.note);
+    }
     case 'serviceType': {
       return rights.canManageTypes;
     }

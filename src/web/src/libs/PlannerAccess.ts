@@ -35,14 +35,18 @@ import {
   selectionLimit,
 } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
+import type { PlannerRights } from '@sundae/app-planner/permissions';
 import {
   canChangePlan,
   canChangeSchedule,
   personalScheduleChange,
   mayAssign,
   plannerRights,
+  restrictRights,
 } from '@sundae/app-planner/permissions';
 import {
+  readRestriction,
+  changeSettings,
   searchMedia,
   changeMedia,
   readMusicHistory,
@@ -123,16 +127,26 @@ async function resolveAccess(target: Target) {
     return null;
   }
   const settings = await getChurchSettings(target);
-  const rights = plannerRights(settings?.permissions ?? {});
+  const grants = plannerRights(settings?.permissions ?? {});
   if (
     !settings ||
     settings.church.id !== target.churchId ||
     churchSegment(settings.church.slug) !== target.churchSlug ||
     !settings.apps.some((app) => app.id === plannerApp.id) ||
-    !rights.canRead
+    !grants.canRead
   ) {
     return null;
   }
+  const rights = restrictRights(
+    grants,
+    settings.church.role === 'admin'
+      ? undefined
+      : await readRestriction({
+          db: appRuntime.db,
+          churchId: target.churchId,
+          userId: target.userId,
+        }),
+  );
   const library = songsApp.permissions[0].key;
   const songs =
     appCatalog.offers(songsApp.id) &&
@@ -141,6 +155,7 @@ async function resolveAccess(target: Target) {
       ? { userId: target.userId, canEdit: allows(settings.permissions, { [library]: ['write'] }) }
       : undefined;
   return {
+    admin: settings.church.role === 'admin',
     songs,
     userId: target.userId,
     coordinatorId: rights.canViewTeam ? target.userId : undefined,
@@ -950,6 +965,51 @@ function creationActions(
   };
 }
 
+function configureAction(target: Target, configured: boolean): PlannerActions['configure'] {
+  return configured
+    ? async (change) => {
+        'use server';
+        const current = await resolveAccess(target);
+        return current?.admin
+          ? await writePlanner(changeSettings, { ...current, change })
+          : 'unavailable';
+      }
+    : undefined;
+}
+
+function noteAccess(snapshot: PlannerSnapshot, rights: PlannerRights) {
+  return {
+    configured: Boolean(snapshot.settings),
+    scopeKey: JSON.stringify(rights.restriction),
+    ids: snapshot.extraNotes?.filter((note) => note.audience !== 'everyone').map((note) => note.id),
+  };
+}
+
+async function stillVisible(
+  current: NonNullable<Awaited<ReturnType<typeof resolveAccess>>>,
+  options: {
+    notes: ReturnType<typeof noteAccess>;
+    source?: PlanSource;
+    published: boolean;
+  },
+) {
+  const { notes, source, published } = options;
+  if (
+    notes.scopeKey !== JSON.stringify(current.rights.restriction) ||
+    (notes.configured && !current.admin)
+  ) {
+    return false;
+  }
+  if (!source || !notes.ids?.length) {
+    return true;
+  }
+  const updated = await privateRead(
+    'note access',
+    readPlanner({ ...current, view: { tab: 'upcoming', page: 0, published, plan: source.id } }),
+  );
+  return notes.ids.every((id) => updated?.extraNotes?.some((note) => note.id === id));
+}
+
 export async function getPlannerAccess(params: DashboardParams, route?: PlannerRoute) {
   const { churchName, target, access } = await workspace(params);
   const { view, filterId } = await restorePlanFilters(target, route);
@@ -977,7 +1037,9 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   const creating = !published && rights.canCreate;
   const media = libraryActions(target, published, rights);
   const { mediaGrant, serviceTypeVersion } = mediaReview({ media, published, snapshot });
+  const notes = noteAccess(snapshot, rights);
   const actions: PlannerActions = {
+    configure: configureAction(target, notes.configured),
     media,
     ...creationActions(target, creating),
     live: planLiveActions({ target, snapshot, backstage: rights.canViewBackstage }),
@@ -1016,6 +1078,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
       const current = await resolveAccess(target);
       if (
         !current ||
+        !(await stillVisible(current, { notes, source, published })) ||
         (!published && !current.rights.canViewDrafts) ||
         (mediaGrant && !current.rights[mediaGrant]) ||
         (templates && !current.rights.canViewTemplates) ||

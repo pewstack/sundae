@@ -17,12 +17,12 @@ type Membership = { church: string; person: string; membership: string };
 
 function currentDuties(members: Membership[]) {
   return sql`
-    FROM jsonb_to_recordset(${JSON.stringify(members)}::jsonb) permitted(church text,person text,membership text)
+    FROM jsonb_to_recordset(${JSON.stringify(members)}::jsonb) permitted(church text,person text,membership text,types jsonb)
     JOIN ${position} ON ${position.churchId}=permitted.church AND ${position.userId}=permitted.person
       AND ${position.membership}=permitted.membership
     JOIN ${plan} ON ${plan.churchId}=${position.churchId} AND ${plan.id}=${position.planId}
     CROSS JOIN LATERAL (${positionSlots}) duty
-    WHERE NOT ${plan.archived} AND NOT ${plan.cancelled} AND ${position.requestId} IS NOT NULL`;
+    WHERE (permitted.types IS NULL OR permitted.types ? ${plan.serviceTypeId}) AND NOT ${plan.archived} AND NOT ${plan.cancelled} AND ${position.requestId} IS NOT NULL`;
 }
 
 // Only the account owner can request this view. The page boundary must not hide an overlap.
@@ -33,6 +33,7 @@ export async function combinedSchedule(scope: ChurchScope & { userId: string }, 
     church: row.churchId,
     person: userId,
     membership: row.account.membership,
+    types: row.account.rights.restriction?.serviceTypeIds,
   }));
   const result = await db.execute<CombinedEntry>(sql`
     WITH upcoming AS MATERIALIZED (

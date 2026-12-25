@@ -25,6 +25,7 @@ import { CreationWorkspace, initialPlanDay, NewPlan } from './NewPlan';
 import { PlanDetail } from './PlanDetail';
 import { PlanList } from './PlanList';
 import { GuardedActivity } from './PlannerGuard';
+import { PlannerControls } from './PlannerSettings';
 import { ServiceTypes, TypeEditor } from './ServiceTypes';
 import { Templates } from './Templates';
 import { usePlanNavigation } from './usePlanNavigation';
@@ -44,12 +45,7 @@ function afterChange(
   view: PlannerView,
   snapshot: PlannerSnapshot,
 ): PlannerView | undefined {
-  if (
-    change.type === 'serviceType' ||
-    change.type === 'cancel' ||
-    change.type === 'order' ||
-    change.type === 'importCollection'
-  ) {
+  if (['serviceType', 'cancel', 'order', 'note', 'importCollection'].includes(change.type)) {
     return undefined;
   }
   if (change.type === 'publish') {
@@ -302,9 +298,12 @@ function IndexHeader(
           {setup && view && initial && props.rights.canCreate && (
             <NewPlan initial={initial} day={initialPlanDay(view, snapshot)} />
           )}
-          {setup && (!view || !initial) && props.rights.canManageTypes && (
-            <TypeEditor timezone={snapshot.timezone} onSave={props.onSave} />
-          )}
+          {setup &&
+            (!view || !initial) &&
+            !props.rights.restriction &&
+            props.rights.canManageTypes && (
+              <TypeEditor timezone={snapshot.timezone} onSave={props.onSave} />
+            )}
         </div>
       }
     />
@@ -471,6 +470,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       </div>
     );
   }
+  const handleConfigure = props.actions.configure;
   const index = (
     <div data-private="" className="wrap-anywhere">
       <IndexHeader
@@ -497,6 +497,9 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
         />
       )}
       {templates && <Templates templates={templates} types={types} rights={rights} />}
+      {section === 'service_types' && (
+        <PlannerControls settings={snapshot.settings} types={types} onSave={handleConfigure} />
+      )}
       {section === 'service_types' && (
         <ServiceTypes
           library={props.library}

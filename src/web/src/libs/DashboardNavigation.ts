@@ -1,4 +1,5 @@
-import { plannerRights } from '@sundae/app-planner/permissions';
+import type { Restriction } from '@sundae/app-planner/contracts';
+import { plannerRights, restrictRights } from '@sundae/app-planner/permissions';
 import type { AppDefinition, createNavigationResolver, PermissionSet } from '@sundae/libs/registry';
 import { allows, normalizeAppPath } from '@sundae/libs/registry';
 import {
@@ -20,11 +21,12 @@ import {
 export function resolveDashboardApps<Key extends string>(options: {
   apps: readonly AppDefinition<Key>[];
   permissions: PermissionSet;
+  restriction?: Restriction;
   navigationFor: ReturnType<typeof createNavigationResolver<Key>>;
   canAccessPublicApp: (id: string) => boolean;
 }) {
   const canRead = (key: string) => allows(options.permissions, { [key]: ['read'] });
-  const planner = plannerRights(options.permissions);
+  const planner = restrictRights(plannerRights(options.permissions), options.restriction);
   const products = options.apps.filter(
     (app) =>
       !app.required &&

@@ -2,10 +2,12 @@ import type { Database } from '@sundae/libs/db';
 import { and, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { hasWarnings } from '../../Availability';
 import type { Opportunity, Plan, TeamCalls } from '../../contracts';
+import { permitsType } from '../../permissions';
 import { maxDayOffset } from '../../Schedule';
 import { substituteRequestSchema } from '../../validations';
 import { personalTimes, remainingDuty } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
+import { planFilter } from './Access';
 import { digest } from './Digest';
 import { dutyWarnings } from './DutyWarnings';
 import { ministries, staffingAccess } from './Ministries';
@@ -49,7 +51,10 @@ export function qualifiedReplacements(options: {
   const access = accessFor(options);
   const excluded = new Set([row.userId, ...(row.declinedUsers ?? [])]);
   return [...data.accounts.values()].filter(
-    (person) => !excluded.has(person.userId) && access.eligible(person.userId),
+    (person) =>
+      permitsType(person.rights, options.draft.serviceTypeId) &&
+      !excluded.has(person.userId) &&
+      access.eligible(person.userId),
   );
 }
 
@@ -67,7 +72,9 @@ export async function availableReplacements(
   if (!row.teamId) {
     return [];
   }
-  const candidates = qualifiedReplacements(options);
+  const candidates = qualifiedReplacements(options).filter(
+    (person) => !person.rights.restriction?.assignedOnly,
+  );
   if (!candidates.length) {
     return [];
   }
@@ -144,7 +151,7 @@ export async function readSubstitutes(options: {
       }
       const data = await audience(scope);
       const actor = data.accounts.get(options.userId);
-      if (!actor) {
+      if (!actor || !permitsType(actor.rights, record.plan.serviceTypeId)) {
         return null;
       }
       const draft = { ...record.plan, starts: record.starts };
@@ -182,6 +189,7 @@ async function offeredPositions(scope: ChurchScope, options: OfferFilter) {
     .where(
       and(
         eq(position.churchId, scope.churchId),
+        planFilter(plan, actor.rights),
         eq(plan.archived, false),
         eq(plan.cancelled, false),
         ids && inArray(position.id, ids),

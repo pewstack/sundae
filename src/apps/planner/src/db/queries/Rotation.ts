@@ -1,7 +1,7 @@
 import { and, between, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, Rotation } from '../../contracts';
 import { periodLength, rotationScope } from '../../MultiWeek';
-import { canAssignPosition } from '../../permissions';
+import { permitsType, canAssignPosition } from '../../permissions';
 import { slotClock } from '../../Schedule';
 import { positionGroup, remainingDuty, teamLink } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
@@ -185,8 +185,13 @@ async function reviewRotation(
   };
 }
 
+function validPeriod(input: Rotation) {
+  const days = periodLength(input);
+  return days >= 1 && days <= 366;
+}
+
 export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview | PlannerResult> {
-  if (periodLength(input) < 1 || periodLength(input) > 366) {
+  if (!validPeriod(input)) {
     return 'invalid_range';
   }
   const { churchId, db, coordinatorId } = scope;
@@ -218,8 +223,14 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
   const rights = accounts.get(coordinatorId)?.rights;
   if (
     !rights ||
+    !permitsType(rights, input.serviceTypeId) ||
     !canAssignPosition(rights, access.led) ||
-    input.users.some((userId) => !accounts.has(userId) || !access.eligible(userId))
+    input.users.some((userId) => {
+      const person = accounts.get(userId);
+      return (
+        !person || !permitsType(person.rights, input.serviceTypeId) || !access.eligible(userId)
+      );
+    })
   ) {
     return 'unavailable';
   }

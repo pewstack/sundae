@@ -10,7 +10,7 @@ import {
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
-import type { MediaPin, PlanTime, ServiceOrder, TeamCalls } from '../../contracts';
+import type { PlanNote, MediaPin, PlanTime, ServiceOrder, TeamCalls } from '../../contracts';
 import { plannerServiceTypeTable } from './PlannerServiceType';
 
 export function planColumns() {
@@ -30,6 +30,7 @@ export function planColumns() {
     scripture: text('scripture').notNull(),
     venue: text('venue').notNull(),
     notes: text('notes').notNull(),
+    extraNotes: jsonb('extra_notes').$type<PlanNote[]>().default([]).notNull(),
     // Store local clocks and relative calendar days together under the plan version.
     times: jsonb('times').$type<PlanTime[]>().notNull(),
     order: jsonb('service_order')
