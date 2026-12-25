@@ -269,6 +269,7 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
               reviewedWarnings: {
                 overlap: person.overlap,
                 unavailable: person.unavailable,
+                ...(person.preferences && { preferences: person.preferences }),
               },
             });
           }}

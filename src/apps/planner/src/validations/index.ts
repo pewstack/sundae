@@ -8,6 +8,7 @@ import type {
   PlannerChange,
   ScheduleChange,
 } from '../contracts';
+import { preferenceWarnings } from '../contracts/Availability';
 import { songPageSize } from '../History';
 import { kinds, maxItems, placements, safeResource, sections, validPlacement } from '../Order';
 import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
@@ -200,7 +201,52 @@ const services = {
     .refine((ids) => new Set(ids).size === ids.length)
     .optional(),
 };
+const monthly = z.int().min(0).max(31);
+const distinct = (rows: unknown[]) => new Set(rows).size === rows.length;
+const block = z
+  .strictObject({
+    id,
+    from: date,
+    through: date.nullable(),
+    repeat: z.enum(['daily', 'weekly', 'fortnightly']),
+    timezone,
+    hours: z
+      .strictObject({ start: time, end: time })
+      .refine((row) => row.start !== row.end)
+      .nullable(),
+  })
+  .refine((row) => (row.through === null ? row.repeat !== 'daily' : row.through >= row.from));
+const mode = z.enum(['together', 'separate']);
+const preferences = z.strictObject({
+  monthly: monthly.nullable(),
+  weeks: z.array(z.int().min(1).max(5)).max(5).refine(distinct),
+  times: z.array(time).max(48).refine(distinct),
+  limits: z
+    .array(z.strictObject({ teamId: id, monthly }))
+    .max(100)
+    .refine((rows) => distinct(rows.map((row) => row.teamId))),
+});
+
 export const scheduleChangeSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('settings'),
+    version: z.union([id, z.hash('sha256')]),
+    edit: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('block'), block, replaceDate: date.optional() }),
+      z.strictObject({ kind: z.literal('delete'), id }),
+      z.strictObject({ kind: z.literal('preferences'), preferences }),
+      z.strictObject({ kind: z.literal('sharing'), enabled: z.boolean() }),
+    ]),
+  }),
+  z.strictObject({
+    type: z.literal('household'),
+    edit: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('invite'), mode }),
+      z.strictObject({ kind: z.literal('join'), id, mode }),
+      z.strictObject({ kind: z.literal('confirm'), id, confirmation: z.hash('sha256') }),
+      z.strictObject({ kind: z.literal('remove'), id }),
+    ]),
+  }),
   z.strictObject({
     type: z.literal('availability'),
     date,
@@ -242,7 +288,13 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
     type: z.literal('assign'),
     ...candidateRequestSchema.shape,
     userId: text(255).min(1).nullable(),
-    reviewedWarnings: z.strictObject({ overlap: z.boolean(), unavailable: z.boolean() }).optional(),
+    reviewedWarnings: z
+      .strictObject({
+        overlap: z.boolean(),
+        unavailable: z.boolean(),
+        preferences: z.array(z.enum(preferenceWarnings)).max(preferenceWarnings.length).optional(),
+      })
+      .optional(),
   }),
   z.strictObject({
     type: z.enum(['remove', 'request', 'remind', 'retry']),

@@ -726,6 +726,30 @@ describe(getScheduleAccess, () => {
     expect(readOpenings).not.toHaveBeenCalled();
   });
 
+  it('binds personal availability changes to the signed-in member and rechecks access', async () => {
+    grant(reader);
+    vi.mocked(readPersonalSchedule).mockResolvedValueOnce({
+      page: 0,
+      hasNext: false,
+      duties: [],
+      dates: [],
+      calendarGeneration: null,
+    });
+    vi.mocked(changeSchedule).mockResolvedValue('ok');
+    const page = await getScheduleAccess(params, { personalPage: 0 });
+    const change = {
+      type: 'settings',
+      version: crypto.randomUUID(),
+      edit: { kind: 'sharing', enabled: true },
+    } as const;
+    await expect(page.onChange?.(change)).resolves.toBe('ok');
+    grant({});
+    await expect(page.onChange?.(change)).resolves.toBe('unavailable');
+    expect(changeSchedule).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ churchId: church.id, userId: 'planner', change }),
+    );
+  });
+
   it('revokes chat history and preferences when the account leaves the church', async () => {
     grant(reader);
     vi.mocked(readPersonalSchedule).mockResolvedValueOnce({

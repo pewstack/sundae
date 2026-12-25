@@ -136,6 +136,8 @@ export function canAssignPosition(rights: PlannerRights, led = false) {
 
 export function canChangeSchedule(rights: PlannerRights, change: ScheduleChange, led = false) {
   switch (change?.type) {
+    case 'settings':
+    case 'household':
     case 'availability':
     case 'respond': {
       return rights.canRead;

@@ -807,6 +807,51 @@ test.describe('Planner candidate review', () => {
     });
   });
 
+  test('serializes competing preference edits and rejects an assignment reviewed before the limit changed', async () => {
+    await withPostgres(async (db) => {
+      await assignReader(db);
+      const request = await anotherOpening(db);
+      const scope = { ...coordinator, db, dispatch };
+      const person = { ...scope, userId: 'reader' };
+      const initial = await readPersonalSchedule(person);
+      const version = initial?.availability?.version;
+      const change = {
+        type: 'settings',
+        version,
+        edit: {
+          kind: 'preferences',
+          preferences: { monthly: 0, weeks: [], times: [], limits: [] },
+        },
+      };
+      const assign = {
+        type: 'assign',
+        ...request,
+        userId: 'reader',
+        reviewedWarnings: { ...clear, overlap: true },
+      };
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute(`SELECT id FROM "user" WHERE id='reader' FOR NO KEY UPDATE`);
+        const first = changeSchedule({ ...person, change });
+        await waitForBlockedQueries(db, 1);
+        const other = changeSchedule({
+          ...person,
+          change: { type: 'settings', version, edit: { kind: 'sharing', enabled: true } },
+        });
+        await waitForBlockedQueries(db, 2);
+        const booking = changeSchedule({ ...scope, change: assign });
+        return { first, other, booking };
+      });
+      expect(await pending.first).toBe('ok');
+      expect(await pending.other).toBe('conflict');
+      expect(await pending.booking).toBe('conflict');
+      const current = await readPersonalSchedule(person);
+      expect(current?.availability).toMatchObject({
+        sharing: false,
+        preferences: { monthly: 0 },
+      });
+    });
+  });
+
   test('sees a concurrent availability change only once it commits', async () => {
     await withPostgres(async (db) => {
       await assignReader(db);

@@ -75,6 +75,132 @@ describe(ScheduleWorkspace, () => {
     overlap: false,
   };
 
+  it('saves an overnight rule and keeps the reviewed version across a background refresh', async () => {
+    await page.viewport(320, 680);
+    const onChange = vi.fn<ScheduleAction>().mockResolvedValue('conflict');
+    const onCombined = vi.fn<(combined: boolean) => void>();
+    const workspace = (version: string) => (
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <ScheduleWorkspace
+          churchName="North"
+          onRefresh={vi.fn<() => void>()}
+          onPlan={vi.fn<(view: PlannerView) => void>()}
+          personal={{
+            page: 0,
+            calendarGeneration: null,
+            dates: [],
+            duties: [],
+            hasNext: false,
+            availability: {
+              version,
+              sharing: false,
+              timezone: 'America/New_York',
+              blocks: [],
+              teams: [],
+              links: [],
+              preferences: { monthly: null, times: [], limits: [], weeks: [] },
+            },
+          }}
+          onChange={onChange}
+          onCombined={onCombined}
+        />
+      </IntlProvider>
+    );
+    const screen = await render(workspace('original'));
+    await page.getByRole('button', { name: 'All my churches' }).click();
+    expect(onCombined).toHaveBeenCalledWith(true);
+    await page.getByRole('button', { name: 'Add range or recurring time' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabelText('From', { exact: true }).fill('2031-02-28');
+    await dialog.getByLabelText('Repeat', { exact: true }).selectOptions('weekly');
+    await dialog.getByRole('checkbox', { name: 'Part of the day' }).click();
+    await dialog.getByLabelText('Start time').fill('23:30');
+    await dialog.getByLabelText('End time').fill('01:30');
+    await screen.rerender(workspace('changed'));
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({
+      type: 'settings',
+      version: 'original',
+      edit: {
+        kind: 'block',
+        replaceDate: undefined,
+        block: {
+          id: expect.any(String),
+          from: '2031-02-28',
+          through: null,
+          repeat: 'weekly',
+          timezone: 'America/New_York',
+          hours: { start: '23:30', end: '01:30' },
+        },
+      },
+    });
+    await expect.element(dialog.getByText(messages.Planner.conflict)).toBeVisible();
+  });
+
+  it('submits personal limits and explicit consent from My schedule', async () => {
+    const onChange = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <ScheduleWorkspace
+          churchName="North"
+          onRefresh={vi.fn<() => void>()}
+          onPlan={vi.fn<(view: PlannerView) => void>()}
+          personal={{
+            page: 0,
+            calendarGeneration: null,
+            dates: [],
+            duties: [],
+            hasNext: false,
+            availability: {
+              version: 'v1',
+              sharing: false,
+              timezone: 'UTC',
+              blocks: [],
+              teams: [{ id: 'band', name: 'Band' }],
+              links: [],
+              preferences: { monthly: null, times: [], limits: [], weeks: [] },
+            },
+          }}
+          onChange={onChange}
+        />
+      </IntlProvider>,
+    );
+    await page.getByText('Serving preferences', { exact: true }).click();
+    await page.getByLabelText('Days per month in this church').fill('2');
+    await page.getByLabelText('Days per month · Band').fill('1');
+    await page.getByRole('checkbox', { name: '3', exact: true }).click();
+    await page.getByLabelText('Preferred service times').fill('09:30');
+    await page.getByRole('button', { name: 'Add service time' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    expect(onChange).toHaveBeenLastCalledWith({
+      type: 'settings',
+      version: 'v1',
+      edit: {
+        kind: 'preferences',
+        preferences: {
+          monthly: 2,
+          times: ['09:30'],
+          weeks: [3],
+          limits: [{ teamId: 'band', monthly: 1 }],
+        },
+      },
+    });
+    await page.getByText('Household', { exact: true }).click();
+    await page.getByLabelText('Serving arrangement').selectOptions('separate');
+    await page.getByRole('button', { name: 'Create invitation code' }).click();
+    expect(onChange).toHaveBeenLastCalledWith({
+      type: 'household',
+      edit: { kind: 'invite', mode: 'separate' },
+    });
+    await page.getByText('Cross-church availability', { exact: true }).click();
+    await page.getByRole('button', { name: 'Enable conflict warnings' }).click();
+    expect(onChange).toHaveBeenLastCalledWith({
+      type: 'settings',
+      version: 'v1',
+      edit: { kind: 'sharing', enabled: true },
+    });
+  });
+
   it('allows only a decline when a pending team duty loses eligibility', async () => {
     const onChange = vi.fn<ScheduleAction>().mockResolvedValue('ok');
     await render(

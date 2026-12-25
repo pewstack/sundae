@@ -16,6 +16,7 @@ import { Textarea } from '@sundae/design-system/components/textarea';
 import { SendIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
+import { hasWarnings } from '../../Availability';
 import type { Mailing, MailingActions, MailingReview, PlannerResult } from '../../contracts';
 
 type Choice = Mailing['plans'][number] & { date: string; title: string };
@@ -36,6 +37,11 @@ function Recipients(props: { review: MailingReview }) {
           <li key={`${row.name}.${index}`} className="grid gap-1 py-2">
             <span className="text-label">{row.name || t('unnamed')}</span>
             <span>{row.dates.join(' · ')}</span>
+            {row.preferences?.map((key) => (
+              <Alert key={key} variant="warning">
+                {t(key)}
+              </Alert>
+            ))}
             {row.overlap && <Alert variant="warning">{t('overlap')}</Alert>}
             {row.unavailable && <Alert variant="warning">{t('date_conflict')}</Alert>}
           </li>
@@ -62,7 +68,7 @@ function Composer(props: Props) {
   const [body, setBody] = useState('');
   const [reviewed, setReviewed] = useState(false);
   const [result, setResult] = useState<PlannerResult>();
-  const warnings = preview?.review.recipients.some((row) => row.overlap || row.unavailable);
+  const warnings = preview?.review.recipients.some(hasWarnings);
   if (result === 'ok') {
     return <output>{t(props.actions.scheduler === false ? 'inbox_only' : 'mail_queued')}</output>;
   }

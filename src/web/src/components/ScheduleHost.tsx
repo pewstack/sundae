@@ -55,8 +55,14 @@ export function ScheduleHost(props: {
       onRefresh={() => {
         router.refresh();
       }}
+      onCombined={(combined) => {
+        router.push(combined ? `${pathname}?combined=1` : pathname);
+      }}
       onPersonalPage={(page) => {
-        router.push(plannerPath(pathname, { tab: 'upcoming', page }));
+        const path = plannerPath(pathname, { tab: 'upcoming', page });
+        router.push(
+          props.personal?.combined ? `${path}${path.includes('?') ? '&' : '?'}combined=1` : path,
+        );
       }}
       onOpenings={(view) => {
         router.push(plannerPath(pathname, { tab: 'upcoming', ...view }));

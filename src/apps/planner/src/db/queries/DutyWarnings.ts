@@ -1,53 +1,17 @@
 import { and, eq, inArray, isNotNull, ne, notInArray, sql } from 'drizzle-orm';
+import type { Proposal as ProposedDuty } from '../../Availability';
+import type { Warnings } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
-import type { remainingDuty } from '../../Volunteers';
-import {
-  appliesToService,
-  attendsCall,
-  overlaps,
-  slotMinutes,
-  unavailableDuring,
-} from '../../Volunteers';
+import { appliesToService, attendsCall, overlaps, unavailableDuring } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
   plannerUnavailableTable as unavailable,
 } from '../index';
+import { preferenceLookup } from './PreferenceWarnings';
+import { scheduleSlots } from './Slots';
 import type { ChurchScope, roster } from './Volunteers';
 import { assignee } from './Volunteers';
-
-// Resolve each local start before adding elapsed minutes, including across clock changes.
-const scheduleSlots = sql`
-  SELECT starts_at, starts_at + make_interval(mins => coalesce((slot->>'minutes')::int,
-    CASE WHEN slot->>'kind' = 'arrival' THEN ${slotMinutes({ kind: 'arrival' })}::int
-         ELSE ${slotMinutes({ kind: 'service' })}::int END)) AS ends_at,
-    (slot->>'optIn')::boolean AS opt_in,
-    CASE WHEN slot->>'kind' <> 'service' THEN slot->>'id' END AS shared_id,
-    CASE WHEN slot->>'kind' = 'service' THEN slot->>'id' END AS service_id
-  FROM jsonb_array_elements(${plan.times}) slot
-  CROSS JOIN LATERAL (
-    SELECT (${plan.date} + coalesce((slot->>'dayOffset')::int, 0) + (slot->>'time')::time)
-      AT TIME ZONE ${plan.timezone} AS starts_at
-  ) clock`;
-
-export const selectedService = sql`coalesce(${position.serviceIds} ? (slot->>'id'), ${position.serviceId} = slot->>'id', true)`;
-
-export const positionSlots = sql`${scheduleSlots}
-  WHERE CASE WHEN slot->>'kind' = 'service' THEN
-    ${selectedService}
-  ELSE coalesce(
-    (${position.attendance}->>(slot->>'id'))::boolean,
-    (${position.calls}->>(slot->>'id'))::boolean,
-    (${plan.teamCalls}->${position.teamId}->>(slot->>'id'))::boolean,
-    NOT (slot->>'optIn')::boolean, true)
-  END`;
-
-type ProposedDuty = {
-  userId: string;
-  planId: string;
-  timezone: string;
-  intervals: ReturnType<typeof remainingDuty>['intervals'];
-};
 
 /**
  * Loads conflicts once for candidates, rotations or a page of personal duties.
@@ -80,7 +44,7 @@ export async function dutyWarnings(
     ({ start, end }) => `[${new Date(start).toISOString()},${new Date(end).toISOString()})`,
   );
   if (!ranges.length) {
-    return () => ({ overlap: false, unavailable: false });
+    return (): Warnings => ({ overlap: false, unavailable: false });
   }
   const from = new Date(Math.min(...intervals.map((slot) => slot.start)))
     .toISOString()
@@ -161,16 +125,26 @@ export async function dutyWarnings(
           sql`${unavailable.date} BETWEEN ${from}::date - 1 AND ${to}::date + 1`,
         ),
       ));
+  const preferences = await preferenceLookup(scope, {
+    accounts,
+    users: users ?? [...accounts.keys()],
+    intervals,
+    proposals,
+    omitPositionId,
+    personal: !!personal,
+    now,
+  });
   const byUser = Map.groupBy([...busy, ...proposals], (row) => row.userId);
   const days = Map.groupBy(dates, (row) => row.userId);
-  return (duty: ProposedDuty) => ({
-    overlap: (byUser.get(duty.userId) ?? []).some(
-      (other) => other !== duty && overlaps(other, duty),
-    ),
-    unavailable: unavailableDuring({
-      timezone: duty.timezone,
-      intervals: duty.intervals,
-      dates: days.get(duty.userId)?.map((day) => day.date) ?? [],
-    }),
-  });
+  return (duty: ProposedDuty) =>
+    preferences(duty, {
+      overlap: (byUser.get(duty.userId) ?? []).some(
+        (other) => other !== duty && overlaps(other, duty),
+      ),
+      unavailable: unavailableDuring({
+        timezone: duty.timezone,
+        intervals: duty.intervals,
+        dates: days.get(duty.userId)?.map((day) => day.date) ?? [],
+      }),
+    });
 }

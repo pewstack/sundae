@@ -1,6 +1,6 @@
-import { churchTable } from '@sundae/app-churches/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
+import { sameWarnings } from '../../Availability';
 import type {
   Dispatch,
   DutyScope,
@@ -10,6 +10,7 @@ import type {
   PositionWarnings,
   ReviewedPosition,
   ScheduleChange,
+  PersonalChange,
   ScheduleEmail,
 } from '../../contracts';
 import { canChangeSchedule, canSendForPosition } from '../../permissions';
@@ -18,9 +19,9 @@ import { remainingDuty, validDuties, validLeaders, sameServices } from '../../Vo
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
-  plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
 } from '../index';
+import { changeAvailability } from './Availability';
 import { calendarRevision } from './Calendar';
 import { digest } from './Digest';
 import { ministries, staffingAccess, teamSlots } from './Ministries';
@@ -58,7 +59,7 @@ type Options = {
   change: unknown;
 };
 type Scope = ChurchScope & Pick<Options, 'userId' | 'locale' | 'reviewedWarnings'>;
-type Target = Exclude<ScheduleChange, { type: 'availability' }>;
+type Target = Exclude<ScheduleChange, PersonalChange>;
 type Booking = typeof delivery.$inferSelect;
 type Claim = { message: Booking; previousRetriedAt?: Date | null };
 type DeliveryTarget = Claim & { planId: string; email?: ScheduleEmail };
@@ -234,11 +235,7 @@ async function assign(options: {
         userId: member.userId,
       });
       const flags = warnings?.(member.userId);
-      if (
-        !flags ||
-        flags.overlap !== reviewed.overlap ||
-        flags.unavailable !== reviewed.unavailable
-      ) {
+      if (!flags || !sameWarnings(flags, reviewed)) {
         return 'conflict';
       }
     }
@@ -469,7 +466,11 @@ async function notifyRequest(
             {
               id: target.id,
               requestId: message.requestId,
-              reviewed: warning && { overlap: warning.overlap, unavailable: warning.unavailable },
+              reviewed: warning && {
+                overlap: warning.overlap,
+                unavailable: warning.unavailable,
+                preferences: warning.preferences,
+              },
             },
           ],
         },
@@ -498,6 +499,7 @@ async function apply(options: {
   }
   const access = await slotAccess(scope, { accounts, target, serviceTypeId: draft.serviceTypeId });
   if (change.type === 'respond') {
+    await lockVolunteers(db, [userId]);
     if (change.response === 'accepted' && !access.eligible(userId)) {
       return 'conflict';
     }
@@ -549,37 +551,9 @@ function schedulePlan(scope: ChurchScope, id: string) {
 }
 
 async function commitChange(scope: Scope, change: ScheduleChange): Promise<Result> {
-  const { db, churchId, userId } = scope;
-  if (change.type === 'availability') {
-    // Take the availability foreign key lock before app and volunteer locks.
-    // App disablement locks the church first and then updates the app row.
-    await db
-      .select({ id: churchTable.id })
-      .from(churchTable)
-      .where(eq(churchTable.id, churchId))
-      .for('key share');
-    const accounts = await roster({ ...scope, lock: 'assignment' }, [userId]);
-    if (!accounts.has(userId)) {
-      return 'unavailable';
-    }
-    await lockVolunteers(db, [userId]);
-    if (change.unavailable) {
-      await db
-        .insert(unavailable)
-        .values({ churchId, userId, date: change.date })
-        .onConflictDoNothing();
-      return 'ok';
-    }
-    await db
-      .delete(unavailable)
-      .where(
-        and(
-          eq(unavailable.churchId, churchId),
-          eq(unavailable.userId, userId),
-          eq(unavailable.date, change.date),
-        ),
-      );
-    return 'ok';
+  const { db, churchId } = scope;
+  if (!('id' in change)) {
+    return await changeAvailability(scope, change);
   }
   const [draft] = await db
     .select({ ...getTableColumns(plan), starts: scheduleStarts })
@@ -804,7 +778,5 @@ export async function changeSchedule(options: Options): Promise<PlannerResult> {
   if (typeof result === 'string') {
     return result;
   }
-  return change.type === 'availability'
-    ? 'failed'
-    : await deliver(options, { planId: change.id, ...result });
+  return 'id' in change ? await deliver(options, { planId: change.id, ...result }) : 'failed';
 }

@@ -1,5 +1,6 @@
 import type { Database } from '@sundae/libs/db';
 import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { sameWarnings } from '../../Availability';
 import type {
   Duty,
   PersonalSchedule,
@@ -9,6 +10,7 @@ import type {
   Team,
   TeamPosition,
   TeamCalls,
+  Warnings,
 } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
 import { plannerViewSchema } from '../../validations/View';
@@ -21,10 +23,14 @@ import {
   plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
 } from '../index';
+import { readAvailability } from './Availability';
+import { combinedSchedule } from './CrossChurch';
 import { calendarGeneration } from './Digest';
-import { dutyWarnings, positionSlots } from './DutyWarnings';
+import { dutyWarnings } from './DutyWarnings';
 import { ministries, availableTeams, staffingAccess } from './Ministries';
 import { pageSize } from './PlanIndex';
+import { preferenceLookup } from './PreferenceWarnings';
+import { positionSlots } from './Slots';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import { roster, assignee, locksSchedule, positionsFor, staffingRole } from './Volunteers';
 
@@ -208,7 +214,12 @@ export async function readDuties(scope: BoardScope & { accounts?: Accounts }, no
     )
     .orderBy(unavailable.date);
   if (personal) {
-    const proposals = visible.map((duty) => ({ ...duty, userId, timezone: duty.row.timezone }));
+    const proposals = visible.map((duty) => ({
+      ...duty,
+      userId,
+      teamId: duty.row.position.teamId,
+      timezone: duty.row.timezone,
+    }));
     const warnings = await dutyWarnings(scope, {
       accounts,
       users: [userId],
@@ -234,9 +245,15 @@ export async function readDuties(scope: BoardScope & { accounts?: Accounts }, no
     (duty) => duty.user?.userId,
   );
   const conflicts = new Map([...byUser].map(([id, entries]) => [id, indexOverlaps(entries)]));
+  const preferences = await preferenceLookup(scope, {
+    accounts,
+    users: [...users],
+    intervals: visible.flatMap((duty) => duty.intervals),
+    now,
+  });
   const result = visible.map((duty) => {
     const { row, user, times, intervals } = duty;
-    const warnings = {
+    const warnings: Warnings = {
       overlap: conflicts.get(user?.userId)?.(duty) ?? false,
       unavailable: unavailableDuring({
         intervals,
@@ -244,7 +261,23 @@ export async function readDuties(scope: BoardScope & { accounts?: Accounts }, no
         dates: datesByUser.get(user?.userId ?? '') ?? [],
       }),
     };
-    return { row, user, times, warnings };
+    return {
+      row,
+      user,
+      times,
+      warnings: user
+        ? preferences(
+            {
+              userId: user.userId,
+              planId: row.position.planId,
+              teamId: row.position.teamId,
+              intervals,
+              timezone: row.timezone,
+            },
+            warnings,
+          )
+        : warnings,
+    };
   });
   return { result, dates, accounts, hasNext };
 }
@@ -274,8 +307,7 @@ export async function warningsChanged(
     const duty = current.get(entry.id);
     return (
       !duty ||
-      duty.warnings.overlap !== entry.overlap ||
-      duty.warnings.unavailable !== entry.unavailable ||
+      !sameWarnings(duty.warnings, entry) ||
       ('status' in entry &&
         !matchesAssignment(entry, { position: duty.row.position, user: duty.user }))
     );
@@ -481,17 +513,36 @@ async function personalDuties(
 }
 
 export async function readPersonalSchedule(
-  options: ReadScope & { page?: number },
+  options: ReadScope & { page?: number; combined?: boolean },
 ): Promise<PersonalSchedule | null> {
   const page = plannerViewSchema.shape.page.safeParse(options.page ?? 0);
   if (!page.success) {
     return null;
   }
   return await options.db.transaction(async (db) => {
-    const data = await board({ ...options, db, personalPage: page.data });
+    const scope = { db, churchId: options.churchId, userId: options.userId };
+    if (options.combined) {
+      const current = await roster(scope, [scope.userId]);
+      if (!current.has(scope.userId)) {
+        return null;
+      }
+      return {
+        page: page.data,
+        calendarGeneration: null,
+        dates: [],
+        duties: [],
+        ...(await combinedSchedule(scope, page.data)),
+      };
+    }
+    const data = await board({ ...scope, personalPage: page.data });
     if (!data) {
       return null;
     }
+    const actor = data.accounts.get(options.userId);
+    if (!actor) {
+      return null;
+    }
+    const availability = await readAvailability(scope, actor);
     const duties = await personalDuties(
       { db, churchId: options.churchId, userId: options.userId },
       data,
@@ -501,6 +552,7 @@ export async function readPersonalSchedule(
       .from(calendar)
       .where(and(eq(calendar.churchId, options.churchId), eq(calendar.userId, options.userId)));
     return {
+      availability,
       calendarGeneration:
         feed && feed.membership === data.accounts.get(options.userId)?.membership
           ? await calendarGeneration({ digest: feed.digest })

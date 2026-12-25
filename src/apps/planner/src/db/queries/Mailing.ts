@@ -120,6 +120,9 @@ async function prepare(scope: ChurchScope & { userId: string }, input: Mailing, 
     dates: datesFor(duties),
     overlap: duties.some((entry) => entry.warnings.overlap),
     unavailable: duties.some((entry) => entry.warnings.unavailable),
+    ...(duties.some((entry) => entry.warnings.preferences) && {
+      preferences: [...new Set(duties.flatMap((entry) => entry.warnings.preferences ?? []))],
+    }),
   }));
   const review = [...people].map(([person, duties]) => [
     identity(person),

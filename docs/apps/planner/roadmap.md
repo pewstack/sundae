@@ -96,6 +96,10 @@ Implemented for church accounts in the dashboard. [Schedule volunteers](./index.
 
 **Release check.** With Songs disabled, have a reader mark a rehearsal date unavailable. Review the warning in Teams. Assign them to one service and change the team. Verify that the assignment stays unsent. Send a request before publication and check the reader’s phone for the correct times and no private draft text. Remind, decline, replace and send again. Check that coverage rises only after acceptance. Link the position to an item and publish. Verify that a later replacement leaves the approved leader unchanged. Check that copies and templates keep groups and start with open positions and no messages. Repeat after withdrawing access and in another church. Test provider acceptance and failed delivery with a test transport.
 
+### Availability and household preferences
+
+[Set availability](./index.md#availability) in two churches. Test an overnight rehearsal across a clock change, a recurring block, a monthly team limit and a rotation that exceeds it. Edit a block after accepting and verify the reply survives. Confirm a household link with a second account, revoke it and refresh an open candidate review. Check **All my churches** before enabling sharing. Enable both churches and verify that staff see only a generic warning. Disable one and repeat after removing and re-adding a membership.
+
 ### Communication
 
 [Requests and messages](./index.md#messages) and the [notification worker](../../self-hosting.md#planner-notifications) are implemented. Pilot a multi-date request, a declined invitation, a rehearsal exception, a staffing gap and a republished cue. Verify the approved plan on a phone, test disabling one device and remove a team leader during a retry. Live provider and mobile delivery remain field checks.

@@ -9,6 +9,7 @@ import { useId, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type {
   PlannerResult,
+  CombinedEntry,
   CalendarAction,
   CommunicationActions,
   Communications,
@@ -22,6 +23,7 @@ import type {
 } from '../../contracts';
 import { dateAtOffset, slotClock } from '../../Schedule';
 import { positionGroup, slotMinutes } from '../../Volunteers';
+import { BlockEditor, Blocks, ServingSettings } from './AvailabilityPanel';
 import { CalendarSubscription } from './CalendarSubscription';
 import { CommunicationPanel } from './CommunicationPanel';
 import { MonthNavigation, Pages } from './Pagination';
@@ -41,7 +43,11 @@ function DateLabel(props: { date: string; id?: string }) {
   );
 }
 
-function Availability(props: { dates: string[]; onChange: ScheduleAction }) {
+function Availability(props: {
+  dates: string[];
+  data: PersonalSchedule['availability'];
+  onChange: ScheduleAction;
+}) {
   const t = useTranslations('Planner');
   const { busy, error, submit } = useScheduleChange(props.onChange);
   const [date, setDate] = useState('');
@@ -82,6 +88,7 @@ function Availability(props: { dates: string[]; onChange: ScheduleAction }) {
         {props.dates.map((day) => (
           <li key={day} className="flex items-center justify-between gap-2 py-1">
             <DateLabel date={day} />
+            {props.data && <BlockEditor date={day} data={props.data} onChange={props.onChange} />}
             <Button
               variant="ghost"
               size="icon"
@@ -100,6 +107,7 @@ function Availability(props: { dates: string[]; onChange: ScheduleAction }) {
           </li>
         ))}
       </ul>
+      {props.data && <Blocks data={props.data} onChange={props.onChange} />}
     </section>
   );
 }
@@ -295,7 +303,46 @@ function Openings(props: { entries: Opening[]; onPlan: OpenPlan }) {
   );
 }
 
+function CombinedAgenda(props: { entries: CombinedEntry[] }) {
+  const format = useFormatter();
+  const t = useTranslations('Planner');
+  return (
+    <section className="grid gap-2">
+      <h2 className="text-heading-3 text-heading">{t('all_churches')}</h2>
+      <p className="text-body-sm text-subtle-foreground">{t('combined_hint')}</p>
+      {!props.entries.length && <Empty>{t('no_requests')}</Empty>}
+      <ul className="divide-y divide-border">
+        {props.entries.map((row, index) => {
+          const local = (instant: number) =>
+            format.dateTime(new Date(instant), {
+              timeZone: row.timezone,
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            });
+          return (
+            <li key={index} className="grid gap-1 py-3">
+              <h3 className="text-heading-4">
+                {row.church} · {row.role}
+              </h3>
+              <p>
+                {local(row.start)} – {local(row.end)} · {row.timezone.replaceAll('_', ' ')}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 text-body-sm">
+                {t(row.kind)}
+                <PositionStatus
+                  entry={{ status: row.status, overlap: row.overlap, unavailable: false }}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function ScheduleWorkspace(props: {
+  onCombined?: (combined: boolean) => void;
   churchName: string;
   personal?: PersonalSchedule;
   onPersonalPage?: (page: number) => void;
@@ -342,7 +389,24 @@ export function ScheduleWorkspace(props: {
           />
         </section>
       )}
-      {personal && onChange && (
+      {personal && props.onCombined && (
+        <Button
+          variant="outline"
+          className="mb-4"
+          onClick={() => props.onCombined?.(!personal.combined)}
+        >
+          {t(personal.combined ? 'this_church' : 'all_churches')}
+        </Button>
+      )}
+      {personal?.combined && (
+        <>
+          <CombinedAgenda entries={personal.combined} />
+          {props.onPersonalPage && (
+            <Pages page={personal.page} hasNext={personal.hasNext} onPage={props.onPersonalPage} />
+          )}
+        </>
+      )}
+      {personal && !personal.combined && onChange && (
         <WorkspaceColumns className="@2xl:grid-cols-[minmax(0,1.3fr)_minmax(16rem,0.7fr)]">
           <section className="min-w-0 @2xl:border-e @2xl:border-border @2xl:pe-4">
             <h2 className="text-heading-3 text-heading">{t('upcoming')}</h2>
@@ -380,7 +444,10 @@ export function ScheduleWorkspace(props: {
                 onPush={props.onPush}
               />
             )}
-            <Availability dates={personal.dates} onChange={onChange} />
+            <Availability data={personal.availability} dates={personal.dates} onChange={onChange} />
+            {personal.availability && (
+              <ServingSettings data={personal.availability} onChange={onChange} />
+            )}
             {props.onVerifyEmail && <EmailVerification onVerifyEmail={props.onVerifyEmail} />}
             {props.onCalendar && (
               <CalendarSubscription

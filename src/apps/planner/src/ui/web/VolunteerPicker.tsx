@@ -6,12 +6,9 @@ import { RadioGroup, RadioGroupItem } from '@sundae/design-system/components/rad
 import { SearchField } from '@sundae/design-system/components/search-field';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useFormatter, useLocale, useTranslations } from 'use-intl';
+import { hasWarnings as hasConflict, sameWarnings } from '../../Availability';
 import type { Candidate, CandidateAction, CandidateRequest, Team } from '../../contracts';
 import { Initials, WarningLabels } from './TeamControls';
-
-function hasConflict(person: Candidate) {
-  return person.overlap || person.unavailable;
-}
 
 function CandidateList(props: { heading: string; people: Candidate[] }) {
   const format = useFormatter();
@@ -55,11 +52,7 @@ function CandidateList(props: { heading: string; people: Candidate[] }) {
 }
 
 function sameChoice(current: Candidate, previous: Candidate) {
-  return (
-    current.userId === previous.userId &&
-    current.overlap === previous.overlap &&
-    current.unavailable === previous.unavailable
-  );
+  return current.userId === previous.userId && sameWarnings(current, previous);
 }
 
 type CandidateOptions = {

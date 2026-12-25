@@ -128,6 +128,11 @@ export function WarningLabels(props: { warnings: Warnings }) {
   const t = useTranslations('Planner');
   return (
     <>
+      {props.warnings.preferences?.map((key) => (
+        <Badge key={key} variant="warning">
+          {t(key)}
+        </Badge>
+      ))}
       {props.warnings.overlap && (
         <Badge variant="warning">
           <TriangleAlertIcon aria-hidden="true" />
@@ -165,7 +170,7 @@ export function ResponseBadge(props: { status: TeamPosition['status'] }) {
 }
 
 export function PositionStatus(props: {
-  entry: Pick<TeamPosition, 'status' | 'overlap' | 'unavailable'>;
+  entry: Pick<TeamPosition, 'status' | 'overlap' | 'unavailable' | 'preferences'>;
 }) {
   return (
     <>

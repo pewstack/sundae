@@ -96,17 +96,20 @@ async function lockSongs(scope: ChurchScope) {
   return Boolean(enabled);
 }
 
-// Match dashboard roles. A removed and re-added member gets no old requests.
-export async function roster(
-  scope: ChurchScope & { lock?: 'assignment' | 'dispatch' | 'credit' },
-  ids?: string[],
+export async function plannerAccounts(
+  db: DbExecutor,
+  options: {
+    churchIds?: string[];
+    userIds?: string[];
+    lock?: 'assignment' | 'dispatch' | 'credit';
+    songs?: boolean;
+  },
 ) {
-  const { db, churchId } = scope;
-  const userIds = scope.lock ? await lockRoster(scope, ids) : ids;
-  const dispatch = scope.lock === 'dispatch';
-  const songs = scope.lock === 'credit' && (await lockSongs(scope));
+  const { churchIds, userIds, lock, songs = false } = options;
+  const dispatch = lock === 'dispatch';
   const query = db
     .select({
+      churchId: churchTable.id,
       userId: userTable.id,
       name: userTable.name,
       verifiedEmail: dispatch
@@ -146,12 +149,17 @@ export async function roster(
         eq(churchRoleTable.name, churchMemberTable.role),
       ),
     )
-    .where(and(eq(churchTable.id, churchId), userIds ? inArray(userTable.id, userIds) : undefined))
+    .where(
+      and(
+        churchIds ? inArray(churchTable.id, churchIds) : undefined,
+        userIds ? inArray(userTable.id, userIds) : undefined,
+      ),
+    )
     .orderBy(...(dispatch ? [userTable.id] : [userTable.name, userTable.id]));
-  const rows = scope.lock
+  const rows = lock
     ? await query.for('share', { of: dispatch ? [churchAppTable, userTable] : churchAppTable })
     : await query;
-  const accounts = new Map<string, Account>();
+  const accounts: { churchId: string; account: Account }[] = [];
   for (const row of rows) {
     const role = resolveChurchRole(row);
     if (!role) {
@@ -164,20 +172,40 @@ export async function roster(
     });
     const rights = plannerRights(permissions);
     if (rights.canRead) {
-      accounts.set(row.userId, {
-        userId: row.userId,
-        name: row.name.includes('@') ? '' : row.name.trim().slice(0, 160),
-        verifiedEmail: row.verifiedEmail,
-        organizationMemberId: row.orgMember,
-        churchMemberId: row.churchMember,
-        membership: JSON.stringify([row.orgMember, row.churchMember]),
-        rights,
-        canReadSongs: songs && allows(permissions, { 'songs.library': ['read'] }),
-        canEditSongs: songs && allows(permissions, { 'songs.library': ['write'] }),
+      accounts.push({
+        churchId: row.churchId,
+        account: {
+          userId: row.userId,
+          name: row.name.includes('@') ? '' : row.name.trim().slice(0, 160),
+          verifiedEmail: row.verifiedEmail,
+          organizationMemberId: row.orgMember,
+          churchMemberId: row.churchMember,
+          membership: JSON.stringify([row.orgMember, row.churchMember]),
+          rights,
+          canReadSongs: songs && allows(permissions, { 'songs.library': ['read'] }),
+          canEditSongs: songs && allows(permissions, { 'songs.library': ['write'] }),
+        },
       });
     }
   }
   return accounts;
+}
+
+// Match dashboard roles. A removed and re-added member gets no old requests.
+export async function roster(
+  scope: ChurchScope & { lock?: 'assignment' | 'dispatch' | 'credit' },
+  ids?: string[],
+) {
+  const { churchId } = scope;
+  const userIds = scope.lock ? await lockRoster(scope, ids) : ids;
+  const songs = scope.lock === 'credit' && (await lockSongs(scope));
+  const rows = await plannerAccounts(scope.db, {
+    churchIds: [churchId],
+    userIds,
+    lock: scope.lock,
+    songs,
+  });
+  return new Map(rows.map(({ account }) => [account.userId, account]));
 }
 
 // After locking the target, keep only the caller's grants that still hold through commit.

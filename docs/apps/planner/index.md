@@ -170,7 +170,29 @@ In **Planner → My schedule**, check the team, position, venue, local times and
 
 Requests keep draft titles, labels, orders, notes, charts and other volunteers private. **View published plan** opens the latest approved copy. Check with the coordinator if its times differ.
 
-Under **Unavailable dates**, enter a whole day and choose **Add date**. Remove the date when free. Dates apply in each plan’s time zone. Coordinators see **Availability conflict** without your list of dates. Adding a date leaves existing replies unchanged.
+#### Unavailable dates and serving preferences {#availability}
+
+Use **Add date** for a whole day in each plan’s time zone. Existing dates keep this behavior. To change one, choose **Edit** and check the time zone before saving.
+
+1. Choose **Add range or recurring time**. Enter the first and last dates, inclusive, and choose a time zone. For a single day, leave **Through** empty. For a weekly or every-other-week pattern, the first date sets the weekday and an empty end date keeps it running.
+2. Select **Part of the day** for specific hours. An earlier end time carries into the next day, including after the last date. A duty starting exactly when the block ends is clear. During a clock change, both occurrences of a repeated hour count and skipped minutes never match.
+3. Choose **Save changes**. Edit or remove an entry to change the whole pattern. A changed schedule or preference can add a warning to an existing request. Your replies and assignments stay intact.
+
+Open **Serving preferences** to set a monthly maximum for this church and individual teams you serve on. Leave a limit empty for no cap or enter zero to flag every service. Multiple roles or starts on one local service date count once. Rehearsals and other calls count toward availability conflicts only. Coordinators see counts that include unsent assignments and proposed rotations. Your personal warnings use requests you have received.
+
+Choose preferred weeks of the month (1–7, 8–14, 15–21, 22–28, 29–31) and add preferred service starts in the plan’s local time. An empty list accepts any week or time. All selected service starts must fit. Coordinators see warning categories and can review exceptions. They cannot see your list of dates, limits or preferred times. If another device changed your settings, refresh and check them before saving again.
+
+#### Household preferences
+
+In **Household**, select **Serve together** or **Serve separately** and choose **Create invitation code**. Share the code privately with one other person in this church. They choose the same preference, enter the code and select **Request link**. Refresh to see their name and choose **Confirm link** within 24 hours of creating the code. Each person can revoke the link. To switch preferences, revoke it and agree again.
+
+A confirmed link compares each service start on the same plan. Serving together flags a missing partner and serving separately flags a shared start. The warning leaves the partner’s identity private. A link never assigns the other person. Losing Planner access stops the comparison and a new membership requires a new link.
+
+#### Across churches
+
+**All my churches** shows your upcoming pending and accepted duties in time order, including calls and overlaps across pages. Each row uses the service time zone. Only you can see this combined list. Switch to the relevant church to reply. **This church** returns to the local requests and settings. Calendar subscriptions remain church-specific.
+
+**Cross-church availability** starts off. Enable conflict warnings separately in each church you want to include. Between enabled churches, accepted duties and unavailable times can trigger the same **Availability conflict** as a local block. Simple whole days use the source church’s time zone for this comparison. Staff receive no other church name, location, role, time, reply or link. Pending requests stay private. Disable warnings in a church to stop sharing both ways on the next read. Leaving and rejoining requires fresh consent.
 
 **Overlapping assignment** compares duties in this church, including calls on other days. Coordinators see unsent assignments too. Volunteers see only requests they received. Declines, cancellations, archived plans, shared calls on the same plan and back-to-back times cause no overlap.
 
@@ -273,7 +295,7 @@ Shared items stay shared. Specific times need matching local clocks, day offsets
 **Volunteer workload** below the table counts unsent assignments, pending requests and acceptances separately. Two positions on one date count as one service day. Frequency divides distinct service days by weeks in the range, including partial weeks. Past dates count. Declines, lost access, archived plans and cancellations are excluded.
 
 1. Choose **Rotate volunteers**. Match the service type, team, position and selected starts. Review the actual dates and calls on each plan. For a ministry team, choose the numbered place to rotate and select from qualified active members. Set the interval to 1 for every matching plan with duties remaining or 2 for every other one. Select people in turn order.
-2. Choose **Review dates**. Occupied or ambiguous positions keep their turn but are skipped, including declines and lost access. Check availability and overlaps with existing and proposed duties.
+2. Choose **Review dates**. Occupied or ambiguous positions keep their turn but are skipped, including declines and lost access. Check availability, household preferences, monthly limits and overlaps with existing and proposed duties. A warning keeps the volunteer’s turn in the rotation. Review it with them before committing.
 3. **Assign volunteers** saves unsent assignments for this batch only. Open each position to make corrections and [send requests together](#messages) when ready.
 
 ## Rehearse with or without Songs

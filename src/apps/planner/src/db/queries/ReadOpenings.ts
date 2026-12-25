@@ -11,9 +11,10 @@ import {
   plannerServiceTypeTable as service,
   plannerUnavailableTable as unavailable,
 } from '../index';
-import { positionSlots as slots } from './DutyWarnings';
 import { pageSize } from './PlanIndex';
+import { preferenceLookup } from './PreferenceWarnings';
 import { positionDetails, scheduleStarts } from './ReadSchedule';
+import { positionSlots as slots } from './Slots';
 import type { ChurchScope } from './Volunteers';
 import { assignee, roster } from './Volunteers';
 
@@ -119,6 +120,7 @@ export async function readOpenings(options: {
         .select({
           position,
           date: plan.date,
+          timezone: plan.timezone,
           service: service.name,
           times: plan.times,
           starts: scheduleStarts,
@@ -139,17 +141,39 @@ export async function readOpenings(options: {
         assignee(row, accounts) && row.status !== 'declined' ? [row.id] : [],
       );
       const warnings = await openingWarnings(scope, { ids, dates, now });
-      const rows = visible.map(
-        ({ position: row, date, service: name, times, teamCalls, starts }) => {
-          const duty = remainingDuty({ ...row, starts, teamCalls, times, now: Date.parse(now) });
+      const duties = visible.map((record) => {
+        const row = record.position;
+        const user = assignee(row, accounts);
+        const duty = remainingDuty({ ...record, ...row, now: Date.parse(now) });
+        return { record, duty, user };
+      });
+      const preferences = await preferenceLookup(scope, {
+        accounts,
+        users: [...new Set(duties.flatMap(({ user }) => (user ? [user.userId] : [])))],
+        intervals: duties.flatMap(({ duty }) => duty.intervals),
+        now: Date.parse(now),
+      });
+      const rows = duties.map(
+        ({ record: { position: row, date, service: name, timezone }, duty, user }) => {
+          const flags = warnings.get(row.id);
           return {
             planId: row.planId,
             date,
             service: name,
             position: {
-              ...positionDetails(row, assignee(row, accounts)),
-              overlap: warnings.get(row.id)?.overlap ?? false,
-              unavailable: warnings.get(row.id)?.unavailable ?? false,
+              ...positionDetails(row, user),
+              ...(flags && user
+                ? preferences(
+                    {
+                      userId: user.userId,
+                      planId: row.planId,
+                      teamId: row.teamId,
+                      intervals: duty.intervals,
+                      timezone,
+                    },
+                    flags,
+                  )
+                : { overlap: false, unavailable: false }),
             },
             calls: duty.times
               .filter((slot) => slot.kind !== 'service')

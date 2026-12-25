@@ -1968,6 +1968,7 @@ test.describe('Volunteer scheduling', () => {
     deliveries.length = 0;
     await store.db.$client.query(`
       DELETE FROM planner_plan; DELETE FROM planner_unavailable; DELETE FROM planner_calendar;
+      DELETE FROM planner_availability; DELETE FROM planner_household;
       UPDATE "user" SET email = 'max@example.com', email_verified = true WHERE id = 'musician';
     `);
   });
@@ -2607,6 +2608,15 @@ test.describe('Volunteer scheduling', () => {
   test('keeps unsent assignments private and retries only a failed delivery with the original key', async () => {
     const target = await create('2031-03-02');
     expect(await personal()).toStrictEqual({
+      availability: {
+        version: expect.any(String),
+        timezone: 'America/New_York',
+        sharing: false,
+        teams: [],
+        links: [],
+        blocks: [],
+        preferences: { monthly: null, times: [], weeks: [], limits: [] },
+      },
       page: 0,
       hasNext: false,
       calendarGeneration: null,
@@ -2652,6 +2662,15 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...target, type: 'assign', version: 7, userId: 'editor' })).toBe('ok');
     expect(await schedule({ ...reply, response: 'accepted' }, 'musician')).toBe('conflict');
     expect(await personal()).toStrictEqual({
+      availability: {
+        version: expect.any(String),
+        timezone: 'America/New_York',
+        sharing: false,
+        teams: [],
+        links: [],
+        blocks: [],
+        preferences: { monthly: null, times: [], weeks: [], limits: [] },
+      },
       page: 0,
       hasNext: false,
       calendarGeneration: null,
@@ -3159,6 +3178,253 @@ test.describe('Volunteer scheduling', () => {
     ).toBe('ok');
   };
 
+  test('converts an old day, edits a weekly block and keeps accepted replies', async () => {
+    const target = await create('2031-03-02');
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    await accept(target.id);
+    const original = await reviewWarnings(target.id);
+    const date = '2031-03-03';
+    expect(await schedule({ type: 'availability', date, unavailable: true }, 'musician')).toBe(
+      'ok',
+    );
+    const initial = await personal();
+    const version = initial?.availability?.version ?? '';
+    const block = {
+      id: crypto.randomUUID(),
+      from: '2031-02-19',
+      through: '2031-02-26',
+      repeat: 'weekly',
+      timezone: 'America/New_York',
+      hours: { start: '20:15', end: '02:00' },
+    } as const;
+    const save = {
+      type: 'settings',
+      version,
+      edit: { kind: 'block', block, replaceDate: date },
+    } as const;
+    expect(await schedule(save, 'outsider')).toBe('unavailable');
+    expect(await schedule(save, 'editor')).toBe('conflict');
+    expect(await schedule(save, 'musician')).toBe('ok');
+    expect(await schedule(save, 'musician')).toBe('conflict');
+    expect(await original.status()).toMatchObject({ changed: true });
+    const after = await personal();
+    expect(after).toMatchObject({
+      dates: [],
+      duties: [{ status: 'accepted', unavailable: true }],
+      availability: { blocks: [block] },
+    });
+    const board = await detail(target.id);
+    expect(board?.team?.positions[0]).toMatchObject({ status: 'accepted', unavailable: true });
+    expect(JSON.stringify(board)).not.toContain(block.id);
+    const edit = {
+      kind: 'block',
+      block: { ...block, hours: { start: '20:30', end: '23:00' } },
+    } as const;
+    expect(
+      await schedule({ ...save, version: after?.availability?.version ?? '', edit }, 'musician'),
+    ).toBe('ok');
+    const current = await personal();
+    expect(current?.duties[0]).toMatchObject({ status: 'accepted', unavailable: false });
+    expect(
+      await schedule(
+        {
+          ...save,
+          version: current?.availability?.version ?? '',
+          edit: { kind: 'delete', id: block.id },
+        },
+        'musician',
+      ),
+    ).toBe('ok');
+    expect(await personal()).toMatchObject({ availability: { blocks: [] } });
+  });
+
+  test('requires matching household consent, binds confirmation to the partner and honors either withdrawal', async () => {
+    const target = await create('2031-03-02');
+    const change = async (
+      edit: Extract<ScheduleChange, { type: 'household' }>['edit'],
+      userId = 'musician',
+    ) => await schedule({ type: 'household', edit }, userId);
+    const flag = async () => {
+      const board = await detail(target.id);
+      return board?.team?.positions[0]?.preferences;
+    };
+    const invite = async (mode: 'together' | 'separate') => {
+      expect(await change({ kind: 'invite', mode })).toBe('ok');
+      const created = await personal();
+      const id = created?.availability?.links[0]?.id ?? '';
+      expect(await change({ kind: 'join', id, mode })).toBe('conflict');
+      expect(
+        await change(
+          { kind: 'join', id, mode: mode === 'together' ? 'separate' : 'together' },
+          'editor',
+        ),
+      ).toBe('conflict');
+      expect(await change({ kind: 'join', id, mode }, 'editor')).toBe('ok');
+      expect(await flag()).toBeUndefined();
+      const pending = await personal();
+      const confirmation = pending?.availability?.links[0]?.confirmation ?? '';
+      const confirm = { kind: 'confirm', id, confirmation } as const;
+      expect(await change(confirm, 'editor')).toBe('conflict');
+      expect(await change({ ...confirm, confirmation: '0'.repeat(64) })).toBe('conflict');
+      expect(await change(confirm)).toBe('ok');
+      const partner = await personal('editor');
+      expect(partner?.availability?.links).toEqual([{ id, mode, name: 'Max', state: 'linked' }]);
+      return id;
+    };
+    expect(await change({ kind: 'invite', mode: 'together' })).toBe('ok');
+    const invitation = await personal();
+    const expired = invitation?.availability?.links[0]?.id ?? '';
+    await store.db.$client.query(
+      "UPDATE planner_household SET expires=now() - interval '1 minute' WHERE id=$1",
+      [expired],
+    );
+    expect(await change({ kind: 'join', id: expired, mode: 'together' }, 'editor')).toBe(
+      'conflict',
+    );
+    expect(await personal()).toMatchObject({ availability: { links: [] } });
+    const id = await invite('together');
+    expect(await flag()).toEqual(['household_preference']);
+    const add = { type: 'position', id: target.id, version: 3, name: 'Sound', serviceId } as const;
+    expect(await schedule(add)).toBe('ok');
+    const board = await detail(target.id);
+    const positionId = board?.team?.positions.find((row) => row.name === 'Sound')?.id ?? '';
+    const request = { positionId, id: target.id, version: 4 };
+    const people = await candidates(request);
+    expect(people?.find((row) => row.userId === 'editor')?.preferences).toBeUndefined();
+    expect(JSON.stringify(people)).not.toContain(id);
+    expect(
+      await schedule({
+        ...request,
+        type: 'assign',
+        userId: 'editor',
+        reviewedWarnings: { overlap: false, unavailable: false },
+      }),
+    ).toBe('ok');
+    expect(await flag()).toBeUndefined();
+    expect(await change({ kind: 'remove', id }, 'editor')).toBe('ok');
+    expect(await change({ kind: 'join', mode: 'together', id }, 'editor')).toBe('conflict');
+    const second = await invite('separate');
+    expect(await flag()).toEqual(['household_preference']);
+    expect(await change({ kind: 'remove', id: second })).toBe('ok');
+    expect(await flag()).toBeUndefined();
+    await invite('separate');
+    await store.db.$client.query(
+      "DELETE FROM church_member WHERE id='direct'; INSERT INTO church_member (id,user_id,church_id) VALUES ('rejoined','musician','north')",
+    );
+    expect(await personal('editor')).toMatchObject({ availability: { links: [] } });
+    expect(await personal()).toMatchObject({ availability: { links: [] } });
+    await store.db.$client.query("UPDATE church_member SET id='direct' WHERE id='rejoined'");
+  });
+
+  test('combines only personal requests and shares generic warnings between opted-in churches until revoked', async () => {
+    const target = await create('2031-03-02');
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    const { db } = store;
+    await db.$client.query(`
+      INSERT INTO church_app (id,church_id,app_id,enabled) VALUES ('s','south','planner',true);
+      INSERT INTO church_member (id,user_id,church_id) VALUES ('remote','musician','south');
+      INSERT INTO church_role (id,church_id,name,permission) VALUES ('sr','south','member','{"planner.plans":["read"]}');
+      INSERT INTO planner_service_type (id,church_id,name,timezone,time,venue)
+        VALUES ('type','south','Secret service','UTC','16:00','Hidden venue');
+      INSERT INTO planner_plan (church_id,id,service_type_id,date,timezone,title,theme,scripture,notes,venue,times)
+        VALUES ('south','remote-plan','type','2031-03-02','UTC','Secret title','','','','Hidden venue',
+          '[{"id":"other","kind":"service","dayOffset":0,"time":"16:30"}]');
+      INSERT INTO planner_position (church_id,plan_id,id,name,user_id,membership,status,request_id)
+        VALUES ('south','remote-plan','remote-role','Private role','musician','["b","remote"]','accepted',gen_random_uuid()),
+               ('south','remote-plan','unsent','Unsent','musician','["b","remote"]','assigned',NULL),
+               ('south','remote-plan','old','Expired','musician','former','accepted',gen_random_uuid());
+    `);
+    const combined = async (userId = 'musician') =>
+      await readPersonalSchedule({ db, churchId: 'north', userId, combined: true });
+    const editSettings = async (
+      churchId: string,
+      edit: Extract<ScheduleChange, { type: 'settings' }>['edit'],
+    ) => {
+      const scope = { db, churchId, userId: 'musician' };
+      const current = await readPersonalSchedule(scope);
+      const version = current?.availability?.version;
+      return await changeSchedule({
+        ...scope,
+        locale: 'en',
+        dispatch,
+        change: { type: 'settings', version, edit },
+      });
+    };
+    const share = async (churchId: string, enabled: boolean) =>
+      await editSettings(churchId, { kind: 'sharing', enabled });
+    const agenda = await combined();
+    expect(agenda?.combined?.filter((row) => row.kind === 'service')).toMatchObject([
+      { church: 'North', status: 'pending', overlap: true },
+      { church: 'South', role: 'Private role', status: 'accepted', overlap: true },
+    ]);
+    expect(JSON.stringify(agenda)).not.toMatch(
+      /Hidden venue|Secret title|remote-plan|Expired|Unsent/u,
+    );
+    expect(await combined('editor')).toMatchObject({ combined: [] });
+    expect(await combined('outsider')).toBeNull();
+    const flags = async () => {
+      const people = await candidates({ ...target, version: 4 });
+      return people?.find((row) => row.userId === 'musician');
+    };
+    const clear = { userId: 'musician', name: 'Max', overlap: false, unavailable: false };
+    expect(await flags()).toEqual(clear);
+    expect(await share('north', true)).toBe('ok');
+    expect(await flags()).toEqual(clear);
+    const reviewed = await reviewWarnings(target.id);
+    expect(await share('south', true)).toBe('ok');
+    expect(await flags()).toEqual({ ...clear, unavailable: true });
+    expect(await reviewed.status()).toMatchObject({ changed: true });
+    const unfilled = await openings();
+    expect(unfilled?.[0]?.position).toMatchObject({ unavailable: true });
+    expect(JSON.stringify(await detail(target.id))).not.toMatch(
+      /Private role|South|remote-plan|Secret title|remote-role/u,
+    );
+    expect(await share('south', false)).toBe('ok');
+    expect(await flags()).toEqual(clear);
+    expect(await share('south', true)).toBe('ok');
+    await db.$client.query("UPDATE planner_position SET status='pending' WHERE id='remote-role'");
+    expect(await flags()).toEqual(clear);
+    // The local Wednesday rehearsal ends at 01:30 UTC on Thursday.
+    const block = {
+      id: crypto.randomUUID(),
+      from: '2031-02-20',
+      through: null,
+      repeat: 'weekly',
+      timezone: 'UTC',
+      hours: { start: '01:15', end: '01:30' },
+    } as const;
+    expect(await editSettings('south', { kind: 'block', block })).toBe('ok');
+    expect(await flags()).toEqual({ ...clear, unavailable: true });
+    expect(await share('north', false)).toBe('ok');
+    expect(await flags()).toEqual(clear);
+    expect(await share('north', true)).toBe('ok');
+    expect(await editSettings('south', { kind: 'delete', id: block.id })).toBe('ok');
+    expect(await flags()).toEqual(clear);
+    await db.$client.query(
+      "INSERT INTO planner_unavailable VALUES ('south','musician','2031-03-02')",
+    );
+    expect(await flags()).toEqual({ ...clear, unavailable: true });
+    await db.$client.query("UPDATE church_app SET enabled=false WHERE id='s'");
+    expect(await flags()).toEqual(clear);
+    expect(await combined()).toMatchObject({
+      combined: [{ church: 'North' }, { church: 'North' }, { church: 'North' }],
+    });
+    await db.$client.query(
+      "DELETE FROM church_member WHERE id='remote'; UPDATE church_app SET enabled=true WHERE id='s'; INSERT INTO church_member (id,user_id,church_id) VALUES ('back','musician','south')",
+    );
+    expect(await flags()).toEqual(clear);
+    expect(await combined()).toMatchObject({
+      combined: [{ church: 'North' }, { church: 'North' }, { church: 'North' }],
+    });
+    await db.$client.query(`
+      DELETE FROM church_member WHERE id='back';
+      DELETE FROM church_role WHERE id='sr';
+      DELETE FROM church_app WHERE id='s';
+      DELETE FROM planner_plan WHERE church_id='south';
+      DELETE FROM planner_service_type WHERE church_id='south';
+    `);
+  });
+
   test('protects an acceptance across loss and restoration of the volunteer grant', async () => {
     const target = await create('2031-03-02');
     const request = { ...target, type: 'request', version: 3 } as const;
@@ -3339,6 +3605,14 @@ test.describe('Volunteer scheduling', () => {
       { rowCount: 21 },
       { rowCount: 1 },
       { rowCount: 1 },
+      // Warning profiles, household links and latest deliveries.
+      { rowCount: 0 },
+      { rowCount: 0 },
+      { rowCount: 0 },
+      // Church zone, own settings, active teams, invitations and calendar.
+      { rowCount: 1 },
+      { rowCount: 0 },
+      { rowCount: 0 },
       { rowCount: 0 },
       { rowCount: 0 },
       { command: 'COMMIT' },
@@ -3426,6 +3700,8 @@ test.describe('Volunteer scheduling', () => {
       { rowCount: 1 },
       { rowCount: 21 },
       { rowCount: 4 },
+      { rowCount: 0 },
+      { rowCount: 0 },
       { command: 'COMMIT' },
     ]);
     expect(first).toMatchObject({ month: '2031-12', page: 0, hasNext: true });
@@ -3884,6 +4160,15 @@ test.describe('Volunteer scheduling', () => {
     expect(generation).not.toBe(first);
     expect(JSON.stringify(storage.rows)).not.toContain(generation);
     expect(await personal()).toStrictEqual({
+      availability: {
+        version: expect.any(String),
+        timezone: 'America/New_York',
+        sharing: false,
+        teams: [],
+        links: [],
+        blocks: [],
+        preferences: { monthly: null, times: [], weeks: [], limits: [] },
+      },
       page: 0,
       hasNext: false,
       calendarGeneration: generation,
@@ -6130,6 +6415,77 @@ test.describe('Ministry teams', () => {
     );
     expect(await read()).toBeNull();
     expect(await manage(team)).toBe('unavailable');
+  });
+
+  test('reviews local weeks, times and distinct service days across a team rotation', async () => {
+    const { scope, store, target, schedule, candidates, keys, detail } = await setup();
+    const { db } = scope;
+    const inbox = await readPersonalSchedule({ ...reader, db });
+    const data = inbox?.availability;
+    expect(data?.teams).toEqual([{ id: teamId, name: 'Band' }]);
+    const save = async (id: string) =>
+      await schedule(
+        {
+          type: 'settings',
+          version: data?.version,
+          edit: {
+            kind: 'preferences',
+            preferences: {
+              monthly: 1,
+              weeks: [1],
+              times: ['09:00'],
+              limits: [{ teamId: id, monthly: 1 }],
+            },
+          },
+        },
+        'musician',
+      );
+    const rotation = {
+      type: 'rotate',
+      from: draft.date,
+      to: '2099-03-31',
+      serviceTypeId: serviceType.id,
+      name: keys.name,
+      teamId,
+      teamPositionId: keys.teamPositionId,
+      seat: keys.seat,
+      group: keys.group,
+      time: null,
+      users: ['musician'],
+      every: 1,
+    };
+    const batch = async (fingerprint?: string) =>
+      await planBatch({ ...north, db, coordinatorId: 'editor', input: rotation, fingerprint });
+    const newId = crypto.randomUUID();
+    expect(
+      await store.save({ type: 'copy', id: draft.id, version: 1, newId, date: '2099-03-08' }),
+    ).toBe('ok');
+    const previous = await batch();
+    if (typeof previous === 'string') {
+      throw new TypeError(previous);
+    }
+    expect(await save(crypto.randomUUID())).toBe('invalid');
+    expect(await save(teamId)).toBe('ok');
+    expect(await batch(previous.fingerprint)).toBe('conflict');
+    const clear = { overlap: false, unavailable: false };
+    const assignment = { type: 'assign', ...target, userId: 'musician' };
+    expect(await schedule({ ...assignment, reviewedWarnings: clear })).toBe('conflict');
+    expect(await candidates(target)).toEqual([
+      { ...clear, userId: 'musician', name: 'Max', preferences: ['time_preference'] },
+    ]);
+    const review = await batch();
+    if (typeof review === 'string') {
+      throw new TypeError(review);
+    }
+    expect(review.dates.map((row) => row.warnings?.preferences)).toEqual([
+      ['frequency_limit', 'team_limit', 'time_preference'],
+      ['frequency_limit', 'team_limit', 'week_preference', 'time_preference'],
+    ]);
+    expect(await batch(review.fingerprint)).toBe('ok');
+    const board = await detail(newId);
+    expect(board.find((row) => row.volunteer)?.preferences).toEqual(
+      review.dates[1]?.warnings?.preferences,
+    );
   });
 
   test('copies open seats and rotates a single qualified seat across service dates', async () => {

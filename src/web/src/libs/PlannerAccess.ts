@@ -323,7 +323,7 @@ function scheduleAction(
   return async (change) => {
     'use server';
     const current = await resolveAccess(target);
-    const personal = change?.type === 'availability' || change?.type === 'respond';
+    const personal = ['settings', 'household', 'availability', 'respond'].includes(change?.type);
     // Restrict scoped actions to the rendered positions. The transaction rechecks leadership.
     const led =
       draft &&
@@ -334,7 +334,9 @@ function scheduleAction(
     if (
       !current ||
       !canChangeSchedule(current.rights, change, led) ||
-      (draft ? personal || !current.coordinatorId || change?.id !== draft.id : !personal)
+      (draft
+        ? personal || !current.coordinatorId || !('id' in change) || change.id !== draft.id
+        : !personal)
     ) {
       return 'unavailable';
     }
@@ -451,7 +453,7 @@ function mailingActions(target: Target, plans: Mailing['plans']): MailingActions
 
 export async function getScheduleAccess(
   params: DashboardParams,
-  view: { personalPage: number } | OpeningsView,
+  view: { personalPage: number; combined?: boolean } | OpeningsView,
 ) {
   const { churchName, target, access, user } = await workspace(params);
   const scope = { ...access, userId: target.userId };
@@ -465,7 +467,7 @@ export async function getScheduleAccess(
   }
   const personal = await privateRead(
     'personal schedule',
-    readPersonalSchedule({ ...scope, page: view.personalPage }),
+    readPersonalSchedule({ ...scope, page: view.personalPage, combined: view.combined }),
   );
   if (!personal) {
     notFound();
@@ -661,12 +663,13 @@ function teamActions(options: {
   }
   const reviewedWarnings = team.positions
     .filter((entry) => entry.status !== 'open')
-    .map(({ id, status, volunteer, overlap, unavailable }) => ({
+    .map(({ id, status, volunteer, overlap, unavailable, preferences }) => ({
       id,
       status,
       volunteer: volunteer && { userId: volunteer.userId },
       overlap,
       unavailable,
+      ...(preferences && { preferences }),
     }));
   return {
     reviewedWarnings,

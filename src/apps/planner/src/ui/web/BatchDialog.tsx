@@ -31,6 +31,7 @@ import type {
 import { dateAtOffset, slotClock } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
 import { useDialogGuard } from './PlannerGuard';
+import { WarningLabels } from './TeamControls';
 
 type Options = {
   overview: Overview;
@@ -368,8 +369,7 @@ function ReviewDates(props: {
                 )}
                 {person && <strong>{person.name || t('unnamed')}</strong>}
                 {row.skip && <Badge variant="secondary">{t(row.skip)}</Badge>}
-                {row.warnings?.unavailable && <Badge variant="warning">{t('date_conflict')}</Badge>}
-                {row.warnings?.overlap && <Badge variant="warning">{t('overlap')}</Badge>}
+                {row.warnings && <WarningLabels warnings={row.warnings} />}
               </div>
               {rule.type === 'repeat' && !row.skip && (
                 <div className="grid gap-2 @sm:grid-cols-2">

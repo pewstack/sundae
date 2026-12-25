@@ -10,7 +10,11 @@ export default async function MySchedulePage(props: {
   const params = await props.params;
   // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
   setRequestLocale(params.locale);
-  const { page } = plannerView(await props.searchParams);
-  const access = await getScheduleAccess(params, { personalPage: page });
+  const query = await props.searchParams;
+  const { page } = plannerView(query);
+  const access = await getScheduleAccess(params, {
+    personalPage: page,
+    combined: query.combined === '1',
+  });
   return <ScheduleHost {...access} />;
 }

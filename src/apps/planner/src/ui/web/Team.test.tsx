@@ -485,6 +485,25 @@ describe(ServiceTeam, () => {
     await expect.element(page.getByRole('button', { name: 'Assign volunteer' })).toHaveFocus();
   });
 
+  it('requires review before assigning outside preferred weeks', async () => {
+    const candidates = vi
+      .fn<CandidateAction>()
+      .mockResolvedValue([{ ...grace, ...flags, preferences: ['week_preference'] }]);
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    await render(board({ candidates, schedule, view: linked }));
+    await page.getByRole('radio', { name: /Outside preferred weeks/u }).click();
+    const assign = page.getByRole('button', { name: 'Assign volunteer' });
+    await expect.element(assign).toBeDisabled();
+    await page.getByRole('checkbox', { name: messages.Planner.review_conflicts }).click();
+    await assign.click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      ...target,
+      type: 'assign',
+      userId: grace.userId,
+      reviewedWarnings: { ...flags, preferences: ['week_preference'] },
+    });
+  });
+
   it('resets the selection and warning review when candidate availability changes', async () => {
     const candidates = vi
       .fn<CandidateAction>()

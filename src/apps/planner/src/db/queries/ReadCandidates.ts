@@ -1,13 +1,15 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq, sql } from 'drizzle-orm';
+import { hasWarnings } from '../../Availability';
 import type { Candidate, Plan, Position, TeamCalls } from '../../contracts';
 import { canAssignPosition } from '../../permissions';
 import { candidateRequestSchema } from '../../validations';
 import { remainingDuty } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
-import { dutyWarnings, selectedService } from './DutyWarnings';
+import { dutyWarnings } from './DutyWarnings';
 import { ministries, staffingAccess } from './Ministries';
 import { scheduleStarts } from './ReadSchedule';
+import { selectedService } from './Slots';
 import type { ChurchScope } from './Volunteers';
 import { assignee, roster } from './Volunteers';
 
@@ -37,7 +39,13 @@ export async function candidateWarnings(
     now,
   });
   return (id: string) =>
-    warnings({ planId: draft.id, timezone: draft.timezone, intervals, userId: id });
+    warnings({
+      planId: draft.id,
+      teamId: target.teamId,
+      timezone: draft.timezone,
+      intervals,
+      userId: id,
+    });
 }
 
 async function lastScheduled(scope: ChurchScope, accounts: Accounts) {
@@ -162,7 +170,7 @@ export async function readCandidates(options: {
         }
         const flags = warnings(member.userId);
         const date = dates.get(member.userId);
-        const group = flags.overlap || flags.unavailable ? flagged : available;
+        const group = hasWarnings(flags) ? flagged : available;
         group.push({
           userId: member.userId,
           name: member.name,

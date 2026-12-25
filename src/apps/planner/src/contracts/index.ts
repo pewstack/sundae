@@ -5,8 +5,15 @@ import type {
   Song,
   SongsActions,
 } from '@sundae/app-songs/contracts';
+import type {
+  Availability,
+  PersonalChange,
+  CombinedEntry,
+  preferenceWarnings,
+} from './Availability';
 import type { MailingActions } from './Communication';
 
+export type * from './Availability';
 export type * from './Communication';
 export { matchesReview, publicationReview } from '../Publication';
 
@@ -355,7 +362,11 @@ export type Dispatch = (
   canRetry: () => Promise<boolean>,
 ) => Promise<DeliveryOutcome | { outcome: 'failed'; retryAt: Date }>;
 
-export type Warnings = { overlap: boolean; unavailable: boolean };
+export type Warnings = {
+  overlap: boolean;
+  unavailable: boolean;
+  preferences?: (typeof preferenceWarnings)[number][];
+};
 
 export type Candidate = Volunteer & Warnings & { lastScheduled?: string };
 export type CandidateRequest = Target & { positionId: string };
@@ -402,7 +413,7 @@ export type RegroupPosition = Target & {
 };
 
 export type ScheduleChange =
-  | { type: 'availability'; date: string; unavailable: boolean }
+  | PersonalChange
   | {
       type: 'respond';
       id: string;
@@ -451,6 +462,8 @@ export type Duty = Warnings & {
 };
 
 export type PersonalSchedule = {
+  availability?: Availability;
+  combined?: CombinedEntry[];
   page: number;
   hasNext: boolean;
   calendarGeneration: string | null;

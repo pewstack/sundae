@@ -134,6 +134,7 @@ function pickerKey(props: DetailProps & ReturnType<typeof teamSelection>) {
       entry.volunteer?.userId,
       entry.overlap,
       entry.unavailable,
+      entry.preferences,
     ])
   );
 }

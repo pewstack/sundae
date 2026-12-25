@@ -99,6 +99,7 @@ type Proposal = {
   userId: string;
   membership: string;
   planId: string;
+  teamId: string | null;
   positionId: string;
   timezone: string;
   intervals: ReturnType<typeof remainingDuty>['intervals'];
@@ -119,6 +120,7 @@ async function reviewRotation(
     }
     proposals.set(id, {
       planId: id,
+      teamId: slot.teamId,
       timezone,
       userId: user.userId,
       membership: user.membership,
