@@ -227,6 +227,9 @@ export type PlannerChange =
 export type PlannerResult =
   | 'ok'
   | 'conflict'
+  | 'duplicate_ministry'
+  | 'position_limit'
+  | 'team_unlinked'
   | 'duplicate_type'
   | 'copy_mismatch'
   | 'invalid_range'
@@ -278,7 +281,34 @@ export type PlannerActions = {
   verify: () => Promise<{ music: boolean; changed: boolean; musicSuspended?: boolean } | null>;
 };
 
+export type MinistryRole = { id: string; name: string; needed: number };
+export type Ministry = {
+  id: string;
+  version: number;
+  name: string;
+  positions: MinistryRole[];
+};
+export type MinistryMember = {
+  userId: string;
+  active: boolean;
+  leader: boolean;
+  positionIds: string[];
+};
+export type MinistryDirectory = {
+  teams: (Ministry & { serviceTypeIds: string[]; members: MinistryMember[] })[];
+  types: Pick<ServiceType, 'id' | 'name'>[];
+  people: (Volunteer & { generation: string })[];
+};
+export type MinistryChange =
+  | { type: 'team'; id: string; version: number; name: string; serviceTypeIds: string[] }
+  | (Target & { type: 'role'; positionId?: string; name: string; needed: number })
+  | (Target & MinistryMember & { type: 'member'; generation: string });
+export type MinistryAction = (change: MinistryChange) => Promise<PlannerResult>;
+
 export type Position = {
+  teamId?: string | null;
+  teamPositionId?: string | null;
+  seat?: number | null;
   id: string;
   name: string;
   serviceId: string | null;
@@ -318,6 +348,9 @@ export type TeamPosition = Position &
     volunteer?: Volunteer;
     status: ResponseStatus | 'open' | 'revoked';
     locksSchedule?: boolean;
+    led?: boolean;
+    ineligible?: boolean;
+    unlinked?: boolean;
     delivery?: DeliveryState;
     lastSent?: string;
     reminder?: boolean;
@@ -327,6 +360,7 @@ export type TeamPosition = Position &
   };
 
 export type Team = {
+  ministries?: Ministry[];
   positions: TeamPosition[];
   withdrawOnly?: boolean;
   endedServiceIds?: string[];
@@ -347,7 +381,14 @@ export type ScheduleChange =
       requestId: string;
       response: 'accepted' | 'declined';
     }
-  | (Target & { type: 'position' } & Omit<Position, 'id'>)
+  | (Target & { type: 'position' } & Pick<Position, 'name' | 'serviceId' | 'group'>)
+  | (Target & {
+      type: 'ministry';
+      teamId: string;
+      teamVersion: number;
+      teamPositionId?: string;
+      serviceId: string | null;
+    })
   | RegroupPosition
   | (Target & {
       type: 'assign';
@@ -362,6 +403,8 @@ export type ScheduleChange =
 
 export type ScheduleAction = (change: ScheduleChange) => Promise<PlannerResult>;
 export type Duty = Warnings & {
+  seat?: number;
+  ineligible?: boolean;
   id: string;
   serviceId: string | null;
   requestId: string;
@@ -462,7 +505,10 @@ export type CopyChoice = Pick<
   times?: string[];
 };
 
-export type RotationRole = Pick<Position, 'name' | 'group'> & {
+export type RotationRole = Pick<
+  Position,
+  'name' | 'group' | 'teamId' | 'teamPositionId' | 'seat'
+> & {
   serviceTypeId: string;
   time: string | null;
 };
@@ -481,7 +527,7 @@ export type Overview = {
   plans: OverviewSummary[];
   columns: OverviewPlan[];
   canCopy?: boolean;
-  team?: { roles: RotationRole[]; people: Workload[] };
+  team?: { roles: RotationRole[]; people: Workload[]; eligible?: Record<string, string[]> };
 };
 
 export type Recurrence = {

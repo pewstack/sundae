@@ -22,7 +22,7 @@ import type {
 } from '../../contracts';
 import { plannerRights } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
-import { positionGroup } from '../../Volunteers';
+import { positionGroup, teamLink } from '../../Volunteers';
 import { plannerPositionTable as position } from '../index';
 import type { Scope } from './Music';
 
@@ -30,6 +30,8 @@ export type ChurchScope = { db: DbExecutor; churchId: string };
 type Account = {
   userId: string;
   membership: string;
+  organizationMemberId: string;
+  churchMemberId: string | null;
   name: string;
   verifiedEmail: string | null;
   rights: PlannerRights;
@@ -166,6 +168,8 @@ export async function roster(
         userId: row.userId,
         name: row.name.includes('@') ? '' : row.name.trim().slice(0, 160),
         verifiedEmail: row.verifiedEmail,
+        organizationMemberId: row.orgMember,
+        churchMemberId: row.churchMember,
         membership: JSON.stringify([row.orgMember, row.churchMember]),
         rights,
         canReadSongs: songs && allows(permissions, { 'songs.library': ['read'] }),
@@ -222,7 +226,13 @@ export function assignee(
 }
 
 export function definition(row: Position): Position {
-  return { id: row.id, name: row.name, group: positionGroup(row.group), serviceId: row.serviceId };
+  return {
+    ...teamLink(row),
+    id: row.id,
+    name: row.name,
+    group: positionGroup(row.group),
+    serviceId: row.serviceId,
+  };
 }
 
 export function staffingRole(

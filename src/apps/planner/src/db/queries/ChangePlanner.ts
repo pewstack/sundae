@@ -24,6 +24,7 @@ import {
   plannerTemplateTable as template,
 } from '../index';
 import { calendarRevision } from './Calendar';
+import { draftPositions } from './Ministries';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
 import {
@@ -74,6 +75,26 @@ function planTarget(churchId: string, target: { id: string; version: number }) {
   return and(eq(plan.churchId, churchId), eq(plan.id, target.id), eq(plan.version, target.version));
 }
 
+async function insertPlan(
+  scope: Scope,
+  edit: Omit<PlanEdit, 'version'> & { order?: ServiceOrder; positions?: Position[] },
+): Promise<PlannerResult> {
+  const { db, churchId } = scope;
+  const { id, positions: _positions, ...fields } = edit;
+  if (fields.order && !validOrderScope(fields.order, fields.times)) {
+    return 'invalid_order';
+  }
+  const slots = await draftPositions(scope, edit);
+  if (typeof slots === 'string') {
+    return slots;
+  }
+  await db.insert(plan).values({ ...fields, churchId, id });
+  if (slots.length) {
+    await db.insert(position).values(slots.map((row) => ({ ...row, churchId, planId: id })));
+  }
+  return 'ok';
+}
+
 async function savePlan(
   scope: Scope,
   edit: PlanEdit & { order?: ServiceOrder; positions?: Position[] },
@@ -85,14 +106,7 @@ async function savePlan(
   }
   fields.times = chronological(fields.times);
   if (version === 0) {
-    if (fields.order && !validOrderScope(fields.order, fields.times)) {
-      return 'invalid_order';
-    }
-    await db.insert(plan).values({ ...fields, churchId, id });
-    if (positions?.length) {
-      await db.insert(position).values(positions.map((row) => ({ ...row, churchId, planId: id })));
-    }
-    return 'ok';
+    return await insertPlan(scope, { id, ...fields, positions });
   }
   const target = and(planTarget(churchId, edit), eq(plan.archived, false));
   const [current] = await db.select().from(plan).where(target).for('update');
@@ -108,6 +122,15 @@ async function savePlan(
     )
   ) {
     return 'position_in_use';
+  }
+  if (
+    current.serviceTypeId !== fields.serviceTypeId &&
+    typeof (await draftPositions(scope, {
+      serviceTypeId: fields.serviceTypeId,
+      positions: required,
+    })) === 'string'
+  ) {
+    return 'team_unlinked';
   }
   const scheduleChanged =
     current.date !== fields.date ||
@@ -279,6 +302,9 @@ async function reusePlan(
     }),
   };
   if (change.type === 'saveTemplate') {
+    if (typeof (await draftPositions(scope, defaults)) === 'string') {
+      return 'team_unlinked';
+    }
     if (!validOrderScope(defaults.order, defaults.times)) {
       return 'invalid_order';
     }

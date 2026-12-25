@@ -1,10 +1,12 @@
-import { and, between, eq, inArray, sql } from 'drizzle-orm';
+import { and, between, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, Rotation } from '../../contracts';
 import { periodLength } from '../../MultiWeek';
-import { positionGroup, remainingDuty } from '../../Volunteers';
+import { canAssignPosition } from '../../permissions';
+import { positionGroup, remainingDuty, teamLink } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { digest } from './Digest';
 import { dutyWarnings } from './DutyWarnings';
+import { ministries, staffingAccess } from './Ministries';
 import { scheduleStarts } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { lockVolunteers, roster } from './Volunteers';
@@ -53,12 +55,18 @@ async function candidates(scope: ChurchScope, selection: Selection) {
           position.planId,
           records.map((row) => row.id),
         ),
-        eq(position.name, input.name),
+        input.teamId && input.teamPositionId && input.seat
+          ? and(
+              eq(position.teamId, input.teamId),
+              eq(position.teamPositionId, input.teamPositionId),
+              eq(position.seat, input.seat),
+            )
+          : and(isNull(position.teamId), eq(position.name, input.name)),
       ),
     );
   const group = positionGroup(input.group);
   const byPlan = Map.groupBy(
-    rows.filter((row) => positionGroup(row.group) === group),
+    rows.filter((row) => row.teamId !== null || positionGroup(row.group) === group),
     (row) => row.planId,
   );
   const now = Date.now();
@@ -138,7 +146,10 @@ async function reviewRotation(
     JSON.stringify([scope.churchId, input, versions, changes, dates]),
   );
   const { serviceTypeId, name, group, time } = input;
-  return { changes, review: { fingerprint, dates, role: { serviceTypeId, name, group, time } } };
+  return {
+    changes,
+    review: { fingerprint, dates, role: { ...teamLink(input), serviceTypeId, name, group, time } },
+  };
 }
 
 export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview | PlannerResult> {
@@ -150,9 +161,23 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
   const records = await lockPlans(scope, input);
   const lock = scope.fingerprint === undefined ? undefined : 'assignment';
   const accounts = await roster({ ...scope, lock }, [coordinatorId, ...input.users]);
+  const teams = await ministries({
+    ...scope,
+    accounts,
+    ids: input.teamId ? [input.teamId] : [],
+    lock: 'share',
+  });
+  const access = staffingAccess({
+    teams,
+    userId: coordinatorId,
+    target: input,
+    serviceTypeId: input.serviceTypeId,
+  });
+  const rights = accounts.get(coordinatorId)?.rights;
   if (
-    !accounts.get(coordinatorId)?.rights.canAssign ||
-    input.users.some((userId) => !accounts.has(userId))
+    !rights ||
+    !canAssignPosition(rights, access.led) ||
+    input.users.some((userId) => !accounts.has(userId) || !access.eligible(userId))
   ) {
     return 'unavailable';
   }

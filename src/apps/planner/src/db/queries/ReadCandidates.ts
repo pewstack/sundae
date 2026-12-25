@@ -1,10 +1,12 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq, max } from 'drizzle-orm';
 import type { Candidate, Plan, Position } from '../../contracts';
+import { canAssignPosition } from '../../permissions';
 import { candidateRequestSchema } from '../../validations';
 import { remainingDuty } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { dutyWarnings } from './DutyWarnings';
+import { ministries, staffingAccess } from './Ministries';
 import { dateFilter } from './PlanIndex';
 import { scheduleStarts } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
@@ -88,7 +90,8 @@ export async function readCandidates(options: {
     async (db) => {
       const scope = { db, churchId };
       const accounts = await roster(scope);
-      if (!accounts.get(userId)?.rights.canAssign) {
+      const rights = accounts.get(userId)?.rights;
+      if (!rights?.canViewTeam) {
         return null;
       }
       const [draft] = await db
@@ -99,6 +102,9 @@ export async function readCandidates(options: {
           times: plan.times,
           starts: scheduleStarts,
           serviceId: position.serviceId,
+          serviceTypeId: plan.serviceTypeId,
+          teamId: position.teamId,
+          teamPositionId: position.teamPositionId,
         })
         .from(plan)
         .innerJoin(
@@ -118,6 +124,20 @@ export async function readCandidates(options: {
       if (!draft) {
         return null;
       }
+      const teams = await ministries({
+        ...scope,
+        accounts,
+        ids: draft.teamId ? [draft.teamId] : [],
+      });
+      const access = staffingAccess({
+        teams,
+        userId,
+        serviceTypeId: draft.serviceTypeId,
+        target: draft,
+      });
+      if (!canAssignPosition(rights, access.led)) {
+        return null;
+      }
       const target = { id: positionId, serviceId: draft.serviceId };
       const warnings = await candidateWarnings(scope, { draft, target, accounts });
       if (!warnings) {
@@ -127,6 +147,9 @@ export async function readCandidates(options: {
       const available: Candidate[] = [];
       const flagged: Candidate[] = [];
       for (const member of accounts.values()) {
+        if (!access.eligible(member.userId)) {
+          continue;
+        }
         const flags = warnings(member.userId);
         const date = dates.get(member.userId);
         const group = flags.overlap || flags.unavailable ? flagged : available;

@@ -128,7 +128,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 ### Planner migrations
 
-Fresh databases run `0000`–`0011`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0011`, even if Planner is disabled.
+Fresh databases run `0000`–`0012`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0012`, even if Planner is disabled.
 
 | Migration | Change |
 | --- | --- |
@@ -141,6 +141,7 @@ Fresh databases run `0000`–`0011`. An installation already at `0002_parallel_k
 | `0009_planner_delivery_payload` | Records a digest for new volunteer emails so retries can verify that the recipient and content still match. |
 | `0010_planner_cascade_indexes` | Indexes deliveries by position and music history by song revision to speed up church deletion. |
 | `0011_planner_permissions` | Expands existing Planner editor grants into separate [church permissions](./apps/planner/index.md#set-up-your-church), preserving publication, reporting and scheduling duties. |
+| `0012_ministry_teams` | Adds church teams and Planner qualifications, service type links and optional links on plan positions. Existing labels, assignments and role grants stay intact. Configure [ministry teams](./apps/planner/index.md#ministry-teams) separately for each church. |
 
 Rehearse the upgrade on a restored copy and allow time for the music history backfill. If a prerelease used a different Planner migration sequence, preserve that database and start the pilot with a fresh one. Do not renumber migrations or rewrite the journal.
 

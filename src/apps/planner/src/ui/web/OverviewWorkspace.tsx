@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { OverviewActions, Period, PlannerView, Workload } from '../../contracts';
 import { filteredPlans, periodLength } from '../../MultiWeek';
+import { mayAssign } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { BatchDialog } from './BatchDialog';
 import { CopySelection } from './CopySelection';
@@ -115,7 +116,7 @@ function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
           enabled={Boolean(props.overview.canCopy)}
         />
       )}
-      {team && props.rights.canAssign && (
+      {team && mayAssign(props.rights) && (
         <BatchDialog
           mode="rotate"
           overview={props.overview}

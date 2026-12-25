@@ -13,6 +13,9 @@ export const plannerResources = {
   scheduling: 'planner.scheduling',
   positions: 'planner.positions',
   requests: 'planner.requests',
+  teams: 'planner.teams',
+  teamAssignments: 'planner.teamAssignments',
+  teamRequests: 'planner.teamRequests',
   reports: 'planner.reports',
   history: 'planner.history',
 } as const;
@@ -40,6 +43,9 @@ export const plannerPermissions = [
   resource('scheduling', ['read', 'write']),
   resource('positions', ['write']),
   resource('requests', ['write']),
+  resource('teams', ['write']),
+  resource('teamAssignments', ['write']),
+  resource('teamRequests', ['write']),
   resource('reports', ['write']),
   resource('history', ['read']),
 ] as const satisfies readonly AppPermission<string>[];
@@ -69,6 +75,9 @@ export function plannerRights(grant: PermissionSet) {
     canPublish: canViewDrafts && write('publication'),
     canChangeStatus: canViewDrafts && write('status'),
     canViewTeam,
+    canManageTeams: canViewTeam && write('teams'),
+    canAssignLed: canViewTeam && write('teamAssignments'),
+    canRequestLed: canViewTeam && write('teamRequests'),
     canAssign: canViewTeam && write('scheduling'),
     canManagePositions: canViewTeam && write('positions'),
     canSendRequests: canViewTeam && write('requests'),
@@ -113,24 +122,37 @@ export function canChangePlan(rights: PlannerRights, change: PlannerChange) {
   }
 }
 
-export function canChangeSchedule(rights: PlannerRights, change: ScheduleChange) {
+export function mayAssign(rights: PlannerRights) {
+  return rights.canAssign || rights.canAssignLed;
+}
+
+export function canSendForPosition(rights: PlannerRights, led = false) {
+  return rights.canSendRequests || (led && rights.canRequestLed);
+}
+
+export function canAssignPosition(rights: PlannerRights, led = false) {
+  return rights.canAssign || (led && rights.canAssignLed);
+}
+
+export function canChangeSchedule(rights: PlannerRights, change: ScheduleChange, led = false) {
   switch (change?.type) {
     case 'availability':
     case 'respond': {
       return rights.canRead;
     }
+    case 'ministry':
     case 'position':
     case 'regroup':
     case 'remove': {
       return rights.canManagePositions;
     }
     case 'assign': {
-      return rights.canAssign;
+      return canAssignPosition(rights, led);
     }
     case 'request':
     case 'remind':
     case 'retry': {
-      return rights.canSendRequests;
+      return canSendForPosition(rights, led);
     }
     default: {
       return false;

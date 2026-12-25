@@ -1,5 +1,6 @@
 import type {
   BatchReview,
+  MinistryAction,
   CandidateAction,
   CompletionActions,
   HistoryAction,
@@ -19,9 +20,16 @@ import type {
 } from '@sundae/app-planner/contracts';
 import { matchesReview, publicationReview } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
-import { canChangePlan, canChangeSchedule, plannerRights } from '@sundae/app-planner/permissions';
+import {
+  canChangePlan,
+  canChangeSchedule,
+  mayAssign,
+  plannerRights,
+} from '@sundae/app-planner/permissions';
 import {
   readMusicHistory,
+  readMinistries,
+  changeMinistry,
   recallKey,
   readCompletion,
   saveCompletion,
@@ -303,15 +311,22 @@ async function workspace(params: DashboardParams) {
 
 function scheduleAction(
   target: Target,
-  draft?: { id: string; reviewedWarnings: ReviewedPosition[] },
+  draft?: { id: string; reviewedWarnings: ReviewedPosition[]; ledPositions: string[] },
 ): ScheduleAction {
   return async (change) => {
     'use server';
     const current = await resolveAccess(target);
     const personal = change?.type === 'availability' || change?.type === 'respond';
+    // Restrict scoped actions to the rendered positions. The transaction rechecks leadership.
+    const led =
+      draft &&
+      change &&
+      typeof change === 'object' &&
+      'positionId' in change &&
+      draft.ledPositions.includes(change.positionId);
     if (
       !current ||
-      !canChangeSchedule(current.rights, change) ||
+      !canChangeSchedule(current.rights, change, led) ||
       (draft ? personal || !current.coordinatorId || change?.id !== draft.id : !personal)
     ) {
       return 'unavailable';
@@ -412,6 +427,29 @@ export async function getScheduleAccess(
   };
 }
 
+export async function getMinistryAccess(params: DashboardParams) {
+  const { churchName, access, target } = await workspace(params);
+  const directory =
+    access.rights.canManageTeams && (await privateRead('team directory', readMinistries(access)));
+  if (!directory) {
+    notFound();
+  }
+  const onSave: MinistryAction = async (change) => {
+    'use server';
+    const current = await resolveAccess(target);
+    if (!current?.rights.canManageTeams) {
+      return 'unavailable';
+    }
+    return await writePlanner(changeMinistry, {
+      db: current.db,
+      churchId: current.churchId,
+      userId: target.userId,
+      change,
+    });
+  };
+  return { churchName, directory, onSave };
+}
+
 export async function getMusicHistory(params: DashboardParams) {
   const { churchName, access, target } = await workspace(params);
   if (!access.rights.canViewHistory || !access.songs) {
@@ -449,7 +487,8 @@ function candidateAction(target: Target, draft: PlanSource): CandidateAction {
     'use server';
     const current = await resolveAccess(target);
     if (
-      !current?.rights.canAssign ||
+      !current ||
+      !mayAssign(current.rights) ||
       !current.coordinatorId ||
       request?.id !== draft.id ||
       request.version !== draft.version
@@ -549,7 +588,11 @@ function teamActions(options: {
     }));
   return {
     reviewedWarnings,
-    schedule: scheduleAction(target, { id: source.id, reviewedWarnings }),
+    schedule: scheduleAction(target, {
+      id: source.id,
+      reviewedWarnings,
+      ledPositions: team.positions.filter((entry) => entry.led).map((entry) => entry.id),
+    }),
     candidates:
       options.canAssign && !team.withdrawOnly ? candidateAction(target, source) : undefined,
   };
@@ -577,11 +620,11 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
     target,
     source,
     team: rights.canViewTeam ? snapshot.team : undefined,
-    canAssign: rights.canAssign,
+    canAssign: mayAssign(rights),
   });
   const coordinator = showsStaffing(snapshot);
   const editingOrder = source?.source === 'draft' && rights.canEditOrder;
-  const assigning = rights.canAssign && Boolean(snapshot.team);
+  const assigning = mayAssign(rights) && Boolean(snapshot.team);
   const reporting = rights.canReport && Boolean(snapshot.completions?.length);
   const review = publisherReview(snapshot, access);
   const templates = view === 'templates';
@@ -616,7 +659,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
         (templates && !current.rights.canViewTemplates) ||
         (coordinator && !current.coordinatorId) ||
         (editingOrder && !current.rights.canEditOrder) ||
-        (assigning && !current.rights.canAssign) ||
+        (assigning && !mayAssign(current.rights)) ||
         (reporting && !current.rights.canReport)
       ) {
         return null;
@@ -673,7 +716,7 @@ export async function getOverviewAccess(
       const current = await resolveAccess(target);
       if (
         !current ||
-        (input?.type === 'rotate' ? !current.rights.canAssign : !current.rights.canCreate)
+        (input?.type === 'rotate' ? !mayAssign(current.rights) : !current.rights.canCreate)
       ) {
         return 'unavailable';
       }
@@ -696,7 +739,7 @@ export async function getOverviewAccess(
     saveFilters: filterAction(target),
     rights: access.rights,
     actions:
-      access.rights.canCreate || access.rights.canEditOrder || access.rights.canAssign
+      access.rights.canCreate || access.rights.canEditOrder || mayAssign(access.rights)
         ? actions
         : undefined,
     workspaceKey: JSON.stringify([
@@ -710,7 +753,7 @@ export async function getOverviewAccess(
       access.rights.canViewDrafts,
       access.rights.canEditOrder,
       access.rights.canCreate,
-      access.rights.canAssign,
+      mayAssign(access.rights),
       Boolean(overview.team),
     ]),
   };

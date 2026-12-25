@@ -58,24 +58,57 @@ describe(ScheduleWorkspace, () => {
     vi.restoreAllMocks();
   });
 
+  const duty: Duty = {
+    id: 'sun',
+    serviceId: 'early',
+    name: 'Sound',
+    group: 'Production',
+    requestId: 'request',
+    status: 'pending',
+    date: '2027-05-09',
+    timezone: 'UTC',
+    venue: 'North',
+    times: [],
+    cancelled: false,
+    published: false,
+    unavailable: false,
+    overlap: false,
+  };
+
+  it('allows only a decline when a pending team duty loses eligibility', async () => {
+    const onChange = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <ScheduleWorkspace
+          churchName="North"
+          onRefresh={vi.fn<() => void>()}
+          onPlan={vi.fn<(view: PlannerView) => void>()}
+          personal={{
+            page: 0,
+            hasNext: false,
+            calendarGeneration: null,
+            dates: [],
+            duties: [{ ...duty, seat: 2, ineligible: true }],
+          }}
+          onChange={onChange}
+        />
+      </IntlProvider>,
+    );
+    await expect
+      .element(page.getByRole('heading', { name: 'Production · Sound · 2' }))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Accept', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Decline', exact: true }).click();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({
+      id: duty.id,
+      requestId: duty.requestId,
+      type: 'respond',
+      response: 'declined',
+    });
+  });
+
   it('names the team on personal duties and links an opening to its position', async () => {
     const onPlan = vi.fn<(view: PlannerView) => void>();
-    const duty: Duty = {
-      id: 'sun',
-      serviceId: 'early',
-      name: 'Sound',
-      group: 'Production',
-      requestId: 'request',
-      status: 'pending',
-      date: '2027-05-09',
-      timezone: 'UTC',
-      venue: 'North',
-      times: [],
-      cancelled: false,
-      published: false,
-      unavailable: false,
-      overlap: false,
-    };
     const props = { churchName: 'North', onRefresh: vi.fn<() => void>(), onPlan };
     const screen = await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">

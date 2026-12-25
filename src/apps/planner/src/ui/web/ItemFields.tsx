@@ -105,6 +105,7 @@ function LeaderFields(props: {
                 {[
                   positionGroup(choice.group),
                   choice.name,
+                  choice.seat,
                   props.services.find((slot) => slot.id === choice.serviceId)?.time,
                   choice.name === choice.leader ? undefined : choice.leader,
                 ]

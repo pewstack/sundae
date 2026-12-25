@@ -1,7 +1,18 @@
 import { userTable } from '@sundae/app-users/db';
-import { foreignKey, index, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  integer,
+  foreignKey,
+  index,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
 import type { ResponseStatus } from '../../contracts';
 import { plannerPlanTable } from './PlannerPlan';
+import { plannerTeamPositionTable } from './PlannerTeamPosition';
 
 export const plannerPositionTable = pgTable(
   'planner_position',
@@ -20,6 +31,9 @@ export const plannerPositionTable = pgTable(
     respondedAt: timestamp('responded_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     group: text('group_label'),
+    teamId: text('team_id'),
+    teamPositionId: text('team_position_id'),
+    seat: integer('seat'),
   },
   (table) => [
     primaryKey({ columns: [table.churchId, table.id] }),
@@ -28,6 +42,21 @@ export const plannerPositionTable = pgTable(
       columns: [table.churchId, table.planId],
       foreignColumns: [plannerPlanTable.churchId, plannerPlanTable.id],
     }).onDelete('cascade'),
+    foreignKey({
+      name: 'planner_position_team_fk',
+      columns: [table.churchId, table.teamId, table.teamPositionId],
+      foreignColumns: [
+        plannerTeamPositionTable.churchId,
+        plannerTeamPositionTable.teamId,
+        plannerTeamPositionTable.id,
+      ],
+    }),
+    check(
+      'planner_position_team_link',
+      sql`num_nonnulls(${table.teamId}, ${table.teamPositionId}, ${table.seat}) = 0 or
+      (num_nonnulls(${table.teamId}, ${table.teamPositionId}, ${table.seat}) = 3 and ${table.seat} between 1 and 100)`,
+    ),
+    index('planner_position_team_idx').on(table.churchId, table.teamId, table.teamPositionId),
     index('planner_position_plan_idx').on(table.churchId, table.planId),
     index('planner_position_user_idx').on(table.churchId, table.userId),
   ],

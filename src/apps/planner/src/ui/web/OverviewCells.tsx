@@ -30,7 +30,9 @@ export type MatrixLinks = {
 type Target = Pick<PlannerView, 'panel' | 'serviceId' | 'itemId' | 'positionId'>;
 
 function roleKey(role: OverviewRole) {
-  return JSON.stringify([positionGroup(role.group), role.name]);
+  return role.teamId
+    ? JSON.stringify([role.teamId, role.teamPositionId, role.seat])
+    : JSON.stringify([positionGroup(role.group), role.name]);
 }
 
 type Slot = 'opening' | MusicPlacement | 'additional_songs';
@@ -405,6 +407,7 @@ function PositionLinks(props: {
     const details = [
       role.group ?? t('ungrouped'),
       role.name,
+      role.seat,
       role.serviceId ? service.time : t('all_services'),
       roles.length > 1 && t('item_occurrence', { current: index + 1, total: roles.length }),
     ];

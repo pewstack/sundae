@@ -254,6 +254,36 @@ describe(ServiceTeam, () => {
     expect(schedule).not.toHaveBeenCalled();
   });
 
+  it('limits the volunteer picker to positions on teams the delegate leads', async () => {
+    const rights = plannerRights({
+      'planner.plans': ['read'],
+      'planner.drafts': ['read'],
+      'planner.scheduling': ['read'],
+      'planner.teamAssignments': ['write'],
+    });
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue([{ ...ben, ...flags }]);
+    const options = { rights, candidates, view: linked };
+    const position: TeamPosition = {
+      ...slides,
+      teamId: 'team',
+      teamPositionId: 'role',
+      seat: 1,
+      volunteer: grace,
+      status: 'assigned',
+      led: true,
+    };
+    const screen = await render(board({ ...options, positions: [position] }));
+    const clear = page.getByRole('button', { name: 'Clear assignment' });
+    await expect.element(page.getByRole('radio', { name: /Ben Hall/u })).toBeVisible();
+    await expect.element(clear).toBeEnabled();
+    await expect
+      .element(page.getByRole('button', { name: 'Send request' }))
+      .not.toBeInTheDocument();
+    await screen.rerender(board({ ...options, positions: [{ ...position, led: false }] }));
+    await expect.element(clear).not.toBeInTheDocument();
+    await expect.element(page.getByRole('radio')).not.toBeInTheDocument();
+  });
+
   it('lets a request sender contact an assigned volunteer without changing the team', async () => {
     const candidates = vi.fn<CandidateAction>();
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
@@ -568,6 +598,34 @@ describe(ServiceTeam, () => {
     expect(schedule).toHaveBeenCalledExactlyOnceWith({ ...target, type: 'assign', userId: null });
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
     await expect.element(page.getByRole('tab', { name: 'Teams' })).not.toBeInTheDocument();
+  });
+
+  it('adds linked positions without submitting an editable group label', async () => {
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const ministries = [
+      {
+        name: 'Production',
+        version: 2,
+        id: 'team',
+        positions: [{ id: 'sound', name: 'Sound', needed: 2 }],
+      },
+    ];
+    await render(board({ schedule, team: { positions: [slides], ministries } }));
+    const panel = page.getByRole('tabpanel', { name: 'Teams' });
+    await panel.getByRole('button', { name: 'Add position', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabelText('Ministry team').selectOptions('team');
+    await dialog.getByLabelText('Position', { exact: true }).selectOptions('sound');
+    await dialog.getByRole('button', { name: 'Add position' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      type: 'ministry',
+      id: plan.id,
+      version: plan.version,
+      serviceId: null,
+      teamId: 'team',
+      teamVersion: 2,
+      teamPositionId: 'sound',
+    });
   });
 
   it('adds a position in the selected team and time and regroups by ID only', async () => {

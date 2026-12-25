@@ -1,7 +1,12 @@
 import { plannerRights } from '@sundae/app-planner/permissions';
 import type { AppDefinition, createNavigationResolver, PermissionSet } from '@sundae/libs/registry';
 import { allows, normalizeAppPath } from '@sundae/libs/registry';
-import { plannerHistorySection, plannerOpeningsSection, plannerTemplatesSection } from './AppMenus';
+import {
+  plannerHistorySection,
+  plannerOpeningsSection,
+  plannerTeamsSection,
+  plannerTemplatesSection,
+} from './AppMenus';
 
 /**
  * Resolves the dashboard menu before sending destinations to the client.
@@ -39,6 +44,7 @@ export function resolveDashboardApps<Key extends string>(options: {
       (section) =>
         (section.path !== plannerHistorySection.path ||
           (accessible.has('songs') && planner.canViewHistory)) &&
+        (section.path !== plannerTeamsSection.path || planner.canManageTeams) &&
         (section.path !== plannerTemplatesSection.path || planner.canViewTemplates) &&
         (section.path !== plannerOpeningsSection.path || planner.canViewTeam),
     );

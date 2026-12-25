@@ -20,3 +20,9 @@ export {
   setChurchTimezone,
   updateChurch,
 } from './ChurchStore';
+export {
+  churchTeams,
+  churchTeamMembers,
+  saveChurchTeam,
+  saveChurchTeamMember,
+} from './ChurchTeams';

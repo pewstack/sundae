@@ -125,6 +125,51 @@ test.describe('Drizzle migrations', () => {
     });
   });
 
+  test('keeps accepted labeled positions and explicit scheduling grants on the team upgrade', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 11);
+      const grant = {
+        'planner.plans': ['read'],
+        'planner.drafts': ['read'],
+        'planner.scheduling': ['read', 'write'],
+      };
+      await db.$client.query(`
+        INSERT INTO "user" (id, name, email) VALUES ('volunteer', 'Grace', 'grace@example.com');
+        INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
+        INSERT INTO church (id, name, slug, organization_id) VALUES ('north', 'North', 'north', 'org');
+        INSERT INTO church_role (id, church_id, name, permission)
+          VALUES ('coordinator', 'north', 'coordinator', '${JSON.stringify(grant)}');
+        INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
+          VALUES ('north', 'sunday', 'Sunday', '', 'UTC', '09:00');
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+          VALUES ('north', 'plan', 'sunday', CURRENT_DATE, 'UTC', 'Sunday', '', '', '', '', '[]');
+        INSERT INTO planner_position (church_id, plan_id, id, name, group_label, user_id, membership, request_id, status)
+          VALUES ('north', 'plan', 'keys', 'Keys', 'Band', 'volunteer', '["org-member","member"]', 'request', 'accepted');
+      `);
+      await migrateTwice(db);
+      await db.$client.query(
+        "INSERT INTO church_team (church_id, id, name) VALUES ('north', 'band', 'Band')",
+      );
+      const rows = await db.$client.query(
+        'SELECT group_label, user_id, membership, request_id, status, team_id, team_position_id, seat FROM planner_position',
+      );
+      expect(rows.rows).toEqual([
+        {
+          group_label: 'Band',
+          user_id: 'volunteer',
+          membership: '["org-member","member"]',
+          request_id: 'request',
+          status: 'accepted',
+          team_id: null,
+          team_position_id: null,
+          seat: null,
+        },
+      ]);
+      const roles = await db.$client.query('SELECT permission::jsonb AS grant FROM church_role');
+      expect(roles.rows).toEqual([{ grant }]);
+    });
+  });
+
   test('preserves the church logo when upgrading to Planner from main', async () => {
     await withPostgres(async (db) => {
       await migrateThrough(db, 2);

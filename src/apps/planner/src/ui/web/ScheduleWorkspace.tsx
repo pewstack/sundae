@@ -140,7 +140,7 @@ function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: OpenP
       <DateLabel id={dateId} date={duty.date} />
       <div className="flex flex-wrap items-center gap-2" aria-live="polite">
         <h3 id={roleId} className="text-heading-3 text-heading">
-          {[positionGroup(duty.group), duty.name].filter(Boolean).join(' · ')}
+          {[positionGroup(duty.group), duty.name, duty.seat].filter(Boolean).join(' · ')}
         </h3>
         {duty.cancelled ? (
           <Alert variant="warning">{t('cancelled')}</Alert>
@@ -182,9 +182,10 @@ function RequestRow(props: { duty: Duty; onChange: ScheduleAction; onPlan: OpenP
       <div className="flex flex-wrap gap-2">
         {!duty.cancelled && duty.status === 'pending' && (
           <>
+            {duty.ineligible && <Alert variant="warning">{t('cannot_accept')}</Alert>}
             <Button
               aria-describedby={`${roleId} ${dateId}`}
-              disabled={busy}
+              disabled={busy || duty.ineligible}
               onClick={() => {
                 void submit({
                   ...target,
@@ -269,7 +270,9 @@ function Openings(props: { entries: Opening[]; onPlan: OpenPlan }) {
                 {service} · {time}
               </span>
               <span className="flex flex-wrap items-center gap-2 text-heading-4">
-                {[positionGroup(position.group), position.name].filter(Boolean).join(' · ')}
+                {[positionGroup(position.group), position.name, position.seat]
+                  .filter(Boolean)
+                  .join(' · ')}
                 <PositionStatus entry={position} />
               </span>
               {position.volunteer?.name}

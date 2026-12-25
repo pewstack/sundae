@@ -11,6 +11,7 @@ import {
 } from '@sundae/design-system/components/dialog';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
+import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Progress } from '@sundae/design-system/components/progress';
 import { cn } from '@sundae/design-system/lib/utils';
 import { ChevronDownIcon, PlusIcon } from 'lucide-react';
@@ -41,6 +42,7 @@ export type TeamProps = {
 function AddPosition(
   props: TeamProps & {
     group: string | null;
+    teamId?: string;
     version: number;
     serviceId?: string;
     onClose: () => void;
@@ -48,9 +50,27 @@ function AddPosition(
 ) {
   const t = useTranslations('Planner');
   const [name, setName] = useState('');
+  const [teamId, setTeamId] = useState(props.teamId ?? '');
+  const [roleId, setRoleId] = useState('');
+  const ministry = props.team.ministries?.find((row) => row.id === teamId);
   const [group, setGroup] = useState(props.group ?? '');
   const [serviceId, setServiceId] = useState(props.serviceId ?? '');
   const { version, save } = props;
+  const target = { id: props.plan.id, version, serviceId: serviceId || null };
+  const full =
+    ministry &&
+    !roleId &&
+    ministry.positions.every(
+      (role) =>
+        props.team.positions.filter(
+          (slot) =>
+            slot.teamId === ministry.id &&
+            slot.teamPositionId === role.id &&
+            slot.serviceId === target.serviceId &&
+            slot.seat &&
+            slot.seat <= role.needed,
+        ).length >= role.needed,
+    );
   const stale = version !== props.plan.version;
   const error = stale ? 'conflict' : save.errorFor();
   return (
@@ -73,31 +93,77 @@ function AddPosition(
             event.preventDefault();
             if (
               !stale &&
-              (await save.submit({
-                type: 'position',
-                id: props.plan.id,
-                version,
-                name: name.trim(),
-                serviceId: serviceId || null,
-                group: positionGroup(group),
-              }))
+              (await save.submit(
+                ministry
+                  ? {
+                      type: 'ministry',
+                      ...target,
+                      teamId: ministry.id,
+                      teamVersion: ministry.version,
+                      teamPositionId: roleId || undefined,
+                    }
+                  : {
+                      type: 'position',
+                      ...target,
+                      name: name.trim(),
+                      group: positionGroup(group),
+                    },
+              ))
             ) {
               props.onClose();
             }
           }}
         >
           <fieldset className="grid min-w-0 gap-3" disabled={save.disabled || stale}>
-            <Field label={t('position')}>
-              <Input
-                required
-                maxLength={100}
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value);
-                }}
-              />
-            </Field>
-            <GroupField team={props.team} value={group} onChange={setGroup} />
+            {props.team.ministries?.length && (
+              <Field label={t('ministry')}>
+                <NativeSelect
+                  value={teamId}
+                  onChange={(event) => {
+                    setTeamId(event.target.value);
+                    setRoleId('');
+                  }}
+                >
+                  <NativeSelectOption value="">{t('custom_position')}</NativeSelectOption>
+                  {props.team.ministries.map((row) => (
+                    <NativeSelectOption key={row.id} value={row.id}>
+                      {row.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
+            {ministry ? (
+              <Field label={t('position')} description={full ? t('defaults_present') : undefined}>
+                <NativeSelect
+                  value={roleId}
+                  onChange={(event) => {
+                    setRoleId(event.target.value);
+                  }}
+                >
+                  <NativeSelectOption value="">{t('team_defaults')}</NativeSelectOption>
+                  {ministry.positions.map((row) => (
+                    <NativeSelectOption key={row.id} value={row.id}>
+                      {row.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+            ) : (
+              <>
+                <Field label={t('position')}>
+                  <Input
+                    required
+                    maxLength={100}
+                    value={name}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                    }}
+                  />
+                </Field>
+                <GroupField team={props.team} value={group} onChange={setGroup} />
+              </>
+            )}
             <TeamTime
               plan={props.plan}
               value={serviceId}
@@ -113,7 +179,7 @@ function AddPosition(
             <Button
               type="submit"
               loading={save.pending}
-              disabled={!name.trim() || stale || save.disabled}
+              disabled={(ministry ? Boolean(full) : !name.trim()) || stale || save.disabled}
             >
               {t('add_position')}
             </Button>
@@ -170,6 +236,7 @@ function PositionRow(props: {
         <span className="grid min-w-0 gap-1">
           <span className="flex flex-wrap items-baseline gap-x-2 text-body-sm">
             {entry.name}
+            {entry.seat && ` · ${entry.seat}`}
             <span className="text-caption text-subtle-foreground">
               {slot ? [slot.time, slot.label].filter(Boolean).join(' · ') : t('all_services')}
             </span>
@@ -229,6 +296,7 @@ function PositionGroup(props: {
           >
             <ChevronDownIcon className={expanded ? undefined : '-rotate-90'} aria-hidden="true" />
             {group}
+            {props.entries[0]?.teamId && <Badge variant="secondary">{t('ministry')}</Badge>}
             {!props.plan.cancelled && (
               <span className="text-body-sm" data-numeric>
                 <span aria-hidden="true">
@@ -282,6 +350,7 @@ export function ServiceTeam(
   const board = useRef<HTMLElement>(null);
   const [add, setAdd] = useState<{
     group: string | null;
+    teamId?: string;
     button: HTMLButtonElement;
     version: number;
   }>();
@@ -313,16 +382,21 @@ export function ServiceTeam(
           <PositionGroup
             key={group ?? ''}
             plan={plan}
-            group={group}
+            group={positionGroup(entries[0]?.group)}
             entries={entries}
             selected={props.selected}
             disabled={props.save.disabled}
             focus={props.focus?.group === group ? props.focus : undefined}
             onSelect={props.onSelect}
             onAdd={
-              canAdd
+              canAdd && !entries[0]?.unlinked
                 ? (button) => {
-                    setAdd({ group, button, version: plan.version });
+                    setAdd({
+                      group: positionGroup(entries[0]?.group),
+                      teamId: entries[0]?.teamId ?? undefined,
+                      button,
+                      version: plan.version,
+                    });
                   }
                 : undefined
             }
@@ -346,6 +420,8 @@ export function ServiceTeam(
         <AddPosition
           {...props}
           group={add.group}
+          teamId={add.teamId}
+          serviceId={props.serviceId}
           version={add.version}
           onClose={() => {
             setAdd(undefined);

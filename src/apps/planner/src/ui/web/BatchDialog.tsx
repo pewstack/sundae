@@ -200,6 +200,9 @@ function RotationFields(props: {
   }
   const index = team.roles.findIndex(
     (row) =>
+      row.teamId === rule.teamId &&
+      row.teamPositionId === rule.teamPositionId &&
+      row.seat === rule.seat &&
       row.name === rule.name &&
       positionGroup(row.group) === positionGroup(rule.group) &&
       row.time === rule.time &&
@@ -217,15 +220,23 @@ function RotationFields(props: {
           onChange={(event) => {
             const role = team.roles[Number(event.target.value)];
             if (role) {
-              update({ ...rule, ...role, group: positionGroup(role.group) });
+              update({
+                type: 'rotate',
+                from: rule.from,
+                to: rule.to,
+                every: rule.every,
+                users: [],
+                ...role,
+                group: positionGroup(role.group),
+              });
             }
           }}
         >
           {team.roles.map((row, i) => (
             <NativeSelectOption value={i} key={JSON.stringify(row)}>
               {types.find((type) => type.id === row.serviceTypeId)?.name} ·{' '}
-              {positionGroup(row.group) ?? t('ungrouped')} · {row.name} ·{' '}
-              {row.time ?? t('all_services')}
+              {positionGroup(row.group) ?? t('ungrouped')} · {row.name}
+              {row.seat && ` · ${row.seat}`} · {row.time ?? t('all_services')}
             </NativeSelectOption>
           ))}
         </NativeSelect>
@@ -244,26 +255,31 @@ function RotationFields(props: {
       </Field>
       <fieldset className="grid gap-1">
         <legend className="text-label">{t('rotation_order')}</legend>
-        {team.people.map(({ userId, name }) => {
-          const turn = rule.users.indexOf(userId);
-          return (
-            <Label key={userId} className="cursor-pointer py-1">
-              <Checkbox
-                checked={turn !== -1}
-                onCheckedChange={(checked) => {
-                  update({
-                    ...rule,
-                    users: checked
-                      ? [...rule.users, userId]
-                      : rule.users.filter((id) => id !== userId),
-                  });
-                }}
-              />
-              {name || t('unnamed')}
-              {turn !== -1 && <Badge variant="secondary">{turn + 1}</Badge>}
-            </Label>
-          );
-        })}
+        {team.people
+          .filter(
+            (row) =>
+              !rule.teamPositionId || team.eligible?.[rule.teamPositionId]?.includes(row.userId),
+          )
+          .map(({ userId, name }) => {
+            const turn = rule.users.indexOf(userId);
+            return (
+              <Label key={userId} className="cursor-pointer py-1">
+                <Checkbox
+                  checked={turn !== -1}
+                  onCheckedChange={(checked) => {
+                    update({
+                      ...rule,
+                      users: checked
+                        ? [...rule.users, userId]
+                        : rule.users.filter((id) => id !== userId),
+                    });
+                  }}
+                />
+                {name || t('unnamed')}
+                {turn !== -1 && <Badge variant="secondary">{turn + 1}</Badge>}
+              </Label>
+            );
+          })}
       </fieldset>
     </>
   );
@@ -297,8 +313,8 @@ function ReviewDates(props: {
       )}
       {rule.type === 'rotate' && (
         <p className="text-heading-4">
-          {positionGroup(rule.group) ?? t('ungrouped')} · {rule.name} ·{' '}
-          {rule.time ?? t('all_services')}
+          {positionGroup(rule.group) ?? t('ungrouped')} · {rule.name}
+          {rule.seat && ` · ${rule.seat}`} · {rule.time ?? t('all_services')}
         </p>
       )}
       {schedule && (

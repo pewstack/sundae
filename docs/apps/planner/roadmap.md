@@ -96,6 +96,10 @@ Implemented for church accounts in the dashboard. [Schedule volunteers](./index.
 
 **Release check.** With Songs disabled, have a reader mark a rehearsal date unavailable. Review the warning in Teams. Assign them to one service and change the team. Verify that the assignment stays unsent. Send a request before publication and check the reader’s phone for the correct times and no private draft text. Remind, decline, replace and send again. Check that coverage rises only after acceptance. Link the position to an item and publish. Verify that a later replacement leaves the approved leader unchanged. Check that copies and templates keep groups and start with open positions and no messages. Repeat after withdrawing access and in another church. Test provider acceptance and failed delivery with a test transport.
 
+### Ministry teams
+
+[Permanent teams](./index.md#ministry-teams) use current church accounts. Verify a team shared between two service types with several leaders, a volunteer qualified for two roles and two people needed in one role. Rotate one place, deactivate a member, and confirm the candidate list changes without rewriting accepted assignments. Give one leader only scoped assignment access. Verify they cannot request replies, assign another team or staff a custom position carrying the same label. Remove and re-add a church membership and confirm the previous team membership is gone.
+
 The automated tests use local accounts and disposable databases. Live delivery and volunteer experience still need field verification.
 
 ## Planner 1.2. Multi-week planning {#multi-week-pilot}

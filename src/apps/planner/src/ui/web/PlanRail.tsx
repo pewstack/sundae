@@ -112,7 +112,10 @@ function Coverage(props: { team: Team; onTeams: (group?: string | null) => void 
             }}
           >
             <UsersIcon aria-hidden="true" />
-            <span className="min-w-0 flex-1">{group ?? t('ungrouped')}</span>
+            <span className="min-w-0 flex-1">
+              {entries[0]?.group ?? t('ungrouped')}
+              {entries[0]?.teamId && ` · ${t('ministry')}`}
+            </span>
             <span aria-hidden="true" data-numeric>
               {coverage.count}/{coverage.total}
             </span>

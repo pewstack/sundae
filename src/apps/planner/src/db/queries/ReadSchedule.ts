@@ -22,6 +22,7 @@ import {
 } from '../index';
 import { calendarGeneration } from './Digest';
 import { dutyWarnings, positionSlots } from './DutyWarnings';
+import { ministries, availableTeams, staffingAccess } from './Ministries';
 import { pageSize } from './PlanIndex';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import { roster, assignee, locksSchedule, positionsFor, staffingRole } from './Volunteers';
@@ -114,6 +115,7 @@ async function dutyRows(
   const query = db
     .select({
       position,
+      serviceTypeId: plan.serviceTypeId,
       date: plan.date,
       times: plan.times,
       timezone: plan.timezone,
@@ -315,6 +317,40 @@ async function board(scope: BoardScope, now = Date.now()) {
   return { result, dates, accounts, hasNext: data.hasNext };
 }
 
+async function ministryBoard(
+  scope: ChurchScope & { userId: string; active: Plan },
+  data: {
+    accounts: Accounts;
+    positions: TeamPosition[];
+    withdrawOnly?: boolean;
+  },
+): Promise<Team> {
+  const { active, userId } = scope;
+  const { accounts, positions, withdrawOnly } = data;
+  const canAdd = !withdrawOnly && accounts.get(userId)?.rights.canManagePositions;
+  const ids = canAdd ? undefined : positions.flatMap((row) => (row.teamId ? [row.teamId] : []));
+  const teams = await ministries({ ...scope, accounts, ids });
+  const choices = canAdd ? availableTeams(teams, active.serviceTypeId) : [];
+  for (const entry of positions) {
+    if (entry.teamId) {
+      const access = staffingAccess({
+        teams,
+        userId,
+        serviceTypeId: active.serviceTypeId,
+        target: entry,
+      });
+      entry.led = access.led;
+      entry.unlinked = access.unlinked;
+      entry.ineligible = Boolean(entry.volunteer && !access.eligible(entry.volunteer.userId));
+    }
+  }
+  return {
+    positions,
+    ...(withdrawOnly && { withdrawOnly }),
+    ...(choices.length && { ministries: choices }),
+  };
+}
+
 async function readLockedTeam(
   scope: ChurchScope & { userId: string; active: Plan },
 ): Promise<Team | undefined> {
@@ -328,14 +364,15 @@ async function readLockedTeam(
   if (!accounts.get(scope.userId)?.rights.canViewTeam) {
     return undefined;
   }
-  return {
+  return await ministryBoard(scope, {
+    accounts,
     withdrawOnly: true,
     positions: visible.map((row) => ({
       ...positionDetails(row, assignee(row, accounts)),
       overlap: false,
       unavailable: false,
     })),
-  };
+  });
 }
 
 export async function readTeam(
@@ -358,7 +395,10 @@ export async function readTeam(
       endedServiceIds: active.times
         .filter((slot) => slot.kind === 'service' && !dutyTimes(times, slot.id).length)
         .map((slot) => slot.id),
-      positions: data.result.map(({ entry }) => entry),
+      ...(await ministryBoard(scope, {
+        accounts: data.accounts,
+        positions: data.result.map(({ entry }) => entry),
+      })),
     },
   };
 }
@@ -367,6 +407,57 @@ const readOnly = {
   isolationLevel: 'repeatable read',
   accessMode: 'read only',
 } as const;
+
+async function personalDuties(
+  scope: ChurchScope & { userId: string },
+  data: NonNullable<Awaited<ReturnType<typeof board>>>,
+) {
+  const { userId } = scope;
+  const ids = data.result.flatMap(({ entry }) =>
+    entry.teamId && entry.status === 'pending' ? [entry.teamId] : [],
+  );
+  const teams = await ministries({ ...scope, accounts: data.accounts, ids });
+  const duties: Duty[] = [];
+  for (const { row, entry, warnings, times } of data.result) {
+    const { status, requestId, name, planId } = row.position;
+    if (requestId && status && status !== 'assigned') {
+      const ineligible =
+        status === 'pending' &&
+        entry.teamId &&
+        !staffingAccess({
+          teams,
+          userId,
+          serviceTypeId: row.serviceTypeId,
+          target: entry,
+        }).eligible(userId);
+      duties.push({
+        ...(entry.seat && { seat: entry.seat }),
+        ...(ineligible && { ineligible: true }),
+        id: planId,
+        serviceId: row.position.serviceId,
+        requestId,
+        name,
+        group: entry.group,
+        status,
+        ...warnings,
+        date: row.date,
+        timezone: row.timezone,
+        venue: row.venue,
+        cancelled: row.cancelled,
+        published: Boolean(row.published),
+        remindedAt: entry.reminder ? entry.lastSent : undefined,
+        times: times.map(({ id, dayOffset, time, kind, minutes }) => ({
+          id,
+          dayOffset,
+          time,
+          kind,
+          minutes,
+        })),
+      });
+    }
+  }
+  return duties;
+}
 
 export async function readPersonalSchedule(
   options: ReadScope & { page?: number },
@@ -380,34 +471,10 @@ export async function readPersonalSchedule(
     if (!data) {
       return null;
     }
-    const duties: Duty[] = [];
-    for (const { row, entry, warnings, times } of data.result) {
-      const { status, requestId, name, planId } = row.position;
-      if (requestId && status && status !== 'assigned') {
-        duties.push({
-          id: planId,
-          serviceId: row.position.serviceId,
-          requestId,
-          name,
-          group: entry.group,
-          status,
-          ...warnings,
-          date: row.date,
-          timezone: row.timezone,
-          venue: row.venue,
-          cancelled: row.cancelled,
-          published: Boolean(row.published),
-          remindedAt: entry.reminder ? entry.lastSent : undefined,
-          times: times.map(({ id, dayOffset, time, kind, minutes }) => ({
-            id,
-            dayOffset,
-            time,
-            kind,
-            minutes,
-          })),
-        });
-      }
-    }
+    const duties = await personalDuties(
+      { db, churchId: options.churchId, userId: options.userId },
+      data,
+    );
     const [feed] = await db
       .select({ membership: calendar.membership, digest: calendar.digest })
       .from(calendar)

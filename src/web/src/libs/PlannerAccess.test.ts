@@ -2,6 +2,8 @@ import { captureException, captureRequestError } from '@sentry/nextjs';
 import type { OrderItem, Plan, PlannerSnapshot, Rotation } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
+  changeMinistry,
+  readMinistries,
   changePlanner,
   changeSchedule,
   copyItems,
@@ -30,6 +32,7 @@ import { getSession } from './Auth';
 import { getChurchSettings } from './ChurchApps';
 import { getDashboardSession, getWorkspace } from './DashboardContext';
 import {
+  getMinistryAccess,
   getOverviewAccess,
   getPlannerAccess,
   getScheduleAccess,
@@ -169,6 +172,51 @@ describe(getPlannerAccess, () => {
     churchId: church.id,
     organizationId: church.organizationId,
   };
+
+  it('rechecks team management on every directory submission', async () => {
+    grant({ ...teamReader, 'planner.teams': ['write'] });
+    vi.mocked(readMinistries).mockResolvedValue({ teams: [], types: [], people: [] });
+    const { onSave } = await getMinistryAccess(params);
+    const change = {
+      type: 'team' as const,
+      id: crypto.randomUUID(),
+      name: 'Production',
+      version: 0,
+      serviceTypeIds: [],
+    };
+    vi.mocked(changeMinistry).mockResolvedValue('ok');
+    await expect(onSave(change)).resolves.toBe('ok');
+    grant(coordinator);
+    await expect(onSave(change)).resolves.toBe('unavailable');
+    expect(changeMinistry).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ change, churchId: church.id, userId: 'planner' }),
+    );
+  });
+
+  it.each([
+    { grantKey: 'planner.teamAssignments', allowed: assign, denied: message },
+    { grantKey: 'planner.teamRequests', allowed: message, denied: assign },
+  ])('limits $grantKey to the led positions on the page', async ({ grantKey, allowed, denied }) => {
+    grant({ ...teamReader, [grantKey]: ['write'] });
+    const position = {
+      id: positionId,
+      led: true,
+      name: 'Sound',
+      serviceId: null,
+      status: 'open',
+      overlap: false,
+      unavailable: false,
+    } as const;
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team: { positions: [position] } });
+    vi.mocked(changeSchedule).mockResolvedValue('ok');
+    const { actions } = await getPlannerAccess(params, teams);
+    await expect(actions.schedule?.(allowed)).resolves.toBe('ok');
+    await expect(actions.schedule?.({ ...allowed, positionId: crypto.randomUUID() })).resolves.toBe(
+      'unavailable',
+    );
+    await expect(actions.schedule?.(denied)).resolves.toBe('unavailable');
+    expect(changeSchedule).toHaveBeenCalledOnce();
+  });
 
   it('keeps team readers out of assignment and messaging actions', async () => {
     grant(teamReader);

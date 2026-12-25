@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, PlanTime, Recurrence } from '../../contracts';
 import { recurrenceDates } from '../../MultiWeek';
 import { copySchedule, revisionIds, validOrderScope } from '../../Order';
+import { mayAssign } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { batchSchema } from '../../validations';
 import {
@@ -12,6 +13,7 @@ import {
   plannerTemplateTable as template,
 } from '../index';
 import { digest } from './Digest';
+import { draftPositions } from './Ministries';
 import type { Scope } from './Music';
 import { reusableOrder } from './Music';
 import { rotate } from './Rotation';
@@ -104,7 +106,8 @@ async function repeat(
     .select()
     .from(service)
     .where(and(eq(service.churchId, churchId), eq(service.id, serviceTypeId)))
-    .for('update');
+    // Team edits may add a foreign key to this type while a batch waits for their roster.
+    .for('no key update');
   const [base] = templateId
     ? await db
         .select()
@@ -145,11 +148,16 @@ async function repeat(
   if (!validOrderScope(order, times)) {
     return 'invalid_order';
   }
+  const positions = await draftPositions(scope, { serviceTypeId, positions: base?.positions });
+  if (typeof positions === 'string') {
+    return positions;
+  }
+  const definitions = positions.map(({ id: _id, ...definition }) => definition);
   const manual = base ? revisionIds(base.order).length - revisionIds(order).length : 0;
   const { lessons, ...rule } = input;
   const review: BatchReview = {
     fingerprint: await digest(
-      JSON.stringify([churchId, rule, type.version, pending, revisionIds(order)]),
+      JSON.stringify([churchId, rule, type.version, pending, revisionIds(order), definitions]),
     ),
     schedule: { timezone, venue, times, manual },
     dates: dates.map((date) => ({ date, skip: taken.has(date) ? 'duplicate_date' : undefined })),
@@ -168,7 +176,7 @@ async function repeat(
     pending,
     timezone,
     venue,
-    schedule: { times, order, positions: base?.positions },
+    schedule: { times, order, positions },
   });
   return 'ok';
 }
@@ -190,7 +198,7 @@ export async function planBatch(options: {
     return 'invalid';
   }
   const { data } = parsed;
-  if (data.type === 'repeat' ? !options.rights.canCreate : !options.rights.canAssign) {
+  if (data.type === 'repeat' ? !options.rights.canCreate : !mayAssign(options.rights)) {
     return 'unavailable';
   }
   return await options.db.transaction(async (db) => {

@@ -1289,3 +1289,44 @@ test.describe('Planner dispatch', () => {
     });
   });
 });
+
+test.describe('Ministry scheduling', () => {
+  test('stops a provider retry when the leader loses the team during backoff', async () => {
+    await withPostgres(async (db) => {
+      const { id, positionId } = await assignReader(db);
+      await db.$client.query(`
+        UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read"],"planner.teamRequests":["write"]}'
+          WHERE id = 'north-editor';
+        INSERT INTO church_team (church_id, id, name) VALUES ('north', 'band', 'Band');
+        INSERT INTO church_team_member (church_id, team_id, user_id, organization_member_id, church_member_id, active, leader) VALUES
+          ('north', 'band', 'reader', 'two', 'north-reader', true, false),
+          ('north', 'band', 'musician', 'three', 'north-musician', true, true);
+        INSERT INTO planner_service_team (church_id, team_id, service_type_id)
+          SELECT church_id, 'band', service_type_id FROM planner_plan;
+        INSERT INTO planner_team_position (church_id, team_id, id, name, needed) VALUES ('north', 'band', 'keys', 'Piano', 1);
+        INSERT INTO planner_qualification (church_id, team_id, user_id, position_id) VALUES ('north', 'band', 'reader', 'keys');
+        UPDATE planner_position SET team_id='band', team_position_id='keys', seat=1;
+      `);
+      const provider = rateLimitedDispatch();
+      const request = changeSchedule({
+        db,
+        churchId: 'north',
+        userId: 'musician',
+        locale: 'en',
+        change: { type: 'request', id, version: 1, positionId },
+        reviewedWarnings: [{ id: positionId, overlap: false, unavailable: false }],
+        dispatch: provider.dispatch,
+      });
+      try {
+        expect(await Promise.race([provider.paused, request])).toBe(2000);
+        await db.$client.query(
+          "UPDATE church_team_member SET leader=false WHERE user_id='musician'",
+        );
+      } finally {
+        provider.resume();
+      }
+      expect(await request).toBe('unavailable');
+      expect(provider.attempts()).toBe(1);
+    });
+  });
+});

@@ -261,6 +261,7 @@ const menu = (options: {
   create?: boolean;
   history?: boolean;
   schedule?: boolean;
+  teams?: boolean;
   songs?: boolean;
 }) => {
   const catalog = createAppCatalog({ installed: [plannerApp, songsApp], offered: options.offered });
@@ -276,6 +277,7 @@ const menu = (options: {
           ...(options.create ? { 'planner.creation': ['write'] } : {}),
           ...(options.history ? { 'planner.history': ['read'] } : {}),
           ...(options.songs ? { 'songs.library': ['read'] } : {}),
+          ...(options.teams ? { 'planner.teams': ['write'] } : {}),
           ...(options.schedule ? { 'planner.scheduling': ['read'] } : {}),
         }
       : {},
@@ -303,6 +305,21 @@ describe('Planner navigation', () => {
     expect(menu({ ...active, offered: [] })).toStrictEqual([]);
     expect(menu({ ...active, enabledIds: [] })).toStrictEqual([]);
     expect(menu({ ...active, read: false })).toStrictEqual([]);
+  });
+
+  it('shows ministry management only with explicit team and scheduling grants', () => {
+    const grant = {
+      offered: ['planner'],
+      enabledIds: ['planner'],
+      read: true,
+      drafts: true,
+      schedule: true,
+      teams: true,
+    };
+    const paths = (options: typeof grant) => menu(options)[0]?.sections.map((entry) => entry.path);
+    expect(paths(grant)).toContain('/planner/teams');
+    expect(paths({ ...grant, schedule: false })).not.toContain('/planner/teams');
+    expect(paths({ ...grant, teams: false })).not.toContain('/planner/teams');
   });
 
   it('requires history access and an enabled readable library', () => {

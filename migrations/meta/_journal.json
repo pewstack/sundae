@@ -85,6 +85,13 @@
       "when": 1798188240000,
       "tag": "0011_planner_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798196188178,
+      "tag": "0012_ministry_teams",
+      "breakpoints": true
     }
   ]
 }

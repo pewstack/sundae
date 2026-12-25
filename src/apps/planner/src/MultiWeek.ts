@@ -135,9 +135,12 @@ function matchPosition(source: Schedule, destination: Schedule, id: string): str
   const group = positionGroup(row.group);
   const matches = destination.positions.filter(
     (entry) =>
-      entry.name === row.name &&
-      positionGroup(entry.group) === group &&
-      entry.serviceId === serviceId,
+      entry.serviceId === serviceId &&
+      (row.teamId
+        ? entry.teamId === row.teamId &&
+          entry.teamPositionId === row.teamPositionId &&
+          entry.seat === row.seat
+        : !entry.teamId && entry.name === row.name && positionGroup(entry.group) === group),
   );
   return matches.length === 1 ? matches[0]?.id : undefined;
 }

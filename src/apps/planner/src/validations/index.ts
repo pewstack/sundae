@@ -1,7 +1,13 @@
 import { TimezoneValidation as timezone } from '@sundae/app-churches/validations';
 import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
-import type { CandidateRequest, HistoryQuery, PlannerChange, ScheduleChange } from '../contracts';
+import type {
+  MinistryChange,
+  CandidateRequest,
+  HistoryQuery,
+  PlannerChange,
+  ScheduleChange,
+} from '../contracts';
 import { songPageSize } from '../History';
 import { kinds, maxItems, placements, safeResource, sections, validPlacement } from '../Order';
 import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
@@ -187,6 +193,14 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
     serviceId: id.nullable(),
   }),
   z.strictObject({
+    type: z.literal('ministry'),
+    ...target,
+    teamId: id,
+    teamVersion: version.positive(),
+    teamPositionId: id.optional(),
+    serviceId: id.nullable(),
+  }),
+  z.strictObject({
     type: z.literal('regroup'),
     ...target,
     positionId: id,
@@ -208,36 +222,74 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
 const weeks = z.int().min(1).max(12);
 const unique = (values: string[]) => new Set(values).size === values.length;
 
-export const batchSchema = z.discriminatedUnion('type', [
+export const ministrySchema = z.discriminatedUnion('type', [
   z.strictObject({
-    type: z.literal('repeat'),
-    serviceTypeId: id,
-    templateId: id.optional(),
-    first: date,
-    lessons: z
-      .record(date, z.strictObject({ theme: text(200), scripture: text(500) }))
-      .refine((value) => Object.keys(value).length <= 52)
-      .optional(),
-    weeks,
-    end: z.union([
-      z.strictObject({ count: z.int().min(1).max(52) }),
-      z.strictObject({ until: date }),
-    ]),
-    series: text(160),
-    season: text(160),
-  }),
-  z.strictObject({
-    type: z.literal('rotate'),
-    serviceTypeId: id,
+    type: z.literal('team'),
+    id,
+    version,
     name: text(100).min(1),
-    group,
-    time: time.nullable(),
-    from: date,
-    to: date,
-    every: weeks,
-    users: z.array(text(255).min(1)).min(1).max(52).refine(unique),
+    serviceTypeIds: z.array(id).max(500).refine(unique),
   }),
-]);
+  z.strictObject({
+    type: z.literal('role'),
+    ...target,
+    positionId: id.optional(),
+    name: text(100).min(1),
+    needed: z.int().min(1).max(100),
+  }),
+  z.strictObject({
+    type: z.literal('member'),
+    ...target,
+    userId: text(255).min(1),
+    generation: z.string().length(64),
+    active: z.boolean(),
+    leader: z.boolean(),
+    positionIds: z.array(id).max(100).refine(unique),
+  }),
+]) satisfies z.ZodType<MinistryChange>;
+
+const rotationLink = {
+  teamId: id.optional(),
+  teamPositionId: id.optional(),
+  seat: z.int().min(1).max(100).optional(),
+};
+export const batchSchema = z
+  .discriminatedUnion('type', [
+    z.strictObject({
+      type: z.literal('repeat'),
+      serviceTypeId: id,
+      templateId: id.optional(),
+      first: date,
+      lessons: z
+        .record(date, z.strictObject({ theme: text(200), scripture: text(500) }))
+        .refine((value) => Object.keys(value).length <= 52)
+        .optional(),
+      weeks,
+      end: z.union([
+        z.strictObject({ count: z.int().min(1).max(52) }),
+        z.strictObject({ until: date }),
+      ]),
+      series: text(160),
+      season: text(160),
+    }),
+    z.strictObject({
+      type: z.literal('rotate'),
+      ...rotationLink,
+      serviceTypeId: id,
+      name: text(100).min(1),
+      group,
+      time: time.nullable(),
+      from: date,
+      to: date,
+      every: weeks,
+      users: z.array(text(255).min(1)).min(1).max(52).refine(unique),
+    }),
+  ])
+  .refine(
+    (value) =>
+      value.type === 'repeat' ||
+      [0, 3].includes([value.teamId, value.teamPositionId, value.seat].filter(Boolean).length),
+  );
 
 export const copyItemsSchema = z.strictObject({
   source: z.strictObject(target),

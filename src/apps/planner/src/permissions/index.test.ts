@@ -30,6 +30,9 @@ describe(plannerRights, () => {
       ...plannerRights(all),
       canViewTeam: false,
       canManagePositions: false,
+      canManageTeams: false,
+      canAssignLed: false,
+      canRequestLed: false,
       canAssign: false,
       canSendRequests: false,
     });

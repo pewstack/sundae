@@ -23,16 +23,18 @@ import {
   serviceSummary,
 } from '../../MultiWeek';
 import { orderedItems } from '../../Order';
+import { canAssignPosition } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { copyItemsSchema, overviewSchema } from '../../validations';
-import { appliesToService } from '../../Volunteers';
+import { appliesToService, teamLink } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
   plannerPositionTable as position,
 } from '../index';
 import { churchCalendar } from './ChurchCalendar';
+import { ministries, staffingAccess } from './Ministries';
 import type { Scope } from './Music';
 import { publishedTypes, readSnapshot } from './ReadPlanner';
 import type { ChurchScope } from './Volunteers';
@@ -220,12 +222,49 @@ async function overviewColumns(
   });
 }
 
+function collectRole(options: {
+  teams: Awaited<ReturnType<typeof ministries>>;
+  userId: string;
+  rights: PlannerRights;
+  record: Records[number];
+  row: OverviewRole;
+  eligible: Record<string, string[]>;
+  roles: Map<string, RotationRole>;
+}) {
+  const { teams, userId, rights, record, row, eligible, roles } = options;
+  const time = record.times.find((entry) => entry.id === row.serviceId)?.time ?? null;
+  const access = staffingAccess({
+    teams,
+    userId,
+    target: row,
+    serviceTypeId: record.serviceTypeId,
+  });
+  if (access.unlinked || !canAssignPosition(rights, access.led)) {
+    return;
+  }
+  const team = row.teamId ? teams.get(row.teamId) : undefined;
+  if (team && row.teamPositionId) {
+    eligible[row.teamPositionId] ??= team.members
+      .filter((person) => access.eligible(person.userId))
+      .map((person) => person.userId);
+  }
+  const role = {
+    ...teamLink(row),
+    serviceTypeId: record.serviceTypeId,
+    name: team?.positions.find((pos) => pos.id === row.teamPositionId)?.name ?? row.name,
+    group: team?.name ?? row.group,
+    time,
+  };
+  roles.set(JSON.stringify(role), role);
+}
+
 async function teamStats(
   options: ChurchScope & { coordinatorId: string; period: Period; records: Records },
 ) {
   const { db, churchId, coordinatorId, records, period } = options;
   const accounts = await roster(options);
-  if (!accounts.get(coordinatorId)?.rights.canViewTeam) {
+  const rights = accounts.get(coordinatorId)?.rights;
+  if (!rights?.canViewTeam) {
     return null;
   }
   const people = new Map<string, Workload>();
@@ -239,6 +278,9 @@ async function teamStats(
       id: position.id,
       name: position.name,
       group: position.group,
+      teamId: position.teamId,
+      teamPositionId: position.teamPositionId,
+      seat: position.seat,
       serviceId: position.serviceId,
       status: position.status,
       userId: position.userId,
@@ -247,6 +289,9 @@ async function teamStats(
     .from(position)
     .where(and(eq(position.churchId, churchId), inArray(position.planId, [...plans.keys()])))
     .orderBy(position.name, position.id);
+  const ids = [...new Set(positions.flatMap((row) => (row.teamId ? [row.teamId] : [])))];
+  const teams = await ministries({ db, churchId, accounts, ids });
+  const eligible: Record<string, string[]> = {};
   const roles = new Map<string, RotationRole>();
   const byPlan = new Map<string, OverviewRole[]>();
   for (const row of positions) {
@@ -269,19 +314,13 @@ async function teamStats(
         person.dates.push(record.date);
       }
     }
-    const time = record.times.find((entry) => entry.id === row.serviceId)?.time ?? null;
-    const role = {
-      serviceTypeId: record.serviceTypeId,
-      name: row.name,
-      group: slot.group,
-      time,
-    };
-    roles.set(JSON.stringify(role), role);
+    collectRole({ teams, userId: coordinatorId, rights, record, row: slot, eligible, roles });
   }
   return {
     byPlan,
     team: {
       roles: [...roles.values()],
+      ...(ids.length && { eligible }),
       people: [...people.values()].map((person) => ({ ...person, dates: person.dates.toSorted() })),
     },
   };

@@ -176,7 +176,9 @@ export function PositionStatus(props: {
 }
 
 export function teamGroups(positions: TeamPosition[]) {
-  return Map.groupBy(positions, (entry) => positionGroup(entry.group));
+  return Map.groupBy(positions, (entry) =>
+    JSON.stringify(entry.teamId ? ['team', entry.teamId] : ['label', positionGroup(entry.group)]),
+  );
 }
 
 export function staffing(positions: TeamPosition[]) {
@@ -208,7 +210,13 @@ export function GroupField(props: {
         />
       </Field>
       <datalist id={id}>
-        {[...teamGroups(props.team.positions).keys()].map(
+        {[
+          ...new Set(
+            props.team.positions
+              .filter((row) => !row.teamId)
+              .map((row) => positionGroup(row.group)),
+          ),
+        ].map(
           (group) =>
             group && (
               <option key={group} value={group}>

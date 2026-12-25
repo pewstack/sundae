@@ -116,3 +116,8 @@ export function validLeaders(order: ServiceOrder, positions: Position[]) {
     );
   });
 }
+
+export function teamLink(row: Pick<Position, 'teamId' | 'teamPositionId' | 'seat'>) {
+  const { teamId, teamPositionId, seat } = row;
+  return teamId && teamPositionId && seat ? { teamId, teamPositionId, seat } : {};
+}

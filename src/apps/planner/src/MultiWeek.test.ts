@@ -201,6 +201,17 @@ describe(appendSelection, () => {
     expect(appendSelection(from, { ...to, positions: duplicates })).toBeNull();
   });
 
+  it('matches linked seats by identity across renames and keeps labels separate', () => {
+    const linked = { ...role, teamId: 'team', teamPositionId: 'keys', seat: 1 };
+    const from = { ...source, positions: [linked] };
+    const other = { ...linked, seat: 2 };
+    const renamed = { ...linked, id: 'new', name: 'Keyboard', group: 'Band' };
+    expect(appendSelection(from, source)).toBeNull();
+    expect(appendSelection(source, from)).toBeNull();
+    const copy = appendSelection(from, { ...source, positions: [other, role, renamed] });
+    expect(copy?.items.at(-1)?.positionId).toBe(renamed.id);
+  });
+
   it('rejects a placement collision after remapping matching clocks', () => {
     const closing: OrderItem = { ...song, placement: 'closing', serviceIds: [slot.id] };
     const from = { ...source, order: { ...source.order, items: [closing] } };

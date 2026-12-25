@@ -29,6 +29,8 @@ import {
   planBatch,
   copyItems,
   changePlanner,
+  changeMinistry,
+  readMinistries,
   changeSchedule,
   readCandidates,
   readPersonalSchedule,
@@ -5149,5 +5151,388 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ ...target, type: 'retry', version: 4 })).toBe('unavailable');
     expect(await openings()).toBeNull();
     expect(deliveries).toHaveLength(1);
+  });
+});
+
+test.describe('Ministry teams', () => {
+  const teamId = crypto.randomUUID();
+  const second = { ...serviceType, name: 'Midweek', id: crypto.randomUUID() };
+  const draft = { ...plan, date: '2099-03-01' };
+  const grants = {
+    'planner.plans': ['read'],
+    'planner.drafts': ['read'],
+    'planner.scheduling': ['read'],
+    'planner.teamAssignments': ['write'],
+    'planner.teamRequests': ['write'],
+  } as const;
+  const team = {
+    type: 'team',
+    id: teamId,
+    version: 0,
+    serviceTypeIds: [serviceType.id, second.id],
+    name: 'Band',
+  } as const;
+
+  async function setup() {
+    const store = await resetPlanner();
+    const { db } = store;
+    await db.$client.query(`
+      INSERT INTO "user" (id, name, email) VALUES ('leader','Kim','kim@example.com');
+      INSERT INTO organization_member (id,user_id,organization_id,role) VALUES
+        ('b','musician','org','member'), ('c','leader','org','member');
+      INSERT INTO church_member (id,church_id,user_id,role) VALUES
+        ('m','north','musician','member'), ('l','north','leader','lead');
+      INSERT INTO church_role (id,church_id,name,permission) VALUES
+        ('read','north','member','{"planner.plans":["read"]}'),
+        ('delegate','north','lead','${JSON.stringify(grants)}');
+      INSERT INTO church_app (id,church_id,app_id,enabled) VALUES ('southern','south','planner',true);
+    `);
+    expect(await store.save({ type: 'serviceType', serviceType })).toBe('ok');
+    expect(await store.save({ type: 'serviceType', serviceType: second })).toBe('ok');
+    const scope = { db, churchId: 'north', userId: 'editor' };
+    const manage = async (change: unknown, userId = 'editor') =>
+      await changeMinistry({ ...scope, userId, change });
+    const read = async (userId = 'editor') => await readMinistries({ ...scope, userId });
+    expect(await manage(team)).toBe('ok');
+    const role = { type: 'role', id: teamId, name: 'Keys', needed: 2, version: 1 };
+    expect(await manage(role)).toBe('ok');
+    expect(await manage({ ...role, name: 'Drums', needed: 1, version: 2 })).toBe('ok');
+    const directory = await read();
+    const roles = directory?.teams[0]?.positions ?? [];
+    const member = (userId: string, version: number) => ({
+      type: 'member',
+      id: teamId,
+      version,
+      userId,
+      generation: directory?.people.find((row) => row.userId === userId)?.generation,
+      active: true,
+      leader: true,
+      positionIds: userId === 'musician' ? roles.map((row) => row.id) : [],
+    });
+    expect(await manage(member('leader', 3))).toBe('ok');
+    expect(await manage(member('musician', 4))).toBe('ok');
+    expect(await store.save({ type: 'plan', plan: draft })).toBe('ok');
+    const detail = async (id: string, coordinatorId = 'editor') => {
+      const current = await readPlanner({
+        ...north,
+        db,
+        coordinatorId,
+        rights: coordinatorId === 'editor' ? admin : plannerRights(grants),
+        view: { ...upcoming, plan: id },
+      });
+      if (!current?.team) {
+        throw new Error('Missing plan team');
+      }
+      return current.team.positions;
+    };
+    const board = await detail(draft.id);
+    const keys = board.find((row) => row.name === 'Keys' && row.seat === 1);
+    if (!keys?.teamPositionId) {
+      throw new Error('Missing first keyboard position');
+    }
+    const target = { id: draft.id, version: 1, positionId: keys.id };
+    const candidates = async (request: unknown, userId = 'leader') =>
+      await readCandidates({ ...scope, userId, request });
+    const schedule = async (change: unknown, userId = 'leader') =>
+      await changeSchedule({
+        ...scope,
+        userId,
+        locale: 'en',
+        change,
+        dispatch: async () => await Promise.resolve('unconfigured' as const),
+        reviewedWarnings: await detail(draft.id),
+      });
+    return {
+      store,
+      scope,
+      read,
+      manage,
+      member,
+      detail,
+      keys,
+      target,
+      candidates,
+      schedule,
+      board,
+      role,
+    };
+  }
+
+  test('keeps teams inside one church and applies the current defaults to new plans only', async () => {
+    const { store, scope, read, manage, board, role, keys, detail, schedule } = await setup();
+    const directory = await read();
+    expect(directory?.teams[0]?.members.filter((row) => row.leader)).toHaveLength(2);
+    expect(await read('leader')).toBeNull();
+    expect(await manage({ ...role, version: 5 }, 'leader')).toBe('unavailable');
+    expect(await manage({ ...role, version: 5, name: 'keys' })).toBe('duplicate_ministry');
+    expect(await manage({ ...role, version: 5, name: 'Sound', needed: 100 })).toBe(
+      'position_limit',
+    );
+    expect(await manage({ ...role, version: 5, name: 'Sound', needed: 0 })).toBe('invalid');
+    expect(await manage({ ...team, version: 5, serviceTypeIds: [crypto.randomUUID()] })).toBe(
+      'invalid',
+    );
+    expect(await readMinistries({ ...scope, churchId: 'south' })).toMatchObject({ teams: [] });
+    expect(await changeMinistry({ ...scope, churchId: 'south', change: team })).toBe('invalid');
+    expect(board).toHaveLength(3);
+    expect(board.map((row) => row.seat ?? 0).toSorted((a, b) => a - b)).toEqual([1, 1, 2]);
+    const edit = { ...role, version: 5, positionId: keys.teamPositionId, needed: 1, name: 'Piano' };
+    expect(await manage(edit)).toBe('ok');
+    expect(await manage(edit)).toBe('conflict');
+    const next = { ...draft, id: crypto.randomUUID(), serviceTypeId: second.id };
+    expect(await store.save({ type: 'plan', plan: next })).toBe('ok');
+    const updated = await detail(next.id);
+    expect(updated.map((row) => row.name).toSorted()).toEqual(['Drums', 'Piano']);
+    expect(await detail(draft.id)).toHaveLength(3);
+    const add = {
+      type: 'ministry',
+      id: draft.id,
+      version: 1,
+      teamId,
+      serviceId: draft.times[0]?.id,
+      teamVersion: 6,
+    };
+    expect(await schedule(add)).toBe('unavailable');
+    expect(await schedule({ ...add, teamVersion: 5 }, 'editor')).toBe('conflict');
+    expect(await schedule({ ...add, teamPositionId: crypto.randomUUID() }, 'editor')).toBe(
+      'invalid',
+    );
+    expect(await schedule(add, 'editor')).toBe('ok');
+    expect(await detail(draft.id)).toHaveLength(5);
+    expect(await manage({ ...team, version: 6, serviceTypeIds: [second.id] })).toBe('ok');
+    expect(await schedule({ ...add, version: 2, teamVersion: 7 }, 'editor')).toBe('conflict');
+    expect(
+      await schedule(
+        { type: 'assign', id: draft.id, positionId: keys.id, version: 2, userId: 'musician' },
+        'editor',
+      ),
+    ).toBe('invalid');
+    expect(
+      await store.save({
+        type: 'copy',
+        id: draft.id,
+        version: 2,
+        newId: crypto.randomUUID(),
+        date: '2099-03-08',
+      }),
+    ).toBe('team_unlinked');
+  });
+
+  test('limits leader writes to linked slots and qualified active members even on direct submissions', async () => {
+    const { scope, manage, member, target, detail, candidates, schedule, board } = await setup();
+    const delegated = await detail(draft.id, 'leader');
+    expect(delegated.every((row) => row.led)).toBe(true);
+    expect(await candidates(target)).toMatchObject([{ userId: 'musician' }]);
+    const drums = board.find((row) => row.name === 'Drums');
+    expect(await candidates({ ...target, positionId: drums?.id })).toMatchObject([
+      { userId: 'musician' },
+    ]);
+    expect(await candidates(target, 'musician')).toBeNull();
+    const assign = { ...target, type: 'assign', userId: 'musician' };
+    expect(await schedule(assign, 'musician')).toBe('unavailable');
+    expect(await schedule({ ...assign, userId: 'editor' }, 'editor')).toBe('invalid');
+    expect(await schedule({ ...assign, userId: 'leader' })).toBe('invalid');
+    expect(await schedule({ ...target, type: 'regroup', group: 'Other' }, 'editor')).toBe(
+      'invalid',
+    );
+    const legacy = {
+      type: 'position',
+      name: 'Keys',
+      group: 'Band',
+      serviceId: null,
+      id: draft.id,
+      version: 1,
+    };
+    expect(await schedule({ ...legacy, teamId }, 'editor')).toBe('invalid');
+    expect(await schedule(legacy, 'editor')).toBe('ok');
+    const mixed = await detail(draft.id);
+    const label = mixed.find((row) => !row.teamId);
+    const manual = { ...target, positionId: label?.id, version: 2 };
+    expect(await candidates(manual)).toBeNull();
+    expect(await candidates(manual, 'editor')).toHaveLength(3);
+    expect(await schedule({ ...assign, ...manual })).toBe('unavailable');
+    expect(await schedule({ ...assign, version: 2 })).toBe('ok');
+    const request = { ...target, type: 'request', version: 3 };
+    expect(await manage({ ...member('musician', 5), active: false })).toBe('ok');
+    expect(await candidates({ ...target, version: 3 })).toEqual([]);
+    expect(await schedule(request)).toBe('conflict');
+    expect(await manage(member('musician', 6))).toBe('ok');
+    expect(await manage({ ...member('leader', 7), active: false })).toBe('ok');
+    expect(await schedule(request)).toBe('unavailable');
+    expect(await schedule({ ...assign, version: 3, userId: null })).toBe('unavailable');
+    expect(await manage(member('leader', 8))).toBe('ok');
+    expect(await schedule(request)).toBe('ok');
+    const personal = await readPersonalSchedule({ ...scope, userId: 'musician' });
+    const response = { type: 'respond', id: draft.id, requestId: personal?.duties[0]?.requestId };
+    expect(await manage({ ...member('musician', 9), positionIds: [] })).toBe('ok');
+    const changed = await readPersonalSchedule({ ...scope, userId: 'musician' });
+    expect(changed?.duties).toMatchObject([{ ineligible: true, seat: 1 }]);
+    expect(await schedule({ ...response, response: 'accepted' }, 'musician')).toBe('conflict');
+    expect(await schedule({ ...response, response: 'declined' }, 'musician')).toBe('ok');
+  });
+
+  test('prevents one team from covering another team’s position or exceeding the shared plan limit', async () => {
+    const { manage, member, detail, candidates, schedule, role } = await setup();
+    const id = crypto.randomUUID();
+    const other = { ...team, id, name: 'Choir' };
+    expect(await manage(other)).toBe('ok');
+    expect(await manage({ ...role, id, needed: 98 })).toBe('position_limit');
+    expect(await manage({ ...role, id, needed: 1 })).toBe('ok');
+    expect(await manage({ ...member('musician', 2), id })).toBe('invalid');
+    const add = {
+      type: 'ministry',
+      id: draft.id,
+      version: 1,
+      teamId: id,
+      serviceId: null,
+      teamVersion: 2,
+    };
+    expect(await schedule(add, 'editor')).toBe('ok');
+    const rows = await detail(draft.id, 'leader');
+    const otherPosition = rows.find((row) => row.teamId === id);
+    expect(otherPosition?.led).toBe(false);
+    const request = { id: draft.id, positionId: otherPosition?.id, version: 2 };
+    expect(await candidates(request)).toBeNull();
+    expect(await candidates(request, 'editor')).toEqual([]);
+    const assign = { ...request, type: 'assign', userId: 'musician' };
+    expect(await schedule(assign)).toBe('unavailable');
+    expect(await schedule(assign, 'editor')).toBe('invalid');
+  });
+
+  test('preserves accepted service coverage after a team member becomes inactive', async () => {
+    const { scope, manage, member, target, schedule, detail } = await setup();
+    expect(await schedule({ ...target, type: 'assign', userId: 'musician' })).toBe('ok');
+    expect(await schedule({ ...target, type: 'request', version: 2 })).toBe('ok');
+    const personal = await readPersonalSchedule({ ...scope, userId: 'musician' });
+    const requestId = personal?.duties[0]?.requestId;
+    expect(
+      await schedule(
+        { type: 'respond', id: draft.id, requestId, response: 'accepted' },
+        'musician',
+      ),
+    ).toBe('ok');
+    expect(await manage({ ...member('musician', 5), active: false })).toBe('ok');
+    const positions = await detail(draft.id);
+    expect(positions.find((row) => row.id === target.positionId)).toMatchObject({
+      status: 'accepted',
+      ineligible: true,
+      volunteer: { userId: 'musician' },
+    });
+    const index = await readPlanner({
+      ...north,
+      db: scope.db,
+      coordinatorId: 'editor',
+      view: upcoming,
+    });
+    expect(index?.plans[0]?.coverage).toEqual({ accepted: 1, required: 3 });
+  });
+
+  test('does not restore membership, delegation or qualifications after removal and rejoining', async () => {
+    const { scope, manage, read, member, target, candidates } = await setup();
+    await scope.db.$client.query(`
+      DELETE FROM church_member WHERE id = 'm';
+      INSERT INTO church_member (id,church_id,user_id) VALUES ('new','north','musician');
+      DELETE FROM organization_member WHERE id = 'c';
+      INSERT INTO organization_member (id,user_id,organization_id,role) VALUES ('again','leader','org','member');
+    `);
+    const directory = await read();
+    expect(directory?.teams[0]?.members).toEqual([]);
+    expect(await manage(member('musician', 5))).toBe('conflict');
+    expect(await manage(member('leader', 5))).toBe('conflict');
+    expect(await candidates(target, 'editor')).toEqual([]);
+    expect(await candidates(target)).toBeNull();
+    await scope.db.$client.query(
+      "UPDATE church_app SET enabled=false WHERE church_id='north' AND app_id='planner'",
+    );
+    expect(await read()).toBeNull();
+    expect(await manage(team)).toBe('unavailable');
+  });
+
+  test('copies open seats and rotates a single qualified seat across service dates', async () => {
+    const { store, scope, manage, member, keys, detail, target, schedule } = await setup();
+    const { db } = scope;
+    expect(await schedule({ ...target, type: 'assign', userId: 'musician' })).toBe('ok');
+    const source = { id: draft.id, version: 2 };
+    const newId = crypto.randomUUID();
+    expect(await store.save({ ...source, type: 'copy', newId, date: '2099-03-08' })).toBe('ok');
+    expect(await store.save({ ...source, type: 'saveTemplate', name: 'Band' })).toBe('ok');
+    const templates = await store.read('templates');
+    const templateId = templates?.templates?.[0]?.id ?? '';
+    const fromTemplate = crypto.randomUUID();
+    expect(
+      await store.save({
+        type: 'useTemplate',
+        id: templateId,
+        newId: fromTemplate,
+        date: '2099-03-15',
+      }),
+    ).toBe('ok');
+    const period = { from: draft.date, to: '2099-04-30', serviceTypeId: serviceType.id };
+    const batch = async (input: unknown, fingerprint?: string) =>
+      await planBatch({
+        ...north,
+        db,
+        coordinatorId: 'leader',
+        rights: plannerRights(grants),
+        input,
+        fingerprint,
+      });
+    const repeat = async (input: unknown, fingerprint?: string) =>
+      await planBatch({ ...north, db, coordinatorId: 'editor', input, fingerprint });
+    const series = {
+      type: 'repeat',
+      serviceTypeId: serviceType.id,
+      first: '2099-03-22',
+      weeks: 1,
+      end: { count: 2 },
+      series: '',
+      season: '',
+    };
+    const repeatSeries = async (rule: typeof series & { templateId?: string }) => {
+      const preview = await repeat(rule);
+      if (typeof preview === 'string') {
+        throw new TypeError(preview);
+      }
+      expect(await repeat(rule, preview.fingerprint)).toBe('ok');
+    };
+    await repeatSeries({ ...series, templateId });
+    await repeatSeries({ ...series, first: '2099-04-05' });
+    const overview = await readOverview({
+      ...north,
+      db,
+      coordinatorId: 'leader',
+      rights: plannerRights(grants),
+      view: period,
+    });
+    if (!overview?.team) {
+      throw new Error('Missing rotation choices');
+    }
+    expect(overview.plans).toHaveLength(7);
+    expect(overview.plans.every((row) => row.coverage?.required === 3)).toBe(true);
+    expect(overview.team.roles).toHaveLength(3);
+    expect(overview.team.eligible?.[keys.teamPositionId ?? '']).toEqual(['musician']);
+    const role = overview.team.roles.find(
+      (row) => row.teamPositionId === keys.teamPositionId && row.seat === 1,
+    );
+    const rotation = { ...period, ...role, type: 'rotate', users: ['musician'], every: 1 };
+    expect(await batch({ ...rotation, users: ['leader'] })).toBe('unavailable');
+    expect(await batch({ ...rotation, teamId: undefined })).toBe('invalid');
+    expect(await batch({ ...rotation, teamId: crypto.randomUUID() })).toBe('unavailable');
+    const review = await batch(rotation);
+    if (typeof review === 'string') {
+      throw new TypeError(review);
+    }
+    expect(review.dates).toHaveLength(7);
+    expect(review.dates[0]?.skip).toBe('occupied');
+    expect(await manage({ ...member('musician', 5), active: false })).toBe('ok');
+    expect(await batch(rotation, review.fingerprint)).toBe('unavailable');
+    const copied = await detail(fromTemplate);
+    expect(copied.every((row) => row.status === 'open')).toBe(true);
+    expect(await manage(member('musician', 6))).toBe('ok');
+    expect(await batch(rotation, review.fingerprint)).toBe('ok');
+    const slots = await detail(newId);
+    expect(slots.filter((row) => row.status === 'assigned')).toMatchObject([
+      { teamId, teamPositionId: keys.teamPositionId, seat: 1, volunteer: { userId: 'musician' } },
+    ]);
   });
 });

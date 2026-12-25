@@ -1,5 +1,5 @@
 import type { MusicPlacement, OrderItem, PlanTime, Position, ServiceOrder } from './contracts';
-import { positionGroup } from './Volunteers';
+import { positionGroup, teamLink } from './Volunteers';
 
 export const sections = ['before', 'during', 'after'] as const;
 export const kinds = ['heading', 'general', 'reading', 'song', 'placeholder'] as const;
@@ -94,6 +94,7 @@ export function copySchedule(source: {
     replacements.set(row.id, id);
     return {
       id,
+      ...teamLink(row),
       name: row.name,
       group: positionGroup(row.group),
       serviceId: row.serviceId ? serviceId(row.serviceId) : null,

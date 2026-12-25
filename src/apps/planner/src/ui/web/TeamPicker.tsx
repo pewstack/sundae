@@ -10,6 +10,7 @@ import { BellIcon, SendIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { CandidateAction, Plan, TeamPosition } from '../../contracts';
+import { canAssignPosition, canSendForPosition } from '../../permissions';
 import { chronological } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
 import { fitPanel } from './PanelLayout';
@@ -60,6 +61,8 @@ function Assignment(props: PickerProps & { locked: boolean }) {
   const { entry, plan, save } = props;
   const t = useTranslations('Planner');
   const target = { id: plan.id, version: plan.version, positionId: entry.id };
+  const canSend =
+    !entry.ineligible && !entry.unlinked && canSendForPosition(props.rights, entry.led);
   const name = entry.volunteer && (entry.volunteer.name || t('unnamed'));
   return (
     <div className="grid min-w-0 gap-2">
@@ -74,7 +77,7 @@ function Assignment(props: PickerProps & { locked: boolean }) {
       </div>
       <DeliveryStatus entry={entry} plan={plan} />
       <div className="flex flex-wrap gap-2">
-        {props.rights.canSendRequests && !props.locked && entry.status === 'assigned' && (
+        {canSend && !props.locked && entry.status === 'assigned' && (
           <Button
             onClick={() => {
               void save.submit({ ...target, type: 'request' });
@@ -84,34 +87,28 @@ function Assignment(props: PickerProps & { locked: boolean }) {
             {t('send_request')}
           </Button>
         )}
-        {props.rights.canSendRequests &&
-          !props.locked &&
-          entry.status === 'pending' &&
-          entry.canRemind && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                void save.submit({ ...target, type: 'remind' });
-              }}
-            >
-              <BellIcon aria-hidden="true" />
-              {t('remind')}
-            </Button>
-          )}
-        {props.rights.canSendRequests &&
-          !props.locked &&
-          entry.status === 'pending' &&
-          entry.canRetry && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                void save.submit({ ...target, type: 'retry' });
-              }}
-            >
-              {t('retry')}
-            </Button>
-          )}
-        {props.rights.canAssign && (!plan.cancelled || entry.locksSchedule) && (
+        {canSend && !props.locked && entry.status === 'pending' && entry.canRemind && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              void save.submit({ ...target, type: 'remind' });
+            }}
+          >
+            <BellIcon aria-hidden="true" />
+            {t('remind')}
+          </Button>
+        )}
+        {canSend && !props.locked && entry.status === 'pending' && entry.canRetry && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              void save.submit({ ...target, type: 'retry' });
+            }}
+          >
+            {t('retry')}
+          </Button>
+        )}
+        {canAssignPosition(props.rights, entry.led) && (!plan.cancelled || entry.locksSchedule) && (
           <Button
             variant="destructive-ghost"
             onClick={() => {
@@ -148,7 +145,7 @@ function PositionSettings(props: PickerProps & { locked: boolean }) {
       {props.locked && label}
     </Button>
   );
-  if (props.locked) {
+  if (props.locked || entry.teamId) {
     return remove;
   }
   return (
@@ -204,6 +201,10 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
   return (
     <>
       <div className="grid min-h-0 min-w-0 scroll-py-3 content-start gap-3 overflow-y-auto overscroll-contain px-1 py-1">
+        {entry.unlinked && <Alert variant="warning">{t('team_unlinked')}</Alert>}
+        {!entry.unlinked && entry.ineligible && (
+          <Alert variant="warning">{t('no_longer_eligible')}</Alert>
+        )}
         {restriction && <Alert variant="warning">{t(restriction)}</Alert>}
         {error && <TeamError error={error} onRefresh={props.onRefresh} />}
         {people === 'failed' && (
@@ -258,21 +259,24 @@ export function TeamPicker(props: PickerProps) {
   const { entry, plan } = props;
   const restriction = dutyRestriction(props);
   // Keep the search and choice when a resize replaces the panel with a dialog.
+  const canAssign = !entry.unlinked && canAssignPosition(props.rights, entry.led);
   const picker = useVolunteerPicker({
-    lookup: !props.rights.canAssign || restriction || props.save.stale ? undefined : props.lookup,
+    lookup: !canAssign || restriction || props.save.stale ? undefined : props.lookup,
     target: { id: plan.id, version: plan.version, positionId: entry.id },
     team: props.team,
     onVerify: props.onVerify,
     current: entry.status === 'declined' ? undefined : entry.volunteer?.userId,
   });
   const title =
-    props.rights.canAssign && !restriction && entry.status === 'open'
+    canAssign && !restriction && entry.status === 'open'
       ? t('assign_position', { name: entry.name })
       : entry.name;
   const times = chronological(plan.times)
     .filter((slot) => slot.kind === 'service' && (!entry.serviceId || entry.serviceId === slot.id))
     .map((slot) => slot.time);
-  const scope = [positionGroup(entry.group) ?? t('ungrouped'), times.join(', ')].join(' · ');
+  const scope = [positionGroup(entry.group) ?? t('ungrouped'), entry.seat, times.join(', ')]
+    .filter(Boolean)
+    .join(' · ');
   const close = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
       props.onClose();

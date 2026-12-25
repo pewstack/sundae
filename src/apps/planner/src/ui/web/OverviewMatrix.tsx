@@ -162,6 +162,7 @@ function TeamRows(props: Columns & { navigation: OverviewNavigation }) {
             label={
               <>
                 {role.name}
+                {role.seat && ` · ${role.seat}`}
                 <span className="block text-caption font-normal text-subtle-foreground">
                   {role.group ?? t('ungrouped')}
                 </span>

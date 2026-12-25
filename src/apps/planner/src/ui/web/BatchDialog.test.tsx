@@ -154,6 +154,48 @@ describe(BatchDialog, () => {
     expect(canUnload()).toBeTruthy();
   });
 
+  it('offers only qualified volunteers and clears the turn order when switching roles', async () => {
+    const role = {
+      name: 'Sound',
+      group: 'Production',
+      time: null,
+      serviceTypeId: 'sun',
+      teamId: 'team',
+      teamPositionId: 'sound',
+      seat: 1,
+    };
+    const people = ['Grace', 'Sam'].map((name) => ({
+      userId: name,
+      name,
+      dates: [],
+      assigned: 0,
+      pending: 0,
+      accepted: 0,
+    }));
+    const team = {
+      roles: [role, { ...role, name: 'Slides', teamPositionId: 'slides' }],
+      eligible: { sound: ['Grace'], slides: ['Sam'] },
+      people,
+    };
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <BatchDialog
+          mode="rotate"
+          overview={{ ...overview, team }}
+          onBatch={vi.fn<OverviewActions['batch']>()}
+          onPeriod={vi.fn<() => void>()}
+        />
+      </IntlProvider>,
+    );
+    await page.getByRole('button', { name: 'Rotate volunteers' }).click();
+    await expect.element(page.getByRole('checkbox', { name: 'Sam' })).not.toBeInTheDocument();
+    await page.getByRole('checkbox', { name: 'Grace' }).click();
+    await page.getByRole('combobox', { name: 'Position' }).selectOptions('1');
+    await expect.element(page.getByRole('checkbox', { name: 'Grace' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('checkbox', { name: 'Sam' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Review dates' })).toBeDisabled();
+  });
+
   it('retains the selected team for matching roles through review and assignment', async () => {
     const role = { name: 'Sound', time: '10:00', serviceTypeId: 'sun' };
     const people = [

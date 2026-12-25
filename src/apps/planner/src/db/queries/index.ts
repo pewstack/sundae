@@ -12,3 +12,4 @@ export { copyItems } from './CopyItems';
 export { planBatch } from './Batch';
 export { readMusicHistory, recallKey } from './History';
 export { readCompletion, saveCompletion } from './Completion';
+export { changeMinistry, readMinistries } from './ManageMinistries';

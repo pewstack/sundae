@@ -70,7 +70,7 @@ Users can identify the church, search, open a record and return to results in bo
 
 Each church manages its roles and chooses which of the apps the deployment offers it runs. Use app definitions to list descriptions, settings and permissions. Check required dependencies for each church. Organization settings work with zero apps. Enforce church isolation on the server, even for stale tabs. Send invitations and password resets by email.
 
-Teams are not part of the product. If they are ever built, a team is a group of people **within a single church**, owned by `@sundae/app-churches` with a `church_id`, rather than the organization-scoped table Better Auth's plugin offers. Recording it here keeps the question from being reopened by the shape of a dependency.
+A [ministry team](./apps/planner/index.md#ministry-teams) belongs to **one church**. `@sundae/app-churches` owns teams, membership, active status and leaders under `church_id`. Planner owns positions, qualifications, service type links and scheduling permissions. Teams use existing church accounts and work without People. The same team can serve several service types in its church.
 
 ::: tip Ready when
 One account can invite users in Church A as an administrator but lacks that permission in Church B. Revoking access to A blocks its links and API calls while B stays accessible. Test without People.

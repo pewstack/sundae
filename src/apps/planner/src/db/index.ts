@@ -8,3 +8,6 @@ export { plannerDeliveryTable } from './schema/PlannerDelivery';
 export { plannerCalendarTable } from './schema/PlannerCalendar';
 export { plannerCompletionTable } from './schema/PlannerCompletion';
 export { plannerMusicAppearanceTable } from './schema/PlannerMusicAppearance';
+export { plannerTeamPositionTable } from './schema/PlannerTeamPosition';
+export { plannerServiceTeamTable } from './schema/PlannerServiceTeam';
+export { plannerQualificationTable } from './schema/PlannerQualification';

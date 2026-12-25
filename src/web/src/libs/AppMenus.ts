@@ -29,6 +29,14 @@ export const plannerOpeningsSection = {
   icon: 'users',
 } as const;
 
+export const plannerTeamsSection = {
+  ...plannerSection,
+  id: 'teams',
+  labelTransKey: 'Planner.ministries',
+  path: `${plannerPath}/teams`,
+  icon: 'users',
+} as const;
+
 export const plannerTemplatesSection = {
   ...plannerSection,
   id: 'templates',
@@ -121,6 +129,7 @@ export const appMenus = {
       },
       plannerHistorySection,
       plannerOpeningsSection,
+      plannerTeamsSection,
       plannerTemplatesSection,
       {
         ...plannerSection,

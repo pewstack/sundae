@@ -10,7 +10,7 @@ import type {
   ScheduleChange,
   ScheduleEmail,
 } from '../../contracts';
-import { canChangeSchedule } from '../../permissions';
+import { canChangeSchedule, canSendForPosition } from '../../permissions';
 import { scheduleChangeSchema } from '../../validations';
 import { remainingDuty } from '../../Volunteers';
 import {
@@ -21,6 +21,7 @@ import {
 } from '../index';
 import { calendarRevision } from './Calendar';
 import { digest } from './Digest';
+import { ministries, staffingAccess, teamSlots } from './Ministries';
 import { candidateWarnings } from './ReadCandidates';
 import {
   dispatchOptions,
@@ -137,7 +138,7 @@ async function addPosition(options: {
   scope: Scope;
   draft: typeof plan.$inferSelect & Schedule;
   positions: PositionRow[];
-  change: Extract<Target, { type: 'position' }>;
+  change: Extract<Target, { type: 'position' | 'ministry' }>;
 }): Promise<PlannerResult> {
   const { scope, draft, positions, change } = options;
   const { db, churchId } = scope;
@@ -151,6 +152,32 @@ async function addPosition(options: {
   }
   if (!activeSchedule(draft, change.serviceId)) {
     return 'conflict';
+  }
+  if (change.type === 'ministry') {
+    const teams = await ministries({ ...scope, ids: [change.teamId], lock: 'share' });
+    const team = teams.get(change.teamId);
+    if (
+      !team?.serviceTypeIds.includes(draft.serviceTypeId) ||
+      team.version !== change.teamVersion
+    ) {
+      return 'conflict';
+    }
+    const slots = teamSlots({
+      team,
+      existing: positions,
+      serviceId: change.serviceId,
+      teamPositionId: change.teamPositionId,
+    });
+    if (!slots.length) {
+      return 'invalid';
+    }
+    if (positions.length + slots.length > 100) {
+      return 'position_limit';
+    }
+    await db
+      .insert(position)
+      .values(slots.map((slot) => ({ ...slot, churchId, planId: draft.id })));
+    return 'ok';
   }
   await db.insert(position).values({
     churchId,
@@ -238,17 +265,78 @@ async function scheduleAccounts(
 ) {
   const { userId } = scope;
   const { change, target } = options;
-  if (change.type === 'regroup' || change.type === 'remove') {
-    return await roster(scope, [userId]);
-  }
   const ids = target?.userId ? [userId, target.userId] : [userId];
-  if (change.type === 'assign') {
-    if (change.userId) {
-      ids.push(change.userId);
-    }
-    return await roster({ ...scope, lock: 'assignment' }, ids);
+  if (change.type === 'assign' && change.userId) {
+    ids.push(change.userId);
   }
-  return await roster(scope, ids);
+  return await roster({ ...scope, lock: 'assignment' }, ids);
+}
+
+async function slotAccess(
+  scope: ChurchScope & { userId: string },
+  options: {
+    accounts: Awaited<ReturnType<typeof roster>>;
+    target?: PositionRow;
+    serviceTypeId: string;
+  },
+) {
+  const { target, accounts, serviceTypeId } = options;
+  const teams = await ministries({
+    ...scope,
+    accounts,
+    ids: target?.teamId ? [target.teamId] : [],
+    lock: 'share',
+  });
+  return staffingAccess({
+    teams,
+    userId: scope.userId,
+    serviceTypeId,
+    target: target ?? {},
+  });
+}
+
+async function editPosition(options: {
+  scope: Scope;
+  draft: typeof plan.$inferSelect & Schedule;
+  target: PositionRow;
+  change: Exclude<Target, { type: 'respond' | 'position' | 'ministry' }>;
+  accounts: Awaited<ReturnType<typeof roster>>;
+  access: ReturnType<typeof staffingAccess>;
+}): Promise<Result> {
+  const { scope, draft, change, target, accounts, access } = options;
+  const { db } = scope;
+  if (change.type === 'regroup') {
+    if (target.teamId) {
+      return 'invalid';
+    }
+    await db
+      .update(position)
+      .set({ group: change.group ?? null })
+      .where(positionTarget(scope, target));
+    return 'ok';
+  }
+  if (change.type === 'remove') {
+    if (draft.order.items.some((item) => item.positionId === target.id)) {
+      return 'position_in_use';
+    }
+    await db.delete(position).where(positionTarget(scope, target));
+    return 'ok';
+  }
+  if (change.type === 'assign') {
+    if (change.userId && !access.eligible(change.userId)) {
+      return 'invalid';
+    }
+    return await assign({ scope, draft, change, target, accounts });
+  }
+  if (
+    !target.userId ||
+    !access.eligible(target.userId) ||
+    !assignee(target, accounts) ||
+    (await staleWarnings(scope, { row: target, accounts }))
+  ) {
+    return 'conflict';
+  }
+  return await prepareMessage(scope, change, target);
 }
 
 async function apply(options: {
@@ -268,7 +356,11 @@ async function apply(options: {
   if (!actor) {
     return 'unavailable';
   }
+  const access = await slotAccess(scope, { accounts, target, serviceTypeId: draft.serviceTypeId });
   if (change.type === 'respond') {
+    if (change.response === 'accepted' && !access.eligible(userId)) {
+      return 'conflict';
+    }
     if (!target || target.status !== 'pending' || assignee(target, accounts) !== actor) {
       return 'conflict';
     }
@@ -278,36 +370,16 @@ async function apply(options: {
       .where(positionTarget(scope, target));
     return 'ok';
   }
-  if (!canChangeSchedule(actor.rights, change)) {
+  if (!canChangeSchedule(actor.rights, change, access.led)) {
     return 'unavailable';
   }
-  if (change.type === 'position') {
+  if (change.type === 'position' || change.type === 'ministry') {
     return await addPosition({ scope, draft, positions, change });
   }
   if (!target) {
     return 'conflict';
   }
-  if (change.type === 'regroup') {
-    await db
-      .update(position)
-      .set({ group: change.group ?? null })
-      .where(positionTarget(scope, target));
-    return 'ok';
-  }
-  if (change.type === 'remove') {
-    if (draft.order.items.some((item) => item.positionId === target.id)) {
-      return 'position_in_use';
-    }
-    await db.delete(position).where(positionTarget(scope, target));
-    return 'ok';
-  }
-  if (change.type === 'assign') {
-    return await assign({ scope, draft, change, target, accounts });
-  }
-  if (!assignee(target, accounts) || (await staleWarnings(scope, { row: target, accounts }))) {
-    return 'conflict';
-  }
-  return await prepareMessage(scope, change, target);
+  return await editPosition({ scope, draft, change, target, accounts, access });
 }
 
 function schedulePlan(scope: ChurchScope, id: string) {
@@ -360,7 +432,7 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
     if (change.type === 'respond') {
       return row.requestId === change.requestId;
     }
-    return change.type !== 'position' && row.id === change.positionId;
+    return 'positionId' in change && row.id === change.positionId;
   });
   const result = await apply({ scope, change, draft, positions, target });
   if (result === 'ok' || typeof result === 'object') {
@@ -447,7 +519,12 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
     const blocked = { db, message, retriedAt: target.previousRetriedAt };
     const scope = { db, churchId, userId, reviewedWarnings: options.reviewedWarnings };
     const [active] = await db
-      .select({ times: plan.times, starts: scheduleStarts, cancelled: plan.cancelled })
+      .select({
+        serviceTypeId: plan.serviceTypeId,
+        times: plan.times,
+        starts: scheduleStarts,
+        cancelled: plan.cancelled,
+      })
       .from(plan)
       .where(schedulePlan(scope, planId))
       .for('update');
@@ -469,8 +546,19 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
     }
     const accounts = await roster({ ...scope, lock: 'dispatch' }, [userId, row.userId]);
     const recipient = assignee(row, accounts);
-    const canSend = accounts.get(userId)?.rights.canSendRequests;
-    if (!canSend || !recipient || (await staleWarnings(scope, { row, accounts, booked: true }))) {
+    const access = await slotAccess(scope, {
+      accounts,
+      target: row,
+      serviceTypeId: active.serviceTypeId,
+    });
+    const rights = accounts.get(userId)?.rights;
+    const canSend = rights && canSendForPosition(rights, access.led);
+    if (
+      !canSend ||
+      !recipient ||
+      !access.eligible(recipient.userId) ||
+      (await staleWarnings(scope, { row, accounts, booked: true }))
+    ) {
       await finishDelivery({ ...blocked, outcome: 'failed' });
       return canSend ? 'conflict' : 'unavailable';
     }
