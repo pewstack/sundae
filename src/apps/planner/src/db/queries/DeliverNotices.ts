@@ -221,7 +221,11 @@ async function finish(options: Options, work: Work, result: Outcome) {
             eq(device.userId, item.userId),
           ),
         );
-    } else if (job.channel === 'email' && item.content.kind === 'request' && !again) {
+    } else if (
+      job.channel === 'email' &&
+      (item.content.kind === 'request' || item.content.kind === 'reconfirm') &&
+      !again
+    ) {
       const ids =
         item.scope.positions?.flatMap((ref) => (ref.requestId ? [ref.requestId] : [])) ?? [];
       await db

@@ -94,6 +94,7 @@ export async function preferences(scope: ChurchScope, person: Recipient) {
 export function subscribed(kind: NoticeKind, prefs: NotificationPreferences) {
   switch (kind) {
     case 'substitute':
+    case 'reconfirm':
     case 'request': {
       return true;
     }
@@ -111,6 +112,7 @@ export function subscribed(kind: NoticeKind, prefs: NotificationPreferences) {
     }
     case 'passed':
     case 'covered':
+    case 'rescheduled':
     case 'publication':
     case 'cancellation': {
       return prefs.changes;
@@ -190,7 +192,10 @@ export async function enqueue(scope: ChurchScope, entries: Enqueue[]) {
     const channels = devices.filter(current).map((row) => row.id);
     if (prefs.email && !entry.skipEmail) {
       channels.push('email');
-    } else if (!entry.skipEmail && entry.content.kind === 'request') {
+    } else if (
+      !entry.skipEmail &&
+      (entry.content.kind === 'request' || entry.content.kind === 'reconfirm')
+    ) {
       muted.push(
         ...(entry.scope.positions?.flatMap((slot) => (slot.requestId ? [slot.requestId] : [])) ??
           []),

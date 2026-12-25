@@ -1342,7 +1342,7 @@ test.describe('Planner', () => {
     const baptism = detail.getByRole('row').filter({ hasText: 'Baptism' });
     await expect(baptism.getByText('Not included at 10:00')).toBeAttached();
     await expect(baptism.getByText('11:35:30')).toBeVisible();
-    await detail.getByRole('button', { name: /11:30/u }).click();
+    await order.getByRole('button', { name: '11:30 – 11:43:30', exact: true }).click();
     await expect(detail.getByText('Baptism')).toBeVisible();
     await expect(
       detail.getByRole('row').filter({ hasText: 'End of service' }).getByText('11:43:30'),
@@ -2020,6 +2020,24 @@ test.describe('Volunteer scheduling', () => {
     await expect(page.getByRole('tab', { name: 'Teams' })).toHaveCount(0);
     await page.goto(`${root}/north/planner/openings`);
     await expect(page.getByText('No unfilled positions')).toBeVisible();
+    await page.goto(draft);
+    await editPlan(page);
+    await dialog.getByLabel('Rehearsal', { exact: true }).fill('19:45');
+    await dialog.getByRole('button', { name: 'Save draft' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Review schedule changes' })).toBeVisible();
+    await expect(dialog).toContainText('Owner · Keys');
+    await expect(dialog).toContainText('19:00');
+    await expect(dialog).toContainText('19:45');
+    await expect(dialog.getByRole('checkbox', { name: /Ask affected confirmed/u })).toBeChecked();
+    expect(
+      await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBeTruthy();
+    await dialog.getByRole('button', { name: 'Apply schedule changes' }).click();
+    await expect(dialog).toBeHidden();
+    await page.goto(inbox);
+    await expect(page.getByText('19:45', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
   });
 });
 

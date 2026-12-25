@@ -191,7 +191,10 @@ export function OverviewWorkspace(props: Props) {
   const initial = types.find((type) => type.id === period.serviceTypeId) ?? types[0];
   const hasFilter = Boolean(series ?? season ?? period.serviceTypeId);
   return (
-    <div className="@container grid min-w-0 grid-cols-1 gap-2 pb-6 wrap-anywhere" data-private="">
+    <div
+      className="@container/overview grid min-w-0 grid-cols-1 gap-2 pb-6 wrap-anywhere"
+      data-private=""
+    >
       <WorkspacePageHeader
         heading={t('services')}
         className="@max-xl:flex-col @max-xl:items-stretch"

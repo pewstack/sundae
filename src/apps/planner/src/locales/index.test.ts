@@ -2,6 +2,30 @@ import { describe, expect, it } from 'vitest';
 import { noticeText } from './index';
 
 describe(noticeText, () => {
+  it('includes revised duties and venue in the email and keeps them off the lock screen', async () => {
+    const notice = await noticeText({
+      locale: 'en',
+      link: 'https://example.org/north/planner/my-schedule',
+      entry: {
+        kind: 'rescheduled',
+        id: 'notice',
+        createdAt: '',
+        venue: 'Chapel',
+        duties: [
+          {
+            id: 'call',
+            kind: 'rehearsal',
+            start: '2031-02-26 · 21:30 America/New_York',
+            minutes: 45,
+          },
+        ],
+      },
+    });
+    expect(notice.text).toContain('Chapel');
+    expect(notice.text).toContain('Rehearsal · 2031-02-26 · 21:30 America/New_York · 45 min');
+    expect(notice.title).not.toMatch(/Chapel|21:30|Rehearsal/u);
+  });
+
   it.each([
     ['en', 'Volunteer request'],
     ['fr', 'Demande de participation'],

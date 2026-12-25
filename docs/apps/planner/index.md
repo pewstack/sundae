@@ -130,7 +130,7 @@ Changing defaults or names leaves existing plans and templates intact. Unlinking
 3. In **Position times**, choose the service starts and adjust calls for that place. For example, invite the entire band to rehearsal and only the drummer to setup.
 4. After assigning someone, use **Volunteer attendance** for an individual exception. Save and review any warnings before sending. Replacing or clearing the volunteer removes these exceptions.
 
-**Use default** shows what the person would inherit. An individual selection takes precedence over the position, then the ministry team, then the plan. Clear existing requests for affected positions before changing their times. Members see the published timetable and any approved leaders. Team rules, replies and individual exceptions stay private. Check **My schedule** for your own duties.
+**Use default** shows what the person would inherit. An individual selection takes precedence over the position, then the ministry team, then the plan. Set attendance rules before sending invitations. To move a service or call while keeping the same attendance rules, [reschedule the plan](#reschedule). Members see the published timetable and any approved leaders. Team rules, replies and individual exceptions stay private. Check **My schedule** for your own duties.
 
 ### Fill an opening
 
@@ -172,7 +172,7 @@ Each suggestion explains what gave that volunteer priority over the next match, 
 
 1. In **Teams**, select an open or declined ministry position and choose **Open for signup**. You need permission to assign volunteers to that team. Repeat for each place you want to offer. Custom positions and labels have no qualification list and stay under coordinator control.
 2. Volunteers with Planner read access can see eligible places under **My schedule → Signup sheet**, even before publication. Review the venue, local service times and calls. **Sign up** confirms all the listed times immediately. The first successful signup takes the place. If it changed while you were looking, refresh your schedule.
-3. Choose **Close signup** in **Teams** to remove an offer. Filling the place, editing its schedule, cancelling or archiving the plan also closes it. If someone declined, their reply remains visible until the assignment changes. **Suggested replacements** lists qualified alternatives without warnings. You can still review conflicts and assign someone directly.
+3. Choose **Close signup** in **Teams** to remove an offer. Filling the place, changing its duties or venue, switching service types, cancelling or archiving the plan also closes it. If someone declined, their reply remains visible until the assignment changes. **Suggested replacements** lists qualified alternatives without warnings. You can still review conflicts and assign someone directly.
 
 Signup and substitute searches require a future service start and active team membership with the right qualification. Planner checks availability again when you confirm, including calls, overlaps, serving preferences and shared conflicts. A volunteer who just declined the position is excluded. Ask a coordinator to review exceptions.
 
@@ -192,8 +192,19 @@ The policy applies to future replies while its author retains permission. Change
 - **Change team → Save team** changes a custom label with its times, assignment, reply and order links intact. A ministry position keeps its team link. To switch teams, add the correct position, update order links and clear and remove the old one.
 - In **Order**, select **Leader position** on an item. The position must cover every start selected for the item. Extending an item beyond the position’s starts breaks the link. After acceptance, the draft shows the leader’s name when available. Republish to update members.
 - **Replace volunteer** starts a new unsent assignment. **Clear assignment** reopens the position. Both withdraw the old request and prevent replies. Tell affected volunteers directly.
-- Pending and accepted assignments lock dates, times, lengths, time zone and venue. Use **Clear assignment** in **Teams** for each, even after cancellation, access loss or the end of duty. [Restore an archived plan](#cancel-archive-or-restore) first. Use **More actions → Edit plan**, then reassign and send fresh requests.
 - Before removing a service time, move or remove items that use only that time. Change **Position times** for any position tied to that start or remove the open position. Unlink items with **Enter a person or role** if necessary. Removing a rehearsal, arrival, setup or teardown clears the rules for that call. See also [completed services](#completion).
+
+### Reschedule an assigned plan {#reschedule}
+
+To move a plan with active assignments, you need **Drafts → Write** and access to assign every affected position. For pending and confirmed volunteers you also need permission to send requests. Team grants cover only the teams you actively lead. These changes do not require publication permission.
+
+1. Choose **More actions → Edit plan**. Change the plan date to shift all days together, or change the date, clock or length of just one service, rehearsal, arrival, setup or teardown. Check the time zone and venue. Keep a service on the plan date. Times are local to the chosen zone. Planner rejects a skipped spring hour. For a repeated autumn hour it uses PostgreSQL’s standard-time interpretation. Lengths are elapsed minutes.
+2. Choose **Save draft**. If the change affects active assignments, **Review schedule changes** compares each affected volunteer’s current and proposed duties, availability, overlaps and preferences. Look for new warnings in the proposed column. Someone excused from a moved rehearsal keeps their response. An unsent assignment stays private. Use **Edit plan** to revise the proposal.
+3. Leave **Ask affected confirmed volunteers to reply again** checked to return those positions to pending. They stop counting toward coverage and leave private calendars until accepted. Clear the checkbox to keep their confirmations and update their calendar events in place. A pending invitation always needs a reply.
+4. Choose **Apply schedule changes**. The draft, replies and notifications change together. Invited and confirmed volunteers whose duties changed see their new times in **My schedule** immediately. Their inbox notice lists the position, venue, local times, time zone and durations. Email and push use the [notification worker](../../self-hosting.md#planner-notifications) and their settings. Affected substitute offers and signup links close. A changed declined position reopens without sharing the new schedule with the former volunteer. Planner keeps the prior assignment and response in its private history.
+5. Check coverage in **Teams**, follow up on conflicts, then **Member preview** and publish separately. The previously approved timetable and leader credits stay visible to members until republication. A changed duty gets a new request ID, so a reply from an old screen cannot overwrite the new schedule. Reminders use the new duties. Calendar clients choose when to refresh.
+
+If a reply, permission or conflict changes while you review, refresh the plan and review the current assignments before applying. Restore archived plans and reinstate cancelled plans first. A volunteer must remain eligible, with a remaining duty before and after the change. Clear or replace an ineligible assignment. Copy a past plan for a new service. [Undo completion](#completion) before moving, removing or changing the length of a completed service.
 
 ### Answer a request and set availability
 
@@ -266,7 +277,7 @@ In **My schedule → Messages**, open **Recent notifications** to follow replies
 1. Under **Team conversations and settings**, select a team or **Positions outside ministry teams**. Open **Reminders and templates**. Save reusable text for bulk requests, automatic reminders and team messages. Your text appears in the language you write it in.
 2. Enter minutes before a service or rehearsal, up to 10,080 (one week). Zero leaves that reminder off. Planner uses the plan’s time zone and the volunteer’s actual attendance, including multi-day schedules and individual exceptions. Pending and confirmed volunteers receive reminders. The [scheduler](../../self-hosting.md#planner-notifications) must be running.
 3. Set a separate lead time for unfilled and unconfirmed positions. Church request coordinators and active team leaders with scheduling access receive alerts and replies, including declines. Open **Teams** from the alert to resolve a gap. If the person who saved a rule loses authority, an authorized leader must save it again.
-4. When publishing or cancelling a plan, tick **Notify invited and confirmed volunteers** to send a notice. A republication flags key, arrival or cue changes. Open the approved plan for details. Private edits never generate change notices. To change locked times, clear the affected commitments first and request replies again after editing.
+4. When publishing or cancelling a plan, tick **Notify invited and confirmed volunteers** to send a notice. A republication flags key, arrival or cue changes. Open the approved plan for details. Ordinary draft edits stay private. [Rescheduling](#reschedule) sends separate notices for the affected assignments, even before publication.
 
 In **Notification settings**, choose your language and which categories reach email and registered devices. Email requires a verified address. Chat alerts start off. Requests use each enabled channel. For push, use a private device and select **Enable on this device**. On iPhone or iPad, add Planner to your Home Screen, open it there and allow notifications. Lock screens show a generic message. Disable the device or remove all registrations before sharing it. Access and preferences are checked again before delivery. A message accepted by a provider cannot be recalled.
 
@@ -371,7 +382,7 @@ Once a service starts, people with **Service reports → Write** can report from
 3. Choose **Confirm performances** to record all unskipped rows. Repeat for each service time. Reports leave drafts, publications and charts unchanged.
 4. Choose **Correct completed service** to replace a report, or **Undo completion → Remove performance record** to withdraw it. Refresh and review if someone else changed it first.
 
-Republishing preserves reports. Undo completion before publishing a different date, time or time zone or removing that service time. Restore an archived plan or reinstate a cancelled one before correcting its report.
+Republishing preserves reports. Undo completion before changing the service date, time, length or time zone or removing that service time. Restore an archived plan or reinstate a cancelled one before correcting its report.
 
 ## Read music history {#music-history}
 

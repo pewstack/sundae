@@ -1,4 +1,4 @@
-import type { PlannerResult, ResponseStatus, Warnings } from './index';
+import type { PlannerResult, PlanTime, ResponseStatus, Warnings } from './index';
 
 export type NotificationPreferences = {
   locale: string;
@@ -24,6 +24,8 @@ export type CommunicationRule = {
 
 export type DeviceSubscription = { endpoint: string; keys: { auth: string; p256dh: string } };
 export type NoticeKind =
+  | 'rescheduled'
+  | 'reconfirm'
   | 'signup'
   | 'substitute'
   | 'covered'
@@ -45,6 +47,8 @@ export type NoticeKind =
 export type NoticeContent = {
   kind: NoticeKind;
   dates?: string[];
+  venue?: string;
+  duties?: { id: string; kind: PlanTime['kind']; start: string; minutes: number }[];
   name?: string;
   team?: string;
   body?: string;

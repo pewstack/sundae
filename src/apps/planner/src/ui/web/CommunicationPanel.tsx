@@ -226,8 +226,15 @@ function Entries(props: { entries: InboxEntry[]; onPlan: Props['onPlan'] }) {
             </time>
             <strong>{t(`notice_${entry.kind}`)}</strong>
             <span>
-              {[entry.name, entry.team, entry.dates?.join(', ')].filter(Boolean).join(' · ')}
+              {[entry.name, entry.team, entry.venue, entry.dates?.join(', ')]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
+            {entry.duties?.map((duty) => (
+              <span key={duty.id}>
+                {t(duty.kind)} · {duty.start} · {t('minutes', { count: duty.minutes })}
+              </span>
+            ))}
             {entry.changes?.length ? (
               <span>
                 {entry.changes.map((key) => t(key === 'key' ? 'song_key' : key)).join(' · ')}

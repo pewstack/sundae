@@ -83,6 +83,7 @@ type DetailProps = {
   invalidService: boolean;
   onPosition: (positionId?: string) => void;
   onRefresh: () => void;
+  previewReschedule?: PlannerActions['previewReschedule'];
   automatic?: PlannerActions['automatic'];
   mailing?: PlannerActions['mailing'];
   candidates?: PlannerActions['candidates'];
@@ -483,6 +484,7 @@ export function PlanDetail(props: DetailProps) {
         [data-slot="workspace-content"] article [data-slot="badge"] { border: 1px solid }
       }`}</style>
       <PlanHeader
+        previewReschedule={props.previewReschedule}
         plan={plan}
         snapshot={props.snapshot}
         preview={Boolean(preview)}

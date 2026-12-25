@@ -161,7 +161,13 @@ export const plannerChangeSchema = z.discriminatedUnion('type', [
     reviewedLeaders: z.array(text(160)).max(maxItems).optional(),
   }),
   z.strictObject({ type: z.literal('serviceType'), serviceType }),
-  z.strictObject({ type: z.literal('plan'), plan }),
+  z.strictObject({
+    type: z.literal('plan'),
+    plan,
+    review: z
+      .strictObject({ token: z.string().regex(/^[a-f0-9]{64}$/u), reconfirm: z.boolean() })
+      .optional(),
+  }),
   z.strictObject({
     type: z.literal('appendSong'),
     ...target,

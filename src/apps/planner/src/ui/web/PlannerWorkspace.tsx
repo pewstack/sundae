@@ -429,6 +429,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           disconnected={disconnected}
           plan={active}
           {...selection}
+          previewReschedule={guardStaffing(props.actions.previewReschedule, revoke)}
           automatic={guardStaffing(props.actions.automatic, revoke)}
           mailing={props.actions.mailing}
           candidates={props.actions.candidates}

@@ -1,10 +1,11 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, DrizzleQueryError, eq, isNotNull, or, sql } from 'drizzle-orm';
+import { and, DrizzleQueryError, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type {
   Position,
   PlanEdit,
   PlannerChange,
   PlannerResult,
+  RescheduleReview,
   ServiceOrder,
   ServiceType,
   TeamCalls,
@@ -28,6 +29,7 @@ import { calendarRevision } from './Calendar';
 import { draftPositions } from './Ministries';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
+import { applyImpact, changedSchedule, reviewImpact, scheduleImpact } from './Reschedule';
 import { notifyPlan } from './ScheduleNotices';
 import {
   definition,
@@ -134,43 +136,57 @@ async function removeCallRules(
   );
 }
 
-async function retireOffers(scope: Scope, id: string) {
+async function retireOffers(scope: Scope, target: { id: string; positions?: string[] }) {
   await scope.db
     .update(position)
     .set({ signupId: null, substitute: null })
     .where(
       and(
         eq(position.churchId, scope.churchId),
-        eq(position.planId, id),
+        eq(position.planId, target.id),
+        target.positions ? inArray(position.id, target.positions) : undefined,
         or(isNotNull(position.signupId), isNotNull(position.substitute)),
       ),
     );
 }
 
-async function savePlan(
-  scope: Scope,
-  edit: PlanEdit & { order?: ServiceOrder; positions?: Position[]; teamCalls?: TeamCalls },
-): Promise<PlannerResult> {
+type Editor = ChangeScope & { rights: PlannerRights; locale?: string };
+type Approval = Extract<PlannerChange, { type: 'plan' }>['review'];
+
+async function movesCompletedService(scope: Scope, previous: PlanEdit, edit: PlanEdit) {
+  const completed = await scope.db
+    .select({ id: completion.serviceId })
+    .from(completion)
+    .where(and(eq(completion.churchId, scope.churchId), eq(completion.planId, edit.id)));
+  return completed.some(({ id }) => {
+    const original = previous.times.find((time) => time.id === id);
+    const next = edit.times.find((time) => time.id === id);
+    return (
+      previous.date !== edit.date ||
+      previous.timezone !== edit.timezone ||
+      !original ||
+      next?.kind !== 'service' ||
+      next.dayOffset !== original.dayOffset ||
+      next.time !== original.time ||
+      slotMinutes(next) !== slotMinutes(original)
+    );
+  });
+}
+
+async function prepareEdit(scope: Editor, fields: PlanEdit) {
   const { db, churchId } = scope;
-  const { id, version, positions, ...fields } = edit;
-  if (!(await validClocks(db, edit))) {
-    return 'invalid_time';
-  }
-  fields.times = chronological(fields.times);
-  if (version === 0) {
-    return await insertPlan(scope, { id, ...fields, positions });
-  }
-  const target = and(planTarget(churchId, edit), eq(plan.archived, false));
+  const { id } = fields;
+  const target = and(planTarget(churchId, fields), eq(plan.archived, false));
   const [current] = await db.select().from(plan).where(target).for('update');
   if (!current) {
-    return 'conflict';
+    return 'conflict' as const;
   }
   const required = await positionsFor(scope, id);
   const services = new Set(
     fields.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id),
   );
   if (required.some((row) => serviceScope(row)?.some((key) => !services.has(key)))) {
-    return 'position_in_use';
+    return 'position_in_use' as const;
   }
   if (
     current.serviceTypeId !== fields.serviceTypeId &&
@@ -179,69 +195,151 @@ async function savePlan(
       positions: required,
     })) === 'string'
   ) {
-    return 'team_unlinked';
-  }
-  const scheduleChanged =
-    current.date !== fields.date ||
-    current.timezone !== fields.timezone ||
-    current.venue !== fields.venue ||
-    current.times.length !== fields.times.length ||
-    current.times.some((slot, index) => {
-      const next = fields.times[index];
-      return (
-        !next ||
-        slot.id !== next.id ||
-        slot.dayOffset !== next.dayOffset ||
-        slot.time !== next.time ||
-        slot.kind !== next.kind ||
-        slot.optIn !== next.optIn ||
-        slotMinutes(slot) !== slotMinutes(next)
-      );
-    });
-  // Accepted positions lock the schedule. A new acceptance stamps the edited times and venue.
-  if (scheduleChanged && required.some(locksSchedule)) {
-    return 'schedule_locked';
+    return 'team_unlinked' as const;
   }
   const order = reconcileOrder(current.order, fields.times);
   if (!order) {
-    return 'service_in_use';
+    return 'service_in_use' as const;
   }
   if (!validOrderScope(order, fields.times)) {
-    return 'invalid_order';
+    return 'invalid_order' as const;
+  }
+  const changed = changedSchedule(current, fields);
+  if (changed) {
+    // Completion writers serialize on the published row, independently of draft versions.
+    const [approved] = await db
+      .select()
+      .from(publication)
+      .where(and(eq(publication.churchId, churchId), eq(publication.id, id)))
+      .for('share');
+    if (approved && (await movesCompletedService(scope, approved, fields))) {
+      return 'completed_time' as const;
+    }
+  }
+  const impact = changed ? scheduleImpact(current, fields, required) : undefined;
+  const review = impact?.affected.some(
+    ({ row }) => locksSchedule(row) || row.status === 'assigned',
+  );
+  return { target, current, order, impact, review };
+}
+
+export async function previewReschedule(options: {
+  db: Database;
+  churchId: string;
+  userId: string;
+  rights: PlannerRights;
+  plan: unknown;
+}): Promise<RescheduleReview | Exclude<PlannerResult, 'ok'>> {
+  if (!options.rights.canEditDetails || !options.rights.canViewTeam) {
+    return 'unavailable';
+  }
+  const parsed = plannerChangeSchema.safeParse({ type: 'plan', plan: options.plan });
+  if (!parsed.success || parsed.data.type !== 'plan' || !parsed.data.plan.version) {
+    return 'invalid';
+  }
+  const edit = parsed.data.plan;
+  edit.times = chronological(edit.times);
+  return await options.db.transaction(async (db) => {
+    if (!(await validClocks(db, edit))) {
+      return 'invalid_time';
+    }
+    const scope = { ...options, db };
+    const prepared = await prepareEdit(scope, edit);
+    if (typeof prepared === 'string') {
+      return prepared;
+    }
+    const { current, impact, review } = prepared;
+    if (!impact || !review) {
+      return 'conflict';
+    }
+    const result = await reviewImpact(scope, { impact, edit, cancelled: current.cancelled });
+    return typeof result === 'string' ? result : result.preview;
+  });
+}
+
+async function confirmImpact(
+  scope: Editor,
+  options: {
+    edit: PlanEdit;
+    approval?: Approval;
+    prepared: Exclude<Awaited<ReturnType<typeof prepareEdit>>, string>;
+  },
+) {
+  const { edit, approval, prepared } = options;
+  const { impact, review, current } = prepared;
+  if (!review || !impact) {
+    return approval ? ('conflict' as const) : undefined;
+  }
+  if (!approval) {
+    return scope.rights.canViewTeam ? ('review_schedule' as const) : ('reschedule_access' as const);
+  }
+  const reviewed = await reviewImpact(scope, { impact, edit, cancelled: current.cancelled });
+  if (typeof reviewed === 'string') {
+    return reviewed;
+  }
+  if (reviewed.preview.token !== approval.token) {
+    return 'conflict' as const;
+  }
+  if (reviewed.preview.positions.some((row) => row.blocked)) {
+    return 'reschedule_blocked' as const;
+  }
+  return reviewed;
+}
+
+async function savePlan(
+  scope: Editor,
+  edit: PlanEdit & { order?: ServiceOrder; positions?: Position[]; teamCalls?: TeamCalls },
+  approval?: Approval,
+): Promise<PlannerResult> {
+  const { db } = scope;
+  const { id, version, positions, ...fields } = edit;
+  if (!(await validClocks(db, edit))) {
+    return 'invalid_time';
+  }
+  edit.times = chronological(edit.times);
+  fields.times = edit.times;
+  if (approval && !version) {
+    return 'invalid';
+  }
+  if (version === 0) {
+    return await insertPlan(scope, { id, ...fields, positions });
+  }
+  const prepared = await prepareEdit(scope, edit);
+  if (typeof prepared === 'string') {
+    return prepared;
+  }
+  const { target, current, order, impact } = prepared;
+  const reviewed = await confirmImpact(scope, { prepared, edit, approval });
+  if (typeof reviewed === 'string') {
+    return reviewed;
   }
   const teamCalls = await removeCallRules(scope, { current, times: fields.times });
-  const [updated] = await db
+  const calendarChanged = impact?.affected.some(({ row }) => row.status === 'accepted');
+  await db
     .update(plan)
-    .set({ ...fields, teamCalls, order, version: version + 1 })
-    .where(target)
-    .returning({ id: plan.id });
-  if (!updated) {
-    return 'conflict';
+    .set({
+      ...fields,
+      teamCalls,
+      order,
+      version: version + 1,
+      ...(calendarChanged && calendarRevision(current)),
+    })
+    .where(target);
+  if (current.serviceTypeId !== fields.serviceTypeId) {
+    await retireOffers(scope, { id });
+  } else if (impact) {
+    await retireOffers(scope, {
+      id,
+      positions: impact.duties.filter((duty) => duty.closeOffer).map(({ row }) => row.id),
+    });
   }
-  if (scheduleChanged || current.serviceTypeId !== fields.serviceTypeId) {
-    await retireOffers(scope, id);
-  }
-  // A declined request must not expose the new draft schedule to the previous volunteer.
-  if (scheduleChanged && required.some((row) => row.status === 'declined')) {
-    await db
-      .update(position)
-      .set({
-        attendance: null,
-        userId: null,
-        membership: null,
-        status: null,
-        respondedAt: null,
-        requestId: null,
-        declineReason: null,
-        declinedUsers: null,
-      })
-      .where(
-        and(
-          eq(position.churchId, churchId),
-          eq(position.planId, id),
-          eq(position.status, 'declined'),
-        ),
-      );
+  if (impact) {
+    await applyImpact(scope, {
+      edit,
+      impact,
+      review: reviewed,
+      reconfirm: approval?.reconfirm ?? false,
+    });
   }
   return 'ok';
 }
@@ -343,7 +441,7 @@ async function saveOrder(
 }
 
 async function reusePlan(
-  scope: Scope,
+  scope: Editor,
   change: Extract<PlannerChange, { type: 'copy' | 'saveTemplate' }>,
 ): Promise<PlannerResult> {
   const { db, churchId } = scope;
@@ -438,27 +536,8 @@ export async function publishPlan(
   if (!access.songs && requiresSongsToPublish(draft.order, previous?.order)) {
     return 'songs_review_required';
   }
-  if (previous) {
-    const completed = await db
-      .select({ id: completion.serviceId })
-      .from(completion)
-      .where(and(eq(completion.churchId, churchId), eq(completion.planId, change.id)));
-    if (
-      completed.some(
-        ({ id }) =>
-          previous.date !== draft.date ||
-          previous.timezone !== draft.timezone ||
-          !draft.times.some(
-            (slot) =>
-              slot.id === id &&
-              slot.kind === 'service' &&
-              slot.dayOffset === previous.times.find((time) => time.id === id)?.dayOffset &&
-              slot.time === previous.times.find((time) => time.id === id)?.time,
-          ),
-      )
-    ) {
-      return 'completed_time';
-    }
+  if (previous && (await movesCompletedService(scope, previous, draft))) {
+    return 'completed_time';
   }
   const { order, leaders } = await resolveLeaders(access, draft);
   if (!validOrderScope(order, draft.times)) {
@@ -559,7 +638,7 @@ async function changeStatus(
     .set({ ...status, ...(visibilityChanged && calendarRevision(draft)) })
     .where(target);
   if (visibilityChanged) {
-    await retireOffers(scope, change.id);
+    await retireOffers(scope, { id: change.id });
   }
   if (published) {
     await db.update(publication).set(status).where(approved);
@@ -570,13 +649,13 @@ async function changeStatus(
   return 'ok';
 }
 
-async function applyChange(scope: ChangeScope, change: PlannerChange): Promise<PlannerResult> {
+async function applyChange(scope: Editor, change: PlannerChange): Promise<PlannerResult> {
   const { db, churchId } = scope;
   if (change.type === 'serviceType') {
     return await saveType(scope, change.serviceType);
   }
   if (change.type === 'plan') {
-    return await savePlan(scope, change.plan);
+    return await savePlan(scope, change.plan, change.review);
   }
   if (
     change.type === 'order' ||
@@ -631,6 +710,7 @@ export async function changePlanner(options: {
   churchId: string;
   userId: string;
   rights: PlannerRights;
+  locale?: string;
   coordinatorId?: string;
   songs?: Scope['songs'];
   publisher?: ChangeScope['publisher'];
@@ -654,6 +734,8 @@ export async function changePlanner(options: {
             db,
             churchId: options.churchId,
             userId: options.userId,
+            rights: options.rights,
+            locale: options.locale,
             songs: options.songs,
             coordinatorId: options.coordinatorId,
             publisher: options.publisher,

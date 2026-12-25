@@ -52,6 +52,7 @@ export function ArchivePlan(props: {
 }
 
 function PlanMenu(props: {
+  previewReschedule?: PlannerActions['previewReschedule'];
   plan: Plan;
   leave: LeaveEditor;
   onSave: PlannerActions['change'];
@@ -120,6 +121,7 @@ function PlanMenu(props: {
       >
         {props.rights.canEditDetails && !archived && (
           <ChangeDialog
+            previewReschedule={props.previewReschedule}
             title={t('edit_plan')}
             hint={t('plan_hint')}
             submit={t('save_plan')}
@@ -257,6 +259,7 @@ function PublicationStatus(props: { snapshot: PlannerSnapshot; preview: boolean 
 }
 
 export function PlanHeader(props: {
+  previewReschedule?: PlannerActions['previewReschedule'];
   plan: Plan;
   snapshot: PlannerSnapshot;
   preview: boolean;
@@ -335,6 +338,7 @@ export function PlanHeader(props: {
         )}
         {editing && (
           <PlanMenu
+            previewReschedule={props.previewReschedule}
             rights={props.rights}
             leave={props.leave}
             plan={plan}

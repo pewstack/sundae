@@ -114,6 +114,7 @@ function workspace(
     onNavigate?: (view: PlannerView) => void;
     onOverview?: (view?: OverviewView) => void;
     change?: PlannerActions['change'];
+    previewReschedule?: PlannerActions['previewReschedule'];
     completions?: PlannerSnapshot['completions'];
     completion?: CompletionActions;
     team?: Team;
@@ -170,6 +171,7 @@ function workspace(
         actions={{
           verify,
           completion: options.completion,
+          previewReschedule: options.previewReschedule,
           change: options.change ?? vi.fn<PlannerActions['change']>(),
           schedule: options.schedule,
           candidates: options.candidates,
@@ -410,6 +412,55 @@ describe(PlannerWorkspace, () => {
     await screen.rerender(workspace(verify, { ...options, plan, view: next }));
     await page.getByRole('button', { name: 'Back to week comparison' }).click();
     expect(onOverview).toHaveBeenCalledExactlyOnceWith(period);
+  });
+
+  it('reviews new conflicts and preserves edits when a reschedule becomes stale', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi
+      .fn<PlannerActions['change']>()
+      .mockResolvedValueOnce('review_schedule')
+      .mockResolvedValueOnce('conflict');
+    const previewReschedule = vi
+      .fn<NonNullable<PlannerActions['previewReschedule']>>()
+      .mockResolvedValue({
+        token: 'reviewed',
+        before: sunday,
+        after: { ...sunday, venue: 'Chapel' },
+        positions: [
+          {
+            id: 'seat',
+            name: 'Piano',
+            status: 'accepted',
+            volunteer: 'Sam',
+            blocked: false,
+            substitute: false,
+            before: ['late'],
+            after: ['late'],
+            existing: { unavailable: false, overlap: false },
+            proposed: { unavailable: true, overlap: true },
+          },
+        ],
+      });
+    await render(workspace(verify, { plan: sunday, change, previewReschedule }));
+    await button('More actions').click();
+    await button('Edit plan').click();
+    await page.getByLabelText('Venue').fill('Chapel');
+    await button('Save draft').click();
+    await expect.element(page.getByText('Sam · Piano')).toBeVisible();
+    await expect.element(page.getByText('Availability conflict')).toBeVisible();
+    await expect.element(page.getByText('Overlapping assignment')).toBeVisible();
+    const reconfirm = page.getByRole('checkbox', { name: /Ask affected confirmed/u });
+    await expect.element(reconfirm).toBeChecked();
+    await reconfirm.click();
+    await button('Apply schedule changes').click();
+    expect(change).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        review: { token: 'reviewed', reconfirm: false },
+      }),
+    );
+    await expect.element(page.getByLabelText('Venue')).toHaveValue('Chapel');
+    await expect.element(page.getByText(messages.Planner.conflict)).toBeVisible();
+    await expect.element(button('Apply schedule changes')).not.toBeInTheDocument();
   });
 
   it('falls back to Order when a linked panel is unavailable and drops its position on navigation', async () => {

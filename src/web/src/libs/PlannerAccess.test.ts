@@ -4,6 +4,7 @@ import { plannerApp } from '@sundae/app-planner/definition';
 import {
   changeMinistry,
   previewMailing,
+  previewReschedule,
   sendMailing,
   readCommunications,
   changeCommunications,
@@ -167,6 +168,29 @@ function openWorkspace() {
 
 describe(getPlannerAccess, () => {
   beforeEach(openWorkspace);
+
+  it('restricts rescheduling to the selected draft and current account', async () => {
+    grant({ ...coordinator, 'planner.drafts': ['read', 'write'], 'planner.requests': ['write'] });
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const { actions } = await getPlannerAccess(params, teams);
+    const published = await getPlannerAccess(params, member);
+    expect(published.actions.previewReschedule).toBeUndefined();
+    await expect(actions.previewReschedule?.({ ...active, version: 4 })).resolves.toBe(
+      'unavailable',
+    );
+    vi.mocked(getSession, partial).mockResolvedValueOnce({ user: { id: 'other' } });
+    await expect(actions.previewReschedule?.(active)).resolves.toBe('unavailable');
+    expect(previewReschedule).not.toHaveBeenCalled();
+  });
+
+  it('previews schedule changes without revalidating the plan', async () => {
+    grant({ ...coordinator, 'planner.drafts': ['read', 'write'], 'planner.requests': ['write'] });
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    const { actions } = await getPlannerAccess(params, teams);
+    vi.mocked(previewReschedule).mockResolvedValueOnce('conflict');
+    await expect(actions.previewReschedule?.(active)).resolves.toBe('conflict');
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
 
   it('binds automatic scheduling to the selected draft', async () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });

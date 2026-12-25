@@ -29,6 +29,7 @@ type Options = {
   intervals: Proposal['intervals'];
   proposals?: Proposal[];
   omitPositionId?: string;
+  omitPlanId?: string;
   personal?: boolean;
   now: number;
 };
@@ -52,6 +53,7 @@ async function serviceHistory(scope: ChurchScope, options: Options) {
       eq(plan.cancelled, false),
       inArray(position.userId, users),
       omitPositionId ? ne(position.id, omitPositionId) : undefined,
+      options.omitPlanId ? ne(position.planId, options.omitPlanId) : undefined,
       personal
         ? and(isNotNull(position.requestId), inArray(position.status, ['pending', 'accepted']))
         : inArray(position.status, ['assigned', 'pending', 'accepted']),

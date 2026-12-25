@@ -17,6 +17,7 @@ import { plannerRights } from '@sundae/app-planner/permissions';
 import {
   calendarGeneration,
   previewMailing,
+  previewReschedule,
   sendMailing,
   readCommunications,
   changeCommunications,
@@ -1299,15 +1300,20 @@ test.describe('Planner publication', () => {
       'unavailable',
     );
     expect(await saveCompletion({ ...scope, input, target })).toBe('ok');
-    expect(
-      await store.save({ type: 'plan', plan: { ...plan, version: 3, date: '2099-12-01' } }),
-    ).toBe('ok');
-    expect(await publishVersion(4)).toBe('completed_time');
+    const moved = { type: 'plan', plan: { ...plan, version: 3, date: '2099-12-01' } } as const;
+    expect(await store.save(moved)).toBe('completed_time');
+    const longer = plan.times.map((slot) =>
+      slot.id === serviceId ? { ...slot, minutes: 100 } : slot,
+    );
+    expect(await store.save({ type: 'plan', plan: { ...plan, version: 3, times: longer } })).toBe(
+      'completed_time',
+    );
     const completed = await report();
     expect(completed.token).toBeTruthy();
     expect(await saveCompletion({ ...scope, target, input: { ...completed, undo: true } })).toBe(
       'ok',
     );
+    expect(await store.save(moved)).toBe('ok');
     expect(await publishVersion(4)).toBe('ok');
     expect(await readCompletion(request)).toBeNull();
     expect(await readCompletion({ ...request, target: { ...target, version: 5 } })).toBeNull();
@@ -2922,7 +2928,7 @@ test.describe('Volunteer scheduling', () => {
     await expectReviewerCredit(id);
     expect(
       await store.save({ type: 'plan', plan: { ...plan, id, date: '2031-04-04', version: 6 } }),
-    ).toBe('schedule_locked');
+    ).toBe('review_schedule');
     const approveLeader = async (name: string) =>
       await changePlanner({
         db: store.db,
@@ -3276,6 +3282,329 @@ test.describe('Volunteer scheduling', () => {
       ),
     ).toBe('ok');
   };
+
+  const previewMove = async (edit: PlanEdit) => {
+    const result = await previewReschedule({ db: store.db, ...north, plan: edit });
+    if (typeof result === 'string') {
+      throw new TypeError(result);
+    }
+    return result;
+  };
+  const scheduleNotices = async (id: string) => {
+    const result = await readCommunications({ db: store.db, ...reader, locale: 'en' });
+    return result?.inbox.filter((item) => item.planId === id);
+  };
+
+  test.describe('Rescheduling', () => {
+    test('keeps confirmations and calendar identities across the fall clock change without publishing', async () => {
+      const { db } = store;
+      const target = await create('2031-03-02');
+      const { id } = target;
+      const link = (await calendar('generate')) ?? '';
+      expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+      await accept(id);
+      const previousSchedule = await personal();
+      const old = previousSchedule?.duties[0];
+      const previousCalendar = await readCalendar(db, link);
+      const events = previousCalendar?.events;
+      const publisher = { id: 'editor', name: 'Sam' };
+      const publishPlan = async (version: number) =>
+        await changePlanner({
+          db,
+          ...north,
+          publisher,
+          change: { type: 'publish', id, version, serviceTypeVersion: 1 },
+        });
+      expect(await publishPlan(5)).toBe('ok');
+      const member = async () => await store.read({ ...upcoming, plan: id }, reader);
+      const published = await member();
+      const edit = {
+        ...plan,
+        id,
+        version: 6,
+        date: '2031-11-02',
+        venue: 'Chapel',
+        times: plan.times.map((slot) =>
+          slot.id === serviceId ? { ...slot, time: '01:30', minutes: 90 } : slot,
+        ),
+      };
+      expect(await store.save({ type: 'plan', plan: edit })).toBe('review_schedule');
+      const review = await previewMove(edit);
+      expect(review.positions).toMatchObject([
+        {
+          status: 'accepted',
+          volunteer: 'Max',
+          blocked: false,
+          proposed: { overlap: false, unavailable: false },
+        },
+      ]);
+      expect(JSON.stringify(review)).not.toMatch(/membership|Private notes|@example/u);
+      expect(await readCalendar(db, link)).toEqual({ locale: 'fr', events });
+      const change = {
+        type: 'plan',
+        plan: edit,
+        review: { token: review.token, reconfirm: false },
+      } as const;
+      expect(await store.save(change)).toBe('ok');
+      expect(await store.save(change)).toBe('conflict');
+      expect(await member()).toEqual(published);
+      const afterMove = await personal();
+      const current = afterMove?.duties[0];
+      expect(current).toMatchObject({ status: 'accepted', venue: 'Chapel', date: edit.date });
+      expect(current?.requestId).not.toBe(old?.requestId);
+      expect(
+        await schedule({ type: 'withdraw', id, requestId: old?.requestId ?? '' }, 'musician'),
+      ).toBe('conflict');
+      const movedCalendar = await readCalendar(db, link);
+      expect(movedCalendar?.events).toMatchObject([
+        { uid: events?.[0]?.uid, sequence: 7, venue: 'Chapel' },
+        { uid: events?.[1]?.uid, start: Date.parse('2031-11-02T06:30Z'), minutes: 90, sequence: 7 },
+      ]);
+      expect(await scheduleNotices(id)).toMatchObject([
+        {
+          kind: 'rescheduled',
+          team: 'Piano',
+          venue: 'Chapel',
+          duties: expect.arrayContaining([
+            expect.objectContaining({ kind: 'service', minutes: 90 }),
+          ]),
+        },
+      ]);
+      const rows = await db.$client.query(
+        'SELECT assignments FROM planner_reschedule WHERE plan_id=$1',
+        [id],
+      );
+      expect(rows.rows).toMatchObject([
+        {
+          assignments: [
+            {
+              id: target.positionId,
+              status: 'accepted',
+              respondedAt: expect.any(String),
+              requestId: old?.requestId,
+              nextRequestId: current?.requestId,
+              nextStatus: 'accepted',
+            },
+          ],
+        },
+      ]);
+      expect(await publishPlan(7)).toBe('ok');
+      const republished = await member();
+      expect(republished?.active).toMatchObject({ date: edit.date, venue: 'Chapel' });
+    });
+
+    test('rolls back the move, calendar revision and reply when the history insert conflicts', async () => {
+      const target = await create('2031-03-02');
+      const { id } = target;
+      const { db } = store;
+      expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+      await accept(id);
+      const link = (await calendar('generate')) ?? '';
+      const before = await personal();
+      const feed = await readCalendar(db, link);
+      const edit = { ...plan, id, version: 5, date: '2031-03-09' };
+      const { token } = await previewMove(edit);
+      await db.$client.query(
+        `INSERT INTO planner_reschedule
+        (church_id,plan_id,version,actor_id,"before","after",assignments)
+        VALUES ('north',$1,6,'editor','{}','{}','[]')`,
+        [id],
+      );
+      expect(
+        await store.save({ type: 'plan', plan: edit, review: { token, reconfirm: true } }),
+      ).toBe('conflict');
+      expect(await readCalendar(db, link)).toEqual(feed);
+      expect(await personal()).toEqual(before);
+      const savedDraft = await detail(id);
+      expect(savedDraft?.active).toMatchObject({ version: 5, date: '2031-03-02' });
+      expect(await scheduleNotices(id)).toEqual([]);
+    });
+
+    test('rechecks conflicts and access before renewing an invitation across time zones', async () => {
+      const target = await create('2031-03-02');
+      const { id } = target;
+      expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+      const old = await personal();
+      const scope = { ...north, db: store.db };
+      const edit = { ...plan, id, version: 4, date: '2031-03-09', timezone: 'America/Chicago' };
+      const gap = {
+        ...edit,
+        times: plan.times.map((slot) =>
+          slot.id === serviceId ? { ...slot, time: '02:30' } : slot,
+        ),
+      };
+      expect(await previewReschedule({ ...scope, plan: gap })).toBe('invalid_time');
+      expect(await previewReschedule({ ...scope, ...south, plan: edit })).toBe('conflict');
+      expect(await previewReschedule({ ...scope, ...reader, plan: edit })).toBe('unavailable');
+      expect(await previewReschedule({ ...scope, userId: 'musician', plan: edit })).toBe(
+        'unavailable',
+      );
+      const limited = { ...north, rights: { ...admin, canSendRequests: false } };
+      expect(await previewReschedule({ ...scope, ...limited, plan: edit })).toBe(
+        'reschedule_access',
+      );
+      const initial = await previewMove(edit);
+      const change = {
+        type: 'plan',
+        plan: edit,
+        review: { token: initial.token, reconfirm: false },
+      } as const;
+      expect(await store.save(change, limited)).toBe('reschedule_access');
+      expect(await store.save({ ...change, plan: { ...edit, venue: 'Elsewhere' } })).toBe(
+        'conflict',
+      );
+      expect(
+        await schedule({ type: 'availability', date: '2031-03-05', unavailable: true }, 'musician'),
+      ).toBe('ok');
+      await create(
+        edit.date,
+        plan.times.map((slot) => (slot.id === serviceId ? { ...slot, time: '12:00' } : slot)),
+      );
+      expect(await store.save(change)).toBe('conflict');
+      const unchanged = await personal();
+      expect(unchanged?.duties).toEqual(old?.duties);
+      const updated = await previewMove(edit);
+      expect(updated.positions).toMatchObject([
+        {
+          existing: { unavailable: false, overlap: false },
+          proposed: { unavailable: true, overlap: true },
+        },
+      ]);
+      expect(
+        await store.save({ ...change, review: { token: updated.token, reconfirm: false } }),
+      ).toBe('ok');
+      const afterChange = await personal();
+      const duty = afterChange?.duties[0];
+      expect(duty).toMatchObject({ status: 'pending', timezone: edit.timezone, unavailable: true });
+      expect(await scheduleNotices(id)).toMatchObject([{ kind: 'reconfirm' }]);
+      expect(
+        await schedule(
+          { type: 'respond', id, requestId: old?.duties[0]?.requestId ?? '', response: 'accepted' },
+          'musician',
+        ),
+      ).toBe('conflict');
+      await accept(id);
+      expect(await scheduleNotices(id)).toEqual([]);
+    });
+
+    test('reconfirms only affected positions and replaces stale reminders', async () => {
+      const target = await create('2031-03-02');
+      const { id } = target;
+      const { db } = store;
+      expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+      await accept(id);
+      const link = (await calendar('generate')) ?? '';
+      const other = crypto.randomUUID();
+      const oldRequest = crypto.randomUUID();
+      const call = plan.times.find((time) => time.kind === 'rehearsal');
+      await db.$client.query(
+        `INSERT INTO planner_position
+        (church_id,plan_id,id,name,service_id,user_id,membership,status,responded_at,request_id,attendance)
+        SELECT church_id,plan_id,$1,'Leader',$2,user_id,membership,status,responded_at,$3,$4
+        FROM planner_position WHERE id=$5`,
+        [
+          other,
+          plan.times[1]?.id,
+          oldRequest,
+          JSON.stringify({ [call?.id ?? '']: false }),
+          target.positionId,
+        ],
+      );
+      const rule = {
+        teamId: '',
+        version: 0,
+        service: 0,
+        rehearsal: 60,
+        gap: 0,
+        requestText: '',
+        reminderText: '',
+        messageText: '',
+      };
+      expect(await changeCommunications({ ...north, db, change: { type: 'rule', rule } })).toBe(
+        'ok',
+      );
+      await scheduleNotifications({ db, now: Date.parse('2031-02-27T00:00:00Z') });
+      expect(await scheduleNotices(id)).toContainEqual(
+        expect.objectContaining({ kind: 'rehearsal' }),
+      );
+      const edit = {
+        ...plan,
+        id,
+        date: '2031-03-02',
+        version: 5,
+        times: plan.times.map((slot) => (slot.id === call?.id ? { ...slot, time: '21:30' } : slot)),
+      };
+      const review = await previewMove(edit);
+      expect(review.positions.map((row) => row.id)).toEqual([target.positionId]);
+      expect(
+        await store.save({
+          type: 'plan',
+          plan: edit,
+          review: { token: review.token, reconfirm: true },
+        }),
+      ).toBe('ok');
+      const reconfirmed = await personal();
+      expect(reconfirmed?.duties).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Leader', status: 'accepted', requestId: oldRequest }),
+          expect.objectContaining({ name: 'Piano', status: 'pending' }),
+        ]),
+      );
+      const remaining = await readCalendar(db, link);
+      expect(remaining?.events).toMatchObject([{ positions: ['Leader'] }]);
+      expect(await scheduleNotices(id)).toMatchObject([{ kind: 'reconfirm' }]);
+      const now = Date.parse('2031-02-27T02:00:00Z');
+      await scheduleNotifications({ db, now });
+      await scheduleNotifications({ db, now });
+      const scheduled = await scheduleNotices(id);
+      expect(scheduled?.filter((item) => item.kind === 'rehearsal')).toMatchObject([
+        { dates: ['2031-02-26 · 21:30 America/New_York'] },
+      ]);
+      await accept(id);
+      const acceptedFeed = await readCalendar(db, link);
+      expect(acceptedFeed?.events).toHaveLength(3);
+      await db.$client.query('DELETE FROM planner_communication_rule');
+    });
+
+    test('keeps unsent assignments private and ignores changes outside a volunteer’s duties', async () => {
+      const target = await create('2031-03-02');
+      const { id } = target;
+      const edit = { ...plan, id, version: 3, date: '2031-03-09' };
+      const review = await previewMove(edit);
+      expect(review.positions).toMatchObject([{ status: 'assigned' }]);
+      expect(
+        await store.save({
+          type: 'plan',
+          plan: edit,
+          review: { token: review.token, reconfirm: true },
+        }),
+      ).toBe('ok');
+      expect(await personal()).toMatchObject({ duties: [] });
+      expect(await scheduleNotices(id)).toEqual([]);
+      expect(await schedule({ ...target, type: 'request', version: 4 })).toBe('ok');
+      const before = await personal();
+      const times = edit.times.map((slot) =>
+        slot.id === plan.times[1]?.id ? { ...slot, time: '10:00' } : slot,
+      );
+      expect(await store.save({ type: 'plan', plan: { ...edit, version: 5, times } })).toBe('ok');
+      expect(await personal()).toEqual(before);
+      const moved = { ...edit, version: 6, venue: 'Hall', times };
+      const current = await previewMove(moved);
+      await accept(id);
+      expect(
+        await store.save({
+          type: 'plan',
+          plan: moved,
+          review: { token: current.token, reconfirm: true },
+        }),
+      ).toBe('conflict');
+      const afterReply = await personal();
+      expect(afterReply?.duties[0]).toMatchObject({
+        status: 'accepted',
+        venue: edit.venue,
+      });
+    });
+  });
 
   test('converts an old day, edits a weekly block and keeps accepted replies', async () => {
     const target = await create('2031-03-02');
@@ -3923,7 +4252,9 @@ test.describe('Volunteer scheduling', () => {
     const moved = { ...plan, id, date: '2031-03-09', version: 5 };
     const reviewed = await reviewWarnings(id);
     expect(await reviewed.status()).toMatchObject({ changed: false });
-    expect(await store.save({ type: 'plan', plan: moved })).toBe('schedule_locked');
+    expect(await store.save({ type: 'plan', plan: moved })).toBe('review_schedule');
+    const preview = await previewReschedule({ ...north, db: store.db, plan: moved });
+    expect(preview).toMatchObject({ positions: [{ blocked: true }] });
     const clear = { ...target, type: 'assign', version: 5, userId: null } as const;
     expect(await schedule(clear, 'musician')).toBe('unavailable');
     expect(await schedule({ ...clear, version: 4 })).toBe('conflict');
@@ -6383,6 +6714,54 @@ test.describe('Ministry teams', () => {
       });
     });
 
+    test('retires a substitute offer and rejects a stale qualification review', async () => {
+      const { schedule, scope, personal, openings, ask, claim, manage, member, store } =
+        await confirmed();
+      expect(await schedule(ask, 'musician')).toBe('ok');
+      const [invitation] = (await openings('leader')) ?? [];
+      expect(invitation?.substitute).toBe(true);
+      const edit = { ...draft, version: 4, venue: 'Hall' };
+      const review = async () => {
+        const result = await previewReschedule({ ...scope, rights: admin, plan: edit });
+        if (typeof result === 'string') {
+          throw new TypeError(result);
+        }
+        return result;
+      };
+      const initial = await review();
+      expect(initial.positions).toMatchObject([{ substitute: true, blocked: false }]);
+      const move = {
+        type: 'plan',
+        plan: edit,
+        review: { token: initial.token, reconfirm: false },
+      } as const;
+      expect(await manage({ ...member('musician', 6), active: false })).toBe('ok');
+      expect(await store.save(move)).toBe('conflict');
+      const blocked = await review();
+      expect(blocked.positions).toMatchObject([{ blocked: true }]);
+      expect(await store.save({ ...move, review: { ...move.review, token: blocked.token } })).toBe(
+        'reschedule_blocked',
+      );
+      expect(await manage(member('musician', 7))).toBe('ok');
+      const fresh = await review();
+      expect(await store.save({ ...move, review: { ...move.review, token: fresh.token } })).toBe(
+        'ok',
+      );
+      expect(await openings('leader')).toBeUndefined();
+      expect(
+        await schedule({
+          ...claim,
+          type: 'answerSubstitute',
+          response: 'accepted',
+          version: 5,
+          offerId: invitation?.offerId,
+        }),
+      ).toBe('conflict');
+      expect(await personal()).toMatchObject({
+        duties: [{ status: 'accepted', venue: 'Hall', canFindSubstitute: true }],
+      });
+    });
+
     test('transfers calendar coverage only when the invited substitute confirms', async () => {
       const { schedule, scope, personal, openings, choices, inbox, ask, request, claim } =
         await confirmed();
@@ -6601,6 +6980,45 @@ test.describe('Ministry teams', () => {
         messages,
       };
     }
+
+    test('replaces a queued invitation for a moved call and dispatches the latest request once', async () => {
+      const { db, lead, recent, send, detail, keys, messages, transport } = await arrange();
+      expect(await send()).toBe('ok');
+      const planEdit = {
+        ...draft,
+        version: 3,
+        times: draft.times.map((time) =>
+          time.kind === 'arrival' ? { ...time, dayOffset: -1, time: '18:25', minutes: 30 } : time,
+        ),
+      };
+      const scope = { ...lead, rights: admin, plan: planEdit };
+      expect(await previewReschedule(scope)).toBe('unavailable');
+      await db.$client.query(`UPDATE church_role SET permission =
+        (permission::jsonb || '{"planner.drafts":["read","write"]}')::text WHERE id = 'delegate';
+        UPDATE "user" SET email_verified=true WHERE id='musician'`);
+      const result = await previewReschedule(scope);
+      if (typeof result === 'string') {
+        throw new TypeError(result);
+      }
+      const change = {
+        type: 'plan',
+        plan: planEdit,
+        review: { token: result.token, reconfirm: false },
+      };
+      expect(await changePlanner({ ...scope, change })).toBe('ok');
+      expect(await recent()).toMatchObject([{ kind: 'reconfirm', team: 'Keys' }]);
+      expect(await recent('leader')).toEqual([]);
+      expect(await deliverNotifications(transport)).toEqual({ superseded: 1, sent: 1 });
+      expect(await deliverNotifications(transport)).toEqual({});
+      expect(messages).toMatchObject([{ to: 'max@example.com', email: { subject: 'reconfirm' } }]);
+      expect(messages[0]?.email?.text).toContain('2099-02-28 · 18:25 America/New_York');
+      expect(messages[0]?.email?.text).not.toMatch(/Palm Sunday|Private notes|Choir|membership/u);
+      const positions = await detail(draft.id);
+      expect(positions.find((row) => row.id === keys.id)).toMatchObject({
+        delivery: 'sent',
+        status: 'pending',
+      });
+    });
 
     test('preserves signup policy across reminder edits and rechecks recipients before dispatch', async () => {
       const {
@@ -6932,7 +7350,15 @@ test.describe('Ministry teams', () => {
       const times = draft.times.map((slot) =>
         slot.kind === 'arrival' ? { ...slot, time: '08:00' } : slot,
       );
-      expect(await save({ type: 'plan', plan: { ...draft, times, version: 3 } })).toBe('ok');
+      const edit = { ...draft, times, version: 3 };
+      const review = await previewReschedule({ ...scope, plan: edit });
+      if (typeof review === 'string') {
+        throw new TypeError(review);
+      }
+      expect(review.positions).toMatchObject([{ status: 'assigned', name: 'Keys' }]);
+      expect(
+        await save({ type: 'plan', plan: edit, review: { token: review.token, reconfirm: false } }),
+      ).toBe('ok');
       expect(await recent()).toEqual([]);
       expect(await send({ ...input, plans: [{ id: draft.id, version: 4 }] })).toBe('ok');
       expect(await save({ ...publication, notify: true, version: 5 })).toBe('ok');

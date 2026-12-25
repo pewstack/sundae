@@ -16,10 +16,17 @@ import { Input } from '@sundae/design-system/components/input';
 import { Label } from '@sundae/design-system/components/label';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { PlannerActions, PlannerChange, PlannerResult, ServiceType } from '../../contracts';
+import type {
+  PlannerActions,
+  PlannerChange,
+  PlannerResult,
+  RescheduleReview,
+  ServiceType,
+} from '../../contracts';
 import { validTimes } from '../../Schedule';
 import { PlanFields, TypeFields } from './PlanFields';
 import { useDialogGuard } from './PlannerGuard';
+import { ReschedulePreview } from './ReschedulePreview';
 import { useChangeDialog } from './useChangeDialog';
 
 function ChangeFields(props: {
@@ -106,6 +113,7 @@ export function ChangeDialog(props: {
   types?: ServiceType[];
   sourceDate?: string;
   planVersion?: number;
+  previewReschedule?: PlannerActions['previewReschedule'];
   onSave: PlannerActions['change'];
   onDiscard?: () => void;
 }) {
@@ -113,7 +121,7 @@ export function ChangeDialog(props: {
   const {
     value: change,
     setValue: setChange,
-    pending,
+    pending: saving,
     save,
   } = useChangeDialog<PlannerChange>(props);
   const guard = useDialogGuard(() => {
@@ -121,25 +129,52 @@ export function ChangeDialog(props: {
     props.onDiscard?.();
   });
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
+  const [review, setReview] = useState<RescheduleReview>();
+  const [reconfirm, setReconfirm] = useState(true);
+  const pending = saving || guard.pending;
+  const blocked = review?.positions.some((row) => row.blocked);
   const sameDate = change?.type === 'copy' && change.date === props.sourceDate;
 
   function update(next: PlannerChange) {
     setChange(next);
+    setReview(undefined);
     guard.markDirty();
     setError(undefined);
   }
 
+  async function submitChange(input: PlannerChange) {
+    if (input.type !== 'plan') {
+      return await save(input);
+    }
+    if (review) {
+      return await save({ ...input, review: { token: review.token, reconfirm } });
+    }
+    const result = await save(input);
+    if (result === 'review_schedule' && props.previewReschedule) {
+      return await props.previewReschedule(input.plan).catch(() => 'failed' as const);
+    }
+    return result;
+  }
+
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!change || pending || sameDate) {
+    if (!change || pending || sameDate || blocked) {
       return;
     }
     if (change.type === 'plan' && !validTimes(change.plan.times)) {
       event.currentTarget.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
       return;
     }
-    const result = await guard.submit(save(change));
-    if (result !== 'ok') {
+    const result = await guard.submit(submitChange(change));
+    if (typeof result === 'object') {
+      setError(undefined);
+      setReview(result);
+      setReconfirm(true);
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>('#planner-reschedule')?.focus();
+      });
+    } else if (result !== 'ok') {
+      setReview(undefined);
       setError(result);
     }
   }
@@ -155,6 +190,7 @@ export function ChangeDialog(props: {
           guard.dismiss();
         } else {
           setChange(open ? props.create() : undefined);
+          setReview(undefined);
           setError(undefined);
         }
       }}
@@ -181,7 +217,10 @@ export function ChangeDialog(props: {
           onSubmit={submit}
         >
           <fieldset disabled={pending} className="grid min-w-0 gap-3 empty:hidden">
-            {change && (
+            {review && (
+              <ReschedulePreview review={review} reconfirm={reconfirm} onReconfirm={setReconfirm} />
+            )}
+            {!review && change && (
               <ChangeFields
                 change={change}
                 types={props.types}
@@ -195,6 +234,17 @@ export function ChangeDialog(props: {
             <Alert variant="destructive">{t(error)}</Alert>
           )}
           <DialogFooter>
+            {review && (
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => {
+                  setReview(undefined);
+                }}
+              >
+                {t('edit_plan')}
+              </Button>
+            )}
             <DialogClose asChild>
               <Button disabled={pending} variant="outline">
                 {t('close')}
@@ -203,10 +253,10 @@ export function ChangeDialog(props: {
             <Button
               type="submit"
               loading={pending}
-              disabled={sameDate}
+              disabled={sameDate || blocked}
               variant={props.destructive ? 'destructive' : 'default'}
             >
-              {props.submit ?? props.title}
+              {review ? t('apply_reschedule') : (props.submit ?? props.title)}
             </Button>
           </DialogFooter>
         </form>

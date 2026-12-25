@@ -106,7 +106,11 @@ function validRecipient(
     return Boolean(row.requestId);
   }
   return (
-    locksSchedule(row) && (kind === 'service' || kind === 'rehearsal' || row.status === 'pending')
+    locksSchedule(row) &&
+    (kind === 'rescheduled' ||
+      kind === 'service' ||
+      kind === 'rehearsal' ||
+      row.status === 'pending')
   );
 }
 

@@ -44,6 +44,7 @@ import {
   readCompletion,
   saveCompletion,
   changePlanner,
+  previewReschedule,
   copyItems,
   readOverview,
   readCopyChoices,
@@ -730,6 +731,33 @@ function planSource(active: PlannerSnapshot['active'], published: boolean): Plan
   );
 }
 
+function matchesDraft(source: PlanSource | undefined, edit: Pick<PlanSource, 'id' | 'version'>) {
+  return source?.source === 'draft' && source.id === edit?.id && source.version === edit.version;
+}
+
+function rescheduleAction(options: {
+  target: Target;
+  source?: PlanSource;
+  rights: ReturnType<typeof plannerRights>;
+}): PlannerActions['previewReschedule'] {
+  const { target, source, rights } = options;
+  if (source?.source !== 'draft' || !rights.canEditDetails || !rights.canViewTeam) {
+    return undefined;
+  }
+  return async (plan) => {
+    'use server';
+    const current = await resolveAccess(target);
+    if (
+      !current?.rights.canEditDetails ||
+      !current.rights.canViewTeam ||
+      !matchesDraft(source, plan)
+    ) {
+      return 'unavailable';
+    }
+    return await privateRead('reschedule preview', previewReschedule({ ...current, plan }));
+  };
+}
+
 export async function getPlannerAccess(params: DashboardParams, route?: PlannerRoute) {
   const { churchName, target, access } = await workspace(params);
   const { view, filterId } = await restorePlanFilters(target, route);
@@ -755,6 +783,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   const review = publisherReview(snapshot, access);
   const templates = view === 'templates';
   const actions: PlannerActions = {
+    previewReschedule: rescheduleAction({ target, source, rights }),
     automatic,
     mailing:
       source && schedule && (rights.canSendRequests || rights.canRequestLed)
@@ -776,10 +805,13 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
       if (published || !current || !canChangePlan(current.rights, change)) {
         return 'unavailable';
       }
+      if (change?.type === 'plan' && change.review && !matchesDraft(source, change.plan)) {
+        return 'conflict';
+      }
       if (change?.type === 'publish' && !matchesReview(review, change)) {
         return 'conflict';
       }
-      return await writePlanner(changePlanner, { ...current, change });
+      return await writePlanner(changePlanner, { ...current, change, locale: target.locale });
     },
     verify: async () => {
       'use server';

@@ -258,9 +258,15 @@ export function AutomaticDialog(props: Props) {
         }}
       >
         <DialogTrigger asChild>
-          <Button variant="outline" disabled={busy}>
+          <Button
+            variant="outline"
+            className="@max-xl/overview:size-11 @max-xl/overview:shrink-0 @max-xl/overview:p-0"
+            disabled={busy}
+            aria-label={t('auto_schedule')}
+            title={t('auto_schedule')}
+          >
             <CalendarCheckIcon aria-hidden="true" />
-            {t('auto_schedule')}
+            <span className="@max-xl/overview:hidden">{t('auto_schedule')}</span>
           </Button>
         </DialogTrigger>
         <DialogContent data-private="" className="sm:max-w-xl">
