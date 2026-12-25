@@ -36,6 +36,20 @@ export function identity(person: Recipient) {
   return { userId: person.userId, membership: person.membership };
 }
 
+export function scheduledVolunteer(options: {
+  row: PositionRow;
+  owner?: Account;
+  access: ReturnType<typeof staffingAccess>;
+}) {
+  const { row, owner, access } = options;
+  // An accepted duty survives changes to the volunteer's team qualifications.
+  const filled =
+    owner &&
+    row.status !== 'declined' &&
+    (row.status === 'accepted' || access.eligible(owner.userId));
+  return filled ? owner : undefined;
+}
+
 export function member(data: Audience, teamId: string, userId: string) {
   return data.teams.get(teamId)?.members.find((entry) => entry.active && entry.userId === userId);
 }

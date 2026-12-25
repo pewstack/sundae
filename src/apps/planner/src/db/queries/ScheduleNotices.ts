@@ -9,7 +9,7 @@ import {
   plannerCommunicationRuleTable as rule,
 } from '../index';
 import { staffingAccess } from './Ministries';
-import { audience, enqueue, leads, manages } from './Notices';
+import { audience, enqueue, leads, manages, scheduledVolunteer } from './Notices';
 import type { Audience, Enqueue } from './Notices';
 import { scheduleStarts } from './ReadSchedule';
 import type { ChurchScope, PositionRow } from './Volunteers';
@@ -150,9 +150,8 @@ function scheduleAudience(data: Audience, entry: ScheduledRow) {
   if (access.unlinked) {
     return null;
   }
-  const volunteer = assignee(row, data.accounts);
-  const filled = volunteer && access.eligible(volunteer.userId) && row.status !== 'declined';
-  return { saved, teamId, volunteer: filled ? volunteer : undefined };
+  const volunteer = scheduledVolunteer({ row, access, owner: assignee(row, data.accounts) });
+  return { saved, teamId, volunteer };
 }
 
 function due(data: Audience, entry: ScheduledRow, now: number) {

@@ -11,7 +11,7 @@ import { opportunities } from './Coverage';
 import { mailingDates } from './Mailing';
 import { staffingAccess } from './Ministries';
 import type { Account, Audience, Notice } from './Notices';
-import { canReopen, leads, manages, member } from './Notices';
+import { canReopen, leads, manages, member, scheduledVolunteer } from './Notices';
 import { scheduleStarts, warningsChanged } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { assignee, locksSchedule } from './Volunteers';
@@ -103,26 +103,20 @@ function validRecipient(
 ) {
   const { person, actor, item, row, access, owner, published, publicationVersion } = options;
   const { kind } = item.content;
-  if (owner !== person || !access.eligible(person.userId)) {
-    return false;
-  }
-  if (kind === 'publication' || kind === 'cancellation') {
-    return (
-      locksSchedule(row) && (publicationVersion === undefined || publicationVersion === published)
-    );
-  }
   if (actor && !canSendForPosition(actor.rights, access.led)) {
     return false;
   }
   if (kind === 'message') {
-    return Boolean(row.requestId);
+    return owner === person && access.eligible(person.userId) && Boolean(row.requestId);
+  }
+  if (!locksSchedule(row) || scheduledVolunteer(options) !== person) {
+    return false;
+  }
+  if (kind === 'publication' || kind === 'cancellation') {
+    return publicationVersion === undefined || publicationVersion === published;
   }
   return (
-    locksSchedule(row) &&
-    (kind === 'rescheduled' ||
-      kind === 'service' ||
-      kind === 'rehearsal' ||
-      row.status === 'pending')
+    kind === 'rescheduled' || kind === 'service' || kind === 'rehearsal' || row.status === 'pending'
   );
 }
 
@@ -175,7 +169,7 @@ function validSlot(options: SlotOptions) {
     );
   }
   if (kind === 'unfilled' || kind === 'unconfirmed') {
-    const filled = owner && row.status !== 'declined' && access.eligible(owner.userId);
+    const filled = scheduledVolunteer({ row, owner, access });
     return (
       leads(data, row, serviceTypeId, person) &&
       (kind === 'unfilled' ? !filled : filled && row.status !== 'accepted')

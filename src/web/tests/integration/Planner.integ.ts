@@ -7660,6 +7660,51 @@ test.describe('Ministry teams', () => {
       expect(await recent()).toMatchObject([{ kind: 'message', body: 'Hello' }]);
     });
 
+    async function deactivateAfterAcceptance() {
+      const fixture = await arrange();
+      const { schedule, send, person, manage, member, save } = fixture;
+      expect(await save({ type: 'rule', rule })).toBe('ok');
+      expect(await send()).toBe('ok');
+      const personal = await readPersonalSchedule(person);
+      const requestId = personal?.duties[0]?.requestId;
+      const reply = { type: 'respond', id: draft.id, requestId, response: 'accepted' };
+      expect(await schedule(reply, 'musician')).toBe('ok');
+      expect(await manage({ ...member('musician', 5), active: false })).toBe('ok');
+      return fixture;
+    }
+
+    test('counts accepted positions in gap alerts after team deactivation', async () => {
+      const { db, recent, detail, keys, person } = await deactivateAfterAcceptance();
+      const positions = await detail(draft.id);
+      const current = positions.find((position) => position.id === keys.id);
+      expect(current?.status).toBe('accepted');
+      expect(await readCommunications({ ...person, teamId })).toBeNull();
+      await scheduleNotifications({ db, now: Date.parse('2099-03-01T13:15:00Z') });
+      const notices = await recent('leader');
+      const gaps = notices.filter((item) => item.kind === 'unfilled');
+      // Two vacancies remain, each covering two service starts.
+      expect(gaps).toHaveLength(4);
+      const reminders = await recent();
+      expect(reminders.filter((item) => item.kind === 'service')).toHaveLength(1);
+    });
+
+    test('notifies a confirmed volunteer of cancellation after team deactivation', async () => {
+      const { db, recent } = await deactivateAfterAcceptance();
+      const scope = { ...north, db, publisher: { id: 'editor', name: 'Sam' } };
+      const save = async (change: PlannerChange) => await changePlanner({ ...scope, change });
+      const { id } = draft;
+      expect(
+        await save({ type: 'publish', id, version: 4, serviceTypeVersion: 1, notify: true }),
+      ).toBe('ok');
+      expect(await recent()).toMatchObject([{ kind: 'publication' }]);
+      expect(await save({ type: 'cancel', id, version: 5, cancelled: true, notify: true })).toBe(
+        'ok',
+      );
+      expect(await recent()).toMatchObject([{ kind: 'cancellation' }]);
+      await db.$client.query("DELETE FROM church_member WHERE id = 'm'");
+      expect(await recent()).toEqual([]);
+    });
+
     test('schedules local calls once, catches gaps and retires superseded alerts', async () => {
       const { db, save, send, recent, person, schedule } = await arrange();
       expect(await send()).toBe('ok');
