@@ -14,12 +14,25 @@ vi.mock(import('next/navigation'), () => ({
 }));
 
 const messages = await loadMessages('en');
+const plan = {
+  id: 'morning',
+  date: '2030-03-03',
+  title: 'Sunday worship',
+  service: 'Sunday',
+  serviceTypeId: 'sun',
+  cancelled: false,
+  timezone: 'UTC',
+  theme: '',
+  scripture: '',
+  music: [],
+  services: [{ serviceId: 'start', time: '10:00', reading: '', songs: 0, keyed: 0, missing: 0 }],
+};
 const overview: Overview = {
-  period: { from: '2030-03-03', to: '2030-03-31' },
+  period: { from: plan.date, to: '2030-03-31' },
   compare: false,
   types: [{ id: 'sun', version: 1, name: 'Sunday', venue: 'Hall', timezone: 'UTC', time: '10:00' }],
-  plans: [],
-  columns: [],
+  plans: [{ ...plan, draft: { version: 1, roleIndexes: [0] } }],
+  columns: [plan],
   team: {
     roles: [{ name: 'Sound', time: '10:00', serviceTypeId: 'sun' }],
     people: [{ userId: 'grace', name: 'Grace', dates: [], assigned: 0, pending: 0, accepted: 0 }],
@@ -55,6 +68,7 @@ async function reviewRotation(batch: OverviewActions['batch']) {
   const view = await render(host());
   await page.getByText('Volunteers without assignments · 1').click();
   await expect.element(page.getByText('Grace')).toBeVisible();
+  await page.getByRole('table').getByRole('checkbox').click();
   await page.getByRole('button', { name: 'Rotate volunteers' }).click();
   await page.getByRole('checkbox', { name: 'Grace' }).click();
   refresh.mockClear();
