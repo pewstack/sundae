@@ -17,9 +17,19 @@ import { cn } from '@sundae/design-system/lib/utils';
 import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { Plan, Team, TeamPosition } from '../../contracts';
+import type {
+  CallRules,
+  DutyScope,
+  Ministry,
+  Plan,
+  PlanTime,
+  Team,
+  TeamPosition,
+} from '../../contracts';
 import type { PlannerRights } from '../../permissions';
-import { appliesToService, positionGroup } from '../../Volunteers';
+import { slotClock } from '../../Schedule';
+import { attendsTime, serviceScope, sameServices, positionGroup } from '../../Volunteers';
+import { DutyServices, CallFields, selectedStarts } from './DutyFields';
 import type { useTeamChange } from './TeamControls';
 import {
   GroupField,
@@ -28,7 +38,6 @@ import {
   staffing,
   TeamError,
   teamGroups,
-  TeamTime,
 } from './TeamControls';
 
 export type TeamProps = {
@@ -39,12 +48,39 @@ export type TeamProps = {
   onRefresh: () => void;
 };
 
+function defaultsPresent(
+  team: Team,
+  selection: DutyScope & { ministry?: Ministry; roleId: string },
+) {
+  const { ministry, roleId } = selection;
+  if (!ministry || roleId) {
+    return false;
+  }
+  return ministry.positions.every(
+    (role) =>
+      team.positions.filter(
+        (slot) =>
+          slot.teamId === ministry.id &&
+          slot.teamPositionId === role.id &&
+          sameServices(slot, selection) &&
+          slot.seat &&
+          slot.seat <= role.needed,
+      ).length >= role.needed,
+  );
+}
+
+function initialDuties(slot?: PlanTime) {
+  const ids = slot?.kind === 'service' ? [slot.id] : null;
+  const calls: CallRules = slot && slot.kind !== 'service' ? { [slot.id]: true } : {};
+  return { ids, calls };
+}
+
 function AddPosition(
   props: TeamProps & {
     group: string | null;
     teamId?: string;
     version: number;
-    serviceId?: string;
+    slot?: PlanTime;
     onClose: () => void;
   },
 ) {
@@ -54,23 +90,18 @@ function AddPosition(
   const [roleId, setRoleId] = useState('');
   const ministry = props.team.ministries?.find((row) => row.id === teamId);
   const [group, setGroup] = useState(props.group ?? '');
-  const [serviceId, setServiceId] = useState(props.serviceId ?? '');
+  const initial = initialDuties(props.slot);
+  const [ids, setIds] = useState(initial.ids);
+  const [calls, setCalls] = useState(initial.calls);
   const { version, save } = props;
-  const target = { id: props.plan.id, version, serviceId: serviceId || null };
-  const full =
-    ministry &&
-    !roleId &&
-    ministry.positions.every(
-      (role) =>
-        props.team.positions.filter(
-          (slot) =>
-            slot.teamId === ministry.id &&
-            slot.teamPositionId === role.id &&
-            slot.serviceId === target.serviceId &&
-            slot.seat &&
-            slot.seat <= role.needed,
-        ).length >= role.needed,
-    );
+  const target = {
+    id: props.plan.id,
+    version,
+    ...selectedStarts(ids),
+    ...(Object.keys(calls).length && { calls }),
+  };
+  const invalid = ids?.length === 0 || (!name.trim() && !ministry);
+  const full = defaultsPresent(props.team, { ministry, roleId, ...target });
   const stale = version !== props.plan.version;
   const error = stale ? 'conflict' : save.errorFor();
   return (
@@ -93,6 +124,7 @@ function AddPosition(
             event.preventDefault();
             if (
               !stale &&
+              !invalid &&
               (await save.submit(
                 ministry
                   ? {
@@ -164,11 +196,17 @@ function AddPosition(
                 <GroupField team={props.team} value={group} onChange={setGroup} />
               </>
             )}
-            <TeamTime
-              plan={props.plan}
-              value={serviceId}
+            <DutyServices
               exclude={props.team.endedServiceIds}
-              onChange={setServiceId}
+              plan={props.plan}
+              value={ids}
+              onChange={setIds}
+            />
+            <CallFields
+              plan={props.plan}
+              defaults={props.team.teamCalls?.[teamId]}
+              value={calls}
+              onChange={setCalls}
             />
           </fieldset>
           {error && <TeamError error={error} onRefresh={props.onRefresh} />}
@@ -179,7 +217,7 @@ function AddPosition(
             <Button
               type="submit"
               loading={save.pending}
-              disabled={(ministry ? Boolean(full) : !name.trim()) || stale || save.disabled}
+              disabled={full || invalid || stale || save.disabled}
             >
               {t('add_position')}
             </Button>
@@ -215,7 +253,7 @@ function PositionRow(props: {
 }) {
   const t = useTranslations('Planner');
   const { entry, plan } = props;
-  const slot = plan.times.find((time) => time.id === entry.serviceId);
+  const starts = plan.times.filter((time) => serviceScope(entry)?.includes(time.id));
   const name = entry.volunteer && (entry.volunteer.name || t('unnamed'));
   return (
     <li className="min-w-0 py-1">
@@ -238,7 +276,13 @@ function PositionRow(props: {
             {entry.name}
             {entry.seat && ` · ${entry.seat}`}
             <span className="text-caption text-subtle-foreground">
-              {slot ? [slot.time, slot.label].filter(Boolean).join(' · ') : t('all_services')}
+              {starts.length
+                ? starts
+                    .map((slot) =>
+                      [slotClock(slot, plan.date), slot.label].filter(Boolean).join(' · '),
+                    )
+                    .join(', ')
+                : t('all_services')}
             </span>
           </span>
           {name && <strong className="text-heading-4 text-heading">{name}</strong>}
@@ -356,7 +400,10 @@ export function ServiceTeam(
   }>();
   const ended =
     Boolean(team.withdrawOnly) || (serviceId && team.endedServiceIds?.includes(serviceId));
-  const positions = team.positions.filter((row) => appliesToService(row, serviceId));
+  const slot = plan.times.find((time) => time.id === serviceId);
+  const positions = team.positions.filter((row) =>
+    attendsTime({ ...row, teamCalls: team.teamCalls }, slot),
+  );
   const groups = teamGroups(positions);
   const canAdd =
     props.rights.canManagePositions && !plan.cancelled && !ended && team.positions.length < 100;
@@ -421,7 +468,7 @@ export function ServiceTeam(
           {...props}
           group={add.group}
           teamId={add.teamId}
-          serviceId={props.serviceId}
+          slot={slot}
           version={add.version}
           onClose={() => {
             setAdd(undefined);

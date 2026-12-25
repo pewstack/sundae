@@ -7,6 +7,7 @@ import type {
   PlannerResult,
   ServiceOrder,
   ServiceType,
+  TeamCalls,
 } from '../../contracts';
 import { copySchedule, reconcileOrder, validOrderScope } from '../../Order';
 import { canChangePlan } from '../../permissions';
@@ -14,7 +15,7 @@ import type { PlannerRights } from '../../permissions';
 import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { chronological } from '../../Schedule';
 import { plannerChangeSchema } from '../../validations';
-import { validLeaders, slotMinutes } from '../../Volunteers';
+import { serviceScope, validLeaders, slotMinutes } from '../../Volunteers';
 import {
   plannerCompletionTable as completion,
   plannerPositionTable as position,
@@ -77,7 +78,11 @@ function planTarget(churchId: string, target: { id: string; version: number }) {
 
 async function insertPlan(
   scope: Scope,
-  edit: Omit<PlanEdit, 'version'> & { order?: ServiceOrder; positions?: Position[] },
+  edit: Omit<PlanEdit, 'version'> & {
+    order?: ServiceOrder;
+    positions?: Position[];
+    teamCalls?: TeamCalls;
+  },
 ): Promise<PlannerResult> {
   const { db, churchId } = scope;
   const { id, positions: _positions, ...fields } = edit;
@@ -95,9 +100,42 @@ async function insertPlan(
   return 'ok';
 }
 
+// Service selections must stay meaningful. A removed call simply stops applying at every level.
+async function removeCallRules(
+  scope: Scope,
+  options: {
+    current: typeof plan.$inferSelect;
+    times: PlanEdit['times'];
+  },
+) {
+  const { current, times } = options;
+  const kept = new Set(times.filter((slot) => slot.kind !== 'service').map((slot) => slot.id));
+  const removed = current.times.filter((slot) => slot.kind !== 'service' && !kept.has(slot.id));
+  if (!removed.length) {
+    return current.teamCalls;
+  }
+  const ids = sql`ARRAY[${sql.join(
+    removed.map((slot) => sql`${slot.id}`),
+    sql`, `,
+  )}]::text[]`;
+  await scope.db
+    .update(position)
+    .set({
+      calls: sql`nullif(${position.calls} - ${ids}, '{}'::jsonb)`,
+      attendance: sql`nullif(${position.attendance} - ${ids}, '{}'::jsonb)`,
+    })
+    .where(and(eq(position.churchId, scope.churchId), eq(position.planId, current.id)));
+  return Object.fromEntries(
+    Object.entries(current.teamCalls).map(([id, calls]) => [
+      id,
+      Object.fromEntries(Object.entries(calls).filter(([key]) => kept.has(key))),
+    ]),
+  );
+}
+
 async function savePlan(
   scope: Scope,
-  edit: PlanEdit & { order?: ServiceOrder; positions?: Position[] },
+  edit: PlanEdit & { order?: ServiceOrder; positions?: Position[]; teamCalls?: TeamCalls },
 ): Promise<PlannerResult> {
   const { db, churchId } = scope;
   const { id, version, positions, ...fields } = edit;
@@ -114,13 +152,10 @@ async function savePlan(
     return 'conflict';
   }
   const required = await positionsFor(scope, id);
-  if (
-    required.some(
-      (row) =>
-        row.serviceId &&
-        !fields.times.some((time) => time.kind === 'service' && time.id === row.serviceId),
-    )
-  ) {
+  const services = new Set(
+    fields.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id),
+  );
+  if (required.some((row) => serviceScope(row)?.some((key) => !services.has(key)))) {
     return 'position_in_use';
   }
   if (
@@ -145,6 +180,7 @@ async function savePlan(
         slot.dayOffset !== next.dayOffset ||
         slot.time !== next.time ||
         slot.kind !== next.kind ||
+        slot.optIn !== next.optIn ||
         slotMinutes(slot) !== slotMinutes(next)
       );
     });
@@ -159,9 +195,10 @@ async function savePlan(
   if (!validOrderScope(order, fields.times)) {
     return 'invalid_order';
   }
+  const teamCalls = await removeCallRules(scope, { current, times: fields.times });
   const [updated] = await db
     .update(plan)
-    .set({ ...fields, order, version: version + 1 })
+    .set({ ...fields, teamCalls, order, version: version + 1 })
     .where(target)
     .returning({ id: plan.id });
   if (!updated) {
@@ -171,7 +208,14 @@ async function savePlan(
   if (scheduleChanged && required.some((row) => row.status === 'declined')) {
     await db
       .update(position)
-      .set({ userId: null, membership: null, status: null, respondedAt: null, requestId: null })
+      .set({
+        attendance: null,
+        userId: null,
+        membership: null,
+        status: null,
+        respondedAt: null,
+        requestId: null,
+      })
       .where(
         and(
           eq(position.churchId, churchId),
@@ -297,6 +341,7 @@ async function reusePlan(
     venue,
     ...copySchedule({
       times: source.times,
+      teamCalls: source.teamCalls,
       order,
       positions: positions.map(definition),
     }),
@@ -388,6 +433,7 @@ export async function publishPlan(
             (slot) =>
               slot.id === id &&
               slot.kind === 'service' &&
+              slot.dayOffset === previous.times.find((time) => time.id === id)?.dayOffset &&
               slot.time === previous.times.find((time) => time.id === id)?.time,
           ),
       )
@@ -405,6 +451,7 @@ export async function publishPlan(
     return 'conflict';
   }
   const {
+    teamCalls: _teamCalls,
     calendarVersion: _calendarVersion,
     calendarUpdatedAt: _calendarUpdatedAt,
     ...fields
@@ -528,6 +575,7 @@ async function applyChange(scope: ChangeScope, change: PlannerChange): Promise<P
       notes: '',
       ...copySchedule({
         times: source.times,
+        teamCalls: source.teamCalls,
         positions: source.positions,
         order: await reusableOrder(scope, source.order),
       }),

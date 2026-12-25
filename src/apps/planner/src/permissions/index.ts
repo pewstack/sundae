@@ -142,10 +142,13 @@ export function canChangeSchedule(rights: PlannerRights, change: ScheduleChange,
     }
     case 'ministry':
     case 'position':
+    case 'teamCalls':
+    case 'duties':
     case 'regroup':
     case 'remove': {
       return rights.canManagePositions;
     }
+    case 'attendance':
     case 'assign': {
       return canAssignPosition(rights, led);
     }

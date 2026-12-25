@@ -25,9 +25,9 @@ Start with **Service plans → Read** for every Planner role. This lets members 
 | Record or correct performances on a published plan | **Service reports → Write** |
 | Review scheduled and performed songs, keys and leaders | **Music history → Read** and **Song library → Read** |
 
-With **Drafts → Read** and **Volunteer scheduling → Read**, choose which team duties to delegate. **Volunteer positions → Write** lets someone add, regroup and remove positions. **Volunteer scheduling → Write** lets them assign, clear and rotate volunteers. **Volunteer requests → Write** lets them send requests, reminders and retries. Grant just the last of these three to someone who follows up on assignments made by another coordinator.
+With **Drafts → Read** and **Volunteer scheduling → Read**, choose which team duties to delegate. **Volunteer positions → Write** lets someone add, regroup and remove positions and set team and position call times. **Volunteer scheduling → Write** lets them assign, clear and rotate volunteers and adjust an individual’s attendance. **Volunteer requests → Write** lets them send requests, reminders and retries. Grant just the last of these three to someone who follows up on assignments made by another coordinator.
 
-For narrower scheduling access, start with the same three read permissions. Give **Assignments for teams you lead → Write** for assigning, clearing and rotating, or **Requests for teams you lead → Write** for sending, reminding and retrying. Each applies only to linked positions on teams the person actively leads. Read access still covers the church’s drafts and staffing. Church-wide write grants continue to apply everywhere, so leave those unchecked for a team delegate.
+For narrower scheduling access, start with the same three read permissions. Give **Assignments for teams you lead → Write** for assigning, adjusting attendance, clearing and rotating, or **Requests for teams you lead → Write** for sending, reminding and retrying. Each applies only to linked positions on teams the person actively leads. Read access still covers the church’s drafts and staffing. Church-wide write grants continue to apply everywhere, so leave those unchecked for a team delegate.
 
 **Ministry teams → Write** allows someone with those read permissions to manage all the church’s rosters, leaders, roles and service links. Reserve it for trusted managers who can choose leaders, including themselves. Marking someone as a leader grants no Planner permissions by itself.
 
@@ -42,7 +42,7 @@ Under **Organization → Churches**, check **Church time zone** and choose **Sav
 ## Find a plan
 
 1. In **Plans**, choose **Upcoming**, **Past** or, with draft read access, **Archived**. Filter by **Service type** or search **Title or series** with Enter. Expand a service type to see its plans. If nothing matches, choose **Clear filters**.
-2. Select a marked day for an agenda of arrivals, rehearsals and services across all results. Each event appears on its local date. An empty day leaves the list available. On a phone, use the date button, then choose an event or **Show plans**.
+2. Select a marked day for an agenda of service starts, rehearsals, arrivals, setup and teardown across all results. Each event appears on its local date. An empty day leaves the list available. On a phone, use the date button, then choose an event or **Show plans**.
 3. Open a row or choose an agenda service to select its start time. The date arrows move between plans of the same type. Toggle **Plan information** for times, notes, details, resources and, for coordinators, team counts.
 
 **By keyboard**, Tab to the calendar. Left and Right move by day, Up and Down by week. Home and End jump to the first and last day of the week. Page Up and Page Down move by month, or by year with Shift.
@@ -54,7 +54,7 @@ Search text, series and season stay out of shared links. Back restores recent fi
 ## Prepare Sunday
 
 1. In **Plans**, choose **New service type** for your first service. Enter the name, usual start, venue and **Service time zone**. Change defaults later under **Service types**.
-2. Choose **New plan** or the plus beside a service type. Check the date, venue and time zone. Add service times, rehearsals and arrivals with lengths and optional labels. Services share the plan date. Give a midweek rehearsal its own date.
+2. Choose **New plan** or the plus beside a service type. Check the date, venue and time zone. Add services, rehearsals, arrivals, setup and teardown with lengths and optional labels. Keep at least one service on the plan date. Use **Start date** to put another service on Saturday evening or Monday morning. Two days can have the same start time. All dates move with the plan. A signed day offset in a picker or template is relative to the plan date.
 3. Add the title, series, season, theme, scripture, speaker, worship leader and notes you want at every time. Typing a name sends no request. Choose **Save draft** to share with everyone who has draft read access. Use **More actions → Edit plan** for later changes.
 
 ### Build the order
@@ -112,7 +112,7 @@ Every time prints, with one row per item, leaders, keys, cues and notes, even wi
 
 ## Schedule volunteers {#scheduling}
 
-A coordinator can staff a draft before publication. Open **Teams**, or select a team in **Plan information** to focus that group across all times. **Filter by service time** narrows the board and counts. An all-times position counts once across the plan and once in each applicable service.
+A coordinator can staff a draft before publication. Open **Teams**, or select a team in **Plan information** to focus that group across all times. **Filter by service time** narrows the board to a service or call. Each position counts once across the plan and once at each time it covers. **Plan information → Times** shows confirmed and required positions by time. Select a count to open the roster for that start or call. Only coordinators see these counts.
 
 ### Ministry teams
 
@@ -123,9 +123,18 @@ A coordinator can staff a draft before publication. Open **Teams**, or select a 
 
 Changing defaults or names leaves existing plans and templates intact. Unlinking a service type stops new assignments, requests and acceptances for that team on that type. Likewise, an inactive or no longer qualified volunteer can still decline a pending request. Accepted assignments stay on the schedule and count toward coverage while the account retains access. Review these commitments with the volunteer and clear or replace them as needed. Restore any missing service links before reusing a template or copying a plan, or remove the affected positions from the source plan.
 
+### Choose who attends each call
+
+1. In **Edit plan**, set **Who attends by default** for each rehearsal, arrival, setup or teardown. Rehearsals and arrivals start with everyone scheduled. Setup and teardown start with only the people selected in **Teams**.
+2. In **Teams**, open a linked position and expand **Call times for** its ministry team. Choose **Attending** or **Not attending** for each exception and **Save times**. These defaults also apply to places added to this team on this plan later.
+3. In **Position times**, choose the service starts and adjust calls for that place. For example, invite the entire band to rehearsal and only the drummer to setup.
+4. After assigning someone, use **Volunteer attendance** for an individual exception. Save and review any warnings before sending. Replacing or clearing the volunteer removes these exceptions.
+
+**Use default** shows what the person would inherit. An individual selection takes precedence over the position, then the ministry team, then the plan. Clear existing requests for affected positions before changing their times. Members see the published timetable and any approved leaders. Team rules, replies and individual exceptions stay private. Check **My schedule** for your own duties.
+
 ### Fill an opening
 
-1. Choose **Add position** or the plus beside a team. Select a ministry team and **Add missing default positions** to fill gaps, or choose one position to add a single place. Choose **All service times** or one start. Every position includes rehearsals and arrivals. For a one-off position, enter a name and optional team label. Existing text labels stay independent even when their names match a ministry team.
+1. Choose **Add position** or the plus beside a team. Select a ministry team and **Add missing default positions** to fill gaps, or choose one position to add a single place. Choose **All service times**, one start or **Choose several starts**. All service times includes future starts. An explicit selection stays limited to those starts. For a one-off position, enter a name and optional team label. Existing text labels stay independent even when their names match a ministry team.
 2. Open the position. **Find a volunteer** searches current church accounts with Planner read access, including administrators. For a linked position it lists only active team members qualified for that role. **Last scheduled** shows the most recent past date with an accepted assignment here. Check ambiguous names with an administrator.
 3. Select someone under **Available** or **Conflicts**. Discuss warnings with them and tick **I’ve reviewed these conflicts** if prompted. If availability or the assignment changes, **Refresh** and review again.
 4. Choose **Assign volunteer** to save without contacting anyone. **Send request** puts it in **My schedule** immediately, even if email fails.
@@ -148,29 +157,29 @@ For example, assign Grace to the last opening and the open count drops to zero. 
 ### Change a team, leader or schedule
 
 - **Change team → Save team** changes a custom label with its times, assignment, reply and order links intact. A ministry position keeps its team link. To switch teams, add the correct position, update order links and clear and remove the old one.
-- In **Order**, select **Leader position** on an item. A position for one service limits the item to that time. Changing the scope breaks that link. After acceptance, the draft shows the leader’s name when available. Republish to update members.
+- In **Order**, select **Leader position** on an item. The position must cover every start selected for the item. Extending an item beyond the position’s starts breaks the link. After acceptance, the draft shows the leader’s name when available. Republish to update members.
 - **Replace volunteer** starts a new unsent assignment. **Clear assignment** reopens the position. Both withdraw the old request and prevent replies. Tell affected volunteers directly.
 - Pending and accepted assignments lock dates, times, lengths, time zone and venue. Use **Clear assignment** in **Teams** for each, even after cancellation, access loss or the end of duty. [Restore an archived plan](#cancel-archive-or-restore) first. Use **More actions → Edit plan**, then reassign and send fresh requests.
-- Before removing a service time, move or remove items that use only that time. For a position tied to it, unlink its items with **Enter a person or role**, clear the assignment and remove the open position. See also [completed services](#completion).
+- Before removing a service time, move or remove items that use only that time. Change **Position times** for any position tied to that start or remove the open position. Unlink items with **Enter a person or role** if necessary. Removing a rehearsal, arrival, setup or teardown clears the rules for that call. See also [completed services](#completion).
 
 ### Answer a request and set availability
 
 In **Planner → My schedule**, check the team, position, venue, local times and warnings. Only the assigned account can **Accept** or **Decline**, once per request. Contact the coordinator to change a reply. Requests stay visible through the last duty, even a rehearsal after the service.
 
-**My schedule** shows up to 20 requests per page. Overlap warnings include requests on other pages. Your private calendar includes accepted services and rehearsals across all pages.
+**My schedule** shows up to 20 requests per page. Overlap warnings include requests on other pages. Your private calendar includes accepted duties across all pages.
 
 Requests keep draft titles, labels, orders, notes, charts and other volunteers private. **View published plan** opens the latest approved copy. Check with the coordinator if its times differ.
 
 Under **Unavailable dates**, enter a whole day and choose **Add date**. Remove the date when free. Dates apply in each plan’s time zone. Coordinators see **Availability conflict** without your list of dates. Adding a date leaves existing replies unchanged.
 
-**Overlapping assignment** compares duties in this church, including arrivals and rehearsals on other days. Coordinators see unsent assignments too. Volunteers see only requests they received. Declines, cancellations, archived plans, shared arrivals or rehearsals on the same plan and back-to-back times cause no overlap.
+**Overlapping assignment** compares duties in this church, including calls on other days. Coordinators see unsent assignments too. Volunteers see only requests they received. Declines, cancellations, archived plans, shared calls on the same plan and back-to-back times cause no overlap.
 
-Set **Length (min)** in **Edit plan** for each duty. Defaults are 60 minutes for services and rehearsals and 15 for arrivals. Order durations and targets are separate.
+Set **Length (min)** in **Edit plan** for each duty. Defaults are 60 minutes for services, rehearsals, setup and teardown and 15 for arrivals. Order durations and targets are separate.
 
 ### Subscribe to your private calendar {#calendar}
 
 1. In **My schedule**, choose **Create private link** and copy the URL immediately. It appears once. Subscribe by URL in a trusted calendar app. Importing a file gives a single snapshot.
-2. Check your accepted services and rehearsals in this church. Events include the position, venue, time and length. A shared rehearsal appears once. Your calendar displays times in its own zone and controls refresh timing. Arrivals, unconfirmed requests, other people, unavailable dates and plan content stay private. Ended, withdrawn, cancelled and archived events disappear on refresh.
+2. Check your accepted service starts and calls in this church. Events include the position, venue, time and length. A shared call appears once. Older arrivals remain off the calendar until you explicitly set attendance for them. Your calendar displays times in its own zone and controls refresh timing. Unconfirmed requests, other people, unavailable dates and plan content stay private. Ended, withdrawn, cancelled and archived events disappear on refresh.
 3. Treat the URL like a password. Anyone with it can read the feed without signing in. Keep it out of shared calendars, chat, logs and screenshots. **Replace private link** disables the old URL immediately. Update every device.
 4. If the link leaks, choose **Revoke link**. Remove the subscription from each device to clear cached events. Loss of access suspends refreshes. Removing and recreating membership invalidates the old subscription.
 
@@ -238,13 +247,13 @@ A dash means there is no corresponding item or position. If a linked item or pos
 
 Make sure both plans match the date range and any service type filter. They can be on different pages. Choose **Copy selected items**, then select a plan under **Copy from** to load its items. Choose **Append to**, check the items and choose **Append items**. Copies go to the end of each section in source order. The destination keeps its target and existing items. Publications and assignments stay unchanged.
 
-Shared items stay shared. Specific times need matching local clocks and time zones. Leader links require the same service scope. A ministry position matches by team, role and numbered place, even after a rename. A custom position needs one exact label and name match. Pinned songs keep their revision and key. If a chart is unavailable, a match fails, placements overlap, a plan changed or the order would exceed 200 items, nothing is appended. Resolve the issue and repeat the selection.
+Shared items stay shared. Specific times need matching local clocks, day offsets and time zones. Leader links require the same service scope. A ministry position matches by team, role and numbered place, even after a rename. A custom position needs one exact label and name match. Pinned songs keep their revision and key. If a chart is unavailable, a match fails, placements overlap, a plan changed or the order would exceed 200 items, nothing is appended. Resolve the issue and repeat the selection.
 
 ### Rotate volunteers and review workload
 
 **Volunteer workload** below the table counts unsent assignments, pending requests and acceptances separately. Two positions on one date count as one service day. Frequency divides distinct service days by weeks in the range, including partial weeks. Past dates count. Declines, lost access, archived plans and cancellations are excluded.
 
-1. Choose **Rotate volunteers**. Match the service type, team, position and time. For a ministry team, choose the numbered place to rotate and select from qualified active members. Set the interval to 1 for every matching plan with duties remaining or 2 for every other one. Select people in turn order.
+1. Choose **Rotate volunteers**. Match the service type, team, position and selected starts. Review the actual dates and calls on each plan. For a ministry team, choose the numbered place to rotate and select from qualified active members. Set the interval to 1 for every matching plan with duties remaining or 2 for every other one. Select people in turn order.
 2. Choose **Review dates**. Occupied or ambiguous positions keep their turn but are skipped, including declines and lost access. Check availability and overlaps with existing and proposed duties.
 3. **Assign volunteers** saves unsent assignments for this batch only. Open each position to make corrections and choose **Send request** when ready.
 
@@ -303,10 +312,10 @@ Recent counts cover 90 days through today in the church time zone. Last dates co
 
 Open **More actions** on the draft.
 
-- **Copy plan** creates a separate draft on a different date, including plan notes. Rehearsals and arrivals move with it. Local times stay the same across daylight saving changes. Adjust any time a clock change skips.
+- **Copy plan** creates a separate draft on a different date, including plan notes. Every start and call moves with it. Local times stay the same across daylight saving changes. Adjust any time a clock change skips.
 - **Save as template** keeps the service type, venue, time zone, schedule, order and item notes. It omits date, title, series, season, theme, speaker, worship leader, scripture and plan notes. Under **Templates**, choose **Use template** and a date.
 
-Both preserve team names, ministry links, numbered places, service times, leader position links and song placements. New drafts start with open positions and no requests, replies or performance reports. Direct song leader credits are cleared. Check names entered as text.
+Copies, templates and repeated drafts preserve team names, ministry links, numbered places, selected starts, team and position call defaults, leader position links and song placements. Personal attendance exceptions stay with the original volunteer. New drafts start with open positions and no requests, replies or performance reports. Direct song leader credits are cleared. Check names entered as text.
 
 ### Cancel, archive or restore
 

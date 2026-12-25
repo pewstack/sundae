@@ -10,7 +10,7 @@ import {
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
-import type { PlanTime, ServiceOrder } from '../../contracts';
+import type { PlanTime, ServiceOrder, TeamCalls } from '../../contracts';
 import { plannerServiceTypeTable } from './PlannerServiceType';
 
 export function planColumns() {
@@ -45,6 +45,7 @@ export const plannerPlanTable = pgTable(
   'planner_plan',
   {
     ...planColumns(),
+    teamCalls: jsonb('team_calls').$type<TeamCalls>().default({}).notNull(),
     calendarVersion: integer('calendar_version'),
     calendarUpdatedAt: timestamp('calendar_updated_at', { withTimezone: true }),
   },

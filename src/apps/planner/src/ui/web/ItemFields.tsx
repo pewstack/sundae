@@ -1,70 +1,21 @@
 import { parseKey } from '@sundae/app-songs/contracts';
 import { KeySelect } from '@sundae/app-songs/ui/web';
 import { Button } from '@sundae/design-system/components/button';
-import { Checkbox } from '@sundae/design-system/components/checkbox';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { Label } from '@sundae/design-system/components/label';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Textarea } from '@sundae/design-system/components/textarea';
 import { UnlinkIcon } from 'lucide-react';
-import { useId } from 'react';
 import { useTranslations } from 'use-intl';
 import type { LeaderChoice, MusicActions, OrderItem, PlanTime, Volunteer } from '../../contracts';
-import { placements, includesService, kinds, withoutChartDetails, sections } from '../../Order';
-import { positionGroup } from '../../Volunteers';
+import { placements, kinds, withoutChartDetails, sections } from '../../Order';
+import { slotClock } from '../../Schedule';
+import { coversServices, positionGroup, serviceScope } from '../../Volunteers';
 import { SongArrangement, LibrarySong } from './LibrarySong';
 import { KeyRecall, MemberSelect, ResourceFields } from './MusicFields';
 import type { ItemDraft, Proposal } from './OrderDraft';
-
-function ServiceChoices(props: {
-  services: PlanTime[];
-  item: OrderItem;
-  invalid?: boolean;
-  onChange: (ids: string[] | null) => void;
-}) {
-  const t = useTranslations('Planner');
-  const { item, services } = props;
-  const error = useId();
-  const ids = services.map((service) => service.id);
-  return (
-    <fieldset className="flex min-w-0 flex-wrap gap-x-4">
-      <legend className="text-label">{t('include_at')}</legend>
-      <Label className="w-full cursor-pointer text-body-sm">
-        <Checkbox
-          checked={item.serviceIds === null}
-          aria-invalid={props.invalid}
-          aria-describedby={props.invalid ? error : undefined}
-          onCheckedChange={(checked) => {
-            props.onChange(checked ? null : ids);
-          }}
-        />
-        {t('all_future')}
-      </Label>
-      {services.map((service) => (
-        <Label key={service.id} className="min-w-0 cursor-pointer gap-2 text-body-sm">
-          <Checkbox
-            checked={includesService(item, service.id)}
-            onCheckedChange={(checked) => {
-              const selected = ids.filter((id) => id !== service.id && includesService(item, id));
-              if (checked) {
-                selected.push(service.id);
-              }
-              props.onChange(selected);
-            }}
-          />
-          {service.time}
-          {service.label && ` · ${service.label}`}
-        </Label>
-      ))}
-      {props.invalid && (
-        <span id={error} role="alert" className="w-full text-caption text-destructive">
-          {t('select_service')}
-        </span>
-      )}
-    </fieldset>
-  );
-}
+import { ServiceChoices } from './ServiceChoices';
 
 function LeaderFields(props: {
   stale: boolean;
@@ -90,7 +41,10 @@ function LeaderFields(props: {
                 memberId: undefined,
                 positionId: choice?.id,
                 leader: choice?.leader ?? '',
-                serviceIds: choice?.serviceId ? [choice.serviceId] : item.serviceIds,
+                serviceIds:
+                  choice && !coversServices(choice, item.serviceIds)
+                    ? serviceScope(choice)
+                    : item.serviceIds,
               });
             }}
           >
@@ -106,7 +60,10 @@ function LeaderFields(props: {
                   positionGroup(choice.group),
                   choice.name,
                   choice.seat,
-                  props.services.find((slot) => slot.id === choice.serviceId)?.time,
+                  props.services
+                    .filter((slot) => serviceScope(choice)?.includes(slot.id))
+                    .map((slot) => slotClock(slot))
+                    .join(', '),
                   choice.name === choice.leader ? undefined : choice.leader,
                 ]
                   .filter(Boolean)
@@ -289,8 +246,7 @@ function PerformanceFields(props: Fields) {
         invalid={proposed.invalidScope}
         onChange={(serviceIds) => {
           const linked = leaders.find((row) => row.id === item.positionId);
-          const unlink =
-            linked?.serviceId && (serviceIds?.length !== 1 || serviceIds[0] !== linked.serviceId);
+          const unlink = linked && !coversServices(linked, serviceIds);
           props.onChange({
             ...item,
             serviceIds,
@@ -321,7 +277,7 @@ function MoreOptions(props: Fields) {
                 placement: t(overlap.placement),
                 times: props.services
                   .filter((slot) => overlap.serviceIds.includes(slot.id))
-                  .map((slot) => slot.time)
+                  .map((slot) => slotClock(slot))
                   .join(', '),
               })
             }

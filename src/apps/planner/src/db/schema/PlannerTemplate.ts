@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { foreignKey, jsonb, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
-import type { PlanTime, Position, ServiceOrder } from '../../contracts';
+import type { PlanTime, Position, ServiceOrder, TeamCalls } from '../../contracts';
 import { plannerServiceTypeTable } from './PlannerServiceType';
 
 export const plannerTemplateTable = pgTable(
@@ -12,6 +12,7 @@ export const plannerTemplateTable = pgTable(
     serviceTypeId: text('service_type_id').notNull(),
     timezone: text('timezone').notNull(),
     venue: text('venue').notNull(),
+    teamCalls: jsonb('team_calls').$type<TeamCalls>().default({}).notNull(),
     positions: jsonb('positions').$type<Position[]>().default([]).notNull(),
     times: jsonb('times').$type<PlanTime[]>().notNull(),
     order: jsonb('service_order').$type<ServiceOrder>().notNull(),

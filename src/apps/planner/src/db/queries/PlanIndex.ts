@@ -11,7 +11,7 @@ import type {
 } from '../../contracts';
 import { roleCoverage } from '../../MultiWeek';
 import { publicationFields } from '../../Publication';
-import { localDate, maxDayOffset } from '../../Schedule';
+import { localDate, maxDayOffset, slotClock } from '../../Schedule';
 import { plannerPlanTable as plan, plannerPublicationTable as publication } from '../index';
 import type { ChurchScope } from './Volunteers';
 import { assignee, leaderAccounts, positionsFor, resolveOrder, staffingRole } from './Volunteers';
@@ -31,15 +31,15 @@ export function dateFilter(tab: PlannerView['tab'], source: Source) {
   if (tab === 'archived') {
     return eq(source.archived, true);
   }
-  return and(
-    eq(source.archived, false),
-    tab === 'past' ? lt(source.date, today) : gte(source.date, today),
-  );
+  const last = sql`${source.date} + (SELECT max(coalesce((slot->>'dayOffset')::int, 0))
+    FROM jsonb_array_elements(${source.times}) slot WHERE slot->>'kind' = 'service')`;
+  return and(eq(source.archived, false), tab === 'past' ? lt(last, today) : gte(last, today));
 }
 
-// Schedules are stored in local chronological order, including earlier rehearsals.
+// Pair the plan date with its first local start, even when another service precedes it.
 export function firstService(source: Source) {
-  return sql<string>`jsonb_path_query_first(${source.times}, '$[*] ? (@.kind == "service").time') #>> '{}'`;
+  return sql<string>`jsonb_path_query_first(${source.times},
+    '$[*] ? (@.kind == "service" && (!exists(@.dayOffset) || @.dayOffset == 0)).time') #>> '{}'`;
 }
 
 function chronology(source: Source, direction: typeof asc) {
@@ -69,7 +69,7 @@ function scheduleDates(source: Source) {
   // Both the stored date and the offsets are wall dates in the plan's zone.
   return {
     slots: sql`jsonb_array_elements(${source.times}) AS slot`,
-    localDay: sql`(${source.date} + (slot->>'dayOffset')::int)`,
+    localDay: sql`(${source.date} + coalesce((slot->>'dayOffset')::int, 0))`,
   };
 }
 
@@ -268,7 +268,9 @@ export async function readPlanIndex(scope: IndexScope) {
     .offset(view.page * pageSize);
   const page = rows.slice(0, pageSize).map(({ times, ...row }): PlanSummary => ({
     ...row,
-    services: times.filter((item) => item.kind === 'service').map((item) => item.time),
+    services: times
+      .filter((item) => item.kind === 'service')
+      .map((item) => slotClock(item, row.date)),
     publication: source === publication ? 'published' : 'draft',
   }));
   const plans = source === plan && page.length ? await draftSummaries(scope, page) : page;

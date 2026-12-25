@@ -8,7 +8,7 @@ import { TriangleAlertIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Plan, PlanTime } from '../../contracts';
 import { durationLabel, orderedItems, timeOrder } from '../../Order';
-import { chronological } from '../../Schedule';
+import { chronological, slotClock } from '../../Schedule';
 
 export type ServiceSelection = {
   selected?: string;
@@ -76,6 +76,7 @@ export function useOrderTimes(plan: Plan, service: ServiceSelection) {
   const columns = !layout && current ? [current] : runs;
   return {
     items,
+    label: (slot: PlanTime) => slotClock(slot, plan.date),
     runs,
     current,
     clock,
@@ -107,7 +108,7 @@ export function ServicePicker(props: { times: OrderTimes; className?: string }) 
       >
         {runs.map(({ slot }) => (
           <NativeSelectOption key={slot.id} value={slot.id}>
-            {[slot.time, slot.label].filter(Boolean).join(' · ')}
+            {[props.times.label(slot), slot.label].filter(Boolean).join(' · ')}
           </NativeSelectOption>
         ))}
       </NativeSelect>
@@ -119,7 +120,7 @@ export function TimeHeadings(props: { times: OrderTimes }) {
   const t = useTranslations('Planner');
   const { current, clock, runs, onSelect } = props.times;
   return props.times.columns.map(({ slot, total }) => {
-    const range = `${slot.time} – ${clock(slot, total)}`;
+    const range = `${props.times.label(slot)} – ${clock(slot, total)}`;
     const label = [range, slot.label].filter(Boolean).join(' · ');
     return (
       <TableHead
@@ -144,7 +145,7 @@ export function TimeHeadings(props: { times: OrderTimes }) {
               onSelect(slot.id);
             }}
           >
-            <time>{slot.time}</time>
+            <time>{props.times.label(slot)}</time>
           </Button>
         )}
         <time
@@ -154,7 +155,7 @@ export function TimeHeadings(props: { times: OrderTimes }) {
             runs.length > 4 && 'print:hidden!',
           )}
         >
-          {slot.time}
+          {props.times.label(slot)}
         </time>
         {runs.length > 4 && <span className="hidden print:inline">{t('service')}</span>}
       </TableHead>
@@ -170,7 +171,7 @@ function Start(props: { times: OrderTimes; run: OrderTimes['runs'][number]; id?:
     return (
       <>
         <span aria-hidden="true">—</span>
-        <span className="sr-only">{t('not_included', { time: slot.time })}</span>
+        <span className="sr-only">{t('not_included', { time: props.times.label(slot) })}</span>
       </>
     );
   }
@@ -187,7 +188,7 @@ export function StartCells(props: { times: OrderTimes; id?: string }) {
         </span>
         {runs.map((run) => (
           <span key={run.slot.id} className="hidden print:block" data-numeric>
-            {run.slot.time} → <Start {...props} run={run} />
+            {props.times.label(run.slot)} → <Start {...props} run={run} />
           </span>
         ))}
       </TableCell>
@@ -232,7 +233,7 @@ export function ServiceEnd(props: { times: OrderTimes; lengthClass: string; lead
                 )}
               >
                 <strong>
-                  {slot.time} – {clock(slot, total)}
+                  {props.times.label(slot)} – {clock(slot, total)}
                 </strong>
                 {slot.label}
                 <span>{t('total', { length: durationLabel(total) })}</span>

@@ -232,6 +232,8 @@ export function definition(row: Position): Position {
     name: row.name,
     group: positionGroup(row.group),
     serviceId: row.serviceId,
+    ...(row.serviceIds && { serviceIds: row.serviceIds }),
+    ...(row.calls && { calls: row.calls }),
   };
 }
 
@@ -316,7 +318,7 @@ export async function resolveLeaders(
   const positions = await positionsFor(scope, source.id);
   const accounts = await leaderAccounts(scope, { positions, orders: [source.order] });
   const choices: LeaderChoice[] = positions.map((row) => ({
-    ...definition(row),
+    ...definition({ ...row, calls: undefined }),
     leader:
       scope.coordinatorId && row.status === 'accepted'
         ? resolvedName(assignee(row, accounts), row.name)

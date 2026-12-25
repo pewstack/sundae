@@ -5,12 +5,13 @@ import {
   integer,
   foreignKey,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
-import type { ResponseStatus } from '../../contracts';
+import type { CallRules, ResponseStatus } from '../../contracts';
 import { plannerPlanTable } from './PlannerPlan';
 import { plannerTeamPositionTable } from './PlannerTeamPosition';
 
@@ -22,6 +23,9 @@ export const plannerPositionTable = pgTable(
     id: text('id').notNull(),
     name: text('name').notNull(),
     serviceId: text('service_id'),
+    serviceIds: jsonb('service_ids').$type<string[]>(),
+    calls: jsonb('calls').$type<CallRules>(),
+    attendance: jsonb('attendance').$type<CallRules>(),
     userId: text('user_id').references(() => userTable.id, {
       onDelete: 'set null',
     }),

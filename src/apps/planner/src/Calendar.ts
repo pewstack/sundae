@@ -1,10 +1,12 @@
+import type { PlanTime } from './contracts';
+
 export type CalendarEvent = {
   uid: string;
   sequence: number;
   stamp: Date;
   start: number;
   minutes: number;
-  kind: 'service' | 'rehearsal';
+  kind: PlanTime['kind'];
   positions: string[];
   venue: string;
 };
@@ -44,7 +46,7 @@ function fold(line: string) {
 
 export function calendarText(
   events: CalendarEvent[],
-  labels: Record<CalendarEvent['kind'], string>,
+  labels: Record<'service' | 'rehearsal', string> & Partial<Record<CalendarEvent['kind'], string>>,
 ) {
   return [
     'BEGIN:VCALENDAR',
@@ -58,7 +60,7 @@ export function calendarText(
       `DTSTART:${utc(new Date(event.start))}`,
       `DTEND:${utc(new Date(event.start + event.minutes * 60_000))}`,
       'CLASS:PRIVATE',
-      `SUMMARY:${escapeText([labels[event.kind], ...event.positions].join(' · '))}`,
+      `SUMMARY:${escapeText([labels[event.kind] ?? '', ...event.positions].join(' · '))}`,
       `LOCATION:${escapeText(event.venue)}`,
       'END:VEVENT',
     ]),

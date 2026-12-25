@@ -1,6 +1,7 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import type { CalendarEvent } from '../../Calendar';
+import type { PlanTime, TeamPosition, TeamCalls } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
 import { dutyTimes, slotMinutes } from '../../Volunteers';
 import {
@@ -63,6 +64,20 @@ async function identifyEvent(key: string, event: CalendarEvent) {
   event.uid = await digest(key);
 }
 
+// Old feeds omitted arrivals until someone explicitly chose their attendance.
+function legacyArrival(
+  slot: PlanTime,
+  row: Pick<TeamPosition, 'teamId' | 'attendance' | 'calls'> & { teamCalls: TeamCalls },
+) {
+  return (
+    slot.kind === 'arrival' &&
+    slot.optIn === undefined &&
+    row.attendance?.[slot.id] === undefined &&
+    row.calls?.[slot.id] === undefined &&
+    (!row.teamId || row.teamCalls[row.teamId]?.[slot.id] === undefined)
+  );
+}
+
 export async function readCalendar(database: Database, token: string) {
   if (!/^[a-f0-9]{64}$/u.test(token)) {
     return null;
@@ -90,6 +105,11 @@ export async function readCalendar(database: Database, token: string) {
           starts: scheduleStarts,
           name: position.name,
           serviceId: position.serviceId,
+          serviceIds: position.serviceIds,
+          teamCalls: plan.teamCalls,
+          teamId: position.teamId,
+          calls: position.calls,
+          attendance: position.attendance,
         })
         .from(position)
         .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
@@ -121,10 +141,10 @@ export async function readCalendar(database: Database, token: string) {
     if (row.sequence === null || !row.stamp) {
       continue;
     }
-    for (const slot of dutyTimes(row.times, row.serviceId)) {
+    for (const slot of dutyTimes(row.times, row)) {
       const start = row.starts[slot.id];
       const minutes = slotMinutes(slot);
-      if (slot.kind === 'arrival' || !start || start + minutes * 60_000 <= now) {
+      if (legacyArrival(slot, row) || !start || start + minutes * 60_000 <= now) {
         continue;
       }
       const key = JSON.stringify([churchId, userId, membership, row.id, slot.id]);

@@ -1,7 +1,13 @@
 import { and, eq, inArray, isNotNull, ne, notInArray, sql } from 'drizzle-orm';
 import { maxDayOffset } from '../../Schedule';
 import type { remainingDuty } from '../../Volunteers';
-import { overlaps, slotMinutes, unavailableDuring } from '../../Volunteers';
+import {
+  appliesToService,
+  attendsCall,
+  overlaps,
+  slotMinutes,
+  unavailableDuring,
+} from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
@@ -15,16 +21,26 @@ const scheduleSlots = sql`
   SELECT starts_at, starts_at + make_interval(mins => coalesce((slot->>'minutes')::int,
     CASE WHEN slot->>'kind' = 'arrival' THEN ${slotMinutes({ kind: 'arrival' })}::int
          ELSE ${slotMinutes({ kind: 'service' })}::int END)) AS ends_at,
+    (slot->>'optIn')::boolean AS opt_in,
     CASE WHEN slot->>'kind' <> 'service' THEN slot->>'id' END AS shared_id,
     CASE WHEN slot->>'kind' = 'service' THEN slot->>'id' END AS service_id
   FROM jsonb_array_elements(${plan.times}) slot
   CROSS JOIN LATERAL (
-    SELECT (${plan.date} + (slot->>'dayOffset')::int + (slot->>'time')::time)
+    SELECT (${plan.date} + coalesce((slot->>'dayOffset')::int, 0) + (slot->>'time')::time)
       AT TIME ZONE ${plan.timezone} AS starts_at
   ) clock`;
 
+export const selectedService = sql`coalesce(${position.serviceIds} ? (slot->>'id'), ${position.serviceId} = slot->>'id', true)`;
+
 export const positionSlots = sql`${scheduleSlots}
-  WHERE ${position.serviceId} IS NULL OR slot->>'kind' <> 'service' OR slot->>'id' = ${position.serviceId}`;
+  WHERE CASE WHEN slot->>'kind' = 'service' THEN
+    ${selectedService}
+  ELSE coalesce(
+    (${position.attendance}->>(slot->>'id'))::boolean,
+    (${position.calls}->>(slot->>'id'))::boolean,
+    (${plan.teamCalls}->${position.teamId}->>(slot->>'id'))::boolean,
+    NOT (slot->>'optIn')::boolean, true)
+  END`;
 
 type ProposedDuty = {
   userId: string;
@@ -73,14 +89,18 @@ export async function dutyWarnings(
   const margin = maxDayOffset + 2;
   const booked = await db.execute<{
     planId: string;
-    slots: (ProposedDuty['intervals'][number] & { serviceId: string | null })[];
-    assignments: Pick<typeof position.$inferSelect, 'userId' | 'membership' | 'serviceId'>[];
+    teamCalls: (typeof plan.$inferSelect)['teamCalls'];
+    slots: (ProposedDuty['intervals'][number] & { serviceId: string | null; optIn?: boolean })[];
+    assignments: Pick<
+      typeof position.$inferSelect,
+      'userId' | 'membership' | 'serviceId' | 'serviceIds' | 'teamId' | 'calls' | 'attendance'
+    >[];
   }>(sql`
-    SELECT ${plan.id} AS "planId", duties.slots, people.assignments
+    SELECT ${plan.id} AS "planId", ${plan.teamCalls} AS "teamCalls", duties.slots, people.assignments
     FROM ${plan}
     CROSS JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object(
-        'serviceId', service_id, 'sharedSlotId', shared_id,
+        'serviceId', service_id, 'optIn', opt_in, 'sharedSlotId', shared_id,
         'start', extract(epoch FROM starts_at) * 1000, 'end', extract(epoch FROM ends_at) * 1000
       )) AS slots
       FROM (${scheduleSlots}) duty
@@ -90,7 +110,9 @@ export async function dutyWarnings(
     ) duties
     CROSS JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object(
-        'userId', ${position.userId}, 'membership', ${position.membership}, 'serviceId', ${position.serviceId}
+        'userId', ${position.userId}, 'membership', ${position.membership}, 'serviceId', ${position.serviceId},
+        'serviceIds', ${position.serviceIds}, 'teamId', ${position.teamId},
+        'calls', ${position.calls}, 'attendance', ${position.attendance}
       )) AS assignments
       FROM ${position}
       WHERE ${and(
@@ -113,14 +135,16 @@ export async function dutyWarnings(
     WHERE ${plan.churchId} = ${churchId} AND NOT ${plan.archived} AND NOT ${plan.cancelled}
       AND ${plan.date} BETWEEN ${from}::date - ${margin}::int AND ${to}::date + ${margin}::int
   `);
-  const busy = booked.rows.flatMap(({ planId, slots, assignments }) =>
+  const busy = booked.rows.flatMap(({ planId, teamCalls, slots, assignments }) =>
     assignments.flatMap((row) => {
       const user = assignee(row, accounts);
       if (!user) {
         return [];
       }
-      const relevant = slots.filter(
-        (slot) => !row.serviceId || !slot.serviceId || slot.serviceId === row.serviceId,
+      const relevant = slots.filter((slot) =>
+        slot.serviceId
+          ? appliesToService(row, slot.serviceId)
+          : attendsCall({ ...row, teamCalls }, { id: slot.sharedSlotId ?? '', optIn: slot.optIn }),
       );
       return [{ userId: user.userId, planId, intervals: relevant }];
     }),

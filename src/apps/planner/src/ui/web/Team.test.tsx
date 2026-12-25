@@ -63,6 +63,7 @@ const linked = { ...view, positionId: slides.id };
 function board(
   options: {
     team?: Team;
+    times?: Plan['times'];
     positions?: TeamPosition[];
     version?: number;
     view?: PlannerView;
@@ -75,7 +76,11 @@ function board(
     locale?: 'en' | 'fr';
   } = {},
 ) {
-  const active = { ...plan, version: options.version ?? plan.version };
+  const active = {
+    ...plan,
+    times: options.times ?? plan.times,
+    version: options.version ?? plan.version,
+  };
   return (
     <IntlProvider
       locale={options.locale ?? 'en'}
@@ -598,6 +603,67 @@ describe(ServiceTeam, () => {
     expect(schedule).toHaveBeenCalledExactlyOnceWith({ ...target, type: 'assign', userId: null });
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
     await expect.element(page.getByRole('tab', { name: 'Teams' })).not.toBeInTheDocument();
+  });
+
+  it('selects nonconsecutive starts and an opt-in setup for a new position', async () => {
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const times = [
+      ...plan.times,
+      { ...early, id: 'later', dayOffset: 1 },
+      { ...early, id: 'setup', kind: 'setup' as const, optIn: true, time: '07:30' },
+    ];
+    await render(board({ schedule, times }));
+    await page.getByRole('button', { name: 'Add position', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabelText('Position', { exact: true }).fill('Host');
+    await dialog.getByRole('combobox', { name: 'Service time' }).selectOptions('multiple');
+    await dialog.getByRole('checkbox', { name: '11:00' }).click();
+    await dialog.getByRole('combobox', { name: /Setup/u }).selectOptions('true');
+    await dialog.getByRole('button', { name: 'Add position' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      type: 'position',
+      name: 'Host',
+      group: null,
+      id: plan.id,
+      version: plan.version,
+      serviceId: null,
+      serviceIds: ['early', 'later'],
+      calls: { setup: true },
+    });
+  });
+
+  it('opens the actual roster for a call from the time counts', async () => {
+    const times = [
+      ...plan.times,
+      { ...early, id: 'setup', kind: 'setup' as const, optIn: true, time: '07:30' },
+    ];
+    const positions = [slides, { ...slides, id: 'host', name: 'Host', calls: { setup: true } }];
+    await render(board({ positions, times }));
+    await page.getByRole('button', { name: /Teams · Setup · 07:30/u }).click();
+    const panel = page.getByRole('tabpanel', { name: 'Teams' });
+    await expect.element(panel.getByRole('button', { name: /Host/u })).toBeVisible();
+    await expect.element(panel.getByRole('button', { name: /Slides/u })).not.toBeInTheDocument();
+    await expect
+      .element(panel.getByRole('heading', { name: '0 of 1 confirmed', exact: true }))
+      .toBeVisible();
+  });
+
+  it('changes only the assigned volunteer’s attendance before sending', async () => {
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const times = [
+      ...plan.times,
+      { ...early, id: 'practice', kind: 'rehearsal' as const, time: '07:30' },
+    ];
+    const positions = [{ ...slides, status: 'assigned' as const, volunteer: grace }];
+    await render(board({ schedule, times, positions, view: linked }));
+    await page.getByText('Volunteer attendance').click();
+    await page.getByRole('combobox', { name: /Rehearsal/u }).selectOptions('false');
+    await page.getByRole('button', { name: 'Save times' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({
+      ...target,
+      type: 'attendance',
+      calls: { practice: false },
+    });
   });
 
   it('adds linked positions without submitting an editable group label', async () => {

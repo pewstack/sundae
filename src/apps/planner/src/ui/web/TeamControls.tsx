@@ -26,7 +26,7 @@ import type {
   Warnings,
 } from '../../contracts';
 import { roleCoverage } from '../../MultiWeek';
-import { chronological } from '../../Schedule';
+import { chronological, slotClock } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
 
 export function useScheduleChange(onChange: ScheduleAction) {
@@ -234,6 +234,7 @@ export function TeamTime(props: {
   value?: string;
   exclude?: string[];
   filter?: boolean;
+  multiple?: boolean;
   onChange: (id: string) => void;
 }) {
   const t = useTranslations('Planner');
@@ -246,11 +247,24 @@ export function TeamTime(props: {
         }}
       >
         <NativeSelectOption value="">{t('all_services')}</NativeSelectOption>
+        {props.multiple && (
+          <NativeSelectOption value="multiple">{t('choose_starts')}</NativeSelectOption>
+        )}
         {chronological(props.plan.times)
-          .filter((slot) => slot.kind === 'service' && !props.exclude?.includes(slot.id))
+          .filter(
+            (slot) =>
+              (props.filter ?? false) ||
+              (slot.kind === 'service' && !props.exclude?.includes(slot.id)),
+          )
           .map((slot) => (
             <NativeSelectOption key={slot.id} value={slot.id}>
-              {[slot.time, slot.label].filter(Boolean).join(' · ')}
+              {[
+                slot.kind !== 'service' && t(slot.kind),
+                slotClock(slot, props.plan.date),
+                slot.label,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </NativeSelectOption>
           ))}
       </NativeSelect>

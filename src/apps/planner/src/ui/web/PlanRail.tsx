@@ -7,7 +7,8 @@ import { useId, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Plan, Team } from '../../contracts';
 import { safeResource } from '../../Order';
-import { chronological, dateAtOffset } from '../../Schedule';
+import { chronological, dateAtOffset, slotClock } from '../../Schedule';
+import { attendsTime } from '../../Volunteers';
 import { Resources } from './MusicFields';
 import { staffing, teamGroups } from './TeamControls';
 
@@ -43,7 +44,7 @@ function RailSection(props: {
   );
 }
 
-function Schedule(props: { plan: Plan }) {
+function Schedule(props: { plan: Plan; team?: Team; onTime: (id: string) => void }) {
   const t = useTranslations('Planner');
   const format = useFormatter();
   const { plan } = props;
@@ -53,6 +54,14 @@ function Schedule(props: { plan: Plan }) {
         {chronological(plan.times).map((slot) => {
           const date = dateAtOffset(plan.date, slot.dayOffset);
           const service = slot.kind === 'service';
+          const group = props.team;
+          const coverage =
+            group &&
+            staffing(
+              group.positions.filter((row) =>
+                attendsTime({ ...row, teamCalls: group.teamCalls }, slot),
+              ),
+            );
           return (
             <TimelineItem
               key={slot.id}
@@ -67,6 +76,29 @@ function Schedule(props: { plan: Plan }) {
                 {t(slot.kind)}
                 {slot.label && ` · ${slot.label}`}
               </span>
+              {slot.optIn && (
+                <span className="text-caption text-subtle-foreground">{t('call_selected')}</span>
+              )}
+              {coverage && (
+                <Button
+                  variant="link"
+                  className="px-0 text-caption print:hidden"
+                  aria-label={[
+                    t('teams_tab'),
+                    t(slot.kind),
+                    slotClock(slot, plan.date),
+                    slot.label,
+                    t('coverage_count', coverage),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  onClick={() => {
+                    props.onTime(slot.id);
+                  }}
+                >
+                  {t('coverage_count', coverage)}
+                </Button>
+              )}
               {slot.dayOffset !== 0 && (
                 <span className="text-caption text-subtle-foreground">
                   {format.dateTime(new Date(date), { dateStyle: 'medium', timeZone: 'UTC' })}
@@ -134,7 +166,7 @@ export function PlanRail(props: {
   plan: Plan;
   expanded: boolean;
   team?: Team;
-  onTeams: (group?: string | null) => void;
+  onTeams: (group?: string | null, timeId?: string) => void;
   music: boolean;
 }) {
   const { plan, team } = props;
@@ -156,7 +188,13 @@ export function PlanRail(props: {
         !props.expanded && 'hidden',
       )}
     >
-      <Schedule plan={plan} />
+      <Schedule
+        plan={plan}
+        team={plan.cancelled ? undefined : team}
+        onTime={(id) => {
+          props.onTeams(undefined, id);
+        }}
+      />
       {team && !plan.cancelled && <Coverage team={team} onTeams={props.onTeams} />}
       {plan.notes && (
         <RailSection title={t('plan_notes')}>

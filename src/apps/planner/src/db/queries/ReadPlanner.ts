@@ -5,6 +5,7 @@ import type { Plan, PlannerSnapshot, PlannerView, ServiceOrder } from '../../con
 import { maxItems, withoutChartDetails } from '../../Order';
 import type { PlannerRights } from '../../permissions';
 import { planChanges, requiresSongsToPublish } from '../../Publication';
+import { slotClock } from '../../Schedule';
 import { plannerViewSchema } from '../../validations';
 import {
   plannerPlanTable as plan,
@@ -22,6 +23,7 @@ import { resolveLeaders, roster } from './Volunteers';
 const { churchId: _church, ...typeFields } = getTableColumns(serviceType);
 const {
   churchId: _owner,
+  teamCalls: _teamCalls,
   calendarVersion: _calendarVersion,
   calendarUpdatedAt: _calendarUpdatedAt,
   ...planFields
@@ -230,7 +232,11 @@ export async function readSnapshot(
       ...base,
       templates: rows.map(({ times, ...row }) => ({
         ...row,
-        services: times.filter((item) => item.kind === 'service').map((item) => item.time),
+        lastDayOffset: Math.max(
+          0,
+          ...times.filter((slot) => slot.kind === 'service').map((slot) => slot.dayOffset),
+        ),
+        services: times.filter((item) => item.kind === 'service').map((item) => slotClock(item)),
       })),
     };
   }

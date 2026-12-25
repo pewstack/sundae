@@ -18,7 +18,7 @@ import type {
   PlannerView,
 } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
-import { localDate } from '../../Schedule';
+import { dateAtOffset, localDate } from '../../Schedule';
 import { NewPlan } from './NewPlan';
 import { PlanDetail } from './PlanDetail';
 import { PlanList } from './PlanList';
@@ -71,7 +71,15 @@ function afterChange(
   }
   const { date, id } = change.type === 'copy' ? { date: change.date, id: change.newId } : plan;
   return {
-    tab: date < localDate(plan.timezone) ? 'past' : 'upcoming',
+    tab:
+      dateAtOffset(
+        date,
+        Math.max(
+          ...plan.times.filter((slot) => slot.kind === 'service').map((slot) => slot.dayOffset),
+        ),
+      ) < localDate(plan.timezone)
+        ? 'past'
+        : 'upcoming',
     serviceTypeId: view.serviceTypeId && plan.serviceTypeId,
     plan: id,
     returnTo: id === view.plan ? view.returnTo : undefined,
@@ -215,9 +223,11 @@ function useDetailSelection(props: WorkspaceProps) {
     setSource(view);
     setSelection(view ?? {});
   }
-  const selected = snapshot.active?.times.find(
-    (time) => time.kind === 'service' && time.id === selection.serviceId,
-  )?.id;
+  const slot = snapshot.active?.times.find(
+    (time) =>
+      (time.kind === 'service' || selection.panel === 'teams') && time.id === selection.serviceId,
+  );
+  const selected = slot?.id;
 
   function select(next: DetailSelection) {
     if (view?.plan) {
@@ -229,6 +239,7 @@ function useDetailSelection(props: WorkspaceProps) {
   return {
     service: {
       selected,
+      startId: slot?.kind === 'service' ? selected : undefined,
       onSelect: (serviceId: string) => {
         select({ panel: selection.panel, serviceId: serviceId || undefined });
       },
@@ -240,8 +251,9 @@ function useDetailSelection(props: WorkspaceProps) {
     onPosition: (positionId?: string) => {
       select({ panel: 'teams', serviceId: selected, positionId });
     },
-    onPanel: (panel: PlannerPanel, options?: { allTimes: boolean }) => {
-      select({ panel, serviceId: options?.allTimes ? undefined : selected });
+    onPanel: (panel: PlannerPanel, options?: { timeId?: string }) => {
+      const start = slot?.kind === 'service' ? selected : undefined;
+      select({ panel, serviceId: options ? options.timeId : start });
     },
   };
 }
@@ -341,7 +353,10 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
         const template = templates?.find((item) => item.id === change.id);
         props.onNavigate({
           tab:
-            change.date < localDate(template?.timezone ?? snapshot.timezone) ? 'past' : 'upcoming',
+            dateAtOffset(change.date, template?.lastDayOffset ?? 0) <
+            localDate(template?.timezone ?? snapshot.timezone)
+              ? 'past'
+              : 'upcoming',
           plan: change.newId,
           page: 0,
         });
@@ -433,11 +448,11 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           changed={changed}
           refresh={refresh}
           onVerify={verify}
-          getLink={() => props.getMemberLink({ plan: active.id, serviceId: service.selected })}
+          getLink={() => props.getMemberLink({ plan: active.id, serviceId: service.startId })}
           onSwitch={() => {
             props.onNavigate({
               ...view,
-              serviceId: service.selected,
+              serviceId: service.startId,
               published: canViewDrafts,
               panel: panel === 'teams' ? undefined : panel,
               itemId: undefined,

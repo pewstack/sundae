@@ -2,9 +2,9 @@ import type { Database } from '@sundae/libs/db';
 import type { SQL } from 'drizzle-orm';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { OpeningPage, OpeningsView, PositionWarnings } from '../../contracts';
-import { maxDayOffset } from '../../Schedule';
+import { maxDayOffset, slotClock } from '../../Schedule';
 import { openingsViewSchema } from '../../validations/View';
-import { dutyTimes } from '../../Volunteers';
+import { remainingDuty } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
@@ -13,7 +13,7 @@ import {
 } from '../index';
 import { positionSlots as slots } from './DutyWarnings';
 import { pageSize } from './PlanIndex';
-import { positionDetails } from './ReadSchedule';
+import { positionDetails, scheduleStarts } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { assignee, roster } from './Volunteers';
 
@@ -116,7 +116,14 @@ export async function readOpenings(options: {
       const first = `${month}-01`;
       const dates = sql`${plan.date} >= ${first}::date AND ${plan.date} < (${first}::date + interval '1 month')::date`;
       const matches = await db
-        .select({ position, date: plan.date, service: service.name, times: plan.times })
+        .select({
+          position,
+          date: plan.date,
+          service: service.name,
+          times: plan.times,
+          starts: scheduleStarts,
+          teamCalls: plan.teamCalls,
+        })
         .from(plan)
         .innerJoin(position, positionOnPlan)
         .innerJoin(
@@ -132,20 +139,28 @@ export async function readOpenings(options: {
         assignee(row, accounts) && row.status !== 'declined' ? [row.id] : [],
       );
       const warnings = await openingWarnings(scope, { ids, dates, now });
-      const rows = visible.map(({ position: row, date, service: name, times }) => ({
-        planId: row.planId,
-        date,
-        service: name,
-        position: {
-          ...positionDetails(row, assignee(row, accounts)),
-          overlap: warnings.get(row.id)?.overlap ?? false,
-          unavailable: warnings.get(row.id)?.unavailable ?? false,
+      const rows = visible.map(
+        ({ position: row, date, service: name, times, teamCalls, starts }) => {
+          const duty = remainingDuty({ ...row, starts, teamCalls, times, now: Date.parse(now) });
+          return {
+            planId: row.planId,
+            date,
+            service: name,
+            position: {
+              ...positionDetails(row, assignee(row, accounts)),
+              overlap: warnings.get(row.id)?.overlap ?? false,
+              unavailable: warnings.get(row.id)?.unavailable ?? false,
+            },
+            calls: duty.times
+              .filter((slot) => slot.kind !== 'service')
+              .map(({ time, dayOffset, kind }) => ({ time, dayOffset, kind })),
+            time: duty.times
+              .filter((time) => time.kind === 'service')
+              .map((time) => slotClock(time, date))
+              .join(' · '),
+          };
         },
-        time: dutyTimes(times, row.serviceId)
-          .filter((time) => time.kind === 'service')
-          .map((time) => time.time)
-          .join(' · '),
-      }));
+      );
       return { month, page, rows, hasNext: matches.length > pageSize };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },

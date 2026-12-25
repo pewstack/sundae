@@ -26,9 +26,19 @@ export function chronological(times: PlanTime[]) {
 export function validTimes(times: PlanTime[]) {
   const services = times.filter((item) => item.kind === 'service');
   return (
-    services.length > 0 &&
-    services.every((item) => item.dayOffset === 0) &&
-    new Set(services.map((item) => item.time)).size === services.length &&
+    services.some((item) => item.dayOffset === 0) &&
+    services.every((item) => item.optIn === undefined) &&
+    new Set(services.map((item) => `${item.dayOffset}/${item.time}`)).size === services.length &&
     new Set(times.map((item) => item.id)).size === times.length
   );
+}
+
+export function slotClock(slot: Pick<PlanTime, 'time' | 'dayOffset'>, date?: string) {
+  if (!slot.dayOffset) {
+    return slot.time;
+  }
+  const label = date
+    ? dateAtOffset(date, slot.dayOffset)
+    : `${slot.dayOffset > 0 ? '+' : ''}${slot.dayOffset}`;
+  return `${label} · ${slot.time}`;
 }

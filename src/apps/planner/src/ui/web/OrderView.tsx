@@ -35,6 +35,7 @@ import { useId, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { OrderItem, PlanTime } from '../../contracts';
 import { durationLabel, maxItems, sections } from '../../Order';
+import { slotClock } from '../../Schedule';
 import { Resources } from './MusicFields';
 import type { OrderTimes } from './OrderTimes';
 import { ServiceEnd, ServicePicker, StartCells, TimeHeadings } from './OrderTimes';
@@ -63,7 +64,7 @@ function useItemLabels(items: OrderItem[], services: PlanTime[]) {
       ? t('only_at', {
           times: services
             .filter((slot) => item.serviceIds?.includes(slot.id))
-            .map((slot) => slot.time)
+            .map((slot) => slotClock(slot))
             .join(' · '),
         })
       : undefined;

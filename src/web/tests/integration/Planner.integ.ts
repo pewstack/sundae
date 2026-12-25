@@ -724,9 +724,17 @@ test.describe('Planner storage', () => {
     const id = crypto.randomUUID();
     const song = newSong();
     const revisionId = await publish(db, song);
-    expect(await store.save({ type: 'plan', plan: { ...plan, id, date: '2098-01-05' } })).toBe(
-      'ok',
-    );
+    const earlier = {
+      id: crypto.randomUUID(),
+      kind: 'service' as const,
+      dayOffset: -1,
+      time: '18:00',
+      label: '',
+    };
+    const times = [...plan.times, earlier];
+    expect(
+      await store.save({ type: 'plan', plan: { ...plan, id, date: '2098-01-05', times } }),
+    ).toBe('ok');
     const choices = await readSongDestinations({ db, ...planner });
     expect(choices).toContainEqual({
       id,
@@ -3932,6 +3940,171 @@ test.describe('Volunteer scheduling', () => {
     return result;
   };
 
+  test('keeps selected starts and personal calls consistent across a spring clock change', async () => {
+    const { db } = store;
+    const date = '2031-03-08';
+    const later = {
+      id: crypto.randomUUID(),
+      kind: 'service' as const,
+      time: '11:00',
+      dayOffset: 1,
+      label: '',
+    };
+    const setup = {
+      ...later,
+      id: crypto.randomUUID(),
+      kind: 'setup' as const,
+      time: '01:30',
+      minutes: 90,
+      optIn: true,
+    };
+    const teardown = {
+      ...setup,
+      id: crypto.randomUUID(),
+      kind: 'teardown' as const,
+      time: '13:00',
+    };
+    const times = [...plan.times, later, setup, teardown];
+    const { id, positionId } = await create(date, times);
+    const rehearsal = times.find((slot) => slot.kind === 'rehearsal')?.id ?? '';
+    const arrival = times.find((slot) => slot.kind === 'arrival')?.id ?? '';
+    const change = {
+      type: 'duties' as const,
+      id,
+      positionId,
+      version: 3,
+      serviceId: null,
+      serviceIds: [serviceId, later.id],
+      calls: { [rehearsal]: false, [teardown.id]: true },
+    };
+    expect(await schedule({ ...change, serviceIds: [serviceId, setup.id] })).toBe('invalid');
+    expect(await schedule({ ...change, serviceId })).toBe('invalid');
+    expect(await schedule(change, 'musician')).toBe('unavailable');
+    expect(await schedule(change)).toBe('ok');
+    expect(await schedule(change)).toBe('conflict');
+    const attendance = {
+      type: 'attendance' as const,
+      id,
+      version: 4,
+      positionId,
+      calls: { [setup.id]: true, [arrival]: false, [teardown.id]: false },
+    };
+    expect(await schedule({ ...attendance, calls: { [later.id]: true } })).toBe('invalid');
+    expect(await schedule(attendance, 'musician')).toBe('unavailable');
+    expect(await schedule(attendance)).toBe('ok');
+    expect(
+      await schedule({ type: 'availability', date: '2031-03-04', unavailable: true }, 'musician'),
+    ).toBe('ok');
+    expect(await openings()).toMatchObject([
+      { time: '11:00 · 2031-03-09 · 11:00', position: { unavailable: false } },
+    ]);
+    const item = { ...baptism(later.id), positionId };
+    const order = { items: [item], targetMinutes: null };
+    expect(await store.save({ type: 'order', id, version: 5, order })).toBe('ok');
+    expect(await schedule({ ...change, version: 6, serviceId, serviceIds: undefined })).toBe(
+      'position_in_use',
+    );
+    expect(await schedule({ type: 'request', id, positionId, version: 6 })).toBe('ok');
+    expect(await schedule({ ...attendance, version: 7, calls: {} })).toBe('schedule_locked');
+    const pending = await personal();
+    expect(pending?.duties[0]?.times.map((slot) => slot.id)).toEqual([
+      serviceId,
+      setup.id,
+      later.id,
+    ]);
+    await accept(id);
+    expect(await schedule({ ...change, version: 8 })).toBe('schedule_locked');
+    const feed = await readCalendar(db, (await calendar('generate')) ?? '');
+    expect(feed?.events).toMatchObject([
+      { start: Date.parse('2031-03-08T16:00Z'), kind: 'service' },
+      { start: Date.parse('2031-03-09T06:30Z'), kind: 'setup', minutes: 90 },
+      { start: Date.parse('2031-03-09T15:00Z'), kind: 'service' },
+    ]);
+    const matrix = await overview(north, 'editor');
+    expect(matrix?.columns[0]?.services.map((slot) => slot.coverage?.accepted)).toEqual([0, 1, 1]);
+    expect(matrix?.team?.people).toContainEqual(
+      expect.objectContaining({ userId: 'musician', dates: [date, '2031-03-09'] }),
+    );
+    expect(
+      await changePlanner({
+        ...north,
+        db,
+        coordinatorId: 'editor',
+        publisher: { id: 'editor', name: 'Sam' },
+        change: {
+          type: 'publish',
+          id,
+          version: 8,
+          serviceTypeVersion: 1,
+          reviewedLeaders: ['Max'],
+        },
+      }),
+    ).toBe('ok');
+    const published = await store.read({ ...upcoming, plan: id }, reader);
+    expect(published?.active?.starts[later.id]).toBe(Date.parse('2031-03-09T15:00Z'));
+    expect(published?.active?.order.items[0]?.leader).toBe('Max');
+    expect(JSON.stringify(published)).not.toMatch(/teamCalls|attendance|positionId/u);
+    expect(await schedule({ type: 'assign', id, positionId, version: 9, userId: 'editor' })).toBe(
+      'ok',
+    );
+    const replaced = await detail(id);
+    expect(replaced).toMatchObject({ team: { positions: [{ status: 'assigned' }] } });
+    expect(JSON.stringify(replaced?.team)).not.toContain('attendance');
+    expect(await personal()).toMatchObject({ duties: [] });
+  });
+
+  test('rotates a subset of starts using the copied position defaults and local dates', async () => {
+    const later = {
+      id: crypto.randomUUID(),
+      kind: 'service' as const,
+      time: '11:00',
+      dayOffset: 1,
+      label: '',
+    };
+    const times = [...plan.times, later];
+    const { id, positionId } = await create(period.from, times);
+    const calls = Object.fromEntries(
+      times.filter((slot) => slot.kind !== 'service').map((slot) => [slot.id, false]),
+    );
+    expect(
+      await schedule({
+        type: 'duties',
+        id,
+        positionId,
+        version: 3,
+        serviceId: null,
+        serviceIds: [serviceId, later.id],
+        calls,
+      }),
+    ).toBe('ok');
+    const name = crypto.randomUUID();
+    expect(await store.save({ type: 'saveTemplate', name, id, version: 4 })).toBe('ok');
+    const catalog = await store.read('templates');
+    const templateId = catalog?.templates?.find((row) => row.name === name)?.id;
+    const rule = { ...recurrence, templateId, end: { count: 2 } };
+    const repeated = await preview(rule);
+    expect(await batch(rule, repeated.fingerprint)).toBe('ok');
+    const matrix = await overview(north, 'editor');
+    expect(matrix?.team?.roles).toHaveLength(1);
+    const role = matrix?.team?.roles[0];
+    expect(role?.starts).toEqual([
+      { time: '11:00', dayOffset: 0 },
+      { time: '11:00', dayOffset: 1 },
+    ]);
+    const rotation = { ...period, ...role, type: 'rotate', users: ['musician'], every: 1 };
+    expect(
+      await schedule({ type: 'availability', date: '2031-03-05', unavailable: true }, 'musician'),
+    ).toBe('ok');
+    const review = await preview(rotation);
+    expect(review.dates[1]).toMatchObject({
+      plan: { times: ['11:00', '2031-03-10 · 11:00'], calls: [] },
+      warnings: { unavailable: false },
+    });
+    expect(await batch(rotation, review.fingerprint)).toBe('ok');
+    const rotated = await detail(review.dates[1]?.plan?.id ?? '');
+    expect(rotated?.team?.positions[0]?.status).toBe('assigned');
+  });
+
   test('keeps openings and explicit placements scoped to the approved service times', async () => {
     const { id } = await create(period.from);
     const early = plan.times[1]?.id ?? '';
@@ -4548,6 +4721,37 @@ test.describe('Volunteer scheduling', () => {
     expect(await schedule({ id: late.id, positionId, type: 'request', version: 6 })).toBe('ok');
     const inbox = await personal();
     expect(inbox?.duties).toMatchObject([{ overlap: false }, { overlap: false }]);
+  });
+
+  test('keeps only an assigned teardown active after the plan ends', async () => {
+    const date = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    const teardown = {
+      id: crypto.randomUUID(),
+      kind: 'teardown' as const,
+      optIn: true,
+      dayOffset: 6,
+      time: '13:00',
+      label: '',
+    };
+    const times = [...plan.times, teardown];
+    const { id } = plan;
+    expect(await store.save({ type: 'plan', plan: { ...plan, date, times } })).toBe('ok');
+    const add = { type: 'position' as const, version: 1, name: 'Production', id, serviceId };
+    expect(await schedule(add)).toBe('conflict');
+    expect(await schedule({ ...add, calls: { [teardown.id]: true } })).toBe('ok');
+    const board = await detail(id);
+    expect(board?.team?.withdrawOnly).toBeUndefined();
+    const positionId = board?.team?.positions[0]?.id ?? '';
+    const target = { id, positionId };
+    expect(await openings()).toMatchObject([{ calls: [{ kind: 'teardown' }] }]);
+    expect(await schedule({ ...target, type: 'assign', userId: 'musician', version: 2 })).toBe(
+      'ok',
+    );
+    expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+    expect(await personal()).toMatchObject({ duties: [{ times: [{ id: teardown.id }] }] });
+    await accept(id);
+    const token = (await calendar('generate')) ?? '';
+    expect(await readCalendar(store.db, token)).toMatchObject({ events: [{ kind: 'teardown' }] });
   });
 
   test('schedules a future rehearsal after the service date', async () => {
@@ -5257,6 +5461,97 @@ test.describe('Ministry teams', () => {
       role,
     };
   }
+
+  test('inherits private team calls and limits volunteer exceptions to authorized assignments', async () => {
+    const { store, target, schedule, detail, candidates } = await setup();
+    const rehearsal = draft.times.find((slot) => slot.kind === 'rehearsal')?.id ?? '';
+    const change = {
+      type: 'teamCalls',
+      id: draft.id,
+      version: 1,
+      teamId,
+      calls: { [rehearsal]: false },
+    };
+    expect(await schedule(change)).toBe('unavailable');
+    expect(await schedule({ ...change, teamId: crypto.randomUUID() }, 'editor')).toBe(
+      'team_unlinked',
+    );
+    expect(await schedule({ ...change, calls: { [crypto.randomUUID()]: true } }, 'editor')).toBe(
+      'invalid',
+    );
+    expect(await schedule(change, 'editor')).toBe('ok');
+    expect(
+      await schedule({ type: 'availability', date: '2099-02-25', unavailable: true }, 'musician'),
+    ).toBe('ok');
+    expect(await candidates({ ...target, version: 2 })).toMatchObject([{ unavailable: false }]);
+    expect(await schedule({ ...target, version: 2, type: 'assign', userId: 'musician' })).toBe(
+      'ok',
+    );
+    const exception = { ...target, version: 3, type: 'attendance', calls: { [rehearsal]: true } };
+    expect(await schedule(exception)).toBe('ok');
+    const updated = await detail(draft.id);
+    expect(updated.find((row) => row.id === target.positionId)?.unavailable).toBe(true);
+    expect(await candidates({ ...target, version: 4 })).toMatchObject([{ unavailable: false }]);
+    expect(await schedule({ ...target, type: 'request', version: 4 })).toBe('ok');
+    expect(await schedule({ ...change, version: 5, calls: {} }, 'editor')).toBe('schedule_locked');
+    const newId = crypto.randomUUID();
+    expect(
+      await store.save({ type: 'copy', id: draft.id, version: 5, newId, date: '2099-03-08' }),
+    ).toBe('ok');
+    const copy = await readPlanner({
+      db: store.db,
+      ...north,
+      coordinatorId: 'editor',
+      view: { ...upcoming, plan: newId },
+    });
+    const copiedCall = copy?.active?.times.find((slot) => slot.kind === 'rehearsal')?.id ?? '';
+    expect(copiedCall).not.toBe(rehearsal);
+    expect(copy?.team?.teamCalls).toEqual({ [teamId]: { [copiedCall]: false } });
+    expect(copy?.team?.positions.every((row) => row.status === 'open' && !row.attendance)).toBe(
+      true,
+    );
+    expect(JSON.stringify(await store.read({ ...upcoming, plan: newId }, reviewer))).not.toContain(
+      teamId,
+    );
+  });
+
+  test('removes obsolete call rules while protecting any referenced service starts', async () => {
+    const { store, target, schedule } = await setup();
+    const call = draft.times.find((slot) => slot.kind === 'arrival')?.id ?? '';
+    const starts = draft.times.filter((slot) => slot.kind === 'service');
+    const calls = { [call]: false };
+    expect(
+      await schedule({ type: 'teamCalls', id: draft.id, version: 1, teamId, calls }, 'editor'),
+    ).toBe('ok');
+    expect(
+      await schedule(
+        {
+          ...target,
+          version: 2,
+          type: 'duties',
+          serviceId: null,
+          serviceIds: starts.map((slot) => slot.id),
+          calls,
+        },
+        'editor',
+      ),
+    ).toBe('ok');
+    const edit = { ...draft, version: 3 };
+    expect(await store.save({ type: 'plan', plan: { ...edit, times: starts.slice(1) } })).toBe(
+      'position_in_use',
+    );
+    expect(await store.save({ type: 'plan', plan: { ...edit, times: starts } })).toBe('ok');
+    const snapshot = await readPlanner({
+      db: store.db,
+      ...north,
+      coordinatorId: 'editor',
+      view: { ...upcoming, plan: draft.id },
+    });
+    expect(JSON.stringify(snapshot)).not.toContain(call);
+    expect(
+      await store.save({ type: 'saveTemplate', name: 'Pruned', version: 4, id: draft.id }),
+    ).toBe('ok');
+  });
 
   test('keeps teams inside one church and applies the current defaults to new plans only', async () => {
     const { store, scope, read, manage, board, role, keys, detail, schedule } = await setup();

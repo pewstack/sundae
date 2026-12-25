@@ -3,7 +3,9 @@ import type { PlanTime } from './contracts';
 import { copySchedule, newItem } from './Order';
 import { scheduleChangeSchema } from './validations';
 import {
+  dutyTimes,
   indexOverlaps,
+  validDuties,
   overlaps,
   remainingDuty,
   unavailableDuring,
@@ -29,6 +31,44 @@ const rehearsal: PlanTime = {
 const position = { id: crypto.randomUUID(), serviceId: second.id, name: 'Piano' };
 const times = [rehearsal, service, second];
 const starts = { [service.id]: 0, [second.id]: 3_600_000, [rehearsal.id]: -54_000_000 };
+
+describe(dutyTimes, () => {
+  const setup: PlanTime = { ...rehearsal, id: crypto.randomUUID(), kind: 'setup', optIn: true };
+  const later = { ...service, id: crypto.randomUUID(), dayOffset: 1 };
+  const schedule = [setup, ...times, later];
+  const role = { ...position, serviceId: null, serviceIds: [service.id, later.id], teamId: 'band' };
+
+  it('resolves personal exceptions before position, team and plan defaults', () => {
+    const teamCalls = { band: { [setup.id]: true, [rehearsal.id]: false } };
+    expect(dutyTimes(schedule, role)).toStrictEqual([rehearsal, service, later]);
+    const team = { ...role, teamCalls };
+    expect(dutyTimes(schedule, team)).toStrictEqual([setup, service, later]);
+    const seat = { ...team, calls: { [setup.id]: false } };
+    expect(dutyTimes(schedule, seat)).toStrictEqual([service, later]);
+    const assigned = { ...seat, attendance: { [setup.id]: true, [rehearsal.id]: true } };
+    expect(dutyTimes(schedule, assigned)).toStrictEqual([setup, rehearsal, service, later]);
+  });
+
+  it('rejects removed times and service IDs in call rules', () => {
+    const assigned = { ...role, calls: { [setup.id]: true } };
+    expect(validDuties(assigned, times)).toBeFalsy();
+    expect(validDuties(assigned, schedule)).toBeTruthy();
+    expect(validDuties({ ...assigned, calls: { [service.id]: false } }, schedule)).toBeFalsy();
+  });
+
+  it('remaps shared defaults and linked subsets without copying personal exceptions', () => {
+    const seat = { ...role, calls: { [setup.id]: true }, attendance: { [setup.id]: false } };
+    const item = { ...newItem(), positionId: seat.id, serviceIds: [later.id] };
+    const order = { items: [item], targetMinutes: null };
+    const teamCalls = { band: { [rehearsal.id]: false } };
+    const copy = copySchedule({ times: schedule, positions: [seat], order, teamCalls });
+    expect(validLeaders(copy.order, copy.positions)).toBeTruthy();
+    expect(copy.positions[0]).not.toHaveProperty('attendance');
+    expect(copy.positions[0]?.serviceIds).toStrictEqual([copy.times[2]?.id, copy.times[4]?.id]);
+    expect(copy.positions[0]?.calls).toStrictEqual({ [copy.times[0]?.id ?? '']: true });
+    expect(copy.teamCalls.band).toStrictEqual({ [copy.times[1]?.id ?? '']: false });
+  });
+});
 
 describe(remainingDuty, () => {
   it('includes the rehearsal and only the assigned service', () => {

@@ -22,6 +22,7 @@ import type {
   PlannerChange,
   Publication,
 } from '../../contracts';
+import { slotClock } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
 
 function useSummary(changes: PlanDifference[]) {
@@ -255,7 +256,9 @@ export function MemberTools(props: {
       .join(' · '),
     [
       format.dateTime(new Date(plan.date), { dateStyle: 'long', timeZone: 'UTC' }),
-      ...plan.times.filter((slot) => slot.kind === 'service').map((slot) => slot.time),
+      ...plan.times
+        .filter((slot) => slot.kind === 'service')
+        .map((slot) => slotClock(slot, plan.date)),
       plan.timezone.replaceAll('_', ' '),
       plan.venue,
     ]

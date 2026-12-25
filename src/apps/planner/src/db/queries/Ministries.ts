@@ -1,6 +1,13 @@
 import { churchTeams, churchTeamMembers } from '@sundae/app-churches/queries';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { Ministry, MinistryDirectory, MinistryMember, Position } from '../../contracts';
+import type {
+  DutyScope,
+  Ministry,
+  MinistryDirectory,
+  MinistryMember,
+  Position,
+} from '../../contracts';
+import { sameServices } from '../../Volunteers';
 import {
   plannerServiceTeamTable as service,
   plannerTeamPositionTable as teamRole,
@@ -134,12 +141,13 @@ export function availableTeams(
     .toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
-export function teamSlots(options: {
-  team: Ministry;
-  serviceId: string | null;
-  existing?: Position[];
-  teamPositionId?: string;
-}): Position[] {
+export function teamSlots(
+  options: DutyScope & {
+    team: Ministry;
+    existing?: Position[];
+    teamPositionId?: string;
+  },
+): Position[] {
   const { team, serviceId, existing, teamPositionId } = options;
   return team.positions.flatMap((role) => {
     if (teamPositionId && role.id !== teamPositionId) {
@@ -149,7 +157,7 @@ export function teamSlots(options: {
       existing
         ?.filter(
           (row) =>
-            row.teamId === team.id && row.teamPositionId === role.id && row.serviceId === serviceId,
+            row.teamId === team.id && row.teamPositionId === role.id && sameServices(row, options),
         )
         .map((row) => row.seat),
     );
@@ -165,6 +173,8 @@ export function teamSlots(options: {
           name: role.name,
           group: team.name,
           serviceId,
+          ...(options.serviceIds && { serviceIds: options.serviceIds }),
+          ...(options.calls && { calls: options.calls }),
         });
         if (teamPositionId) {
           break;

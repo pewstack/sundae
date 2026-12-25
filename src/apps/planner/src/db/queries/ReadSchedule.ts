@@ -8,10 +8,11 @@ import type {
   ReviewedPosition,
   Team,
   TeamPosition,
+  TeamCalls,
 } from '../../contracts';
 import { maxDayOffset } from '../../Schedule';
 import { plannerViewSchema } from '../../validations/View';
-import { dutyTimes, indexOverlaps, remainingDuty, unavailableDuring } from '../../Volunteers';
+import { indexOverlaps, remainingDuty, remainingTimes, unavailableDuring } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerCalendarTable as calendar,
@@ -79,7 +80,7 @@ export async function lockLatestDelivery(scope: ChurchScope, requestId: string) 
 
 export const scheduleStarts = sql<Record<string, number>>`(
       SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
-        ((${plan.date} + (slot->>'dayOffset')::int + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})))
+        ((${plan.date} + coalesce((slot->>'dayOffset')::int, 0) + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})))
       FROM jsonb_array_elements(${plan.times}) AS slot
     )`;
 
@@ -118,6 +119,7 @@ async function dutyRows(
       serviceTypeId: plan.serviceTypeId,
       date: plan.date,
       times: plan.times,
+      teamCalls: plan.teamCalls,
       timezone: plan.timezone,
       venue: plan.venue,
       cancelled: plan.cancelled,
@@ -176,7 +178,7 @@ async function readDuties(scope: BoardScope & { accounts?: Accounts }, now: numb
   const duties = rows.map((row) => {
     const user = assignee(row.position, accounts);
     const active = user && !row.cancelled && row.position.status !== 'declined';
-    const duty = remainingDuty({ ...row, serviceId: row.position.serviceId, now });
+    const duty = remainingDuty({ ...row, ...row.position, now });
     return {
       row,
       user,
@@ -281,6 +283,7 @@ export function positionDetails(row: PositionRow, user: ReturnType<typeof assign
   return {
     ...staffingRole(row, user),
     locksSchedule: locksSchedule(row),
+    ...(row.attendance && { attendance: row.attendance }),
     volunteer: user ? { userId: user.userId, name: user.name } : undefined,
   };
 }
@@ -306,6 +309,7 @@ async function board(scope: BoardScope, now = Date.now()) {
     const last = slot.requestId ? latest.get(slot.requestId) : undefined;
     const entry: TeamPosition = {
       ...positionDetails(slot, user),
+      ...(!times.length && { ended: true }),
       ...warnings,
       delivery: last?.outcome,
       lastSent: last && lastAttempt(last).toISOString(),
@@ -317,6 +321,14 @@ async function board(scope: BoardScope, now = Date.now()) {
   return { result, dates, accounts, hasNext: data.hasNext };
 }
 
+async function planCalls(scope: ChurchScope, id: string): Promise<TeamCalls> {
+  const [record] = await scope.db
+    .select({ teamCalls: plan.teamCalls })
+    .from(plan)
+    .where(and(eq(plan.churchId, scope.churchId), eq(plan.id, id)));
+  return record?.teamCalls ?? {};
+}
+
 async function ministryBoard(
   scope: ChurchScope & { userId: string; active: Plan },
   data: {
@@ -326,6 +338,7 @@ async function ministryBoard(
   },
 ): Promise<Team> {
   const { active, userId } = scope;
+  const teamCalls = await planCalls(scope, active.id);
   const { accounts, positions, withdrawOnly } = data;
   const canAdd = !withdrawOnly && accounts.get(userId)?.rights.canManagePositions;
   const ids = canAdd ? undefined : positions.flatMap((row) => (row.teamId ? [row.teamId] : []));
@@ -346,6 +359,7 @@ async function ministryBoard(
   }
   return {
     positions,
+    ...(Object.keys(teamCalls).length && { teamCalls }),
     ...(withdrawOnly && { withdrawOnly }),
     ...(choices.length && { ministries: choices }),
   };
@@ -380,7 +394,7 @@ export async function readTeam(
 ): Promise<{ team: Team; accounts?: Accounts } | undefined> {
   const { active } = scope;
   const now = Date.now();
-  const { times } = remainingDuty({ ...active, serviceId: null, now });
+  const { times } = remainingTimes({ ...active, now });
   if (active.cancelled || !times.length) {
     const team = await readLockedTeam(scope);
     return team && { team };
@@ -393,7 +407,11 @@ export async function readTeam(
     accounts: data.accounts,
     team: {
       endedServiceIds: active.times
-        .filter((slot) => slot.kind === 'service' && !dutyTimes(times, slot.id).length)
+        .filter(
+          (slot) =>
+            slot.kind === 'service' &&
+            times.every((time) => time.kind === 'service' && time.id !== slot.id),
+        )
         .map((slot) => slot.id),
       ...(await ministryBoard(scope, {
         accounts: data.accounts,

@@ -11,8 +11,9 @@ import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { CandidateAction, Plan, TeamPosition } from '../../contracts';
 import { canAssignPosition, canSendForPosition } from '../../permissions';
-import { chronological } from '../../Schedule';
-import { positionGroup } from '../../Volunteers';
+import { chronological, slotClock } from '../../Schedule';
+import { dutyTimes, positionGroup } from '../../Volunteers';
+import { DutyEditor } from './DutyFields';
 import { fitPanel } from './PanelLayout';
 import type { TeamProps } from './Team';
 import { GroupField, Initials, PositionStatus, TeamError } from './TeamControls';
@@ -185,8 +186,34 @@ function dutyRestriction(props: PickerProps) {
   if (plan.cancelled) {
     return 'schedule_locked';
   }
-  const ended = entry.serviceId && team.endedServiceIds?.includes(entry.serviceId);
+  const ended = entry.ended ?? (entry.serviceId && team.endedServiceIds?.includes(entry.serviceId));
   return team.withdrawOnly || ended ? 'duty_ended' : undefined;
+}
+
+function DutySettings(props: PickerProps) {
+  const { entry, plan } = props;
+  if (
+    plan.cancelled ||
+    entry.unlinked ||
+    entry.locksSchedule ||
+    entry.status === 'declined' ||
+    entry.status === 'pending' ||
+    entry.status === 'accepted'
+  ) {
+    return null;
+  }
+  const hasCalls = plan.times.some((slot) => slot.kind !== 'service');
+  return (
+    <>
+      {hasCalls && canAssignPosition(props.rights, entry.led) && entry.status === 'assigned' && (
+        <DutyEditor {...props} mode="attendance" />
+      )}
+      {props.rights.canManagePositions && <DutyEditor {...props} mode="duties" />}
+      {props.rights.canManagePositions && entry.teamId && hasCalls && (
+        <DutyEditor {...props} mode="teamCalls" />
+      )}
+    </>
+  );
 }
 
 function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVolunteerPicker> }) {
@@ -224,6 +251,7 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
           {props.rights.canManagePositions && !plan.cancelled && (
             <PositionSettings {...props} locked={locked} />
           )}
+          <DutySettings {...props} />
           {people === 'loading' && <output>{t('loading_people')}</output>}
           {canAssign && <VolunteerPicker picker={props.picker} role={entry.name} />}
         </fieldset>
@@ -271,9 +299,14 @@ export function TeamPicker(props: PickerProps) {
     canAssign && !restriction && entry.status === 'open'
       ? t('assign_position', { name: entry.name })
       : entry.name;
-  const times = chronological(plan.times)
-    .filter((slot) => slot.kind === 'service' && (!entry.serviceId || entry.serviceId === slot.id))
-    .map((slot) => slot.time);
+  const times = dutyTimes(chronological(plan.times), {
+    ...entry,
+    teamCalls: props.team.teamCalls,
+  }).map((slot) =>
+    [slot.kind !== 'service' && t(slot.kind), slotClock(slot, plan.date), slot.label]
+      .filter(Boolean)
+      .join(' · '),
+  );
   const scope = [positionGroup(entry.group) ?? t('ungrouped'), entry.seat, times.join(', ')]
     .filter(Boolean)
     .join(' · ');

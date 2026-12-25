@@ -3,6 +3,8 @@ import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
 import type {
   Dispatch,
+  DutyScope,
+  TeamCalls,
   Plan,
   PlannerResult,
   PositionWarnings,
@@ -12,7 +14,7 @@ import type {
 } from '../../contracts';
 import { canChangeSchedule, canSendForPosition } from '../../permissions';
 import { scheduleChangeSchema } from '../../validations';
-import { remainingDuty } from '../../Volunteers';
+import { remainingDuty, validDuties, validLeaders, sameServices } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
@@ -58,12 +60,13 @@ type Booking = typeof delivery.$inferSelect;
 type Claim = { message: Booking; previousRetriedAt?: Date | null };
 type DeliveryTarget = Claim & { planId: string; email?: ScheduleEmail };
 type Result = PlannerResult | Claim;
-type Schedule = Pick<Plan, 'cancelled' | 'times' | 'starts'>;
+type Schedule = Pick<Plan, 'cancelled' | 'times' | 'starts'> & { teamCalls: TeamCalls };
 
-function activeSchedule(draft: Schedule, serviceId: string | null) {
-  return (
-    !draft.cancelled && remainingDuty({ ...draft, serviceId, now: Date.now() }).times.length > 0
-  );
+function activeSchedule(
+  draft: Schedule,
+  row: DutyScope & { attendance?: PositionRow['attendance'] },
+) {
+  return !draft.cancelled && remainingDuty({ ...draft, ...row, now: Date.now() }).times.length > 0;
 }
 
 function positionTarget(scope: ChurchScope, row: PositionRow) {
@@ -143,14 +146,10 @@ async function addPosition(options: {
   const { scope, draft, positions, change } = options;
   const { db, churchId } = scope;
 
-  if (
-    positions.length >= 100 ||
-    (change.serviceId &&
-      !draft.times.some((slot) => slot.kind === 'service' && slot.id === change.serviceId))
-  ) {
+  if (positions.length >= 100 || !validDuties(change, draft.times)) {
     return 'invalid';
   }
-  if (!activeSchedule(draft, change.serviceId)) {
+  if (!activeSchedule(draft, change)) {
     return 'conflict';
   }
   if (change.type === 'ministry') {
@@ -166,6 +165,8 @@ async function addPosition(options: {
       team,
       existing: positions,
       serviceId: change.serviceId,
+      serviceIds: change.serviceIds,
+      calls: change.calls,
       teamPositionId: change.teamPositionId,
     });
     if (!slots.length) {
@@ -186,6 +187,8 @@ async function addPosition(options: {
     name: change.name,
     group: change.group,
     serviceId: change.serviceId,
+    serviceIds: change.serviceIds,
+    calls: change.calls,
   });
   return 'ok';
 }
@@ -213,7 +216,7 @@ async function assign(options: {
   }
   if (member) {
     await lockVolunteers(db, [member.userId]);
-    if (!activeSchedule(draft, target.serviceId)) {
+    if (!activeSchedule(draft, { ...target, attendance: null })) {
       return 'conflict';
     }
     // Older clients review warnings on the assigned position before sending.
@@ -238,6 +241,7 @@ async function assign(options: {
   await db
     .update(position)
     .set({
+      attendance: null,
       userId: change.userId,
       membership: member?.membership ?? null,
       status: member ? 'assigned' : null,
@@ -256,7 +260,10 @@ function canChangePosition(draft: Schedule, options: { change: Target; target: P
   if (change.type === 'assign' && change.userId === null) {
     return draft.cancelled ? locksSchedule(target) : !vacant(target);
   }
-  return activeSchedule(draft, target.serviceId);
+  if (change.type === 'attendance' || change.type === 'duties') {
+    return !draft.cancelled;
+  }
+  return activeSchedule(draft, target);
 }
 
 async function scheduleAccounts(
@@ -295,11 +302,104 @@ async function slotAccess(
   });
 }
 
+async function changeTeamCalls(options: {
+  scope: Scope;
+  draft: typeof plan.$inferSelect & Schedule;
+  positions: PositionRow[];
+  change: Extract<Target, { type: 'teamCalls' }>;
+}): Promise<PlannerResult> {
+  const { scope, draft, positions, change } = options;
+  const { teamId, calls } = change;
+  if (draft.cancelled || !validDuties({ serviceId: null, calls }, draft.times)) {
+    return 'invalid';
+  }
+  const teams = await ministries({ ...scope, ids: [teamId], lock: 'share' });
+  if (!teams.get(teamId)?.serviceTypeIds.includes(draft.serviceTypeId)) {
+    return 'team_unlinked';
+  }
+  if (
+    positions.some((row) => row.teamId === teamId && (row.requestId !== null || locksSchedule(row)))
+  ) {
+    return 'schedule_locked';
+  }
+  const { [teamId]: _previous, ...teamCalls } = draft.teamCalls;
+  if (Object.keys(calls).length) {
+    teamCalls[teamId] = calls;
+  }
+  await scope.db
+    .update(plan)
+    .set({ teamCalls })
+    .where(and(eq(plan.churchId, scope.churchId), eq(plan.id, draft.id)));
+  return 'ok';
+}
+
+async function changeDuties(options: {
+  scope: Scope;
+  draft: typeof plan.$inferSelect & Schedule;
+  positions: PositionRow[];
+  target: PositionRow;
+  change: Extract<Target, { type: 'attendance' | 'duties' }>;
+  accounts: Awaited<ReturnType<typeof roster>>;
+}): Promise<PlannerResult> {
+  const { scope, draft, target, positions, change, accounts } = options;
+  if (target.requestId || locksSchedule(target)) {
+    return 'schedule_locked';
+  }
+  const { calls } = change;
+  const rules = Object.keys(calls).length ? calls : null;
+  if (change.type === 'attendance') {
+    if (target.status !== 'assigned' || !assignee(target, accounts)) {
+      return 'conflict';
+    }
+    const next = { ...target, attendance: rules };
+    if (!validDuties(next, draft.times) || !activeSchedule(draft, next)) {
+      return 'invalid';
+    }
+    await scope.db.update(position).set({ attendance: rules }).where(positionTarget(scope, target));
+    return 'ok';
+  }
+  const fields = {
+    serviceId: change.serviceId,
+    serviceIds: change.serviceIds ?? null,
+    calls: rules,
+  };
+  const next = { ...target, ...fields };
+  if (!validDuties(next, draft.times) || !activeSchedule(draft, next)) {
+    return 'invalid';
+  }
+  if (
+    target.teamId &&
+    positions.some(
+      (row) =>
+        row.id !== target.id &&
+        row.teamId === target.teamId &&
+        row.teamPositionId === target.teamPositionId &&
+        row.seat === target.seat &&
+        sameServices(row, next),
+    )
+  ) {
+    return 'duplicate_ministry';
+  }
+  if (
+    !validLeaders(
+      draft.order,
+      positions.map((row) => (row.id === target.id ? next : row)),
+    )
+  ) {
+    return 'position_in_use';
+  }
+  await scope.db.update(position).set(fields).where(positionTarget(scope, target));
+  return 'ok';
+}
+
 async function editPosition(options: {
   scope: Scope;
   draft: typeof plan.$inferSelect & Schedule;
   target: PositionRow;
-  change: Exclude<Target, { type: 'respond' | 'position' | 'ministry' }>;
+  change: Exclude<
+    Target,
+    { type: 'respond' | 'position' | 'ministry' | 'teamCalls' | 'attendance' | 'duties' }
+  >;
   accounts: Awaited<ReturnType<typeof roster>>;
   access: ReturnType<typeof staffingAccess>;
 }): Promise<Result> {
@@ -373,11 +473,17 @@ async function apply(options: {
   if (!canChangeSchedule(actor.rights, change, access.led)) {
     return 'unavailable';
   }
+  if (change.type === 'teamCalls') {
+    return await changeTeamCalls({ scope, draft, positions, change });
+  }
   if (change.type === 'position' || change.type === 'ministry') {
     return await addPosition({ scope, draft, positions, change });
   }
   if (!target) {
     return 'conflict';
+  }
+  if (change.type === 'attendance' || change.type === 'duties') {
+    return await changeDuties({ scope, draft, positions, target, change, accounts });
   }
   return await editPosition({ scope, draft, change, target, accounts, access });
 }
@@ -522,6 +628,7 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
       .select({
         serviceTypeId: plan.serviceTypeId,
         times: plan.times,
+        teamCalls: plan.teamCalls,
         starts: scheduleStarts,
         cancelled: plan.cancelled,
       })
@@ -539,7 +646,7 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
       !row?.userId ||
       row.requestId !== message.requestId ||
       row.status !== 'pending' ||
-      !activeSchedule(active, row.serviceId)
+      !activeSchedule(active, row)
     ) {
       await finishDelivery({ ...blocked, outcome: 'superseded' });
       return 'conflict';

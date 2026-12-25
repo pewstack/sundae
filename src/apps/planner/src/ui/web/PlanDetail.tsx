@@ -12,7 +12,8 @@ import type {
 } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { matchesReview, publicationReview } from '../../Publication';
-import { appliesToService } from '../../Volunteers';
+import { slotClock } from '../../Schedule';
+import { attendsTime } from '../../Volunteers';
 import { CompletionDialog } from './CompletionDialog';
 import { MusicView } from './MusicView';
 import { hideCharts } from './OrderDraft';
@@ -72,7 +73,7 @@ type DetailProps = {
   disconnected: boolean;
   service: ServiceSelection;
   panel?: PlannerPanel;
-  onPanel: (panel: PlannerPanel, options?: { allTimes: boolean }) => void;
+  onPanel: (panel: PlannerPanel, options?: { timeId?: string }) => void;
   positionId?: string;
   itemId?: string;
   songLink?: (arrangementId: string) => string;
@@ -106,7 +107,12 @@ function teamSelection(props: DetailProps, viewingDraft: boolean) {
   const entry =
     props.panel === 'teams' && !props.invalidService
       ? team?.positions.find(
-          (row) => row.id === positionId && appliesToService(row, service.selected),
+          (row) =>
+            row.id === positionId &&
+            attendsTime(
+              { ...row, teamCalls: team.teamCalls },
+              plan.times.find((time) => time.id === service.selected),
+            ),
         )
       : undefined;
   return { team, entry };
@@ -226,9 +232,9 @@ function PlanPanels(props: Panels) {
         expanded={props.expanded}
         team={team}
         music={Boolean(props.music)}
-        onTeams={(group) => {
+        onTeams={(group, timeId) => {
           editor.leave(() => {
-            props.onPanel('teams', { allTimes: true });
+            props.onPanel('teams', { timeId });
             if (group === undefined) {
               requestAnimationFrame(() => {
                 teamsTab.current?.focus();
@@ -374,7 +380,7 @@ function ServiceReports(props: DetailProps) {
           report && (
             <CompletionDialog
               key={slot.id}
-              time={slot.time}
+              time={slotClock(slot, props.plan.date)}
               serviceId={slot.id}
               completed={report.completed}
               members={props.snapshot.musicians}

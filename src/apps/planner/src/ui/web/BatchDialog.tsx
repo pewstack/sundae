@@ -28,7 +28,7 @@ import type {
   Recurrence,
   Rotation,
 } from '../../contracts';
-import { dateAtOffset } from '../../Schedule';
+import { dateAtOffset, slotClock } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
 import { useDialogGuard } from './PlannerGuard';
 
@@ -206,6 +206,7 @@ function RotationFields(props: {
       row.name === rule.name &&
       positionGroup(row.group) === positionGroup(rule.group) &&
       row.time === rule.time &&
+      JSON.stringify(row.starts) === JSON.stringify(rule.starts) &&
       row.serviceTypeId === rule.serviceTypeId,
   );
   return (
@@ -236,7 +237,10 @@ function RotationFields(props: {
             <NativeSelectOption value={i} key={JSON.stringify(row)}>
               {types.find((type) => type.id === row.serviceTypeId)?.name} ·{' '}
               {positionGroup(row.group) ?? t('ungrouped')} · {row.name}
-              {row.seat && ` · ${row.seat}`} · {row.time ?? t('all_services')}
+              {row.seat && ` · ${row.seat}`} ·{' '}
+              {row.starts?.map((slot) => slotClock(slot)).join(', ') ??
+                row.time ??
+                t('all_services')}
             </NativeSelectOption>
           ))}
         </NativeSelect>
@@ -314,7 +318,8 @@ function ReviewDates(props: {
       {rule.type === 'rotate' && (
         <p className="text-heading-4">
           {positionGroup(rule.group) ?? t('ungrouped')} · {rule.name}
-          {rule.seat && ` · ${rule.seat}`} · {rule.time ?? t('all_services')}
+          {rule.seat && ` · ${rule.seat}`} ·{' '}
+          {rule.starts?.map((slot) => slotClock(slot)).join(', ') ?? rule.time ?? t('all_services')}
         </p>
       )}
       {schedule && (
@@ -351,6 +356,9 @@ function ReviewDates(props: {
                     {[
                       row.plan.title || service,
                       row.plan.times.join(', '),
+                      row.plan.calls
+                        ?.map((slot) => `${t(slot.kind)} ${slotClock(slot, row.date)}`)
+                        .join(', '),
                       row.plan.timezone,
                       row.plan.venue,
                     ]

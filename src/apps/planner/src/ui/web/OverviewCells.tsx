@@ -15,8 +15,8 @@ import type {
 } from '../../contracts';
 import { musicReadiness } from '../../MultiWeek';
 import { includesService } from '../../Order';
-import { localDate } from '../../Schedule';
-import { positionGroup } from '../../Volunteers';
+import { dateAtOffset, localDate } from '../../Schedule';
+import { appliesToService, positionGroup, serviceScope } from '../../Volunteers';
 import { SeriesArt } from './SeriesArt';
 import { Initials, ResponseBadge } from './TeamControls';
 
@@ -92,13 +92,19 @@ function songSlots(music: OverviewSong[], services: OverviewService[]) {
 
 export function overviewColumn(plan: OverviewPlan, links: MatrixLinks) {
   const view: PlannerView = {
-    tab: plan.date < localDate(plan.timezone) ? 'past' : 'upcoming',
+    tab:
+      dateAtOffset(plan.date, Math.max(0, ...plan.services.map((slot) => slot.dayOffset ?? 0))) <
+      localDate(plan.timezone)
+        ? 'past'
+        : 'upcoming',
     page: 0,
     plan: plan.id,
     published: links.published,
     returnTo: links.returnTo,
   };
-  const services = plan.services.toSorted((a, b) => a.time.localeCompare(b.time));
+  const services = plan.services.toSorted(
+    (a, b) => (a.dayOffset ?? 0) - (b.dayOffset ?? 0) || a.time.localeCompare(b.time),
+  );
   return {
     plan,
     services,
@@ -408,7 +414,7 @@ function PositionLinks(props: {
       role.group ?? t('ungrouped'),
       role.name,
       role.seat,
-      role.serviceId ? service.time : t('all_services'),
+      serviceScope(role) ? service.time : t('all_services'),
       roles.length > 1 && t('item_occurrence', { current: index + 1, total: roles.length }),
     ];
     return (
@@ -436,8 +442,7 @@ export function Positions(props: { column: OverviewColumn; roles?: OverviewRole[
   if (!first || !roles?.length) {
     return <Absent />;
   }
-  const groups = Map.groupBy(roles, (role) => role.serviceId);
-  const shared = groups.get(null) ?? [];
+  const shared = roles.filter((role) => !serviceScope(role));
   const hasScoped = roles.length > shared.length;
   return (
     <div className="grid gap-1">
@@ -448,8 +453,10 @@ export function Positions(props: { column: OverviewColumn; roles?: OverviewRole[
       {hasScoped && (
         <ByService column={column} identity={(service) => service.serviceId}>
           {(service) => {
-            const scoped = groups.get(service.serviceId);
-            return scoped ? (
+            const scoped = roles.filter(
+              (role) => serviceScope(role) && appliesToService(role, service.serviceId),
+            );
+            return scoped.length ? (
               <PositionLinks column={column} roles={scoped} service={service} />
             ) : null;
           }}

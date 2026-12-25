@@ -14,6 +14,7 @@ import { MusicIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { MusicActions, OrderItem, PlanMusic, PlanTime } from '../../contracts';
+import { slotClock } from '../../Schedule';
 import { Resources } from './MusicFields';
 
 type TimedItem = { item: OrderItem; time: string };
@@ -25,7 +26,7 @@ function ServiceCue(props: TimedItem & { service: PlanTime; changed?: boolean; c
     <div className="mb-3 grid gap-1 wrap-anywhere whitespace-pre-wrap">
       {props.changed && <Alert variant="warning">{t('version_changed')}</Alert>}
       <p className="text-label text-primary">
-        {props.service.label || t('service')} · {props.service.time}
+        {props.service.label || t('service')} · {slotClock(props.service)}
         {props.time !== props.service.time && ` · ${props.time}`}
         {item.leader && ` · ${item.leader}`}
       </p>

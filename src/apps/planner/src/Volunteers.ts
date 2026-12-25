@@ -1,4 +1,11 @@
-import type { PlanTime, Position, ServiceOrder } from './contracts';
+import type {
+  DutyScope,
+  PlanTime,
+  Position,
+  ServiceOrder,
+  TeamCalls,
+  TeamPosition,
+} from './contracts';
 import { localDate } from './Schedule';
 
 export function positionGroup(group: Position['group']) {
@@ -6,31 +13,73 @@ export function positionGroup(group: Position['group']) {
   return label.length ? label : null;
 }
 
-export function appliesToService(position: Position, serviceId?: string) {
-  return !serviceId || position.serviceId === null || position.serviceId === serviceId;
+export function serviceScope(row: DutyScope) {
+  return row.serviceIds ?? (row.serviceId ? [row.serviceId] : null);
+}
+
+export function sameServices(a: DutyScope, b: DutyScope) {
+  const ids = serviceScope(a);
+  const other = serviceScope(b);
+  return ids === null
+    ? other === null
+    : ids.length === other?.length && ids.every((id) => other.includes(id));
+}
+
+export function appliesToService(position: DutyScope, serviceId?: string) {
+  return !serviceId || (serviceScope(position)?.includes(serviceId) ?? true);
+}
+
+export function coversServices(position: DutyScope, ids: string[] | null) {
+  return (
+    serviceScope(position) === null || Boolean(ids?.every((id) => appliesToService(position, id)))
+  );
+}
+
+type Duties = DutyScope & Pick<TeamPosition, 'teamId' | 'attendance'> & { teamCalls?: TeamCalls };
+
+export function attendsCall(row: Duties, slot: Pick<PlanTime, 'id' | 'optIn'>) {
+  const team = row.teamId ? row.teamCalls?.[row.teamId] : undefined;
+  return row.attendance?.[slot.id] ?? row.calls?.[slot.id] ?? team?.[slot.id] ?? !slot.optIn;
+}
+
+export function attendsTime(row: Duties, slot?: PlanTime) {
+  return (
+    !slot || (slot.kind === 'service' ? appliesToService(row, slot.id) : attendsCall(row, slot))
+  );
+}
+
+export function validDuties(row: Duties, times: PlanTime[]) {
+  const services = new Set(times.filter((slot) => slot.kind === 'service').map((slot) => slot.id));
+  const calls = new Set(times.filter((slot) => slot.kind !== 'service').map((slot) => slot.id));
+  return (
+    !(row.serviceId && row.serviceIds) &&
+    (serviceScope(row) ?? []).every((id) => services.has(id)) &&
+    Object.keys({ ...row.calls, ...row.attendance }).every((id) => calls.has(id))
+  );
 }
 
 export function slotMinutes(slot: Pick<PlanTime, 'kind' | 'minutes'>) {
   return slot.minutes ?? (slot.kind === 'arrival' ? 15 : 60);
 }
 
-export function dutyTimes(times: PlanTime[], serviceId: string | null) {
-  return times.filter((slot) => !serviceId || slot.kind !== 'service' || slot.id === serviceId);
+export function dutyTimes(times: PlanTime[], row: Duties) {
+  return times.filter((slot) => attendsTime(row, slot));
 }
 
 type Interval = { start: number; end: number };
 type DutyInterval = Interval & { sharedSlotId: string | null };
 type ScheduledDuty = { planId: string; intervals: DutyInterval[] };
 
-export function remainingDuty(options: {
+type Schedule = {
   times: PlanTime[];
   starts: Record<string, number>;
-  serviceId: string | null;
   now: number;
-}) {
+};
+
+export function remainingTimes(options: Schedule) {
   const times: PlanTime[] = [];
   const intervals: DutyInterval[] = [];
-  for (const slot of dutyTimes(options.times, options.serviceId)) {
+  for (const slot of options.times) {
     const start = options.starts[slot.id];
     if (start === undefined) {
       continue;
@@ -42,6 +91,10 @@ export function remainingDuty(options: {
     }
   }
   return { times, intervals };
+}
+
+export function remainingDuty(options: Duties & Schedule) {
+  return remainingTimes({ ...options, times: dutyTimes(options.times, options) });
 }
 
 export function overlaps(left: ScheduledDuty, right: ScheduledDuty) {
@@ -109,11 +162,7 @@ export function validLeaders(order: ServiceOrder, positions: Position[]) {
       return true;
     }
     const position = positions.find((row) => row.id === item.positionId);
-    return (
-      position &&
-      (!position.serviceId ||
-        (item.serviceIds?.length === 1 && item.serviceIds[0] === position.serviceId))
-    );
+    return position && coversServices(position, item.serviceIds);
   });
 }
 

@@ -128,7 +128,9 @@ export function PlanFields(props: {
       venue: plan.venue === current.venue ? next.venue : plan.venue,
       timezone: plan.timezone === current.timezone ? next.timezone : plan.timezone,
       times: plan.times.map((slot) =>
-        slot.kind === 'service' && slot.time === current.time ? { ...slot, time: next.time } : slot,
+        slot.kind === 'service' && slot.dayOffset === 0 && slot.time === current.time
+          ? { ...slot, time: next.time }
+          : slot,
       ),
     });
   }

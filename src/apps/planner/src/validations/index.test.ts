@@ -29,6 +29,15 @@ const plan: PlanEdit = {
 };
 
 describe('Planner change validation', () => {
+  it('accepts equal starts on different days and defaults new setup calls to opt in', () => {
+    const next = { ...service, id: crypto.randomUUID(), dayOffset: 1 };
+    const setup = { ...service, id: crypto.randomUUID(), kind: 'setup' };
+    const change = { type: 'plan', plan: { ...plan, times: [service, next, setup] } };
+    expect(plannerChangeSchema.parse(change)).toMatchObject({
+      plan: { times: [service, next, { ...setup, optIn: true }] },
+    });
+  });
+
   it('accepts a dated plan without a special title', () => {
     expect(plannerChangeSchema.safeParse({ type: 'plan', plan }).success).toBeTruthy();
   });

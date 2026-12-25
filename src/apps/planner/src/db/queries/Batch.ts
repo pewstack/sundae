@@ -143,21 +143,36 @@ async function repeat(
   if (error) {
     return error;
   }
-  const order = base ? await reusableOrder(scope, base.order) : { items: [], targetMinutes: null };
+  const source = base ?? {
+    teamCalls: {},
+    positions: undefined,
+    order: { items: [], targetMinutes: null },
+  };
+  const order = await reusableOrder(scope, source.order);
   // Every date receives the same order with a one-to-one remapping of service IDs.
   if (!validOrderScope(order, times)) {
     return 'invalid_order';
   }
-  const positions = await draftPositions(scope, { serviceTypeId, positions: base?.positions });
+  const positions = await draftPositions(scope, { serviceTypeId, positions: source.positions });
   if (typeof positions === 'string') {
     return positions;
   }
+  const { teamCalls } = source;
   const definitions = positions.map(({ id: _id, ...definition }) => definition);
-  const manual = base ? revisionIds(base.order).length - revisionIds(order).length : 0;
+  const manual = revisionIds(source.order).length - revisionIds(order).length;
   const { lessons, ...rule } = input;
   const review: BatchReview = {
     fingerprint: await digest(
-      JSON.stringify([churchId, rule, type.version, pending, revisionIds(order), definitions]),
+      JSON.stringify([
+        churchId,
+        rule,
+        type.version,
+        pending,
+        times,
+        teamCalls,
+        revisionIds(order),
+        definitions,
+      ]),
     ),
     schedule: { timezone, venue, times, manual },
     dates: dates.map((date) => ({ date, skip: taken.has(date) ? 'duplicate_date' : undefined })),
@@ -176,7 +191,7 @@ async function repeat(
     pending,
     timezone,
     venue,
-    schedule: { times, order, positions },
+    schedule: { times, order, positions, teamCalls },
   });
   return 'ok';
 }

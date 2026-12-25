@@ -17,7 +17,7 @@ import type {
   OpeningsView,
   Duty,
 } from '../../contracts';
-import { dateAtOffset } from '../../Schedule';
+import { dateAtOffset, slotClock } from '../../Schedule';
 import { positionGroup, slotMinutes } from '../../Volunteers';
 import { CalendarSubscription } from './CalendarSubscription';
 import { MonthNavigation, Pages } from './Pagination';
@@ -248,7 +248,7 @@ function Openings(props: { entries: Opening[]; onPlan: OpenPlan }) {
   }
   return (
     <ul className="divide-y divide-border">
-      {props.entries.map(({ planId, position, date, time, service }) => (
+      {props.entries.map(({ planId, position, date, time, service, calls }) => (
         <li key={position.id}>
           <Button
             variant="ghost"
@@ -267,7 +267,13 @@ function Openings(props: { entries: Opening[]; onPlan: OpenPlan }) {
             <span className="grid min-w-0 gap-1">
               <DateLabel date={date} />
               <span className="text-body-sm">
-                {service} · {time}
+                {[
+                  service,
+                  time,
+                  ...(calls ?? []).map((slot) => `${t(slot.kind)} ${slotClock(slot, date)}`),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
               <span className="flex flex-wrap items-center gap-2 text-heading-4">
                 {[positionGroup(position.group), position.name, position.seat]

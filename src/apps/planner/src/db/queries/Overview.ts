@@ -20,12 +20,13 @@ import {
   overviewPageSize,
   periodLength,
   roleCoverage,
+  rotationScope,
   serviceSummary,
 } from '../../MultiWeek';
 import { orderedItems } from '../../Order';
 import { canAssignPosition } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
-import { dateAtOffset } from '../../Schedule';
+import { dateAtOffset, slotClock } from '../../Schedule';
 import { copyItemsSchema, overviewSchema } from '../../validations';
 import { appliesToService, teamLink } from '../../Volunteers';
 import {
@@ -41,12 +42,12 @@ import type { ChurchScope } from './Volunteers';
 import { assignee, roster, staffingRole } from './Volunteers';
 
 type Source = typeof plan | typeof publication;
-type Clock = Pick<PlanTime, 'id' | 'time'>;
+type Clock = Pick<PlanTime, 'id' | 'time' | 'dayOffset'>;
 
 function serviceTimes(source: Source) {
   return sql<Clock[]>`(
     SELECT coalesce(jsonb_agg(jsonb_build_object(
-      'id', slot->'id', 'time', slot->'time'
+      'id', slot->'id', 'time', slot->'time', 'dayOffset', slot->'dayOffset'
     ) ORDER BY n), '[]'::jsonb)
     FROM jsonb_array_elements(${source.times}) WITH ORDINALITY AS slots(slot, n)
     WHERE slot->>'kind' = 'service'
@@ -144,7 +145,7 @@ export async function readCopyChoices(
   if (!record) {
     return null;
   }
-  const clocks = new Map(record.times.map((slot) => [slot.id, slot.time]));
+  const clocks = new Map(record.times.map((slot) => [slot.id, slotClock(slot)]));
   return orderedItems(record.items).map(
     ({ id, title, section, kind, key, placement, serviceIds }) => ({
       times: serviceIds?.map((serviceId) => clocks.get(serviceId) ?? ''),
@@ -210,14 +211,15 @@ async function overviewColumns(
       ...header,
       ...row,
       music: overviewMusic(ordered),
-      services: services.map(({ serviceId, time }) =>
-        serviceSummary({
+      services: services.map(({ serviceId, time, dayOffset }) => ({
+        ...(dayOffset && { dayOffset }),
+        ...serviceSummary({
           items: ordered,
           slot: { id: serviceId, time },
           positions,
           music,
         }),
-      ),
+      })),
     };
   });
 }
@@ -232,7 +234,6 @@ function collectRole(options: {
   roles: Map<string, RotationRole>;
 }) {
   const { teams, userId, rights, record, row, eligible, roles } = options;
-  const time = record.times.find((entry) => entry.id === row.serviceId)?.time ?? null;
   const access = staffingAccess({
     teams,
     userId,
@@ -253,7 +254,7 @@ function collectRole(options: {
     serviceTypeId: record.serviceTypeId,
     name: team?.positions.find((pos) => pos.id === row.teamPositionId)?.name ?? row.name,
     group: team?.name ?? row.group,
-    time,
+    ...rotationScope(row, record.times),
   };
   roles.set(JSON.stringify(role), role);
 }
@@ -282,6 +283,7 @@ async function teamStats(
       teamPositionId: position.teamPositionId,
       seat: position.seat,
       serviceId: position.serviceId,
+      serviceIds: position.serviceIds,
       status: position.status,
       userId: position.userId,
       membership: position.membership,
@@ -310,8 +312,11 @@ async function teamStats(
     const person = member && people.get(member.userId);
     if (person && row.status && row.status !== 'declined') {
       person[row.status] += 1;
-      if (!person.dates.includes(record.date)) {
-        person.dates.push(record.date);
+      for (const service of record.times) {
+        const date = dateAtOffset(record.date, service.dayOffset);
+        if (appliesToService(row, service.id) && !person.dates.includes(date)) {
+          person.dates.push(date);
+        }
       }
     }
     collectRole({ teams, userId: coordinatorId, rights, record, row: slot, eligible, roles });
@@ -383,9 +388,10 @@ export async function readOverview(options: {
           ...row,
           ...(positions && { coverage: roleCoverage(positions) }),
           service: service ?? names.get(row.serviceTypeId) ?? '',
-          services: times.map(({ id, time }) => ({
+          services: times.map(({ id, time, dayOffset }) => ({
             serviceId: id,
-            time,
+            time: slotClock({ time, dayOffset }, row.date),
+            ...(dayOffset && { dayOffset }),
             ...(positions && {
               coverage: roleCoverage(positions.filter((role) => appliesToService(role, id))),
             }),

@@ -19,7 +19,8 @@ export type ServiceType = {
 
 export type PlanTime = {
   id: string;
-  kind: 'service' | 'rehearsal' | 'arrival';
+  kind: 'service' | 'rehearsal' | 'arrival' | 'setup' | 'teardown';
+  optIn?: boolean;
   dayOffset: number;
   minutes?: number;
   time: string;
@@ -123,6 +124,7 @@ export type Publication = {
 };
 
 export type TemplateSummary = {
+  lastDayOffset?: number;
   id: string;
   name: string;
   serviceTypeId: string;
@@ -305,13 +307,22 @@ export type MinistryChange =
   | (Target & MinistryMember & { type: 'member'; generation: string });
 export type MinistryAction = (change: MinistryChange) => Promise<PlannerResult>;
 
-export type Position = {
+export type CallRules = Record<string, boolean>;
+export type TeamCalls = Record<string, CallRules>;
+
+export type DutyScope = {
+  /** A single start uses the original column. Null without a subset includes future services. */
+  serviceId: string | null;
+  serviceIds?: string[] | null;
+  calls?: CallRules | null;
+};
+
+export type Position = DutyScope & {
   teamId?: string | null;
   teamPositionId?: string | null;
   seat?: number | null;
   id: string;
   name: string;
-  serviceId: string | null;
   group?: string | null;
 };
 export type Volunteer = { userId: string; name: string };
@@ -343,8 +354,10 @@ export type ReviewedPosition = PositionWarnings & {
   volunteer?: Pick<Volunteer, 'userId'>;
 };
 
-export type TeamPosition = Position &
-  Warnings & {
+export type TeamPosition = Position & {
+  attendance?: CallRules | null;
+  ended?: boolean;
+} & Warnings & {
     volunteer?: Volunteer;
     status: ResponseStatus | 'open' | 'revoked';
     locksSchedule?: boolean;
@@ -360,6 +373,7 @@ export type TeamPosition = Position &
   };
 
 export type Team = {
+  teamCalls?: TeamCalls;
   ministries?: Ministry[];
   positions: TeamPosition[];
   withdrawOnly?: boolean;
@@ -381,14 +395,16 @@ export type ScheduleChange =
       requestId: string;
       response: 'accepted' | 'declined';
     }
-  | (Target & { type: 'position' } & Pick<Position, 'name' | 'serviceId' | 'group'>)
+  | (Target & { type: 'position' } & DutyScope & Pick<Position, 'name' | 'group'>)
   | (Target & {
       type: 'ministry';
       teamId: string;
       teamVersion: number;
       teamPositionId?: string;
-      serviceId: string | null;
-    })
+    } & DutyScope)
+  | (Target & { type: 'teamCalls'; teamId: string; calls: CallRules })
+  | (Target & { type: 'duties'; positionId: string; calls: CallRules } & DutyScope)
+  | (Target & { type: 'attendance'; positionId: string; calls: CallRules })
   | RegroupPosition
   | (Target & {
       type: 'assign';
@@ -433,6 +449,7 @@ export type Opening = {
   service: string;
   time: string;
   position: TeamPosition;
+  calls?: Pick<PlanTime, 'time' | 'dayOffset' | 'kind'>[];
 };
 
 export type OpeningsView = Pick<PlannerView, 'month' | 'page'>;
@@ -470,6 +487,7 @@ export type OverviewRole = Position & {
 };
 
 export type OverviewService = {
+  dayOffset?: number;
   serviceId: string;
   time: string;
   openingId?: string;
@@ -488,7 +506,7 @@ export type OverviewSummary = Pick<
 > & {
   service: string;
   coverage?: Coverage;
-  services: Pick<OverviewService, 'serviceId' | 'time' | 'coverage'>[];
+  services: Pick<OverviewService, 'serviceId' | 'time' | 'dayOffset' | 'coverage'>[];
   draft?: { version: number };
 };
 
@@ -511,6 +529,7 @@ export type RotationRole = Pick<
 > & {
   serviceTypeId: string;
   time: string | null;
+  starts?: Pick<PlanTime, 'time' | 'dayOffset'>[];
 };
 export type Workload = Volunteer & {
   dates: string[];
@@ -556,7 +575,10 @@ export type BatchReview = {
   role?: RotationRole;
   dates: {
     date: string;
-    plan?: Pick<Plan, 'id' | 'title' | 'timezone' | 'venue'> & { times: string[] };
+    plan?: Pick<Plan, 'id' | 'title' | 'timezone' | 'venue'> & {
+      times: string[];
+      calls?: Pick<PlanTime, 'time' | 'dayOffset' | 'kind'>[];
+    };
     skip?: 'duplicate_date' | 'occupied' | 'ambiguous';
     userId?: string;
     warnings?: Warnings;

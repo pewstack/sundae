@@ -1,32 +1,31 @@
 import type { Database } from '@sundae/libs/db';
-import { and, eq, max } from 'drizzle-orm';
-import type { Candidate, Plan, Position } from '../../contracts';
+import { and, eq, sql } from 'drizzle-orm';
+import type { Candidate, Plan, Position, TeamCalls } from '../../contracts';
 import { canAssignPosition } from '../../permissions';
 import { candidateRequestSchema } from '../../validations';
 import { remainingDuty } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
-import { dutyWarnings } from './DutyWarnings';
+import { dutyWarnings, selectedService } from './DutyWarnings';
 import { ministries, staffingAccess } from './Ministries';
-import { dateFilter } from './PlanIndex';
 import { scheduleStarts } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { assignee, roster } from './Volunteers';
 
 type Accounts = Awaited<ReturnType<typeof roster>>;
-type Draft = Pick<Plan, 'id' | 'date' | 'times' | 'starts' | 'timezone'>;
+type Draft = { teamCalls: TeamCalls } & Pick<Plan, 'id' | 'date' | 'times' | 'starts' | 'timezone'>;
 
 export async function candidateWarnings(
   scope: ChurchScope,
   options: {
     draft: Draft;
-    target: Pick<Position, 'id' | 'serviceId'>;
+    target: Pick<Position, 'id' | 'serviceId' | 'serviceIds' | 'calls' | 'teamId'>;
     accounts: Accounts;
     userId?: string;
   },
 ) {
   const { draft, target, accounts, userId } = options;
   const now = Date.now();
-  const { intervals } = remainingDuty({ ...draft, serviceId: target.serviceId, now });
+  const { intervals } = remainingDuty({ ...draft, ...target, attendance: null, now });
   if (!intervals.length) {
     return null;
   }
@@ -42,18 +41,24 @@ export async function candidateWarnings(
 }
 
 async function lastScheduled(scope: ChurchScope, accounts: Accounts) {
+  const localDay = sql`${plan.date} + coalesce((slot->>'dayOffset')::int, 0)`;
   const rows = await scope.db
     .select({
       userId: position.userId,
       membership: position.membership,
-      date: max(plan.date),
+      date: sql<string>`max(${localDay})::text`,
     })
     .from(position)
     .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
+    .innerJoin(
+      sql`jsonb_array_elements(${plan.times}) slot`,
+      sql`slot->>'kind' = 'service' AND ${selectedService}`,
+    )
     .where(
       and(
         eq(plan.churchId, scope.churchId),
-        dateFilter('past', plan),
+        eq(plan.archived, false),
+        sql`${localDay} < (CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date`,
         eq(plan.cancelled, false),
         eq(position.status, 'accepted'),
       ),
@@ -101,7 +106,11 @@ export async function readCandidates(options: {
           timezone: plan.timezone,
           times: plan.times,
           starts: scheduleStarts,
+          teamCalls: plan.teamCalls,
           serviceId: position.serviceId,
+          serviceIds: position.serviceIds,
+          calls: position.calls,
+          attendance: position.attendance,
           serviceTypeId: plan.serviceTypeId,
           teamId: position.teamId,
           teamPositionId: position.teamPositionId,
@@ -138,10 +147,11 @@ export async function readCandidates(options: {
       if (!canAssignPosition(rights, access.led)) {
         return null;
       }
-      const target = { id: positionId, serviceId: draft.serviceId };
+      const target = { ...draft, id: positionId };
       const warnings = await candidateWarnings(scope, { draft, target, accounts });
       if (!warnings) {
-        return null;
+        // A personal call can outlast all duties available to a replacement.
+        return remainingDuty({ ...draft, now: Date.now() }).times.length ? [] : null;
       }
       const dates = await lastScheduled(scope, accounts);
       const available: Candidate[] = [];

@@ -1,7 +1,8 @@
 import { and, between, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, Rotation } from '../../contracts';
-import { periodLength } from '../../MultiWeek';
+import { periodLength, rotationScope } from '../../MultiWeek';
 import { canAssignPosition } from '../../permissions';
+import { slotClock } from '../../Schedule';
 import { positionGroup, remainingDuty, teamLink } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { digest } from './Digest';
@@ -23,6 +24,7 @@ async function lockPlans(scope: ChurchScope, input: Rotation) {
       title: plan.title,
       venue: plan.venue,
       times: plan.times,
+      teamCalls: plan.teamCalls,
       starts: scheduleStarts,
       timezone: plan.timezone,
     })
@@ -72,20 +74,22 @@ async function candidates(scope: ChurchScope, selection: Selection) {
   const now = Date.now();
   return records
     .flatMap((record) => {
-      const matching = (byPlan.get(record.id) ?? []).filter((row) =>
-        row.serviceId
-          ? record.times.some((slot) => slot.id === row.serviceId && slot.time === input.time)
-          : input.time === null,
-      );
+      const matching = (byPlan.get(record.id) ?? []).filter((row) => {
+        const actual = rotationScope(row, record.times);
+        return (
+          input.time === actual.time &&
+          JSON.stringify(input.starts) === JSON.stringify(actual.starts)
+        );
+      });
       const [first] = matching;
       if (!first) {
         return [];
       }
-      const { intervals } = remainingDuty({ ...record, serviceId: first.serviceId, now });
+      const { intervals, times } = remainingDuty({ ...record, ...first, now });
       if (!intervals.length) {
         return [];
       }
-      return [{ ...record, intervals, slot: matching.length === 1 ? first : undefined }];
+      return [{ ...record, times, intervals, slot: matching.length === 1 ? first : undefined }];
     })
     .toSorted((a, b) => a.date.localeCompare(b.date))
     .filter((_, index) => index % input.every === 0);
@@ -133,9 +137,12 @@ async function reviewRotation(
   const dates: BatchReview['dates'] = rows.map((row) => {
     const { date, id, title, venue, timezone } = row;
     const times = row.times
-      .filter((slot) => slot.kind === 'service' && (!input.time || slot.time === input.time))
-      .map((slot) => slot.time);
-    const entry = { date, plan: { id, title, venue, timezone, times } };
+      .filter((slot) => slot.kind === 'service')
+      .map((slot) => slotClock(slot, date));
+    const calls = row.times
+      .filter((slot) => slot.kind !== 'service')
+      .map(({ time, dayOffset, kind }) => ({ time, dayOffset, kind }));
+    const entry = { date, plan: { id, title, venue, timezone, times, calls } };
     const proposal = proposals.get(id);
     return proposal
       ? { ...entry, userId: proposal.userId, warnings: warnings(proposal) }
@@ -148,7 +155,18 @@ async function reviewRotation(
   const { serviceTypeId, name, group, time } = input;
   return {
     changes,
-    review: { fingerprint, dates, role: { ...teamLink(input), serviceTypeId, name, group, time } },
+    review: {
+      fingerprint,
+      dates,
+      role: {
+        ...teamLink(input),
+        serviceTypeId,
+        name,
+        group,
+        time,
+        ...(input.starts && { starts: input.starts }),
+      },
+    },
   };
 }
 

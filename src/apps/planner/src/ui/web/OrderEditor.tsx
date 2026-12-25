@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { LeaderChoice, MusicActions, OrderItem, Plan, Volunteer } from '../../contracts';
 import { durationLabel, includesService, maxItems } from '../../Order';
+import { slotClock } from '../../Schedule';
 import { ItemFields } from './ItemFields';
 import { ImportCollection } from './MusicDialog';
 import type { OrderDraft, Proposal } from './OrderDraft';
@@ -86,7 +87,7 @@ function LatestItem(props: { item: OrderItem; original: OrderItem; plan: Plan })
   const t = useTranslations('Planner');
   const scope = props.plan.times
     .filter((slot) => slot.kind === 'service' && includesService(item, slot.id))
-    .map((slot) => slot.time);
+    .map((slot) => slotClock(slot));
   return (
     <div className="grid gap-1">
       <strong>{item.title || t('placeholder')}</strong>
@@ -217,7 +218,7 @@ function Timing(props: { times: OrderTimes }) {
       <strong>{t('preview_finish')}</strong>
       {runs.map(({ slot, total }) => (
         <span key={slot.id}>
-          {slot.time} – {clock(slot, total)}
+          {slotClock(slot)} – {clock(slot, total)}
         </span>
       ))}
     </output>

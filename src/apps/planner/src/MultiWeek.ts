@@ -8,12 +8,13 @@ import type {
   PlanTime,
   Position,
   Recurrence,
+  RotationRole,
   ServiceOrder,
   TeamPosition,
 } from './contracts';
 import { includesService, maxItems, orderedItems, validOrderScope } from './Order';
 import { dateAtOffset, dayOffset } from './Schedule';
-import { appliesToService, positionGroup } from './Volunteers';
+import { appliesToService, positionGroup, serviceScope } from './Volunteers';
 
 export const overviewPageSize = 12;
 
@@ -116,6 +117,23 @@ export function serviceSummary(options: {
   };
 }
 
+export function rotationScope(
+  row: Position,
+  times: Pick<PlanTime, 'id' | 'time' | 'dayOffset'>[],
+): Pick<RotationRole, 'time' | 'starts'> {
+  const ids = serviceScope(row);
+  if (!ids) {
+    return { time: null };
+  }
+  const starts = times
+    .filter((slot) => ids.includes(slot.id))
+    .map((slot) => ({ time: slot.time, dayOffset: slot.dayOffset }));
+  const [first] = starts;
+  return starts.length === 1 && first?.dayOffset === 0
+    ? { time: first.time }
+    : { time: null, starts };
+}
+
 type Schedule = { times: PlanTime[]; timezone: string; positions: Position[]; order: ServiceOrder };
 
 function matchService(source: Schedule, destination: Schedule, id: string): string | undefined {
@@ -123,7 +141,10 @@ function matchService(source: Schedule, destination: Schedule, id: string): stri
   if (!slot || source.timezone !== destination.timezone) {
     return undefined;
   }
-  return destination.times.find((time) => time.kind === 'service' && time.time === slot.time)?.id;
+  return destination.times.find(
+    (time) =>
+      time.kind === 'service' && time.time === slot.time && time.dayOffset === slot.dayOffset,
+  )?.id;
 }
 
 function matchPosition(source: Schedule, destination: Schedule, id: string): string | undefined {
@@ -131,11 +152,17 @@ function matchPosition(source: Schedule, destination: Schedule, id: string): str
   if (!row) {
     return undefined;
   }
-  const serviceId = row.serviceId ? matchService(source, destination, row.serviceId) : null;
+  const ids = serviceScope(row)?.map((start) => matchService(source, destination, start));
+  function matchesScope(entry: Position) {
+    const target = serviceScope(entry);
+    return ids
+      ? target?.length === ids.length && ids.every((start) => start && target.includes(start))
+      : target === null;
+  }
   const group = positionGroup(row.group);
   const matches = destination.positions.filter(
     (entry) =>
-      entry.serviceId === serviceId &&
+      matchesScope(entry) &&
       (row.teamId
         ? entry.teamId === row.teamId &&
           entry.teamPositionId === row.teamPositionId &&

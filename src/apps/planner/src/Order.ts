@@ -1,4 +1,12 @@
-import type { MusicPlacement, OrderItem, PlanTime, Position, ServiceOrder } from './contracts';
+import type {
+  CallRules,
+  TeamCalls,
+  MusicPlacement,
+  OrderItem,
+  PlanTime,
+  Position,
+  ServiceOrder,
+} from './contracts';
 import { positionGroup, teamLink } from './Volunteers';
 
 export const sections = ['before', 'during', 'after'] as const;
@@ -74,6 +82,7 @@ export function copySchedule(source: {
   times: PlanTime[];
   order: ServiceOrder;
   positions?: Position[];
+  teamCalls?: TeamCalls;
 }) {
   const ids = new Map<string, string>();
   const times = source.times.map((time) => {
@@ -88,6 +97,12 @@ export function copySchedule(source: {
     }
     return replacement;
   }
+  function remapCalls(rules: CallRules) {
+    return Object.fromEntries(Object.entries(rules).map(([id, value]) => [serviceId(id), value]));
+  }
+  const teamCalls = Object.fromEntries(
+    Object.entries(source.teamCalls ?? {}).map(([teamId, rules]) => [teamId, remapCalls(rules)]),
+  );
   const replacements = new Map<string, string>();
   const positions = (source.positions ?? []).map((row) => {
     const id = crypto.randomUUID();
@@ -97,6 +112,8 @@ export function copySchedule(source: {
       ...teamLink(row),
       name: row.name,
       group: positionGroup(row.group),
+      ...(row.serviceIds && { serviceIds: row.serviceIds.map(serviceId) }),
+      ...(row.calls && { calls: remapCalls(row.calls) }),
       serviceId: row.serviceId ? serviceId(row.serviceId) : null,
     };
   });
@@ -106,7 +123,7 @@ export function copySchedule(source: {
     id: crypto.randomUUID(),
     serviceIds: item.serviceIds?.map(serviceId) ?? null,
   }));
-  return { times, positions, order: { ...source.order, items } };
+  return { times, positions, teamCalls, order: { ...source.order, items } };
 }
 
 export function timeOrder(order: ServiceOrder, serviceId: string) {

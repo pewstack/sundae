@@ -63,7 +63,8 @@ const serviceType = z.strictObject({
 });
 const slot = z.strictObject({
   id,
-  kind: z.enum(['service', 'arrival', 'rehearsal']),
+  kind: z.enum(['service', 'arrival', 'rehearsal', 'setup', 'teardown']),
+  optIn: z.boolean().optional(),
   time,
   minutes: z.int().min(1).max(1440).optional(),
   dayOffset: z.int().min(-maxDayOffset).max(maxDayOffset),
@@ -85,7 +86,17 @@ const plan = z.strictObject({
   worshipLeader: text(160).optional(),
   scripture: text(500),
   notes: text(10_000),
-  times: z.array(slot).min(1).max(maxTimes).refine(validTimes),
+  times: z
+    .array(
+      slot.transform((entry) =>
+        entry.kind === 'setup' || entry.kind === 'teardown'
+          ? { ...entry, optIn: entry.optIn ?? true }
+          : entry,
+      ),
+    )
+    .min(1)
+    .max(maxTimes)
+    .refine(validTimes),
 });
 
 const memberId = text(255).min(1).optional();
@@ -173,6 +184,16 @@ export const candidateRequestSchema = z.strictObject({
   positionId: id,
 }) satisfies z.ZodType<CandidateRequest>;
 
+const calls = z.record(id, z.boolean()).refine((value) => Object.keys(value).length <= maxTimes);
+const services = {
+  serviceId: id.nullable(),
+  serviceIds: z
+    .array(id)
+    .min(2)
+    .max(maxTimes)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
+};
 export const scheduleChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('availability'),
@@ -190,7 +211,8 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
     ...target,
     name: text(100).min(1),
     group,
-    serviceId: id.nullable(),
+    ...services,
+    calls: calls.optional(),
   }),
   z.strictObject({
     type: z.literal('ministry'),
@@ -198,8 +220,12 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
     teamId: id,
     teamVersion: version.positive(),
     teamPositionId: id.optional(),
-    serviceId: id.nullable(),
+    ...services,
+    calls: calls.optional(),
   }),
+  z.strictObject({ type: z.literal('duties'), ...target, positionId: id, ...services, calls }),
+  z.strictObject({ type: z.literal('teamCalls'), ...target, teamId: id, calls }),
+  z.strictObject({ type: z.literal('attendance'), ...target, positionId: id, calls }),
   z.strictObject({
     type: z.literal('regroup'),
     ...target,
@@ -279,6 +305,11 @@ export const batchSchema = z
       name: text(100).min(1),
       group,
       time: time.nullable(),
+      starts: z
+        .array(z.strictObject({ time, dayOffset: slot.shape.dayOffset }))
+        .min(1)
+        .max(maxTimes)
+        .optional(),
       from: date,
       to: date,
       every: weeks,
@@ -288,7 +319,8 @@ export const batchSchema = z
   .refine(
     (value) =>
       value.type === 'repeat' ||
-      [0, 3].includes([value.teamId, value.teamPositionId, value.seat].filter(Boolean).length),
+      ((!value.starts || value.time === null) &&
+        [0, 3].includes([value.teamId, value.teamPositionId, value.seat].filter(Boolean).length)),
   );
 
 export const copyItemsSchema = z.strictObject({

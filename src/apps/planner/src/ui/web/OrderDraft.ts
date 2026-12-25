@@ -9,6 +9,7 @@ import {
   safeResource,
   withoutChartDetails,
 } from '../../Order';
+import { coversServices, serviceScope } from '../../Volunteers';
 
 export type ItemDraft = {
   type: 'item';
@@ -259,14 +260,14 @@ export function reapply(
   }
   const item = mergeItem(draft, { latest, music: options.music });
   const linked = leaders?.find((row) => row.id === item.positionId);
-  if (linked?.serviceId) {
+  if (linked && !coversServices(linked, item.serviceIds)) {
     const scopeChanged =
       JSON.stringify(draft.item.serviceIds) !== JSON.stringify(draft.initial.serviceIds);
-    if (!scopeChanged) {
-      item.serviceIds = [linked.serviceId];
-    } else if (item.serviceIds?.length !== 1 || item.serviceIds[0] !== linked.serviceId) {
+    if (scopeChanged) {
       item.positionId = undefined;
       item.leader = '';
+    } else {
+      item.serviceIds = serviceScope(linked);
     }
   }
   if (item.serviceIds) {
