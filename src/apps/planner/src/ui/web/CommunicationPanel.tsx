@@ -125,7 +125,11 @@ function NotificationSettings(props: Props) {
   );
 }
 
-function Rules(props: { initial: CommunicationRule; actions: CommunicationActions }) {
+function Rules(props: {
+  canReopen?: boolean;
+  initial: CommunicationRule;
+  actions: CommunicationActions;
+}) {
   const [rule, setRule] = useState(props.initial);
   const t = useTranslations('Planner');
   const { busy, status, submit } = useSave();
@@ -141,6 +145,23 @@ function Rules(props: { initial: CommunicationRule; actions: CommunicationAction
         }}
       >
         <fieldset disabled={busy} className="grid min-w-0 gap-3 pt-3">
+          {props.canReopen && (
+            <Field label={t('decline_policy')}>
+              <NativeSelect
+                value={rule.declines ?? 'manual'}
+                onChange={(event) => {
+                  const declines = event.target.value;
+                  if (declines === 'manual' || declines === 'reopen' || declines === 'notify') {
+                    setRule({ ...rule, declines });
+                  }
+                }}
+              >
+                <NativeSelectOption value="manual">{t('decline_manual')}</NativeSelectOption>
+                <NativeSelectOption value="reopen">{t('decline_reopen')}</NativeSelectOption>
+                <NativeSelectOption value="notify">{t('decline_notify')}</NativeSelectOption>
+              </NativeSelect>
+            </Field>
+          )}
           <p>{t('automation_hint')}</p>
           {(['service', 'rehearsal', 'gap'] as const).map((key) => (
             <Field key={key} label={t(`minutes_${key}`)}>
@@ -182,7 +203,9 @@ function Entries(props: { entries: InboxEntry[]; onPlan: Props['onPlan'] }) {
   return props.entries.length ? (
     <ul className="max-h-80 divide-y divide-border overflow-auto">
       {props.entries.map((entry) => {
-        const leader = ['accepted', 'declined', 'unfilled', 'unconfirmed'].includes(entry.kind);
+        const leader = ['accepted', 'declined', 'replaced', 'unfilled', 'unconfirmed'].includes(
+          entry.kind,
+        );
         const { planId } = entry;
         return (
           <li key={entry.id} className="grid gap-1 py-2">
@@ -310,7 +333,7 @@ function TeamMessages(props: Props & { team: Communications['teams'][number] }) 
           {status}
         </fieldset>
       )}
-      {team.rule && <Rules initial={team.rule} actions={actions} />}
+      {team.rule && <Rules canReopen={team.canReopen} initial={team.rule} actions={actions} />}
     </div>
   );
 }

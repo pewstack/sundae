@@ -12,6 +12,7 @@ import type {
   TeamCalls,
   Warnings,
 } from '../../contracts';
+import { canAssignPosition, canSendForPosition } from '../../permissions';
 import { maxDayOffset } from '../../Schedule';
 import { plannerViewSchema } from '../../validations/View';
 import { indexOverlaps, remainingDuty, remainingTimes, unavailableDuring } from '../../Volunteers';
@@ -24,13 +25,14 @@ import {
   plannerDeliveryTable as delivery,
 } from '../index';
 import { readAvailability } from './Availability';
+import { coverageDuty, opportunities } from './Coverage';
 import { combinedSchedule } from './CrossChurch';
 import { calendarGeneration } from './Digest';
 import { dutyWarnings } from './DutyWarnings';
 import { ministries, availableTeams, staffingAccess } from './Ministries';
 import { pageSize } from './PlanIndex';
 import { preferenceLookup } from './PreferenceWarnings';
-import { positionSlots } from './Slots';
+import { positionSlots, scheduleStarts } from './Slots';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import { roster, assignee, locksSchedule, positionsFor, staffingRole } from './Volunteers';
 
@@ -87,11 +89,7 @@ export async function lockLatestDelivery(scope: ChurchScope, requestId: string) 
   return last;
 }
 
-export const scheduleStarts = sql<Record<string, number>>`(
-      SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
-        ((${plan.date} + coalesce((slot->>'dayOffset')::int, 0) + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})))
-      FROM jsonb_array_elements(${plan.times}) AS slot
-    )`;
+export { scheduleStarts } from './Slots';
 
 type BoardScope = ChurchScope & {
   userId: string;
@@ -344,6 +342,11 @@ async function board(scope: BoardScope, now = Date.now()) {
     const last = slot.requestId ? latest.get(slot.requestId) : undefined;
     const entry: TeamPosition = {
       ...positionDetails(slot, user),
+      ...(slot.teamId &&
+        times.some((time) => time.kind === 'service' && (row.starts[time.id] ?? 0) > now) && {
+          signup: Boolean(slot.signupId),
+        }),
+      ...(slot.substitute && { seekingCover: true }),
       ...(!times.length && { ended: true }),
       ...warnings,
       delivery: last?.outcome,
@@ -370,6 +373,7 @@ async function ministryBoard(
     accounts: Accounts;
     positions: TeamPosition[];
     withdrawOnly?: boolean;
+    reasons?: Map<string, string>;
   },
 ): Promise<Team> {
   const { active, userId } = scope;
@@ -379,6 +383,7 @@ async function ministryBoard(
   const ids = canAdd ? undefined : positions.flatMap((row) => (row.teamId ? [row.teamId] : []));
   const teams = await ministries({ ...scope, accounts, ids });
   const choices = canAdd ? availableTeams(teams, active.serviceTypeId) : [];
+  const rights = accounts.get(userId)?.rights;
   for (const entry of positions) {
     if (entry.teamId) {
       const access = staffingAccess({
@@ -390,6 +395,15 @@ async function ministryBoard(
       entry.led = access.led;
       entry.unlinked = access.unlinked;
       entry.ineligible = Boolean(entry.volunteer && !access.eligible(entry.volunteer.userId));
+    }
+    const reason = data.reasons?.get(entry.id);
+    if (
+      reason &&
+      entry.status === 'declined' &&
+      rights &&
+      (canAssignPosition(rights, entry.led) || canSendForPosition(rights, entry.led))
+    ) {
+      entry.declineReason = reason;
     }
   }
   return {
@@ -451,6 +465,11 @@ export async function readTeam(
       ...(await ministryBoard(scope, {
         accounts: data.accounts,
         positions: data.result.map(({ entry }) => entry),
+        reasons: new Map(
+          data.result.flatMap(({ row }) =>
+            row.position.declineReason ? [[row.position.id, row.position.declineReason]] : [],
+          ),
+        ),
       })),
     },
   };
@@ -467,7 +486,7 @@ async function personalDuties(
 ) {
   const { userId } = scope;
   const ids = data.result.flatMap(({ entry }) =>
-    entry.teamId && entry.status === 'pending' ? [entry.teamId] : [],
+    entry.teamId && entry.status !== 'declined' ? [entry.teamId] : [],
   );
   const teams = await ministries({ ...scope, accounts: data.accounts, ids });
   const duties: Duty[] = [];
@@ -475,7 +494,6 @@ async function personalDuties(
     const { status, requestId, name, planId } = row.position;
     if (requestId && status && status !== 'assigned') {
       const ineligible =
-        status === 'pending' &&
         entry.teamId &&
         !staffingAccess({
           teams,
@@ -485,7 +503,15 @@ async function personalDuties(
         }).eligible(userId);
       duties.push({
         ...(entry.seat && { seat: entry.seat }),
-        ...(ineligible && { ineligible: true }),
+        ...(ineligible && status === 'pending' && { ineligible: true }),
+        ...(row.position.substitute && { pendingSubstitute: row.position.substitute.id }),
+        ...(status === 'accepted' &&
+          entry.teamId &&
+          !ineligible &&
+          !row.position.substitute &&
+          coverageDuty({ draft: { ...row, id: planId }, row: row.position, now: Date.now() }) && {
+            canFindSubstitute: true,
+          }),
         id: planId,
         serviceId: row.position.serviceId,
         requestId,
@@ -543,6 +569,13 @@ export async function readPersonalSchedule(
       return null;
     }
     const availability = await readAvailability(scope, actor);
+    const offers = availability.teams.length
+      ? await opportunities(scope, {
+          actor,
+          now: Date.now(),
+          teamIds: availability.teams.map((team) => team.id),
+        })
+      : [];
     const duties = await personalDuties(
       { db, churchId: options.churchId, userId: options.userId },
       data,
@@ -553,6 +586,7 @@ export async function readPersonalSchedule(
       .where(and(eq(calendar.churchId, options.churchId), eq(calendar.userId, options.userId)));
     return {
       availability,
+      ...(offers.length && { opportunities: offers }),
       calendarGeneration:
         feed && feed.membership === data.accounts.get(options.userId)?.membership
           ? await calendarGeneration({ digest: feed.digest })

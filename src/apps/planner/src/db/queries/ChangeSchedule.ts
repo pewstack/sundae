@@ -10,6 +10,7 @@ import type {
   PositionWarnings,
   ReviewedPosition,
   ScheduleChange,
+  VolunteerChange,
   PersonalChange,
   ScheduleEmail,
 } from '../../contracts';
@@ -23,6 +24,7 @@ import {
 } from '../index';
 import { changeAvailability } from './Availability';
 import { calendarRevision } from './Calendar';
+import { coverageDuty } from './Coverage';
 import { digest } from './Digest';
 import { ministries, staffingAccess, teamSlots } from './Ministries';
 import type { Recipient } from './Notices';
@@ -36,7 +38,7 @@ import {
   scheduleStarts,
   warningsChanged,
 } from './ReadSchedule';
-import { notifyReply } from './ScheduleNotices';
+import { volunteerReply } from './VolunteerReplies';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import {
   roster,
@@ -59,7 +61,7 @@ type Options = {
   change: unknown;
 };
 type Scope = ChurchScope & Pick<Options, 'userId' | 'locale' | 'reviewedWarnings'>;
-type Target = Exclude<ScheduleChange, PersonalChange>;
+type Target = Exclude<ScheduleChange, PersonalChange | VolunteerChange>;
 type Booking = typeof delivery.$inferSelect;
 type Claim = { message: Booking; previousRetriedAt?: Date | null };
 type DeliveryTarget = Claim & { planId: string; email?: ScheduleEmail };
@@ -232,7 +234,7 @@ async function assign(options: {
         draft,
         target,
         accounts,
-        userId: member.userId,
+        users: [member.userId],
       });
       const flags = warnings?.(member.userId);
       if (!flags || !sameWarnings(flags, reviewed)) {
@@ -249,6 +251,9 @@ async function assign(options: {
       status: member ? 'assigned' : null,
       respondedAt: null,
       requestId: null,
+      signupId: null,
+      declineReason: null,
+      substitute: null,
     })
     .where(positionTarget(scope, target));
   return 'ok';
@@ -324,6 +329,18 @@ async function changeTeamCalls(options: {
   ) {
     return 'schedule_locked';
   }
+  if (positions.some((row) => row.teamId === teamId && row.signupId)) {
+    await scope.db
+      .update(position)
+      .set({ signupId: null })
+      .where(
+        and(
+          eq(position.churchId, scope.churchId),
+          eq(position.planId, draft.id),
+          eq(position.teamId, teamId),
+        ),
+      );
+  }
   const { [teamId]: _previous, ...teamCalls } = draft.teamCalls;
   if (Object.keys(calls).length) {
     teamCalls[teamId] = calls;
@@ -361,6 +378,7 @@ async function changeDuties(options: {
     return 'ok';
   }
   const fields = {
+    signupId: null,
     serviceId: change.serviceId,
     serviceIds: change.serviceIds ?? null,
     calls: rules,
@@ -394,19 +412,46 @@ async function changeDuties(options: {
   return 'ok';
 }
 
+async function changeSheet(options: {
+  scope: Scope;
+  draft: typeof plan.$inferSelect & Schedule;
+  target: PositionRow;
+  change: Extract<Target, { type: 'sheet' }>;
+  access: ReturnType<typeof staffingAccess>;
+}): Promise<PlannerResult> {
+  const { scope, draft, change, target, access } = options;
+  const { db } = scope;
+  if (
+    !target.teamId ||
+    (target.status !== 'declined' && !vacant(target)) ||
+    change.open === Boolean(target.signupId) ||
+    (change.open && (access.unlinked || !coverageDuty({ draft, row: target, now: Date.now() })))
+  ) {
+    return 'conflict';
+  }
+  await db
+    .update(position)
+    .set({ signupId: change.open ? crypto.randomUUID() : null })
+    .where(positionTarget(scope, target));
+  return 'ok';
+}
+
 async function editPosition(options: {
   scope: Scope;
   draft: typeof plan.$inferSelect & Schedule;
   target: PositionRow;
   change: Exclude<
     Target,
-    { type: 'respond' | 'position' | 'ministry' | 'teamCalls' | 'attendance' | 'duties' }
+    { type: 'position' | 'ministry' | 'teamCalls' | 'attendance' | 'duties' }
   >;
   accounts: Awaited<ReturnType<typeof roster>>;
   access: ReturnType<typeof staffingAccess>;
 }): Promise<Result> {
   const { scope, draft, change, target, accounts, access } = options;
   const { db } = scope;
+  if (change.type === 'sheet') {
+    return await changeSheet({ scope, draft, change, target, access });
+  }
   if (change.type === 'regroup') {
     if (target.teamId) {
       return 'invalid';
@@ -488,7 +533,7 @@ async function apply(options: {
   target: PositionRow | undefined;
 }): Promise<Result> {
   const { scope, change, draft, positions, target } = options;
-  const { db, userId } = scope;
+  const { userId } = scope;
   if (target && !canChangePosition(draft, { change, target })) {
     return 'conflict';
   }
@@ -498,26 +543,6 @@ async function apply(options: {
     return 'unavailable';
   }
   const access = await slotAccess(scope, { accounts, target, serviceTypeId: draft.serviceTypeId });
-  if (change.type === 'respond') {
-    await lockVolunteers(db, [userId]);
-    if (change.response === 'accepted' && !access.eligible(userId)) {
-      return 'conflict';
-    }
-    if (!target || target.status !== 'pending' || assignee(target, accounts) !== actor) {
-      return 'conflict';
-    }
-    await db
-      .update(position)
-      .set({ status: change.response, respondedAt: new Date() })
-      .where(positionTarget(scope, target));
-    await notifyReply(scope, {
-      row: target,
-      response: change.response,
-      serviceTypeId: draft.serviceTypeId,
-      date: draft.date,
-    });
-    return 'ok';
-  }
   if (!canChangeSchedule(actor.rights, change, access.led)) {
     return 'unavailable';
   }
@@ -560,20 +585,26 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
     .from(plan)
     .where(schedulePlan(scope, change.id))
     .for('update');
-  if (!draft || (change.type !== 'respond' && change.version !== draft.version)) {
+  if (!draft || ('version' in change && change.version !== draft.version)) {
     return 'conflict';
   }
   const positions = await positionsFor(scope, draft.id);
   const target = positions.find((row) => {
-    if (change.type === 'respond') {
+    if ('requestId' in change) {
       return row.requestId === change.requestId;
     }
     return 'positionId' in change && row.id === change.positionId;
   });
-  const result = await apply({ scope, change, draft, positions, target });
+  const result =
+    'requestId' in change || 'offerId' in change
+      ? await volunteerReply(scope, { change, draft, row: target })
+      : await apply({ scope, change, draft, positions, target });
   if (result === 'ok' || typeof result === 'object') {
     const calendarChanged =
-      (change.type === 'respond' && change.response === 'accepted') ||
+      change.type === 'signup' ||
+      change.type === 'withdraw' ||
+      ((change.type === 'respond' || change.type === 'answerSubstitute') &&
+        change.response === 'accepted') ||
       (change.type === 'assign' && target?.status === 'accepted');
     await db
       .update(plan)

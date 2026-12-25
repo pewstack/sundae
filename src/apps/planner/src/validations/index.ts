@@ -227,6 +227,11 @@ const preferences = z.strictObject({
     .refine((rows) => distinct(rows.map((row) => row.teamId))),
 });
 
+export const substituteRequestSchema = z.strictObject({ id, requestId: id });
+const reason = text(500).optional();
+const response = z.enum(['accepted', 'declined']);
+const opportunity = { ...candidateRequestSchema.shape, offerId: id };
+
 export const scheduleChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('settings'),
@@ -252,12 +257,29 @@ export const scheduleChangeSchema = z.discriminatedUnion('type', [
     date,
     unavailable: z.boolean(),
   }),
+  z
+    .strictObject({
+      type: z.literal('respond'),
+      ...substituteRequestSchema.shape,
+      response,
+      reason,
+    })
+    .refine((change) => change.response === 'declined' || change.reason === undefined),
+  z.strictObject({ type: z.literal('withdraw'), ...substituteRequestSchema.shape, reason }),
+  z.strictObject({ type: z.literal('sheet'), ...candidateRequestSchema.shape, open: z.boolean() }),
+  z.strictObject({ type: z.literal('signup'), ...opportunity }),
   z.strictObject({
-    type: z.literal('respond'),
-    id,
-    requestId: id,
-    response: z.enum(['accepted', 'declined']),
+    type: z.literal('askSubstitute'),
+    ...substituteRequestSchema.shape,
+    version: version.positive(),
+    key: z.hash('sha256'),
   }),
+  z.strictObject({
+    type: z.literal('cancelSubstitute'),
+    ...substituteRequestSchema.shape,
+    offerId: id,
+  }),
+  z.strictObject({ type: z.literal('answerSubstitute'), ...opportunity, response }),
   z.strictObject({
     type: z.literal('position'),
     ...target,

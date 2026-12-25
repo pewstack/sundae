@@ -218,7 +218,7 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
       // oxlint-disable-next-line no-await-in-loop -- One grouped update per volunteer on the same connection.
       await db
         .update(position)
-        .set({ userId, membership: slots[0]?.membership, status: 'assigned' })
+        .set({ userId, membership: slots[0]?.membership, status: 'assigned', signupId: null })
         .where(
           and(
             eq(position.churchId, churchId),

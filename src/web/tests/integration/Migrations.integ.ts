@@ -151,7 +151,7 @@ test.describe('Drizzle migrations', () => {
         "INSERT INTO church_team (church_id, id, name) VALUES ('north', 'band', 'Band')",
       );
       const rows = await db.$client.query(
-        'SELECT group_label, user_id, membership, request_id, status, team_id, team_position_id, seat FROM planner_position',
+        'SELECT group_label, user_id, membership, request_id, status, team_id, team_position_id, seat, signup_id, decline_reason, substitute FROM planner_position',
       );
       expect(rows.rows).toEqual([
         {
@@ -163,6 +163,9 @@ test.describe('Drizzle migrations', () => {
           team_id: null,
           team_position_id: null,
           seat: null,
+          signup_id: null,
+          decline_reason: null,
+          substitute: null,
         },
       ]);
       const roles = await db.$client.query('SELECT permission::jsonb AS grant FROM church_role');

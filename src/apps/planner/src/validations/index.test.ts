@@ -28,6 +28,38 @@ const plan: PlanEdit = {
   times: [service],
 };
 
+describe('Volunteer responses', () => {
+  const request = { id: plan.id, requestId: crypto.randomUUID() };
+  const decline = { type: 'respond', ...request, response: 'declined' };
+
+  it('keeps legacy replies and restricts reasons to declines and withdrawals', () => {
+    expect(scheduleChangeSchema.parse(decline)).toStrictEqual(decline);
+    expect(scheduleChangeSchema.parse({ ...decline, reason: '  Away  ' })).toStrictEqual({
+      ...decline,
+      reason: 'Away',
+    });
+    expect(
+      scheduleChangeSchema.safeParse({ ...decline, reason: 'x'.repeat(501) }).success,
+    ).toBeFalsy();
+    expect(
+      scheduleChangeSchema.safeParse({ ...decline, response: 'accepted', reason: 'Away' }).success,
+    ).toBeFalsy();
+  });
+
+  it('rejects a chosen identity or an unversioned signup', () => {
+    const signup = {
+      type: 'signup',
+      id: plan.id,
+      positionId: service.id,
+      offerId: crypto.randomUUID(),
+    };
+    expect(scheduleChangeSchema.safeParse(signup).success).toBeFalsy();
+    expect(
+      scheduleChangeSchema.safeParse({ ...signup, version: 1, userId: 'other' }).success,
+    ).toBeFalsy();
+  });
+});
+
 describe('Planner change validation', () => {
   it('accepts equal starts on different days and defaults new setup calls to opt in', () => {
     const next = { ...service, id: crypto.randomUUID(), dayOffset: 1 };

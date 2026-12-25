@@ -121,6 +121,31 @@ describe(ServiceTeam, () => {
     await page.viewport(1440, 960);
   });
 
+  it('opens a declined team position for signup alongside suggested replacements', async () => {
+    const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const candidates = vi.fn<CandidateAction>().mockResolvedValue([
+      { ...ben, ...flags },
+      { ...grace, ...flags },
+    ]);
+    const positions: TeamPosition[] = [
+      {
+        ...slides,
+        teamId: 'band',
+        status: 'declined',
+        volunteer: grace,
+        declineReason: 'Away',
+        signup: false,
+      },
+    ];
+    await render(board({ positions, schedule, candidates, view: linked }));
+    await expect.element(page.getByText('Reason for declining — Away')).toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { name: 'Suggested replacements' }))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Open for signup' }).click();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith({ ...target, type: 'sheet', open: true });
+  });
+
   it('counts shared positions once and distinguishes responses from open positions', async () => {
     const positions: TeamPosition[] = [
       slides,

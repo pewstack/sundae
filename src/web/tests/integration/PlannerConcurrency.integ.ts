@@ -18,6 +18,7 @@ import {
   changeSchedule,
   planBatch,
   readCandidates,
+  readSubstitutes,
   readCompletion,
   readPersonalSchedule,
   readPlanner,
@@ -1375,6 +1376,144 @@ test.describe('Planner dispatch', () => {
       const [, result] = await Promise.all([pending.removal, pending.request]);
       expect(result).toBe('conflict');
       expect(recipients).toHaveLength(0);
+    });
+  });
+});
+
+async function signupPlans(db: Database) {
+  const { id } = await createPlan(db);
+  const second = crypto.randomUUID();
+  await db.$client.query(`
+      UPDATE church_role SET permission = '{"planner.plans":["read"]}' WHERE id = 'north-editor';
+      INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+        SELECT church_id, '${second}', service_type_id, date, timezone, 'Other', '', '', '', '', times FROM planner_plan;
+      INSERT INTO church_team (church_id,id,name) VALUES ('north','band','Band');
+      INSERT INTO church_team_member (church_id,team_id,user_id,organization_member_id,church_member_id,active,leader) VALUES
+        ('north','band','reader','two','north-reader',true,false),
+        ('north','band','musician','three','north-musician',true,false);
+      INSERT INTO planner_service_team SELECT church_id, 'band', service_type_id FROM planner_plan LIMIT 1;
+      INSERT INTO planner_team_position VALUES ('north','band','keys','Piano',1);
+      INSERT INTO planner_qualification VALUES ('north','band','reader','keys'),('north','band','musician','keys');
+      INSERT INTO planner_position (church_id,plan_id,id,name,team_id,team_position_id,seat,signup_id)
+        SELECT 'north',id,gen_random_uuid(),'Piano','band','keys',1,gen_random_uuid() FROM planner_plan;
+    `);
+  const scope = { db, churchId: 'north' };
+  const personal = async (userId: string) => await readPersonalSchedule({ ...scope, userId });
+  const save = async (userId: string, change: unknown) =>
+    await changeSchedule({
+      ...scope,
+      userId,
+      locale: 'en',
+      change,
+      dispatch: pausedDispatch().dispatch,
+    });
+  const sheet = await personal('reader');
+  const claims = sheet?.opportunities?.map(({ id: planId, version, positionId, offerId }) => ({
+    type: 'signup',
+    id: planId,
+    positionId,
+    version,
+    offerId,
+  }));
+  expect(claims).toHaveLength(2);
+  return {
+    id,
+    scope,
+    personal,
+    save,
+    first: claims?.find((row) => row.id === id),
+    second: claims?.find((row) => row.id === second),
+  };
+}
+
+test.describe('Planner signup races', () => {
+  test('records only the winning reply and its reason on a pending invitation', async () => {
+    await withPostgres(async (db) => {
+      const { id } = await assignReader(db);
+      const requestId = crypto.randomUUID();
+      await db.$client.query("UPDATE planner_position SET status='pending', request_id=$1", [
+        requestId,
+      ]);
+      const request = { type: 'respond', id, requestId };
+      const reply = async (change: unknown) =>
+        await changeSchedule({
+          db,
+          churchId: 'north',
+          userId: 'reader',
+          locale: 'en',
+          change,
+          dispatch: pausedDispatch().dispatch,
+        });
+      const accept = { ...request, response: 'accepted' };
+      const decline = { ...request, response: 'declined', reason: 'Working' };
+      const results = await Promise.all([reply(accept), reply(decline)]);
+      expect(results.toSorted()).toEqual(['conflict', 'ok']);
+      expect(await reply(accept)).toBe('conflict');
+      expect(await reply(decline)).toBe('conflict');
+      const stored = await db.$client.query('SELECT status, decline_reason FROM planner_position');
+      expect(stored.rows).toEqual([
+        results[0] === 'ok'
+          ? { status: 'accepted', decline_reason: null }
+          : { status: 'declined', decline_reason: 'Working' },
+      ]);
+    });
+  });
+
+  test('admits one volunteer and serializes withdrawal against substitute confirmation', async () => {
+    await withPostgres(async (db) => {
+      const { id, scope, personal, save, first } = await signupPlans(db);
+      const results = await Promise.all([save('reader', first), save('musician', first)]);
+      expect(results.toSorted()).toEqual(['conflict', 'ok']);
+      const original = results[0] === 'ok' ? 'reader' : 'musician';
+      const other = original === 'reader' ? 'musician' : 'reader';
+      const confirmation = await personal(original);
+      const request = { id, requestId: confirmation?.duties[0]?.requestId };
+      const choices = await readSubstitutes({ ...scope, userId: original, request });
+      expect(
+        await save(original, {
+          type: 'askSubstitute',
+          ...request,
+          version: choices?.version,
+          key: choices?.people[0]?.key,
+        }),
+      ).toBe('ok');
+      const invitations = await personal(other);
+      const offer = invitations?.opportunities?.find((row) => row.id === id);
+      const answer = {
+        ...first,
+        type: 'answerSubstitute',
+        version: offer?.version,
+        offerId: offer?.offerId,
+        response: 'accepted',
+      };
+      const withdraw = { type: 'withdraw', ...request };
+      const race = await Promise.all([save(original, withdraw), save(other, answer)]);
+      expect(race.toSorted()).toEqual(['conflict', 'ok']);
+      expect(await save(other, answer)).toBe('conflict');
+      expect(await save(original, withdraw)).toBe('conflict');
+      const stored = await db.$client.query(
+        'SELECT status, user_id, substitute, signup_id FROM planner_position WHERE plan_id=$1',
+        [id],
+      );
+      expect(stored.rows).toEqual([
+        {
+          status: race[0] === 'ok' ? 'declined' : 'accepted',
+          user_id: race[0] === 'ok' ? original : other,
+          substitute: null,
+          signup_id: null,
+        },
+      ]);
+    });
+  });
+
+  test('admits one of two overlapping bookings on different plans', async () => {
+    await withPostgres(async (db) => {
+      const { save, personal, first, second } = await signupPlans(db);
+      const results = await Promise.all([save('reader', first), save('reader', second)]);
+      expect(results.toSorted()).toEqual(['conflict', 'ok']);
+      const current = await personal('reader');
+      expect(current?.duties).toMatchObject([{ status: 'accepted' }]);
+      expect(current?.opportunities).toBeUndefined();
     });
   });
 });

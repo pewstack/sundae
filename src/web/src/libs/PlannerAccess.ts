@@ -12,6 +12,7 @@ import type {
   OpeningsView,
   CalendarAction,
   ScheduleAction,
+  SubstituteAction,
   MusicActions,
   PlanSource,
   ReviewedPosition,
@@ -26,6 +27,7 @@ import { plannerApp } from '@sundae/app-planner/definition';
 import {
   canChangePlan,
   canChangeSchedule,
+  personalScheduleChange,
   mayAssign,
   plannerRights,
 } from '@sundae/app-planner/permissions';
@@ -50,6 +52,7 @@ import {
   changeCalendar,
   changeSchedule,
   readCandidates,
+  readSubstitutes,
   readOpenings,
   readPersonalSchedule,
   planStatus,
@@ -323,7 +326,7 @@ function scheduleAction(
   return async (change) => {
     'use server';
     const current = await resolveAccess(target);
-    const personal = ['settings', 'household', 'availability', 'respond'].includes(change?.type);
+    const personal = personalScheduleChange(change);
     // Restrict scoped actions to the rendered positions. The transaction rechecks leadership.
     const led =
       draft &&
@@ -472,6 +475,17 @@ export async function getScheduleAccess(
   if (!personal) {
     notFound();
   }
+  const onSubstitutes: SubstituteAction = async (request) => {
+    'use server';
+    const current = await resolveAccess(target);
+    return (
+      current &&
+      (await privateRead(
+        'substitutes',
+        readSubstitutes({ ...current, userId: target.userId, request }),
+      ))
+    );
+  };
   const onCalendar: CalendarAction = async (operation) => {
     'use server';
     const current = await resolveAccess(target);
@@ -507,6 +521,7 @@ export async function getScheduleAccess(
     verificationEmail: emailConfigured && !user.emailVerified ? user.email : undefined,
     onChange: scheduleAction(target),
     onCalendar,
+    onSubstitutes,
     accountKey: JSON.stringify([target.churchId, target.userId]),
   };
 }

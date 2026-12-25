@@ -14,6 +14,7 @@ import {
   planBatch,
   planStatus,
   readCandidates,
+  readSubstitutes,
   readCompletion,
   readOpenings,
   readOverview,
@@ -724,6 +725,38 @@ describe(getScheduleAccess, () => {
       expect.objectContaining({ churchId: church.id, userId: 'planner', page: 2 }),
     );
     expect(readOpenings).not.toHaveBeenCalled();
+  });
+
+  it('keeps signup and substitute lookup personal and rechecks the signed-in member', async () => {
+    grant(reader);
+    vi.mocked(readPersonalSchedule).mockResolvedValueOnce({
+      page: 0,
+      hasNext: false,
+      duties: [],
+      dates: [],
+      calendarGeneration: null,
+    });
+    vi.mocked(changeSchedule).mockResolvedValue('ok');
+    vi.mocked(readSubstitutes).mockResolvedValue({ version: 1, people: [] });
+    const page = await getScheduleAccess(params, { personalPage: 0 });
+    const target = { id: 'plan', version: 1, positionId: 'seat' };
+    const signup = { ...target, type: 'signup', offerId: 'offer' } as const;
+    const request = { id: target.id, requestId: 'request' };
+    await expect(page.onChange?.({ ...target, type: 'sheet', open: true })).resolves.toBe(
+      'unavailable',
+    );
+    await expect(page.onChange?.(signup)).resolves.toBe('ok');
+    await page.onSubstitutes?.(request);
+    grant({});
+    await expect(page.onChange?.(signup)).resolves.toBe('unavailable');
+    await expect(page.onSubstitutes?.(request)).resolves.toBeNull();
+    expect(readSubstitutes).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        churchId: church.id,
+        userId: 'planner',
+        request,
+      }),
+    );
   });
 
   it('binds personal availability changes to the signed-in member and rechecks access', async () => {

@@ -7,9 +7,10 @@ import {
   plannerPositionTable as position,
   plannerPublicationTable as publication,
 } from '../index';
+import { opportunities } from './Coverage';
 import { staffingAccess } from './Ministries';
 import type { Account, Audience, Notice } from './Notices';
-import { leads, manages, member } from './Notices';
+import { canReopen, leads, manages, member } from './Notices';
 import { scheduleStarts, warningsChanged } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { assignee, locksSchedule } from './Volunteers';
@@ -109,6 +110,24 @@ function validRecipient(
   );
 }
 
+function coverageNotice(options: SlotOptions, row: typeof position.$inferSelect) {
+  const { person, item, data } = options;
+  const { kind } = item.content;
+  const owner = assignee(row, data.accounts);
+  if (kind === 'substitute' || kind === 'signup') {
+    // The batched offer lookup below checks membership, availability and the live offer ID.
+    return Boolean(item.scope.offerId);
+  }
+  if (kind === 'covered' || kind === 'passed') {
+    return Boolean(
+      owner &&
+      row.status === 'accepted' &&
+      (kind === 'covered' ? owner !== person : owner === person && !row.substitute),
+    );
+  }
+  return null;
+}
+
 function validSlot(options: SlotOptions) {
   const { data, person, actor, item, ref, slots } = options;
   const slot = slots.get(ref.id);
@@ -128,8 +147,16 @@ function validSlot(options: SlotOptions) {
   if (!matchesClock(options, slot)) {
     return false;
   }
-  if (kind === 'accepted' || kind === 'declined') {
-    return Boolean(owner && row.status === kind && leads(data, row, serviceTypeId, person));
+  const coverage = coverageNotice(options, row);
+  if (coverage !== null) {
+    return coverage;
+  }
+  if (kind === 'accepted' || kind === 'declined' || kind === 'replaced') {
+    return Boolean(
+      owner &&
+      row.status === (kind === 'replaced' ? 'accepted' : kind) &&
+      leads(data, row, serviceTypeId, person),
+    );
   }
   if (kind === 'unfilled' || kind === 'unconfirmed') {
     const filled = owner && row.status !== 'declined' && access.eligible(owner.userId);
@@ -150,6 +177,25 @@ function validSlot(options: SlotOptions) {
   });
 }
 
+function currentRule(data: Audience, item: Notice) {
+  const { ruleVersion, teamId } = item.scope;
+  if (ruleVersion !== undefined) {
+    const rule = data.rules.get(teamId ?? '');
+    const signup = item.content.kind === 'signup';
+    const source = signup ? rule?.declinePolicy : rule;
+    const author = source && assignee(source, data.accounts);
+    if (
+      !rule ||
+      rule.version !== ruleVersion ||
+      !author ||
+      !(signup ? canReopen(data, rule.teamId, author) : manages(data, rule.teamId, author))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function permitted(options: {
   data: Audience;
   person: Account;
@@ -158,7 +204,7 @@ function permitted(options: {
   now: number;
 }) {
   const { data, person, item } = options;
-  const { teamId, positions, ruleVersion } = item.scope;
+  const { teamId, positions } = item.scope;
   const actor = item.scope.actor && assignee(item.scope.actor, data.accounts);
   if (
     item.membership !== person.membership ||
@@ -167,12 +213,8 @@ function permitted(options: {
   ) {
     return false;
   }
-  if (ruleVersion !== undefined) {
-    const rule = data.rules.get(teamId ?? '');
-    const author = rule && assignee(rule, data.accounts);
-    if (!rule || rule.version !== ruleVersion || !author || !manages(data, rule.teamId, author)) {
-      return false;
-    }
+  if (!currentRule(data, item)) {
+    return false;
   }
   if (positions?.length) {
     return positions.every((ref) => validSlot({ ...options, ref, actor }));
@@ -198,8 +240,22 @@ export async function visibleNotices(
   const { data, items, dispatch } = options;
   const ids = items.flatMap((item) => item.scope.positions?.map((row) => row.id) ?? []);
   const slots = await noticeSlots(scope, ids);
+  const offers = items.filter((item) => item.scope.offerId);
+  const current = offers.length
+    ? await opportunities(scope, {
+        actor: options.person,
+        ids: offers.flatMap((item) => item.scope.positions?.map((row) => row.id) ?? []),
+        now: options.now,
+      })
+    : [];
   const visible: InboxEntry[] = [];
   for (const item of items) {
+    if (
+      item.scope.offerId &&
+      !current.some((offer) => !offer.blocked && offer.offerId === item.scope.offerId)
+    ) {
+      continue;
+    }
     if (!permitted({ ...options, item, slots })) {
       continue;
     }

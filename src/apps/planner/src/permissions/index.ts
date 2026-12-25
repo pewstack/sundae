@@ -1,5 +1,5 @@
 import type { AppPermission, PermissionAction, PermissionSet } from '@sundae/libs/registry';
-import type { PlannerChange, ScheduleChange } from '../contracts';
+import type { PersonalChange, PlannerChange, ScheduleChange, VolunteerChange } from '../contracts';
 
 export const plannerResources = {
   plans: 'planner.plans',
@@ -134,14 +134,27 @@ export function canAssignPosition(rights: PlannerRights, led = false) {
   return rights.canAssign || (led && rights.canAssignLed);
 }
 
+export function personalScheduleChange(
+  change: ScheduleChange,
+): change is PersonalChange | VolunteerChange {
+  return [
+    'settings',
+    'household',
+    'availability',
+    'respond',
+    'withdraw',
+    'signup',
+    'askSubstitute',
+    'answerSubstitute',
+    'cancelSubstitute',
+  ].includes(change?.type);
+}
+
 export function canChangeSchedule(rights: PlannerRights, change: ScheduleChange, led = false) {
+  if (personalScheduleChange(change)) {
+    return rights.canRead;
+  }
   switch (change?.type) {
-    case 'settings':
-    case 'household':
-    case 'availability':
-    case 'respond': {
-      return rights.canRead;
-    }
     case 'ministry':
     case 'position':
     case 'teamCalls':
@@ -150,6 +163,7 @@ export function canChangeSchedule(rights: PlannerRights, change: ScheduleChange,
     case 'remove': {
       return rights.canManagePositions;
     }
+    case 'sheet':
     case 'attendance':
     case 'assign': {
       return canAssignPosition(rights, led);

@@ -6,6 +6,7 @@ import type {
   Communications,
   PersonalSchedule,
   ScheduleAction,
+  SubstituteAction,
   OpeningPage,
 } from '@sundae/app-planner/contracts';
 import { ScheduleWorkspace } from '@sundae/app-planner/ui/web';
@@ -22,6 +23,7 @@ export function ScheduleHost(props: {
   accountKey?: string;
   verificationEmail?: string;
   onCalendar?: CalendarAction;
+  onSubstitutes?: SubstituteAction;
   communications?: Communications | null;
   communication?: CommunicationActions;
   onChange?: ScheduleAction;

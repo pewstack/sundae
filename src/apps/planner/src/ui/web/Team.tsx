@@ -288,6 +288,8 @@ function PositionRow(props: {
           {name && <strong className="text-heading-4 text-heading">{name}</strong>}
           <span className="flex flex-wrap gap-1">
             <PositionStatus entry={entry} />
+            {entry.signup && <Badge variant="info">{t('signup_sheet')}</Badge>}
+            {entry.seekingCover && <Badge variant="info">{t('seeking_cover')}</Badge>}
           </span>
         </span>
       </Button>

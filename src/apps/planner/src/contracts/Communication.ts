@@ -11,6 +11,7 @@ export type NotificationPreferences = {
 };
 
 export type CommunicationRule = {
+  declines?: 'manual' | 'reopen' | 'notify';
   teamId: string;
   version: number;
   service: number;
@@ -23,6 +24,11 @@ export type CommunicationRule = {
 
 export type DeviceSubscription = { endpoint: string; keys: { auth: string; p256dh: string } };
 export type NoticeKind =
+  | 'signup'
+  | 'substitute'
+  | 'covered'
+  | 'passed'
+  | 'replaced'
   | 'request'
   | 'reminder'
   | 'service'
@@ -55,7 +61,13 @@ export type InboxEntry = NoticeContent & {
 export type Communications = {
   inbox: InboxEntry[];
   preferences: NotificationPreferences;
-  teams: { id: string; name: string; member: boolean; rule?: CommunicationRule }[];
+  teams: {
+    id: string;
+    name: string;
+    member: boolean;
+    canReopen?: boolean;
+    rule?: CommunicationRule;
+  }[];
   deviceCount: number;
 };
 

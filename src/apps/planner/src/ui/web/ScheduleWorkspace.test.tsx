@@ -11,6 +11,7 @@ import type {
   OpeningsView,
   PlannerView,
   ScheduleAction,
+  SubstituteAction,
 } from '../../contracts';
 import messages from '../../locales/en.json';
 import { ScheduleWorkspace } from './ScheduleWorkspace';
@@ -74,6 +75,54 @@ describe(ScheduleWorkspace, () => {
     unavailable: false,
     overlap: false,
   };
+
+  it('signs up, requests a substitute and confirms withdrawal with a reason on a phone', async () => {
+    await page.viewport(320, 680);
+    const onChange = vi.fn<ScheduleAction>().mockResolvedValue('ok');
+    const onSubstitutes = vi.fn<SubstituteAction>().mockResolvedValue({
+      version: 7,
+      people: [{ name: 'Kim', key: 'choice' }],
+    });
+    const target = { id: duty.id, positionId: 'keys', version: 6, offerId: 'open' };
+    const accepted = { ...duty, status: 'accepted' as const, canFindSubstitute: true };
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <ScheduleWorkspace
+          churchName="North"
+          onRefresh={vi.fn<() => void>()}
+          onPlan={vi.fn<(view: PlannerView) => void>()}
+          personal={{
+            page: 0,
+            hasNext: false,
+            calendarGeneration: null,
+            dates: [],
+            duties: [accepted],
+            opportunities: [{ ...duty, ...target, name: 'Keys', substitute: false }],
+          }}
+          onChange={onChange}
+          onSubstitutes={onSubstitutes}
+        />
+      </IntlProvider>,
+    );
+    await page.getByRole('button', { name: 'Sign up' }).click();
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'signup', ...target });
+    await page.getByRole('button', { name: 'Find a substitute' }).click();
+    const ref = { id: duty.id, requestId: duty.requestId };
+    expect(onSubstitutes).toHaveBeenCalledExactlyOnceWith(ref);
+    await page.getByRole('combobox', { name: 'Suggested replacements' }).selectOptions('choice');
+    await page.getByRole('button', { name: 'Request substitute' }).click();
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...ref,
+      type: 'askSubstitute',
+      version: 7,
+      key: 'choice',
+    });
+    await page.getByRole('button', { name: 'Withdraw acceptance' }).click();
+    expect(onChange).toHaveBeenCalledTimes(2);
+    await page.getByRole('textbox', { name: /Reason for declining/u }).fill('  Away  ');
+    await page.getByRole('button', { name: 'Confirm withdrawal' }).click();
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'withdraw', ...ref, reason: 'Away' });
+  });
 
   it('saves an overnight rule and keeps the reviewed version across a background refresh', async () => {
     await page.viewport(320, 680);

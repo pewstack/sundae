@@ -113,6 +113,13 @@
       "when": 1798201245867,
       "tag": "0015_planner_availability",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798202613076,
+      "tag": "0016_planner_signup",
+      "breakpoints": true
     }
   ]
 }

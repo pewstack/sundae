@@ -10,7 +10,16 @@ import {
 } from '../index';
 import { visibleNotices } from './NoticeAccess';
 import type { Account, Audience } from './Notices';
-import { audience, defaults, enqueue, identity, manages, member, preferences } from './Notices';
+import {
+  audience,
+  canReopen,
+  defaults,
+  enqueue,
+  identity,
+  manages,
+  member,
+  preferences,
+} from './Notices';
 import type { ChurchScope } from './Volunteers';
 
 type Options = { db: Database; churchId: string; userId: string };
@@ -22,6 +31,7 @@ function directory(data: Audience, actor: Account) {
     const manage = manages(data, id, actor);
     if (joined || manage) {
       const saved = data.rules.get(id);
+      const signup = canReopen(data, id, actor);
       const settings = saved?.settings ?? {
         service: 0,
         rehearsal: 0,
@@ -34,7 +44,15 @@ function directory(data: Audience, actor: Account) {
         id,
         name,
         member: joined,
-        rule: manage ? { ...settings, teamId: id, version: saved?.version ?? 0 } : undefined,
+        ...(signup && { canReopen: true }),
+        rule: manage
+          ? {
+              ...settings,
+              teamId: id,
+              version: saved?.version ?? 0,
+              ...(signup && saved?.declinePolicy && { declines: saved.declinePolicy.mode }),
+            }
+          : undefined,
       });
     }
   }
@@ -98,9 +116,16 @@ async function saveRule(
   actor: Account,
   input: CommunicationRule,
 ): Promise<PlannerResult> {
-  const { teamId, version, ...settings } = input;
+  const { teamId, version, declines, ...settings } = input;
   const { db, churchId } = scope;
-  const values = { ...identity(actor), version: version + 1, settings };
+  const values = {
+    ...identity(actor),
+    version: version + 1,
+    settings,
+    ...(declines && {
+      declinePolicy: declines === 'manual' ? null : { ...identity(actor), mode: declines },
+    }),
+  };
   const rows =
     version === 0
       ? await db
@@ -170,7 +195,11 @@ export async function changeCommunications(
         return 'ok';
       }
       case 'rule': {
-        return manages(data, change.rule.teamId, actor)
+        const { teamId, declines } = change.rule;
+        if (declines && !canReopen(data, teamId, actor)) {
+          return 'unavailable';
+        }
+        return manages(data, teamId, actor)
           ? await saveRule(scope, actor, change.rule)
           : 'unavailable';
       }

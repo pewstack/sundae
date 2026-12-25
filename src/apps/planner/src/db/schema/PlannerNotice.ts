@@ -12,6 +12,7 @@ export type NoticeScope = {
     status?: ResponseStatus;
     reviewed?: Warnings;
   }[];
+  offerId?: string;
   start?: number;
   slotId?: string;
   publicationVersion?: number;

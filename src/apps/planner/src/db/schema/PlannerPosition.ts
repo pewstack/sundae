@@ -38,6 +38,9 @@ export const plannerPositionTable = pgTable(
     teamId: text('team_id'),
     teamPositionId: text('team_position_id'),
     seat: integer('seat'),
+    signupId: text('signup_id'),
+    declineReason: text('decline_reason'),
+    substitute: jsonb('substitute').$type<{ id: string; userId: string; membership: string }>(),
   },
   (table) => [
     primaryKey({ columns: [table.churchId, table.id] }),

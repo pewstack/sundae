@@ -216,6 +216,39 @@ function DutySettings(props: PickerProps) {
   );
 }
 
+function SheetControls(props: PickerProps & { locked: boolean }) {
+  const { entry, plan, save, locked } = props;
+  const target = { id: plan.id, version: plan.version, positionId: entry.id };
+  const t = useTranslations('Planner');
+  return (
+    <>
+      {entry.declineReason && (
+        <p className="text-body-sm whitespace-pre-wrap">
+          {t('reason_given', { reason: entry.declineReason })}
+        </p>
+      )}
+      {!locked &&
+        entry.signup !== undefined &&
+        (entry.signup ||
+          (!entry.unlinked && (entry.status === 'open' || entry.status === 'declined'))) &&
+        canAssignPosition(props.rights, entry.led) && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              void save.submit({ ...target, type: 'sheet', open: !entry.signup });
+            }}
+          >
+            {t(entry.signup ? 'close_signup' : 'open_signup')}
+          </Button>
+        )}
+    </>
+  );
+}
+
+function replacing(entry: TeamPosition) {
+  return entry.status === 'declined' ? entry.volunteer?.userId : undefined;
+}
+
 function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVolunteerPicker> }) {
   const t = useTranslations('Planner');
   const { entry, plan, save } = props;
@@ -251,9 +284,12 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
           {props.rights.canManagePositions && !plan.cancelled && (
             <PositionSettings {...props} locked={locked} />
           )}
+          <SheetControls {...props} locked={locked} />
           <DutySettings {...props} />
           {people === 'loading' && <output>{t('loading_people')}</output>}
-          {canAssign && <VolunteerPicker picker={props.picker} role={entry.name} />}
+          {canAssign && (
+            <VolunteerPicker picker={props.picker} role={entry.name} replacing={replacing(entry)} />
+          )}
         </fieldset>
       </div>
       {canAssign && (

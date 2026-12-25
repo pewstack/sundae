@@ -19,7 +19,7 @@ const rule = {
 const data: Communications = {
   inbox: [],
   deviceCount: 0,
-  teams: [{ id: 'band', name: 'Band', member: true, rule }],
+  teams: [{ id: 'band', name: 'Band', member: true, canReopen: true, rule }],
   preferences: {
     locale: 'en',
     email: true,
@@ -76,12 +76,15 @@ describe(CommunicationPanel, () => {
     const { save } = await panel();
     await page.getByText('Team conversations and settings').click();
     await page.getByText('Reminders and templates').click();
+    await page
+      .getByRole('combobox', { name: 'When someone declines or withdraws' })
+      .selectOptions('notify');
     await page.getByRole('spinbutton', { name: 'Rehearsal reminder' }).fill('45');
     await page.getByRole('textbox', { name: 'Team message template' }).fill('Welcome');
     await page.getByRole('button', { name: 'Save changes' }).click();
     expect(save).toHaveBeenCalledExactlyOnceWith({
       type: 'rule',
-      rule: { ...rule, rehearsal: 45, messageText: 'Welcome' },
+      rule: { ...rule, rehearsal: 45, messageText: 'Welcome', declines: 'notify' },
     });
   });
 

@@ -380,6 +380,9 @@ export type ReviewedPosition = PositionWarnings & {
 };
 
 export type TeamPosition = Position & {
+  signup?: boolean;
+  declineReason?: string;
+  seekingCover?: boolean;
   attendance?: CallRules | null;
   ended?: boolean;
 } & Warnings & {
@@ -412,14 +415,28 @@ export type RegroupPosition = Target & {
   group?: string | null;
 };
 
+type RequestRef = { id: string; requestId: string };
+export type SubstituteAction = (request: RequestRef) => Promise<{
+  version: number;
+  people: { key: string; name: string }[];
+} | null>;
+
+export type VolunteerChange =
+  | (RequestRef & { type: 'respond'; response: 'accepted' | 'declined'; reason?: string })
+  | (RequestRef & { type: 'withdraw'; reason?: string })
+  | (RequestRef & { type: 'askSubstitute'; version: number; key: string })
+  | (RequestRef & { type: 'cancelSubstitute'; offerId: string })
+  | (CandidateRequest & { type: 'signup'; offerId: string })
+  | (CandidateRequest & {
+      type: 'answerSubstitute';
+      offerId: string;
+      response: 'accepted' | 'declined';
+    });
+
 export type ScheduleChange =
   | PersonalChange
-  | {
-      type: 'respond';
-      id: string;
-      requestId: string;
-      response: 'accepted' | 'declined';
-    }
+  | VolunteerChange
+  | (CandidateRequest & { type: 'sheet'; open: boolean })
   | (Target & { type: 'position' } & DutyScope & Pick<Position, 'name' | 'group'>)
   | (Target & {
       type: 'ministry';
@@ -444,6 +461,8 @@ export type ScheduleChange =
 
 export type ScheduleAction = (change: ScheduleChange) => Promise<PlannerResult>;
 export type Duty = Warnings & {
+  canFindSubstitute?: boolean;
+  pendingSubstitute?: string;
   seat?: number;
   ineligible?: boolean;
   id: string;
@@ -461,7 +480,15 @@ export type Duty = Warnings & {
   published: boolean;
 };
 
+export type Opportunity = CandidateRequest &
+  Pick<Duty, 'date' | 'name' | 'group' | 'seat' | 'venue' | 'timezone' | 'times'> & {
+    offerId: string;
+    substitute: boolean;
+    blocked?: boolean;
+  };
+
 export type PersonalSchedule = {
+  opportunities?: Opportunity[];
   availability?: Availability;
   combined?: CombinedEntry[];
   page: number;

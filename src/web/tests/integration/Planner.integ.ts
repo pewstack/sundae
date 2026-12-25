@@ -39,6 +39,7 @@ import {
   readMinistries,
   changeSchedule,
   readCandidates,
+  readSubstitutes,
   readPersonalSchedule,
   readOpenings,
   planStatus,
@@ -5753,6 +5754,279 @@ test.describe('Ministry teams', () => {
     };
   }
 
+  async function sheet() {
+    const fixture = await setup();
+    const { schedule, scope, target, manage, member, keys } = fixture;
+    const personal = async (userId = 'musician') =>
+      await readPersonalSchedule({ ...scope, userId });
+    const inbox = async (userId: string) => {
+      const feed = await readCommunications({ ...scope, userId, locale: 'en' });
+      return feed?.inbox;
+    };
+    const openings = async (userId = 'musician') => {
+      const data = await personal(userId);
+      return data?.opportunities;
+    };
+    const open = { type: 'sheet', ...target, open: true };
+    expect(await schedule(open, 'musician')).toBe('unavailable');
+    expect(await openings()).toBeUndefined();
+    expect(await schedule(open)).toBe('ok');
+    const [offer] = (await openings()) ?? [];
+    if (!offer) {
+      throw new Error('Missing opening');
+    }
+    const claim = { type: 'signup', ...target, version: offer.version, offerId: offer.offerId };
+    const qualify = async () => {
+      expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+    };
+    return { ...fixture, open, personal, openings, inbox, claim, qualify };
+  }
+
+  async function confirmed() {
+    const fixture = await sheet();
+    const { qualify, claim, schedule, personal, scope } = fixture;
+    await qualify();
+    expect(await schedule(claim, 'musician')).toBe('ok');
+    const owner = { ...scope, userId: 'musician' };
+    const confirmation = await personal();
+    const request = { id: draft.id, requestId: confirmation?.duties[0]?.requestId ?? '' };
+    const choices = async (userId = 'musician') =>
+      await readSubstitutes({ ...owner, userId, request });
+    const candidates = await choices();
+    expect(candidates?.people).toEqual([{ name: 'Kim', key: expect.any(String) }]);
+    const ask = {
+      ...request,
+      type: 'askSubstitute',
+      version: candidates?.version,
+      key: candidates?.people[0]?.key,
+    };
+    return { ...fixture, owner, request, choices, ask };
+  }
+
+  test.describe('Signup sheets', () => {
+    test('limits signup to eligible volunteers and rechecks the sheet, time and availability', async () => {
+      const { schedule, openings, claim, open, scope, detail } = await sheet();
+      const offers = await openings();
+      expect(offers).toMatchObject([
+        { name: 'Keys', seat: 1, date: draft.date, substitute: false },
+      ]);
+      expect(JSON.stringify(offers)).not.toMatch(
+        /Palm Sunday|Private notes|Choir|John 12|membership/u,
+      );
+      expect(await openings('leader')).toBeUndefined();
+      expect(await schedule(claim)).toBe('conflict');
+      expect(await schedule(claim, 'editor')).toBe('conflict');
+      const block = { type: 'availability', date: '2099-02-25', unavailable: true };
+      expect(await schedule(block, 'musician')).toBe('ok');
+      expect(await openings()).toBeUndefined();
+      expect(await schedule(claim, 'musician')).toBe('conflict');
+      expect(await schedule({ ...block, unavailable: false }, 'musician')).toBe('ok');
+      expect(await schedule({ ...open, open: false, version: 2 })).toBe('ok');
+      expect(await openings()).toBeUndefined();
+      expect(await schedule({ ...open, version: 3 })).toBe('ok');
+      expect(await schedule({ ...claim, version: 4 }, 'musician')).toBe('conflict');
+      const [fresh] = (await openings()) ?? [];
+      await scope.db.$client.query("UPDATE planner_plan SET date = '2000-01-01'");
+      expect(await schedule({ ...claim, version: 4, offerId: fresh?.offerId }, 'musician')).toBe(
+        'conflict',
+      );
+      expect(await openings()).toBeUndefined();
+      const positions = await detail(draft.id);
+      expect(positions.find((row) => row.id === claim.positionId)?.status).toBe('open');
+    });
+
+    test('retires old signup links on rescheduling and substitute offers on cancellation', async () => {
+      const { store, schedule, openings, open, claim, qualify, personal, scope } = await sheet();
+      const edit = { ...draft, version: 2, venue: 'Other hall' };
+      expect(await store.save({ type: 'plan', plan: edit })).toBe('ok');
+      expect(await openings()).toBeUndefined();
+      expect(await schedule({ ...claim, version: 3 }, 'musician')).toBe('conflict');
+      expect(await schedule({ ...open, version: 3 })).toBe('ok');
+      await qualify();
+      const [offer] = (await openings()) ?? [];
+      expect(await schedule({ ...claim, version: 4, offerId: offer?.offerId }, 'musician')).toBe(
+        'ok',
+      );
+      const original = await personal();
+      const request = { id: draft.id, requestId: original?.duties[0]?.requestId };
+      const choices = await readSubstitutes({ ...scope, userId: 'musician', request });
+      expect(
+        await schedule(
+          {
+            type: 'askSubstitute',
+            ...request,
+            version: 5,
+            key: choices?.people[0]?.key,
+          },
+          'musician',
+        ),
+      ).toBe('ok');
+      const [invitation] = (await openings('leader')) ?? [];
+      expect(invitation?.substitute).toBe(true);
+      const cancel = { type: 'cancel', id: draft.id, version: 6, cancelled: true } as const;
+      expect(await store.save(cancel)).toBe('ok');
+      expect(await store.save({ ...cancel, version: 7, cancelled: false })).toBe('ok');
+      expect(await openings('leader')).toBeUndefined();
+      expect(
+        await schedule({
+          ...claim,
+          type: 'answerSubstitute',
+          response: 'accepted',
+          version: 8,
+          offerId: invitation?.offerId,
+        }),
+      ).toBe('conflict');
+      expect(await personal()).toMatchObject({
+        duties: [{ status: 'accepted', canFindSubstitute: true }],
+      });
+    });
+
+    test('transfers calendar coverage only when the invited substitute confirms', async () => {
+      const { schedule, scope, personal, openings, choices, inbox, ask, request, claim } =
+        await confirmed();
+      const token = async (userId: string) =>
+        (await changeCalendar({ ...scope, userId, locale: 'en', operation: 'generate' })) ?? '';
+      const original = await token('musician');
+      const next = await token('leader');
+      const events = async (key: string) => {
+        const feed = await readCalendar(scope.db, key);
+        return feed?.events ?? [];
+      };
+      expect(await choices('leader')).toBeNull();
+      expect(await schedule(ask)).toBe('conflict');
+      expect(await schedule(ask, 'musician')).toBe('ok');
+      expect(await schedule(ask, 'musician')).toBe('conflict');
+      expect(await inbox('leader')).toContainEqual(expect.objectContaining({ kind: 'substitute' }));
+      expect(await events(original)).toHaveLength(3);
+      expect(await events(next)).toHaveLength(0);
+      const [offer] = (await openings('leader')) ?? [];
+      expect(offer?.substitute).toBe(true);
+      const answer = {
+        ...claim,
+        type: 'answerSubstitute',
+        version: offer?.version,
+        offerId: offer?.offerId,
+        response: 'accepted',
+      };
+      expect(await schedule(answer, 'musician')).toBe('conflict');
+      const block = { type: 'availability', date: draft.date, unavailable: true };
+      expect(await schedule(block)).toBe('ok');
+      expect(await schedule(answer)).toBe('conflict');
+      expect(await openings('leader')).toMatchObject([{ blocked: true }]);
+      expect(await schedule({ ...block, unavailable: false })).toBe('ok');
+      expect(await schedule(answer)).toBe('ok');
+      expect(await schedule(answer)).toBe('conflict');
+      expect(await schedule({ ...request, type: 'withdraw' }, 'musician')).toBe('conflict');
+      expect(await events(original)).toHaveLength(0);
+      expect(await events(next)).toHaveLength(3);
+      expect(await personal()).toMatchObject({ duties: [] });
+      const confirmedSchedule = await personal('leader');
+      const replacement = confirmedSchedule?.duties[0];
+      expect(replacement?.status).toBe('accepted');
+      expect(replacement?.requestId).not.toBe(request.requestId);
+      expect(await inbox('editor')).toMatchObject([{ kind: 'replaced', name: 'Kim' }]);
+      expect(await inbox('musician')).toMatchObject([{ kind: 'covered' }]);
+    });
+
+    test('retires refused and cancelled offers without removing the original acceptance', async () => {
+      const { schedule, personal, openings, inbox, ask, claim, request, choices, member, manage } =
+        await confirmed();
+      expect(await schedule(ask, 'musician')).toBe('ok');
+      const [offer] = (await openings('leader')) ?? [];
+      const answer = {
+        ...claim,
+        type: 'answerSubstitute',
+        version: offer?.version,
+        offerId: offer?.offerId,
+      };
+      expect(await schedule({ ...answer, response: 'declined' })).toBe('ok');
+      expect(await inbox('musician')).toMatchObject([{ kind: 'passed' }]);
+      const updated = await choices();
+      expect(await schedule({ ...ask, version: updated?.version }, 'musician')).toBe('ok');
+      const [fresh] = (await openings('leader')) ?? [];
+      expect(await schedule({ ...answer, version: fresh?.version, response: 'accepted' })).toBe(
+        'conflict',
+      );
+      expect(await manage({ ...member('leader', 6), active: false })).toBe('ok');
+      expect(await openings('leader')).toBeUndefined();
+      expect(
+        await schedule({
+          ...answer,
+          version: fresh?.version,
+          offerId: fresh?.offerId,
+          response: 'accepted',
+        }),
+      ).toBe('conflict');
+      expect(
+        await schedule(
+          { type: 'cancelSubstitute', ...request, offerId: fresh?.offerId },
+          'musician',
+        ),
+      ).toBe('ok');
+      expect(await personal()).toMatchObject({ duties: [{ status: 'accepted' }] });
+      expect(await choices()).toMatchObject({ people: [] });
+    });
+
+    test('reopens a withdrawal by policy and keeps the reason private through a new claim', async () => {
+      const { schedule, personal, openings, inbox, scope, detail, request, claim, ask } =
+        await confirmed();
+      const rule = {
+        teamId,
+        version: 0,
+        service: 0,
+        rehearsal: 0,
+        gap: 0,
+        requestText: '',
+        reminderText: '',
+        messageText: '',
+        declines: 'notify',
+      };
+      const policy = async (userId: string) =>
+        await changeCommunications({ ...scope, userId, change: { type: 'rule', rule } });
+      expect(await policy('musician')).toBe('unavailable');
+      expect(await policy('leader')).toBe('ok');
+      expect(await schedule(ask, 'musician')).toBe('ok');
+      const reason = 'Family appointment';
+      const withdraw = { type: 'withdraw', ...request, reason };
+      expect(await schedule(withdraw)).toBe('conflict');
+      expect(await schedule(withdraw, 'musician')).toBe('ok');
+      expect(await schedule(withdraw, 'musician')).toBe('conflict');
+      expect(await openings()).toBeUndefined();
+      expect(await personal()).toMatchObject({ duties: [{ status: 'declined' }] });
+      const position = async () => {
+        const positions = await detail(draft.id);
+        return positions.find((row) => row.id === claim.positionId);
+      };
+      expect(await position()).toMatchObject({
+        status: 'declined',
+        signup: true,
+        declineReason: reason,
+      });
+      const notices = await inbox('leader');
+      expect(notices?.map((row) => row.kind).toSorted()).toEqual(['declined', 'signup']);
+      expect(JSON.stringify(notices)).not.toContain(reason);
+      expect(await inbox('editor')).toMatchObject([{ kind: 'declined' }]);
+      const [offer] = (await openings('leader')) ?? [];
+      expect(offer?.substitute).toBe(false);
+      expect(await schedule({ ...claim, version: offer?.version, offerId: offer?.offerId })).toBe(
+        'ok',
+      );
+      expect(await position()).not.toHaveProperty('declineReason');
+      expect(await inbox('leader')).toEqual([]);
+    });
+
+    test('keeps declines closed by default and rejects a stale pending response after acceptance', async () => {
+      const { schedule, openings, request, inbox } = await confirmed();
+      const decline = { type: 'respond', ...request, response: 'declined', reason: 'Busy' };
+      expect(await schedule(decline, 'musician')).toBe('conflict');
+      expect(await schedule({ type: 'withdraw', ...request }, 'musician')).toBe('ok');
+      expect(await openings('leader')).toBeUndefined();
+      expect(await inbox('leader')).toMatchObject([{ kind: 'declined' }]);
+    });
+  });
+
   test.describe('Planner communications', () => {
     const rule = {
       teamId,
@@ -5827,6 +6101,71 @@ test.describe('Ministry teams', () => {
         messages,
       };
     }
+
+    test('preserves signup policy across reminder edits and rechecks recipients before dispatch', async () => {
+      const {
+        db,
+        save,
+        send,
+        schedule,
+        person,
+        detail,
+        keys,
+        member,
+        manage,
+        recent,
+        inbox,
+        transport,
+        messages,
+      } = await arrange();
+      expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+      const policy = { type: 'rule', rule: { ...rule, declines: 'notify' } };
+      expect(await save(policy, 'editor')).toBe('ok');
+      await db.$client
+        .query(`UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read"],"planner.teamRequests":["write"]}' WHERE id = 'delegate';
+        UPDATE "user" SET email_verified = true`);
+      expect(await save({ ...policy, rule: { ...rule, version: 1, declines: 'manual' } })).toBe(
+        'unavailable',
+      );
+      expect(await save({ type: 'rule', rule: { ...rule, version: 1, gap: 30 } })).toBe('ok');
+      const current = await inbox('editor');
+      const settings = current?.teams.find((row) => row.id === teamId);
+      expect(settings?.rule).toMatchObject({ version: 2, declines: 'notify', gap: 30 });
+      expect(await send()).toBe('ok');
+      const pending = await readPersonalSchedule(person);
+      const duty = pending?.duties[0];
+      expect(
+        await schedule(
+          {
+            type: 'respond',
+            id: draft.id,
+            requestId: duty?.requestId,
+            response: 'declined',
+            reason: 'Private reason',
+          },
+          'musician',
+        ),
+      ).toBe('ok');
+      const slot = async (viewer: string) => {
+        const positions = await detail(draft.id, viewer);
+        return positions.find((row) => row.id === keys.id);
+      };
+      expect(await slot('leader')).toMatchObject({ signup: true, declineReason: 'Private reason' });
+      expect(await recent('leader')).toContainEqual(expect.objectContaining({ kind: 'signup' }));
+      expect(await schedule({ type: 'availability', date: draft.date, unavailable: true })).toBe(
+        'ok',
+      );
+      expect(await recent('leader')).toMatchObject([{ kind: 'declined' }]);
+      await deliverNotifications(transport);
+      expect(messages.some((message) => message.email?.subject === 'declined')).toBe(true);
+      expect(JSON.stringify(messages)).not.toMatch(/signup|Private reason/u);
+      await db.$client.query(
+        `UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read"]}' WHERE id = 'delegate'`,
+      );
+      expect(await slot('leader')).not.toHaveProperty('declineReason');
+    });
 
     test('consolidates reviewed dates, binds warnings and retries one verified email per person', async () => {
       const {

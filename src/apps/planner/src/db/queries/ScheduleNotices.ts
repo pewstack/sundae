@@ -19,13 +19,14 @@ export async function notifyReply(
   scope: ChurchScope,
   input: {
     row: PositionRow;
-    response: 'accepted' | 'declined';
+    response: 'accepted' | 'declined' | 'replaced';
+    data: Audience;
     serviceTypeId: string;
     date: string;
   },
 ) {
   const { row, serviceTypeId, date, response } = input;
-  const data = await audience(scope);
+  const { data } = input;
   const volunteer = assignee(row, data.accounts);
   if (!volunteer) {
     return;
@@ -36,7 +37,7 @@ export async function notifyReply(
       .filter((person) => person !== volunteer && leads(data, row, serviceTypeId, person))
       .map((person) => ({
         person,
-        event: JSON.stringify(['reply', row.requestId]),
+        event: JSON.stringify(['reply', row.requestId, response]),
         scope: { positions: [{ id: row.id, requestId: row.requestId }] },
         content: { kind: response, dates: [date], name: volunteer.name, team: row.name },
       })),

@@ -128,7 +128,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 ### Planner migrations
 
-Fresh databases run `0000`–`0014`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0014`, even if Planner is disabled.
+Fresh databases run `0000`–`0016`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0016`, even if Planner is disabled.
 
 | Migration | Change |
 | --- | --- |
@@ -144,6 +144,8 @@ Fresh databases run `0000`–`0014`. An installation already at `0002_parallel_k
 | `0012_ministry_teams` | Adds church teams and Planner qualifications, service type links and optional links on plan positions. Existing labels, assignments and role grants stay intact. Configure [ministry teams](./apps/planner/index.md#ministry-teams) separately for each church. |
 | `0013_planner_call_times` | Adds team and position call defaults, service subsets and individual attendance exceptions. |
 | `0014_planner_communication` | Adds inbox messages, channel jobs, team rules, devices and notification preferences. Existing deliveries remain intact. No historical requests are resent. |
+| `0015_planner_availability` | Adds serving preferences, availability rules and voluntary household links. Cross-church sharing starts disabled. |
+| `0016_planner_signup` | Adds [signup sheets and substitutes](./apps/planner/index.md#signup), private decline reasons and optional team decline policies. Existing assignments and replies remain intact. All signup sheets start closed. |
 
 Rehearse the upgrade on a restored copy and allow time for the music history backfill. If a prerelease used a different Planner migration sequence, preserve that database and start the pilot with a fresh one. Do not renumber migrations or rewrite the journal.
 

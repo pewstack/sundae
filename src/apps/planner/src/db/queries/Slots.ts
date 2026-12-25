@@ -27,3 +27,9 @@ export const positionSlots = sql`${scheduleSlots}
     (${plan.teamCalls}->${position.teamId}->>(slot->>'id'))::boolean,
     NOT (slot->>'optIn')::boolean, true)
   END`;
+
+export const scheduleStarts = sql<Record<string, number>>`(
+      SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
+        ((${plan.date} + coalesce((slot->>'dayOffset')::int, 0) + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})))
+      FROM jsonb_array_elements(${plan.times}) AS slot
+    )`;

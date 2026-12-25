@@ -1,6 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { NoticeContent, NoticeKind, NotificationPreferences } from '../../contracts';
-import { canSendForPosition } from '../../permissions';
+import { canAssignPosition, canSendForPosition } from '../../permissions';
 import {
   plannerCommunicationRuleTable as rule,
   plannerDeviceTable as device,
@@ -47,6 +47,14 @@ export function manages(data: Audience, teamId: string, actor: Account) {
   );
 }
 
+export function canReopen(data: Audience, teamId: string, actor: Account) {
+  return Boolean(
+    teamId &&
+    manages(data, teamId, actor) &&
+    canAssignPosition(actor.rights, member(data, teamId, actor.userId)?.leader),
+  );
+}
+
 export function leads(data: Audience, row: PositionRow, serviceTypeId: string, person: Account) {
   const access = staffingAccess({
     teams: data.teams,
@@ -85,6 +93,7 @@ export async function preferences(scope: ChurchScope, person: Recipient) {
 
 export function subscribed(kind: NoticeKind, prefs: NotificationPreferences) {
   switch (kind) {
+    case 'substitute':
     case 'request': {
       return true;
     }
@@ -93,16 +102,20 @@ export function subscribed(kind: NoticeKind, prefs: NotificationPreferences) {
     case 'rehearsal': {
       return prefs.reminders;
     }
+    case 'replaced':
     case 'accepted':
     case 'declined':
     case 'unfilled':
     case 'unconfirmed': {
       return prefs.leaders;
     }
+    case 'passed':
+    case 'covered':
     case 'publication':
     case 'cancellation': {
       return prefs.changes;
     }
+    case 'signup':
     case 'message': {
       return prefs.messages;
     }

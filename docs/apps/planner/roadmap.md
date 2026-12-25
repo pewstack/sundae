@@ -94,6 +94,8 @@ Review all eight weekly plans and their individual service times with both churc
 
 Implemented for church accounts in the dashboard. [Schedule volunteers](./index.md#scheduling) explains permissions, requests, conflicts and recovery.
 
+For [signup sheets and substitutes](./index.md#signup), open a single place and have two qualified volunteers claim it at once. Check coverage and both calendar feeds. Test declining with a private reason and reopening with notifications enabled. Ask a substitute, change their availability and verify they cannot confirm. Cancel the invitation and send another. Confirm that only the latest invitation transfers coverage and that the published order stays unchanged.
+
 **Release check.** With Songs disabled, have a reader mark a rehearsal date unavailable. Review the warning in Teams. Assign them to one service and change the team. Verify that the assignment stays unsent. Send a request before publication and check the reader’s phone for the correct times and no private draft text. Remind, decline, replace and send again. Check that coverage rises only after acceptance. Link the position to an item and publish. Verify that a later replacement leaves the approved leader unchanged. Check that copies and templates keep groups and start with open positions and no messages. Repeat after withdrawing access and in another church. Test provider acceptance and failed delivery with a test transport.
 
 ### Availability and household preferences

@@ -143,7 +143,7 @@ Press Enter on a position, then Tab to search and into the list. Use arrows to m
 
 | Status | What to do |
 | --- | --- |
-| **Open** | Choose a volunteer. Only vacant positions count as open. |
+| **Open** | Choose a volunteer. The open count includes vacancies and declined places reopened for signup. |
 | **Assigned · unsent** | Review the assignment and send when ready. |
 | **Pending** | Wait for a reply or use **Send reminder** when available. |
 | **Confirmed** | A current member accepted. Only this counts toward coverage. |
@@ -153,6 +153,24 @@ Press Enter on a position, then Tab to search and into the list. Use arrows to m
 For example, assign Grace to the last opening and the open count drops to zero. Coverage stays at 8 of 9 after **Send request** and reaches 9 of 9 when she accepts. **Refresh** to see replies.
 
 **Unfilled positions** shows unconfirmed positions with duties remaining, grouped by the month of the plan date. Use the month arrows to change months and **Next page** for more positions in the same month. Conflict warnings include duties on other pages and in other months. Select a row to open it in Teams.
+
+### Open a signup sheet {#signup}
+
+1. In **Teams**, select an open or declined ministry position and choose **Open for signup**. You need permission to assign volunteers to that team. Repeat for each place you want to offer. Custom positions and labels have no qualification list and stay under coordinator control.
+2. Volunteers with Planner read access can see eligible places under **My schedule → Signup sheet**, even before publication. Review the venue, local service times and calls. **Sign up** confirms all the listed times immediately. The first successful signup takes the place. If it changed while you were looking, refresh your schedule.
+3. Choose **Close signup** in **Teams** to remove an offer. Filling the place, editing its schedule, cancelling or archiving the plan also closes it. If someone declined, their reply remains visible until the assignment changes. **Suggested replacements** lists qualified alternatives without warnings. You can still review conflicts and assign someone directly.
+
+Signup and substitute searches require a future service start and active team membership with the right qualification. Planner checks availability again when you confirm, including calls, overlaps, serving preferences and shared conflicts. A volunteer who just declined the position is excluded. Ask a coordinator to review exceptions.
+
+#### Decide what happens after a decline
+
+With both assignment and request permissions for the team, open **My schedule → Team conversations and settings**, select the team and expand **Reminders and templates**. Under **When someone declines or withdraws**, choose one option and save.
+
+- **Keep signup closed** leaves the decision to a coordinator. This is the default for new and existing teams.
+- **Reopen for signup** lists the position for other eligible volunteers.
+- **Reopen and notify eligible volunteers** also sends an inbox notice. Email and push follow the team message preferences and require the [notification worker](../../self-hosting.md#planner-notifications).
+
+The policy applies to future replies while its author retains permission. Changes to reminder text by a request coordinator leave the policy in place.
 
 ### Change a team, leader or schedule
 
@@ -164,11 +182,18 @@ For example, assign Grace to the last opening and the open count drops to zero. 
 
 ### Answer a request and set availability
 
-In **Planner → My schedule**, check the team, position, venue, local times and warnings. Only the assigned account can **Accept** or **Decline**, once per request. Contact the coordinator to change a reply. Requests stay visible through the last duty, even a rehearsal after the service.
+In **Planner → My schedule**, check the team, position, venue, local times and warnings. Only the assigned account can **Accept** or **Decline** a pending request. To give up a confirmed place, choose **Withdraw acceptance**, optionally enter a reason and choose **Confirm withdrawal**. Declines and withdrawals notify coordinators. An optional reason of up to 500 characters is visible in the position to people with assignment or request access. Planner leaves it out of messages, calendar events and signup sheets. Requests stay visible through the last duty, even a rehearsal after the service.
 
 **My schedule** shows up to 20 requests per page. Overlap warnings include requests on other pages. Your private calendar includes accepted duties across all pages.
 
 Requests keep draft titles, labels, orders, notes, charts and other volunteers private. **View published plan** opens the latest approved copy. Check with the coordinator if its times differ.
+
+#### Ask someone to cover a confirmed position
+
+1. Choose **Find a substitute** on your confirmed ministry duty. Select an available teammate under **Suggested replacements** and choose **Request substitute**. The list shares names only. Check ambiguous names with your coordinator.
+2. You stay on the schedule while the request is pending. **Cancel substitute request** lets you ask someone else. Withdrawing your own acceptance also cancels the invitation.
+3. The invited teammate opens **My schedule → Substitute requests**, reviews the position’s times and chooses **Confirm as substitute** or **Decline**. Individual attendance exceptions stay with the original volunteer. A refusal leaves the original acceptance intact.
+4. Confirmation transfers the position, updates both schedules and calendar feeds, and notifies the original volunteer and coordinators. Calendar apps choose when to fetch the updated feed. A published order keeps its approved leader until the plan is republished.
 
 #### Unavailable dates and serving preferences {#availability}
 

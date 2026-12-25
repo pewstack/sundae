@@ -1,5 +1,5 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, DrizzleQueryError, eq, sql } from 'drizzle-orm';
+import { and, DrizzleQueryError, eq, isNotNull, or, sql } from 'drizzle-orm';
 import type {
   Position,
   PlanEdit,
@@ -134,6 +134,19 @@ async function removeCallRules(
   );
 }
 
+async function retireOffers(scope: Scope, id: string) {
+  await scope.db
+    .update(position)
+    .set({ signupId: null, substitute: null })
+    .where(
+      and(
+        eq(position.churchId, scope.churchId),
+        eq(position.planId, id),
+        or(isNotNull(position.signupId), isNotNull(position.substitute)),
+      ),
+    );
+}
+
 async function savePlan(
   scope: Scope,
   edit: PlanEdit & { order?: ServiceOrder; positions?: Position[]; teamCalls?: TeamCalls },
@@ -205,6 +218,9 @@ async function savePlan(
   if (!updated) {
     return 'conflict';
   }
+  if (scheduleChanged || current.serviceTypeId !== fields.serviceTypeId) {
+    await retireOffers(scope, id);
+  }
   // A declined request must not expose the new draft schedule to the previous volunteer.
   if (scheduleChanged && required.some((row) => row.status === 'declined')) {
     await db
@@ -216,6 +232,7 @@ async function savePlan(
         status: null,
         respondedAt: null,
         requestId: null,
+        declineReason: null,
       })
       .where(
         and(
@@ -540,6 +557,9 @@ async function changeStatus(
     .update(plan)
     .set({ ...status, ...(visibilityChanged && calendarRevision(draft)) })
     .where(target);
+  if (visibilityChanged) {
+    await retireOffers(scope, change.id);
+  }
   if (published) {
     await db.update(publication).set(status).where(approved);
   }

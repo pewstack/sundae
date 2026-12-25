@@ -3,6 +3,7 @@ export { readPlanner, readSongDestinations } from './ReadPlanner';
 export { readPlannerMusic, planStatus } from './Music';
 export { changeSchedule } from './ChangeSchedule';
 export { readCandidates } from './ReadCandidates';
+export { readSubstitutes } from './Coverage';
 export { readOpenings } from './ReadOpenings';
 export { readPersonalSchedule } from './ReadSchedule';
 export { calendarText, changeCalendar, readCalendar } from './Calendar';

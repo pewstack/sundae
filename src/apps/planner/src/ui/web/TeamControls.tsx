@@ -191,7 +191,7 @@ export function staffing(positions: TeamPosition[]) {
   return {
     count: accepted,
     total: required,
-    open: positions.filter((row) => row.status === 'open').length,
+    open: positions.filter((row) => row.status === 'open' || row.signup).length,
   };
 }
 

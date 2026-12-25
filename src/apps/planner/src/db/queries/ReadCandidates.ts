@@ -8,8 +8,7 @@ import { remainingDuty } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { dutyWarnings } from './DutyWarnings';
 import { ministries, staffingAccess } from './Ministries';
-import { scheduleStarts } from './ReadSchedule';
-import { selectedService } from './Slots';
+import { scheduleStarts, selectedService } from './Slots';
 import type { ChurchScope } from './Volunteers';
 import { assignee, roster } from './Volunteers';
 
@@ -22,10 +21,10 @@ export async function candidateWarnings(
     draft: Draft;
     target: Pick<Position, 'id' | 'serviceId' | 'serviceIds' | 'calls' | 'teamId'>;
     accounts: Accounts;
-    userId?: string;
+    users?: string[];
   },
 ) {
-  const { draft, target, accounts, userId } = options;
+  const { draft, target, accounts, users } = options;
   const now = Date.now();
   const { intervals } = remainingDuty({ ...draft, ...target, attendance: null, now });
   if (!intervals.length) {
@@ -35,7 +34,7 @@ export async function candidateWarnings(
     accounts,
     intervals,
     omitPositionId: target.id,
-    users: userId ? [userId] : undefined,
+    users,
     now,
   });
   return (id: string) =>

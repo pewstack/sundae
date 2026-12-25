@@ -58,6 +58,7 @@ export const communicationSchema = z.discriminatedUnion('type', [
       service: minutes,
       rehearsal: minutes,
       gap: minutes,
+      declines: z.enum(['manual', 'reopen', 'notify']).optional(),
       requestText: text,
       reminderText: text,
       messageText: text,

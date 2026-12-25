@@ -148,6 +148,7 @@ export function useVolunteerPicker(props: CandidateOptions & { current?: string 
 export function VolunteerPicker(props: {
   picker: ReturnType<typeof useVolunteerPicker>;
   role: string;
+  replacing?: string;
 }) {
   const t = useTranslations('Planner');
   const { query, matches, selected } = props.picker;
@@ -168,9 +169,19 @@ export function VolunteerPicker(props: {
           onValueChange={props.picker.handleSelect}
         >
           <CandidateList
-            heading={t('available_people')}
-            people={matches.filter((person) => !hasConflict(person))}
+            heading={t(props.replacing ? 'suggested_replacements' : 'available_people')}
+            people={matches.filter(
+              (person) => !hasConflict(person) && person.userId !== props.replacing,
+            )}
           />
+          {props.replacing && (
+            <CandidateList
+              heading={t('status_declined')}
+              people={matches.filter(
+                (person) => !hasConflict(person) && person.userId === props.replacing,
+              )}
+            />
+          )}
           <CandidateList heading={t('conflicts')} people={matches.filter(hasConflict)} />
         </RadioGroup>
       ) : (

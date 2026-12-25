@@ -1,0 +1,266 @@
+import type { Database } from '@sundae/libs/db';
+import { and, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { hasWarnings } from '../../Availability';
+import type { Opportunity, Plan, TeamCalls } from '../../contracts';
+import { maxDayOffset } from '../../Schedule';
+import { substituteRequestSchema } from '../../validations';
+import { remainingDuty } from '../../Volunteers';
+import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
+import { digest } from './Digest';
+import { dutyWarnings } from './DutyWarnings';
+import { ministries, staffingAccess } from './Ministries';
+import type { Account, Audience } from './Notices';
+import { audience } from './Notices';
+import { candidateWarnings } from './ReadCandidates';
+import { scheduleStarts } from './Slots';
+import type { ChurchScope, PositionRow } from './Volunteers';
+import { assignee, roster, vacant } from './Volunteers';
+
+type Schedule = Pick<Plan, 'id' | 'date' | 'timezone' | 'times' | 'starts' | 'serviceTypeId'> & {
+  teamCalls: TeamCalls;
+};
+
+// A replacement takes the position's calls, never the previous person's attendance exceptions.
+export function coverageDuty(options: { draft: Schedule; row: PositionRow; now: number }) {
+  const { draft, row, now } = options;
+  const duty = remainingDuty({ ...draft, ...row, attendance: null, now });
+  return duty.intervals.some((slot) => slot.sharedSlotId === null && slot.start > now)
+    ? duty
+    : null;
+}
+
+function accessFor(options: { data: Audience; draft: Schedule; row: PositionRow }) {
+  const { data, draft, row } = options;
+  return staffingAccess({
+    teams: data.teams,
+    target: row,
+    serviceTypeId: draft.serviceTypeId,
+    userId: '',
+  });
+}
+
+/**
+ * Finds qualified, available replacements for a linked opening.
+ * @param scope Church and current transaction.
+ * @param options Current team directory, plan and position to fill.
+ * @returns Volunteers without conflicts, excluding the previous assignee.
+ */
+export async function availableReplacements(
+  scope: ChurchScope,
+  options: { data: Audience; draft: Schedule; row: PositionRow },
+) {
+  const { data, draft, row } = options;
+  if (!row.teamId || !coverageDuty({ draft, row, now: Date.now() })) {
+    return [];
+  }
+  const access = accessFor(options);
+  const candidates = [...data.accounts.values()].filter(
+    (person) => person.userId !== row.userId && access.eligible(person.userId),
+  );
+  if (!candidates.length) {
+    return [];
+  }
+  const warnings = await candidateWarnings(scope, {
+    draft,
+    target: row,
+    accounts: data.accounts,
+    users: candidates.map((person) => person.userId),
+  });
+  return warnings ? candidates.filter((person) => !hasWarnings(warnings(person.userId))) : [];
+}
+
+export async function substituteChoices(
+  scope: ChurchScope,
+  options: { data: Audience; draft: Schedule; row: PositionRow; actor: Account },
+) {
+  const { data, row, actor } = options;
+  if (
+    row.status !== 'accepted' ||
+    row.substitute ||
+    !row.teamId ||
+    assignee(row, data.accounts) !== actor ||
+    !accessFor(options).eligible(actor.userId)
+  ) {
+    return null;
+  }
+  const candidates = await availableReplacements(scope, options);
+  return await Promise.all(
+    candidates.map(async (person) => ({
+      person,
+      key: await digest(JSON.stringify([row.requestId, person.userId, person.membership])),
+    })),
+  );
+}
+
+export async function readSubstitutes(options: {
+  db: Database;
+  churchId: string;
+  userId: string;
+  request: unknown;
+}) {
+  const parsed = substituteRequestSchema.safeParse(options.request);
+  if (!parsed.success) {
+    return null;
+  }
+  const { id, requestId } = parsed.data;
+  return await options.db.transaction(
+    async (db) => {
+      const scope = { db, churchId: options.churchId };
+      const [record] = await db
+        .select({ plan, row: position, starts: scheduleStarts })
+        .from(plan)
+        .innerJoin(
+          position,
+          and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)),
+        )
+        .where(
+          and(
+            eq(plan.churchId, scope.churchId),
+            eq(plan.id, id),
+            eq(plan.archived, false),
+            eq(plan.cancelled, false),
+            eq(position.requestId, requestId),
+            eq(position.userId, options.userId),
+          ),
+        );
+      if (!record) {
+        return null;
+      }
+      const data = await audience(scope);
+      const actor = data.accounts.get(options.userId);
+      if (!actor) {
+        return null;
+      }
+      const draft = { ...record.plan, starts: record.starts };
+      const choices = await substituteChoices(scope, { data, actor, draft, row: record.row });
+      return (
+        choices && {
+          version: draft.version,
+          people: choices.map(({ person, key }) => ({ name: person.name, key })),
+        }
+      );
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
+type OfferFilter = { actor: Account; ids?: string[]; teamIds?: string[]; now: number };
+
+async function offeredPositions(scope: ChurchScope, options: OfferFilter) {
+  const { actor, ids } = options;
+  return await scope.db
+    .select({
+      row: position,
+      id: plan.id,
+      version: plan.version,
+      date: plan.date,
+      venue: plan.venue,
+      timezone: plan.timezone,
+      times: plan.times,
+      teamCalls: plan.teamCalls,
+      serviceTypeId: plan.serviceTypeId,
+      starts: scheduleStarts,
+    })
+    .from(position)
+    .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
+    .where(
+      and(
+        eq(position.churchId, scope.churchId),
+        eq(plan.archived, false),
+        eq(plan.cancelled, false),
+        ids && inArray(position.id, ids),
+        options.teamIds ? inArray(position.teamId, options.teamIds) : isNotNull(position.teamId),
+        sql`${plan.date} >= ${new Date(options.now).toISOString().slice(0, 10)}::date - ${maxDayOffset + 2}::int`,
+        or(isNotNull(position.signupId), sql`${position.substitute}->>'userId' = ${actor.userId}`),
+      ),
+    )
+    .orderBy(plan.date, plan.id, position.id);
+}
+
+// Check offers in a batch without counting one possible choice as a booking against another.
+export async function opportunities(
+  scope: ChurchScope,
+  options: OfferFilter,
+): Promise<Opportunity[]> {
+  const { actor, now } = options;
+  const rows = await offeredPositions(scope, options);
+  if (!rows.length) {
+    return [];
+  }
+  const owners = rows.flatMap(({ row }) => (row.substitute && row.userId ? [row.userId] : []));
+  const accounts = new Map([[actor.userId, actor]]);
+  if (owners.length) {
+    for (const [id, person] of await roster(scope, owners)) {
+      accounts.set(id, person);
+    }
+  }
+  const teams = await ministries({
+    ...scope,
+    accounts,
+    ids: [...new Set(rows.flatMap(({ row }) => (row.teamId ? [row.teamId] : [])))],
+  });
+  const eligible = rows.flatMap((draft) => {
+    const { row, serviceTypeId } = draft;
+    const access = staffingAccess({ teams, serviceTypeId, userId: actor.userId, target: row });
+    const duty = coverageDuty({ draft, row, now });
+    if (!duty || !access.eligible(actor.userId) || row.userId === actor.userId) {
+      return [];
+    }
+    const owner = assignee(row, accounts);
+    const substitute =
+      row.substitute &&
+      row.status === 'accepted' &&
+      owner &&
+      access.eligible(owner.userId) &&
+      assignee(row.substitute, accounts) === actor;
+    const offerId = substitute ? row.substitute?.id : row.signupId;
+    if (!offerId || (!substitute && !vacant(row) && row.status !== 'declined')) {
+      return [];
+    }
+    return [{ draft, duty, offerId, substitute: Boolean(substitute) }];
+  });
+  const warnings = await dutyWarnings(scope, {
+    accounts,
+    users: [actor.userId],
+    intervals: eligible.flatMap(({ duty }) => duty.intervals),
+    now,
+  });
+  return eligible.flatMap(({ draft, duty, offerId, substitute }) => {
+    const { row, date, timezone, venue, id, version } = draft;
+    const blocked = hasWarnings(
+      warnings({
+        userId: actor.userId,
+        planId: id,
+        teamId: row.teamId,
+        timezone,
+        intervals: duty.intervals,
+      }),
+    );
+    if (blocked && !substitute) {
+      return [];
+    }
+    return [
+      {
+        id,
+        version,
+        positionId: row.id,
+        offerId,
+        substitute,
+        date,
+        timezone,
+        venue,
+        ...(blocked && { blocked }),
+        name: row.name,
+        group: row.group,
+        ...(row.seat && { seat: row.seat }),
+        times: duty.times.map(({ id: slotId, dayOffset, kind, time, minutes }) => ({
+          id: slotId,
+          dayOffset,
+          kind,
+          time,
+          minutes,
+        })),
+      },
+    ];
+  });
+}
