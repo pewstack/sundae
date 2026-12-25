@@ -89,7 +89,7 @@ export async function readCommunications(
         )
         .orderBy(desc(notice.createdAt), desc(notice.id))
         .limit(60);
-      const inbox = await visibleNotices(scope, { data, person, items, now: Date.now() });
+      const visible = await visibleNotices(scope, { data, person, items, now: Date.now() });
       const devices = await db
         .select({ id: device.id })
         .from(device)
@@ -101,7 +101,7 @@ export async function readCommunications(
           ),
         );
       return {
-        inbox,
+        inbox: visible.map(({ entry }) => entry),
         deviceCount: devices.length,
         preferences: (await preferences(scope, person)) ?? defaults(locale),
         teams: directory(data, person),

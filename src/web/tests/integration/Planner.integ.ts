@@ -7377,6 +7377,74 @@ test.describe('Ministry teams', () => {
       };
     }
 
+    async function grouped() {
+      const fixture = await arrange();
+      const { store, input, detail, schedule } = fixture;
+      const next = { ...draft, id: crypto.randomUUID(), date: '2099-03-08' };
+      expect(await store.save({ type: 'plan', plan: next })).toBe('ok');
+      const [slot] = await detail(next.id);
+      const assign = { type: 'assign', id: next.id, version: 1, positionId: slot?.id };
+      expect(await schedule({ ...assign, userId: 'musician' })).toBe('ok');
+      input.plans.push({ id: next.id, version: 2 });
+      return { ...fixture, next, slot };
+    }
+
+    async function groupedRequest() {
+      const fixture = await grouped();
+      const { db, send, person, schedule } = fixture;
+      await db.$client.query(`UPDATE "user" SET email_verified = true WHERE id = 'musician'`);
+      expect(await send()).toBe('ok');
+      const personal = await readPersonalSchedule(person);
+      expect(personal?.duties).toHaveLength(2);
+      const requestId = personal?.duties.find((row) => row.id === draft.id)?.requestId;
+      const reply = { type: 'respond', id: draft.id, requestId, response: 'accepted' };
+      return { ...fixture, acceptFirst: async () => await schedule(reply, 'musician') };
+    }
+
+    test('delivers the outstanding invitation after one reply to a grouped request', async () => {
+      const { acceptFirst, schedule, detail, recent, transport, messages, keys, next, slot } =
+        await groupedRequest();
+      expect(await acceptFirst()).toBe('ok');
+      expect(
+        await schedule({ type: 'availability', date: draft.date, unavailable: true }, 'musician'),
+      ).toBe('ok');
+      expect(await recent()).toMatchObject([
+        { kind: 'request', planId: next.id, dates: [next.date] },
+      ]);
+      await deliverNotifications(transport);
+      const invitations = messages.filter((item) => item.to === 'max@example.com');
+      expect(invitations).toHaveLength(1);
+      expect(invitations[0]?.email?.text).toContain(next.date);
+      expect(invitations[0]?.email?.text).not.toContain(draft.date);
+      const answered = await detail(draft.id);
+      const pending = await detail(next.id);
+      expect(answered.find((row) => row.id === keys.id)?.delivery).toBe('superseded');
+      expect(pending.find((row) => row.id === slot?.id)?.delivery).toBe('sent');
+    });
+
+    test('blocks a grouped invitation when warnings change for the outstanding request', async () => {
+      const { acceptFirst, schedule, transport, messages, next } = await groupedRequest();
+      expect(await acceptFirst()).toBe('ok');
+      expect(
+        await schedule({ type: 'availability', date: next.date, unavailable: true }, 'musician'),
+      ).toBe('ok');
+      await deliverNotifications(transport);
+      expect(messages.some((item) => item.to === 'max@example.com')).toBe(false);
+    });
+
+    test('stops retrying a grouped email after a reply changes its dates', async () => {
+      const { acceptFirst, transport, messages, recent, next } = await groupedRequest();
+      const first = await deliverNotifications({
+        ...transport,
+        dispatch: async () => await Promise.resolve('failed' as const),
+      });
+      expect(first).toEqual({ retry: 1 });
+      expect(await acceptFirst()).toBe('ok');
+      await deliverNotifications({ ...transport, now: Date.now() + 120_000 });
+      expect(messages.some((item) => item.to === 'max@example.com')).toBe(false);
+      expect(await recent()).toMatchObject([{ kind: 'request', dates: [next.date] }]);
+    });
+
     test('replaces a queued invitation for a moved call and dispatches the latest request once', async () => {
       const { db, lead, recent, send, detail, keys, messages, transport } = await arrange();
       expect(await send()).toBe('ok');
@@ -7483,7 +7551,8 @@ test.describe('Ministry teams', () => {
 
     test('consolidates reviewed dates, binds warnings and retries one verified email per person', async () => {
       const {
-        store,
+        next,
+        slot,
         db,
         input,
         detail,
@@ -7494,20 +7563,7 @@ test.describe('Ministry teams', () => {
         recent,
         transport,
         messages,
-      } = await arrange();
-      const next = { ...draft, id: crypto.randomUUID(), date: '2099-03-08' };
-      expect(await store.save({ type: 'plan', plan: next })).toBe('ok');
-      const [slot] = await detail(next.id);
-      expect(
-        await schedule({
-          id: next.id,
-          version: 1,
-          positionId: slot?.id,
-          type: 'assign',
-          userId: 'musician',
-        }),
-      ).toBe('ok');
-      input.plans.push({ id: next.id, version: 2 });
+      } = await grouped();
       expect(await save({ type: 'rule', rule })).toBe('ok');
       const preview = await previewMailing({ ...lead, input });
       expect(preview).toMatchObject({

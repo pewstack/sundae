@@ -20,6 +20,7 @@ import { digest } from './Digest';
 import { visibleNotices } from './NoticeAccess';
 import { audience, defaults, preferences, subscribed } from './Notices';
 import type { Notice } from './Notices';
+import type { ChurchScope } from './Volunteers';
 import { assignee } from './Volunteers';
 
 type Job = typeof outbox.$inferSelect;
@@ -89,6 +90,23 @@ async function claim(db: Database, now: number) {
   });
 }
 
+async function finishRequests(
+  scope: ChurchScope,
+  options: { positions: Notice['scope']['positions']; outcome: DeliveryState },
+) {
+  const ids = options.positions?.flatMap((ref) => (ref.requestId ? [ref.requestId] : [])) ?? [];
+  await scope.db
+    .update(delivery)
+    .set({ outcome: options.outcome })
+    .where(
+      and(
+        eq(delivery.churchId, scope.churchId),
+        inArray(delivery.requestId, ids),
+        eq(delivery.outcome, 'queued'),
+      ),
+    );
+}
+
 async function authorize(options: Options, work: Work) {
   const { job, item, organizationSlug, churchSlug } = work;
   const { churchId } = item;
@@ -103,23 +121,32 @@ async function authorize(options: Options, work: Work) {
     if (!person) {
       return 'superseded' as const;
     }
-    const prefs = (await preferences(scope, person)) ?? defaults(options.defaultLocale);
-    const email = job.channel === 'email';
-    if (!subscribed(item.content.kind, prefs) || (email && !prefs.email)) {
-      return 'muted' as const;
-    }
-    if (email && !person.verifiedEmail) {
-      return 'unverified' as const;
-    }
-    const [entry] = await visibleNotices(scope, {
+    const [visible] = await visibleNotices(scope, {
       data,
       person,
       items: [item],
       now,
       dispatch: true,
     });
-    if (!entry) {
+    if (!visible) {
       return 'superseded' as const;
+    }
+    const [current] = await db.select().from(outbox).where(owns(job)).for('update');
+    if (!current) {
+      return 'superseded' as const;
+    }
+    const { entry, superseded } = visible;
+    const email = job.channel === 'email';
+    if (email && superseded) {
+      // Only queued requests receive the channel outcome when the worker finishes.
+      await finishRequests(scope, { positions: superseded, outcome: 'superseded' });
+    }
+    const prefs = (await preferences(scope, person)) ?? defaults(options.defaultLocale);
+    if (!subscribed(item.content.kind, prefs) || (email && !prefs.email)) {
+      return 'muted' as const;
+    }
+    if (email && !person.verifiedEmail) {
+      return 'unverified' as const;
     }
     const [subscription] = email
       ? []
@@ -143,12 +170,10 @@ async function authorize(options: Options, work: Work) {
     const payloadDigest = await digest(
       JSON.stringify(email ? [to, rendered.email] : [subscription, rendered.title, rendered.link]),
     );
-    const [current] = await db.select().from(outbox).where(owns(job)).for('update');
-    if (!current || (current.payloadDigest && current.payloadDigest !== payloadDigest)) {
-      return 'superseded' as const;
-    }
     if (!current.payloadDigest) {
       await db.update(outbox).set({ payloadDigest }).where(owns(job));
+    } else if (current.payloadDigest !== payloadDigest) {
+      return 'superseded' as const;
     }
     return { subscription, rendered, to, locale };
   });
@@ -226,18 +251,10 @@ async function finish(options: Options, work: Work, result: Outcome) {
       (item.content.kind === 'request' || item.content.kind === 'reconfirm') &&
       !again
     ) {
-      const ids =
-        item.scope.positions?.flatMap((ref) => (ref.requestId ? [ref.requestId] : [])) ?? [];
-      await db
-        .update(delivery)
-        .set({ outcome })
-        .where(
-          and(
-            eq(delivery.churchId, item.churchId),
-            inArray(delivery.requestId, ids),
-            eq(delivery.outcome, 'queued'),
-          ),
-        );
+      await finishRequests(
+        { db, churchId: item.churchId },
+        { positions: item.scope.positions, outcome },
+      );
     }
   });
   return again ? 'retry' : outcome;

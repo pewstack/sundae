@@ -1,6 +1,6 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import type { Mailing, MailingReview, PlannerResult } from '../../contracts';
+import type { Mailing, MailingReview, PlannerResult, PlanTime } from '../../contracts';
 import { canSendForPosition } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { mailingSchema, sendSchema } from '../../validations/Communication';
@@ -25,7 +25,7 @@ type Options = {
 };
 type Duty = NonNullable<Awaited<ReturnType<typeof readDuties>>>['result'][number];
 
-function datesFor(duties: Duty[]) {
+export function mailingDates(duties: { row: { date: string }; times: PlanTime[] }[]) {
   return [
     ...new Set(
       duties.flatMap(({ row, times }) =>
@@ -137,7 +137,7 @@ async function prepare(
   }
   const recipients = [...people].map(([person, duties]) => ({
     name: person.name,
-    dates: datesFor(duties),
+    dates: mailingDates(duties),
     overlap: duties.some((entry) => entry.warnings.overlap),
     unavailable: duties.some((entry) => entry.warnings.unavailable),
     ...(duties.some((entry) => entry.warnings.preferences) && {
@@ -231,7 +231,7 @@ export async function sendMailing(options: Options & { locale: string }): Promis
         scope: { positions, actor: identity(actor) },
         content: {
           kind: request ? 'request' : 'message',
-          dates: datesFor(duties),
+          dates: mailingDates(duties),
           body: input.body,
           name: actor.name,
         },

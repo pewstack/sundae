@@ -8,6 +8,7 @@ import {
   plannerPublicationTable as publication,
 } from '../index';
 import { opportunities } from './Coverage';
+import { mailingDates } from './Mailing';
 import { staffingAccess } from './Ministries';
 import type { Account, Audience, Notice } from './Notices';
 import { canReopen, leads, manages, member } from './Notices';
@@ -17,14 +18,21 @@ import { assignee, locksSchedule } from './Volunteers';
 
 type Slots = Awaited<ReturnType<typeof noticeSlots>>;
 type Reference = NonNullable<Notice['scope']['positions']>[number];
+type PermittedNotice = {
+  content: Notice['content'];
+  positions?: Reference[];
+  superseded?: Reference[];
+};
 
-async function noticeSlots(scope: ChurchScope, ids: string[]) {
+async function noticeSlots(scope: ChurchScope, options: { ids: string[]; now: number }) {
+  const { ids, now } = options;
   if (!ids.length) {
     return new Map<string, never>();
   }
   const rows = await scope.db
     .select({
       row: position,
+      date: plan.date,
       serviceTypeId: plan.serviceTypeId,
       cancelled: plan.cancelled,
       times: plan.times,
@@ -49,7 +57,12 @@ async function noticeSlots(scope: ChurchScope, ids: string[]) {
         inArray(position.id, ids),
       ),
     );
-  return new Map(rows.map((slot) => [slot.row.id, slot]));
+  return new Map(
+    rows.map((slot) => {
+      const { times } = remainingDuty({ ...slot, ...slot.row, now });
+      return [slot.row.id, { ...slot, times }];
+    }),
+  );
 }
 
 type SlotOptions = {
@@ -63,10 +76,9 @@ type SlotOptions = {
 };
 
 function matchesClock(options: SlotOptions, slot: NonNullable<ReturnType<Slots['get']>>) {
-  const { row, cancelled } = slot;
+  const { row, cancelled, times } = slot;
   const { item, ref, now } = options;
   const { slotId, start } = item.scope;
-  const { times } = remainingDuty({ ...slot, ...row, now });
   return (
     row.requestId === ref.requestId &&
     (!ref.status || row.status === ref.status) &&
@@ -200,35 +212,52 @@ function currentRule(data: Audience, item: Notice) {
   return true;
 }
 
-function permitted(options: {
+function permittedNotice(options: {
   data: Audience;
   person: Account;
   item: Notice;
   slots: Slots;
   now: number;
-}) {
+}): PermittedNotice | null {
   const { data, person, item } = options;
+  const { content } = item;
   const { teamId, positions } = item.scope;
   const actor = item.scope.actor && assignee(item.scope.actor, data.accounts);
   if (
     item.membership !== person.membership ||
     item.userId !== person.userId ||
-    (item.scope.actor && !actor)
+    (item.scope.actor && !actor) ||
+    !currentRule(data, item)
   ) {
-    return false;
-  }
-  if (!currentRule(data, item)) {
-    return false;
+    return null;
   }
   if (positions?.length) {
-    return positions.every((ref) => validSlot({ ...options, ref, actor }));
+    const valid = (ref: Reference) => validSlot({ ...options, ref, actor });
+    if (content.kind !== 'request' || positions.length === 1) {
+      return positions.every(valid) ? { content, positions } : null;
+    }
+    const { pending, superseded } = Object.groupBy(positions, (ref) =>
+      valid(ref) ? 'pending' : 'superseded',
+    );
+    if (!pending) {
+      return null;
+    }
+    const duties = pending.flatMap((ref) => {
+      const slot = options.slots.get(ref.id);
+      return slot ? [{ row: slot, times: slot.times }] : [];
+    });
+    return {
+      positions: pending,
+      superseded,
+      content: { ...content, dates: mailingDates(duties) },
+    };
   }
   if (!actor || !teamId || !member(data, teamId, person.userId)) {
-    return false;
+    return null;
   }
-  return item.content.kind === 'chat'
-    ? Boolean(member(data, teamId, actor.userId))
-    : manages(data, teamId, actor);
+  const allowed =
+    content.kind === 'chat' ? member(data, teamId, actor.userId) : manages(data, teamId, actor);
+  return allowed ? { content } : null;
 }
 
 export async function visibleNotices(
@@ -243,7 +272,7 @@ export async function visibleNotices(
 ) {
   const { data, items, dispatch } = options;
   const ids = items.flatMap((item) => item.scope.positions?.map((row) => row.id) ?? []);
-  const slots = await noticeSlots(scope, ids);
+  const slots = await noticeSlots(scope, { ids, now: options.now });
   const offers = items.filter((item) => item.scope.offerId);
   const current = offers.length
     ? await opportunities(scope, {
@@ -252,7 +281,7 @@ export async function visibleNotices(
         now: options.now,
       })
     : [];
-  const visible: InboxEntry[] = [];
+  const visible: { entry: InboxEntry; superseded?: Reference[] }[] = [];
   for (const item of items) {
     if (
       item.scope.offerId &&
@@ -260,10 +289,12 @@ export async function visibleNotices(
     ) {
       continue;
     }
-    if (!permitted({ ...options, item, slots })) {
+    const permitted = permittedNotice({ ...options, item, slots });
+    if (!permitted) {
       continue;
     }
-    const { actor, teamId, positions } = item.scope;
+    const { content, positions, superseded } = permitted;
+    const { actor, teamId } = item.scope;
     const first = positions?.[0];
     const planId = first && slots.get(first.id)?.row.planId;
     if (
@@ -289,13 +320,14 @@ export async function visibleNotices(
         }
       }
     }
-    visible.push({
-      ...item.content,
+    const entry = {
+      ...content,
       id: item.id,
       createdAt: item.createdAt.toISOString(),
       teamId,
       planId,
-    });
+    };
+    visible.push({ entry, superseded });
   }
   return visible;
 }
