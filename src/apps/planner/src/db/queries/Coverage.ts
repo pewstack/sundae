@@ -56,16 +56,15 @@ export function qualifiedReplacements(options: {
 /**
  * Finds qualified, available replacements for a linked opening.
  * @param scope Church and current transaction.
- * @param options Current team directory, plan and position to fill.
+ * @param options Current team directory, plan, position and remaining times to fill.
  * @returns Volunteers without conflicts, excluding the previous assignee.
  */
 export async function availableReplacements(
   scope: ChurchScope,
-  options: { data: Audience; draft: Schedule; row: PositionRow },
+  options: { data: Audience; draft: Schedule; row: PositionRow; times: Plan['times'] },
 ) {
-  const { data, draft, row } = options;
-  const duty = coverageDuty({ draft, row, now: Date.now() });
-  if (!row.teamId || !duty) {
+  const { data, draft, row, times } = options;
+  if (!row.teamId) {
     return [];
   }
   const candidates = qualifiedReplacements(options);
@@ -73,7 +72,7 @@ export async function availableReplacements(
     return [];
   }
   const warnings = await candidateWarnings(scope, {
-    draft: { ...draft, times: duty.times },
+    draft: { ...draft, times },
     target: row,
     accounts: data.accounts,
     users: candidates.map((person) => person.userId),
@@ -95,10 +94,15 @@ export async function substituteChoices(
   ) {
     return null;
   }
-  const candidates = await availableReplacements(scope, options);
+  const duty = coverageDuty({ ...options, now: Date.now() });
+  if (!duty) {
+    return [];
+  }
+  const candidates = await availableReplacements(scope, { ...options, times: duty.times });
   return await Promise.all(
     candidates.map(async (person) => ({
       person,
+      times: duty.times,
       key: await digest(JSON.stringify([row.requestId, person.userId, person.membership])),
     })),
   );

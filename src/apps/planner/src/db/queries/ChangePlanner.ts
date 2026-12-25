@@ -585,6 +585,7 @@ export async function publishPlan(
     await notifyPlan(scope, {
       id: next.id,
       date: next.date,
+      times: next.times,
       version: next.version,
       next,
       previous,
@@ -606,6 +607,7 @@ async function changeStatus(
     .select({
       version: plan.version,
       date: plan.date,
+      times: plan.times,
       calendarUpdatedAt: plan.calendarUpdatedAt,
       cancelled: plan.cancelled,
       archived: plan.archived,
@@ -645,7 +647,12 @@ async function changeStatus(
     await db.update(publication).set(status).where(approved);
   }
   if (change.type === 'cancel' && change.cancelled && change.notify && visibilityChanged) {
-    await notifyPlan(scope, { id: change.id, date: draft.date, version: status.version });
+    await notifyPlan(scope, {
+      id: change.id,
+      date: draft.date,
+      times: draft.times,
+      version: status.version,
+    });
   }
   return 'ok';
 }

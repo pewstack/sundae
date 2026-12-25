@@ -1,6 +1,6 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq, sql } from 'drizzle-orm';
-import type { NoticeContent, PlanTime, ServiceOrder } from '../../contracts';
+import type { NoticeContent, Plan, PlanTime, ServiceOrder } from '../../contracts';
 import { dateAtOffset, maxDayOffset } from '../../Schedule';
 import { dutyTimes } from '../../Volunteers';
 import {
@@ -8,6 +8,7 @@ import {
   plannerPositionTable as position,
   plannerCommunicationRuleTable as rule,
 } from '../index';
+import { mailingDates, positionDates } from './Mailing';
 import { staffingAccess } from './Ministries';
 import { audience, enqueue, leads, manages, scheduledVolunteer } from './Notices';
 import type { Audience, Enqueue } from './Notices';
@@ -17,20 +18,18 @@ import { assignee, locksSchedule, positionsFor } from './Volunteers';
 
 export async function notifyReply(
   scope: ChurchScope,
-  input: {
+  input: Pick<Plan, 'date' | 'times' | 'starts' | 'serviceTypeId'> & {
     row: PositionRow;
     response: 'accepted' | 'declined' | 'replaced';
     data: Audience;
-    serviceTypeId: string;
-    date: string;
   },
 ) {
-  const { row, serviceTypeId, date, response } = input;
-  const { data } = input;
+  const { row, serviceTypeId, response, data } = input;
   const volunteer = assignee(row, data.accounts);
   if (!volunteer) {
     return;
   }
+  const dates = positionDates(input, row);
   await enqueue(
     scope,
     [...data.accounts.values()]
@@ -39,7 +38,7 @@ export async function notifyReply(
         person,
         event: JSON.stringify(['reply', row.requestId, response]),
         scope: { positions: [{ id: row.id, requestId: row.requestId }] },
-        content: { kind: response, dates: [date], name: volunteer.name, team: row.name },
+        content: { kind: response, dates, name: volunteer.name, team: row.name },
       })),
   );
 }
@@ -70,15 +69,12 @@ function changes(next: Published, previous?: Published) {
 
 export async function notifyPlan(
   scope: ChurchScope,
-  input: {
-    id: string;
-    date: string;
-    version: number;
+  input: Pick<Plan, 'id' | 'date' | 'times' | 'version'> & {
     next?: Published;
     previous?: Published;
   },
 ) {
-  const { id, date, version, next, previous } = input;
+  const { id, times, version, next, previous } = input;
   const data = await audience(scope);
   const positions = await positionsFor(scope, id);
   const rows = positions.filter(locksSchedule);
@@ -96,7 +92,7 @@ export async function notifyPlan(
         },
         content: {
           kind: next ? 'publication' : 'cancellation',
-          dates: [date],
+          dates: mailingDates(duties.map((row) => ({ row: input, times: dutyTimes(times, row) }))),
           changes: changedFields,
         },
       });

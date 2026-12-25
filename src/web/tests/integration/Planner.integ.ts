@@ -7009,13 +7009,16 @@ test.describe('Ministry teams', () => {
 
   test.describe('Signup sheets', () => {
     const date = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const splitTimes = draft.times.map((time, index) =>
+      index === 0 ? { ...time, dayOffset: 4 } : time,
+    );
+    const remainingDates = [4, 5].map((offset) =>
+      new Date(Date.parse(date) + offset * 86_400_000).toISOString().slice(0, 10),
+    );
 
     test('excludes past services from the history of a new signup', async () => {
       const { store, scope, target, schedule, candidates, board } = await setup();
-      const times = draft.times.map((time, index) =>
-        index === 0 ? { ...time, dayOffset: 4 } : time,
-      );
-      const split = { ...draft, version: 1, date, times };
+      const split = { ...draft, version: 1, date, times: splitTimes };
       expect(await store.save({ type: 'plan', plan: split })).toBe('ok');
       expect(await schedule({ type: 'sheet', ...target, version: 2, open: true })).toBe('ok');
       const profile = await readPersonalSchedule({ ...scope, userId: 'musician' });
@@ -7045,14 +7048,13 @@ test.describe('Ministry teams', () => {
     async function partialCover() {
       const fixture = await confirmed();
       const { scope, schedule, openings, ask, claim } = fixture;
-      expect(await schedule(ask, 'musician')).toBe('ok');
       // The first service has passed. Only two of the three remaining starts belong to this seat.
       const [first, earlier] = draft.times;
       if (!earlier || !first) {
         throw new Error('Missing services');
       }
       const later = { ...first, id: crypto.randomUUID(), dayOffset: 5 };
-      const other = { ...earlier, id: crypto.randomUUID(), dayOffset: 4 };
+      const other = { ...earlier, id: crypto.randomUUID(), dayOffset: 6 };
       const calls = draft.times.filter((slot) => slot.kind === 'rehearsal');
       const times = [
         earlier,
@@ -7069,6 +7071,7 @@ test.describe('Ministry teams', () => {
         JSON.stringify([earlier.id, first.id, later.id]),
         claim.positionId,
       ]);
+      expect(await schedule(ask, 'musician')).toBe('ok');
       const [offer] = (await openings('leader')) ?? [];
       expect(offer?.times.map((slot) => slot.kind)).toEqual(['service', 'rehearsal', 'service']);
       const answer = {
@@ -7082,8 +7085,11 @@ test.describe('Ministry teams', () => {
     }
 
     test('keeps past services with the original volunteer when a substitute accepts', async () => {
-      const { scope, schedule, personal, candidates, board, offer, answer } = await partialCover();
+      const { scope, schedule, personal, candidates, board, offer, answer, inbox } =
+        await partialCover();
       expect(await schedule(answer)).toBe('ok');
+      expect(await inbox('musician')).toMatchObject([{ kind: 'covered', dates: remainingDates }]);
+      expect(await inbox('editor')).toMatchObject([{ kind: 'replaced', dates: remainingDates }]);
       const other = board.find((position) => position.seat === 2);
       const pool = await candidates({ id: draft.id, version: 5, positionId: other?.id });
       expect(pool?.find((person) => person.userId === 'musician')?.lastScheduled).toBe(date);
@@ -7103,6 +7109,15 @@ test.describe('Ministry teams', () => {
       };
       expect(await events('musician')).toEqual([]);
       expect(await events('leader')).toEqual(offer?.times.map((slot) => slot.start));
+    });
+
+    test('shows only offered service dates when a substitute passes', async () => {
+      const { inbox, schedule, answer } = await partialCover();
+      expect(await inbox('leader')).toContainEqual(
+        expect.objectContaining({ kind: 'substitute', dates: remainingDates }),
+      );
+      expect(await schedule({ ...answer, response: 'declined' })).toBe('ok');
+      expect(await inbox('musician')).toMatchObject([{ kind: 'passed', dates: remainingDates }]);
     });
 
     test('keeps the original leader when a past service links to the position', async () => {
@@ -7374,6 +7389,10 @@ test.describe('Ministry teams', () => {
       expect(await policy('musician')).toBe('unavailable');
       expect(await policy('leader')).toBe('ok');
       expect(await schedule(ask, 'musician')).toBe('ok');
+      await scope.db.$client.query('UPDATE planner_plan SET date=$1, times=$2', [
+        date,
+        JSON.stringify(splitTimes),
+      ]);
       const reason = 'Family appointment';
       const withdraw = { type: 'withdraw', ...request, reason };
       expect(await schedule(withdraw)).toBe('conflict');
@@ -7391,7 +7410,9 @@ test.describe('Ministry teams', () => {
         declineReason: reason,
       });
       const notices = await inbox('leader');
+      const dates = [remainingDates[0]];
       expect(notices?.map((row) => row.kind).toSorted()).toEqual(['declined', 'signup']);
+      expect(notices?.map((row) => row.dates)).toEqual([dates, dates]);
       expect(JSON.stringify(notices)).not.toContain(reason);
       expect(await inbox('editor')).toMatchObject([{ kind: 'declined' }]);
       const [offer] = (await openings('leader')) ?? [];
@@ -7400,6 +7421,7 @@ test.describe('Ministry teams', () => {
         'ok',
       );
       expect(await position()).not.toHaveProperty('declineReason');
+      expect(await inbox('editor')).toMatchObject([{ kind: 'accepted', dates }]);
       expect(await inbox('leader')).toEqual([]);
     });
 
@@ -7487,6 +7509,72 @@ test.describe('Ministry teams', () => {
         messages,
       };
     }
+
+    async function multiDayPlan() {
+      const fixture = await arrange();
+      const { db, store } = fixture;
+      const services = ['11:00', '09:00', '14:00'].map((time, index) => ({
+        id: crypto.randomUUID(),
+        kind: 'service' as const,
+        dayOffset: index === 0 ? -1 : 1,
+        time,
+        label: '',
+      }));
+      const times = [...draft.times, ...services];
+      const moved = { ...draft, version: 2, times };
+      const impact = await previewReschedule({ db, ...north, plan: moved });
+      if (typeof impact === 'string') {
+        throw new TypeError(impact);
+      }
+      const review = { token: impact.token, reconfirm: false };
+      expect(await store.save({ type: 'plan', plan: moved, review })).toBe('ok');
+      return { ...fixture, serviceIds: services.map((time) => time.id) };
+    }
+
+    test('shows the assigned service date in an individual request on a multi-day plan', async () => {
+      const { schedule, recent, target, person, serviceIds } = await multiDayPlan();
+      const duties = { type: 'duties', ...target, version: 3, serviceId: serviceIds[0], calls: {} };
+      expect(await schedule(duties, 'editor')).toBe('ok');
+      expect(await schedule({ type: 'request', ...target, version: 4 })).toBe('ok');
+      const dates = ['2099-02-28'];
+      expect(await recent()).toMatchObject([{ kind: 'request', dates }]);
+      expect(await schedule({ type: 'remind', ...target, version: 5 })).toBe('ok');
+      expect(await recent()).toContainEqual(expect.objectContaining({ kind: 'reminder', dates }));
+      const personal = await readPersonalSchedule(person);
+      const requestId = personal?.duties[0]?.requestId;
+      const reply = { type: 'respond', id: draft.id, requestId, response: 'accepted' };
+      expect(await schedule(reply, 'musician')).toBe('ok');
+      expect(await recent('leader')).toMatchObject([{ kind: 'accepted', dates }]);
+    });
+
+    test('lists each assigned service date once on publication and cancellation', async () => {
+      const { db, schedule, recent, target, serviceIds } = await multiDayPlan();
+      const duties = {
+        type: 'duties',
+        ...target,
+        version: 3,
+        serviceId: null,
+        serviceIds,
+        calls: {},
+      };
+      expect(await schedule(duties, 'editor')).toBe('ok');
+      expect(await schedule({ type: 'request', ...target, version: 4 })).toBe('ok');
+      const dates = ['2099-02-28', '2099-03-02'];
+      expect(await recent()).toMatchObject([{ kind: 'request', dates }]);
+      const scope = { ...north, db, publisher: { id: 'editor', name: 'Sam' } };
+      const save = async (change: PlannerChange) => await changePlanner({ ...scope, change });
+      const { id } = draft;
+      expect(
+        await save({ type: 'publish', id, version: 5, serviceTypeVersion: 1, notify: true }),
+      ).toBe('ok');
+      expect(await recent()).toContainEqual(
+        expect.objectContaining({ kind: 'publication', dates }),
+      );
+      expect(await save({ type: 'cancel', id, version: 6, cancelled: true, notify: true })).toBe(
+        'ok',
+      );
+      expect(await recent()).toMatchObject([{ kind: 'cancellation', dates }]);
+    });
 
     async function grouped() {
       const fixture = await arrange();

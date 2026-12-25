@@ -1,6 +1,5 @@
 import { and, eq } from 'drizzle-orm';
 import type { Opportunity, PlannerResult, VolunteerChange } from '../../contracts';
-import { dateAtOffset } from '../../Schedule';
 import { dutyScopeError, remainingDuty, serviceScope } from '../../Volunteers';
 import type { plannerPlanTable as plan } from '../index';
 import {
@@ -9,6 +8,7 @@ import {
   plannerPositionTable as position,
 } from '../index';
 import { availableReplacements, coverageDuty, opportunities, substituteChoices } from './Coverage';
+import { mailingDates } from './Mailing';
 import { staffingAccess } from './Ministries';
 import type { Account, Audience } from './Notices';
 import { audience, canReopen, enqueue, identity } from './Notices';
@@ -90,13 +90,7 @@ async function refill(
       },
       content: {
         kind: 'request',
-        dates: [
-          ...new Set(
-            slot.times
-              .filter((time) => time.kind === 'service')
-              .map((time) => dateAtOffset(draft.date, time.dayOffset)),
-          ),
-        ].toSorted(),
+        dates: mailingDates([{ row: draft, times: slot.times }]),
         team: row.name,
         name: author.name,
         body: rule.settings.requestText,
@@ -119,13 +113,8 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
     .for('share');
   const policy = rule && rule.declinePolicy;
   const author = policy && assignee(policy, data.accounts);
-  if (
-    !rule ||
-    !policy ||
-    !author ||
-    !canReopen(data, teamId, author) ||
-    !coverageDuty({ draft, row, now: Date.now() })
-  ) {
+  const duty = coverageDuty({ draft, row, now: Date.now() });
+  if (!rule || !policy || !author || !canReopen(data, teamId, author) || !duty) {
     return;
   }
   const access = staffingAccess({
@@ -143,7 +132,8 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
   const offerId = crypto.randomUUID();
   await update(scope, row, { signupId: offerId });
   if (policy.mode === 'notify') {
-    const people = await availableReplacements(scope, context);
+    const people = await availableReplacements(scope, { ...context, times: duty.times });
+    const dates = mailingDates([{ row: draft, times: duty.times }]);
     await enqueue(
       scope,
       people.map((person) => ({
@@ -155,7 +145,7 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
           offerId,
           positions: [{ id: row.id, requestId: row.requestId }],
         },
-        content: { kind: 'signup', dates: [draft.date], team: row.name },
+        content: { kind: 'signup', dates, team: row.name },
       })),
     );
   }
@@ -204,10 +194,11 @@ async function askSubstitute(
 ): Promise<PlannerResult> {
   const { row, draft } = context;
   const choices = await substituteChoices(scope, context);
-  const person = choices?.find((choice) => choice.key === key)?.person;
-  if (!person) {
+  const choice = choices?.find((candidate) => candidate.key === key);
+  if (!choice) {
     return 'conflict';
   }
+  const { person, times } = choice;
   const offerId = crypto.randomUUID();
   await update(scope, row, { substitute: { id: offerId, ...identity(person) } });
   await enqueue(scope, [
@@ -215,7 +206,7 @@ async function askSubstitute(
       person,
       event: offerId,
       scope: { offerId, positions: [{ id: row.id, requestId: row.requestId }] },
-      content: { kind: 'substitute', team: row.name, dates: [draft.date] },
+      content: { kind: 'substitute', team: row.name, dates: mailingDates([{ row: draft, times }]) },
     },
   ]);
   return 'ok';
@@ -313,7 +304,11 @@ async function claim(
         person: owner,
         event: change.offerId,
         scope: { positions: [{ id: saved.id, requestId: saved.requestId }] },
-        content: { kind: decline ? 'passed' : 'covered', dates: [draft.date], team: row.name },
+        content: {
+          kind: decline ? 'passed' : 'covered',
+          dates: mailingDates([{ row: offer, times: offer.times }]),
+          team: row.name,
+        },
       },
     ]);
   }

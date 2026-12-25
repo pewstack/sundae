@@ -1,9 +1,10 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import type { Mailing, MailingReview, PlannerResult, PlanTime } from '../../contracts';
+import type { Mailing, MailingReview, Plan, PlannerResult, PlanTime } from '../../contracts';
 import { canSendForPosition } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { mailingSchema, sendSchema } from '../../validations/Communication';
+import { remainingDuty } from '../../Volunteers';
 import {
   plannerDeliveryTable as delivery,
   plannerPlanTable as plan,
@@ -14,7 +15,7 @@ import { staffingAccess } from './Ministries';
 import { audience, enqueue, identity, manages } from './Notices';
 import type { Account, Enqueue } from './Notices';
 import { readDuties } from './ReadSchedule';
-import type { ChurchScope } from './Volunteers';
+import type { ChurchScope, PositionRow } from './Volunteers';
 
 type Options = {
   db: Database;
@@ -25,7 +26,9 @@ type Options = {
 };
 type Duty = NonNullable<Awaited<ReturnType<typeof readDuties>>>['result'][number];
 
-export function mailingDates(duties: { row: { date: string }; times: PlanTime[] }[]) {
+export function mailingDates(
+  duties: { row: { date: string }; times: Pick<PlanTime, 'kind' | 'dayOffset'>[] }[],
+) {
   return [
     ...new Set(
       duties.flatMap(({ row, times }) =>
@@ -35,6 +38,11 @@ export function mailingDates(duties: { row: { date: string }; times: PlanTime[] 
       ),
     ),
   ].toSorted();
+}
+
+export function positionDates(draft: Pick<Plan, 'date' | 'times' | 'starts'>, row: PositionRow) {
+  const { times } = remainingDuty({ ...draft, ...row, now: Date.now() });
+  return mailingDates([{ row: draft, times }]);
 }
 
 function groupRecipients(options: {

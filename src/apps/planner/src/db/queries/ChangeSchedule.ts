@@ -26,6 +26,7 @@ import { changeAvailability } from './Availability';
 import { calendarRevision } from './Calendar';
 import { coverageDuty } from './Coverage';
 import { digest } from './Digest';
+import { positionDates } from './Mailing';
 import { ministries, staffingAccess, teamSlots } from './Ministries';
 import type { Recipient } from './Notices';
 import { enqueue, identity, preferences } from './Notices';
@@ -478,10 +479,10 @@ async function notifyRequest(
     accounts: Awaited<ReturnType<typeof roster>>;
     actor: Recipient;
     message: Booking;
-    date: string;
+    draft: Pick<Plan, 'date' | 'times' | 'starts'>;
   },
 ) {
-  const { target, accounts, actor, message, date } = input;
+  const { target, accounts, actor, message, draft } = input;
   const warning = scope.reviewedWarnings?.find((row) => row.id === target.id);
   const person = assignee(target, accounts);
   if (person) {
@@ -504,7 +505,10 @@ async function notifyRequest(
             },
           ],
         },
-        content: { kind: message.reminder ? 'reminder' : 'request', dates: [date] },
+        content: {
+          kind: message.reminder ? 'reminder' : 'request',
+          dates: positionDates(draft, target),
+        },
       },
     ]);
   }
@@ -550,7 +554,7 @@ async function apply(options: {
       accounts,
       actor,
       message: result.message,
-      date: draft.date,
+      draft,
     });
   }
   return result;
