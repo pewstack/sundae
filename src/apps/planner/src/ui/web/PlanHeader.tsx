@@ -125,6 +125,7 @@ function PlanMenu(props: {
         {props.rights.canEditDetails && !archived && (
           <ChangeDialog
             previewReschedule={props.previewReschedule}
+            published={Boolean(props.onPublished)}
             title={t('edit_plan')}
             hint={t('plan_hint')}
             submit={t('save_plan')}

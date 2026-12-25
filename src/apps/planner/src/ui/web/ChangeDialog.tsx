@@ -14,9 +14,10 @@ import {
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { Label } from '@sundae/design-system/components/label';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
+  PlanEdit,
   PlannerActions,
   PlannerChange,
   PlannerResult,
@@ -89,6 +90,29 @@ function ChangeFields(props: {
   );
 }
 
+function planTitle(plan: PlanEdit, types?: ServiceType[]) {
+  return plan.title || types?.find((type) => type.id === plan.serviceTypeId)?.name;
+}
+
+// A refresh can remove staffing access or replace the draft during review.
+function reviewError(options: {
+  change?: PlannerChange;
+  planVersion?: number;
+  previewReschedule?: PlannerActions['previewReschedule'];
+}) {
+  if (!options.previewReschedule) {
+    return 'reschedule_access';
+  }
+  if (
+    options.change?.type === 'plan' &&
+    options.planVersion !== undefined &&
+    options.planVersion !== options.change.plan.version
+  ) {
+    return 'conflict';
+  }
+  return null;
+}
+
 export function ChangeDialog(props: {
   title: string;
   hint: string;
@@ -98,6 +122,7 @@ export function ChangeDialog(props: {
   create: () => PlannerChange;
   types?: ServiceType[];
   planVersion?: number;
+  published?: boolean;
   previewReschedule?: PlannerActions['previewReschedule'];
   onSave: PlannerActions['change'];
   onDiscard?: () => void;
@@ -115,9 +140,26 @@ export function ChangeDialog(props: {
   });
   const [error, setError] = useState<Exclude<PlannerResult, 'ok'>>();
   const [review, setReview] = useState<RescheduleReview>();
-  const [reconfirm, setReconfirm] = useState(true);
+  const title = useRef<HTMLHeadingElement>(null);
   const pending = saving || guard.pending;
-  const blocked = review?.positions.some((row) => row.blocked);
+  const width = change?.type === 'plan' ? 'sm:max-w-2xl' : undefined;
+
+  const invalidReview =
+    review &&
+    reviewError({
+      change,
+      planVersion: props.planVersion,
+      previewReschedule: props.previewReschedule,
+    });
+  if (invalidReview) {
+    setReview(undefined);
+    setError(invalidReview);
+  }
+
+  function edit() {
+    setReview(undefined);
+    requestAnimationFrame(() => title.current?.focus());
+  }
 
   function update(next: PlannerChange) {
     setChange(next);
@@ -127,39 +169,37 @@ export function ChangeDialog(props: {
   }
 
   async function submitChange(input: PlannerChange) {
-    if (input.type !== 'plan') {
-      return await save(input);
-    }
-    if (review) {
-      return await save({ ...input, review: { token: review.token, reconfirm } });
-    }
     const result = await save(input);
-    if (result === 'review_schedule' && props.previewReschedule) {
+    if (result === 'review_schedule' && input.type === 'plan' && props.previewReschedule) {
       return await props.previewReschedule(input.plan).catch(() => 'failed' as const);
     }
     return result;
   }
 
-  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!change || pending || blocked) {
+  async function submit(input: PlannerChange) {
+    if (pending) {
       return;
     }
-    if (change.type === 'plan' && !validTimes(change.plan.times)) {
-      event.currentTarget.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
-      return;
-    }
-    const result = await guard.submit(submitChange(change));
+    const result = await guard.submit(submitChange(input));
     if (typeof result === 'object') {
       setError(undefined);
       setReview(result);
-      setReconfirm(true);
-      requestAnimationFrame(() => {
-        document.querySelector<HTMLElement>('#planner-reschedule')?.focus();
-      });
     } else if (result !== 'ok') {
-      setReview(undefined);
+      if (review) {
+        edit();
+      }
       setError(result);
+    }
+  }
+
+  function submitEdit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (change?.type === 'plan' && !validTimes(change.plan.times)) {
+      event.currentTarget.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
+    if (change) {
+      void submit(change);
     }
   }
 
@@ -183,61 +223,66 @@ export function ChangeDialog(props: {
       {guard.confirmation}
       <DialogContent
         data-private=""
-        className={change?.type === 'plan' ? 'sm:max-w-2xl' : undefined}
+        className={review ? 'sm:max-w-4xl sm:gap-4 sm:p-6' : width}
         onInteractOutside={(event) => {
           if (guard.dirty) {
             event.preventDefault();
           }
         }}
       >
-        <DialogHeader>
-          <DialogTitle>{props.title}</DialogTitle>
-          <DialogDescription>{props.hint}</DialogDescription>
-        </DialogHeader>
-        <form
-          aria-label={props.title}
-          data-unsaved={guard.dirty}
-          className="@container grid min-w-0 gap-3"
-          onSubmit={submit}
-        >
-          <fieldset disabled={pending} className="grid min-w-0 gap-3 empty:hidden">
-            {review && (
-              <ReschedulePreview review={review} reconfirm={reconfirm} onReconfirm={setReconfirm} />
-            )}
-            {!review && change && (
-              <ChangeFields change={change} types={props.types} error={error} update={update} />
-            )}
-          </fieldset>
-          {error && error !== 'duplicate_type' && error !== 'duplicate_template' && (
-            <Alert variant="destructive">{t(error)}</Alert>
-          )}
-          <DialogFooter>
-            {review && (
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  setReview(undefined);
-                }}
-              >
-                {t('edit_plan')}
-              </Button>
-            )}
-            <DialogClose asChild>
-              <Button disabled={pending} variant="outline">
-                {t('close')}
-              </Button>
-            </DialogClose>
-            <Button
-              type="submit"
-              loading={pending}
-              disabled={blocked}
-              variant={props.destructive ? 'destructive' : 'default'}
+        {review && change?.type === 'plan' ? (
+          <ReschedulePreview
+            review={review}
+            title={planTitle(change.plan, props.types) ?? props.title}
+            published={Boolean(props.published)}
+            pending={pending}
+            onBack={edit}
+            onApply={(reconfirm) => {
+              void submit({
+                ...change,
+                review: { token: review.token, reconfirm },
+              });
+            }}
+          />
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle ref={title} tabIndex={-1}>
+                {props.title}
+              </DialogTitle>
+              <DialogDescription>{props.hint}</DialogDescription>
+            </DialogHeader>
+            <form
+              aria-label={props.title}
+              data-unsaved={guard.dirty}
+              className="@container grid min-w-0 gap-3"
+              onSubmit={submitEdit}
             >
-              {review ? t('apply_reschedule') : (props.submit ?? props.title)}
-            </Button>
-          </DialogFooter>
-        </form>
+              <fieldset disabled={pending} className="grid min-w-0 gap-3 empty:hidden">
+                {change && (
+                  <ChangeFields change={change} types={props.types} error={error} update={update} />
+                )}
+              </fieldset>
+              {error && error !== 'duplicate_type' && error !== 'duplicate_template' && (
+                <Alert variant="destructive">{t(error)}</Alert>
+              )}
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button disabled={pending} variant="outline">
+                    {t('close')}
+                  </Button>
+                </DialogClose>
+                <Button
+                  type="submit"
+                  loading={pending}
+                  variant={props.destructive ? 'destructive' : 'default'}
+                >
+                  {props.submit ?? props.title}
+                </Button>
+              </DialogFooter>
+            </form>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import type { PlanEdit, PlanTime, RescheduleReview } from '../../contracts';
+import type { PlanEdit, PlanTime, ReschedulePosition, RescheduleReview } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { canAssignPosition, canSendForPosition } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
@@ -55,7 +55,7 @@ export function changedSchedule(current: Schedule, next: Schedule) {
   );
 }
 
-export function scheduleImpact(current: Draft, next: Schedule, positions: PositionRow[]) {
+export function scheduleImpact(current: Draft, next: PlanEdit, positions: PositionRow[]) {
   const before = timetable(current);
   const after = timetable(next);
   const duties = positions.map((row) => {
@@ -74,6 +74,7 @@ export function scheduleImpact(current: Draft, next: Schedule, positions: Positi
     // A replacement inherits the position's defaults, not the current person's exceptions.
     const defaults = { ...rules, attendance: null };
     const closeOffer =
+      current.serviceTypeId !== next.serviceTypeId ||
       changed ||
       ((row.substitute ?? row.signupId) &&
         row.attendance &&
@@ -191,7 +192,8 @@ export async function reviewImpact(
   const existing = await warnings(scope, { ...optionsForWarnings, side: 'previous' });
   const proposed = await warnings(scope, { ...optionsForWarnings, side: 'proposed' });
   const none = { overlap: false, unavailable: false };
-  const positions = impact.affected.map(({ row, previous, proposed: times }) => {
+  function describePosition(duty: Impact['duties'][number]): ReschedulePosition {
+    const { row, changed, closeOffer } = duty;
     const person = assignee(row, data.accounts);
     const old = existing.get(row.id);
     const next = proposed.get(row.id);
@@ -199,17 +201,27 @@ export async function reviewImpact(
       id: row.id,
       name: row.name,
       volunteer: person?.name ?? '',
-      status: person && row.status ? row.status : ('revoked' as const),
-      before: slotIds(previous),
-      after: slotIds(times),
-      substitute: Boolean(row.substitute),
+      status: person && row.status ? row.status : 'revoked',
+      before: slotIds(duty.previous),
+      after: slotIds(duty.proposed),
+      substitute: Boolean(row.substitute && closeOffer),
       existing: old?.warnings ?? none,
       proposed: next?.warnings ?? none,
       blocked:
+        changed &&
         row.status !== 'declined' &&
         (cancelled || !eligible.has(row.id) || !old?.active || !next?.active),
     };
-  });
+  }
+  const positions = impact.affected.map(describePosition);
+  // Only existing invitations and replies belong in the read-only group.
+  const unchanged = impact.duties
+    .filter(
+      ({ row, changed }) =>
+        !changed && (locksSchedule(row) || (!cancelled && row.status === 'declined')),
+    )
+    .map(describePosition)
+    .filter((entry) => entry.status !== 'revoked');
   const token = await digest(
     JSON.stringify([
       scope.churchId,
@@ -217,6 +229,7 @@ export async function reviewImpact(
       edit,
       impact.before,
       positions,
+      unchanged,
       [...existing],
       [...proposed],
       impact.duties.map(({ row }) => [
@@ -231,7 +244,16 @@ export async function reviewImpact(
       ]),
     ]),
   );
-  return { data, preview: { before: impact.before, after: impact.after, positions, token } };
+  return {
+    data,
+    preview: {
+      before: impact.before,
+      after: impact.after,
+      positions,
+      unchanged,
+      token,
+    },
+  };
 }
 
 function assignmentChange(row: PositionRow, reconfirm: boolean) {

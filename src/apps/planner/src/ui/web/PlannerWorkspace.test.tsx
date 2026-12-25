@@ -18,6 +18,7 @@ import type {
   PlannerResult,
   PlannerSnapshot,
   PlannerView,
+  ReschedulePosition,
   ScheduleAction,
   Team,
 } from '../../contracts';
@@ -187,6 +188,18 @@ function workspace(
       />
     </IntlProvider>
   );
+}
+
+async function editSchedule(options: {
+  change: PlannerActions['change'];
+  previewReschedule: PlannerActions['previewReschedule'];
+  publishedDraft?: boolean;
+}) {
+  const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+  const screen = await render(workspace(verify, { plan: sunday, ...options }));
+  await button('More actions').click();
+  await button('Edit plan').click();
+  return screen;
 }
 
 describe(OverviewWorkspace, () => {
@@ -416,53 +429,231 @@ describe(PlannerWorkspace, () => {
     expect(onOverview).toHaveBeenCalledExactlyOnceWith(period);
   });
 
-  it('reviews new conflicts and preserves edits when a reschedule becomes stale', async () => {
-    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
-    const change = vi
-      .fn<PlannerActions['change']>()
-      .mockResolvedValueOnce('review_schedule')
-      .mockResolvedValueOnce('conflict');
-    const previewReschedule = vi
-      .fn<NonNullable<PlannerActions['previewReschedule']>>()
-      .mockResolvedValue({
-        token: 'reviewed',
-        before: sunday,
-        after: { ...sunday, venue: 'Chapel' },
-        positions: [
-          {
-            id: 'seat',
-            name: 'Piano',
-            status: 'accepted',
-            volunteer: 'Sam',
-            blocked: false,
-            substitute: false,
-            before: ['late'],
-            after: ['late'],
-            existing: { unavailable: false, overlap: false },
-            proposed: { unavailable: true, overlap: true },
-          },
-        ],
+  describe('Rescheduling', () => {
+    const seat: ReschedulePosition = {
+      id: 'seat',
+      name: 'Piano',
+      status: 'accepted',
+      volunteer: 'Sam',
+      blocked: false,
+      substitute: false,
+      before: ['late'],
+      after: ['late'],
+      existing: { unavailable: false, overlap: false },
+      proposed: { unavailable: false, overlap: false },
+    };
+
+    it('reviews only the later start and keeps edits through both back steps', async () => {
+      const change = vi
+        .fn<PlannerActions['change']>()
+        .mockResolvedValueOnce('review_schedule')
+        .mockResolvedValueOnce('review_schedule')
+        .mockResolvedValueOnce('ok');
+      const previewReschedule = vi
+        .fn<NonNullable<PlannerActions['previewReschedule']>>()
+        .mockImplementation(
+          async (plan) =>
+            await Promise.resolve({
+              token: 'reviewed',
+              before: sunday,
+              after: plan,
+              positions: [seat],
+              unchanged: [
+                {
+                  ...seat,
+                  id: 'sound',
+                  name: 'Sound',
+                  volunteer: 'Jo',
+                  before: ['early'],
+                  after: ['early'],
+                },
+              ],
+            }),
+        );
+      await editSchedule({ change, previewReschedule, publishedDraft: true });
+      const time = page.getByRole('dialog').getByLabelText('Service time', { exact: true }).first();
+      await time.fill('11:30');
+      await button('Save draft').click();
+      const review = page.getByRole('dialog', { name: 'Review time change' });
+      await expect
+        .element(review.getByRole('heading', { name: 'Review time change' }))
+        .toHaveFocus();
+      await expect.element(review.getByText('11:00', { exact: true })).toBeVisible();
+      await expect.element(review.getByText('11:30', { exact: true })).toBeVisible();
+      await expect.element(review.getByText('09:00 start stays the same')).toBeVisible();
+      await expect.element(review.getByText('09:00 only')).toBeVisible();
+      await expect.element(review.getByText('Request a new reply · 1')).toBeVisible();
+      await expect
+        .element(review.getByText(messages.Planner.published_order_unchanged))
+        .toBeVisible();
+      const kept = review.getByText('Keep existing replies · 1');
+      await expect.element(review.getByText('Jo', { exact: true })).not.toBeVisible();
+      kept.element().closest('summary')?.focus();
+      await userEvent.keyboard('{Enter}');
+      await expect.element(review.getByText('Jo', { exact: true })).toBeVisible();
+      await expect.element(review.getByText('Sound', { exact: true })).toBeVisible();
+      await button('Review 1 request').click();
+      await expect.element(page.getByText('1 inbox notification')).toBeVisible();
+      await button('Back').click();
+      await button('Back').click();
+      await expect.element(time).toHaveValue('11:30');
+      expect(change).toHaveBeenCalledOnce();
+      await button('Save draft').click();
+      expect(previewReschedule).toHaveBeenCalledTimes(2);
+      await button('Review 1 request').click();
+      expect(change).toHaveBeenCalledTimes(2);
+      await button('Save and send 1 request').click();
+      expect(change).toHaveBeenLastCalledWith({
+        ...change.mock.calls[1]?.[0],
+        review: { token: 'reviewed', reconfirm: true },
       });
-    await render(workspace(verify, { plan: sunday, change, previewReschedule }));
-    await button('More actions').click();
-    await button('Edit plan').click();
-    await page.getByLabelText('Venue').fill('Chapel');
-    await button('Save draft').click();
-    await expect.element(page.getByText('Sam · Piano')).toBeVisible();
-    await expect.element(page.getByText('Availability conflict')).toBeVisible();
-    await expect.element(page.getByText('Overlapping assignment')).toBeVisible();
-    const reconfirm = page.getByRole('checkbox', { name: /Ask affected confirmed/u });
-    await expect.element(reconfirm).toBeChecked();
-    await reconfirm.click();
-    await button('Apply schedule changes').click();
-    expect(change).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        review: { token: 'reviewed', reconfirm: false },
-      }),
-    );
-    await expect.element(page.getByLabelText('Venue')).toHaveValue('Chapel');
-    await expect.element(page.getByText(messages.Planner.conflict)).toBeVisible();
-    await expect.element(button('Apply schedule changes')).not.toBeInTheDocument();
+    });
+
+    it('separates pending requests, updates and private changes and preserves stale edits', async () => {
+      const change = vi
+        .fn<PlannerActions['change']>()
+        .mockResolvedValueOnce('review_schedule')
+        .mockResolvedValueOnce('conflict');
+      await editSchedule({
+        change,
+        previewReschedule: vi
+          .fn<NonNullable<PlannerActions['previewReschedule']>>()
+          .mockResolvedValue({
+            token: 'reviewed',
+            before: sunday,
+            after: { ...sunday, venue: 'Chapel' },
+            positions: [
+              {
+                ...seat,
+                substitute: true,
+                proposed: { unavailable: true, overlap: true },
+              },
+              { ...seat, id: 'leader', name: 'Leader', status: 'pending' },
+              { ...seat, id: 'guitar', name: 'Guitar', status: 'assigned' },
+              { ...seat, id: 'drums', name: 'Drums', status: 'declined' },
+            ],
+            unchanged: [],
+          }),
+      });
+      await page.getByLabelText('Venue').fill('Chapel');
+      await button('Save draft').click();
+      await expect.element(page.getByText('Chapel')).toBeVisible();
+      await expect.element(page.getByText('Availability conflict')).toBeVisible();
+      await expect.element(page.getByText('Overlapping assignment')).toBeVisible();
+      await expect.element(page.getByText(messages.Planner.reschedule_substitute)).toBeVisible();
+      await expect.element(page.getByText('No notification · 2')).toBeVisible();
+      await expect.element(page.getByText('Stays private')).toBeVisible();
+      await expect.element(page.getByText('Position reopens')).toBeVisible();
+      await expect.element(button('Review 2 requests')).toBeVisible();
+      const reconfirm = page.getByRole('checkbox', {
+        name: /Ask affected confirmed/u,
+      });
+      await expect.element(reconfirm).toBeChecked();
+      await reconfirm.click();
+      await expect.element(page.getByText('Request a new reply · 1')).toBeVisible();
+      await expect.element(page.getByText('Notify without asking for a reply · 1')).toBeVisible();
+      await button('Review 2 notifications').click();
+      await expect.element(page.getByText('2 inbox notifications')).toBeVisible();
+      await expect.element(page.getByText(messages.Planner.notice_reconfirm)).toBeVisible();
+      await expect.element(page.getByText(messages.Planner.notice_rescheduled)).toBeVisible();
+      expect(change).toHaveBeenCalledOnce();
+      await button('Save and send 2 notifications').click();
+      expect(change).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          review: { token: 'reviewed', reconfirm: false },
+        }),
+      );
+      await expect.element(page.getByLabelText('Venue')).toHaveValue('Chapel');
+      await expect.element(page.getByText(messages.Planner.conflict)).toBeVisible();
+      await expect.element(button('Save and send 2 notifications')).not.toBeInTheDocument();
+    });
+
+    it('drops the private review when a refresh removes scheduling access', async () => {
+      const change = vi.fn<PlannerActions['change']>().mockResolvedValue('review_schedule');
+      const screen = await editSchedule({
+        change,
+        previewReschedule: vi
+          .fn<NonNullable<PlannerActions['previewReschedule']>>()
+          .mockResolvedValue({
+            token: 'reviewed',
+            before: sunday,
+            after: { ...sunday, venue: 'Chapel' },
+            positions: [{ ...seat, volunteer: 'Private volunteer' }],
+            unchanged: [],
+          }),
+      });
+      await page.getByLabelText('Venue').fill('Chapel');
+      await button('Save draft').click();
+      await button('Review 1 request').click();
+      await expect.element(page.getByText('Private volunteer')).toBeVisible();
+      const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+      await screen.rerender(workspace(verify, { plan: sunday, change }));
+      await expect.element(page.getByText('Private volunteer')).not.toBeInTheDocument();
+      await expect.element(page.getByText(messages.Planner.reschedule_access)).toBeVisible();
+      await expect.element(page.getByLabelText('Venue')).toHaveValue('Chapel');
+      expect(change).toHaveBeenCalledOnce();
+    });
+
+    it('saves private assignments without offering to send requests', async () => {
+      const change = vi
+        .fn<PlannerActions['change']>()
+        .mockResolvedValueOnce('review_schedule')
+        .mockResolvedValueOnce('ok');
+      await editSchedule({
+        change,
+        previewReschedule: vi
+          .fn<NonNullable<PlannerActions['previewReschedule']>>()
+          .mockResolvedValue({
+            token: 'private',
+            before: sunday,
+            after: { ...sunday, venue: 'Chapel' },
+            positions: [{ ...seat, status: 'assigned' }],
+            unchanged: [],
+          }),
+      });
+      await page.getByLabelText('Venue').fill('Chapel');
+      await button('Save draft').click();
+      await expect.element(page.getByText(messages.Planner.order_stays_draft)).toBeVisible();
+      await expect.element(page.getByText('No notification · 1')).toBeVisible();
+      await button('Save without notifying').click();
+      expect(change).toHaveBeenLastCalledWith(
+        expect.objectContaining({ review: expect.objectContaining({ token: 'private' }) }),
+      );
+    });
+
+    it('shows both dates, zones and rehearsal duties and blocks an expired assignment', async () => {
+      const change = vi.fn<PlannerActions['change']>().mockResolvedValue('review_schedule');
+      const duties = ['practice', 'late'];
+      await editSchedule({
+        change,
+        previewReschedule: vi
+          .fn<NonNullable<PlannerActions['previewReschedule']>>()
+          .mockImplementation(
+            async (plan) =>
+              await Promise.resolve({
+                token: 'blocked',
+                before: sunday,
+                after: plan,
+                positions: [{ ...seat, blocked: true, before: duties, after: duties }],
+                unchanged: [],
+              }),
+          ),
+      });
+      await page.getByLabelText('Service date').fill('2027-05-16');
+      await page.getByLabelText('Service time zone').selectOptions('UTC');
+      await page.getByLabelText('Rehearsal', { exact: true }).fill('19:45');
+      await button('Save draft').click();
+      const review = page.getByRole('dialog', { name: 'Review time change' });
+      await expect.element(review.getByText('Sunday, May 9, 2027')).toBeVisible();
+      await expect.element(review.getByText('Sunday, May 16, 2027')).toBeVisible();
+      await expect.element(review.getByText('America/New_York')).toBeVisible();
+      await expect.element(review.getByText('UTC')).toBeVisible();
+      await expect.element(review.getByText(/Rehearsal · 2027-05-08 · 19:00/u)).toBeVisible();
+      await expect.element(review.getByText(/Rehearsal · 2027-05-15 · 19:45/u)).toBeVisible();
+      await expect.element(review.getByText(messages.Planner.reschedule_blocked)).toBeVisible();
+      await expect.element(button('Save without notifying')).toBeDisabled();
+      expect(change).toHaveBeenCalledOnce();
+    });
   });
 
   it('falls back to Order when a linked panel is unavailable and drops its position on navigation', async () => {

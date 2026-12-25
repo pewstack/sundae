@@ -230,22 +230,25 @@ type Target = Pick<Plan, 'id' | 'version'>;
 
 export type PlanSource = Target & { source: 'draft' | 'published' };
 
+export type ReschedulePosition = {
+  id: string;
+  name: string;
+  volunteer: string;
+  status: TeamPosition['status'];
+  before: string[];
+  after: string[];
+  existing: Warnings;
+  proposed: Warnings;
+  blocked: boolean;
+  substitute: boolean;
+};
+
 export type RescheduleReview = {
   token: string;
   before: Pick<PlanEdit, 'date' | 'timezone' | 'venue' | 'times'>;
   after: Pick<PlanEdit, 'date' | 'timezone' | 'venue' | 'times'>;
-  positions: {
-    id: string;
-    name: string;
-    volunteer: string;
-    status: TeamPosition['status'];
-    before: string[];
-    after: string[];
-    existing: Warnings;
-    proposed: Warnings;
-    blocked: boolean;
-    substitute: boolean;
-  }[];
+  positions: ReschedulePosition[];
+  unchanged: ReschedulePosition[];
 };
 
 export type DraftSource =

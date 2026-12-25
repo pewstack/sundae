@@ -3656,6 +3656,79 @@ test.describe('Volunteer scheduling', () => {
       expect(await scheduleNotices(id)).toEqual([]);
     });
 
+    test('keeps the early reply and renews only the moved start for a volunteer serving twice', async () => {
+      const date = '2031-03-02';
+      const target = await create(date);
+      const { id } = target;
+      expect(await schedule({ ...target, type: 'request', version: 3 })).toBe('ok');
+      await accept(id);
+      const early = plan.times[1]?.id;
+      const position = crypto.randomUUID();
+      const request = crypto.randomUUID();
+      await store.db.$client.query(
+        `INSERT INTO planner_position
+        (church_id,plan_id,id,name,service_id,user_id,membership,status,responded_at,request_id)
+        SELECT church_id,plan_id,$1,'Leader',$2,user_id,membership,status,responded_at,$3
+        FROM planner_position WHERE id=$4`,
+        [position, early, request, target.positionId],
+      );
+      const move = (time: string) => ({
+        ...plan,
+        id,
+        date,
+        version: 5,
+        times: plan.times.map((slot) => (slot.id === serviceId ? { ...slot, time } : slot)),
+      });
+      const overlap = await previewMove(move('09:30'));
+      expect(overlap.positions).toMatchObject([{ proposed: { overlap: true } }]);
+      expect(overlap.unchanged).toMatchObject([{ proposed: { overlap: true } }]);
+      const edit = move('11:30');
+      const review = await previewMove(edit);
+      expect(review.positions).toMatchObject([
+        {
+          id: target.positionId,
+          after: expect.arrayContaining([serviceId]),
+          blocked: false,
+        },
+      ]);
+      expect(review.unchanged).toMatchObject([
+        {
+          id: position,
+          name: 'Leader',
+          volunteer: 'Max',
+          status: 'accepted',
+          before: expect.arrayContaining([early]),
+          proposed: { overlap: false },
+        },
+      ]);
+      expect(JSON.stringify(review)).not.toMatch(/membership|Private notes|@example/u);
+      expect(JSON.stringify(review)).not.toContain(request);
+      expect(await scheduleNotices(id)).toEqual([]);
+      expect(
+        await store.save({
+          type: 'plan',
+          plan: edit,
+          review: { token: review.token, reconfirm: true },
+        }),
+      ).toBe('ok');
+      const result = await personal();
+      expect(result?.duties.find((row) => row.name === 'Leader')).toMatchObject({
+        status: 'accepted',
+        requestId: request,
+      });
+      expect(await scheduleNotices(id)).toMatchObject([
+        {
+          kind: 'reconfirm',
+          team: 'Piano',
+          duties: expect.arrayContaining([
+            expect.objectContaining({
+              start: '2031-03-02 · 11:30 America/New_York',
+            }),
+          ]),
+        },
+      ]);
+    });
+
     test('reconfirms only affected positions and replaces stale reminders', async () => {
       const target = await create('2031-03-02');
       const { id } = target;
@@ -3705,6 +3778,8 @@ test.describe('Volunteer scheduling', () => {
       };
       const review = await previewMove(edit);
       expect(review.positions.map((row) => row.id)).toEqual([target.positionId]);
+      expect(review.unchanged).toMatchObject([{ id: other, status: 'accepted' }]);
+      expect(review.unchanged[0]?.after).not.toContain(call?.id);
       expect(
         await store.save({
           type: 'plan',

@@ -2040,15 +2040,19 @@ test.describe('Volunteer scheduling', () => {
     await editPlan(page);
     await dialog.getByLabel('Rehearsal', { exact: true }).fill('19:45');
     await dialog.getByRole('button', { name: 'Save draft' }).click();
-    await expect(dialog.getByRole('heading', { name: 'Review schedule changes' })).toBeVisible();
-    await expect(dialog).toContainText('Owner · Keys');
+    await expect(dialog.getByRole('heading', { name: 'Review time change' })).toBeVisible();
+    await expect(dialog.getByText('Owner', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Keys', { exact: true })).toBeVisible();
+    await expect(dialog.getByText(/The published order stays unchanged/u)).toBeVisible();
     await expect(dialog).toContainText('19:00');
     await expect(dialog).toContainText('19:45');
     await expect(dialog.getByRole('checkbox', { name: /Ask affected confirmed/u })).toBeChecked();
     expect(
       await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();
-    await dialog.getByRole('button', { name: 'Apply schedule changes' }).click();
+    await dialog.getByRole('button', { name: 'Review 1 request' }).press('Enter');
+    await expect(dialog.getByText('1 inbox notification')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Save and send 1 request' }).press('Enter');
     await expect(dialog).toBeHidden();
     await page.goto(inbox);
     await expect(page.getByText('19:45', { exact: true })).toBeVisible();
