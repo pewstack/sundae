@@ -7008,6 +7008,117 @@ test.describe('Ministry teams', () => {
   });
 
   test.describe('Signup sheets', () => {
+    const date = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+
+    test('excludes past services from the history of a new signup', async () => {
+      const { store, scope, target, schedule, candidates, board } = await setup();
+      const times = draft.times.map((time, index) =>
+        index === 0 ? { ...time, dayOffset: 4 } : time,
+      );
+      const split = { ...draft, version: 1, date, times };
+      expect(await store.save({ type: 'plan', plan: split })).toBe('ok');
+      expect(await schedule({ type: 'sheet', ...target, version: 2, open: true })).toBe('ok');
+      const profile = await readPersonalSchedule({ ...scope, userId: 'musician' });
+      const offer = profile?.opportunities?.[0];
+      const claim = { type: 'signup', ...target, version: offer?.version, offerId: offer?.offerId };
+      expect(await schedule(claim, 'musician')).toBe('ok');
+      const other = board.find((position) => position.id !== target.positionId);
+      const pool = await candidates({ id: draft.id, version: 4, positionId: other?.id });
+      const volunteer = pool?.find((person) => person.userId === 'musician');
+      expect(volunteer).toBeDefined();
+      expect(volunteer?.lastScheduled).toBeUndefined();
+
+      const next = {
+        ...draft,
+        id: crypto.randomUUID(),
+        date: new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10),
+      };
+      expect(await store.save({ type: 'plan', plan: next })).toBe('ok');
+      const input = { type: 'review', plans: [{ id: next.id, version: 1 }], choices: [] };
+      const review = await automaticSchedule({ ...scope, input });
+      if (typeof review === 'string' || !('seats' in review)) {
+        throw new Error('Missing proposal');
+      }
+      expect(review.seats[0]?.candidates).toMatchObject([{ userId: 'musician', workload: 1 }]);
+    });
+
+    async function partialCover() {
+      const fixture = await confirmed();
+      const { scope, schedule, openings, ask, claim } = fixture;
+      expect(await schedule(ask, 'musician')).toBe('ok');
+      // The first service has passed. Only two of the three remaining starts belong to this seat.
+      const [first, earlier] = draft.times;
+      if (!earlier || !first) {
+        throw new Error('Missing services');
+      }
+      const later = { ...first, id: crypto.randomUUID(), dayOffset: 5 };
+      const other = { ...earlier, id: crypto.randomUUID(), dayOffset: 4 };
+      const calls = draft.times.filter((slot) => slot.kind === 'rehearsal');
+      const times = [
+        earlier,
+        other,
+        { ...first, dayOffset: 4 },
+        ...calls.map((slot) => ({ ...slot, dayOffset: 4 })),
+        later,
+      ];
+      await scope.db.$client.query('UPDATE planner_plan SET date=$1, times=$2', [
+        date,
+        JSON.stringify(times),
+      ]);
+      await scope.db.$client.query('UPDATE planner_position SET service_ids=$1 WHERE id=$2', [
+        JSON.stringify([earlier.id, first.id, later.id]),
+        claim.positionId,
+      ]);
+      const [offer] = (await openings('leader')) ?? [];
+      expect(offer?.times.map((slot) => slot.kind)).toEqual(['service', 'rehearsal', 'service']);
+      const answer = {
+        ...claim,
+        type: 'answerSubstitute',
+        version: offer?.version,
+        offerId: offer?.offerId,
+        response: 'accepted',
+      };
+      return { ...fixture, offer, answer, pastId: earlier.id };
+    }
+
+    test('keeps past services with the original volunteer when a substitute accepts', async () => {
+      const { scope, schedule, personal, candidates, board, offer, answer } = await partialCover();
+      expect(await schedule(answer)).toBe('ok');
+      const other = board.find((position) => position.seat === 2);
+      const pool = await candidates({ id: draft.id, version: 5, positionId: other?.id });
+      expect(pool?.find((person) => person.userId === 'musician')?.lastScheduled).toBe(date);
+      expect(pool?.find((person) => person.userId === 'leader')?.lastScheduled).toBeUndefined();
+      expect(await personal()).toMatchObject({ duties: [] });
+      const replacement = await personal('leader');
+      expect(replacement?.duties[0]?.times).toEqual(offer?.times);
+      const events = async (userId: string) => {
+        const token = await changeCalendar({
+          ...scope,
+          userId,
+          locale: 'en',
+          operation: 'generate',
+        });
+        const feed = await readCalendar(scope.db, token ?? '');
+        return feed?.events.map((event) => event.start);
+      };
+      expect(await events('musician')).toEqual([]);
+      expect(await events('leader')).toEqual(offer?.times.map((slot) => slot.start));
+    });
+
+    test('keeps the original leader when a past service links to the position', async () => {
+      const { store, schedule, answer, pastId, personal } = await partialCover();
+      const item = { ...baptism(pastId), positionId: answer.positionId };
+      const order = { items: [item], targetMinutes: null };
+      expect(await store.save({ type: 'order', id: draft.id, version: 4, order })).toBe('ok');
+      expect(await schedule({ ...answer, version: 5 })).toBe('position_in_use');
+      const original = await personal();
+      expect(original?.duties[0]).toMatchObject({
+        status: 'accepted',
+        pendingSubstitute: answer.offerId,
+      });
+      expect(await personal('leader')).toMatchObject({ duties: [] });
+    });
+
     test('limits signup to eligible volunteers and rechecks the sheet, time and availability', async () => {
       const { schedule, openings, claim, open, scope, detail } = await sheet();
       const offers = await openings();

@@ -16,7 +16,7 @@ import type {
 } from '../../contracts';
 import { canChangeSchedule, canSendForPosition } from '../../permissions';
 import { scheduleChangeSchema } from '../../validations';
-import { remainingDuty, validDuties, validLeaders, sameServices } from '../../Volunteers';
+import { dutyScopeError, remainingDuty, validDuties } from '../../Volunteers';
 import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
@@ -389,26 +389,9 @@ async function changeDuties(options: {
   if (!validDuties(next, draft.times) || !activeSchedule(draft, next)) {
     return 'invalid';
   }
-  if (
-    target.teamId &&
-    positions.some(
-      (row) =>
-        row.id !== target.id &&
-        row.teamId === target.teamId &&
-        row.teamPositionId === target.teamPositionId &&
-        row.seat === target.seat &&
-        sameServices(row, next),
-    )
-  ) {
-    return 'duplicate_ministry';
-  }
-  if (
-    !validLeaders(
-      draft.order,
-      positions.map((row) => (row.id === target.id ? next : row)),
-    )
-  ) {
-    return 'position_in_use';
+  const error = dutyScopeError({ order: draft.order, positions, next });
+  if (error) {
+    return error;
   }
   await scope.db.update(position).set(fields).where(positionTarget(scope, target));
   return 'ok';
@@ -599,7 +582,7 @@ async function commitChange(scope: Scope, change: ScheduleChange): Promise<Resul
   });
   const result =
     'requestId' in change || 'offerId' in change
-      ? await volunteerReply(scope, { change, draft, row: target })
+      ? await volunteerReply(scope, { change, draft, row: target, positions })
       : await apply({ scope, change, draft, positions, target });
   if (result === 'ok' || typeof result === 'object') {
     const calendarChanged =

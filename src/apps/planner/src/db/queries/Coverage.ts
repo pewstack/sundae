@@ -23,10 +23,11 @@ type Schedule = Pick<Plan, 'id' | 'date' | 'timezone' | 'times' | 'starts' | 'se
 // A replacement takes the position's calls, never the previous person's attendance exceptions.
 export function coverageDuty(options: { draft: Schedule; row: PositionRow; now: number }) {
   const { draft, row, now } = options;
-  const duty = remainingDuty({ ...draft, ...row, attendance: null, now });
-  return duty.intervals.some((slot) => slot.sharedSlotId === null && slot.start > now)
-    ? duty
-    : null;
+  const times = draft.times.filter(
+    (slot) => slot.kind !== 'service' || (draft.starts[slot.id] ?? 0) > now,
+  );
+  const duty = remainingDuty({ ...draft, ...row, times, attendance: null, now });
+  return duty.times.some((slot) => slot.kind === 'service') ? duty : null;
 }
 
 function accessFor(options: { data: Audience; draft: Schedule; row: PositionRow }) {
@@ -63,7 +64,8 @@ export async function availableReplacements(
   options: { data: Audience; draft: Schedule; row: PositionRow },
 ) {
   const { data, draft, row } = options;
-  if (!row.teamId || !coverageDuty({ draft, row, now: Date.now() })) {
+  const duty = coverageDuty({ draft, row, now: Date.now() });
+  if (!row.teamId || !duty) {
     return [];
   }
   const candidates = qualifiedReplacements(options);
@@ -71,7 +73,7 @@ export async function availableReplacements(
     return [];
   }
   const warnings = await candidateWarnings(scope, {
-    draft,
+    draft: { ...draft, times: duty.times },
     target: row,
     accounts: data.accounts,
     users: candidates.map((person) => person.userId),

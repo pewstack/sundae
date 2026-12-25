@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
-import type { PlannerResult, VolunteerChange } from '../../contracts';
+import type { Opportunity, PlannerResult, VolunteerChange } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
-import { remainingDuty } from '../../Volunteers';
+import { dutyScopeError, remainingDuty, serviceScope } from '../../Volunteers';
 import type { plannerPlanTable as plan } from '../index';
 import {
   plannerCommunicationRuleTable as rules,
@@ -221,9 +221,53 @@ async function askSubstitute(
   return 'ok';
 }
 
+function serviceSelection(ids: string[]) {
+  return ids.length > 1
+    ? { serviceId: null, serviceIds: ids }
+    : { serviceId: ids[0] ?? null, serviceIds: null };
+}
+
+function claimServices(options: {
+  draft: Draft;
+  row: PositionRow;
+  positions: PositionRow[];
+  offer: Opportunity;
+}) {
+  const { draft, row, positions, offer } = options;
+  const offered = offer.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id);
+  const assigned =
+    serviceScope(row) ??
+    draft.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id);
+  const previous = assigned.filter((id) => !offered.includes(id));
+  if (!previous.length) {
+    return null;
+  }
+  const services = serviceSelection(offered);
+  // Keep the original acceptance for history without inheriting any remaining team calls.
+  const past = offer.substitute
+    ? {
+        ...row,
+        ...serviceSelection(previous),
+        id: crypto.randomUUID(),
+        calls: Object.fromEntries(
+          draft.times.filter((slot) => slot.kind !== 'service').map((slot) => [slot.id, false]),
+        ),
+        attendance: null,
+        substitute: null,
+      }
+    : undefined;
+  const error = dutyScopeError({
+    order: draft.order,
+    positions,
+    next: { ...row, ...services },
+    past,
+  });
+  return error ?? { services, past };
+}
+
 async function claim(
   scope: ChurchScope,
-  context: Context,
+  context: Context & { positions: PositionRow[] },
   change: Extract<VolunteerChange, { type: 'signup' | 'answerSubstitute' }>,
 ): Promise<PlannerResult> {
   const { row, draft, actor, data } = context;
@@ -238,12 +282,20 @@ async function claim(
   ) {
     return 'conflict';
   }
+  const coverage = decline ? null : claimServices({ ...context, offer });
+  if (typeof coverage === 'string') {
+    return coverage;
+  }
+  if (coverage?.past) {
+    await scope.db.insert(position).values(coverage.past);
+  }
   const saved = await update(
     scope,
     row,
     decline
       ? { substitute: null }
       : {
+          ...coverage?.services,
           ...identity(actor),
           requestId: crypto.randomUUID(),
           status: 'accepted',
@@ -293,7 +345,7 @@ function replyParticipants(context: Context, change: VolunteerChange) {
 
 export async function volunteerReply(
   scope: ChurchScope & { userId: string; locale: string },
-  input: { change: VolunteerChange; draft: Draft; row?: PositionRow },
+  input: { change: VolunteerChange; draft: Draft; row?: PositionRow; positions: PositionRow[] },
 ): Promise<PlannerResult> {
   const { row, draft, change } = input;
   if (!row || draft.cancelled) {
@@ -310,7 +362,7 @@ export async function volunteerReply(
   const context = { row, draft, actor, data, locale: scope.locale };
   await lockVolunteers(scope.db, replyParticipants(context, change));
   if (change.type === 'signup' || change.type === 'answerSubstitute') {
-    return await claim(scope, context, change);
+    return await claim(scope, { ...context, positions: input.positions }, change);
   }
   if (!remainingDuty({ ...draft, ...row, now: Date.now() }).times.length) {
     return 'conflict';

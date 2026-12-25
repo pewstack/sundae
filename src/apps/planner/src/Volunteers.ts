@@ -176,6 +176,40 @@ export function validLeaders(order: ServiceOrder, positions: Position[]) {
   });
 }
 
+export function dutyScopeError(options: {
+  order: ServiceOrder;
+  positions: Position[];
+  next: Position;
+  past?: DutyScope;
+}) {
+  const { order, positions, next, past } = options;
+  if (past && positions.length >= 100) {
+    return 'position_limit' as const;
+  }
+  if (
+    next.teamId &&
+    positions.some(
+      (row) =>
+        row.id !== next.id &&
+        row.teamId === next.teamId &&
+        row.teamPositionId === next.teamPositionId &&
+        row.seat === next.seat &&
+        (sameServices(row, next) || (past && sameServices(row, past))),
+    )
+  ) {
+    return 'duplicate_ministry' as const;
+  }
+  if (
+    !validLeaders(
+      order,
+      positions.map((row) => (row.id === next.id ? next : row)),
+    )
+  ) {
+    return 'position_in_use' as const;
+  }
+  return null;
+}
+
 export function teamLink(row: Pick<Position, 'teamId' | 'teamPositionId' | 'seat'>) {
   const { teamId, teamPositionId, seat } = row;
   return teamId && teamPositionId && seat ? { teamId, teamPositionId, seat } : {};
