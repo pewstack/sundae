@@ -17,7 +17,7 @@ import type {
 } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { dateAtOffset, localDate } from '../../Schedule';
-import { NewPlan } from './NewPlan';
+import { CreationWorkspace, initialPlanDay, NewPlan } from './NewPlan';
 import { PlanDetail } from './PlanDetail';
 import { PlanList } from './PlanList';
 import { GuardedActivity } from './PlannerGuard';
@@ -293,7 +293,7 @@ function IndexHeader(
         <div className="flex flex-wrap items-center justify-end gap-2">
           {props.refresh}
           {setup && view && initial && props.rights.canCreate && (
-            <NewPlan initial={initial} types={types} day={view.day} onSave={props.onSave} />
+            <NewPlan initial={initial} day={initialPlanDay(view, snapshot)} />
           )}
           {setup && (!view || !initial) && props.rights.canManageTypes && (
             <TypeEditor timezone={snapshot.timezone} onSave={props.onSave} />
@@ -352,17 +352,6 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       }
       if (change.type === 'saveTemplate') {
         props.onTemplates();
-      } else if (change.type === 'useTemplate') {
-        const template = templates?.find((item) => item.id === change.id);
-        props.onNavigate({
-          tab:
-            dateAtOffset(change.date, template?.lastDayOffset ?? 0) <
-            localDate(template?.timezone ?? snapshot.timezone)
-              ? 'past'
-              : 'upcoming',
-          plan: change.newId,
-          page: 0,
-        });
       } else if (view) {
         const next = afterChange(change, view, snapshot);
         if (next) {
@@ -496,7 +485,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           navigation={props.navigation}
         />
       )}
-      {templates && <Templates templates={templates} types={types} rights={rights} onSave={save} />}
+      {templates && <Templates templates={templates} types={types} rights={rights} />}
       {section === 'service_types' && (
         <ServiceTypes types={types} canEdit={rights.canManageTypes} onSave={save} />
       )}
@@ -508,6 +497,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
 function Workspace(props: ContentProps) {
   const t = useTranslations('Planner');
   const access = useAccess(props.actions, props.snapshot);
+  const handleRepeat = props.actions.repeat;
   if (access.status === 'unavailable') {
     return <PlannerUnavailable />;
   }
@@ -528,7 +518,32 @@ function Workspace(props: ContentProps) {
           </Button>
         </Alert>
       )}
-      <WorkspaceContent {...props} access={access} />
+      <CreationWorkspace
+        types={props.snapshot.types}
+        disconnected={disconnected}
+        draft={props.rights.canCreate && !props.view?.published ? props.actions.draft : undefined}
+        onRevoke={() => {
+          access.revoke();
+        }}
+        onRepeat={handleRepeat}
+        onSave={async (change) => {
+          const result = await props.actions.change(change);
+          if (result === 'ok') {
+            const next = afterChange(
+              change,
+              props.view ?? { tab: 'upcoming', page: 0 },
+              props.snapshot,
+            );
+            if (next) {
+              props.onNavigate(next);
+            }
+          }
+          return result;
+        }}
+        onPeriod={(period) => props.onOverview?.(period)}
+      >
+        <WorkspaceContent {...props} access={access} />
+      </CreationWorkspace>
     </>
   );
 }

@@ -76,8 +76,47 @@ async function editPlan() {
               'planner.creation': ['write'],
             })}
             view={{ tab: 'upcoming', page: 0 }}
-            snapshot={{ types: [service], plans: [], timezone: 'UTC', hasNext: false }}
-            actions={{ verify, change: vi.fn<PlannerActions['change']>() }}
+            snapshot={{
+              types: [service],
+              plans: [],
+              timezone: 'UTC',
+              hasNext: false,
+            }}
+            actions={{
+              verify,
+              change: vi.fn<PlannerActions['change']>(),
+              draft: vi.fn<NonNullable<PlannerActions['draft']>>().mockResolvedValue({
+                plans: [],
+                templates: [],
+                source: { kind: 'blank' },
+                preview: {
+                  fingerprint: 'defaults',
+                  items: 0,
+                  manual: 0,
+                  plan: {
+                    id: 'new',
+                    version: 0,
+                    serviceTypeId: service.id,
+                    date: '2030-03-03',
+                    timezone: 'UTC',
+                    venue: '',
+                    title: '',
+                    notes: '',
+                    scripture: '',
+                    theme: '',
+                    times: [
+                      {
+                        id: 'time',
+                        kind: 'service',
+                        time: service.time,
+                        dayOffset: 0,
+                        label: '',
+                      },
+                    ],
+                  },
+                },
+              }),
+            }}
             getMemberLink={() => ''}
             onNavigate={vi.fn<() => void>()}
             onRefresh={vi.fn<() => void>()}
@@ -88,6 +127,7 @@ async function editPlan() {
     </NextIntlClientProvider>,
   );
   await button('New plan').click();
+  await page.getByText('More details and schedule').click();
   const notes = page.getByRole('textbox', { name: 'Notes' });
   await notes.fill('Private draft');
   return { notes, verify };

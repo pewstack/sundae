@@ -5,24 +5,7 @@ import { NativeSelect, NativeSelectOption } from '@sundae/design-system/componen
 import { Textarea } from '@sundae/design-system/components/textarea';
 import { useTranslations } from 'use-intl';
 import type { PlanEdit, ServiceType } from '../../contracts';
-import { localDate } from '../../Schedule';
 import { ScheduleFields } from './ScheduleFields';
-
-export function newPlan(type: ServiceType): PlanEdit {
-  return {
-    id: crypto.randomUUID(),
-    version: 0,
-    serviceTypeId: type.id,
-    title: '',
-    theme: '',
-    scripture: '',
-    notes: '',
-    venue: type.venue,
-    date: localDate(type.timezone),
-    timezone: type.timezone,
-    times: [{ id: crypto.randomUUID(), kind: 'service', dayOffset: 0, time: type.time, label: '' }],
-  };
-}
 
 function LocationFields(props: {
   venue: string;
@@ -106,6 +89,93 @@ export function TypeFields(props: {
   );
 }
 
+type DetailProps = {
+  value: PlanEdit;
+  onChange: (value: PlanEdit) => void;
+};
+
+export function PlanTopics(props: DetailProps) {
+  const t = useTranslations('Planner');
+  const plan = props.value;
+  return (
+    <>
+      <Field label={t('theme')}>
+        <Input
+          name="theme"
+          maxLength={200}
+          value={plan.theme}
+          onChange={(event) => {
+            props.onChange({ ...plan, theme: event.target.value });
+          }}
+        />
+      </Field>
+      {(['series', 'season', 'speaker', 'worshipLeader'] as const).map((field) => (
+        <Field key={field} label={t(field)}>
+          <Input
+            name={field}
+            maxLength={160}
+            value={plan[field] ?? ''}
+            onChange={(event) => {
+              props.onChange({ ...plan, [field]: event.target.value });
+            }}
+          />
+        </Field>
+      ))}
+    </>
+  );
+}
+
+export function PlanSchedule(props: DetailProps) {
+  const plan = props.value;
+  return (
+    <>
+      <LocationFields
+        venue={plan.venue}
+        timezone={plan.timezone}
+        onChange={(value) => {
+          props.onChange({ ...plan, ...value });
+        }}
+      />
+      <ScheduleFields
+        date={plan.date}
+        times={plan.times}
+        onChange={(times) => {
+          props.onChange({ ...plan, times });
+        }}
+      />
+    </>
+  );
+}
+
+export function PlanNotes(props: DetailProps) {
+  const t = useTranslations('Planner');
+  const plan = props.value;
+  return (
+    <>
+      <Field label={t('scripture')}>
+        <Input
+          name="scripture"
+          maxLength={500}
+          value={plan.scripture}
+          onChange={(event) => {
+            props.onChange({ ...plan, scripture: event.target.value });
+          }}
+        />
+      </Field>
+      <Field label={t('notes')}>
+        <Textarea
+          name="notes"
+          maxLength={10_000}
+          value={plan.notes}
+          onChange={(event) => {
+            props.onChange({ ...plan, notes: event.target.value });
+          }}
+        />
+      </Field>
+    </>
+  );
+}
+
 export function PlanFields(props: {
   types: ServiceType[];
   value: PlanEdit;
@@ -115,25 +185,6 @@ export function PlanFields(props: {
   const plan = props.value;
   const current = props.types.find((type) => type.id === plan.serviceTypeId);
 
-  function selectType(id: string) {
-    const next = props.types.find((type) => type.id === id);
-    if (!next || plan.version || !current) {
-      props.onChange({ ...plan, serviceTypeId: id });
-      return;
-    }
-    // Apply defaults only to fields that still match the original type.
-    props.onChange({
-      ...plan,
-      serviceTypeId: id,
-      venue: plan.venue === current.venue ? next.venue : plan.venue,
-      timezone: plan.timezone === current.timezone ? next.timezone : plan.timezone,
-      times: plan.times.map((slot) =>
-        slot.kind === 'service' && slot.dayOffset === 0 && slot.time === current.time
-          ? { ...slot, time: next.time }
-          : slot,
-      ),
-    });
-  }
   return (
     <>
       <div className="grid gap-3 @sm:grid-cols-2">
@@ -142,7 +193,7 @@ export function PlanFields(props: {
             name="serviceTypeId"
             value={plan.serviceTypeId}
             onChange={(event) => {
-              selectType(event.target.value);
+              props.onChange({ ...plan, serviceTypeId: event.target.value });
             }}
           >
             {props.types.map((type) => (
@@ -174,63 +225,10 @@ export function PlanFields(props: {
             }}
           />
         </Field>
-        <Field label={t('theme')}>
-          <Input
-            name="theme"
-            maxLength={200}
-            value={plan.theme}
-            onChange={(event) => {
-              props.onChange({ ...plan, theme: event.target.value });
-            }}
-          />
-        </Field>
-        {(['series', 'season', 'speaker', 'worshipLeader'] as const).map((field) => (
-          <Field key={field} label={t(field)}>
-            <Input
-              name={field}
-              maxLength={160}
-              value={plan[field] ?? ''}
-              onChange={(event) => {
-                props.onChange({ ...plan, [field]: event.target.value });
-              }}
-            />
-          </Field>
-        ))}
+        <PlanTopics value={plan} onChange={props.onChange} />
       </div>
-      <LocationFields
-        venue={plan.venue}
-        timezone={plan.timezone}
-        onChange={(value) => {
-          props.onChange({ ...plan, ...value });
-        }}
-      />
-      <ScheduleFields
-        date={plan.date}
-        times={plan.times}
-        onChange={(times) => {
-          props.onChange({ ...plan, times });
-        }}
-      />
-      <Field label={t('scripture')}>
-        <Input
-          name="scripture"
-          maxLength={500}
-          value={plan.scripture}
-          onChange={(event) => {
-            props.onChange({ ...plan, scripture: event.target.value });
-          }}
-        />
-      </Field>
-      <Field label={t('notes')}>
-        <Textarea
-          name="notes"
-          maxLength={10_000}
-          value={plan.notes}
-          onChange={(event) => {
-            props.onChange({ ...plan, notes: event.target.value });
-          }}
-        />
-      </Field>
+      <PlanSchedule value={plan} onChange={props.onChange} />
+      <PlanNotes value={plan} onChange={props.onChange} />
     </>
   );
 }

@@ -26,6 +26,7 @@ import {
   plannerTemplateTable as template,
 } from '../index';
 import { calendarRevision } from './Calendar';
+import { prepareDraft } from './Draft';
 import { draftPositions } from './Ministries';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
@@ -655,6 +656,28 @@ async function applyChange(scope: Editor, change: PlannerChange): Promise<Planne
     return await saveType(scope, change.serviceType);
   }
   if (change.type === 'plan') {
+    const { basis, plan: edit } = change;
+    if (basis) {
+      if (change.review || edit.version !== 0) {
+        return 'invalid';
+      }
+      const [type] = await db
+        .select()
+        .from(serviceType)
+        .where(and(eq(serviceType.churchId, churchId), eq(serviceType.id, edit.serviceTypeId)))
+        .for('share');
+      if (!type) {
+        return 'conflict';
+      }
+      const base = await prepareDraft(scope, { type, plan: edit, basis });
+      if (typeof base === 'string') {
+        return base;
+      }
+      if (base.date === edit.date) {
+        return 'invalid';
+      }
+      return await savePlan(scope, { ...edit, ...copySchedule(base.schedule) });
+    }
     return await savePlan(scope, change.plan, change.review);
   }
   if (

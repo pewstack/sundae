@@ -3,8 +3,8 @@ import { Button } from '@sundae/design-system/components/button';
 import { cn } from '@sundae/design-system/lib/utils';
 import { BanIcon, ChevronDownIcon, ChevronRightIcon, UsersIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { PlannerActions, PlannerSnapshot, PlannerView, PlanSummary } from '../../contracts';
-import { NewPlan } from './NewPlan';
+import type { PlannerSnapshot, PlannerView, PlanSummary } from '../../contracts';
+import { initialPlanDay, NewPlan } from './NewPlan';
 import { SeriesArt } from './SeriesArt';
 import type { PlanNavigation } from './usePlanNavigation';
 
@@ -124,7 +124,6 @@ export function PlanGroups(props: {
   view: PlannerView;
   canViewDrafts: boolean;
   canCreate: boolean;
-  onSave: PlannerActions['change'];
   navigation: PlanNavigation;
 }) {
   const t = useTranslations('Planner');
@@ -167,13 +166,7 @@ export function PlanGroups(props: {
                 </Button>
               </h2>
               {props.canCreate && type && (
-                <NewPlan
-                  compact
-                  initial={type}
-                  types={types}
-                  day={props.view.day}
-                  onSave={props.onSave}
-                />
+                <NewPlan compact initial={type} day={initialPlanDay(props.view, props.snapshot)} />
               )}
             </div>
             <div id={group} hidden={!expanded}>

@@ -2,7 +2,7 @@ import type { Database } from '@sundae/libs/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, PlanTime, Recurrence } from '../../contracts';
 import { recurrenceDates } from '../../MultiWeek';
-import { copySchedule, revisionIds, validOrderScope } from '../../Order';
+import { copySchedule } from '../../Order';
 import { mayAssign } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { batchSchema } from '../../validations';
@@ -10,12 +10,10 @@ import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
   plannerServiceTypeTable as service,
-  plannerTemplateTable as template,
 } from '../index';
 import { digest } from './Digest';
-import { draftPositions } from './Ministries';
+import { draftBasis, prepareDraft } from './Draft';
 import type { Scope } from './Music';
-import { reusableOrder } from './Music';
 import { rotate } from './Rotation';
 
 type ScopeWithReview = Scope & { fingerprint?: string };
@@ -72,10 +70,12 @@ async function insertDrafts(
       season,
       timezone,
       venue,
-      title: '',
-      theme: '',
-      scripture: '',
-      notes: '',
+      title: input.draft?.plan.title ?? '',
+      speaker: input.draft?.plan.speaker,
+      worshipLeader: input.draft?.plan.worshipLeader,
+      theme: input.draft?.plan.theme ?? '',
+      scripture: input.draft?.plan.scripture ?? '',
+      notes: input.draft?.plan.notes ?? '',
       ...lessons?.[date],
       ...copySchedule(schedule),
     }));
@@ -108,25 +108,25 @@ async function repeat(
     .where(and(eq(service.churchId, churchId), eq(service.id, serviceTypeId)))
     // Team edits may add a foreign key to this type while a batch waits for their roster.
     .for('no key update');
-  const [base] = templateId
-    ? await db
-        .select()
-        .from(template)
-        .where(
-          and(
-            eq(template.churchId, churchId),
-            eq(template.id, templateId),
-            eq(template.serviceTypeId, serviceTypeId),
-          ),
-        )
-    : [];
-  if (!type || (templateId && !base)) {
+  if (!type) {
     return 'unavailable';
   }
-  const { timezone, venue } = base ?? type;
-  const times = base?.times ?? [
-    { id: type.id, kind: 'service' as const, time: type.time, dayOffset: 0, label: '' },
-  ];
+  const { draft } = input;
+  if (draft && (draft.plan.date !== input.first || templateId)) {
+    return 'invalid';
+  }
+  const base = draft
+    ? await prepareDraft(scope, { type, ...draft })
+    : await draftBasis(
+        scope,
+        type,
+        templateId ? { kind: 'template', id: templateId } : { kind: 'blank' },
+      );
+  if (typeof base === 'string') {
+    return !draft && base === 'conflict' ? 'unavailable' : base;
+  }
+  const { timezone, venue, manual, schedule } = base;
+  const { times } = schedule;
   const existing = await db
     .select({ date: plan.date })
     .from(plan)
@@ -143,37 +143,9 @@ async function repeat(
   if (error) {
     return error;
   }
-  const source = base ?? {
-    teamCalls: {},
-    positions: undefined,
-    order: { items: [], targetMinutes: null },
-  };
-  const order = await reusableOrder(scope, source.order);
-  // Every date receives the same order with a one-to-one remapping of service IDs.
-  if (!validOrderScope(order, times)) {
-    return 'invalid_order';
-  }
-  const positions = await draftPositions(scope, { serviceTypeId, positions: source.positions });
-  if (typeof positions === 'string') {
-    return positions;
-  }
-  const { teamCalls } = source;
-  const definitions = positions.map(({ id: _id, ...definition }) => definition);
-  const manual = revisionIds(source.order).length - revisionIds(order).length;
   const { lessons, ...rule } = input;
   const review: BatchReview = {
-    fingerprint: await digest(
-      JSON.stringify([
-        churchId,
-        rule,
-        type.version,
-        pending,
-        times,
-        teamCalls,
-        revisionIds(order),
-        definitions,
-      ]),
-    ),
+    fingerprint: await digest(JSON.stringify([churchId, rule, base.fingerprint, pending])),
     schedule: { timezone, venue, times, manual },
     dates: dates.map((date) => ({ date, skip: taken.has(date) ? 'duplicate_date' : undefined })),
   };
@@ -191,7 +163,7 @@ async function repeat(
     pending,
     timezone,
     venue,
-    schedule: { times, order, positions, teamCalls },
+    schedule,
   });
   return 'ok';
 }

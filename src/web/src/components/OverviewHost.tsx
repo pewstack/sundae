@@ -27,6 +27,7 @@ export function OverviewHost(
   const { planLink, columnPath } = overviewLinks(root, props);
   const { actions } = props;
   const handleCreate = actions?.create;
+  const handleDraft = actions?.draft;
   const handleAutomatic = actions?.automatic;
   // A background refresh can replace the actions while a rotation is still pending.
   const [denied, revoke] = useReducer(
@@ -54,6 +55,7 @@ export function OverviewHost(
       {...props}
       actions={
         actions && {
+          draft: handleDraft && (async (request) => await guard(handleDraft(request))),
           create:
             handleCreate &&
             (async (change) => {

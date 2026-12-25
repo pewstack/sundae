@@ -24,6 +24,7 @@ import {
   readCopySources,
   readPersonalSchedule,
   readPlanner,
+  readDraft,
   readPlannerMusic,
   saveCompletion,
 } from '@sundae/app-planner/queries';
@@ -168,6 +169,38 @@ function openWorkspace() {
 
 describe(getPlannerAccess, () => {
   beforeEach(openWorkspace);
+
+  it('rechecks draft creation access from Services and Compare weeks', async () => {
+    vi.mocked(readOverview).mockResolvedValue(overview);
+    const { actions } = await getPlannerAccess(params, list);
+    const comparison = await getOverviewAccess(params, period);
+    const request = { serviceTypeId: active.serviceTypeId };
+    await actions.draft?.(request);
+    grant(drafts);
+    await expect(actions.draft?.(request)).resolves.toBeNull();
+    await expect(comparison.actions?.draft?.(request)).resolves.toBeNull();
+    expect(readDraft).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ churchId: church.id, request }),
+    );
+    await expect(
+      actions.repeat?.({
+        type: 'repeat',
+        ...request,
+        first: list.day,
+        end: { count: 2 },
+        weeks: 1,
+        season: '',
+        series: '',
+      }),
+    ).resolves.toBe('unavailable');
+    expect(planBatch).not.toHaveBeenCalled();
+  });
+
+  it('omits draft creation actions from the published view', async () => {
+    const published = await getPlannerAccess(params, member);
+    expect(published.actions.draft).toBeUndefined();
+    expect(published.actions.repeat).toBeUndefined();
+  });
 
   it('restricts rescheduling to the selected draft and current account', async () => {
     grant({ ...coordinator, 'planner.drafts': ['read', 'write'], 'planner.requests': ['write'] });

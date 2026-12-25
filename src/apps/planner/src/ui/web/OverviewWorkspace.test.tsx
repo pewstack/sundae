@@ -23,6 +23,7 @@ import { filteredPlans, overviewMusic, roleCoverage, serviceSummary } from '../.
 import { newItem } from '../../Order';
 import { plannerRights } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
+import { blankDraft } from './DraftFixture';
 import type { OverviewFilters } from './OverviewControls';
 import { OverviewWorkspace } from './OverviewWorkspace';
 
@@ -523,6 +524,7 @@ describe(OverviewWorkspace, () => {
     const { locale, frequency, offset } = entry;
     const labels = locales[locale].Planner;
     const actions = {
+      draft: blankDraft(sunday),
       batch: vi.fn<OverviewActions['batch']>().mockResolvedValue({
         fingerprint: 'review',
         dates: [{ date: period.from }],

@@ -17,6 +17,7 @@ import french from '../../locales/fr.json';
 import russian from '../../locales/ru.json';
 import swedish from '../../locales/sv.json';
 import { plannerRights } from '../../permissions';
+import { blankDraft } from './DraftFixture';
 import { PlanList } from './PlanList';
 import { PlannerWorkspace } from './PlannerWorkspace';
 import type { Navigate } from './usePlanNavigation';
@@ -108,6 +109,7 @@ function index(options: {
           view={route}
           snapshot={options.snapshot ?? snapshot}
           actions={{
+            draft: blankDraft(evening),
             verify: vi
               .fn<PlannerActions['verify']>()
               .mockResolvedValue({ music: false, changed: false }),
@@ -529,7 +531,7 @@ describe(PlanList, () => {
     await page.getByRole('tab', { name: 'Compare weeks' }).click();
     expect(onOverview).toHaveBeenCalledExactlyOnceWith({ serviceTypeId: undefined });
     await page.getByRole('button', { name: 'New plan for Evening prayer' }).click();
-    const dialog = page.getByRole('dialog', { name: 'New plan' });
+    const dialog = page.getByRole('form', { name: 'New plan' });
     await expect
       .element(dialog.getByRole('combobox', { name: 'Service type' }))
       .toHaveValue(evening.id);

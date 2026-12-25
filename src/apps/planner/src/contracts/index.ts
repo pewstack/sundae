@@ -248,6 +248,37 @@ export type RescheduleReview = {
   }[];
 };
 
+export type DraftSource =
+  | { kind: 'previous'; id: string; version: number }
+  | { kind: 'template'; id: string }
+  | { kind: 'blank' };
+
+export type DraftBasis = { source: DraftSource; fingerprint: string };
+
+export type DraftRequest = {
+  serviceTypeId: string;
+  source?: DraftSource;
+  refresh?: boolean;
+  day?: string;
+};
+
+export type DraftOptions = {
+  plans: (Target & Pick<PlanEdit, 'title' | 'date'>)[];
+  templates: { id: string; name: string }[];
+  source: DraftSource;
+  preview:
+    | {
+        plan: PlanEdit;
+        fingerprint: string;
+        items: number;
+        positions?: number;
+        manual: number;
+      }
+    | Exclude<PlannerResult, 'ok'>;
+};
+
+export type DraftAction = (request: DraftRequest) => Promise<DraftOptions | null>;
+
 export type PlannerChange =
   | (Target & {
       type: 'publish';
@@ -256,7 +287,12 @@ export type PlannerChange =
       reviewedLeaders?: string[];
     })
   | { type: 'serviceType'; serviceType: ServiceType }
-  | { type: 'plan'; plan: PlanEdit; review?: { token: string; reconfirm: boolean } }
+  | {
+      type: 'plan';
+      plan: PlanEdit;
+      basis?: DraftBasis;
+      review?: { token: string; reconfirm: boolean };
+    }
   | (Target & { type: 'appendSong'; revisionId: string; key: string })
   | (Target & {
       type: 'importCollection';
@@ -322,6 +358,8 @@ export type MusicActions = {
 };
 
 export type PlannerActions = {
+  draft?: DraftAction;
+  repeat?: (input: Recurrence, fingerprint?: string) => Promise<BatchReview | PlannerResult>;
   previewReschedule?: (plan: PlanEdit) => Promise<RescheduleReview | Exclude<PlannerResult, 'ok'>>;
   automatic?: AutomaticAction;
   mailing?: MailingActions;
@@ -647,6 +685,7 @@ export type Recurrence = {
   type: 'repeat';
   serviceTypeId: string;
   templateId?: string;
+  draft?: { plan: PlanEdit; basis: DraftBasis };
   lessons?: Record<string, { theme: string; scripture: string }>;
   first: string;
   weeks: number;
@@ -721,6 +760,7 @@ export type BatchReview = {
 
 export type CopyItems = { source: Target; destination: Target; items: string[] };
 export type OverviewActions = {
+  draft?: DraftAction;
   create?: PlannerActions['change'];
   automatic?: AutomaticAction;
   mailing?: MailingActions;

@@ -101,6 +101,22 @@ const plan = z.strictObject({
     .refine(validTimes),
 });
 
+const draftSource = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('previous'), ...target }),
+  z.strictObject({ kind: z.literal('template'), id }),
+  z.strictObject({ kind: z.literal('blank') }),
+]);
+const basis = z.strictObject({
+  source: draftSource,
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/u),
+});
+export const draftRequestSchema = z.strictObject({
+  serviceTypeId: id,
+  source: draftSource.optional(),
+  refresh: z.boolean().optional(),
+  day: date.optional(),
+});
+
 const memberId = text(255).min(1).optional();
 const link = text(2048).refine(safeResource).optional();
 const item = z
@@ -164,6 +180,7 @@ export const plannerChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('plan'),
     plan,
+    basis: basis.optional(),
     review: z
       .strictObject({ token: z.string().regex(/^[a-f0-9]{64}$/u), reconfirm: z.boolean() })
       .optional(),
@@ -398,6 +415,7 @@ export const batchSchema = z
       type: z.literal('repeat'),
       serviceTypeId: id,
       templateId: id.optional(),
+      draft: z.strictObject({ plan, basis }).optional(),
       first: date,
       lessons: z
         .record(date, z.strictObject({ theme: text(200), scripture: text(500) }))

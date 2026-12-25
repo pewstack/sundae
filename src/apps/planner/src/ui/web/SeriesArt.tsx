@@ -1,14 +1,16 @@
-function River() {
+function River(props: { wide?: boolean }) {
   return (
     <>
       <path fill="#E8F4EF" d="M0 0h216v120H0z" />
-      <circle cx="116" cy="45" r="21" fill="#FFB843" />
-      <path
-        d="M116 14V6m-12 10-3-7m-7 14-6-6m0 16-8-3m48-14 3-7m7 14 6-6m0 16 8-3"
-        stroke="#FFB843"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
+      <g transform={props.wide ? 'translate(58 0) scale(.5 1)' : undefined}>
+        <circle cx="116" cy="45" r="21" fill="#FFB843" />
+        <path
+          d="M116 14V6m-12 10-3-7m-7 14-6-6m0 16-8-3m48-14 3-7m7 14 6-6m0 16 8-3"
+          stroke="#FFB843"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+        />
+      </g>
       <path fill="#94D0BD" d="M0 38Q49 17 130 58L216 37V120H0Z" />
       <path fill="#7DBEAB" d="M40 77Q168 17 216 28V120H40Z" />
       <path fill="#65AC98" d="M0 51Q64 48 165 83L216 60V120H0Z" />
@@ -21,8 +23,14 @@ function River() {
       />
       <path d="M142 78Q83 85 121 90C184 99 161 105 112 118" stroke="#E8F9F4" />
       <g fill="#164E43">
-        <path d="M18 19 7 47h6L1 71h8L0 92h36L25 71h9L22 47h7ZM48 39 38 63h5L30 84h7L26 103h44L59 84h7L53 63h5Z" />
-        <path d="M193 41 183 65h6l-12 19h6l-12 19h45l-13-19h7l-12-19h5Z" />
+        <path
+          transform={props.wide ? 'translate(9 -6) scale(.66 1.4)' : undefined}
+          d="M18 19 7 47h6L1 71h8L0 92h36L25 71h9L22 47h7ZM48 39 38 63h5L30 84h7L26 103h44L59 84h7L53 63h5Z"
+        />
+        <path
+          transform={props.wide ? 'translate(67 -14) scale(.66 1.4)' : undefined}
+          d="M193 41 183 65h6l-12 19h6l-12 19h45l-13-19h7l-12-19h5Z"
+        />
       </g>
     </>
   );
@@ -82,14 +90,14 @@ function Dusk() {
   );
 }
 
-export function SeriesArt(props: { series?: string; className: string }) {
+export function SeriesArt(props: { series?: string; className: string; fallback?: boolean }) {
   const name = props.series?.trim();
-  if (!name) {
+  if (!name && !props.fallback) {
     return null;
   }
   // The same name keeps its landscape across pages, locales and plan revisions.
   let seed = 0;
-  for (const letter of name.normalize().toLowerCase()) {
+  for (const letter of (name ?? '').normalize().toLowerCase()) {
     seed = (seed * 83 + (letter.codePointAt(0) ?? 0)) % 65_536;
   }
   const Landscape = [River, Dusk, Field][seed % 3] ?? River;
@@ -98,10 +106,10 @@ export function SeriesArt(props: { series?: string; className: string }) {
       aria-hidden="true"
       className={props.className}
       viewBox="0 0 216 120"
-      preserveAspectRatio="xMidYMid slice"
+      preserveAspectRatio={props.fallback && Landscape === River ? 'none' : 'xMidYMid slice'}
       fill="none"
     >
-      <Landscape />
+      <Landscape wide={props.fallback} />
     </svg>
   );
 }

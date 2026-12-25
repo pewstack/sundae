@@ -17,7 +17,7 @@ import type {
 import messages from '../../locales/en.json';
 import french from '../../locales/fr.json';
 import { plannerRights } from '../../permissions';
-import { newPlan } from './PlanFields';
+import { newPlan } from './DraftFixture';
 import { PlannerWorkspace } from './PlannerWorkspace';
 import { ServiceTeam } from './Team';
 import type { Navigate } from './usePlanNavigation';

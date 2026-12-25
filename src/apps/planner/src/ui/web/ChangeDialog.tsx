@@ -32,12 +32,11 @@ import { useChangeDialog } from './useChangeDialog';
 function ChangeFields(props: {
   change: PlannerChange;
   types?: ServiceType[];
-  sameDate: boolean;
   error?: Exclude<PlannerResult, 'ok'>;
   update: (next: PlannerChange) => void;
 }) {
   const t = useTranslations('Planner');
-  const { change, sameDate, error, update } = props;
+  const { change, error, update } = props;
   return (
     <>
       {(change.type === 'publish' || (change.type === 'cancel' && change.cancelled)) && (
@@ -86,19 +85,6 @@ function ChangeFields(props: {
           />
         </Field>
       )}
-      {(change.type === 'copy' || change.type === 'useTemplate') && (
-        <Field label={t('new_date')} error={sameDate ? t('same_date') : undefined}>
-          <Input
-            name="date"
-            type="date"
-            required
-            value={change.date}
-            onChange={(event) => {
-              update({ ...change, date: event.target.value });
-            }}
-          />
-        </Field>
-      )}
     </>
   );
 }
@@ -111,7 +97,6 @@ export function ChangeDialog(props: {
   children: React.ReactElement;
   create: () => PlannerChange;
   types?: ServiceType[];
-  sourceDate?: string;
   planVersion?: number;
   previewReschedule?: PlannerActions['previewReschedule'];
   onSave: PlannerActions['change'];
@@ -133,7 +118,6 @@ export function ChangeDialog(props: {
   const [reconfirm, setReconfirm] = useState(true);
   const pending = saving || guard.pending;
   const blocked = review?.positions.some((row) => row.blocked);
-  const sameDate = change?.type === 'copy' && change.date === props.sourceDate;
 
   function update(next: PlannerChange) {
     setChange(next);
@@ -158,7 +142,7 @@ export function ChangeDialog(props: {
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!change || pending || sameDate || blocked) {
+    if (!change || pending || blocked) {
       return;
     }
     if (change.type === 'plan' && !validTimes(change.plan.times)) {
@@ -221,13 +205,7 @@ export function ChangeDialog(props: {
               <ReschedulePreview review={review} reconfirm={reconfirm} onReconfirm={setReconfirm} />
             )}
             {!review && change && (
-              <ChangeFields
-                change={change}
-                types={props.types}
-                sameDate={sameDate}
-                error={error}
-                update={update}
-              />
+              <ChangeFields change={change} types={props.types} error={error} update={update} />
             )}
           </fieldset>
           {error && error !== 'duplicate_type' && error !== 'duplicate_template' && (
@@ -253,7 +231,7 @@ export function ChangeDialog(props: {
             <Button
               type="submit"
               loading={pending}
-              disabled={sameDate || blocked}
+              disabled={blocked}
               variant={props.destructive ? 'destructive' : 'default'}
             >
               {review ? t('apply_reschedule') : (props.submit ?? props.title)}

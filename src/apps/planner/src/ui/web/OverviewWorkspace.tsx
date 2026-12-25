@@ -13,7 +13,7 @@ import { AutomaticDialog } from './AutomaticDialog';
 import { BatchDialog } from './BatchDialog';
 import { CopySelection } from './CopySelection';
 import { MailingDialog } from './MailingDialog';
-import { NewPlan } from './NewPlan';
+import { CreationWorkspace, NewPlan } from './NewPlan';
 import type { OverviewFilters } from './OverviewControls';
 import { OverviewControls } from './OverviewControls';
 import { OverviewMatrix } from './OverviewMatrix';
@@ -105,6 +105,9 @@ function Workloads(props: { people: Workload[]; period: Period }) {
 function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
   const { period, team, plans } = props.overview;
   const { batch: handleBatch } = props.actions;
+  const initial =
+    props.overview.types.find((type) => type.id === period.serviceTypeId) ??
+    props.overview.types[0];
   // Rotations and copies use the full period. Messages and suggestions use the filtered dates.
   const current = plans.filter(
     (plan) =>
@@ -152,28 +155,16 @@ function OverviewActionsBar(props: Props & { actions: OverviewActions }) {
         />
       )}
       {team && mayAssign(props.rights) && (
-        <BatchDialog
-          mode="rotate"
-          overview={props.overview}
-          onBatch={handleBatch}
-          onPeriod={props.onPeriod}
-        />
+        <BatchDialog overview={props.overview} onBatch={handleBatch} />
       )}
-      {props.rights.canCreate && (
-        <BatchDialog
-          mode="repeat"
-          overview={props.overview}
-          onBatch={handleBatch}
-          onPeriod={(next, compare) => {
-            props.onPeriod(next, compare, {});
-          }}
-        />
+      {props.rights.canCreate && initial && (
+        <NewPlan multiple initial={initial} day={period.from} />
       )}
     </div>
   );
 }
 
-export function OverviewWorkspace(props: Props) {
+function Comparison(props: Props) {
   const t = useTranslations('Planner');
   const { actions, overview } = props;
   const { plans, types, compare, period } = overview;
@@ -206,7 +197,7 @@ export function OverviewWorkspace(props: Props) {
         actions={
           initial &&
           props.rights.canCreate &&
-          handleCreate && <NewPlan initial={initial} types={types} onSave={handleCreate} />
+          handleCreate && <NewPlan initial={initial} day={period.from} />
         }
       />
       <ServicesTabs
@@ -265,5 +256,21 @@ export function OverviewWorkspace(props: Props) {
         </div>
       </ServicesTabs>
     </div>
+  );
+}
+
+export function OverviewWorkspace(props: Props) {
+  return (
+    <CreationWorkspace
+      types={props.overview.types}
+      draft={props.rights.canCreate ? props.actions?.draft : undefined}
+      onRepeat={props.actions?.batch}
+      onSave={props.actions?.create}
+      onPeriod={(period) => {
+        props.onPeriod(period, false, {});
+      }}
+    >
+      <Comparison {...props} />
+    </CreationWorkspace>
   );
 }

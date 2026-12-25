@@ -47,6 +47,7 @@ import {
   previewReschedule,
   copyItems,
   readOverview,
+  readDraft,
   readCopyChoices,
   readCopySources,
   automaticSchedule,
@@ -758,6 +759,36 @@ function rescheduleAction(options: {
   };
 }
 
+function draftAction(target: Target): PlannerActions['draft'] {
+  return async (request) => {
+    'use server';
+    const current = await resolveAccess(target);
+    return current?.rights.canCreate
+      ? await privateRead('draft options', readDraft({ ...current, request }))
+      : null;
+  };
+}
+
+function creationActions(
+  target: Target,
+  enabled: boolean,
+): Pick<PlannerActions, 'draft' | 'repeat'> {
+  if (!enabled) {
+    return {};
+  }
+  return {
+    draft: draftAction(target),
+    repeat: async (input, fingerprint) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current?.rights.canCreate || input?.type !== 'repeat') {
+        return 'unavailable';
+      }
+      return await writePlanner(planBatch, { ...current, input, fingerprint });
+    },
+  };
+}
+
 export async function getPlannerAccess(params: DashboardParams, route?: PlannerRoute) {
   const { churchName, target, access } = await workspace(params);
   const { view, filterId } = await restorePlanFilters(target, route);
@@ -782,7 +813,9 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   const reporting = rights.canReport && Boolean(snapshot.completions?.length);
   const review = publisherReview(snapshot, access);
   const templates = view === 'templates';
+  const creating = !published && rights.canCreate;
   const actions: PlannerActions = {
+    ...creationActions(target, creating),
     previewReschedule: rescheduleAction({ target, source, rights }),
     automatic,
     mailing:
@@ -820,6 +853,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
         !current ||
         (!published && !current.rights.canViewDrafts) ||
         (templates && !current.rights.canViewTemplates) ||
+        (creating && !current.rights.canCreate) ||
         (coordinator && !current.coordinatorId) ||
         (editingOrder && !current.rights.canEditOrder) ||
         (assigning && !mayAssign(current.rights)) ||
@@ -863,6 +897,7 @@ export async function getOverviewAccess(
   const { period } = overview;
   const mailing = access.rights.canSendRequests || access.rights.canRequestLed;
   const actions: OverviewActions = {
+    draft: access.rights.canCreate ? draftAction(target) : undefined,
     create: access.rights.canCreate
       ? async (change) => {
           'use server';

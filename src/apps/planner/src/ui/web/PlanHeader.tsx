@@ -19,6 +19,7 @@ import type { Plan, PlannerActions, PlannerSnapshot } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
+import { useNewPlan } from './NewPlan';
 import type { LeaveEditor } from './PlannerGuard';
 import { PrintOrder, PublicationInfo } from './PublicationTools';
 import { SeriesArt } from './SeriesArt';
@@ -63,6 +64,7 @@ function PlanMenu(props: {
 }) {
   const t = useTranslations('Planner');
   const { plan } = props;
+  const start = useNewPlan();
   const { archived, cancelled, order: _order, starts: _starts, ...details } = plan;
   // Keep the menu mounted until the nested editor has received its saved version.
   const { value, setValue, save } = useChangeDialog<boolean>({
@@ -102,6 +104,7 @@ function PlanMenu(props: {
           className="print:hidden"
           size="icon"
           variant="outline"
+          id="plan-actions"
           aria-label={t('more')}
           title={t('more')}
         >
@@ -144,24 +147,22 @@ function PlanMenu(props: {
           </Button>
         )}
         {props.rights.canCreate && (
-          <ChangeDialog
-            title={t('copy')}
-            hint={t('copy_hint')}
-            sourceDate={plan.date}
-            create={() => ({
-              type: 'copy',
-              ...target,
-              date: dateAtOffset(plan.date, 7),
-              newId: crypto.randomUUID(),
-            })}
-            onSave={save}
-            onDiscard={closeMenu}
+          <Button
+            variant="ghost"
+            className="justify-start"
+            onClick={() => {
+              closeMenu();
+              start?.({
+                trigger: 'plan-actions',
+                serviceTypeId: plan.serviceTypeId,
+                source: { kind: 'previous', ...target },
+                day: dateAtOffset(plan.date, 7),
+              });
+            }}
           >
-            <Button variant="ghost" className="justify-start">
-              <CopyIcon aria-hidden="true" />
-              {t('copy')}
-            </Button>
-          </ChangeDialog>
+            <CopyIcon aria-hidden="true" />
+            {t('copy')}
+          </Button>
         )}
         {props.rights.canSaveTemplates && (
           <ChangeDialog

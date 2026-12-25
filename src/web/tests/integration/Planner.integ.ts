@@ -7,6 +7,7 @@ import type {
   Dispatch,
   ScheduleChange,
   PositionWarnings,
+  DraftRequest,
   PlanEdit,
   PlannerChange,
   PlannerView,
@@ -46,6 +47,7 @@ import {
   readOpenings,
   planStatus,
   readPlanner,
+  readDraft,
   readPlannerMusic,
   readSongDestinations,
 } from '@sundae/app-planner/queries';
@@ -2020,6 +2022,172 @@ test.describe('Volunteer scheduling', () => {
       DELETE FROM planner_availability; DELETE FROM planner_household;
       UPDATE "user" SET email = 'max@example.com', email_verified = true WHERE id = 'musician';
     `);
+  });
+
+  async function draftFrom(request: Omit<DraftRequest, 'serviceTypeId'>) {
+    const result = await readDraft({
+      ...north,
+      db: store.db,
+      request: { serviceTypeId: serviceType.id, ...request },
+    });
+    if (!result || typeof result.preview === 'string') {
+      throw new Error('Missing draft preview');
+    }
+    const { source, preview } = result;
+    return {
+      options: result,
+      change: {
+        type: 'plan' as const,
+        plan: preview.plan,
+        basis: { source, fingerprint: preview.fingerprint },
+      },
+    };
+  }
+
+  async function verifyDraft(draft: PlanEdit) {
+    const saved = await detail(draft.id);
+    expect(saved?.publication).toBeUndefined();
+    expect(saved?.active).toMatchObject({
+      title: 'New title',
+      date: draft.date,
+      venue: 'Chapel',
+    });
+    const late = saved?.active?.times.find((slot) => slot.time === '11:45');
+    expect(late?.id).toBeTruthy();
+    expect(late?.id).not.toBe(serviceId);
+    expect(saved?.team?.positions).toMatchObject([{ status: 'open', serviceId: late?.id }]);
+    expect(saved?.active?.order.items).toMatchObject([
+      {
+        title: 'Baptism',
+        serviceIds: [late?.id],
+        positionId: saved?.team?.positions[0]?.id,
+      },
+    ]);
+  }
+
+  test('previews and creates unassigned drafts from a plan, template and service defaults', async () => {
+    const { db } = store;
+    const day = '2031-03-09';
+    const blank = await draftFrom({ day });
+    expect(blank.options).toMatchObject({
+      plans: [],
+      source: { kind: 'blank' },
+      preview: {
+        items: 0,
+        positions: 0,
+        plan: { title: '', times: [{ time: serviceType.time }] },
+      },
+    });
+    expect(await store.save(blank.change)).toBe('ok');
+    const { id, positionId } = await create('2031-03-02');
+    const order = {
+      items: [{ ...baptism(serviceId), positionId }],
+      targetMinutes: null,
+    };
+    expect(await store.save({ type: 'order', id, version: 3, order })).toBe('ok');
+    const name = 'Weekend';
+    expect(await store.save({ type: 'saveTemplate', name, id, version: 4 })).toBe('ok');
+    const previous = await draftFrom({ day });
+    expect(previous.options).toMatchObject({
+      source: { kind: 'previous', id, version: 4 },
+      preview: {
+        items: 1,
+        positions: 1,
+        plan: { date: day, notes: plan.notes, title: plan.title },
+      },
+    });
+    expect(JSON.stringify(previous.options)).not.toMatch(/musician|Piano|Baptism|Mic 2/u);
+    const template = previous.options.templates.find((row) => row.name === name);
+    const fromTemplate = await draftFrom({
+      day,
+      source: { kind: 'template', id: template?.id ?? '' },
+    });
+    expect(fromTemplate.change.plan).toMatchObject({
+      title: '',
+      notes: '',
+      scripture: '',
+    });
+    for (const { change } of [previous, fromTemplate]) {
+      change.plan.title = 'New title';
+      change.plan.venue = 'Chapel';
+      change.plan.times = change.plan.times.map((slot) =>
+        slot.id === serviceId || slot.time === '11:00' ? { ...slot, time: '11:45' } : slot,
+      );
+      // oxlint-disable-next-line no-await-in-loop -- Inspect each newly copied schedule independently.
+      expect(await store.save(change)).toBe('ok');
+      // oxlint-disable-next-line no-await-in-loop -- Read back the committed draft.
+      await verifyDraft(change.plan);
+    }
+    expect(deliveries).toEqual([]);
+    const input = {
+      type: 'repeat',
+      serviceTypeId: serviceType.id,
+      first: day,
+      weeks: 1,
+      end: { count: 2 },
+      series: '',
+      season: '',
+      draft: {
+        plan: fromTemplate.change.plan,
+        basis: fromTemplate.change.basis,
+      },
+    };
+    const review = await planBatch({ db, ...north, input });
+    if (typeof review === 'string') {
+      throw new TypeError(review);
+    }
+    expect(review.dates).toMatchObject([
+      { date: day, skip: 'duplicate_date' },
+      { date: '2031-03-16' },
+    ]);
+    expect(review.schedule?.times.at(-1)?.time).toBe('11:45');
+    expect(await planBatch({ db, ...north, input, fingerprint: review.fingerprint })).toBe('ok');
+    const saved = await store.read(upcoming);
+    const repeated = saved?.plans.find((row) => row.date === '2031-03-16');
+    expect(repeated).toMatchObject({
+      title: 'New title',
+      services: ['09:00', '11:45'],
+    });
+    const repeatedDraft = await detail(repeated?.id ?? '');
+    expect(repeatedDraft?.team?.positions).toMatchObject([{ status: 'open' }]);
+  });
+
+  test('scopes draft sources and rejects stale versions before creating a plan', async () => {
+    const { db } = store;
+    const { id } = await create('2031-03-02');
+    const request = { serviceTypeId: serviceType.id, day: '2031-03-09' };
+    const previous = await draftFrom(request);
+    expect(await readDraft({ ...reviewer, db, request })).toBeNull();
+    expect(await readDraft({ ...south, db, request })).toBeNull();
+    expect(await store.save(previous.change, reviewer)).toBe('unavailable');
+    const creator = plannerRights({
+      'planner.plans': ['read'],
+      'planner.drafts': ['read'],
+      'planner.creation': ['write'],
+    });
+    const preview = await readDraft({ ...north, db, request, rights: creator });
+    expect(preview?.preview).toMatchObject({ positions: undefined });
+    expect(
+      await store.save({
+        type: 'plan',
+        plan: { ...plan, id, date: '2031-03-02', version: 3, title: 'Changed' },
+      }),
+    ).toBe('ok');
+    expect(await store.save(previous.change)).toBe('conflict');
+    expect(
+      await readDraft({
+        ...north,
+        db,
+        request: { ...request, source: previous.options.source },
+      }),
+    ).toMatchObject({ preview: 'conflict' });
+    expect(await detail(previous.change.plan.id)).toBeNull();
+    const refreshed = await draftFrom({
+      ...request,
+      source: previous.options.source,
+      refresh: true,
+    });
+    expect(refreshed.change.plan.title).toBe('Changed');
   });
 
   test('counts 100 positions and rejects a 101st without advancing the draft', async () => {

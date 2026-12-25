@@ -6,7 +6,8 @@ import type { Overview, OverviewActions, PlannerResult } from '../../contracts';
 import messages from '../../locales/en.json';
 import { dateAtOffset } from '../../Schedule';
 import { BatchDialog } from './BatchDialog';
-import { GuardedActivity } from './PlannerGuard';
+import { blankDraft } from './DraftFixture';
+import { CreationWorkspace, NewPlan } from './NewPlan';
 
 const overview: Overview = {
   period: { from: '2030-03-03', to: '2030-03-31' },
@@ -20,6 +21,27 @@ function canUnload() {
   return window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 }
 
+function Series(props: {
+  onBatch: OverviewActions['batch'];
+  onPeriod?: () => void;
+  disconnected?: boolean;
+}) {
+  const [type] = overview.types;
+  return (
+    type && (
+      <CreationWorkspace
+        disconnected={props.disconnected}
+        types={overview.types}
+        draft={blankDraft(type)}
+        onRepeat={props.onBatch}
+        onPeriod={props.onPeriod ?? vi.fn<() => void>()}
+      >
+        <NewPlan multiple initial={type} day={overview.period.from} />
+      </CreationWorkspace>
+    )
+  );
+}
+
 describe(BatchDialog, () => {
   it('keeps reviewed themes and scripture until the editor confirms dismissal', async () => {
     const batch = vi.fn<OverviewActions['batch']>().mockResolvedValue({
@@ -28,12 +50,7 @@ describe(BatchDialog, () => {
     });
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
-        <BatchDialog
-          mode="repeat"
-          overview={overview}
-          onBatch={batch}
-          onPeriod={vi.fn<() => void>()}
-        />
+        <Series onBatch={batch} />
       </IntlProvider>,
     );
     const trigger = page.getByRole('button', { name: 'Plan multiple services' });
@@ -48,7 +65,7 @@ describe(BatchDialog, () => {
     await expect.element(theme).toHaveValue('Exodus');
     await expect.element(scripture).toHaveValue('Exodus 12');
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Services', exact: true }).click();
     await page.getByRole('button', { name: 'Discard changes' }).click();
     await expect.element(trigger).toHaveFocus();
     expect(canUnload()).toBeTruthy();
@@ -70,12 +87,7 @@ describe(BatchDialog, () => {
       .mockResolvedValueOnce('ok');
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
-        <BatchDialog
-          mode="repeat"
-          overview={overview}
-          onBatch={batch}
-          onPeriod={vi.fn<() => void>()}
-        />
+        <Series onBatch={batch} />
       </IntlProvider>,
     );
     await page.getByRole('button', { name: 'Plan multiple services' }).click();
@@ -120,9 +132,7 @@ describe(BatchDialog, () => {
     const period = vi.fn<() => void>();
     const dialog = (disconnected: boolean) => (
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
-        <GuardedActivity disconnected={disconnected}>
-          <BatchDialog mode="repeat" overview={overview} onBatch={batch} onPeriod={period} />
-        </GuardedActivity>
+        <Series onBatch={batch} onPeriod={period} disconnected={disconnected} />
       </IntlProvider>
     );
     const view = await render(dialog(false));
@@ -179,12 +189,7 @@ describe(BatchDialog, () => {
     };
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
-        <BatchDialog
-          mode="rotate"
-          overview={{ ...overview, team }}
-          onBatch={vi.fn<OverviewActions['batch']>()}
-          onPeriod={vi.fn<() => void>()}
-        />
+        <BatchDialog overview={{ ...overview, team }} onBatch={vi.fn<OverviewActions['batch']>()} />
       </IntlProvider>,
     );
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
@@ -226,12 +231,7 @@ describe(BatchDialog, () => {
       .mockResolvedValueOnce('ok');
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
-        <BatchDialog
-          mode="rotate"
-          overview={{ ...overview, team }}
-          onBatch={batch}
-          onPeriod={vi.fn<() => void>()}
-        />
+        <BatchDialog overview={{ ...overview, team }} onBatch={batch} />
       </IntlProvider>,
     );
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
@@ -276,12 +276,7 @@ describe(BatchDialog, () => {
       .mockReturnValueOnce(creation.promise);
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
-        <BatchDialog
-          mode="repeat"
-          overview={overview}
-          onBatch={batch}
-          onPeriod={vi.fn<() => void>()}
-        />
+        <Series onBatch={batch} />
       </IntlProvider>,
     );
     await page.getByRole('button', { name: 'Plan multiple services' }).click();

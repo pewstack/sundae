@@ -25,6 +25,16 @@ async function enablePlanner(page: Page, name: string) {
   await expect(page.getByRole('button', { name: 'Add a church' })).toBeVisible();
 }
 
+function newPlan(page: Page) {
+  return page.getByRole('form', { name: 'New plan' });
+}
+
+async function createDraft(page: Page) {
+  await newPlan(page).getByRole('button', { name: 'Create draft' }).click();
+  await expect(newPlan(page)).toBeHidden();
+  await expect(page).toHaveURL(/[?&]plan=/u);
+}
+
 async function startPlanning(page: Page) {
   const { testId, project, retry } = test.info();
   // A retry shares the database with the previous attempt, including its guest account.
@@ -42,9 +52,10 @@ async function startPlanning(page: Page) {
   await dialog.getByLabel('Venue').fill('Main hall');
   await dialog.getByRole('button', { name: 'Save service type' }).click();
   await page.getByRole('button', { name: 'New plan', exact: true }).click();
-  await dialog.getByLabel('Service date').fill('2030-03-03');
-  await dialog.getByLabel('Theme').fill('Grace');
-  await dialog.getByLabel('Notes').fill('Private rehearsal notes');
+  await newPlan(page).getByLabel('Service date').fill('2030-03-03');
+  await newPlan(page).getByText('More details and schedule').click();
+  await newPlan(page).getByLabel('Theme').fill('Grace');
+  await newPlan(page).getByLabel('Notes').fill('Private rehearsal notes');
   return root;
 }
 
@@ -61,7 +72,7 @@ async function openPlannerRole(options: {
 }) {
   const { settings, reader, baseURL } = options;
   const root = await startPlanning(settings);
-  await saveDraft(settings);
+  await createDraft(settings);
   const link = settings.url();
   await joinOrganization({ page: reader, ownerPage: settings, role: 'member', baseURL });
   await settings.goto(`${root}/users`);
@@ -271,7 +282,7 @@ test.describe('Planner', () => {
       test.slow();
       await page.setViewportSize({ width: 1440, height: 900 });
       await startPlanning(page);
-      await saveDraft(page);
+      await createDraft(page);
       await page.getByRole('button', { name: 'Add item', exact: true }).click();
       const title = orderEditor(page).getByLabel('Title', { exact: true });
       await title.fill('Unsaved welcome');
@@ -309,10 +320,10 @@ test.describe('Planner', () => {
     test.slow();
     await page.setViewportSize({ width: 1440, height: 900 });
     await startPlanning(page);
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Title (optional)').fill('Living water');
+    const dialog = newPlan(page);
+    await dialog.getByLabel('Plan title').fill('Living water');
     await dialog.getByLabel('Sermon series').fill('Rivers');
-    await saveDraft(page);
+    await createDraft(page);
     await page.getByRole('tab', { name: 'Teams' }).press('Enter');
     await addPosition(page, { name: 'Sound' });
     const back = page.getByRole('button', { name: 'Back to services' });
@@ -335,9 +346,10 @@ test.describe('Planner', () => {
     );
     await page.getByRole('button', { name: 'New plan', exact: true }).click();
     await dialog.getByLabel('Service date').fill('2030-03-10');
-    await dialog.getByLabel('Title (optional)').fill('At the well');
+    await dialog.getByLabel('Plan title').fill('At the well');
+    await newPlan(page).getByText('More details and schedule').click();
     await dialog.getByLabel('Sermon series').fill('Rivers');
-    await saveDraft(page);
+    await createDraft(page);
     await page.getByRole('button', { name: 'Back to week comparison' }).press('Enter');
     await expect(compare).toHaveAttribute('aria-selected', 'true');
     await agenda.press('Enter');
@@ -393,7 +405,7 @@ test.describe('Planner', () => {
       await expect(dialog).toBeHidden();
     }
 
-    await saveDraft(page);
+    await createDraft(page);
     await editPlan(page);
     const notes = dialog.getByLabel('Notes');
     await notes.fill('Updated notes');
@@ -410,12 +422,12 @@ test.describe('Planner', () => {
     await page.getByRole('tab', { name: 'Compare weeks', exact: true }).click();
     await expect(page).toHaveURL(/\/overview$/u);
     const overview = page.url();
-    const theme = dialog.getByLabel('Theme').first();
-    const scripture = dialog.getByLabel('Scripture').last();
+    const theme = newPlan(page).getByLabel('Theme').first();
+    const scripture = newPlan(page).getByLabel('Scripture').last();
     async function reviewDates() {
       await page.getByRole('button', { name: 'Plan multiple services' }).click();
-      await dialog.getByLabel('First service date').fill('2030-03-10');
-      await dialog.getByRole('button', { name: 'Review dates' }).click();
+      await newPlan(page).getByLabel('First service date').fill('2030-03-10');
+      await newPlan(page).getByRole('button', { name: 'Review dates' }).click();
       await expect(theme).toHaveValue('');
       await expect(scripture).toHaveValue('');
       await theme.fill('Exodus');
@@ -428,8 +440,8 @@ test.describe('Planner', () => {
     await expect(scripture).toHaveValue('Exodus 12');
     await discardEdits();
     await reviewDates();
-    await dialog.getByRole('button', { name: 'Create drafts' }).click();
-    await expect(dialog).toBeHidden();
+    await newPlan(page).getByRole('button', { name: 'Create drafts' }).click();
+    await expect(newPlan(page)).toBeHidden();
     await expect(page).toHaveURL(/from=2030-03-10/u);
     await page.goBack();
     await expect(page).toHaveURL(overview);
@@ -442,7 +454,7 @@ test.describe('Planner', () => {
     });
     await startPlanning(page);
     const list = page.url();
-    await saveDraft(page);
+    await createDraft(page);
     const detail = page.url();
     await editPlan(page);
     const notes = page.getByRole('dialog').getByLabel('Notes');
@@ -463,11 +475,12 @@ test.describe('Planner', () => {
     await discard.click();
     await expect(page).toHaveURL(list);
     await page.getByRole('button', { name: 'New plan', exact: true }).click();
-    await notes.fill('Unsaved new plan');
+    await newPlan(page).getByText('More details and schedule').click();
+    await newPlan(page).getByLabel('Notes').fill('Unsaved new plan');
     await traverse(1);
     await keep.click();
     await expect(page).toHaveURL(list);
-    await expect(notes).toHaveValue('Unsaved new plan');
+    await expect(newPlan(page).getByLabel('Notes')).toHaveValue('Unsaved new plan');
     await traverse(1);
     await discard.click();
     await expect(page).toHaveURL(detail);
@@ -479,21 +492,22 @@ test.describe('Planner', () => {
     test.slow();
     await page.setViewportSize({ width: 1440, height: 900 });
     const root = await startPlanning(page);
-    await page.getByLabel('Title (optional)').fill('Living water');
-    await saveDraft(page);
+    await page.getByLabel('Plan title').fill('Living water');
+    await createDraft(page);
     await page.getByRole('button', { name: 'Back to services' }).press('Enter');
     await page.getByRole('button', { name: 'New plan', exact: true }).press('Enter');
-    await page.getByLabel('Title (optional)').fill('The sower');
+    await page.getByLabel('Plan title').fill('The sower');
     await page.getByLabel('Service date').fill('2029-10-07');
-    await saveDraft(page);
+    await createDraft(page);
     // Twenty earlier matches put Living water on page two, outside the initial list.
     await page.getByRole('link', { name: 'Services', exact: true }).press('Enter');
     await page.getByRole('tab', { name: 'Compare weeks' }).press('Enter');
     await expect(page).toHaveURL(`${root}/north/planner/overview`);
     await page.getByRole('button', { name: 'Plan multiple services' }).press('Enter');
-    const series = page.getByRole('dialog');
+    const series = newPlan(page);
     await series.getByLabel('First service date').fill('2029-10-14');
     await series.getByLabel('Dates to review').fill('20');
+    await newPlan(page).getByText('More details and schedule').click();
     await series.getByLabel('Sermon series').fill('Living streams');
     await series.getByRole('button', { name: 'Review dates' }).press('Enter');
     await series.getByRole('button', { name: 'Create drafts' }).press('Enter');
@@ -634,7 +648,7 @@ test.describe('Planner', () => {
     test.slow();
     const root = await startPlanning(page);
     await page.getByLabel('Service date').fill('2025-03-02');
-    await saveDraft(page);
+    await createDraft(page);
     const draft = page.url();
     const settings = await publishSong(
       page,
@@ -740,9 +754,9 @@ test.describe('Planner', () => {
   }) => {
     test.slow();
     await startPlanning(page);
-    const dialog = page.getByRole('dialog');
+    const dialog = newPlan(page);
     await expect(dialog.getByLabel('Venue')).toHaveValue('Main hall');
-    await dialog.getByLabel('Title (optional)').fill('Family Sunday');
+    await dialog.getByLabel('Plan title').fill('Family Sunday');
     await dialog.getByLabel('Scripture').fill('Romans 5');
     await dialog.getByRole('button', { name: 'Add service time' }).click();
     const second = dialog.getByLabel('Service time', { exact: true }).last();
@@ -758,7 +772,7 @@ test.describe('Planner', () => {
     await dialog.getByLabel('Rehearsal', { exact: true }).fill('19:00');
     await dialog.getByRole('button', { name: 'Add arrival' }).click();
     await dialog.getByLabel('Arrival', { exact: true }).fill('09:00');
-    await saveDraft(page);
+    await createDraft(page);
     const original = page.url();
     const phone = await page.context().newPage();
     await phone.setViewportSize({ width: 320, height: 720 });
@@ -770,9 +784,9 @@ test.describe('Planner', () => {
     await expect(phone.getByText('Romans 5')).toBeVisible();
     await phone.getByRole('button', { name: 'More actions' }).click();
     await phone.getByRole('button', { name: 'Copy plan' }).click();
-    const copy = phone.getByRole('dialog', { name: 'Copy plan' });
-    await expect(copy.getByLabel('New service date')).toHaveValue('2030-03-10');
-    await copy.getByRole('button', { name: 'Copy plan' }).click();
+    const copy = newPlan(phone);
+    await expect(copy.getByLabel('Service date')).toHaveValue('2030-03-10');
+    await copy.getByRole('button', { name: 'Create draft' }).click();
     await expect(phone).not.toHaveURL(original);
     const article = phone.getByRole('article');
     const expectedTimes = [
@@ -824,7 +838,7 @@ test.describe('Planner', () => {
   test('recovers an unsaved target after another session archives the plan', async ({ page }) => {
     test.slow();
     await startPlanning(page);
-    await saveDraft(page);
+    await createDraft(page);
     const other = await page.context().newPage();
     await other.goto(page.url());
     await page.getByRole('button', { name: 'Edit target length' }).click();
@@ -861,7 +875,7 @@ test.describe('Planner', () => {
   }) => {
     test.slow();
     const root = await startPlanning(page);
-    await saveDraft(page);
+    await createDraft(page);
     const original = page.url();
     const other = await page.context().newPage();
     await other.goto(original);
@@ -894,6 +908,8 @@ test.describe('Planner', () => {
     await expect(page.getByText(/Chapel/u)).toBeVisible();
     await page.getByRole('link', { name: 'Services', exact: true }).click();
     await page.getByRole('button', { name: 'New plan', exact: true }).click();
+    await newPlan(page).getByRole('radio', { name: 'Blank plan' }).click();
+    await newPlan(page).getByText('More details and schedule').click();
     await expect(page.getByLabel('Venue')).toHaveValue('Chapel');
     await page.keyboard.press('Escape');
     await page.getByRole('combobox', { name: 'Plan dates' }).selectOption('past');
@@ -1010,7 +1026,7 @@ test.describe('Planner', () => {
   }) => {
     test.slow();
     const root = await startPlanning(page);
-    await saveDraft(page);
+    await createDraft(page);
     const draft = page.url();
     const guest = await browser.newPage();
     await joinOrganization({ page: guest, ownerPage: page, role: 'member', baseURL });
@@ -1074,9 +1090,9 @@ test.describe('Planner', () => {
     test.slow();
     const root = await startPlanning(page);
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('button', { name: 'Add service time' }).click();
-    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
-    await saveDraft(page);
+    await newPlan(page).getByRole('button', { name: 'Add service time' }).click();
+    await newPlan(page).getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await createDraft(page);
     const draft = page.url();
     const settings = await publishSong(page, root);
     await page.getByRole('button', { name: 'Add to plan' }).click();
@@ -1237,7 +1253,7 @@ test.describe('Planner', () => {
   test('saves and reloads a full order over one MiB through a Server Action', async ({ page }) => {
     test.slow();
     await startPlanning(page);
-    await saveDraft(page);
+    await createDraft(page);
     const id = new URL(page.url()).searchParams.get('plan');
     const items = await seedFullOrder(page);
     const editor = orderEditor(page);
@@ -1273,9 +1289,9 @@ test.describe('Planner', () => {
     test.slow();
     await startPlanning(page);
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('button', { name: 'Add service time' }).click();
-    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
-    await saveDraft(page);
+    await newPlan(page).getByRole('button', { name: 'Add service time' }).click();
+    await newPlan(page).getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await createDraft(page);
     const original = page.url();
     const order = page.getByRole('tabpanel', { name: 'Order' });
     await page.getByRole('button', { name: 'Edit target length' }).click();
@@ -1353,8 +1369,8 @@ test.describe('Planner', () => {
     await dialog.getByRole('button', { name: 'Save as template' }).click();
     await expect(page).toHaveURL(/planner\/templates$/u);
     await page.getByRole('button', { name: 'Use template Family worship' }).click();
-    await dialog.getByLabel('New service date').fill('2030-03-10');
-    await saveDraft(page);
+    await newPlan(page).getByLabel('Service date').fill('2030-03-10');
+    await createDraft(page);
     await expect(page).not.toHaveURL(original);
     await expect(detail.getByText('Private rehearsal notes')).toHaveCount(0);
     await page.setViewportSize({ width: 320, height: 720 });
@@ -1418,9 +1434,9 @@ test.describe('Planner', () => {
     test.slow();
     const root = await startPlanning(page);
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('button', { name: 'Add service time' }).click();
-    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
-    await saveDraft(page);
+    await newPlan(page).getByRole('button', { name: 'Add service time' }).click();
+    await newPlan(page).getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await createDraft(page);
     const draft = page.url();
     const settings = await publishSong(page, root);
     await page.goto(draft);
@@ -1494,7 +1510,7 @@ test.describe('Planner', () => {
   }) => {
     test.slow();
     const root = await startPlanning(page);
-    await saveDraft(page);
+    await createDraft(page);
     const draft = page.url();
     const settings = await publishSong(page, root);
     await settings.close();
@@ -1571,12 +1587,12 @@ test.describe('Planner without Songs', () => {
     test.slow();
     await page.setViewportSize({ width: 1440, height: 900 });
     await startPlanning(page);
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Title (optional)').fill('Living water');
+    const dialog = newPlan(page);
+    await dialog.getByLabel('Plan title').fill('Living water');
     await dialog.getByLabel('Service time', { exact: true }).fill('09:00');
     await dialog.getByRole('button', { name: 'Add service time' }).press('Enter');
     await dialog.getByLabel('Service time', { exact: true }).last().fill('11:00');
-    await saveDraft(page);
+    await createDraft(page);
     const draft = page.url();
     await addItem(page, { title: 'Living hope', key: 'D', duration: '5', leader: 'Maya' });
     await addItem(page, { title: 'Message', duration: '37' });
@@ -1669,11 +1685,11 @@ test.describe('Planner without Songs', () => {
     test.slow();
     const root = await startPlanning(page);
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Title (optional)').fill('A new beginning');
-    await dialog.getByLabel('Notes').fill('Gather by the lectern');
-    await dialog.getByRole('button', { name: 'Add service time' }).click();
-    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
-    await saveDraft(page);
+    await newPlan(page).getByLabel('Plan title').fill('A new beginning');
+    await newPlan(page).getByLabel('Notes').fill('Gather by the lectern');
+    await newPlan(page).getByRole('button', { name: 'Add service time' }).click();
+    await newPlan(page).getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await createDraft(page);
     const article = page.getByRole('article');
     await expect(page.locator('[data-palette="pine"] [data-private] article')).toBeVisible();
     await expect(article.getByRole('button', { name: 'Import collection' })).toHaveCount(0);
@@ -1824,13 +1840,13 @@ test.describe('Volunteer scheduling', () => {
     test.slow();
     const root = await startPlanning(page);
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Title (optional)').fill('Private draft title');
-    await dialog.getByRole('button', { name: 'Add service time' }).click();
-    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
-    await dialog.getByRole('button', { name: 'Add rehearsal' }).click();
-    await dialog.getByLabel('Date', { exact: true }).fill('2030-02-27');
-    await dialog.getByLabel('Rehearsal', { exact: true }).fill('19:00');
-    await saveDraft(page);
+    await newPlan(page).getByLabel('Plan title').fill('Private draft title');
+    await newPlan(page).getByRole('button', { name: 'Add service time' }).click();
+    await newPlan(page).getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await newPlan(page).getByRole('button', { name: 'Add rehearsal' }).click();
+    await newPlan(page).getByLabel('Date', { exact: true }).fill('2030-02-27');
+    await newPlan(page).getByLabel('Rehearsal', { exact: true }).fill('19:00');
+    await createDraft(page);
     const draft = page.url();
     const reader = await browser.newPage({ viewport: { width: 320, height: 720 } });
     await joinOrganization({ page: reader, ownerPage: page, role: 'member', baseURL });
@@ -2050,9 +2066,9 @@ test.describe('Multi-week planning', () => {
     test.slow();
     const root = await startPlanning(page);
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Speaker').fill('Anna');
-    await dialog.getByLabel('Worship leader').fill('Eli');
-    await saveDraft(page);
+    await newPlan(page).getByLabel('Speaker').fill('Anna');
+    await newPlan(page).getByLabel('Worship leader').fill('Eli');
+    await createDraft(page);
     await page.getByRole('tab', { name: 'Teams' }).press('Enter');
     await addPosition(page, { name: 'Piano' });
     await expect(page.getByRole('button', { name: /Piano.*Open/u })).toBeVisible();
@@ -2073,17 +2089,19 @@ test.describe('Multi-week planning', () => {
     await expect(page).toHaveURL(`${root}/north/planner/overview`);
     await page.setViewportSize({ width: 320, height: 740 });
     await page.getByRole('button', { name: 'Plan multiple services' }).press('Enter');
-    await dialog.getByLabel('Templates').selectOption({ label: 'Early' });
-    await dialog.getByLabel('First service date').fill('2030-03-03');
-    await dialog.getByLabel('Dates to review').fill('3');
-    await dialog.getByLabel('Sermon series').fill('Freedom');
-    await dialog.getByLabel('Season').fill('Lent');
-    await dialog.getByRole('button', { name: 'Review dates' }).press('Enter');
-    await expect(dialog.getByText('Already planned')).toBeVisible();
-    await dialog.getByLabel('Theme').first().fill('Exodus');
-    await dialog.getByLabel('Scripture').last().fill('Exodus 12');
-    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
-    await dialog.getByRole('button', { name: 'Create drafts' }).press('Enter');
+    await newPlan(page).getByRole('radio', { name: 'Template' }).click();
+    await newPlan(page).getByLabel('Templates').selectOption({ label: 'Early' });
+    await newPlan(page).getByLabel('First service date').fill('2030-03-03');
+    await newPlan(page).getByLabel('Dates to review').fill('3');
+    await newPlan(page).getByText('More details and schedule').click();
+    await newPlan(page).getByLabel('Sermon series').fill('Freedom');
+    await newPlan(page).getByLabel('Season').fill('Lent');
+    await newPlan(page).getByRole('button', { name: 'Review dates' }).press('Enter');
+    await expect(newPlan(page).getByText('Already planned')).toBeVisible();
+    await newPlan(page).getByLabel('Theme').first().fill('Exodus');
+    await newPlan(page).getByLabel('Scripture').last().fill('Exodus 12');
+    expect(await newPlan(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+    await newPlan(page).getByRole('button', { name: 'Create drafts' }).press('Enter');
     const matrix = page.getByRole('table');
     const dates = matrix.getByRole('columnheader').getByRole('link');
     await expect(dates).toHaveCount(1);

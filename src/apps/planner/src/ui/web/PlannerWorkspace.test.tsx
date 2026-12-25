@@ -26,8 +26,8 @@ import french from '../../locales/fr.json';
 import { serviceSummary } from '../../MultiWeek';
 import { newItem } from '../../Order';
 import { plannerRights } from '../../permissions';
+import { blankDraft, newPlan } from './DraftFixture';
 import { OverviewWorkspace } from './OverviewWorkspace';
-import { newPlan } from './PlanFields';
 import { PlannerWorkspace } from './PlannerWorkspace';
 
 const admin = plannerRights(fullPermissionSet([plannerApp]));
@@ -170,6 +170,7 @@ function workspace(
         }}
         actions={{
           verify,
+          draft: blankDraft(service),
           completion: options.completion,
           previewReschedule: options.previewReschedule,
           change: options.change ?? vi.fn<PlannerActions['change']>(),
@@ -197,6 +198,7 @@ describe(OverviewWorkspace, () => {
       .mockReturnValueOnce(creation.promise)
       .mockResolvedValueOnce('ok');
     const actions = {
+      draft: blankDraft(service),
       batch,
       sources: vi.fn<OverviewActions['sources']>(),
       choices: vi.fn<OverviewActions['choices']>(),
@@ -1452,6 +1454,7 @@ describe('Dialog navigation', () => {
       );
     await render(workspace(verify, { view: { tab: 'upcoming', page: 0 } }));
     await button('New plan').click();
+    await page.getByText('More details and schedule').click();
     const notes = page.getByRole('textbox', { name: 'Notes' });
     await notes.fill('Private draft');
     const input = notes.element();
@@ -1470,6 +1473,7 @@ describe('Dialog navigation', () => {
     await expect.element(button('New plan')).toBeVisible();
     await expect.element(notes).not.toBeInTheDocument();
     await button('New plan').click();
+    await page.getByText('More details and schedule').click();
     await expect.element(notes).toHaveValue('');
   });
 

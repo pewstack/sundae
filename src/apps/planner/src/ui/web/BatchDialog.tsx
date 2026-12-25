@@ -15,177 +15,41 @@ import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { Label } from '@sundae/design-system/components/label';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
-import { CalendarPlusIcon, UsersIcon } from 'lucide-react';
+import { UsersIcon } from 'lucide-react';
 import { useState } from 'react';
-import { useFormatter, useTranslations } from 'use-intl';
+import { useTranslations } from 'use-intl';
 import type {
-  Batch,
   BatchReview,
   Overview,
   OverviewActions,
-  Period,
   PlannerResult,
-  Recurrence,
   Rotation,
 } from '../../contracts';
-import { dateAtOffset, slotClock } from '../../Schedule';
+import { slotClock } from '../../Schedule';
 import { positionGroup } from '../../Volunteers';
 import { useDialogGuard } from './PlannerGuard';
-import { WarningLabels } from './TeamControls';
+import { ReviewDates } from './ReviewDates';
 
 type Options = {
   overview: Overview;
-  mode: Batch['type'];
   onBatch: OverviewActions['batch'];
-  onPeriod: (period: Period, compare: boolean) => void;
 };
 
-function initialRule(options: Options): Batch {
+function initialRule(options: Options): Rotation {
   const { period, types, team } = options.overview;
   const serviceTypeId = period.serviceTypeId ?? types[0]?.id ?? '';
-  if (options.mode === 'rotate') {
-    return {
-      type: 'rotate',
-      serviceTypeId,
-      name: '',
-      time: null,
-      ...team?.roles[0],
-      group: positionGroup(team?.roles[0]?.group),
-      from: period.from,
-      to: period.to,
-      every: 1,
-      users: [],
-    };
-  }
   return {
-    type: 'repeat',
-    first: period.from,
-    weeks: 1,
-    end: { count: 4 },
-    series: '',
-    season: '',
+    type: 'rotate',
     serviceTypeId,
+    name: '',
+    time: null,
+    ...team?.roles[0],
+    group: positionGroup(team?.roles[0]?.group),
+    from: period.from,
+    to: period.to,
+    every: 1,
+    users: [],
   };
-}
-
-function RepeatFields(props: {
-  overview: Overview;
-  rule: Recurrence;
-  update: (rule: Recurrence) => void;
-}) {
-  const t = useTranslations('Planner');
-  const { rule, update, overview } = props;
-  const templates = overview.templates?.filter((item) => item.serviceTypeId === rule.serviceTypeId);
-  return (
-    <div className="grid gap-3 @sm:grid-cols-2">
-      <Field label={t('service_type')}>
-        <NativeSelect
-          value={rule.serviceTypeId}
-          onChange={(event) => {
-            update({ ...rule, serviceTypeId: event.target.value, templateId: undefined });
-          }}
-        >
-          {overview.types.map((item) => (
-            <NativeSelectOption value={item.id} key={item.id}>
-              {item.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </Field>
-      <Field label={t('templates')}>
-        <NativeSelect
-          value={rule.templateId ?? ''}
-          onChange={(event) => {
-            update({ ...rule, templateId: event.target.value || undefined });
-          }}
-        >
-          <NativeSelectOption value="">{t('type_defaults')}</NativeSelectOption>
-          {templates?.map((item) => (
-            <NativeSelectOption value={item.id} key={item.id}>
-              {item.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </Field>
-      <Field label={t('first_date')}>
-        <Input
-          type="date"
-          required
-          value={rule.first}
-          onChange={(event) => {
-            update({ ...rule, first: event.target.value });
-          }}
-        />
-      </Field>
-      <Field label={t('interval')}>
-        <Input
-          type="number"
-          min={1}
-          max={12}
-          required
-          value={rule.weeks || ''}
-          onChange={(event) => {
-            update({ ...rule, weeks: Number(event.target.value) });
-          }}
-        />
-      </Field>
-      <Field label={t('ends')}>
-        <NativeSelect
-          value={'count' in rule.end ? 'count' : 'until'}
-          onChange={(event) => {
-            update({
-              ...rule,
-              end:
-                event.target.value === 'count'
-                  ? { count: 4 }
-                  : { until: dateAtOffset(rule.first, rule.weeks * 21) },
-            });
-          }}
-        >
-          <NativeSelectOption value="count">{t('count')}</NativeSelectOption>
-          <NativeSelectOption value="until">{t('through')}</NativeSelectOption>
-        </NativeSelect>
-      </Field>
-      {'count' in rule.end ? (
-        <Field label={t('occurrences')}>
-          <Input
-            type="number"
-            required
-            min={1}
-            max={52}
-            value={rule.end.count || ''}
-            onChange={(event) => {
-              update({ ...rule, end: { count: Number(event.target.value) } });
-            }}
-          />
-        </Field>
-      ) : (
-        <Field label={t('through')}>
-          <Input
-            type="date"
-            required
-            min={rule.first}
-            max={dateAtOffset(rule.first, 365)}
-            value={rule.end.until}
-            onChange={(event) => {
-              update({ ...rule, end: { until: event.target.value } });
-            }}
-          />
-        </Field>
-      )}
-      {(['series', 'season'] as const).map((field) => (
-        <Field key={field} label={t(field)}>
-          <Input
-            maxLength={160}
-            value={rule[field]}
-            onChange={(event) => {
-              update({ ...rule, [field]: event.target.value });
-            }}
-          />
-        </Field>
-      ))}
-    </div>
-  );
 }
 
 function RotationFields(props: {
@@ -290,145 +154,6 @@ function RotationFields(props: {
   );
 }
 
-function focusReview(element: HTMLHeadingElement | null) {
-  element?.focus();
-}
-
-function ReviewDates(props: {
-  review: BatchReview;
-  overview: Overview;
-  rule: Batch;
-  disabled: boolean;
-  update: (rule: Recurrence) => void;
-}) {
-  const t = useTranslations('Planner');
-  const format = useFormatter();
-  const { dates, schedule } = props.review;
-  const { rule } = props;
-  const service = props.overview.types.find((item) => item.id === rule.serviceTypeId)?.name;
-  return (
-    <section className="grid min-w-0 gap-2">
-      <h3 ref={focusReview} tabIndex={-1} className="text-heading-4 text-primary">
-        {t('changes_count', { count: dates.filter((row) => !row.skip).length })}
-      </h3>
-      {rule.type === 'repeat' && (
-        <p className="text-heading-4">
-          {[service, rule.series, rule.season].filter(Boolean).join(' · ')}
-        </p>
-      )}
-      {rule.type === 'rotate' && (
-        <p className="text-heading-4">
-          {positionGroup(rule.group) ?? t('ungrouped')} · {rule.name}
-          {rule.seat && ` · ${rule.seat}`} ·{' '}
-          {rule.starts?.map((slot) => slotClock(slot)).join(', ') ?? rule.time ?? t('all_services')}
-        </p>
-      )}
-      {schedule && (
-        <>
-          <p>{[schedule.venue, schedule.timezone].filter(Boolean).join(' · ')}</p>
-          <ul>
-            {schedule.times.map((slot) => (
-              <li key={slot.id}>
-                {t(slot.kind)} · {slot.time}{' '}
-                {slot.dayOffset !== 0 && t('days_offset', { days: slot.dayOffset })}
-              </li>
-            ))}
-          </ul>
-          {schedule.manual > 0 && (
-            <Alert variant="warning">{t('manual_count', { count: schedule.manual })}</Alert>
-          )}
-        </>
-      )}
-      <ul className="divide-y divide-border">
-        {dates.map((row) => {
-          const lesson = (rule.type === 'repeat' ? rule.lessons?.[row.date] : undefined) ?? {
-            theme: '',
-            scripture: '',
-          };
-          const person = props.overview.team?.people.find((entry) => entry.userId === row.userId);
-          return (
-            <li key={row.plan?.id ?? row.date} className="grid min-w-0 gap-1 py-2">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <time className="text-label" dateTime={row.date}>
-                  {format.dateTime(new Date(row.date), { timeZone: 'UTC', dateStyle: 'full' })}
-                </time>
-                {row.plan && (
-                  <span>
-                    {[
-                      row.plan.title || service,
-                      row.plan.times.join(', '),
-                      row.plan.calls
-                        ?.map((slot) => `${t(slot.kind)} ${slotClock(slot, row.date)}`)
-                        .join(', '),
-                      row.plan.timezone,
-                      row.plan.venue,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                )}
-                {person && <strong>{person.name || t('unnamed')}</strong>}
-                {row.skip && <Badge variant="secondary">{t(row.skip)}</Badge>}
-                {row.warnings && <WarningLabels warnings={row.warnings} />}
-              </div>
-              {rule.type === 'repeat' && !row.skip && (
-                <div className="grid gap-2 @sm:grid-cols-2">
-                  {(['theme', 'scripture'] as const).map((field) => (
-                    <Field key={field} label={t(field)}>
-                      <Input
-                        value={lesson[field]}
-                        disabled={props.disabled}
-                        maxLength={field === 'theme' ? 200 : 500}
-                        onChange={(event) => {
-                          props.update({
-                            ...rule,
-                            lessons: {
-                              ...rule.lessons,
-                              [row.date]: { ...lesson, [field]: event.target.value },
-                            },
-                          });
-                        }}
-                      />
-                    </Field>
-                  ))}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-function canOpenBatch(props: Options) {
-  return props.mode === 'repeat' || Boolean(props.overview.team?.roles.length);
-}
-
-function canSubmitBatch(rule: Batch, review?: BatchReview) {
-  return review
-    ? review.dates.some((row) => !row.skip)
-    : rule.type === 'repeat' || rule.users.length > 0;
-}
-
-function batchInput(rule: Batch, review?: BatchReview): Batch {
-  if (rule.type === 'rotate') {
-    return rule;
-  }
-  const { lessons, ...recurrence } = rule;
-  if (!review) {
-    return recurrence;
-  }
-  return {
-    ...recurrence,
-    lessons: Object.fromEntries(
-      Object.entries(lessons ?? {}).filter(([date]) =>
-        review.dates.some((row) => row.date === date && !row.skip),
-      ),
-    ),
-  };
-}
-
 export function BatchDialog(props: Options) {
   const t = useTranslations('Planner');
   const [open, setOpen] = useState(false);
@@ -440,15 +165,14 @@ export function BatchDialog(props: Options) {
     setOpen(false);
   });
   const busy = guard.pending;
-  const repeat = props.mode === 'repeat';
-  const label = t(repeat ? 'repeat_plans' : 'rotation');
+  const label = t('rotation');
 
   // The last matching position can roll out of the default range at midnight.
-  if (!open && !canOpenBatch(props)) {
+  if (!open && !props.overview.team?.roles.length) {
     return null;
   }
 
-  function update(next: Batch) {
+  function update(next: Rotation) {
     setRule(next);
     guard.markDirty();
   }
@@ -459,25 +183,14 @@ export function BatchDialog(props: Options) {
       return;
     }
     setError(undefined);
-    const input = batchInput(rule, review);
     const result = await guard.submit(
-      props.onBatch(input, review?.fingerprint).catch(() => 'failed' as const),
+      props.onBatch(rule, review?.fingerprint).catch(() => 'failed' as const),
     );
     if (typeof result === 'object') {
       setReview(result);
     } else if (result === 'ok') {
       setOpen(false);
-      setAssigned(rule.type === 'rotate');
-      if (rule.type === 'repeat') {
-        props.onPeriod(
-          {
-            from: rule.first,
-            to: review?.dates.at(-1)?.date ?? rule.first,
-            serviceTypeId: rule.serviceTypeId,
-          },
-          false,
-        );
-      }
+      setAssigned(true);
     } else {
       setError(result);
     }
@@ -504,17 +217,13 @@ export function BatchDialog(props: Options) {
       >
         <DialogTrigger asChild>
           <Button
-            variant={repeat ? 'default' : 'outline'}
-            className={
-              repeat
-                ? '@max-sm:size-11 @max-sm:p-0 @sm:@max-xl:min-h-11 @sm:@max-xl:flex-1 @sm:@max-xl:px-1'
-                : '@max-xl:size-11 @max-xl:shrink-0 @max-xl:p-0'
-            }
+            variant="outline"
+            className="@max-xl:size-11 @max-xl:shrink-0 @max-xl:p-0"
             aria-label={label}
             title={label}
           >
-            {repeat ? <CalendarPlusIcon aria-hidden="true" /> : <UsersIcon aria-hidden="true" />}
-            <span className={repeat ? '@max-sm:hidden' : '@max-xl:hidden'}>{label}</span>
+            <UsersIcon aria-hidden="true" />
+            <span className="@max-xl:hidden">{label}</span>
           </Button>
         </DialogTrigger>
         {guard.confirmation}
@@ -526,7 +235,7 @@ export function BatchDialog(props: Options) {
         >
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
-            <DialogDescription>{t(repeat ? 'repeat_hint' : 'rotation_hint')}</DialogDescription>
+            <DialogDescription>{t('rotation_hint')}</DialogDescription>
           </DialogHeader>
           <form
             className="@container grid min-w-0 gap-3"
@@ -537,20 +246,10 @@ export function BatchDialog(props: Options) {
               disabled={busy || Boolean(review)}
               className={review ? 'hidden' : 'grid min-w-0 gap-2'}
             >
-              {rule.type === 'repeat' ? (
-                <RepeatFields overview={props.overview} rule={rule} update={update} />
-              ) : (
-                <RotationFields overview={props.overview} rule={rule} update={update} />
-              )}
+              <RotationFields overview={props.overview} rule={rule} update={update} />
             </fieldset>
             {review && (
-              <ReviewDates
-                review={review}
-                rule={rule}
-                disabled={busy}
-                update={update}
-                overview={props.overview}
-              />
+              <ReviewDates review={review} rule={rule} disabled={busy} overview={props.overview} />
             )}
             {error && <Alert variant="destructive">{t(error)}</Alert>}
             <DialogFooter>
@@ -568,8 +267,12 @@ export function BatchDialog(props: Options) {
               >
                 {t(review ? 'edit' : 'close')}
               </Button>
-              <Button type="submit" loading={busy} disabled={!canSubmitBatch(rule, review)}>
-                {review ? t(repeat ? 'create_drafts' : 'apply_rotation') : t('review_dates')}
+              <Button
+                type="submit"
+                loading={busy}
+                disabled={review ? !review.dates.some((row) => !row.skip) : !rule.users.length}
+              >
+                {review ? t('apply_rotation') : t('review_dates')}
               </Button>
             </DialogFooter>
           </form>

@@ -2,18 +2,18 @@ import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { CalendarPlusIcon, ClipboardListIcon } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import type { PlannerActions, ServiceType, TemplateSummary } from '../../contracts';
+import type { ServiceType, TemplateSummary } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { localDate } from '../../Schedule';
-import { ChangeDialog } from './ChangeDialog';
+import { useNewPlan } from './NewPlan';
 
 export function Templates(props: {
   templates: TemplateSummary[];
   rights: PlannerRights;
   types: ServiceType[];
-  onSave: PlannerActions['change'];
 }) {
   const t = useTranslations('Planner');
+  const start = useNewPlan();
   if (!props.templates.length) {
     return (
       <Empty className="mx-auto max-w-sm py-12">
@@ -48,26 +48,22 @@ export function Templates(props: {
             </p>
           </div>
           {props.rights.canCreate && (
-            <ChangeDialog
-              title={t('use_template')}
-              hint={t('use_template_hint', { name: template.name })}
-              submit={t('save_plan')}
-              create={() => ({
-                type: 'useTemplate',
-                id: template.id,
-                newId: crypto.randomUUID(),
-                date: localDate(template.timezone),
-              })}
-              onSave={props.onSave}
+            <Button
+              id={`template-${template.id}`}
+              onClick={(event) =>
+                start?.({
+                  trigger: event.currentTarget.id,
+                  serviceTypeId: template.serviceTypeId,
+                  source: { kind: 'template', id: template.id },
+                  day: localDate(template.timezone),
+                })
+              }
+              variant="outline"
+              aria-label={t('use_named_template', { name: template.name })}
             >
-              <Button
-                variant="outline"
-                aria-label={t('use_named_template', { name: template.name })}
-              >
-                <CalendarPlusIcon aria-hidden="true" />
-                {t('use_template')}
-              </Button>
-            </ChangeDialog>
+              <CalendarPlusIcon aria-hidden="true" />
+              {t('use_template')}
+            </Button>
           )}
         </li>
       ))}
