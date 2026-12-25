@@ -1,6 +1,11 @@
 'use client';
 
-import type { Overview, OverviewActions, OverviewView } from '@sundae/app-planner/contracts';
+import type {
+  Overview,
+  OverviewActions,
+  OverviewView,
+  PresetAction,
+} from '@sundae/app-planner/contracts';
 import type { PlannerRights } from '@sundae/app-planner/permissions';
 import { OverviewWorkspace, PlannerUnavailable } from '@sundae/app-planner/ui/web';
 import { usePathname, useRouter } from 'next/navigation';
@@ -17,6 +22,7 @@ export function OverviewHost(
     rights: PlannerRights;
     overview: Overview;
     actions?: OverviewActions;
+    onPreset?: PresetAction;
     view?: OverviewView;
   },
 ) {
@@ -28,6 +34,8 @@ export function OverviewHost(
   const { actions } = props;
   const handleCreate = actions?.create;
   const handleDraft = actions?.draft;
+  const handleMatrix = actions?.matrix;
+  const handlePreset = props.onPreset;
   const handleAutomatic = actions?.automatic;
   // A background refresh can replace the actions while a rotation is still pending.
   const [denied, revoke] = useReducer(
@@ -53,6 +61,7 @@ export function OverviewHost(
     <OverviewWorkspace
       key={props.workspaceKey}
       {...props}
+      onPreset={handlePreset && (async (input) => await guard(handlePreset(input)))}
       actions={
         actions && {
           draft: handleDraft && (async (request) => await guard(handleDraft(request))),
@@ -66,6 +75,8 @@ export function OverviewHost(
               return result;
             }),
           mailing: actions.mailing,
+          matrix:
+            handleMatrix && (async (input, approval) => await guard(handleMatrix(input, approval))),
           automatic: handleAutomatic && (async (input) => await guard(handleAutomatic(input))),
           batch: async (input, fingerprint) => await guard(actions.batch(input, fingerprint)),
           copy: async (input) => await guard(actions.copy(input)),
@@ -76,10 +87,10 @@ export function OverviewHost(
       onNavigate={(view) => {
         router.push(plannerPath(root, view));
       }}
-      onPeriod={(period, compare, filters) => {
+      onPeriod={(period, compare, filters, layoutId) => {
         navigate({
           filters: filters ?? props.view,
-          path: (filterId) => overviewPath(root, { ...period, compare, filterId }),
+          path: (filterId) => overviewPath(root, { ...period, compare, filterId, layoutId }),
         });
       }}
       onColumn={(id) => {

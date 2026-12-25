@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type {
   OverviewActions,
+  PresetAction,
   OverviewSummary,
   Period,
   PlannerView,
@@ -16,6 +17,8 @@ import { selectablePlans, selectionLimit } from '../../contracts';
 import { filteredPlans, periodLength } from '../../MultiWeek';
 import { mayAssign } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
+import { SavedViews } from './ComparisonPresets';
+import { MatrixEditor } from './MatrixEditor';
 import { CreationWorkspace, NewPlan } from './NewPlan';
 import type { OverviewFilters } from './OverviewControls';
 import { OverviewControls, PeriodNavigation } from './OverviewControls';
@@ -28,6 +31,7 @@ type Props = OverviewFilters & {
   rights: PlannerRights;
   churchName: string;
   actions?: OverviewActions;
+  onPreset?: PresetAction;
   onColumn: (id: string) => void;
   onNavigate?: (view: PlannerView) => void;
   planLink: (view: PlannerView) => string;
@@ -151,6 +155,7 @@ function usePlanSelection(props: Props) {
       onToggle: handleToggle,
     },
     selected,
+    available,
     clear,
   };
 }
@@ -178,17 +183,22 @@ function EmptyComparison(props: OverviewFilters) {
   );
 }
 
+function editingAction(props: Props) {
+  return props.overview.team && mayAssign(props.rights) ? props.actions?.matrix : undefined;
+}
+
 function Comparison(props: Props) {
   const t = useTranslations('Planner');
   const { actions, overview } = props;
   const { plans, types, compare, period } = overview;
-  const { series, season, column } = props.view ?? {};
+  const { series, season, column, layoutId } = props.view ?? {};
   const { canViewDrafts, canViewTeam } = props.rights;
   const team = canViewTeam && overview.team;
   const filtered = filteredPlans(plans, props.view);
-  const { selection, selected, clear } = usePlanSelection(props);
+  const { selection, selected, available, clear } = usePlanSelection(props);
   const navigation = useOverviewNavigation({
     plans: filtered,
+    initialRows: overview.views?.find((view) => view.id === layoutId)?.rows,
     columns: overview.columns,
     column,
     onColumn: props.onColumn,
@@ -239,37 +249,58 @@ function Comparison(props: Props) {
             coordinator={Boolean(team)}
             rows={navigation.rows}
             onToggle={navigation.handleToggle}
+            views={
+              props.onPreset && (
+                <SavedViews
+                  {...props}
+                  onPreset={props.onPreset}
+                  rows={navigation.rows}
+                  onRows={navigation.handleRows}
+                />
+              )
+            }
           >
             {actions && props.rights.canCreate && initial && (
               <NewPlan multiple initial={initial} day={period.from} />
             )}
           </OverviewControls>
-          {filtered.length ? (
-            <OverviewMatrix
-              navigation={navigation}
-              count={filtered.length}
-              selection={selection}
-              coordinator={Boolean(team)}
-              planLink={props.planLink}
-              published={!canViewDrafts}
-              canEditOrder={props.rights.canEditOrder}
-              returnTo={{ type: 'overview', ...period, compare, series, season, column }}
-            />
-          ) : (
-            <EmptyComparison {...props} />
-          )}
-          {actions && selected.length > 0 && (
-            <OverviewSelection
-              overview={overview}
-              selected={selected}
-              actions={actions}
-              rights={props.rights}
-              onClear={() => {
-                clear();
-                navigation.viewport.current?.focus();
-              }}
-            />
-          )}
+          <MatrixEditor plans={available} action={editingAction(props)}>
+            {filtered.length ? (
+              <OverviewMatrix
+                navigation={navigation}
+                count={filtered.length}
+                selection={selection}
+                coordinator={Boolean(team)}
+                planLink={props.planLink}
+                published={!canViewDrafts}
+                canEditOrder={props.rights.canEditOrder}
+                returnTo={{
+                  type: 'overview',
+                  ...period,
+                  compare,
+                  series,
+                  season,
+                  column,
+                  layoutId,
+                }}
+              />
+            ) : (
+              <EmptyComparison {...props} />
+            )}
+            {actions && selected.length > 0 && (
+              <OverviewSelection
+                overview={overview}
+                selected={selected}
+                onPreset={props.onPreset}
+                actions={actions}
+                rights={props.rights}
+                onClear={() => {
+                  clear();
+                  navigation.viewport.current?.focus();
+                }}
+              />
+            )}
+          </MatrixEditor>
           {team && <Workloads people={team.people} period={period} />}
         </div>
       </ServicesTabs>
@@ -292,6 +323,7 @@ export function OverviewWorkspace(props: Props) {
         key={JSON.stringify([
           props.overview.period,
           props.overview.compare,
+          props.view?.layoutId,
           props.view?.series,
           props.view?.season,
         ])}

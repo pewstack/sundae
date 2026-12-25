@@ -3,18 +3,21 @@ import { parseKey } from '@sundae/app-songs/contracts';
 import * as z from 'zod';
 import type {
   AutomaticInput,
+  MatrixSelection,
+  PresetChange,
   MinistryChange,
   CandidateRequest,
   HistoryQuery,
   PlannerChange,
   ScheduleChange,
 } from '../contracts';
-import { selectionLimit } from '../contracts';
+import { comparisonRows, selectionLimit } from '../contracts';
 import { preferenceWarnings } from '../contracts/Availability';
 import { songPageSize } from '../History';
 import { kinds, maxItems, placements, safeResource, sections, validPlacement } from '../Order';
 import { maxDayOffset, maxTimes, validTimes } from '../Schedule';
 import { positionGroup } from '../Volunteers';
+import { overviewSchema } from './View';
 
 export { overviewSchema, plannerViewSchema } from './View';
 
@@ -427,6 +430,49 @@ const selectedPlans = z
   .min(1)
   .max(selectionLimit)
   .refine((rows) => unique(rows.map((row) => row.id)));
+
+const presetName = text(80)
+  .min(1)
+  .regex(/^[^\p{Cc}]+$/u);
+export const presetSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('view'),
+    name: presetName,
+    period: z.strictObject({ from: date, to: date, serviceTypeId: id.optional() }),
+    compare: z.boolean(),
+    filters: overviewSchema.pick({ series: true, season: true }),
+    rows: z.array(z.enum(comparisonRows)).max(comparisonRows.length).refine(unique),
+  }),
+  z.strictObject({
+    type: z.literal('lineup'),
+    name: presetName,
+    teamId: id,
+    serviceTypeId: id,
+    seats: z
+      .array(
+        z.strictObject({ positionId: id, seat: z.int().min(1).max(100), userId: text(255).min(1) }),
+      )
+      .min(1)
+      .max(100)
+      .refine((rows) => unique(rows.map((row) => row.userId))),
+  }),
+  z.strictObject({ type: z.literal('remove'), id }),
+]) satisfies z.ZodType<PresetChange>;
+
+export const matrixSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('cell'),
+    plans: selectedPlans,
+    positionId: id,
+    sourceId: id.optional(),
+  }),
+  z.strictObject({ type: z.literal('lineup'), plans: selectedPlans, lineupId: id }),
+]) satisfies z.ZodType<MatrixSelection>;
+
+export const approvalSchema = z.strictObject({
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/u),
+  userId: text(255).min(1).optional(),
+});
 
 const automaticSelection = {
   plans: selectedPlans,

@@ -3,6 +3,7 @@ import { and, between, eq, inArray, sql } from 'drizzle-orm';
 import type {
   CopyChoice,
   Overview,
+  LineupTeam,
   OverviewPlan,
   OverviewRole,
   OverviewSummary,
@@ -43,6 +44,8 @@ import { currentRights, planFilter } from './Access';
 import { churchCalendar } from './ChurchCalendar';
 import { ministries, staffingAccess } from './Ministries';
 import type { Scope } from './Music';
+import type { Account, Audience } from './Notices';
+import { lineupTeam, savedPresets } from './Presets';
 import { publishedTypes, readSnapshot } from './ReadPlanner';
 import { scheduleSlots } from './Slots';
 import type { PositionRow, ChurchScope } from './Volunteers';
@@ -271,7 +274,7 @@ function collectRole(options: {
 }) {
   const { teams, userId, rights, record, row, eligible, roles, roleIndexes } = options;
   if (!record.upcoming.some((id) => appliesToService(row, id))) {
-    return;
+    return false;
   }
   const access = staffingAccess({
     teams,
@@ -280,7 +283,7 @@ function collectRole(options: {
     serviceTypeId: record.serviceTypeId,
   });
   if (access.unlinked || !canAssignPosition(rights, access.led)) {
-    return;
+    return false;
   }
   const team = row.teamId ? teams.get(row.teamId) : undefined;
   if (team && row.teamPositionId) {
@@ -300,6 +303,7 @@ function collectRole(options: {
   roles.set(key, entry);
   const indexes = roleIndexes.get(record.id) ?? new Set<number>();
   roleIndexes.set(record.id, indexes.add(entry.index));
+  return true;
 }
 
 function restrictPeople(
@@ -342,15 +346,35 @@ function recordWorkload(options: {
   }
 }
 
+function lineupOptions(
+  options: Pick<Audience, 'teams' | 'accounts'> & { actor: Account; roles: RotationRole[] },
+) {
+  const { actor, accounts, teams, roles } = options;
+  const lineupTeams: LineupTeam[] = [];
+  for (const { teamId, serviceTypeId } of roles) {
+    if (
+      teamId &&
+      !lineupTeams.some((entry) => entry.teamId === teamId && entry.serviceTypeId === serviceTypeId)
+    ) {
+      const team = lineupTeam({ actor, accounts, teams, teamId, serviceTypeId });
+      if (team) {
+        lineupTeams.push(team);
+      }
+    }
+  }
+  return lineupTeams;
+}
+
 async function teamStats(
   options: ChurchScope & { coordinatorId: string; period: Period; records: Records },
 ) {
   const { db, churchId, coordinatorId, records, period } = options;
   const accounts = await roster(options);
-  const rights = accounts.get(coordinatorId)?.rights;
-  if (!rights?.canViewTeam) {
+  const actor = accounts.get(coordinatorId);
+  if (!actor?.rights.canViewTeam) {
     return null;
   }
+  const { rights } = actor;
   const people = new Map<string, Workload>();
   for (const { userId, name } of accounts.values()) {
     people.set(userId, { userId, name, dates: [], assigned: 0, pending: 0, accepted: 0 });
@@ -370,6 +394,7 @@ async function teamStats(
       status: position.status,
       userId: position.userId,
       membership: position.membership,
+      requestId: position.requestId,
     })
     .from(position)
     .where(and(eq(position.churchId, churchId), inArray(position.planId, [...plans.keys()])))
@@ -412,13 +437,17 @@ async function teamStats(
     const member = assignee(row, accounts);
     const slot = staffingRole(row, member);
     const slots = byPlan.get(record.id) ?? [];
-    slots.push({ ...slot, ...(row.status && member?.name && { volunteerName: member.name }) });
+    const cell: OverviewRole = {
+      ...slot,
+      ...(row.status && member?.name && { volunteerName: member.name }),
+    };
+    slots.push(cell);
     byPlan.set(record.id, slots);
     if (record.date < period.from) {
       continue;
     }
     recordWorkload({ person: member && people.get(member.userId), row, record });
-    collectRole({
+    const editable = collectRole({
       teams,
       userId: coordinatorId,
       rights,
@@ -428,13 +457,18 @@ async function teamStats(
       roles,
       roleIndexes,
     });
+    if (editable && !row.requestId && (cell.status === 'open' || cell.status === 'assigned')) {
+      cell.editable = true;
+    }
   }
+  const choices = [...roles.values()].map((entry) => entry.role);
   return {
     byPlan,
     roleIndexes,
     team: {
       messageTeams,
-      roles: [...roles.values()].map((entry) => entry.role),
+      lineupTeams: lineupOptions({ actor, accounts, teams, roles: choices }),
+      roles: choices,
       ...(ids.length && { eligible }),
       people: [...people.values()].map((person) => ({ ...person, dates: person.dates.toSorted() })),
     },
@@ -495,6 +529,10 @@ export async function readOverview(options: {
         rights.canViewTeam && coordinatorId
           ? await teamStats({ ...scope, records, period, coordinatorId })
           : undefined;
+      const { views, lineups } = await savedPresets(scope, {
+        userId: options.userId ?? coordinatorId,
+        teams: stats?.team.lineupTeams,
+      });
       const plans = records.map(
         ({ times, version, service, upcoming, ...row }): OverviewSummary => {
           const positions = stats && !row.cancelled ? (stats.byPlan.get(row.id) ?? []) : undefined;
@@ -542,7 +580,8 @@ export async function readOverview(options: {
         plans,
         columns,
         ...(setup && { templates: setup.templates, canCopy: sources.length > 0 }),
-        ...(stats && { team: stats.team }),
+        ...(views.length && { views }),
+        ...(stats && { team: { ...stats.team, lineups } }),
       };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },

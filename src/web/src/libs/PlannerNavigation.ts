@@ -61,6 +61,7 @@ function overviewReturn(params: Params) {
   return overviewReturnSchema.safeParse({
     type: params.returnTo,
     ...(params.column && { column: params.column }),
+    ...(params.layoutId && { layoutId: params.layoutId }),
     from: params.from,
     to: params.to,
     ...(params.overviewType && { serviceTypeId: params.overviewType }),
@@ -88,9 +89,11 @@ export function plannerView(params: Params): PlannerView & FilterReference {
 export function overviewView(params: Params): OverviewView & FilterReference {
   const { from, to, type, compare } = params;
   const filterId = reference.safeParse(params.filter).data;
+  const layoutId = reference.safeParse(params.layoutId).data;
   const column = overviewSchema.shape.column.safeParse(params.column).data;
   return {
     ...(column && { column }),
+    ...(layoutId && { layoutId }),
     ...(filterId && { filterId }),
     from: typeof from === 'string' ? from : undefined,
     to: typeof to === 'string' ? to : undefined,
@@ -102,6 +105,7 @@ export function overviewView(params: Params): OverviewView & FilterReference {
 function overviewFilters(view: OverviewView) {
   return {
     column: overviewSchema.shape.column.safeParse(view.column).data,
+    layoutId: reference.safeParse(view.layoutId).data,
     from: view.from,
     to: view.to,
     compare: view.compare ? '1' : undefined,
@@ -172,13 +176,15 @@ export function overviewLinks(
   const { period, compare } = options.overview;
   const { filterId } = options;
   const column = options.view?.column;
+  const layoutId = options.view?.layoutId;
   return {
     planLink: (view: PlannerView) =>
       plannerPath(path, {
         ...view,
         filterId,
-        returnTo: view.returnTo ?? { type: 'overview', ...period, compare, column },
+        returnTo: view.returnTo ?? { type: 'overview', ...period, compare, column, layoutId },
       }),
-    columnPath: (id: string) => overviewPath(path, { ...period, compare, filterId, column: id }),
+    columnPath: (id: string) =>
+      overviewPath(path, { ...period, compare, filterId, column: id, layoutId }),
   };
 }

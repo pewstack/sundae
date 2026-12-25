@@ -180,6 +180,60 @@ function matrix(options: {
 }
 
 describe(OverviewWorkspace, () => {
+  it.each(['en', 'fr', 'ru', 'sv'] as const)(
+    'discards a stale cell review on a phone in %s',
+    async (locale) => {
+      await page.viewport(320, 740);
+      const labels = locales[locale].Planner;
+      const staff = vi
+        .fn<NonNullable<OverviewActions['matrix']>>()
+        .mockResolvedValueOnce({
+          fingerprint: 'review',
+          seats: [
+            {
+              date: plan.date,
+              title: plan.title,
+              role: sound.name,
+              timezone: plan.timezone,
+              times: [early],
+              candidates: [{ userId: 'eli', name: 'Eli', workload: 2 }],
+            },
+          ],
+        })
+        .mockResolvedValueOnce('conflict');
+      const actions = {
+        matrix: staff,
+        batch: vi.fn<OverviewActions['batch']>(),
+        copy: vi.fn<OverviewActions['copy']>(),
+        sources: vi.fn<OverviewActions['sources']>(),
+        choices: vi.fn<OverviewActions['choices']>(),
+      };
+      const services = plan.services.map((service) => ({
+        ...service,
+        roles: service.roles?.map((row) => ({ ...row, editable: row.id === 'second' })),
+      }));
+      await render(matrix({ locale, actions, columns: [{ ...plan, services }] }));
+      await page.getByRole('table').getByRole('button', { name: labels.assign }).click();
+      const dialog = page.getByRole('dialog');
+      const confirm = dialog.getByRole('button', { name: labels.assign, exact: true });
+      await expect.element(confirm).toBeDisabled();
+      await dialog.getByLabelText(labels.find_volunteer).selectOptions('eli');
+      await confirm.click();
+      expect(staff).toHaveBeenLastCalledWith(
+        {
+          type: 'cell',
+          plans: [{ id: plan.id, version: 1 }],
+          positionId: 'second',
+          sourceId: undefined,
+        },
+        { fingerprint: 'review', userId: 'eli' },
+      );
+      await expect.element(dialog.getByText(labels.schedule_changed)).toBeVisible();
+      await expect.element(dialog.getByRole('combobox')).not.toBeInTheDocument();
+      await expect.element(confirm).toBeDisabled();
+    },
+  );
+
   it('suggests volunteers only for selected current plans and discards a stale review', async () => {
     await page.viewport(1440, 960);
     const automatic = vi

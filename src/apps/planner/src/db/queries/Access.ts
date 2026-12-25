@@ -103,6 +103,9 @@ export function planFilter(
   // other type's approved order until an authorized publisher reconciles them.
   const other = source === publication ? plan : publication;
   const ids = rule.serviceTypeIds;
+  if (ids?.length === 0) {
+    return sql`false`;
+  }
   return and(
     typeFilter(source.serviceTypeId, rights),
     ids
@@ -112,6 +115,22 @@ export function planFilter(
       : undefined,
     rule.assignedOnly ? assigned(rule.userId) : undefined,
   );
+}
+
+// Recheck both the draft and publication type after locking the selected plans.
+export async function permitsPlans(
+  scope: ChurchScope,
+  options: { rights: PlannerRights; ids: string[] },
+) {
+  const { rights, ids } = options;
+  if (!rights.restriction) {
+    return true;
+  }
+  const visible = await scope.db
+    .select({ id: plan.id })
+    .from(plan)
+    .where(and(eq(plan.churchId, scope.churchId), inArray(plan.id, ids), planFilter(plan, rights)));
+  return visible.length === ids.length;
 }
 
 export async function readSettings(

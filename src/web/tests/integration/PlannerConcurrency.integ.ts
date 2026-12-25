@@ -22,6 +22,9 @@ import {
   deliverNotifications,
   changeSchedule,
   automaticSchedule,
+  changePreset,
+  staffMatrix,
+  readOverview,
   planBatch,
   readCandidates,
   readSubstitutes,
@@ -1893,6 +1896,362 @@ test.describe('Ministry scheduling', () => {
       }
       expect(await request).toBe('unavailable');
       expect(provider.attempts()).toBe(1);
+    });
+  });
+});
+
+async function matrixPlans(db: Database) {
+  const { id, positionId } = await assignReader(db);
+  const teamId = crypto.randomUUID();
+  const role = crypto.randomUUID();
+  const second = crypto.randomUUID();
+  const third = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  const last = crypto.randomUUID();
+  await db.$client.query(`
+    INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
+      VALUES ('north','86c15163-58a7-45b5-9545-ef6ef68b0657','Youth','','UTC','11:00');
+    UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read"],"planner.teamAssignments":["write"],"planner.teamRequests":["write"]}'
+      WHERE id='north-editor';
+    INSERT INTO church_team (church_id, id, name) VALUES ('north','${teamId}','Band');
+    INSERT INTO church_team_member (church_id,team_id,user_id,organization_member_id,church_member_id,active,leader) VALUES
+      ('north','${teamId}','reader','two','north-reader',true,false),
+      ('north','${teamId}','musician','three','north-musician',true,true);
+    INSERT INTO planner_service_team SELECT church_id, '${teamId}', service_type_id FROM planner_plan;
+    INSERT INTO planner_team_position VALUES ('north','${teamId}','${role}','Piano',1);
+    INSERT INTO planner_qualification VALUES ('north','${teamId}','reader','${role}');
+    UPDATE planner_position SET team_id='${teamId}',team_position_id='${role}',seat=1;
+    INSERT INTO planner_plan (church_id,id,service_type_id,date,timezone,title,theme,scripture,venue,notes,times)
+      SELECT church_id,week.id,service_type_id,date+week.days,timezone,title,theme,scripture,venue,notes,times
+      FROM planner_plan CROSS JOIN (VALUES ('${second}',7),('${third}',14)) AS week(id,days);
+    INSERT INTO planner_position (church_id,plan_id,id,name,team_id,team_position_id,seat) VALUES
+      ('north','${second}','${other}','Piano','${teamId}','${role}',1),
+      ('north','${third}','${last}','Piano','${teamId}','${role}',1);
+  `);
+  const scope = { db, churchId: 'north', userId: 'musician' };
+  const plans = [id, second, third].map((planId) => ({ id: planId, version: 1 }));
+  const move = (destination: string) => ({
+    type: 'cell',
+    sourceId: positionId,
+    positionId: destination,
+    plans: plans.filter(
+      (target) => target.id === id || target.id === (destination === other ? second : third),
+    ),
+  });
+  const review = async (input: unknown) => {
+    const result = await staffMatrix({ ...scope, input });
+    if (typeof result === 'string') {
+      throw new TypeError(result);
+    }
+    return result;
+  };
+  const rows = async () => {
+    const result = await db.$client.query<{
+      version: number;
+      user_id: string | null;
+      status: string | null;
+      request_id: string | null;
+    }>(`
+    SELECT p.version, s.user_id, s.status, s.request_id FROM planner_position s JOIN planner_plan p ON s.plan_id=p.id
+    WHERE s.team_position_id='${role}' ORDER BY p.date`);
+    return result.rows;
+  };
+  const overview = async (userId = scope.userId) =>
+    await readOverview({
+      ...scope,
+      userId,
+      coordinatorId: userId,
+      rights: admin,
+      view: {},
+    });
+  return {
+    scope,
+    teamId,
+    role,
+    plans,
+    move,
+    review,
+    rows,
+    overview,
+    second,
+    third,
+    other,
+    last,
+    positionId,
+  };
+}
+
+test.describe('Compare weeks staffing', () => {
+  test('moves an unsent booking only once when two destinations compete', async () => {
+    await withPostgres(async (db) => {
+      const { scope, move, review, rows, other, last } = await matrixPlans(db);
+      const inputs = [move(other), move(last)];
+      const reviews = await Promise.all(inputs.map(review));
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute('SELECT id FROM planner_plan FOR UPDATE');
+        const moves = inputs.map(
+          async (input, index) =>
+            await staffMatrix({
+              ...scope,
+              input,
+              approval: { fingerprint: reviews[index]?.fingerprint },
+            }),
+        );
+        await waitForBlockedQueries(db, 2);
+        return { moves };
+      });
+      const results = await Promise.all(pending.moves);
+      expect(results).toEqual(expect.arrayContaining(['conflict', 'ok']));
+      const [source, ...destinations] = await rows();
+      expect(source).toEqual({ version: 2, user_id: null, status: null, request_id: null });
+      expect(destinations).toEqual(
+        expect.arrayContaining([
+          { version: 2, user_id: 'reader', status: 'assigned', request_id: null },
+          { version: 1, user_id: null, status: null, request_id: null },
+        ]),
+      );
+    });
+  });
+
+  test('rejects mismatched weeks, stale availability, hidden services and revoked leadership', async () => {
+    await withPostgres(async (db) => {
+      const { scope, move, review, rows, other, last, second, overview } = await matrixPlans(db);
+      const input = move(other);
+      const before = await rows();
+      const { fingerprint } = await review(input);
+      const apply = async () => await staffMatrix({ ...scope, input, approval: { fingerprint } });
+      expect(await staffMatrix({ ...scope, input: { ...input, positionId: last } })).toBe(
+        'conflict',
+      );
+      expect(await staffMatrix({ ...scope, userId: 'reader', input })).toBe('unavailable');
+      await db.$client.query(
+        `INSERT INTO planner_unavailable SELECT 'north','reader',date FROM planner_plan WHERE id='${second}'`,
+      );
+      expect(await apply()).toBe('conflict');
+      expect(await review(input)).toMatchObject({ seats: [{ candidates: [], gap: 'auto_busy' }] });
+      await db.$client.query(`
+        DELETE FROM planner_unavailable;
+        INSERT INTO planner_settings(church_id,version,restrictions) VALUES
+          ('north',1,'[{"userId":"reader","serviceTypeIds":["86c15163-58a7-45b5-9545-ef6ef68b0657"],"assignedOnly":false}]')`);
+      expect(await review(input)).toMatchObject({
+        seats: [{ candidates: [], gap: 'auto_unqualified' }],
+      });
+      expect(await apply()).toBe('conflict');
+      await db.$client.query(
+        `UPDATE planner_settings SET restrictions='[{"userId":"musician","serviceTypeIds":["86c15163-58a7-45b5-9545-ef6ef68b0657"],"assignedOnly":false}]'`,
+      );
+      expect(await apply()).toBe('unavailable');
+      await db.$client.query('DELETE FROM planner_settings');
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute("UPDATE church_team SET version=version+1 WHERE church_id='north'");
+        await tx.execute("UPDATE church_team_member SET leader=false WHERE user_id='musician'");
+        const save = apply();
+        await waitForBlockedQueries(db, 1);
+        return { save };
+      });
+      expect(await pending.save).toBe('unavailable');
+      expect(await overview()).toMatchObject({ team: { roles: [] } });
+      expect(await rows()).toEqual(before);
+    });
+  });
+
+  test('keeps complete personal lineups scoped to selected weeks and preserves every response', async () => {
+    await withPostgres(async (db) => {
+      const { scope, plans, teamId, role, overview, rows, review, move, other, positionId, third } =
+        await matrixPlans(db);
+      const secondRole = crypto.randomUUID();
+      await db.$client.query(`
+        INSERT INTO planner_team_position VALUES ('north','${teamId}','${secondRole}','Guitar',1);
+        INSERT INTO planner_qualification VALUES ('north','${teamId}','musician','${secondRole}');
+        INSERT INTO planner_position (church_id,plan_id,id,name,team_id,team_position_id,seat)
+          SELECT 'north',id,gen_random_uuid(),'Guitar','${teamId}','${secondRole}',1 FROM planner_plan;
+        UPDATE planner_position SET status='accepted',request_id='original',responded_at=now() WHERE id='${positionId}';
+      `);
+      const board = await overview();
+      const serviceTypeId = board?.plans[0]?.serviceTypeId;
+      const seats = [
+        { positionId: role, seat: 1, userId: 'reader' },
+        { positionId: secondRole, seat: 1, userId: 'musician' },
+      ];
+      const preset = { type: 'lineup', teamId, name: 'Band A', serviceTypeId, seats };
+      expect(await changePreset({ ...scope, input: { ...preset, seats: seats.slice(0, 1) } })).toBe(
+        'unavailable',
+      );
+      expect(await changePreset({ ...scope, input: preset })).toBe('ok');
+      expect(await changePreset({ ...scope, input: preset })).toBe('duplicate_preset');
+      const saved = await overview();
+      const lineupId = saved?.team?.lineups?.[0]?.id;
+      expect(await overview('editor')).toMatchObject({ team: { lineups: [] } });
+      const input = { type: 'lineup', plans: plans.slice(0, 2), lineupId };
+      expect(await staffMatrix({ ...scope, userId: 'editor', input })).toBe('unavailable');
+      expect(await staffMatrix({ ...scope, input: move(other) })).toBe('schedule_locked');
+      const { fingerprint, seats: proposed } = await review(input);
+      expect(proposed).toHaveLength(4);
+      expect(proposed.filter((row) => row.candidates.length)).toHaveLength(3);
+      expect(
+        await staffMatrix({ ...scope, input: { ...input, plans }, approval: { fingerprint } }),
+      ).toBe('conflict');
+      expect(await staffMatrix({ ...scope, input, approval: { fingerprint } })).toBe('ok');
+      expect(await rows()).toEqual([
+        { version: 2, user_id: 'reader', status: 'accepted', request_id: 'original' },
+        { version: 2, user_id: 'reader', status: 'assigned', request_id: null },
+        { version: 1, user_id: null, status: null, request_id: null },
+      ]);
+      const requests = await previewMailing({
+        ...scope,
+        input: {
+          audience: 'request',
+          plans: plans.slice(0, 2).map((target) => ({ ...target, version: 2 })),
+        },
+      });
+      expect(requests?.recipients).toHaveLength(2);
+      expect(requests?.recipients.find((row) => row.name === 'Alex')?.dates).toHaveLength(2);
+      const outbox = await db.$client.query('SELECT * FROM planner_outbox');
+      expect(outbox.rowCount).toBe(0);
+      const finalWeek = { ...input, plans: plans.slice(2) };
+      const approved = await review(finalWeek);
+      await db.$client.query(`
+        DELETE FROM planner_position WHERE plan_id='${third}' AND team_position_id='${secondRole}';
+        INSERT INTO planner_position (church_id,plan_id,id,name,team_id,team_position_id,seat)
+          VALUES ('north','${third}',gen_random_uuid(),'Piano','${teamId}','${role}',1);
+      `);
+      expect(await review(finalWeek)).toMatchObject({
+        seats: [
+          { gap: 'matrix_missing', candidates: [] },
+          { gap: 'matrix_missing', candidates: [] },
+        ],
+      });
+      expect(
+        await staffMatrix({
+          ...scope,
+          input: finalWeek,
+          approval: { fingerprint: approved.fingerprint },
+        }),
+      ).toBe('conflict');
+      await db.$client.query("DELETE FROM planner_qualification WHERE user_id='reader'");
+      expect(await staffMatrix({ ...scope, input: finalWeek })).toBe('conflict');
+      const remove = { type: 'remove', id: lineupId };
+      expect(await changePreset({ ...scope, userId: 'editor', input: remove })).toBe('conflict');
+      expect(await changePreset({ ...scope, input: remove })).toBe('ok');
+      expect(await overview()).toMatchObject({ team: { lineups: [] } });
+    });
+  });
+});
+
+test.describe('Compare weeks access and review', () => {
+  test('blocks stale staffing and recipient reviews when a publication belongs to a restricted service', async () => {
+    await withPostgres(async (db) => {
+      const { scope, move, review, other, rows, second } = await matrixPlans(db);
+      const input = move(other);
+      const before = await rows();
+      const { fingerprint } = await review(input);
+      await db.$client.query(`
+        INSERT INTO planner_publication(church_id,id,service_type_id,date,timezone,title,theme,scripture,venue,notes,times,service_name,author_id,author,published_at,changes)
+          SELECT church_id,id,'86c15163-58a7-45b5-9545-ef6ef68b0657',date,timezone,title,theme,scripture,venue,notes,times,'Youth','editor','Sam',now(),'[]'
+          FROM planner_plan WHERE id='${second}';
+        INSERT INTO planner_settings(church_id,version,restrictions)
+          SELECT 'north',1,jsonb_build_array(jsonb_build_object('userId','musician','serviceTypeIds',jsonb_build_array(service_type_id),'assignedOnly',false))
+          FROM planner_plan WHERE id='${second}'`);
+      expect(await staffMatrix({ ...scope, input, approval: { fingerprint } })).toBe('unavailable');
+      expect(
+        await previewMailing({ ...scope, input: { audience: 'request', plans: input.plans } }),
+      ).toBeNull();
+      expect(
+        await automaticSchedule({
+          ...scope,
+          input: { type: 'review', plans: input.plans, choices: [] },
+        }),
+      ).toBe('unavailable');
+      expect(await rows()).toEqual(before);
+    });
+  });
+
+  test('limits direct assignments and custom request previews to eligible people and current plans', async () => {
+    await withPostgres(async (db) => {
+      const { scope, second, plans, other, last } = await matrixPlans(db);
+      const adminScope = { ...scope, userId: 'editor' };
+      const positionId = crypto.randomUUID();
+      await db.$client.query(`
+        INSERT INTO planner_position(church_id,plan_id,id,name) VALUES ('north','${second}','${positionId}','Reader');
+        UPDATE planner_position SET status='pending',user_id='reader',membership='["two","north-reader"]',request_id='original'
+          WHERE id='${other}';
+        UPDATE planner_position SET status='declined',user_id='reader',membership='["two","north-reader"]',request_id='decline'
+          WHERE id='${last}';
+      `);
+      const input = { type: 'cell', positionId, plans: plans.slice(1, 2) };
+      expect(await staffMatrix({ ...scope, input })).toBe('unavailable');
+      expect(await staffMatrix({ ...adminScope, input: { ...input, positionId: other } })).toBe(
+        'schedule_locked',
+      );
+      const available = await staffMatrix({ ...adminScope, input });
+      if (typeof available === 'string') {
+        throw new TypeError(available);
+      }
+      expect(available.seats[0]?.candidates.map((candidate) => candidate.userId)).not.toContain(
+        'reader',
+      );
+      const assign = async (userId: string) =>
+        await staffMatrix({
+          ...adminScope,
+          input,
+          approval: { userId, fingerprint: available.fingerprint },
+        });
+      expect(await assign('reader')).toBe('conflict');
+      expect(await assign('editor')).toBe('ok');
+      const selected = [{ id: second, version: 2 }];
+      const request = { audience: 'request', plans: selected, teamId: '' };
+      expect(await previewMailing({ ...scope, input: request })).toBeNull();
+      expect(await previewMailing({ ...adminScope, input: request })).toMatchObject({
+        recipients: [{ name: 'Sam' }],
+      });
+      const automatic = { type: 'review', plans: [...selected, ...plans.slice(2)], choices: [] };
+      expect(
+        await automaticSchedule({ ...scope, openingsOnly: true, input: automatic }),
+      ).toMatchObject({ seats: [] });
+      expect(await automaticSchedule({ ...scope, input: automatic })).toMatchObject({
+        seats: [{ positionId: last }],
+      });
+      const statuses = await db.$client.query(
+        'SELECT request_id, status FROM planner_position WHERE request_id IS NOT NULL ORDER BY status',
+      );
+      expect(statuses.rows).toEqual([
+        { request_id: 'decline', status: 'declined' },
+        { request_id: 'original', status: 'pending' },
+      ]);
+    });
+  });
+
+  test('keeps named views private across access changes and membership replacement', async () => {
+    await withPostgres(async (db) => {
+      const { scope, overview } = await matrixPlans(db);
+      const initial = await overview();
+      const serviceTypeId = initial?.plans[0]?.serviceTypeId;
+      const view = {
+        type: 'view',
+        name: 'Spring',
+        period: { from: '2031-04-01', to: '2031-04-30', serviceTypeId },
+        compare: true,
+        filters: { series: 'Freedom', season: 'Spring' },
+        rows: ['teams_tab', 'positions'],
+      };
+      expect(await changePreset({ ...scope, input: { ...view, rows: ['private'] } })).toBe(
+        'invalid',
+      );
+      expect(await changePreset({ ...scope, input: view })).toBe('ok');
+      expect(await overview()).toMatchObject({ views: [view] });
+      const adminView = await overview('editor');
+      expect(adminView?.views).toBeUndefined();
+      await db.$client.query(`INSERT INTO planner_settings(church_id,version,restrictions) VALUES
+        ('north',1,'[{"userId":"musician","serviceTypeIds":["86c15163-58a7-45b5-9545-ef6ef68b0657"],"assignedOnly":false}]')`);
+      const limited = await overview();
+      expect(limited?.views).toBeUndefined();
+      expect(await changePreset({ ...scope, input: view })).toBe('unavailable');
+      await db.$client.query(`
+        DELETE FROM planner_settings;
+        DELETE FROM church_team_member WHERE user_id='musician';
+        UPDATE church_member SET id='new-member' WHERE id='north-musician'`);
+      const replacement = await overview();
+      expect(replacement?.views).toBeUndefined();
     });
   });
 });

@@ -6,10 +6,11 @@ import type {
   AutomaticReview,
   AutomaticSelection,
 } from '../../contracts';
-import { permitsType, canAssignPosition, mayAssign } from '../../permissions';
+import { canAssignPosition, mayAssign } from '../../permissions';
 import { chronological } from '../../Schedule';
 import { automaticSchema } from '../../validations';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
+import { permitsPlans } from './Access';
 import { coverageDuty } from './Coverage';
 import { digest } from './Digest';
 import { staffingAccess } from './Ministries';
@@ -21,7 +22,11 @@ import { scheduleStarts } from './Slots';
 import type { ChurchScope, PositionRow } from './Volunteers';
 import { assignee, lockVolunteers, positionsFor, vacant } from './Volunteers';
 
-async function selectedPlans(scope: ChurchScope, input: AutomaticInput) {
+type Selection =
+  | (Pick<AutomaticSelection, 'plans'> & { type: 'review' | 'apply' })
+  | Extract<AutomaticInput, { type: 'undo' }>;
+
+async function selectedPlans(scope: ChurchScope, input: Selection) {
   const ids = input.type === 'undo' ? input.planIds : input.plans.map((row) => row.id);
   const query = scope.db
     .select({
@@ -59,17 +64,39 @@ async function selectedPlans(scope: ChurchScope, input: AutomaticInput) {
   return new Map(rows.map((row) => [row.id, row]));
 }
 
-type Context = {
+export type StaffingContext = {
   drafts: NonNullable<Awaited<ReturnType<typeof selectedPlans>>>;
   positions: PositionRow[];
   data: Audience;
   actor: Account;
 };
 
-function permitted(context: Context, row: PositionRow) {
+export async function staffingContext(
+  scope: ChurchScope & { userId: string },
+  input: Selection,
+): Promise<StaffingContext | 'conflict' | 'unavailable'> {
+  const drafts = await selectedPlans(scope, input);
+  if (!drafts) {
+    return 'conflict';
+  }
+  const data = await audience(scope, input.type === 'review' ? undefined : 'assignment');
+  const actor = data.accounts.get(scope.userId);
+  const ids = [...drafts.keys()];
+  if (
+    !actor ||
+    !mayAssign(actor.rights) ||
+    !(await permitsPlans(scope, { rights: actor.rights, ids }))
+  ) {
+    return 'unavailable';
+  }
+  const positions = await positionsFor(scope, ids);
+  return { actor, data, drafts, positions };
+}
+
+export function permitted(context: StaffingContext, row: PositionRow) {
   const { actor, data, drafts } = context;
   const draft = drafts.get(row.planId);
-  if (!draft || !row.teamId) {
+  if (!draft) {
     return false;
   }
   const access = staffingAccess({
@@ -86,7 +113,7 @@ type Review = { review: AutomaticReview; changes: Change[] };
 
 async function prepare(
   scope: ChurchScope,
-  context: Context,
+  context: StaffingContext,
   input: AutomaticSelection,
 ): Promise<Review | null> {
   const { drafts, positions, data, actor } = context;
@@ -186,21 +213,21 @@ async function prepare(
       changes.map(({ slot, person }) => [
         slot.duty,
         identity(person),
-        data.teams.get(slot.duty.teamId)?.version,
+        slot.duty.teamId && data.teams.get(slot.duty.teamId)?.version,
       ]),
     ]),
   );
   return { review: { seats, fingerprint }, changes };
 }
 
-async function advance(scope: ChurchScope, ids: string[]) {
+export async function advance(scope: ChurchScope, ids: string[]) {
   await scope.db
     .update(plan)
     .set({ version: sql`${plan.version} + 1` })
     .where(and(eq(plan.churchId, scope.churchId), inArray(plan.id, ids)));
 }
 
-async function apply(scope: ChurchScope, context: Context, changes: Change[]) {
+async function apply(scope: ChurchScope, context: StaffingContext, changes: Change[]) {
   const runId = crypto.randomUUID();
   const planIds = [...new Set(changes.map(({ slot }) => slot.row.planId))];
   const values = changes.map(({ slot: { row }, person }) => {
@@ -245,13 +272,21 @@ async function apply(scope: ChurchScope, context: Context, changes: Change[]) {
   return { runId, planIds };
 }
 
-async function undo(scope: ChurchScope, context: Context, runId: string): Promise<AutomaticResult> {
+async function undo(
+  scope: ChurchScope,
+  context: StaffingContext,
+  runId: string,
+): Promise<AutomaticResult> {
   const { actor, positions, drafts } = context;
   const rows = positions.filter((row) => row.automatic?.runId === runId);
   if (!rows.length) {
     return 'conflict';
   }
-  if (rows.some((row) => row.automatic?.actor !== actor.membership || !permitted(context, row))) {
+  if (
+    rows.some(
+      (row) => row.automatic?.actor !== actor.membership || !row.teamId || !permitted(context, row),
+    )
+  ) {
     return 'unavailable';
   }
   const now = Date.now();
@@ -301,6 +336,7 @@ export async function automaticSchedule(options: {
   churchId: string;
   userId: string;
   input: unknown;
+  openingsOnly?: boolean;
 }): Promise<AutomaticResult> {
   const parsed = automaticSchema.safeParse(options.input);
   if (!parsed.success) {
@@ -311,26 +347,20 @@ export async function automaticSchedule(options: {
   return await options.db.transaction(
     async (db) => {
       const scope = { db, churchId: options.churchId };
-      const drafts = await selectedPlans(scope, input);
-      if (!drafts) {
-        return 'conflict';
+      const context = await staffingContext({ ...scope, userId: options.userId }, input);
+      if (typeof context === 'string') {
+        return context;
       }
-      const data = await audience(scope, write ? 'assignment' : undefined);
-      const actor = data.accounts.get(options.userId);
-      if (
-        !actor ||
-        !mayAssign(actor.rights) ||
-        [...drafts.values()].some((draft) => !permitsType(actor.rights, draft.serviceTypeId))
-      ) {
-        return 'unavailable';
-      }
-      const positions = await positionsFor(scope, [...drafts.keys()]);
-      const context = { data, actor, drafts, positions };
+      const { actor, positions, data } = context;
       if (input.type === 'undo') {
         return await undo(scope, context, input.runId);
       }
       const allowed = positions.filter(
-        (row) => (!input.teamId || row.teamId === input.teamId) && permitted(context, row),
+        (row) =>
+          row.teamId &&
+          (!input.teamId || row.teamId === input.teamId) &&
+          permitted(context, row) &&
+          (!options.openingsOnly || vacant(row)),
       );
       // Overview can narrow dates to plans with none of the selected team's roles.
       // An empty review is distinct from losing access to the team.

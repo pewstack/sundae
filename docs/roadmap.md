@@ -102,7 +102,7 @@ The band sees a republished key change while last week's set and the library ret
 
 [Planner 1.1](./apps/planner/index.md#scheduling) lets coordinators assign church accounts independently of People, request replies before publishing an order and see open positions across services. Volunteers answer in **My schedule** on a phone, record unavailable dates and see overlapping commitments. Email is optional. Only an approved order can expose charts, subject to Songs access. Plans and templates copy required positions without sending requests.
 
-[Planner 1.2](./apps/planner/index.md#multi-week) adds Overview, recurring drafts, series and seasons, selected item copies, rotations, workload and [personal calendar subscriptions](./apps/planner/index.md#calendar). The [pilot walkthrough](./apps/planner/roadmap.md#multi-week-pilot) covers calendar privacy and multi-week scheduling.
+[Planner 1.2](./apps/planner/index.md#multi-week) adds **Services → Compare weeks**, recurring drafts, series and seasons, selected item copies, rotations, workload and [personal calendar subscriptions](./apps/planner/index.md#calendar). Coordinators can [staff a month](./apps/planner/index.md#staff-month) with saved views and team lineups. The [pilot walkthrough](./apps/planner/roadmap.md#multi-week-pilot) covers calendar privacy and multi-week scheduling.
 
 People is still planned. It will import contacts from CSV, preview duplicates and rejected rows before saving, and limit exports to the active church. When enabled, it will add a picker for contacts without logins.
 

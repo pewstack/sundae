@@ -10,6 +10,7 @@ import {
   plannerPlanTable as plan,
   plannerPositionTable as position,
 } from '../index';
+import { permitsPlans } from './Access';
 import { digest } from './Digest';
 import { staffingAccess } from './Ministries';
 import { audience, enqueue, identity, member } from './Notices';
@@ -100,7 +101,7 @@ function permittedSender(options: {
     records.some((record) => !permitsType(actor.rights, record.serviceTypeId)) ||
     (!actor.rights.canSendRequests && !actor.rights.canRequestLed) ||
     (teamId !== undefined &&
-      (!data.teams.has(teamId) ||
+      ((teamId !== '' && !data.teams.has(teamId)) ||
         !canSendForPosition(actor.rights, member(data, teamId, userId)?.leader)))
   ) {
     return null;
@@ -141,7 +142,10 @@ async function prepare(
   }
   const data = await audience(scope, write ? 'dispatch' : undefined);
   const actor = permittedSender({ data, userId, teamId, records });
-  if (!actor) {
+  if (
+    !actor ||
+    !(await permitsPlans(scope, { rights: actor.rights, ids: records.map((row) => row.id) }))
+  ) {
     return null;
   }
   const people = new Map<Account, Duty[]>();

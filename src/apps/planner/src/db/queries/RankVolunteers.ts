@@ -13,10 +13,16 @@ import type { ChurchScope, PositionRow } from './Volunteers';
 type Draft = Parameters<typeof coverageDuty>[0]['draft'];
 type Seat = AutomaticReview['seats'][number];
 
-export function opening(options: { data: Audience; draft: Draft; row: PositionRow; now: number }) {
+export function opening(options: {
+  data: Audience;
+  draft: Draft;
+  row: PositionRow;
+  now: number;
+  custom?: boolean;
+}) {
   const { data, draft, row } = options;
   const duty = coverageDuty(options);
-  if (!duty || !row.teamId || !row.seat) {
+  if (!duty || (!options.custom && (!row.teamId || !row.seat))) {
     return null;
   }
   const people = qualifiedReplacements({ data, draft, row });
@@ -25,7 +31,7 @@ export function opening(options: { data: Audience; draft: Draft; row: PositionRo
     row,
     people,
     times,
-    seat: row.seat,
+    seat: row.seat ?? 1,
     duty: { planId: draft.id, teamId: row.teamId, timezone: draft.timezone, intervals },
   };
 }
@@ -81,6 +87,7 @@ export async function ranking(
   options: {
     data: Audience;
     openings: Opening[];
+    omitPositionId?: string;
     rights: PlannerRights;
     now: number;
   },
@@ -94,6 +101,7 @@ export async function ranking(
     accounts: data.accounts,
     users,
     intervals: uniqueIntervals(openings),
+    omitPositionId: options.omitPositionId,
     calendar,
     now,
   });

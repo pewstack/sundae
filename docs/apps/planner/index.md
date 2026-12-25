@@ -41,7 +41,7 @@ Church admins and organization owners and admins have all permissions. Upgrading
 
 Check the church in the header before editing or sharing. Permissions can differ by church. Member links require sign-in. Keep your [private calendar URL](#calendar) secret.
 
-Under **Organization → Churches**, check **Church time zone** and choose **Save time zone** (requires **Church settings → Write**). New churches start with the organization’s time zone or UTC. This sets today in Overview and Music history and the default for new service types. Existing schedules keep their time zones.
+Under **Organization → Churches**, check **Church time zone** and choose **Save time zone** (requires **Church settings → Write**). New churches start with the organization’s time zone or UTC. This sets today in Services, Compare weeks and Music history and the default for new service types. Existing schedules keep their time zones.
 
 ## Limit plan access
 
@@ -212,13 +212,13 @@ For example, assign Grace to the last opening and the open count drops to zero. 
 
 ### Suggest volunteers for one or more plans {#automatic}
 
-1. Open a draft’s **Teams** tab for one plan, or **Overview** for several. Choose **Auto-schedule**. The Teams review covers all starts on that plan, even when the board is filtered to one time. Overview follows your dates, service type, series and season across pages and excludes the comparison period.
+1. Open a draft’s **Teams** tab for one plan, or go to **Services → Compare weeks** and check the dates you want. Choose **Auto-schedule**. The Teams review covers all starts on that plan, even when the board is filtered to one time. Compare weeks follows your dates, service type, series and season across pages and excludes the previous period.
 2. Select up to 24 plans and optionally narrow the review to one team. Choose **Suggest volunteers**. You need assignment permission for the team. Delegated leaders see suggestions only for teams they actively lead.
 3. Review each numbered place, including the calls and service starts in the plan’s time zone. Choose another available volunteer or **Leave open**. Planner recalculates the other places around your choices. Check the revised proposals and any preference warnings before applying.
 4. Choose **Assign volunteers**. Planner checks the review again before saving the whole batch as unsent assignments. If the review is stale, refresh and make a new review. Filling a position closes its signup sheet. [Review and send requests](#messages) separately.
 5. To reverse the batch, choose **Undo assignments** on the same screen before navigating away or starting another batch. Only the original coordinator can undo it. All affected plans must still be unchanged, and the assignments must remain unsent with a future service. Undo restores earlier declines and signup sheets together. After a later change, open individual positions to make corrections.
 
-Planner considers open and declined places on linked ministry teams with a future service. It leaves custom positions, existing assignments, invitations and confirmations alone. Cancelled and archived plans are excluded. It checks active qualifications, unavailable dates, blocks, shared conflicts, other duties and the [monthly limits](#availability) for both the person and the team. Each new proposed duty counts in later checks, including on other plans.
+Compare weeks fills open places on linked ministry teams with a future service. The single-plan Teams review also offers replacements for declines. It leaves custom positions, existing assignments, invitations and confirmations alone. Cancelled and archived plans are excluded. It checks active qualifications, unavailable dates, blocks, shared conflicts, other duties and the [monthly limits](#availability) for both the person and the team. Each new proposed duty counts in later checks, including on other plans.
 
 After your choices, Planner starts with the places that have the fewest options. It favors preferred weeks, service starts and confirmed household preferences, then lighter workloads and earlier **Last scheduled** dates. **Service days** counts distinct local dates already scheduled or proposed within four weeks either side of the first service start.
 
@@ -320,7 +320,7 @@ Verify that revoked and invalid links return 404 and a valid subscription withou
 
 ### Send requests and messages {#messages}
 
-In a plan’s **Teams** tab or **Overview**, open **Requests and messages**. Choose a team or all teams, select up to 24 plans and choose **Review recipients**. Overview uses the filtered dates in the current period and excludes comparison dates. The action covers all service times on the selected plans. Choose a specific team to use its template.
+In a plan’s **Teams** tab, open **Requests and messages**. For several dates, go to **Services → Compare weeks**, check up to 24 plans and choose **Review requests** below the table. Choose a team or all teams, verify the dates and choose **Review recipients**. Compare weeks uses the filtered dates in the current period and excludes comparison dates. The action covers all service times on the selected plans. Choose a specific team to use its template.
 
 - **Request replies from unsent assignments** groups eligible assignments by person. Read the dates and acknowledge any conflicts. Add an optional note. **Send message** creates individual requests in **My schedule** and queues one email per volunteer across those dates. A changed assignment, plan or warning requires a fresh review.
 - To follow up, choose everyone invited or just pending, confirmed or declined volunteers. This sends your message without changing anyone’s reply. Unsent assignments stay private.
@@ -350,9 +350,9 @@ Individual requests and reminders use your saved notification language or the co
 
 ## Plan several weeks {#multi-week}
 
-**Compare weeks** starts with four weeks from today in the church time zone. People with draft read access see drafts. Everyone else sees approved plans. Each plan has its own column with its local date and all service times. Cancelled plans carry a label. Archived plans are absent.
+Open **Services → Compare weeks**. The table starts with four weeks from today in the church time zone. People with draft read access see drafts. Everyone else sees approved plans. Each plan has its own column with its local date and all service times. Cancelled plans carry a label. Archived plans are absent.
 
-![Overview compares four Sundays. Slides is open on May 9 and May 30. The May 23 response and May 30 closing song slots are unfilled.](./overview.png)
+![Compare weeks shows four Sundays. Slides is open on May 9 and May 30. The May 23 response and May 30 closing song slots are unfilled.](./overview.png)
 
 ### Choose dates and rows
 
@@ -360,7 +360,19 @@ Individual requests and reminders use your saved notification language or the co
 - Scroll within the table for up to 12 plans per page. Use **Previous page** and **Next page** for more dates. On a phone, use **Previous plan** and **Next plan** to see one column at a time.
 - Collapse **Plan**, **Music** or **Teams** independently. Use **Rows** to show series, season, theme or worship leader, or hide readiness or positions. Use consistent series and season names in **Edit plan** to make filtering easier.
 
-**Check the dates before a batch.** Workload, copying and rotations use the selected dates and service type across all pages. They include plans hidden by **Sermon series** or **Season** and exclude the comparison period. [Auto-schedule](#automatic) uses only the filtered plans you select. **Plan multiple services** uses the dates you enter in its own form.
+Open **Saved views** to keep the date range, previous-period option, service type, series, season, visible rows and expanded sections for your account in this church. Enter a name, choose **Save current view**, then choose the name to reopen it on any device. The view always reads current data and permissions. Selections and pending edits stay out of the saved view. Use the trash button and **Confirm deletion** to remove a view or lineup.
+
+**Select the dates before a batch.** Check the box beside each plan date. The actions below the table use up to 24 checked plans across pages, within the current period and filters. Earlier comparison dates, cancelled plans and plans with no future service are read-only here. Changing filters clears the selection. Workload includes dates hidden by **Sermon series** or **Season**. **Plan multiple services** uses the dates you enter in its own form.
+
+### Staff a month {#staff-month}
+
+1. Filter to a service type and month. Use **Plan multiple services** to [create missing drafts](#create-a-series-or-season). Expand **Teams** and show **Positions** under **Rows**. You need permission to assign volunteers, either church-wide or for a team you currently lead.
+2. Beside **Open**, choose **Assign volunteer**. Pick a person, check their service times, calls and preferences, then confirm. You can fill custom positions individually. For linked positions, only active qualified members are eligible.
+3. To change weeks, drag the **Move volunteer** button beside an unsent assignment to an open position in another plan. On a keyboard or phone, activate **Move volunteer**, use **Next plan** or **Previous plan** if needed, then activate **Move here**. Check the original assignment and destination before confirming. **Cancel move** or closing the review leaves both weeks alone.
+4. To reuse a whole team, check plans of one service type and choose **Team lineups**. Name a lineup, choose a team and pick a different qualified person for every default place. **Save lineup** stores it for you in this church. Choose the saved name to review the checked dates. Planner matches the team, position and numbered place on each plan. Missing, ambiguous, occupied or unavailable places are skipped. Check the list, then choose **Assign volunteers**. If team defaults or qualifications change, review the team and save a new lineup.
+5. Use [Auto-schedule](#automatic) for remaining openings. Review each suggested person or leave a place open. Verify the dates below the table, then choose [Review requests](#messages). Review recipients and dates before sending. Each person gets one consolidated message for the selected assignments.
+
+The matrix checks service access, availability, overlapping duties and monthly limits when you review and again when you save. Filling a place closes its signup offer. An assignment stays unsent. Pending requests, acceptances and declines keep their responses. Open the position link in **Teams** to manage an existing request. A move either updates both plans or leaves both alone. If a plan or the review changes, refresh and review again.
 
 ### Follow a cell to its plan
 
@@ -380,7 +392,7 @@ A dash means there is no corresponding item or position. If a linked item or pos
 
 **Opening song** is the first song or unfilled slot in **Service** at each time. Other unmarked songs appear under **Additional songs**, including those before or after the service.
 
-- In **Order**, edit a song or unfilled slot in **Service**. Under **More options → Placement in Overview**, choose **Response** or **Closing**. Each placement can occur once per service time. For different closing songs, give each its own time under **Include at**.
+- In **Order**, edit a song or unfilled slot in **Service**. Under **More options → Placement in week comparison**, choose **Response** or **Closing**. Each placement can occur once per service time. For different closing songs, give each its own time under **Include at**.
 - **Add song** opens an existing slot. Change **Item type** to **Song** and enter a title and key, or use **Add from library**. Choose **Save changes**. Filling the slot keeps its placement. Repeating an item clears placement on the repeat.
 - **Music readiness** counts manual and library songs across all sections at that time. **Incomplete** means no songs or an unfilled slot. **Draft** means every slot is filled but a key is missing. **Ready** means all slots are filled and keyed. Chart counts require Songs access.
 
@@ -393,7 +405,7 @@ A dash means there is no corresponding item or position. If a linked item or pos
 
 ### Copy part of an order
 
-Make sure both plans match the date range and any service type filter. They can be on different pages. Choose **Copy selected items**, then select a plan under **Copy from** to load its items. Choose **Append to**, check the items and choose **Append items**. Copies go to the end of each section in source order. The destination keeps its target and existing items. Publications and assignments stay unchanged.
+Check both plans in the table. Both must match the date range and filters. They can be on different pages. Choose **Copy selected items**, then select a plan under **Copy from** to load its items. Choose **Append to**, check the items and choose **Append items**. Copies go to the end of each section in source order. The destination keeps its target and existing items. Publications and assignments stay unchanged.
 
 Shared items stay shared. Specific times need matching local clocks, day offsets and time zones. Leader links require the same service scope. A ministry position matches by team, role and numbered place, even after a rename. A custom position needs one exact label and name match. Pinned songs keep their revision and key. If a chart is unavailable, a match fails, placements overlap, a plan changed or the order would exceed 200 items, nothing is appended. Resolve the issue and repeat the selection.
 
@@ -401,7 +413,7 @@ Shared items stay shared. Specific times need matching local clocks, day offsets
 
 **Volunteer workload** below the table counts unsent assignments, pending requests and acceptances separately. Two positions on one date count as one service day. Frequency divides distinct service days by weeks in the range, including partial weeks. Past dates count. Declines, lost access, archived plans and cancellations are excluded.
 
-1. Choose **Rotate volunteers**. Match the service type, team, position and selected starts. Review the actual dates and calls on each plan. For a ministry team, choose the numbered place to rotate and select from qualified active members. Set the interval to 1 for every matching plan with duties remaining or 2 for every other one. Select people in turn order.
+1. Check the plan dates and choose **Rotate volunteers**. Match the service type, team, position and selected starts. Review the actual dates and calls on each plan. For a ministry team, choose the numbered place to rotate and select from qualified active members. Set the interval to 1 for every matching plan with duties remaining or 2 for every other one. Select people in turn order.
 2. Choose **Review dates**. Occupied or ambiguous positions keep their turn but are skipped, including declines and lost access. Check availability, household preferences, monthly limits and overlaps with existing and proposed duties. A warning keeps the volunteer’s turn in the rotation. Review it with them before committing.
 3. **Assign volunteers** saves unsent assignments for this batch only. Open each position to make corrections and [send requests together](#messages) when ready.
 

@@ -1,12 +1,13 @@
 import { Button } from '@sundae/design-system/components/button';
 import { XIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { Overview, OverviewActions, SelectablePlan } from '../../contracts';
+import type { Overview, OverviewActions, PresetAction, SelectablePlan } from '../../contracts';
 import { planTarget, selectionLimit } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { mayAssign } from '../../permissions';
 import { AutomaticDialog } from './AutomaticDialog';
 import { BatchDialog } from './BatchDialog';
+import { TeamLineups } from './ComparisonPresets';
 import { CopySelection } from './CopySelection';
 import { MailingDialog } from './MailingDialog';
 
@@ -49,6 +50,7 @@ export function OverviewSelection(props: {
   selected: SelectablePlan[];
   rights: PlannerRights;
   actions: OverviewActions;
+  onPreset?: PresetAction;
   onClear: () => void;
 }) {
   const t = useTranslations('Planner');
@@ -92,8 +94,11 @@ export function OverviewSelection(props: {
         {rights.canEditOrder && selected.length > 1 && (
           <CopySelection plans={selected} actions={actions} enabled={Boolean(overview.canCopy)} />
         )}
+        {props.onPreset && team && mayAssign(rights) && (
+          <TeamLineups team={team} selected={selected} onPreset={props.onPreset} />
+        )}
         {actions.automatic && mayAssign(rights) && roles?.some((role) => role.teamId) && (
-          <AutomaticDialog action={actions.automatic} roles={roles} plans={plans} />
+          <AutomaticDialog openingsOnly action={actions.automatic} roles={roles} plans={plans} />
         )}
         {mayAssign(rights) && roles && roles.length > 0 && (
           <BatchDialog overview={overview} roles={roles} onBatch={handleBatch} />

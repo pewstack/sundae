@@ -5,6 +5,7 @@ import { permitsType, canAssignPosition } from '../../permissions';
 import { slotClock } from '../../Schedule';
 import { positionGroup, remainingDuty, teamLink } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
+import { permitsPlans } from './Access';
 import { digest } from './Digest';
 import { dutyWarnings } from './DutyWarnings';
 import { ministries, staffingAccess } from './Ministries';
@@ -223,7 +224,7 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
   const rights = accounts.get(coordinatorId)?.rights;
   if (
     !rights ||
-    !permitsType(rights, input.serviceTypeId) ||
+    !(await permitsPlans(scope, { rights, ids: records.map((row) => row.id) })) ||
     !canAssignPosition(rights, access.led) ||
     input.users.some((userId) => {
       const person = accounts.get(userId);

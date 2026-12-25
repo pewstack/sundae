@@ -20,6 +20,7 @@ import { musicReadiness } from '../../MultiWeek';
 import { includesService } from '../../Order';
 import { dateAtOffset, localDate } from '../../Schedule';
 import { appliesToService, positionGroup, serviceScope } from '../../Volunteers';
+import { StaffingCell } from './MatrixEditor';
 import { SeriesArt } from './SeriesArt';
 import { Initials, ResponseBadge } from './TeamControls';
 
@@ -467,19 +468,25 @@ function PositionLinks(props: {
       roles.length > 1 && t('item_occurrence', { current: index + 1, total: roles.length }),
     ];
     return (
-      <a
+      <StaffingCell
         key={role.id}
-        className={cellLink}
-        aria-describedby={`${id}-${role.id}`}
-        href={column.link({ panel: 'teams', positionId: role.id, serviceId: service.serviceId })}
+        planId={column.plan.id}
+        role={role}
+        details={details.filter(Boolean).join(' · ')}
       >
-        {named && role.volunteerName && <Initials name={role.volunteerName} compact />}
-        {named && (role.volunteerName ?? t('unnamed'))}
-        <ResponseBadge status={role.status} />
-        <span id={`${id}-${role.id}`} hidden>
-          {details.filter(Boolean).join(' · ')}
-        </span>
-      </a>
+        <a
+          className={cellLink}
+          aria-describedby={`${id}-${role.id}`}
+          href={column.link({ panel: 'teams', positionId: role.id, serviceId: service.serviceId })}
+        >
+          {named && role.volunteerName && <Initials name={role.volunteerName} compact />}
+          {named && (role.volunteerName ?? t('unnamed'))}
+          <ResponseBadge status={role.status} />
+          <span id={`${id}-${role.id}`} hidden>
+            {details.filter(Boolean).join(' · ')}
+          </span>
+        </a>
+      </StaffingCell>
     );
   });
 }

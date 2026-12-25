@@ -5575,7 +5575,7 @@ test.describe('Volunteer scheduling', () => {
       { ...shared, id: 'five', name: 'Reader', status: 'declined', volunteerName: 'Max' },
       { id: 'three', name: 'Slides', group: 'Production', serviceId: null, status: 'revoked' },
       { ...sound, id: 'one', status: 'accepted', volunteerName: 'Max' },
-      { ...sound, id: 'two', status: 'open' },
+      { ...sound, id: 'two', status: 'open', editable: true },
     ];
     expect(current?.services[0]?.roles).toStrictEqual(common);
     expect(current?.services[1]?.roles).toStrictEqual([
@@ -5587,6 +5587,7 @@ test.describe('Volunteer scheduling', () => {
         serviceId,
         status: 'assigned',
         volunteerName: 'Max',
+        editable: true,
       },
       ...common.slice(1),
     ]);

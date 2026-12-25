@@ -17,6 +17,7 @@ import {
   changeSchedule,
   copyItems,
   automaticSchedule,
+  staffMatrix,
   planBatch,
   planStatus,
   readCandidates,
@@ -1159,6 +1160,7 @@ describe(getOverviewAccess, () => {
       const { actions } = await getOverviewAccess(params, { ...period, series: 'Water' });
       const plans = [hidden];
       const results = await Promise.all([
+        actions?.matrix?.({ type: 'cell', positionId: 'seat', plans }),
         actions?.batch({ ...rotation, plans }),
         actions?.automatic?.({ type: 'review', choices: [], plans }),
         actions?.mailing?.preview({ plans, audience: 'request' }),
@@ -1166,8 +1168,18 @@ describe(getOverviewAccess, () => {
         actions?.choices(hidden),
         actions?.copy({ ...copy, destination: hidden }),
       ]);
-      expect(results).toStrictEqual(['conflict', 'conflict', null, null, null, 'conflict']);
-      expect(planBatch).not.toHaveBeenCalled();
+      expect(results).toStrictEqual([
+        'conflict',
+        'conflict',
+        'conflict',
+        null,
+        null,
+        null,
+        'conflict',
+      ]);
+      for (const query of [staffMatrix, planBatch]) {
+        expect(query).not.toHaveBeenCalled();
+      }
       expect(copyItems).not.toHaveBeenCalled();
       expect(previewMailing).not.toHaveBeenCalled();
       expect(automaticSchedule).not.toHaveBeenCalled();

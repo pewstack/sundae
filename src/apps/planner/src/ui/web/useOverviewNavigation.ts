@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { OverviewPlan, OverviewSummary } from '../../contracts';
+import type { OverviewPlan, OverviewSummary, ComparisonRow } from '../../contracts';
 import { overviewPageSize } from '../../MultiWeek';
 import { rowKeys } from './OverviewControls';
 import type { RowSettings } from './OverviewControls';
@@ -95,10 +95,19 @@ export function useOverviewNavigation(options: {
   plans: OverviewSummary[];
   columns: OverviewPlan[];
   column?: string;
+  initialRows?: ComparisonRow[];
   onColumn: (id: string) => void;
 }) {
   const { plans, columns, column, onColumn } = options;
-  const [rows, setRows] = useState(defaults);
+  const [rows, setRows] = useState(() => {
+    const initial = { ...defaults };
+    if (options.initialRows) {
+      for (const row of rowKeys) {
+        initial[row] = options.initialRows.includes(row);
+      }
+    }
+    return initial;
+  });
   const [selected, setSelected] = useState<string>();
   const [compact, setCompact] = useState(false);
   const viewport = useRef<HTMLElement>(null);
@@ -189,6 +198,7 @@ export function useOverviewNavigation(options: {
 
   return {
     rows,
+    handleRows: setRows,
     handleToggle: (row: keyof RowSettings) => {
       setRows({ ...rows, [row]: !rows[row] });
     },

@@ -274,6 +274,110 @@ async function readTranslations(page: Page, link: string) {
 test.describe.configure({ mode: 'parallel' });
 
 test.describe('Planner', () => {
+  test('staffs a month in Compare weeks by keyboard and desktop drag without sending', async ({
+    page,
+  }) => {
+    test.slow();
+    const root = await startPlanning(page);
+    await createDraft(page);
+    await page.goto(`${root}/north/planner/teams`);
+    const dialog = page.getByRole('dialog');
+    const save = dialog.getByRole('button', { name: 'Save changes' });
+    await page.getByRole('button', { name: 'New team' }).click();
+    await dialog.getByLabel('Team name').fill('Hospitality');
+    await dialog.getByRole('checkbox', { name: 'Sunday worship' }).check();
+    await save.click();
+    await page.getByRole('button', { name: 'Add position' }).click();
+    await dialog.getByLabel('Position', { exact: true }).fill('Host');
+    await save.click();
+    await expect(page.getByRole('button', { name: 'Edit Host' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add member' }).click();
+    await dialog.getByRole('combobox').selectOption({ label: 'Owner' });
+    await dialog.getByRole('checkbox', { name: 'Host' }).check();
+    await save.click();
+    await expect(page.getByRole('button', { name: 'Edit Owner' })).toBeVisible();
+
+    await page.goto(`${root}/north/planner/overview`);
+    await page.getByRole('button', { name: 'Plan multiple services' }).click();
+    await newPlan(page).getByLabel('First service date').fill('2030-04-07');
+    await newPlan(page).getByLabel('Dates to review').fill('4');
+    await newPlan(page).getByRole('button', { name: 'Review dates' }).click();
+    await newPlan(page).getByRole('button', { name: 'Create drafts' }).click();
+    const matrix = page.getByRole('table');
+    const assign = matrix.getByRole('button', { name: /^Assign volunteer ·/u });
+    const move = matrix.getByRole('button', { name: /^Move volunteer ·/u });
+    await expect(assign).toHaveCount(4);
+    await page.setViewportSize({ width: 320, height: 740 });
+    await expect(assign).toHaveCount(1);
+    await matrix.getByRole('button', { name: 'Music', exact: true }).press('Enter');
+    const views = page.getByRole('button', { name: 'Saved views' });
+    await views.press('Enter');
+    await dialog.getByLabel('View name').fill('April hosts');
+    await dialog.getByRole('button', { name: 'Save current view' }).press('Enter');
+    await expect(dialog.getByRole('button', { name: 'April hosts', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.goto(`${root}/north/planner/overview`);
+    await views.press('Enter');
+    await dialog.getByRole('button', { name: 'April hosts', exact: true }).press('Enter');
+    await expect(assign).toHaveCount(1);
+    await expect(matrix.getByRole('button', { name: 'Music', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(page.url()).not.toContain('hosts');
+    await assign.press('Enter');
+    await dialog.getByLabel('Find a volunteer').selectOption({ index: 1 });
+    await dialog.getByRole('button', { name: 'Assign volunteer', exact: true }).press('Enter');
+    await expect(move).toBeFocused();
+    await page.keyboard.press('Enter');
+    await matrix.getByRole('button', { name: 'Next plan', exact: true }).press('Enter');
+    await matrix.getByRole('button', { name: /^Move here ·/u }).press('Enter');
+    await expect(dialog).toContainText('2030-04-07');
+    await expect(dialog).toContainText('2030-04-14');
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+    await dialog.getByRole('button', { name: 'Move volunteer' }).press('Enter');
+    await expect(move).toHaveAccessibleName(/2030-04-14/u);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(assign).toHaveCount(3);
+    await move.dragTo(matrix.getByRole('button', { name: /Assign volunteer · 2030-04-21/u }));
+    await expect(dialog).toContainText('2030-04-14');
+    await expect(dialog).toContainText('2030-04-21');
+    await dialog.getByRole('button', { name: 'Move volunteer' }).click();
+    await expect(move).toHaveAccessibleName(/2030-04-21/u);
+    const checks = matrix.getByRole('checkbox');
+    await checks.nth(0).check();
+    await checks.nth(2).check();
+    await page.getByRole('button', { name: 'Team lineups' }).click();
+    await dialog.getByLabel('Lineup name').fill('Early team');
+    await dialog.getByLabel('Host · 1').selectOption({ label: 'Owner' });
+    await dialog.getByRole('button', { name: 'Save lineup' }).click();
+    await dialog.getByRole('button', { name: 'Early team · Hospitality', exact: true }).click();
+    await expect(dialog).toContainText('Already assigned');
+    await expect(dialog).not.toContainText('2030-04-14');
+    await dialog.getByRole('button', { name: 'Assign volunteers' }).click();
+    await expect(move).toHaveCount(2);
+    await page.getByRole('button', { name: 'Review requests' }).click();
+    await dialog.getByRole('button', { name: 'Review recipients' }).click();
+    await expect(dialog).toContainText('Recipients · 1');
+    await expect(dialog).toContainText('2030-04-07');
+    await expect(dialog).not.toContainText('2030-04-14');
+    await page.keyboard.press('Escape');
+    await checks.nth(1).check();
+    await checks.nth(3).check();
+    await page.getByRole('button', { name: 'Auto-schedule' }).click();
+    await dialog.getByRole('button', { name: 'Suggest volunteers' }).click();
+    await expect(dialog).toContainText('Proposed assignments · 2');
+    await dialog.getByRole('button', { name: 'Assign volunteers' }).click();
+    await expect(move).toHaveCount(4);
+    await page.reload();
+    await expect(move).toHaveCount(4);
+    await expect(matrix).not.toContainText('Pending');
+  });
+
   test('configures note categories and limits a volunteer to assigned plans', async ({
     page,
     browser,

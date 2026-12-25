@@ -24,3 +24,5 @@ export { changeLive, readLive } from './Live';
 export { uploadMedia, searchMedia, changeMedia } from './MediaLibrary';
 export { readMediaObject } from './MediaAccess';
 export { readRestriction, changeSettings } from './Access';
+export { changePreset } from './Presets';
+export { staffMatrix } from './StaffMatrix';

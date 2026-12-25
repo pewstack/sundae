@@ -13,10 +13,12 @@ import type {
 } from './Availability';
 import type { MailingActions } from './Communication';
 import type { LiveActions, LiveSlot } from './Live';
+import type { LineupTeam, LineupSummary, SavedView, MatrixAction } from './Matrix';
 import type { Attachment, MediaActions, MediaChoice } from './Media';
 import type { NoteInput, NoteOptions, PlanNote, PlannerSettings, SettingsChange } from './Notes';
 
 export * from './Media';
+export * from './Matrix';
 export type * from './Availability';
 export type * from './Live';
 export type * from './Communication';
@@ -328,6 +330,7 @@ export type PlannerResult =
   | 'ok'
   | 'conflict'
   | 'duplicate_ministry'
+  | 'duplicate_preset'
   | 'position_limit'
   | 'team_unlinked'
   | 'duplicate_type'
@@ -617,6 +620,7 @@ export type CalendarAction = (
 
 export type Period = { from: string; to: string; serviceTypeId?: string };
 export type OverviewView = Partial<Period> & {
+  layoutId?: string;
   column?: string;
   compare?: boolean;
   series?: string;
@@ -632,6 +636,7 @@ export type OverviewSong = Pick<
 };
 
 export type OverviewRole = Position & {
+  editable?: boolean;
   status: TeamPosition['status'];
   volunteerName?: string;
 };
@@ -689,6 +694,7 @@ export type Workload = Volunteer & {
 };
 
 export type Overview = {
+  views?: (SavedView & { id: string })[];
   period: Period;
   compare: boolean;
   types: ServiceType[];
@@ -697,6 +703,8 @@ export type Overview = {
   columns: OverviewPlan[];
   canCopy?: boolean;
   team?: {
+    lineups?: LineupSummary[];
+    lineupTeams?: LineupTeam[];
     messageTeams?: { id: string; name: string }[];
     roles: RotationRole[];
     people: Workload[];
@@ -806,6 +814,7 @@ export type BatchReview = {
 
 export type CopyItems = { source: Target; destination: Target; items: string[] };
 export type OverviewActions = {
+  matrix?: MatrixAction;
   draft?: DraftAction;
   create?: PlannerActions['change'];
   automatic?: AutomaticAction;

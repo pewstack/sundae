@@ -23,3 +23,4 @@ export { plannerLiveTable } from './schema/PlannerLive';
 export { plannerAssetTable } from './schema/PlannerAsset';
 export { plannerFileTable } from './schema/PlannerFile';
 export { plannerSettingsTable } from './schema/PlannerSettings';
+export { plannerPresetTable } from './schema/PlannerPreset';

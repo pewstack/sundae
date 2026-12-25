@@ -67,6 +67,40 @@ test.describe('Drizzle migrations', () => {
     await withPostgres(migrateTwice);
   });
 
+  test('isolates saved comparisons by church and account after the notes upgrade', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 21);
+      await db.$client.query(`
+        INSERT INTO "user" (id, name, email) VALUES
+          ('sam', 'Sam', 'sam@example.com'), ('jo', 'Jo', 'jo@example.com');
+        INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
+        INSERT INTO church (id, name, slug, organization_id) VALUES
+          ('north', 'North', 'north', 'org'), ('south', 'South', 'south', 'org');
+      `);
+      await migrateTwice(db);
+      await db.$client.query(`
+        INSERT INTO planner_preset (id, church_id, user_id, membership, name, definition)
+          SELECT gen_random_uuid(), c.id, u.id, 'current', 'view/april', '{"type":"view","name":"April"}'
+          FROM church c CROSS JOIN "user" u CROSS JOIN generate_series(1, 2)
+          ON CONFLICT DO NOTHING;
+      `);
+      const presets = async () => {
+        const result = await db.$client.query<{ church_id: string; user_id: string }>(
+          'SELECT church_id, user_id FROM planner_preset ORDER BY church_id, user_id',
+        );
+        return result.rows;
+      };
+      expect(await presets()).toHaveLength(4);
+      await db.$client.query("DELETE FROM church WHERE id = 'north'");
+      expect(await presets()).toEqual([
+        { church_id: 'south', user_id: 'jo' },
+        { church_id: 'south', user_id: 'sam' },
+      ]);
+      await db.$client.query(`DELETE FROM "user" WHERE id = 'jo'`);
+      expect(await presets()).toEqual([{ church_id: 'south', user_id: 'sam' }]);
+    });
+  });
+
   test('preserves legacy Planner duties without activating dormant grants', async () => {
     await withPostgres(async (db) => {
       await migrateThrough(db, 10);

@@ -29,6 +29,7 @@ import { slotClock } from '../../Schedule';
 
 type Props = {
   action: AutomaticAction;
+  openingsOnly?: boolean;
   roles: Pick<Position, 'teamId' | 'group'>[];
   plans: (AutomaticSelection['plans'][number] & { date: string; title: string })[];
 };
@@ -272,7 +273,9 @@ export function AutomaticDialog(props: Props) {
         <DialogContent data-private="" className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>{t('auto_schedule')}</DialogTitle>
-            <DialogDescription>{t('auto_hint')}</DialogDescription>
+            <DialogDescription>
+              {t(props.openingsOnly ? 'matrix_auto_hint' : 'auto_hint')}
+            </DialogDescription>
           </DialogHeader>
           {feedback}
           <fieldset className="grid min-w-0 gap-3" disabled={busy} aria-busy={busy}>

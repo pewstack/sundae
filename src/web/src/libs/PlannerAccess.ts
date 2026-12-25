@@ -5,6 +5,8 @@ import type {
   LiveAudience,
   LiveTime,
   AutomaticResult,
+  MatrixReview,
+  PresetAction,
   BatchReview,
   CommunicationActions,
   MailingActions,
@@ -69,6 +71,8 @@ import {
   readCopyChoices,
   readCopySources,
   automaticSchedule,
+  staffMatrix,
+  changePreset,
   planBatch,
   calendarGeneration,
   changeCalendar,
@@ -342,7 +346,7 @@ function libraryActions(
   };
 }
 
-async function writePlanner<Input, Result extends AutomaticResult | BatchReview>(
+async function writePlanner<Input, Result extends AutomaticResult | BatchReview | MatrixReview>(
   write: (input: Input) => Promise<Result>,
   input: Input,
 ): Promise<Result | 'failed'> {
@@ -514,7 +518,11 @@ function inSelection(input: Pick<Mailing, 'plans'>, plans: Mailing['plans']) {
   );
 }
 
-function automaticAction(target: Target, plans: Mailing['plans']): AutomaticAction {
+function automaticAction(
+  target: Target,
+  plans: Mailing['plans'],
+  openingsOnly = false,
+): AutomaticAction {
   return async (input) => {
     'use server';
     const current = await resolveAccess(target);
@@ -530,7 +538,7 @@ function automaticAction(target: Target, plans: Mailing['plans']): AutomaticActi
     if (!allowed) {
       return 'conflict';
     }
-    return await writePlanner(automaticSchedule, { ...current, input });
+    return await writePlanner(automaticSchedule, { ...current, input, openingsOnly });
   };
 }
 
@@ -1126,7 +1134,26 @@ export async function getOverviewAccess(
   const { period } = overview;
   const mailing = access.rights.canSendRequests || access.rights.canRequestLed;
   const eligible = selectablePlans(overview, view).map(planTarget);
+  const onPreset: PresetAction = async (input) => {
+    'use server';
+    const current = await resolveAccess(target);
+    return current ? await writePlanner(changePreset, { ...current, input }) : 'unavailable';
+  };
   const actions: OverviewActions = {
+    matrix:
+      mayAssign(access.rights) && overview.team
+        ? async (input, approval) => {
+            'use server';
+            const current = await resolveAccess(target);
+            if (!current || !mayAssign(current.rights)) {
+              return 'unavailable';
+            }
+            if (!inSelection(input, eligible)) {
+              return 'conflict';
+            }
+            return await writePlanner(staffMatrix, { ...current, input, approval });
+          }
+        : undefined,
     draft: access.rights.canCreate ? draftAction(target) : undefined,
     create: access.rights.canCreate
       ? async (change) => {
@@ -1139,7 +1166,9 @@ export async function getOverviewAccess(
         }
       : undefined,
     automatic:
-      mayAssign(access.rights) && overview.team ? automaticAction(target, eligible) : undefined,
+      mayAssign(access.rights) && overview.team
+        ? automaticAction(target, eligible, true)
+        : undefined,
     mailing: mailing
       ? mailingActions({ target, plans: eligible, upcomingServicesOnly: true })
       : undefined,
@@ -1194,6 +1223,7 @@ export async function getOverviewAccess(
   return {
     churchName,
     overview,
+    onPreset,
     view,
     filterId: filtered ? filterId : undefined,
     saveFilters: filterAction(target),

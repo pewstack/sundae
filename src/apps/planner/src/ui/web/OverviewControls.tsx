@@ -19,6 +19,7 @@ import {
 import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Overview, OverviewView, Period } from '../../contracts';
+import { comparisonRows } from '../../contracts';
 import { movePeriod } from '../../MultiWeek';
 import { dateAtOffset } from '../../Schedule';
 
@@ -29,6 +30,7 @@ export type OverviewFilters = {
     period: Period,
     compare: boolean,
     filters?: Pick<OverviewView, 'series' | 'season'>,
+    layoutId?: string,
   ) => void;
 };
 
@@ -41,7 +43,7 @@ const optionalRows = [
   'positions',
 ] as const;
 export type RowOption = (typeof optionalRows)[number];
-export const rowKeys = [...optionalRows, 'plan_column', 'music_tab', 'teams_tab'] as const;
+export const rowKeys = comparisonRows;
 export type RowSettings = Record<(typeof rowKeys)[number], boolean>;
 
 function FilterForm(props: OverviewFilters) {
@@ -193,6 +195,7 @@ export function OverviewControls(
   props: OverviewFilters & {
     children?: React.ReactNode;
     rows: RowSettings;
+    views?: React.ReactNode;
     coordinator: boolean;
     onToggle: (row: RowOption) => void;
   },
@@ -245,6 +248,7 @@ export function OverviewControls(
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        {props.views}
         <div className="ms-auto">{props.children}</div>
       </div>
       {(view?.series ?? view?.season) && (
