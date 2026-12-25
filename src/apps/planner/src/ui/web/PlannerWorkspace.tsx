@@ -7,6 +7,8 @@ import { RefreshCwIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
+  LiveTime,
+  LiveAudience,
   OverviewView,
   PlannerActions,
   PlannerPanel,
@@ -187,6 +189,7 @@ function workspaceSection(options: {
 type WorkspaceProps = {
   churchName: string;
   rights: PlannerRights;
+  monitorLink?: (time: LiveTime, display: LiveAudience) => string;
   getMemberLink: (target: { plan: string; serviceId?: string }) => string;
   snapshot: PlannerSnapshot;
   actions: PlannerActions;
@@ -225,7 +228,7 @@ function useDetailSelection(props: WorkspaceProps) {
     (time) =>
       (time.kind === 'service' || selection.panel === 'teams') && time.id === selection.serviceId,
   );
-  const selected = slot?.id;
+  const selected = selection.panel === 'live' ? selection.serviceId : slot?.id;
 
   function select(next: DetailSelection) {
     if (view?.plan) {
@@ -420,6 +423,8 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           {...selection}
           previewReschedule={guardStaffing(props.actions.previewReschedule, revoke)}
           automatic={guardStaffing(props.actions.automatic, revoke)}
+          live={props.actions.live}
+          monitorLink={props.monitorLink}
           mailing={props.actions.mailing}
           candidates={props.actions.candidates}
           onRefresh={props.onRefresh}

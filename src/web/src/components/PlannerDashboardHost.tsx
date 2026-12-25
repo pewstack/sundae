@@ -48,6 +48,15 @@ export function PlannerDashboardHost(
           replace: options?.replace,
         });
       }}
+      monitorLink={(time, display) => {
+        const query = new URLSearchParams({
+          plan: props.view?.plan ?? '',
+          service: time.serviceId,
+          start: String(time.start),
+          display,
+        });
+        return `${root}/monitor?${query.toString()}`;
+      }}
       getMemberLink={({ plan, serviceId }) =>
         new URL(
           plannerPath(root, { tab: 'upcoming', page: 0, plan, serviceId, published: true }),

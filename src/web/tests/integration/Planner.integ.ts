@@ -29,6 +29,8 @@ import {
   changeCalendar,
   readCalendar,
   readMusicHistory,
+  readLive,
+  changeLive,
   recallKey,
   readCompletion,
   saveCompletion,
@@ -1012,6 +1014,89 @@ test.describe('Planner publication', () => {
     store = await resetPlanner();
     expect(await store.save({ type: 'serviceType', serviceType })).toBe('ok');
     expect(await store.save({ type: 'plan', plan })).toBe('ok');
+  });
+
+  test('keeps Live on the approved start through draft edits, republication and a time change', async () => {
+    const { db } = store;
+    const { id } = plan;
+    const scope = { ...north, db, publisher, planId: id, audience: 'backstage' as const };
+    const [later, earlier, arrival] = plan.times;
+    if (!later || !earlier || !arrival) {
+      throw new Error('Missing fixture times');
+    }
+    const first = { ...baptism(earlier.id), title: 'Welcome' };
+    const second = { ...baptism(later.id), title: 'Later only' };
+    const edit = async (version: number, title: string) =>
+      await store.save({
+        type: 'order',
+        id,
+        version,
+        order: { targetMinutes: null, items: [{ ...first, title }, second] },
+      });
+    const publishVersion = async (version: number) =>
+      await changePlanner({ ...scope, change: { ...approve, version } });
+    const request = {
+      device: crypto.randomUUID(),
+      serviceId: earlier.id,
+      start: Date.parse('2025-03-02T14:00:00Z'),
+    };
+    const read = async () => await readLive({ ...scope, input: request });
+    const start = { ...request, token: '3', command: { type: 'start' } };
+    expect(await edit(1, 'Welcome')).toBe('ok');
+    expect(await read()).toBeNull();
+    expect(await changeLive({ ...scope, input: start })).toBe('unavailable');
+    expect(await publishVersion(2)).toBe('ok');
+    expect(await edit(3, 'Revised')).toBe('ok');
+    expect(await read()).toMatchObject({
+      board: { status: 'waiting', current: 'Welcome', next: undefined },
+    });
+    expect(await readLive({ ...scope, ...south, input: request })).toBeNull();
+    expect(await readLive({ ...scope, input: { ...request, serviceId: arrival.id } })).toBeNull();
+    expect(await changeLive({ ...scope, input: { ...start, start: start.start + 1 } })).toBe(
+      'unavailable',
+    );
+    expect(await changeLive({ ...scope, input: { ...start, elapsed: 0 } })).toBe('unavailable');
+    expect(await changeLive({ ...scope, input: start })).toBe('ok');
+    const running = await read();
+    const stale = { ...request, known: running?.stamp };
+    const sync = await readLive({ ...scope, input: stale });
+    expect(sync?.now).toBeGreaterThanOrEqual(running?.now ?? 0);
+    expect(sync).not.toHaveProperty('board');
+    expect(await publishVersion(4)).toBe('ok');
+    expect(await read()).toMatchObject({
+      board: { status: 'running', current: 'Welcome', backstage: { republished: true } },
+    });
+    const late = { ...request, serviceId: later.id, start: Date.parse('2025-03-02T16:00:00Z') };
+    expect(await readLive({ ...scope, input: late })).toMatchObject({
+      board: { status: 'waiting', current: 'Later only' },
+    });
+    const times = plan.times.map((slot) =>
+      slot.id === earlier.id ? { ...slot, time: '08:00' } : slot,
+    );
+    expect(await store.save({ type: 'plan', plan: { ...plan, version: 5, times } })).toBe('ok');
+    expect(await read()).toMatchObject({ board: { status: 'running' } });
+    expect(await publishVersion(6)).toBe('ok');
+    expect(await read()).toMatchObject({
+      board: { status: 'ended', backstage: { items: [{ title: 'Welcome' }] } },
+    });
+    expect(await readLive({ ...scope, audience: 'confidence', input: request })).toBeNull();
+    const moved = { ...request, start: request.start - 3_600_000 };
+    expect(await readLive({ ...scope, input: moved })).toMatchObject({
+      board: { status: 'waiting', current: 'Revised' },
+    });
+    const current = await store.read(view);
+    expect(current?.liveTimes).toHaveLength(3);
+    const approved = await store.read(view, reader);
+    expect(approved?.liveTimes).toHaveLength(2);
+    expect(await changeLive({ ...scope, input: { ...start, ...moved, token: '7' } })).toBe('ok');
+    expect(await store.save({ type: 'cancel', id, version: 7, cancelled: true }, scope)).toBe('ok');
+    expect(await readLive({ ...scope, input: moved })).toBeNull();
+    expect(await store.save({ type: 'cancel', id, version: 8, cancelled: false }, scope)).toBe(
+      'ok',
+    );
+    expect(await readLive({ ...scope, input: moved })).toMatchObject({
+      board: { status: 'ended' },
+    });
   });
 
   const expectChurchDate = async (edge: {

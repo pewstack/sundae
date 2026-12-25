@@ -1,0 +1,14 @@
+import { LiveMonitor } from '@sundae/app-planner/ui/web';
+import { setRequestLocale } from 'next-intl/server';
+import { getLiveMonitorAccess } from '@/libs/PlannerAccess';
+
+export default async function LiveMonitorPage(props: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await props.params;
+  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
+  setRequestLocale(params.locale);
+  const access = await getLiveMonitorAccess(params, await props.searchParams);
+  return <LiveMonitor key={JSON.stringify([access.display, access.time])} {...access} />;
+}

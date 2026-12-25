@@ -10,6 +10,8 @@ import {
   changeCommunications,
   readMinistries,
   changePlanner,
+  changeLive,
+  readLive,
   changeSchedule,
   copyItems,
   automaticSchedule,
@@ -43,6 +45,7 @@ import {
   getMinistryAccess,
   getOverviewAccess,
   getPlannerAccess,
+  getLiveMonitorAccess,
   getScheduleAccess,
   getSongPlanActions,
 } from './PlannerAccess';
@@ -183,6 +186,49 @@ function openWorkspace() {
 
 describe(getPlannerAccess, () => {
   beforeEach(openWorkspace);
+
+  it('binds the confidence display to one start and never issues monitor controls', async () => {
+    grant({ ...reader, 'planner.live': ['read', 'write'] });
+    const service = crypto.randomUUID();
+    const monitor = await getLiveMonitorAccess(params, {
+      plan: active.id,
+      display: 'confidence',
+      service,
+      start: '1000',
+    });
+    const poll = { ...monitor.time, device: crypto.randomUUID() };
+    await monitor.actions.load(poll);
+    expect(monitor.actions.change).toBeUndefined();
+    await expect(monitor.actions.load({ ...poll, start: 2000 })).resolves.toBeNull();
+    expect(readLive).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        audience: 'confidence',
+        input: poll,
+        churchId: church.id,
+        planId: active.id,
+      }),
+    );
+  });
+
+  it('keeps Live grants separate from drafts, rechecks revoked roles and denies an account switch', async () => {
+    const time = { serviceId: crypto.randomUUID(), start: 1000, label: '', timezone: 'UTC' };
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, liveTimes: [time] });
+    grant(reader);
+    const viewer = await getPlannerAccess(params, member);
+    expect(viewer.actions.live?.change).toBeUndefined();
+    grant({ ...reader, 'planner.live': ['read', 'write'] });
+    const { actions } = await getPlannerAccess(params, member);
+    const poll = { device: crypto.randomUUID(), start: time.start, serviceId: time.serviceId };
+    grant({ ...reader, 'planner.live': ['read'] });
+    await expect(
+      actions.live?.change?.({ ...poll, token: '1', command: { type: 'start' } }),
+    ).resolves.toBe('unavailable');
+    grant(reader);
+    await expect(actions.live?.load(poll)).resolves.toBeNull();
+    vi.mocked(getSession, partial).mockResolvedValue({ user: { id: 'guest' } });
+    await expect(viewer.actions.live?.load(poll)).resolves.toBeNull();
+    expect(changeLive).not.toHaveBeenCalled();
+  });
 
   it('rechecks draft creation access from Services and Compare weeks', async () => {
     vi.mocked(readOverview).mockResolvedValue(overview);

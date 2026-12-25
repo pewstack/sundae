@@ -27,6 +27,7 @@ import {
 } from '../index';
 import { calendarRevision } from './Calendar';
 import { prepareDraft } from './Draft';
+import { closeRemovedRuns } from './Live';
 import { draftPositions } from './Ministries';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
@@ -580,6 +581,9 @@ export async function publishPlan(
       target: [publication.churchId, publication.id],
       set: approved,
     });
+  if (previous) {
+    await closeRemovedRuns(scope, change.id);
+  }
   await db.update(plan).set({ version: next.version }).where(target);
   if (change.notify) {
     await notifyPlan(scope, {
@@ -645,6 +649,7 @@ async function changeStatus(
   }
   if (published) {
     await db.update(publication).set(status).where(approved);
+    await closeRemovedRuns(scope, change.id);
   }
   if (change.type === 'cancel' && change.cancelled && change.notify && visibilityChanged) {
     await notifyPlan(scope, {

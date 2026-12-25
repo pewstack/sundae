@@ -128,7 +128,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 ### Planner migrations
 
-Fresh databases run `0000`–`0018`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0018`, even if Planner is disabled.
+Fresh databases run `0000`–`0019`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0019`, even if Planner is disabled.
 
 | Migration | Change |
 | --- | --- |
@@ -148,6 +148,9 @@ Fresh databases run `0000`–`0018`. An installation already at `0002_parallel_k
 | `0016_planner_signup` | Adds [signup sheets and substitutes](./apps/planner/index.md#signup), private decline reasons and optional team decline policies. Existing assignments and replies remain intact. All signup sheets start closed. |
 | `0017_planner_automatic` | Records who declined a position and the original assignment for undoing an automatic scheduling run. Existing declines count toward replacement exclusions. |
 | `0018_planner_reschedule` | Adds a private history of [schedule changes](./apps/planner/index.md#reschedule) and prior responses per plan version. Existing requests, replies and calendars stay intact. The migration sends no notifications. |
+| `0019_planner_live` | Adds [Live](./apps/planner/index.md#live) runs, timing snapshots and backstage messages per church, plan and service start. No backfill or new grants for custom roles. |
+
+Live uses authenticated web requests about every two seconds per visible display and the PostgreSQL clock. Keep database time synchronized and allow these requests through the proxy. Unchanged polls return a clock sample and a revision marker. No additional worker, push provider or persistent connection is needed. Treat backups as private. Each run stores its frozen order, director and up to 30 recent messages. Deleting the parent publication removes the run.
 
 Rehearse the upgrade on a restored copy and allow time for the music history backfill. If a prerelease used a different Planner migration sequence, preserve that database and start the pilot with a fresh one. Do not renumber migrations or rewrite the journal.
 
@@ -169,7 +172,7 @@ Sundae sends one plain-text message per recipient. For timeouts, short rate limi
 
 ## Planner notification worker {#planner-notifications}
 
-Apply [all migrations through `0018`](#planner-migrations) before updating the web server and notification worker. The inbox and replies work without external delivery. Individual request and reminder emails use the existing mail transport immediately. Bulk emails, rescheduling notices and reconfirmation requests, push, automatic reminders and staffing alerts require a scheduled job for external delivery. Automatic reminders and gap alerts start disabled for every team.
+Apply [all migrations through `0019`](#planner-migrations) before updating the web server and notification worker. The inbox and replies work without external delivery. Individual request and reminder emails use the existing mail transport immediately. Bulk emails, rescheduling notices and reconfirmation requests, push, automatic reminders and staffing alerts require a scheduled job for external delivery. Automatic reminders and gap alerts start disabled for every team.
 
 1. Generate a separate secret with `openssl rand -hex 32`. Put it in `PLANNER_JOB_SECRET` on the web server and the scheduler. Both production Compose files pass these settings at runtime. Restart the web service. Missing or incorrect credentials and deployments without Planner return 404.
 2. Configure a timer or cron job to POST every minute. Use a protected environment file for both variables below, disable shell tracing, restrict access to the route and keep headers, bodies and subscription endpoints out of logs. For example, run this script from a timer with the environment already loaded.

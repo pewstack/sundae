@@ -1,5 +1,8 @@
 import type {
   AutomaticAction,
+  LiveActions,
+  LiveAudience,
+  LiveTime,
   AutomaticResult,
   BatchReview,
   CommunicationActions,
@@ -40,6 +43,8 @@ import {
 } from '@sundae/app-planner/permissions';
 import {
   readMusicHistory,
+  readLive,
+  changeLive,
   changeCommunications,
   readCommunications,
   previewMailing,
@@ -77,6 +82,7 @@ import { hasLocale } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 import { revalidatePath } from 'next/cache';
 import { notFound } from 'next/navigation';
+import * as z from 'zod';
 import { appRuntime } from '@/libs/AppRuntime';
 import { appCatalog } from '@/libs/Apps';
 import { getSession } from '@/libs/Auth';
@@ -602,6 +608,83 @@ export async function getMusicHistory(params: DashboardParams) {
   return { churchName, load: historyAction(target) };
 }
 
+function liveActions(options: {
+  target: Target;
+  planId: string;
+  audience: LiveAudience;
+  monitor?: LiveTime;
+}): LiveActions {
+  const { target, planId, audience, monitor } = options;
+  return {
+    load: async (input) => {
+      'use server';
+      const current = await resolveAccess(target);
+      if (!current || (audience === 'backstage' && !current.rights.canViewBackstage)) {
+        return null;
+      }
+      if (monitor && (monitor.serviceId !== input?.serviceId || monitor.start !== input.start)) {
+        return null;
+      }
+      return await privateRead('live display', readLive({ ...current, planId, audience, input }));
+    },
+    change:
+      !monitor && audience === 'backstage'
+        ? async (input) => {
+            'use server';
+            const current = await resolveAccess(target);
+            if (
+              !current?.rights.canViewBackstage ||
+              (input?.command?.type !== 'reply' && !current.rights.canDirect)
+            ) {
+              return 'unavailable';
+            }
+            return await privateRead('live update', changeLive({ ...current, planId, input }));
+          }
+        : undefined,
+  };
+}
+
+function planLiveActions(options: {
+  target: Target;
+  snapshot: PlannerSnapshot;
+  backstage: boolean;
+}) {
+  const { active, liveTimes } = options.snapshot;
+  return active && liveTimes?.length
+    ? liveActions({
+        target: options.target,
+        planId: active.id,
+        audience: options.backstage ? 'backstage' : 'confidence',
+      })
+    : undefined;
+}
+
+const monitorParams = z.object({
+  plan: z.uuid(),
+  service: z.uuid(),
+  start: z
+    .string()
+    .regex(/^-?\d+$/u)
+    .transform(Number)
+    .pipe(z.int()),
+  display: z.enum(['confidence', 'backstage']),
+});
+
+export async function getLiveMonitorAccess(params: DashboardParams, query: unknown) {
+  const parsed = monitorParams.safeParse(query);
+  if (!parsed.success) {
+    notFound();
+  }
+  const { target, access } = await workspace(params);
+  const { plan, service, start, display } = parsed.data;
+  if (display === 'backstage' && !access.rights.canViewBackstage) {
+    notFound();
+  }
+  const time = { serviceId: service, start };
+  const actions = liveActions({ target, planId: plan, audience: display, monitor: time });
+  return { actions, time, display };
+}
+
 function completionActions(target: Target, source: PlanSource): CompletionActions {
   return {
     load: async (serviceId) => {
@@ -837,6 +920,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   const creating = !published && rights.canCreate;
   const actions: PlannerActions = {
     ...creationActions(target, creating),
+    live: planLiveActions({ target, snapshot, backstage: rights.canViewBackstage }),
     previewReschedule: rescheduleAction({ target, source, rights }),
     automatic,
     mailing:

@@ -22,6 +22,19 @@ describe(plannerRights, () => {
       canRead: true,
       canViewHistory: true,
       canReport: true,
+      canDirect: true,
+      canViewBackstage: true,
+    });
+  });
+
+  it('separates backstage access and control from a publishing grant', () => {
+    const publisher = { 'planner.plans': ['read'], 'planner.publication': ['write'] } as const;
+    expect(plannerRights(publisher).canViewBackstage).toBeFalsy();
+    expect(plannerRights({ ...publisher, 'planner.live': ['write'] }).canDirect).toBeFalsy();
+    expect(plannerRights({ ...publisher, 'planner.live': ['read'] })).toMatchObject({
+      canViewBackstage: true,
+      canDirect: false,
+      canViewDrafts: false,
     });
   });
 

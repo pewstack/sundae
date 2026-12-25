@@ -12,8 +12,10 @@ import type {
   preferenceWarnings,
 } from './Availability';
 import type { MailingActions } from './Communication';
+import type { LiveActions, LiveSlot } from './Live';
 
 export type * from './Availability';
+export type * from './Live';
 export type * from './Communication';
 export { matchesReview, publicationReview } from '../Publication';
 
@@ -180,7 +182,7 @@ export type PlanCalendar = {
 };
 
 export type AdjacentPlan = Pick<Plan, 'id' | 'date' | 'title'>;
-export type PlannerPanel = 'order' | 'teams' | 'music' | 'review';
+export type PlannerPanel = 'order' | 'teams' | 'music' | 'live' | 'review';
 
 export type PlannerView = {
   tab: 'upcoming' | 'past' | 'archived';
@@ -219,6 +221,7 @@ export type PlannerSnapshot = {
   completions?: { serviceId: string; completed: boolean }[];
   musicians?: Volunteer[];
   publication?: Publication;
+  liveTimes?: LiveSlot[];
   pendingChanges?: PlanDifference[];
   requiresSongsToPublish?: boolean;
   musicSuspended?: boolean;
@@ -361,6 +364,7 @@ export type MusicActions = {
 };
 
 export type PlannerActions = {
+  live?: LiveActions;
   draft?: DraftAction;
   repeat?: (input: Recurrence, fingerprint?: string) => Promise<BatchReview | PlannerResult>;
   previewReschedule?: (plan: PlanEdit) => Promise<RescheduleReview | Exclude<PlannerResult, 'ok'>>;

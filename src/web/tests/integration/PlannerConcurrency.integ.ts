@@ -12,6 +12,8 @@ import { plannerApp } from '@sundae/app-planner/definition';
 import { plannerRights } from '@sundae/app-planner/permissions';
 import {
   changePlanner,
+  changeLive,
+  readLive,
   previewMailing,
   previewReschedule,
   sendMailing,
@@ -514,6 +516,145 @@ async function completedPlan(db: Database) {
   };
   return { scope, id, saved, correct, read, history };
 }
+
+test.describe('Planner Live', () => {
+  test('serializes competing devices, rejects stale commands and keeps completion evidence intact', async () => {
+    await withPostgres(async (db) => {
+      const { id, scope, read, saved } = await completedPlan(db);
+      const actor = { ...scope, planId: id, userId: 'editor', audience: 'backstage' as const };
+      const snapshot = await readPlanner({
+        ...scope,
+        view: { plan: id, published: true, tab: 'past', page: 0 },
+      });
+      const slot = snapshot?.liveTimes?.[0];
+      if (!slot) {
+        throw new Error('Missing published service');
+      }
+      const time = { start: slot.start, serviceId: slot.serviceId };
+      const one = { ...time, device: crypto.randomUUID() };
+      const two = { ...time, device: crypto.randomUUID() };
+      const load = async (input = one) => {
+        const sample = await readLive({ ...actor, input });
+        const board = sample?.board;
+        if (!board?.backstage) {
+          throw new Error('Missing Live state');
+        }
+        return board.backstage;
+      };
+      const waiting = await load();
+      const start = async (input: typeof one) =>
+        await changeLive({
+          ...actor,
+          input: { ...input, command: { type: 'start' }, token: waiting.token },
+        });
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute('SELECT id FROM planner_publication FOR UPDATE');
+        const writes = [start(one), start(two)];
+        await waitForBlockedQueries(db, 2);
+        return writes;
+      });
+      const results = await Promise.all(pending);
+      expect(results.toSorted()).toEqual(['conflict', 'ok']);
+      const running = await load();
+      const [owner, other] = running.controlling ? [one, two] : [two, one];
+      const pause = { token: running.token, command: { type: 'pause' } };
+      expect(await changeLive({ ...actor, input: { ...other, ...pause } })).toBe('conflict');
+      expect(
+        await changeLive({
+          ...actor,
+          input: {
+            ...other,
+            token: running.token,
+            command: { type: 'takeover' },
+          },
+        }),
+      ).toBe('ok');
+      expect(await changeLive({ ...actor, input: { ...owner, ...pause } })).toBe('conflict');
+      const former = await load(owner);
+      expect(former.controlling).toBeFalsy();
+      const { token } = await load(other);
+      const end = { ...other, token, command: { type: 'end' } };
+      expect(await changeLive({ ...actor, input: end })).toBe('ok');
+      expect(await changeLive({ ...actor, input: end })).toBe('conflict');
+      expect(await read(2)).toEqual(saved);
+    });
+  });
+
+  test('limits backstage replies to the active start and hides the channel from plan readers', async () => {
+    await withPostgres(async (db) => {
+      const { id, scope } = await completedPlan(db);
+      const plan = await readPlanner({
+        ...scope,
+        view: { plan: id, published: true, tab: 'past', page: 0 },
+      });
+      const slot = plan?.liveTimes?.[0];
+      if (!slot) {
+        throw new Error('Missing published service');
+      }
+      const input = { serviceId: slot.serviceId, start: slot.start, device: crypto.randomUUID() };
+      const crew = { ...scope, planId: id, audience: 'backstage' as const };
+      const director = { ...crew, userId: 'editor' };
+      const start = { ...input, token: '2', command: { type: 'start' } };
+      expect(await changeLive({ ...director, input: start })).toBe('ok');
+      const running = await readLive({ ...director, input });
+      const token = running?.board?.backstage?.token;
+      const reply = { ...input, token, command: { type: 'reply', text: 'Ready' } };
+      expect(await readLive({ ...crew, input })).toBeNull();
+      expect(await changeLive({ ...crew, input: reply })).toBe('unavailable');
+      await db.$client.query(`UPDATE church_role SET permission =
+        '{"planner.plans":["read"],"planner.live":["read"]}' WHERE id = 'north-member'`);
+      const forged = { ...reply, command: { type: 'pause' } };
+      expect(await changeLive({ ...crew, input: forged })).toBe('unavailable');
+      const cue = { ...reply, command: { type: 'cue', text: 'Stand by' } };
+      expect(await changeLive({ ...crew, input: cue })).toBe('unavailable');
+      expect(await changeLive({ ...director, input: cue })).toBe('ok');
+      expect(await changeLive({ ...crew, input: reply })).toBe('conflict');
+      const updated = await readLive({ ...crew, input });
+      expect(updated?.board?.backstage).toMatchObject({ canDirect: false, activeCue: 'Stand by' });
+      const answer = { ...reply, token: updated?.board?.backstage?.token };
+      expect(await changeLive({ ...crew, input: answer })).toBe('ok');
+      const backstage = await readLive({ ...director, input });
+      expect(backstage?.board?.backstage?.messages).toMatchObject([
+        { text: 'Stand by', author: 'Sam' },
+        { text: 'Ready', author: 'Jo' },
+      ]);
+      const display = await readLive({ ...director, input, audience: 'confidence' });
+      expect(display?.board?.current).toBe('Living hope');
+      expect(JSON.stringify(display)).not.toMatch(/Stand by|Ready|Sam|Jo|backstage|revisionId/u);
+      await db.$client.query("UPDATE church_app SET enabled=false WHERE app_id='planner'");
+      expect(await readLive({ ...director, input })).toBeNull();
+      expect(await changeLive({ ...director, input: answer })).toBe('unavailable');
+    });
+  });
+
+  test('rechecks the director grant after waiting for the publication lock', async () => {
+    await withPostgres(async (db) => {
+      const { id, scope } = await completedPlan(db);
+      await db.$client.query(`UPDATE church_role SET permission =
+        (permission::jsonb || '{"planner.live":["read","write"]}')::text WHERE id = 'north-member'`);
+      const snapshot = await readPlanner({
+        ...scope,
+        view: { plan: id, tab: 'past', page: 0, published: true },
+      });
+      const slot = snapshot?.liveTimes?.[0];
+      const input = {
+        device: crypto.randomUUID(),
+        serviceId: slot?.serviceId,
+        start: slot?.start,
+        token: '2',
+        command: { type: 'start' },
+      };
+      const result = await revokeWhileQueued(db, {
+        lock: 'planner_publication',
+        write: async () => await changeLive({ ...scope, planId: id, input }),
+        revoke: `UPDATE church_role SET permission = (permission::jsonb - 'planner.live')::text WHERE id = 'north-member'`,
+      });
+      expect(result).toBe('unavailable');
+      const rows = await db.$client.query('SELECT * FROM planner_live');
+      expect(rows.rowCount).toBe(0);
+    });
+  });
+});
 
 test.describe('Planner completion', () => {
   test('commits only one correction to the same completion token', async () => {

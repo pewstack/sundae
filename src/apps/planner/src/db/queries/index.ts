@@ -20,3 +20,4 @@ export { readCommunications, changeCommunications } from './Communications';
 export { previewMailing, sendMailing } from './Mailing';
 export { deliverNotifications } from './DeliverNotices';
 export { scheduleNotifications } from './ScheduleNotices';
+export { changeLive, readLive } from './Live';

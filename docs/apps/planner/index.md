@@ -1,6 +1,6 @@
 # Planner
 
-Use **Plans** to [find a service](#find-a-plan) and **Overview** to [compare weeks](#multi-week). Open a plan to [prepare the order](#prepare-sunday), [schedule volunteers](#scheduling), [rehearse](#rehearse-with-or-without-songs) or [publish and print](#approve-share-and-print). Volunteers [answer requests in My schedule](#answer-a-request-and-set-availability).
+Use **Services** to [find a service](#find-a-plan) and **Compare weeks** to [compare plans](#multi-week). Open a plan to [prepare the order](#prepare-sunday), [schedule volunteers](#scheduling), [rehearse](#rehearse-with-or-without-songs), [publish and print](#approve-share-and-print) or [run a service with Live](#live). Volunteers [answer requests in My schedule](#answer-a-request-and-set-availability).
 
 ::: info Pilot status
 The web app is ready for the [four-service pilot](./roadmap.md#pilot). Field testing and the Planner 1.0 release are pending.
@@ -22,6 +22,8 @@ Start with **Service plans → Read** for every Planner role. This lets members 
 | Review and publish a plan | **Drafts → Read** and **Plan publishing → Write** |
 | Cancel, reinstate, archive or restore a plan | **Drafts → Read** and **Plan status → Write**. Published plans also require **Plan publishing → Write**. |
 | See team assignments, conflicts, openings and workload | **Drafts → Read** and **Volunteer scheduling → Read** |
+| See backstage cues, reply and review actual times | **Live production → Read** |
+| Direct a service and take over from another device | **Live production → Read and Write** |
 | Record or correct performances on a published plan | **Service reports → Write** |
 | Review scheduled and performed songs, keys and leaders | **Music history → Read** and **Song library → Read** |
 
@@ -41,19 +43,19 @@ Under **Organization → Churches**, check **Church time zone** and choose **Sav
 
 ## Find a plan
 
-1. In **Plans**, choose **Upcoming**, **Past** or, with draft read access, **Archived**. Filter by **Service type** or search **Title or series** with Enter. Expand a service type to see its plans. If nothing matches, choose **Clear filters**.
+1. In **Services**, choose **Upcoming**, **Past** or, with draft read access, **Archived**. Filter by **Service type** or search **Title or series** with Enter. Expand a service type to see its plans. If nothing matches, choose **Clear filters**.
 2. Select a marked day for an agenda of service starts, rehearsals, arrivals, setup and teardown across all results. Each event appears on its local date. An empty day leaves the list available. On a phone, use the date button, then choose an event or **Show plans**.
 3. Open a row or choose an agenda service to select its start time. The date arrows move between plans of the same type. Toggle **Plan information** for times, notes, details, resources and, for coordinators, team counts.
 
 **By keyboard**, Tab to the calendar. Left and Right move by day, Up and Down by week. Home and End jump to the first and last day of the week. Page Up and Page Down move by month, or by year with Shift.
 
-On desktop, press Enter on a marked day to focus the first matching plan, even on a later page. Press Enter again to open it. Focus moves to **Plans** (**Back to plans**). Use it to restore your filters, month, groups, scroll position and row focus. On a tab, Left and Right move between tabs. With unsaved edits, press Enter to switch.
+On desktop, press Enter on a marked day to focus the first matching plan, even on a later page. Press Enter again to open it. Focus moves to **Services** (**Back to services**). Use it to restore your filters, month, groups, scroll position and row focus. On a tab, Left and Right move between tabs. With unsaved edits, press Enter to switch.
 
 Search text, series and season stay out of shared links. Back restores recent filters from an encrypted cookie for your current session and church. Older filters drop out as the cookie fills.
 
 ## Prepare Sunday
 
-1. In **Plans**, choose **New service type** for your first service. Enter the name, usual start, venue and **Service time zone**. Change defaults later under **Service types**.
+1. In **Services**, choose **New service type** for your first service. Enter the name, usual start, venue and **Service time zone**. Change defaults later under **Service types**.
 2. Choose **New plan** or the plus beside a service type. Check the date, venue and time zone. Add services, rehearsals, arrivals, setup and teardown with lengths and optional labels. Keep at least one service on the plan date. Use **Start date** to put another service on Saturday evening or Monday morning. Two days can have the same start time. All dates move with the plan. A signed day offset in a picker or template is relative to the plan date.
 3. Add the title, series, season, theme, scripture, speaker, worship leader and notes you want at every time. Typing a name sends no request. Choose **Save draft** to share with everyone who has draft read access. Use **More actions → Edit plan** for later changes.
 
@@ -109,6 +111,23 @@ Publishing makes plan and item notes visible to readers, including music and tec
 For an approved paper copy, open the published plan. From **Order** or **Music**, choose **Print full order**. Check the date, time zone, publication details and page breaks in A4 or Letter preview.
 
 Every time prints, with one row per item, leaders, keys, cues and notes, even with columns hidden. For more than four times, read each line as service start → item start. Controls and private scheduling details stay off the page. Print individual charts in [Songs](../songs/index.md#read-or-print-your-part).
+
+## Run a service with Live {#live}
+
+Open a plan from **Services** or **Compare weeks**, choose **Live** and check **Published service time**. Even from a draft, Live uses the approved times and order. Each start runs independently. Arrivals, rehearsals, setup and teardown are excluded. Headings are labels, so the director advances through the other items in their before, service and after sections.
+
+1. Publish the order and check the first two items. For a practice run, use a separate plan. Each published service time has one run and ending it is final.
+2. On each display, sign in and open **Live** for the same start. Open **Confidence monitor** for the platform or **Backstage monitor** for the crew. Each opens in its own tab. Choose **Full screen** if supported. Check the screen before projecting it.
+3. On the director’s device, choose **Start service** when the first item begins. **Next item** advances, **Previous item** goes back and the arrow beside an item jumps to it. A forward jump marks intervening unvisited items as skipped. **Skip item** marks the current item skipped and advances. Skipping the final item asks for confirmation and ends the run.
+4. **Pause** stops timing. You can still select another item. Choose **Resume** to count time again. Reaching zero shows overtime and leaves the director in control. Estimated finish uses the current time in the service time zone and the remaining planned time, including after-service items.
+5. Use **Send backstage cue** to highlight an instruction for the current item. The crew can **Reply backstage** in Live. The most recent 30 messages are kept for the run. Anyone with backstage access in this church can see them during the run. Keep sensitive information elsewhere.
+6. Confirm **End service**. In **Timing review**, compare planned and actual durations, skipped items and items never reached. Actual time includes every visit and excludes pauses. Use [service reports](#completion) separately to confirm which songs were performed.
+
+**Choose the right screen.** All plan readers can follow the current and next titles and timing on the confidence monitor. It receives no messages, item notes or cues. The backstage monitor adds entrance cues, technical notes, transitions and production communication. The plan itself can contain published notes. Project only the dedicated confidence monitor. [Stage mode](#rehearse-with-or-without-songs) still lets musicians page through their own charts independently.
+
+**Reconnect or hand over.** The server keeps time if a device drops offline. Visible screens normally update about every two seconds. A late arrival joins at the current item. A disconnected screen hides the last state and reconnects automatically. After a reload or to switch directors, choose **Take control** and confirm. The previous controller becomes a follower. If another command won, check the current item before acting again. Keep a printed order available for network outages.
+
+**Changes during a service.** Starting freezes that time’s published order, including its durations and cues. A later publication changes unstarted services. Publishing a moved or removed start closes its original run. Backstage users can select its earlier **Timing review** in the time list. Cancelling or archiving a plan closes active runs and hides Live until the plan is reinstated or restored. Returning to the same start preserves the finished review.
 
 ## Schedule volunteers {#scheduling}
 
@@ -294,7 +313,7 @@ Individual requests and reminders use your saved notification language or the co
 
 ## Plan several weeks {#multi-week}
 
-**Overview** starts with four weeks from today in the church time zone. People with draft read access see drafts. Everyone else sees approved plans. Each plan has its own column with its local date and all service times. Cancelled plans carry a label. Archived plans are absent.
+**Compare weeks** starts with four weeks from today in the church time zone. People with draft read access see drafts. Everyone else sees approved plans. Each plan has its own column with its local date and all service times. Cancelled plans carry a label. Archived plans are absent.
 
 ![Overview compares four Sundays. Slides is open on May 9 and May 30. The May 23 response and May 30 closing song slots are unfilled.](./overview.png)
 
@@ -308,7 +327,7 @@ Individual requests and reminders use your saved notification language or the co
 
 ### Follow a cell to its plan
 
-Tab to a link and press Enter. Where times differ, choose the line for your service. Opening a cell saves nothing. **Overview** (**Back to overview**) above the plan title restores your filters, rows and scroll position and focuses the same link when available.
+Tab to a link and press Enter. Where times differ, choose the line for your service. Opening a cell saves nothing. To follow the approved service, choose [Live](#live) and verify the published start. **Compare weeks** (**Back to week comparison**) above the plan title restores your filters, rows and scroll position and focuses the same link when available.
 
 | Select | Destination |
 | --- | --- |

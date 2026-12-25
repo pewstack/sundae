@@ -53,6 +53,20 @@ describe(plannerPath, () => {
     expect(plannerViewSchema.parse(selected)).toStrictEqual(detail);
   });
 
+  it('preserves the published Live time and comparison return without draft targets', () => {
+    const returnTo = {
+      type: 'overview',
+      from: '2027-05-01',
+      to: '2027-05-28',
+      compare: true,
+      column: plan,
+    } as const;
+    const view = { ...index, plan, panel: 'live', serviceId, published: true, returnTo } as const;
+    const url = plannerPath(path, { ...view, itemId, positionId });
+    expect(plannerViewSchema.parse(plannerView(params(url)))).toStrictEqual(view);
+    expect(plannerView({ plan, panel: 'live', service: 'bad' }).panel).toBe('order');
+  });
+
   it('retains the approved Music panel and service without staffing targets', () => {
     const view = { ...index, plan, serviceId, panel: 'music', itemId, published: true } as const;
     const url = plannerPath(path, { ...view, positionId });

@@ -274,6 +274,101 @@ async function readTranslations(page: Page, link: string) {
 test.describe.configure({ mode: 'parallel' });
 
 test.describe('Planner', () => {
+  test('runs Live across a phone, a director and a dedicated confidence monitor', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow();
+    const reader = await browser.newPage({ viewport: { width: 320, height: 720 } });
+    const settings = await page.context().newPage();
+    const { link, member, saveRole } = await openPlannerRole({ settings, reader, baseURL });
+    await saveRole();
+    await page.goto(link);
+    const liveTab = page.getByRole('tab', { name: 'Live', exact: true });
+    await liveTab.click();
+    await expect(page.getByText('Live needs a published plan that is active.')).toBeVisible();
+    await page.getByRole('tab', { name: 'Order', exact: true }).click();
+    await editPlan(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Service time', { exact: true }).fill('09:00');
+    await dialog.getByRole('button', { name: 'Add service time' }).click();
+    await dialog.getByLabel('Service time', { exact: true }).last().fill('11:30');
+    await saveDraft(page);
+    await addItem(page, { title: 'Welcome', duration: '0:01' });
+    await addItem(page, { title: 'Late welcome', duration: '2', laterOnly: true });
+    await addItem(page, { title: 'Reading', duration: '1' });
+    await page.getByRole('button', { name: 'Member preview' }).click();
+    await approve(page, 'Publish plan');
+    await liveTab.click();
+    const live = page.getByRole('tabpanel', { name: 'Live' });
+    await live.getByRole('button', { name: 'Start service' }).click();
+    await live.getByRole('button', { name: 'Pause' }).click();
+    await expect(live.getByText('Paused', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/panel=live/u);
+    await reader.goto(page.url());
+    const phone = reader.getByRole('tabpanel', { name: 'Live' });
+    await expect(phone.getByText('Paused', { exact: true })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Take control' })).toHaveCount(0);
+    await expect(phone.getByRole('link', { name: 'Backstage monitor' })).toHaveCount(0);
+    const service = phone.getByLabel('Published service time');
+    await service.selectOption({ index: 1 });
+    await expect(phone.getByText('Waiting for the director')).toBeVisible();
+    await expect(phone.locator('h3')).toHaveText('Late welcome');
+    await service.selectOption({ index: 0 });
+    await expect(phone.getByText('Paused', { exact: true })).toBeVisible();
+    await expect(phone.locator('h3')).toHaveText('Reading');
+    await member.getByRole('checkbox', { name: 'Read Live production' }).check();
+    await saveRole();
+    await reader.reload();
+    await expect(phone.getByRole('textbox', { name: 'Reply backstage' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Take control' })).toHaveCount(0);
+    const popup = page.waitForEvent('popup');
+    await live.getByRole('link', { name: 'Confidence monitor' }).click();
+    const monitor = await popup;
+    await expect(monitor.getByRole('heading', { name: 'Welcome' })).toBeVisible();
+    if (await monitor.evaluate(() => document.fullscreenEnabled)) {
+      await monitor.getByRole('button', { name: 'Full screen', exact: true }).click();
+      await monitor.getByRole('button', { name: 'Exit full screen' }).click();
+    }
+    await live.getByRole('textbox', { name: 'Send backstage cue' }).fill('Open mic two');
+    await live.getByRole('button', { name: 'Send backstage cue' }).click();
+    await expect(phone.getByRole('status')).toContainText('Open mic two');
+    await phone.getByRole('textbox', { name: 'Reply backstage' }).fill('Audio ready');
+    await phone.getByRole('button', { name: 'Reply backstage' }).click();
+    await expect(live.getByText('Audio ready')).toBeVisible();
+    await live.getByRole('button', { name: 'Resume' }).click();
+    await expect(monitor.getByText('Overtime')).toBeVisible();
+    await expect(monitor.locator('body')).not.toContainText(
+      /Open mic two|Audio ready|Private rehearsal notes/u,
+    );
+    await reader.context().setOffline(true);
+    await expect(phone.getByText(/Planner will reconnect/u)).toBeVisible();
+    await live.getByRole('button', { name: 'Next item' }).click();
+    await expect(monitor.locator('h2')).toHaveText('Reading');
+    await reader.context().setOffline(false);
+    await expect(phone.locator('h2')).toHaveText('Reading');
+    expect(await reader.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    await page.reload();
+    const takeover = live.getByRole('button', { name: 'Take control' });
+    await takeover.click();
+    await takeover.click();
+    const end = live.getByRole('button', { name: 'End service' });
+    await end.click();
+    await end.click();
+    await expect(phone.getByRole('heading', { name: 'Timing review' })).toBeVisible();
+    await expect(phone.getByRole('row', { name: /Reading/u })).toContainText('1:00');
+    await expect(monitor.getByRole('heading', { name: 'Service ended' })).toBeVisible();
+    await monitor.close();
+    await member.getByRole('checkbox', { name: 'Read Live production' }).uncheck();
+    await saveRole();
+    await expect(phone.getByRole('heading', { name: 'Timing review' })).toHaveCount(0);
+    await reader.close();
+    await settings.close();
+  });
+
   for (const { source, role } of [
     { source: 'Account menu', role: 'button' },
     { source: 'Search workspace', role: 'option' },

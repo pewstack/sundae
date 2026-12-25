@@ -4,6 +4,8 @@ import { PanelLeftIcon } from 'lucide-react';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
+  LiveTime,
+  LiveAudience,
   MusicActions,
   Plan,
   PlannerActions,
@@ -17,6 +19,7 @@ import { slotClock } from '../../Schedule';
 import { attendsTime } from '../../Volunteers';
 import { AutomaticDialog } from './AutomaticDialog';
 import { CompletionDialog } from './CompletionDialog';
+import { LivePanel } from './LivePanel';
 import { MailingDialog } from './MailingDialog';
 import { MusicView } from './MusicView';
 import { hideCharts } from './OrderDraft';
@@ -85,6 +88,8 @@ type DetailProps = {
   onRefresh: () => void;
   previewReschedule?: PlannerActions['previewReschedule'];
   automatic?: PlannerActions['automatic'];
+  live?: PlannerActions['live'];
+  monitorLink?: (time: LiveTime, display: LiveAudience) => string;
   mailing?: PlannerActions['mailing'];
   candidates?: PlannerActions['candidates'];
   backToOverview: boolean;
@@ -186,6 +191,9 @@ function OrderPanel(
 }
 
 function activePanel(props: Panels) {
+  if (props.panel === 'live') {
+    return 'live';
+  }
   if (props.panel === 'teams' && props.team) {
     return 'teams';
   }
@@ -260,7 +268,7 @@ function PlanPanels(props: Panels) {
   const { current } = times;
   const { onSelect: handleService } = props.service;
 
-  const handlePanel = useTabNavigation(['order', 'teams', 'music'] as const, (next) => {
+  const handlePanel = useTabNavigation(['order', 'teams', 'music', 'live'] as const, (next) => {
     editor.leave(() => {
       props.onPanel(next);
     });
@@ -306,6 +314,7 @@ function PlanPanels(props: Panels) {
               </TabsTrigger>
             )}
             {music && <TabsTrigger value="music">{t('music_tab')}</TabsTrigger>}
+            <TabsTrigger value="live">{t('live_tab')}</TabsTrigger>
           </TabsList>
           {panel === 'teams' && (
             <div className="ms-auto min-w-0">
@@ -343,6 +352,15 @@ function PlanPanels(props: Panels) {
             />
           </TabsContent>
         )}
+        <TabsContent value="live" className="print:hidden">
+          <LivePanel
+            actions={props.live}
+            times={props.snapshot.liveTimes}
+            selected={props.service.selected}
+            onSelect={handleService}
+            monitorLink={props.monitorLink}
+          />
+        </TabsContent>
         {music && current && (
           <TabsContent value="music" className="grid gap-3 print:hidden">
             <ServicePicker times={times} className="w-fit" />

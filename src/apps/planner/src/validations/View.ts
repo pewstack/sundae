@@ -44,7 +44,7 @@ const view = z.strictObject({
     .string()
     .transform((value) => id.safeParse(value).data)
     .optional(),
-  panel: z.enum(['order', 'teams', 'music', 'review']).optional(),
+  panel: z.enum(['order', 'teams', 'music', 'live', 'review']).optional(),
   itemId: id.optional(),
   positionId: id.optional(),
   returnTo: overviewReturnSchema.optional(),
@@ -58,6 +58,9 @@ export const plannerViewSchema = view.refine((value) => {
   if (!value.plan) {
     const { serviceId, panel, itemId, positionId, returnTo } = value;
     return !serviceId && !panel && !itemId && !positionId && !returnTo;
+  }
+  if (value.panel === 'live') {
+    return !value.itemId && !value.positionId;
   }
   if (value.panel === 'review') {
     return !value.published && !value.itemId && !value.positionId;

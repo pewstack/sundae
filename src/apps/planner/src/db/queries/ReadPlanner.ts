@@ -14,6 +14,7 @@ import {
   plannerTemplateTable as template,
 } from '../index';
 import { completionStatuses } from './Completion';
+import { liveSlots } from './Live';
 import type { Scope } from './Music';
 import { adjacentPlans, dateFilter, firstService, pageSize, readPlanIndex } from './PlanIndex';
 import { readTeam, scheduleStarts } from './ReadSchedule';
@@ -63,6 +64,10 @@ async function detail(
     serviceName: approved.record.serviceName,
     changes: approved.record.changes,
   };
+  const liveTimes =
+    approved && !approved.record.archived && !approved.record.cancelled
+      ? await liveSlots({ db, churchId, backstage: options.rights.canViewBackstage }, approved)
+      : undefined;
   if (published) {
     if (!approved) {
       return null;
@@ -92,6 +97,7 @@ async function detail(
         starts: approved.starts,
       },
       publication: metadata,
+      liveTimes,
       completions,
     };
   }
@@ -114,6 +120,7 @@ async function detail(
     },
     leaders: options.rights.canEditOrder ? choices : undefined,
     publication: metadata,
+    liveTimes,
     requiresSongsToPublish:
       options.rights.canPublish && requiresSongsToPublish(order, approved?.record.order),
     pendingChanges: planChanges(

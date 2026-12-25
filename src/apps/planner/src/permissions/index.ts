@@ -16,6 +16,7 @@ export const plannerResources = {
   teams: 'planner.teams',
   teamAssignments: 'planner.teamAssignments',
   teamRequests: 'planner.teamRequests',
+  live: 'planner.live',
   reports: 'planner.reports',
   history: 'planner.history',
 } as const;
@@ -29,6 +30,12 @@ function resource<Name extends Resource>(name: Name, actions: readonly Permissio
     titleTransKey: `Planner.permissions.${name}`,
     descrTransKey: `Planner.permissions.${name}_description`,
   } as const;
+}
+
+function liveRights(canRead: boolean, grants: PermissionSet) {
+  const grant = grants[plannerResources.live];
+  const canViewBackstage = canRead && Boolean(grant?.includes('read'));
+  return { canViewBackstage, canDirect: canViewBackstage && Boolean(grant?.includes('write')) };
 }
 
 export const plannerPermissions = [
@@ -46,6 +53,7 @@ export const plannerPermissions = [
   resource('teams', ['write']),
   resource('teamAssignments', ['write']),
   resource('teamRequests', ['write']),
+  resource('live', ['read', 'write']),
   resource('reports', ['write']),
   resource('history', ['read']),
 ] as const satisfies readonly AppPermission<string>[];
@@ -81,6 +89,7 @@ export function plannerRights(grant: PermissionSet) {
     canAssign: canViewTeam && write('scheduling'),
     canManagePositions: canViewTeam && write('positions'),
     canSendRequests: canViewTeam && write('requests'),
+    ...liveRights(canRead, grant),
     canReport: canRead && write('reports'),
     canViewHistory: canRead && read('history'),
   };

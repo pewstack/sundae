@@ -45,11 +45,12 @@ function selection(params: Params) {
     scoped &&
     requested !== 'teams' &&
     requested !== 'review' &&
+    requested !== 'live' &&
     fields.itemId.safeParse(params.item).data;
   const positionId =
     scoped && panel === 'teams' && fields.positionId.safeParse(params.position).data;
   return {
-    ...(panel && { panel }),
+    ...(panel && { panel: panel === 'live' && !scoped ? ('order' as const) : panel }),
     ...(serviceId && { serviceId }),
     ...(itemId && { itemId }),
     ...(positionId && { positionId }),

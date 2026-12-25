@@ -13,7 +13,7 @@ See the [Planner handbook](./index.md) for setup, use, limitations and recovery.
 | Planner 1.0 | Pending the four-service pilot and review of findings |
 | Planner 1.1 | Volunteer scheduling implemented. Field verification pending. |
 | Planner 1.2 | Multi-week planning and personal subscriptions implemented. Pilot pending. |
-| Planner 1.3 | Music history, completion reports, key recall and rehearsal tools implemented. Field verification pending. |
+| Planner 1.3 | Music history, completion reports, key recall, rehearsal tools and Planner Live implemented. Field verification pending. |
 
 ## M1. Services and plans
 
@@ -138,3 +138,9 @@ Use disposable accounts and a private test installation. Never record the subscr
 2. Publish and record one skipped song and one addition. Correct the key on a second device. Confirm that Planner and Songs agree and that the approved order stays intact. Archive the completed plan and check the history again.
 3. Publish a new revision. Compare the same leader with another member and another arrangement. Apply the suggested key once and dismiss it once. Verify the library and prior report.
 4. Check a reader, another church, disabled Songs and disabled Planner. Confirm that links, charts and reports remain scoped. Repeat the manual workflow without Songs. Record discrepancies without including names or resource URLs.
+
+### Live production pilot
+
+Use a separate published plan with two service times. Have a director start [Live](./index.md#live) on a laptop. Follow the first time on a phone and both dedicated monitors. Verify that only backstage participants receive a cue and reply. Check the sightline and text size at the back of the room.
+
+Pause, jump ahead, reconnect the phone and change directors. Confirm the second time remains unstarted. Compare the saved durations with a stopwatch and verify that the music report is unchanged. Record network delays, display issues and recovery steps without copying private messages.
