@@ -306,7 +306,7 @@ async function reusePlan(
 
 type ChangeScope = Scope & { userId: string; publisher?: { id: string; name: string } };
 
-async function publishPlan(
+export async function publishPlan(
   scope: ChangeScope,
   change: Extract<PlannerChange, { type: 'publish' }>,
 ): Promise<PlannerResult> {
