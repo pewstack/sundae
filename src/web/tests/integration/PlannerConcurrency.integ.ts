@@ -13,6 +13,7 @@ import { plannerRights } from '@sundae/app-planner/permissions';
 import {
   changePlanner,
   previewMailing,
+  previewReschedule,
   sendMailing,
   deliverNotifications,
   changeSchedule,
@@ -233,6 +234,100 @@ async function revokeWhileQueued(
   });
   return await pending.write;
 }
+
+async function invitation(db: Database) {
+  const { id, serviceId, serviceTypeId } = await createPlan(db);
+  const requestId = crypto.randomUUID();
+  await db.$client.query(`
+    UPDATE church_role SET permission =
+      '{"planner.plans":["read"],"planner.drafts":["read","write"],"planner.scheduling":["read","write"],"planner.requests":["write"]}'
+      WHERE id = 'north-member';
+    INSERT INTO planner_position (church_id,plan_id,id,name,user_id,membership,status,request_id)
+      VALUES ('north','${id}',gen_random_uuid(),'Piano','reader','["two","north-reader"]','pending','${requestId}');
+  `);
+  const scope = { db, churchId: 'north', userId: 'reader', rights: admin };
+  const plan = {
+    id,
+    serviceTypeId,
+    version: 1,
+    date: '2099-04-04',
+    timezone: 'UTC',
+    venue: 'Hall',
+    title: 'Sunday',
+    theme: '',
+    scripture: '',
+    notes: '',
+    times: [{ id: serviceId, kind: 'service' as const, time: '09:00', dayOffset: 0, label: '' }],
+  };
+  const result = await previewReschedule({ ...scope, plan });
+  if (typeof result === 'string') {
+    throw new TypeError(result);
+  }
+  const change = { type: 'plan', plan, review: { token: result.token, reconfirm: true } };
+  const write = async () => await changePlanner({ ...scope, change });
+  return { write, id, requestId, scope };
+}
+
+test.describe('Planner rescheduling', () => {
+  test('commits either a reply or the reviewed move and never loses a concurrent response', async () => {
+    await withPostgres(async (db) => {
+      const { write, id, requestId, scope } = await invitation(db);
+      const reply = async () =>
+        await changeSchedule({
+          ...scope,
+          locale: 'en',
+          dispatch: async () => await Promise.resolve('sent' as const),
+          change: { type: 'respond', id, requestId, response: 'accepted' },
+        });
+      const [moved, answered] = await Promise.all([write(), reply()]);
+      expect([moved, answered].toSorted()).toEqual(['conflict', 'ok']);
+      const schedule = await readPersonalSchedule(scope);
+      const [duty] = schedule?.duties ?? [];
+      expect(duty?.status).toBe(moved === 'ok' ? 'pending' : 'accepted');
+      expect(duty?.requestId === requestId).toBe(answered === 'ok');
+      const history = await db.$client.query('SELECT version FROM planner_reschedule');
+      expect(history.rows).toEqual(moved === 'ok' ? [{ version: 2 }] : []);
+    });
+  });
+
+  test('rejects a move when request permission is revoked behind the draft lock', async () => {
+    await withPostgres(async (db) => {
+      const { write } = await invitation(db);
+      expect(
+        await revokeWhileQueued(db, {
+          lock: 'planner_plan',
+          write,
+          revoke: `UPDATE church_role SET permission = (permission::jsonb - 'planner.requests')::text
+          WHERE id = 'north-member'`,
+        }),
+      ).toBe('reschedule_access');
+      const draft = await db.$client.query('SELECT version FROM planner_plan');
+      expect(draft.rows).toEqual([{ version: 1 }]);
+      const notices = await db.$client.query('SELECT id FROM planner_notice');
+      expect(notices.rows).toEqual([]);
+    });
+  });
+
+  test('rechecks the proposal after a competing availability edit releases the volunteer', async () => {
+    await withPostgres(async (db) => {
+      const { write, scope } = await invitation(db);
+      const pending = await db.transaction(async (tx) => {
+        await tx.execute(`SELECT id FROM "user" WHERE id='reader' FOR NO KEY UPDATE`);
+        const result = write();
+        await waitForBlockedQueries(db, 1);
+        await tx.execute(
+          `INSERT INTO planner_unavailable(church_id,user_id,date) VALUES ('north','reader','2099-04-04')`,
+        );
+        return { result };
+      });
+      expect(await pending.result).toBe('conflict');
+      const schedule = await readPersonalSchedule(scope);
+      expect(schedule?.duties[0]?.venue).toBe('');
+      const deliveries = await db.$client.query('SELECT id FROM planner_delivery');
+      expect(deliveries.rows).toEqual([]);
+    });
+  });
+});
 
 test.describe('Planner publication access', () => {
   const revokePublication = `UPDATE church_role SET permission = (permission::jsonb - 'planner.publication')::text

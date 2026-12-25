@@ -27,6 +27,7 @@ export async function dutyWarnings(
     users?: string[];
     calendar?: SchedulingCalendar;
     omitPositionId?: string;
+    omitPlanId?: string;
     intervals?: ProposedDuty['intervals'];
     proposals?: ProposedDuty[];
     personal?: {
@@ -85,6 +86,7 @@ export async function dutyWarnings(
         eq(position.churchId, plan.churchId),
         eq(position.planId, plan.id),
         omitPositionId ? ne(position.id, omitPositionId) : undefined,
+        options.omitPlanId ? ne(position.planId, options.omitPlanId) : undefined,
         users ? inArray(position.userId, users) : undefined,
         // The visible page is already in proposals. Unsent assignments stay private.
         personal
@@ -133,6 +135,7 @@ export async function dutyWarnings(
     intervals,
     proposals,
     omitPositionId,
+    omitPlanId: options.omitPlanId,
     personal: !!personal,
     calendar: options.calendar,
     now,

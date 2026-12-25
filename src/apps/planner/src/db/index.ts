@@ -18,3 +18,4 @@ export { plannerOutboxTable } from './schema/PlannerOutbox';
 export { plannerCommunicationRuleTable } from './schema/PlannerCommunicationRule';
 export { plannerAvailabilityTable } from './schema/PlannerAvailability';
 export { plannerHouseholdTable } from './schema/PlannerHousehold';
+export { plannerRescheduleTable } from './schema/PlannerReschedule';

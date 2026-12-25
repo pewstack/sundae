@@ -226,9 +226,14 @@ export function MailingDialog(props: Props) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline">
+        <Button
+          variant="outline"
+          className="@max-xl/overview:size-11 @max-xl/overview:shrink-0 @max-xl/overview:p-0"
+          aria-label={t('bulk_send')}
+          title={t('bulk_send')}
+        >
           <SendIcon aria-hidden="true" />
-          {t('bulk_send')}
+          <span className="@max-xl/overview:hidden">{t('bulk_send')}</span>
         </Button>
       </DialogTrigger>
       <DialogContent data-private="">

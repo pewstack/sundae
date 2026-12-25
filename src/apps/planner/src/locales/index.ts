@@ -47,12 +47,16 @@ export async function noticeText(input: { entry: InboxEntry; locale: string; lin
   const details = [
     entry.name,
     entry.team,
+    entry.venue,
     entry.dates?.join(', '),
     entry.changes?.map((field) => t(field === 'key' ? 'song_key' : field)).join(', '),
   ]
     .filter(Boolean)
     .join(' · ');
-  const text = [subject, details, entry.body, t('notice_link', { link })]
+  const duties = entry.duties
+    ?.map((duty) => [t(duty.kind), duty.start, t('minutes', { count: duty.minutes })].join(' · '))
+    .join('\n');
+  const text = [subject, details, duties, entry.body, t('notice_link', { link })]
     .filter(Boolean)
     .join('\n\n');
   // Lock screens never show names, dates, reply status or chat content.

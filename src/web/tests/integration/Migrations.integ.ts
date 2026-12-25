@@ -175,6 +175,10 @@ test.describe('Drizzle migrations', () => {
         "SELECT declined_users, automatic FROM planner_position WHERE id = 'drums'",
       );
       expect(declined.rows).toEqual([{ declined_users: ['volunteer'], automatic: null }]);
+      const history = await db.$client.query('SELECT version FROM planner_reschedule');
+      const notices = await db.$client.query('SELECT id FROM planner_notice');
+      expect(history.rows).toEqual([]);
+      expect(notices.rows).toEqual([]);
       const roles = await db.$client.query('SELECT permission::jsonb AS grant FROM church_role');
       expect(roles.rows).toEqual([{ grant }]);
     });

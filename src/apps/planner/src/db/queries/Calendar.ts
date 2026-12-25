@@ -65,7 +65,7 @@ async function identifyEvent(key: string, event: CalendarEvent) {
 }
 
 // Old feeds omitted arrivals until someone explicitly chose their attendance.
-function legacyArrival(
+export function legacyArrival(
   slot: PlanTime,
   row: Pick<TeamPosition, 'teamId' | 'attendance' | 'calls'> & { teamCalls: TeamCalls },
 ) {

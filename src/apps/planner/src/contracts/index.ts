@@ -218,6 +218,24 @@ type Target = Pick<Plan, 'id' | 'version'>;
 
 export type PlanSource = Target & { source: 'draft' | 'published' };
 
+export type RescheduleReview = {
+  token: string;
+  before: Pick<PlanEdit, 'date' | 'timezone' | 'venue' | 'times'>;
+  after: Pick<PlanEdit, 'date' | 'timezone' | 'venue' | 'times'>;
+  positions: {
+    id: string;
+    name: string;
+    volunteer: string;
+    status: TeamPosition['status'];
+    before: string[];
+    after: string[];
+    existing: Warnings;
+    proposed: Warnings;
+    blocked: boolean;
+    substitute: boolean;
+  }[];
+};
+
 export type PlannerChange =
   | (Target & {
       type: 'publish';
@@ -226,7 +244,7 @@ export type PlannerChange =
       reviewedLeaders?: string[];
     })
   | { type: 'serviceType'; serviceType: ServiceType }
-  | { type: 'plan'; plan: PlanEdit }
+  | { type: 'plan'; plan: PlanEdit; review?: { token: string; reconfirm: boolean } }
   | (Target & { type: 'appendSong'; revisionId: string; key: string })
   | (Target & {
       type: 'importCollection';
@@ -253,6 +271,9 @@ export type PlannerResult =
   | 'service_in_use'
   | 'position_in_use'
   | 'schedule_locked'
+  | 'review_schedule'
+  | 'reschedule_access'
+  | 'reschedule_blocked'
   | 'completed_time'
   | 'songs_review_required'
   | 'invalid_order'
@@ -289,6 +310,7 @@ export type MusicActions = {
 };
 
 export type PlannerActions = {
+  previewReschedule?: (plan: PlanEdit) => Promise<RescheduleReview | Exclude<PlannerResult, 'ok'>>;
   automatic?: AutomaticAction;
   mailing?: MailingActions;
   completion?: CompletionActions;

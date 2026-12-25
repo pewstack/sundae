@@ -507,14 +507,14 @@ export function BatchDialog(props: Options) {
             variant={repeat ? 'default' : 'outline'}
             className={
               repeat
-                ? '@max-xl:min-h-11 @max-xl:flex-1 @max-xl:px-1'
+                ? '@max-sm:size-11 @max-sm:p-0 @sm:@max-xl:min-h-11 @sm:@max-xl:flex-1 @sm:@max-xl:px-1'
                 : '@max-xl:size-11 @max-xl:shrink-0 @max-xl:p-0'
             }
             aria-label={label}
-            title={repeat ? undefined : label}
+            title={label}
           >
             {repeat ? <CalendarPlusIcon aria-hidden="true" /> : <UsersIcon aria-hidden="true" />}
-            {repeat ? label : <span className="@max-xl:hidden">{label}</span>}
+            <span className={repeat ? '@max-sm:hidden' : '@max-xl:hidden'}>{label}</span>
           </Button>
         </DialogTrigger>
         {guard.confirmation}
