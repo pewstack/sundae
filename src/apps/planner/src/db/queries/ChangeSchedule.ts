@@ -442,6 +442,8 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
   type Payload = Parameters<Dispatch>[0] | PlannerResult;
   return await options.db.transaction<Payload>(async (db) => {
     const { churchId, userId } = options;
+    // Undo an unused manual retry. Rechecks after a provider attempt omit previousRetriedAt.
+    const blocked = { db, message, retriedAt: target.previousRetriedAt };
     const scope = { db, churchId, userId, reviewedWarnings: options.reviewedWarnings };
     const [active] = await db
       .select({ times: plan.times, starts: scheduleStarts, cancelled: plan.cancelled })
@@ -450,7 +452,7 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
       .for('update');
     const latest = await lockLatestDelivery(scope, message.requestId);
     if (!active || !ownsClaim(latest, message)) {
-      await finishDelivery({ db, message, outcome: 'superseded' });
+      await finishDelivery({ ...blocked, outcome: 'superseded' });
       return 'conflict';
     }
     const positions = await positionsFor(scope, planId);
@@ -461,7 +463,7 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
       row.status !== 'pending' ||
       !activeSchedule(active, row.serviceId)
     ) {
-      await finishDelivery({ db, message, outcome: 'superseded' });
+      await finishDelivery({ ...blocked, outcome: 'superseded' });
       return 'conflict';
     }
     const accounts = await roster({ ...scope, lock: 'dispatch' }, [userId, row.userId]);
@@ -472,11 +474,11 @@ async function authorizeDelivery(options: Options, target: DeliveryTarget) {
       !recipient ||
       (await staleWarnings(scope, { row, accounts, booked: true }))
     ) {
-      await finishDelivery({ db, message, outcome: 'failed' });
+      await finishDelivery({ ...blocked, outcome: 'failed' });
       return coordinator ? 'conflict' : 'unavailable';
     }
     if (!recipient.verifiedEmail) {
-      await finishDelivery({ db, message, outcome: 'unverified' });
+      await finishDelivery({ ...blocked, outcome: 'unverified' });
       return 'ok';
     }
     if (!(await bindPayload(db, { ...target, message: latest, to: recipient.verifiedEmail }))) {
@@ -526,6 +528,7 @@ async function deliver(options: Options, target: DeliveryTarget): Promise<Planne
   await finishDelivery({
     db: options.db,
     message: target.message,
+    retriedAt: result === 'unconfigured' ? target.previousRetriedAt : undefined,
     ...(typeof result === 'string' ? { outcome: result } : result),
   });
   return 'ok';

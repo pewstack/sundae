@@ -15,17 +15,65 @@ describe(reapply, () => {
   const position = { id: 'piano', serviceId: service.id, name: 'Piano', leader: 'Jo' };
   const link = { positionId: position.id, leader: position.leader };
 
-  function recover(options: { original: OrderItem; local: OrderItem; latest: OrderItem }) {
+  function recover(options: {
+    original: OrderItem;
+    local: OrderItem;
+    latest: OrderItem;
+    music?: boolean;
+  }) {
     const draft = { ...itemDraft(1, options.original), item: options.local };
     const order = { items: [options.latest], targetMinutes: null };
     const plan = { order, version: 2, times: [service, { ...service, id: 'late', time: '11:00' }] };
-    const result = reapply(draft, { plan, leaders: [position], music: false });
+    const result = reapply(draft, { plan, leaders: [position], music: options.music ?? false });
     if (result.type !== 'item') {
       throw new TypeError('Expected an item draft');
     }
     expect(validLeaders({ ...order, items: [result.item] }, [position])).toBeTruthy();
     return result;
   }
+
+  it('keeps a concurrent title correction when changing an item to a reading', () => {
+    const original = { ...newItem(), title: 'Psalm 23' };
+    const local: OrderItem = { ...original, kind: 'reading' };
+    const latest = { ...original, title: 'Psalm 24' };
+    expect(recover({ original, local, latest }).item).toMatchObject({ ...latest, kind: 'reading' });
+  });
+
+  it('keeps a concurrent change to a reading when correcting the title', () => {
+    const original = { ...newItem(), title: 'Psalm 23' };
+    const local = { ...original, title: 'Psalm 24' };
+    const latest: OrderItem = { ...original, kind: 'reading' };
+    expect(recover({ original, local, latest }).item).toMatchObject({ ...local, kind: 'reading' });
+  });
+
+  const pinned: OrderItem = {
+    ...newItem(),
+    kind: 'song',
+    title: 'Light',
+    key: 'G',
+    revisionId: 'first',
+  };
+  const changedKey = { ...pinned, key: 'D', cue: 'Start softly' };
+  const newChart = { ...pinned, title: 'Morning', key: 'Am', revisionId: 'second' };
+
+  it('keeps the latest chart and key without Songs access when the pin changes', () => {
+    const result = recover({ original: pinned, local: changedKey, latest: newChart });
+    expect(result.initial).toStrictEqual(newChart);
+    expect(result.item).toMatchObject({ ...newChart, cue: changedKey.cue });
+  });
+
+  it('keeps the local key without Songs access when the pin stays the same', () => {
+    const latest = { ...pinned, notes: 'Repeat' };
+    expect(recover({ original: pinned, local: changedKey, latest }).item).toMatchObject({
+      ...changedKey,
+      notes: latest.notes,
+    });
+  });
+
+  it('keeps the local key with its original chart when the editor has Songs access', () => {
+    const result = recover({ original: pinned, local: changedKey, latest: newChart, music: true });
+    expect(result.item).toMatchObject(changedKey);
+  });
 
   it('keeps a concurrently linked leader when filling a placeholder', () => {
     const original: OrderItem = { ...newItem(), kind: 'placeholder', placement: 'closing' };

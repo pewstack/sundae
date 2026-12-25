@@ -11,6 +11,7 @@ import { durationLabel, includesService, maxItems } from '../../Order';
 import { ItemFields } from './ItemFields';
 import { ImportCollection } from './MusicDialog';
 import type { OrderDraft, Proposal } from './OrderDraft';
+import { keepLatestChart } from './OrderDraft';
 import type { OrderTimes } from './OrderTimes';
 import { fitPanel } from './PanelLayout';
 import { PlannerConfirmation } from './PlannerGuard';
@@ -123,6 +124,7 @@ function LatestItem(props: { item: OrderItem; original: OrderItem; plan: Plan })
 function Conflict(props: {
   draft: OrderDraft;
   plan: Plan;
+  music: boolean;
   restore: React.ReactNode;
   onRefresh: () => void;
   onReapply: () => void;
@@ -147,6 +149,11 @@ function Conflict(props: {
   const latest =
     draft.type === 'item' ? plan.order.items.find((row) => row.id === draft.item.id) : undefined;
   const removed = draft.type === 'item' && !draft.adding && !latest;
+  const reviewKey =
+    draft.type === 'item' &&
+    latest?.kind === 'song' &&
+    draft.item.key !== draft.initial.key &&
+    keepLatestChart(draft, { latest, music: props.music });
   return (
     <Alert variant="warning">
       {t('draft_conflict')}
@@ -164,7 +171,7 @@ function Conflict(props: {
             <LatestItem item={latest} original={draft.initial} plan={plan} />
           )}
           {removed && <p>{t('missing_item')}</p>}
-          <p>{t('reapply_hint')}</p>
+          <p>{t(reviewKey ? 'reapply_key_hint' : 'reapply_hint')}</p>
           <Button variant="outline" onClick={props.onReapply}>
             {t(removed ? 'restore_as_new' : 'reapply')}
           </Button>
@@ -361,6 +368,7 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
             <Conflict
               draft={draft}
               plan={plan}
+              music={Boolean(props.music)}
               restore={props.restore}
               onRefresh={props.onRefresh}
               onReapply={editor.handleReapply}

@@ -136,6 +136,7 @@
     "latest_draft": "Senaste utkastet · v{version}",
     "revision_changed": "Den fästa sångversionen har ändrats.",
     "reapply_hint": "Lägg in dina ändringar i senaste utkastet. Vid konflikt används dina värden. Granska resultatet innan du sparar.",
+    "reapply_key_hint": "När du lägger in dina övriga ändringar behålls sången och tonarten från det senaste utkastet. Kontrollera tonarten innan du sparar.",
     "reapply": "Tillämpa ändringar igen",
     "restore_as_new": "Lägg till som ny punkt",
     "required_title": "Ange en rubrik eller hänvisning.",

@@ -2915,7 +2915,7 @@ test.describe('Volunteer scheduling', () => {
     expect(deliveries[2]?.idempotencyKey).not.toBe(deliveries[0]?.idempotencyKey);
   });
 
-  test('times the reminder cooldown from the retry without extending the retry window', async () => {
+  async function failedReminder() {
     const target = await create('2031-03-02');
     const send = async (change: ScheduleChange) =>
       await changeSchedule({
@@ -2925,11 +2925,69 @@ test.describe('Volunteer scheduling', () => {
         locale: 'fr',
         reviewedWarnings: [{ id: target.positionId, overlap: false, unavailable: false }],
         change,
-        dispatch: async (message) => await Promise.resolve(message.reminder ? 'failed' : 'sent'),
+        dispatch: async (message) => {
+          deliveries.push(message);
+          return await Promise.resolve(message.reminder ? 'failed' : 'sent');
+        },
       });
     expect(await send({ ...target, type: 'request', version: 3 })).toBe('ok');
     expect(await send({ ...target, type: 'remind', version: 4 })).toBe('ok');
+    return { target, send };
+  }
 
+  test('keeps the reminder deadline when an unverified address blocks a retry', async () => {
+    const { target, send } = await failedReminder();
+    const draft = await detail(target.id);
+    const lastSent = draft?.team?.positions[0]?.lastSent;
+    const deadline = Date.parse(lastSent ?? '') + 86_400_000;
+    await store.db.$client.query(`
+      UPDATE "user" SET email = 'new@example.com', email_verified = false WHERE id = 'musician'
+    `);
+    let now = deadline - 2 * 3_600_000;
+    const clock = mock.method(Date, 'now', () => now);
+    try {
+      expect(await send({ ...target, type: 'retry', version: 5 })).toBe('ok');
+      expect(deliveries).toHaveLength(2);
+      const blocked = await detail(target.id);
+      expect(blocked?.team?.positions[0]).toMatchObject({
+        delivery: 'unverified',
+        lastSent,
+        canRemind: false,
+      });
+      expect(await personal()).toMatchObject({ duties: [{ remindedAt: lastSent }] });
+      await store.db.$client.query(`UPDATE "user" SET email_verified = true WHERE id = 'musician'`);
+      const reminder = { ...target, type: 'remind', version: 6 } as const;
+      now = deadline - 1;
+      expect(await send(reminder)).toBe('conflict');
+      now = deadline;
+      expect(await send(reminder)).toBe('ok');
+      expect(deliveries[2]).toMatchObject({ to: 'new@example.com', reminder: true });
+    } finally {
+      clock.mock.restore();
+    }
+  });
+
+  test('keeps the last attempted retry time when email is disabled', async () => {
+    const { target, send } = await failedReminder();
+    expect(await send({ ...target, type: 'retry', version: 5 })).toBe('ok');
+    const draft = await detail(target.id);
+    const lastSent = draft?.team?.positions[0]?.lastSent;
+    const result = await changeSchedule({
+      db: store.db,
+      ...north,
+      locale: 'fr',
+      change: { ...target, type: 'retry', version: 6 },
+      reviewedWarnings: draft?.team?.positions,
+      dispatch: async () => await Promise.resolve('unconfigured' as const),
+    });
+    expect(result).toBe('ok');
+    const blocked = await detail(target.id);
+    expect(blocked?.team?.positions[0]).toMatchObject({ delivery: 'unconfigured', lastSent });
+    expect(await personal()).toMatchObject({ duties: [{ remindedAt: lastSent }] });
+  });
+
+  test('times the reminder cooldown from the retry without extending the retry window', async () => {
+    const { target, send } = await failedReminder();
     const hour = 3_600_000;
     const bookedAt = Date.now();
     const retriedAt = bookedAt + 22 * hour;

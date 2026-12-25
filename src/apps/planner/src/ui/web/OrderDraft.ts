@@ -138,37 +138,53 @@ export function proposal(plan: Plan, draft: OrderDraft) {
 
 export type Proposal = ReturnType<typeof proposal>;
 
-function replaceChart(draft: ItemDraft, latest: OrderItem) {
+type MergeOptions = { latest: OrderItem; music: boolean };
+
+// Without Songs access an editor can only retain the pin currently saved on this item.
+export function keepLatestChart(draft: ItemDraft, options: MergeOptions) {
+  const { revisionId } = draft.item;
+  return !options.music && Boolean(revisionId) && revisionId !== options.latest.revisionId;
+}
+
+function chartSource(draft: ItemDraft, options: MergeOptions) {
   const { item, initial } = draft;
+  const { latest } = options;
+  if (keepLatestChart(draft, options)) {
+    return latest;
+  }
+  if (item.kind !== 'song' && initial.kind !== 'song' && latest.kind !== 'song') {
+    return null;
+  }
+  if (item.kind !== initial.kind || item.revisionId !== initial.revisionId) {
+    return item;
+  }
   // Never transplant a local sequence or performance key to a different chart.
   const changedSong =
-    item.revisionId !== initial.revisionId ||
     item.key !== initial.key ||
     item.title !== initial.title ||
     item.recording !== initial.recording ||
     item.resource !== initial.resource ||
     JSON.stringify(item.sequence) !== JSON.stringify(initial.sequence);
-  return (
-    item.kind !== initial.kind ||
-    item.revisionId !== initial.revisionId ||
-    (changedSong && (latest.revisionId !== initial.revisionId || latest.kind !== initial.kind))
-  );
+  const changedChart = latest.revisionId !== initial.revisionId || latest.kind !== initial.kind;
+  return changedSong && changedChart ? item : null;
 }
 
-// Copy only fields touched locally. A revision or type change also replaces
-// its dependent fields, even when both were empty in the original version.
-function mergeItem(draft: ItemDraft, latest: OrderItem) {
+// Merge independent edits field by field, keeping chart and credit fields together.
+function mergeItem(draft: ItemDraft, options: MergeOptions) {
   const { item, initial } = draft;
-  function value<K extends keyof OrderItem>(key: K, force = false): OrderItem[K] {
-    return force || JSON.stringify(item[key]) !== JSON.stringify(initial[key])
-      ? item[key]
-      : latest[key];
+  const { latest } = options;
+  function value<K extends keyof OrderItem>(key: K, source: OrderItem | null = null): OrderItem[K] {
+    if (source) {
+      return source[key];
+    }
+    return JSON.stringify(item[key]) === JSON.stringify(initial[key]) ? latest[key] : item[key];
   }
-  const chart = replaceChart(draft, latest);
-  const credit =
+  const chart = chartSource(draft, options);
+  const changedCredit =
     item.leader !== initial.leader ||
     item.positionId !== initial.positionId ||
     item.memberId !== initial.memberId;
+  const credit = changedCredit ? item : null;
   const merged: OrderItem = {
     ...latest,
     title: value('title', chart),
@@ -241,7 +257,7 @@ export function reapply(
     const item = copyItemFields(draft.item, options);
     return { ...added, item: { ...item, id: added.item.id }, length: draft.length };
   }
-  const item = mergeItem(draft, latest);
+  const item = mergeItem(draft, { latest, music: options.music });
   const linked = leaders?.find((row) => row.id === item.positionId);
   if (linked?.serviceId) {
     const scopeChanged =

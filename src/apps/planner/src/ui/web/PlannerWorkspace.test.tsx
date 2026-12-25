@@ -2269,6 +2269,39 @@ describe('Order editing', () => {
     });
   });
 
+  it('prompts for key review and saves the latest pin without Songs access', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi
+      .fn<PlannerActions['verify']>()
+      .mockResolvedValue({ ...verified, music: false });
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const screen = await render(workspace(verify, { plan: musicPlan, change }));
+    await first.click();
+    const performanceKey = page.getByRole('combobox', { name: 'Key' });
+    await performanceKey.selectOptions('E');
+    await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
+
+    const latest = { ...song, revisionId: 'second', key: 'Am' };
+    const order = { ...plan.order, items: [latest, reprise] };
+    await screen.rerender(workspace(verify, { plan: { ...plan, version: 4, order }, change }));
+    await button('Review latest draft').click();
+    await expect.element(page.getByText(messages.Planner.reapply_key_hint)).toBeVisible();
+    await button('Reapply changes').click();
+    await expect.element(performanceKey).toHaveValue('Am');
+    await performanceKey.selectOptions('Bm');
+    await save.click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: plan.id,
+      version: 4,
+      order: {
+        ...order,
+        chartDetailsHidden: true,
+        items: [{ ...latest, key: 'Bm', cue: 'Start now' }, reprise],
+      },
+    });
+  });
+
   it('retains the saved chart after losing access during a revision change', async () => {
     await page.viewport(1440, 960);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);

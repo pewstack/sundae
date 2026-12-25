@@ -72,7 +72,8 @@ Tab to a title and press Enter. On desktop, focus moves to the editor heading. S
 
 - If you press Escape, choose **Cancel**, switch items or leave with unsaved edits, choose **Keep editing** or **Discard changes**. Earlier saves stay intact.
 - If saving fails, keep the editor open to preserve your entries. Validation moves focus to the first invalid field. Reconnect if needed. Reloading can lose unsaved work.
-- If someone saved first, choose **Review latest draft**. Compare their values with yours. **Reapply changes** keeps your values where edits conflict. If they removed the item, use **Add as a new item** to recreate it. Neither action saves yet. Review the result, including chart version, key and times, then choose **Save changes**.
+- If someone saved first, choose **Review latest draft**. Compare their values with yours. **Reapply changes** keeps your values where edits conflict. If they removed the item, use **Add as a new item** to recreate it. Neither action saves yet.
+- Check the chart version, key and times before choosing **Save changes**. If someone changed the pinned chart and you lack Songs access, Planner keeps the latest chart and key alongside your other edits. You can still choose a different key.
 - If another editor archived the plan, your unsaved order edit stays in the open tab while you retain access. Choose **Restore plan** if available, or ask someone with permission to restore it and choose **Refresh** in the editor. Review and reapply your changes before saving.
 
 ## Approve, share and print

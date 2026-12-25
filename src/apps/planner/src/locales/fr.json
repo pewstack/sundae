@@ -136,6 +136,7 @@
     "latest_draft": "Dernier brouillon · v{version}",
     "revision_changed": "La version épinglée du chant a changé.",
     "reapply_hint": "Réappliquez vos modifications au dernier brouillon. Vos valeurs remplaceront celles en conflit. Vérifiez le résultat avant d’enregistrer.",
+    "reapply_key_hint": "Vos autres modifications seront réappliquées en conservant le chant et la tonalité du dernier brouillon. Vérifiez la tonalité avant d’enregistrer.",
     "reapply": "Réappliquer les modifications",
     "restore_as_new": "Ajouter comme nouvel élément",
     "required_title": "Saisissez un titre ou une référence.",

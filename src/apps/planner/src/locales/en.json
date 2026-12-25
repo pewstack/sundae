@@ -136,6 +136,7 @@
     "latest_draft": "Latest draft · v{version}",
     "revision_changed": "The pinned song version changed.",
     "reapply_hint": "Reapply your edits to the latest draft. Your values replace conflicting changes. Review the result before saving.",
+    "reapply_key_hint": "Reapplying keeps the latest song and key along with your other edits. Review the key before saving.",
     "reapply": "Reapply changes",
     "restore_as_new": "Add as a new item",
     "required_title": "Enter a title or reference.",
