@@ -2541,6 +2541,16 @@ test.describe('Multi-week planning', () => {
     await page.getByRole('tab', { name: 'Compare weeks' }).press('Enter');
     await expect(page).toHaveURL(`${root}/north/planner/overview`);
     await page.setViewportSize({ width: 320, height: 740 });
+    await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible();
+    const home = page.getByRole('link', { name: 'Go to the workspace' });
+    const wordmark = home.locator('[data-slot="wordmark"]');
+    const switcher = page.getByRole('button', { name: 'All apps' });
+    const homeBox = await home.boundingBox();
+    expect(homeBox?.width).toBeGreaterThanOrEqual(44);
+    expect(homeBox?.height).toBeGreaterThanOrEqual(44);
+    expect(await wordmark.evaluate((logo) => logo.getBoundingClientRect().right)).toBeLessThan(
+      await switcher.evaluate((button) => button.getBoundingClientRect().left),
+    );
     await page.getByRole('button', { name: 'Plan multiple services' }).press('Enter');
     await newPlan(page).getByRole('radio', { name: 'Template' }).click();
     await newPlan(page).getByLabel('Templates').selectOption({ label: 'Early' });

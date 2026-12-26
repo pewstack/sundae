@@ -632,7 +632,11 @@ function Workspace(
           brand={
             <>
               {homePath ? (
-                <Link href={homePath} aria-label={t('workspace_home')}>
+                <Link
+                  href={homePath}
+                  aria-label={t('workspace_home')}
+                  className="flex min-h-control min-w-0 items-center sm:shrink-0"
+                >
                   <Wordmark className="w-22 min-w-0" />
                 </Link>
               ) : (
