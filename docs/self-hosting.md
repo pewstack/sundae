@@ -121,7 +121,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 1. Install Node.js 26 and pnpm as configured in the repository. Include `'planner'`, `'songs'` or both in `settings.apps` in `sundae.config.ts` before building. Review `settings.allowSignup` for the deployment.
 2. Supply `DATABASE_URL` for your PostgreSQL database, a private random `BETTER_AUTH_SECRET` of at least 32 characters and the public HTTPS origin in `NEXT_PUBLIC_APP_URL`. Point the deployment at an object store with the `S3_STORAGE_*` values, or set `STORAGE_DRIVER=file` and a `FILE_STORAGE_DIRECTORY` that survives a restart. Provide these during build and at runtime. Keep rate limiting enabled. Verify the migration process uses the intended database, since the repository’s local mise environment points to localhost.
-3. Review the [Planner migrations](#planner-migrations) and back up any existing installation. From the repository root, install the locked dependencies, apply all migrations, then build and start the web client.
+3. Review the [Planner migration](#planner-migration) and back up any existing installation. From the repository root, install the locked dependencies, apply all migrations, then build and start the web client.
 
    ```sh
    pnpm install --frozen-lockfile
@@ -134,36 +134,13 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 5. Serve the app over HTTPS at the configured origin. Protect access to server logs and [configure email](#email) before inviting participants. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
 
-### Planner migrations
+### Planner migration
 
-Fresh databases run `0000`–`0022`. An installation already at `0002_parallel_kate_bishop` (the church logo column) applies Planner migrations `0003`–`0022`, even if Planner is disabled.
+Fresh databases run `0000`–`0003`. If your database is at `0002_parallel_kate_bishop`, apply `0003_planner` even if Planner is disabled. It creates the church team and Planner tables, indexes and music history triggers. Existing church permissions stay unchanged.
 
-| Migration | Change |
-| --- | --- |
-| `0003_planner` | Creates the tables for service types, templates, drafts, publications, scheduling, deliveries, calendar subscriptions and completion reports. |
-| `0004_planner_position_group` | Adds a team label to volunteer positions. |
-| `0005_planner_delivery_retry_at` | Records when the email provider allows another attempt. Existing deliveries leave this field empty. |
-| `0006_planner_calendar_revision` | Adds calendar versions and timestamps. For plans with accepted replies, it uses the draft version and the latest acceptance time. |
-| `0007_planner_music_history` | Indexes scheduled and performed library songs from existing publications and reports. Database triggers keep the history current. |
-| `0008_planner_report_index` | Limits music history updates after a completion, correction or undo to the affected service time. |
-| `0009_planner_delivery_payload` | Records a digest for new volunteer emails so retries can verify that the recipient and content still match. |
-| `0010_planner_cascade_indexes` | Indexes deliveries by position and music history by song revision to speed up church deletion. |
-| `0011_planner_permissions` | Expands existing Planner editor grants into separate [church permissions](./apps/planner/index.md#set-up-your-church), preserving publication, reporting and scheduling duties. |
-| `0012_ministry_teams` | Adds church teams and Planner qualifications, service type links and optional links on plan positions. Existing labels, assignments and role grants stay intact. Configure [ministry teams](./apps/planner/index.md#ministry-teams) separately for each church. |
-| `0013_planner_call_times` | Adds team and position call defaults, service subsets and individual attendance exceptions. |
-| `0014_planner_communication` | Adds inbox messages, channel jobs, team rules, devices and notification preferences. Existing deliveries remain intact. No historical requests are resent. |
-| `0015_planner_availability` | Adds serving preferences, availability rules and voluntary household links. Cross-church sharing starts disabled. |
-| `0016_planner_signup` | Adds [signup sheets and substitutes](./apps/planner/index.md#signup), private decline reasons and optional team decline policies. Existing assignments and replies remain intact. All signup sheets start closed. |
-| `0017_planner_automatic` | Records who declined a position and the original assignment for undoing an automatic scheduling run. Existing declines count toward replacement exclusions. |
-| `0018_planner_reschedule` | Adds a private history of [schedule changes](./apps/planner/index.md#reschedule) and prior responses per plan version. Existing requests, replies and calendars stay intact. The migration sends no notifications. |
-| `0019_planner_live` | Adds [Live](./apps/planner/index.md#live) runs, timing snapshots and backstage messages per church, plan and service start. No backfill or new grants for custom roles. |
-| `0020_planner_media` | Adds church assets, immutable file versions and empty attachment lists to service types, plans, templates and publications. Existing custom roles receive no library access. |
-| `0021_planner_notes` | Adds per-church [access limits](./apps/planner/index.md#limit-plan-access) and note categories, plus empty categorized note lists on drafts and publications. Existing note fields remain shared. Custom roles receive no private note grant. The migration records the current publication’s service type on each existing Live run so later service type changes cannot expose its frozen order. |
-| `0022_planner_preset` | Adds private [Compare weeks](./apps/planner/index.md#staff-month) views and team lineups scoped to a church and current membership. Existing plans, responses and permissions are unchanged. Include the table in database backups. |
+[Rehearse the upgrade](#rehearse-a-restore) on a restored copy. If you tested an unpublished Planner migration sequence, keep that database intact and start with a fresh database or a backup from before Planner. Do not edit the migration journal manually.
 
 Live uses authenticated web requests about every two seconds per visible display and the PostgreSQL clock. Keep database time synchronized and allow these requests through the proxy. Unchanged polls return a clock sample and a revision marker. No additional worker, push provider or persistent connection is needed. Treat backups as private. Each run stores its frozen order, director and up to 30 recent messages. Deleting the parent publication removes the run.
-
-Rehearse the upgrade on a restored copy and allow time for the music history backfill. If a prerelease used a different Planner migration sequence, preserve that database and start the pilot with a fresh one. Do not renumber migrations or rewrite the journal.
 
 ## Transactional email {#email}
 
@@ -183,7 +160,7 @@ Sundae sends one plain-text message per recipient. For timeouts, short rate limi
 
 ## Planner notification worker {#planner-notifications}
 
-Apply [all migrations through `0022`](#planner-migrations) before updating the web server and notification worker. The inbox and replies work without external delivery. Individual request and reminder emails use the existing mail transport immediately. Bulk emails, rescheduling notices and reconfirmation requests, push, automatic reminders and staffing alerts require a scheduled job for external delivery. Automatic reminders and gap alerts start disabled for every team.
+Apply the [Planner migration](#planner-migration) before updating the web server and notification worker. The inbox and replies work without external delivery. Individual request and reminder emails use the existing mail transport immediately. Bulk emails, rescheduling notices and reconfirmation requests, push, automatic reminders and staffing alerts require a scheduled job for external delivery. Automatic reminders and gap alerts start disabled for every team.
 
 1. Generate a separate secret with `openssl rand -hex 32`. Put it in `PLANNER_JOB_SECRET` on the web server and the scheduler. Both production Compose files pass these settings at runtime. Restart the web service. Missing or incorrect credentials and deployments without Planner return 404.
 2. Configure a timer or cron job to POST every minute. Use a protected environment file for both variables below, disable shell tracing, restrict access to the route and keep headers, bodies and subscription endpoints out of logs. For example, run this script from a timer with the environment already loaded.
@@ -232,17 +209,11 @@ Apply the target server’s database grants and restore the corresponding upload
 Check the apps you run.
 
 - In Planner, compare the service types, templates, schedules, time zones and order with the originals. Check a service-specific item and chart pins. Open a plan with pending edits as an editor and its member link as a reader. Verify the approved key, publisher and time, and confirm the draft changes stay hidden. Check that archived member links remain unavailable.
+- For a completed service, compare scheduled and performed songs in Planner’s music history with the published order and completion report.
 - In Songs, read the same arrangement as an editor and a reader. Check original line endings and accented lyrics, credits, author, dates and earlier revisions.
 - Open a saved collection with a repeat. Compare order, revision IDs and each sounding key. Check that the library can be newer than the collection.
 - Sign in as two different members and verify that each sees only their own capo and display settings.
 - Verify the enabled apps, memberships and role grants in two churches. Confirm the reader still cannot publish or open another church’s restricted chart.
-
-### Development restore drills
-
-- **Songs on PostgreSQL 16.** The drill used two churches, two accounts, two published revisions, five collection entries pinned to the first revision and personal settings. After a database restart, the original and restored Songs data matched.
-- **Planner on PostgreSQL 17.12.** An isolated local database at migrations `0000`–`0007` held synthetic data with different draft and published titles, a pinned song revision, a template, an accepted position, a delivery, an unavailable date, a calendar subscription and a completion report. After a custom-format `pg_dump`, `pg_restore` into a new database and a repeat migration run, normalized schema and data dumps matched. The restored history contained both scheduled and performed appearances. Deleting the completion left one appearance, as expected for the published order.
-
-These database drills leave deployment, file recovery, access controls and client behavior unverified. Rehearse with your own deployment and backup system before relying on them.
 
 ### Return to service
 
