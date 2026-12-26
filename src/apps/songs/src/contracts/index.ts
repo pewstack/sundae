@@ -1,6 +1,9 @@
 import type { Key } from '../Chart';
 
 export { parseKey } from '../Chart';
+export { maxAttachmentBytes } from '../Limits';
+
+export const songFileResource = 'song-file';
 
 export type SongsSection = 'library' | 'collections';
 
@@ -43,6 +46,36 @@ export type SongFields = {
   meter: string;
 };
 
+export type SongAttachment = {
+  id: string;
+  revisionId: string;
+  name: string;
+  /** Sounding key of the fixed material, or null when it applies in any key. */
+  key: Key | null;
+  source:
+    | { kind: 'link'; url: string }
+    | {
+        kind: 'pdf' | 'audio';
+        objectKey: string;
+        contentType: string;
+        size: number;
+      };
+};
+
+type AttachmentDetails = { revisionId: string; name: string; key: Key | '' };
+
+export type AttachmentChange =
+  | (AttachmentDetails & { type: 'file'; file: File })
+  | (AttachmentDetails & { type: 'link'; url: string })
+  | { type: 'remove'; revisionId: string; id: string };
+
+export type SongFiles = {
+  getUrl: (objectKey: string, chart: ChartTarget) => string;
+  change: (
+    change: AttachmentChange,
+  ) => Promise<'ok' | 'invalid' | 'unavailable' | 'failed' | 'full'>;
+};
+
 /** One published arrangement. Version protects the whole song on write. */
 export type Song = SongFields & {
   id: string;
@@ -53,6 +86,7 @@ export type Song = SongFields & {
   publishedAt: string;
   publishedBy: string;
   archived: boolean;
+  attachments?: SongAttachment[];
 };
 
 export type CollectionEntry = {

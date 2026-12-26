@@ -97,6 +97,7 @@ Uploads are filed under what owns them, so every object an organization holds si
 ```
 org/<organizationId>/logo/<digest>.webp
 org/<organizationId>/church/<churchId>/logo/<digest>.webp
+org/<organizationId>/church/<churchId>/song-file/<id>.<extension>
 ```
 
 A bucket policy can therefore scope a credential to `org/<id>/*` and reach nothing else. On AWS or R2 that is an IAM policy on the `s3:prefix` condition; SeaweedFS grants per identity in the file at `S3_CONFIG_FILE`. The application does not rely on the policy to keep tenants apart — it derives every key from the organization it is saving and checks the prefix again on every read — so this is a second line rather than the first.
@@ -120,7 +121,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
    pnpm --dir src/web exec next start
    ```
 
-4. Serve the app over HTTPS at the configured origin. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable Songs for the pilot church and assign **Song library** read or read and write to the appropriate roles. Confirm a reader can open a published chart and cannot change the library.
+4. Serve the app over HTTPS at the configured origin. For [Songs attachments](./apps/songs/index.md#share-files-and-recordings), allow a 26 MiB request body on `/api/songs/attachments` to fit a 25 MiB file and its form fields. Preserve the request’s content length. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable Songs for the pilot church and assign **Song library** read or read and write to the appropriate roles. Confirm a reader can open a published chart and cannot change the library.
 
 ## Back up and restore {#restore}
 

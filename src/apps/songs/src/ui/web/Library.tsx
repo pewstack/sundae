@@ -15,6 +15,7 @@ import type { Key } from '../../Chart';
 import type {
   Collection,
   SongEdit,
+  SongFiles,
   SongsActions,
   SongsFailure,
   SongsNavigation,
@@ -160,6 +161,7 @@ type WorkspaceProps = SongsNavigation & {
   churchName: string;
   storageKey: string;
   actions: SongsActions;
+  files?: SongFiles;
   badge?: string;
   renderSongExtras?: React.ComponentProps<typeof SongDetail>['renderExtras'];
 };
@@ -374,6 +376,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
       </WorkspaceFrame>
     );
   }
+  const { files } = props;
   const { snapshot, canEdit } = data;
   const { page } = snapshot;
   const result = workspaceSelection({ view: props.view, snapshot, loading, canEdit });
@@ -592,6 +595,18 @@ export function SongsWorkspace(props: WorkspaceProps) {
                   setDetailsOpen((open) => !open);
                 }}
                 renderExtras={props.renderSongExtras}
+                files={
+                  files && {
+                    getUrl: files.getUrl,
+                    change: async (change) => {
+                      const status = await files.change(change);
+                      if (status === 'ok' || status === 'unavailable') {
+                        refresh();
+                      }
+                      return status;
+                    },
+                  }
+                }
                 collection={collection}
                 churchName={props.churchName}
                 storageKey={props.storageKey}

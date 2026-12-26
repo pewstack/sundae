@@ -8,3 +8,5 @@ export const maxChartLength = 100_000;
 export const maxMeterLength = 20;
 export const minTempo = 30;
 export const maxTempo = 300;
+export const maxAttachmentBytes = 25 * 1024 * 1024;
+export const maxAttachments = 30;

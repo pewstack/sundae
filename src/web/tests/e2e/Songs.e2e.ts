@@ -81,7 +81,9 @@ async function grantSongsRead(options: { page: Page; reader: Page; root: string;
 
   await settings.goto(`${root}/churches`);
   await settings.getByRole('link', { name: 'North', exact: true }).click();
-  await settings.getByRole('link', { name: 'Roles & permissions' }).click();
+  // The sidebar's roles link edits the organization. Songs reads the church's grant.
+  await expect(settings).toHaveURL(/\/churches\/[^/]+$/u);
+  await settings.goto(`${settings.url()}/permissions`);
   await settings.getByRole('tab', { name: 'Member', exact: true }).click();
   const member = settings.getByRole('tabpanel', { name: 'member' });
   await member.getByRole('button', { name: /^Songs /u }).click();
@@ -96,6 +98,72 @@ async function grantSongsRead(options: { page: Page; reader: Page; root: string;
 async function checkWidth(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 }
+
+async function attachPdf(page: Page) {
+  await page.getByRole('button', { name: 'Add file or link' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Display name').fill('Piano part');
+  await dialog.getByLabel('File', { exact: true }).setInputFiles({
+    name: 'part.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.6\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF'),
+  });
+  await dialog.getByRole('button', { name: 'Add file or link' }).click();
+  const part = page.getByRole('link', { name: /Piano part/u });
+  await expect(part).toBeVisible();
+  const url = await part.getAttribute('href');
+  if (!url) {
+    throw new Error('Missing PDF path');
+  }
+  return url;
+}
+
+test.describe('Songs attachments', () => {
+  test('matches fixed files by sounding key and removes the stored part', async ({ page }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    const pdf = await attachPdf(page);
+    expect(pdf).toMatch(/^\/api\/storage\/org\/.+\/church\/.+\/song-file\/.+\.pdf\?revisionId=/u);
+    const response = await page.request.get(pdf);
+    expect(response.status()).toBe(200);
+    expect(response.headers()).toMatchObject({
+      'content-type': 'application/pdf',
+      'cache-control': 'private, no-store',
+    });
+    expect(await response.text()).toContain('%PDF-');
+    await page.getByLabel('Capo', { exact: true }).selectOption('2');
+    const part = page.getByRole('link', { name: /Piano part/u });
+    await expect(part).toBeVisible();
+    await page.getByLabel('Key', { exact: true }).selectOption('A');
+    await expect(part).toBeHidden();
+    await page.getByText('Different key from A (1)').click();
+    await expect(part).toContainText('PDF · G');
+
+    await page.setViewportSize({ width: 320, height: 720 });
+    const dialog = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Add file or link' }).click();
+    await dialog.getByLabel('Display name').fill('Choir notes');
+    await dialog.getByLabel('Type', { exact: true }).selectOption('link');
+    await dialog.getByLabel('Sounding key').selectOption('');
+    await dialog.getByLabel('HTTPS address').fill('http://example.org/choir');
+    await dialog.getByRole('button', { name: 'Add file or link' }).click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await dialog.getByLabel('HTTPS address').fill('https://example.org/choir');
+    await dialog.getByRole('button', { name: 'Add file or link' }).click();
+    const reference = page.getByRole('link', { name: /Choir notes/u });
+    await expect(reference).toHaveAttribute('href', 'https://example.org/choir');
+    await expect(reference).toHaveAttribute('rel', 'noopener noreferrer');
+    await checkWidth(page);
+    await page.reload();
+    await page.getByRole('button', { name: 'Remove “Piano part”' }).click();
+    await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(part).toBeHidden();
+    const removed = await page.request.get(pdf);
+    expect(removed.status()).toBe(404);
+    await expect(reference).toBeVisible();
+  });
+});
 
 test.describe('Songs', () => {
   test('restores a chart outside the latest search on browser Back', async ({ page }) => {
@@ -855,6 +923,7 @@ test.describe('Songs', () => {
     test.slow();
     const root = await openLibrary(page);
     await publish(page, 'Daybreak');
+    const libraryFile = await attachPdf(page);
     await prepareCollection(page, ['Daybreak']);
     const link = page.url();
     const edit = page.getByRole('button', { name: 'Edit collection' });
@@ -875,6 +944,18 @@ test.describe('Songs', () => {
     await joinOrganization({ page: reader, ownerPage: page, role: 'member', baseURL });
     const { settings } = await grantSongsRead({ page, reader, root, link });
     await reader.goto(link);
+    const part = reader.getByRole('link', { name: /Piano part/u });
+    await expect(part).toBeVisible();
+    const pinnedFile = await part.getAttribute('href');
+    if (!pinnedFile) {
+      throw new Error('Missing pinned PDF');
+    }
+    expect(pinnedFile).toContain('entryId=');
+    const archived = await reader.request.get(libraryFile);
+    const shared = await reader.request.get(pinnedFile);
+    expect(archived.status()).toBe(404);
+    expect(shared.status()).toBe(200);
+    await expect(reader.getByRole('button', { name: 'Remove “Piano part”' })).toHaveCount(0);
     const exporting = reader.getByRole('button', { name: 'Export ChordPro' });
     const allowed = reader.waitForEvent('download');
     await exporting.click();
@@ -897,6 +978,10 @@ test.describe('Songs', () => {
     await dialog.getByRole('radio', { name: 'Private' }).click();
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog).toBeHidden();
+    const revoked = await reader.request.get(pinnedFile);
+    const owned = await page.request.get(pinnedFile);
+    expect(revoked.status()).toBe(404);
+    expect(owned.status()).toBe(200);
     // Both actions must reject the stale chart without a focus event or a reload.
     await exporting.click();
     await printing.getByRole('button', { name: 'Open print preview' }).click();
@@ -917,6 +1002,7 @@ test.describe('Songs', () => {
     test.slow();
     const root = await openLibrary(page);
     await publish(page, 'Daybreak');
+    const libraryFile = await attachPdf(page);
     await publish(page, 'Evergreen');
     await prepareCollection(page, ['Daybreak', 'Evergreen', 'Daybreak', 'Evergreen', 'Daybreak']);
     const url = new URL(page.url());
@@ -951,6 +1037,13 @@ test.describe('Songs', () => {
     await reader.getByRole('button', { name: /Daybreak/u }).click();
     await expect(reader.getByRole('heading', { name: 'Daybreak' })).toBeVisible();
     await expect(reader.getByRole('button', { name: 'Edit song' })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'Add file or link' })).toHaveCount(0);
+    await expect(reader.getByRole('link', { name: /Piano part/u })).toHaveAttribute(
+      'href',
+      libraryFile,
+    );
+    const allowedFile = await reader.request.get(libraryFile);
+    expect(allowedFile.status()).toBe(200);
     await checkWidth(reader);
     const another = await browser.newPage();
     await joinOrganization({ page: another, ownerPage: page, role: 'admin', baseURL });
@@ -976,6 +1069,8 @@ test.describe('Songs', () => {
     await expect(member.getByText('Saved', { exact: true })).toBeVisible();
     const afterRevoke = await reader.request.get(link);
     expect(afterRevoke.status()).toBe(404);
+    const revokedFile = await reader.request.get(libraryFile);
+    expect(revokedFile.status()).toBe(404);
     await page.keyboard.press('Escape');
     await edit.click();
     await expect(dialog.getByRole('radio', { name: 'Public' })).toBeChecked();

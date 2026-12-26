@@ -1,10 +1,14 @@
 import { churchOwnerType } from '@sundae/app-churches/storage';
 import { findOrganizationMembership } from '@sundae/app-organizations/queries';
 import { organizationOwnerType } from '@sundae/app-organizations/storage';
+import { songFileResource } from '@sundae/app-songs/contracts';
+import { canReadSongFile } from '@sundae/app-songs/queries';
+import { buildObjectKey } from '@sundae/libs/storage/keys';
 import type { ObjectKeyParts } from '@sundae/libs/storage/keys';
 import { getChurchInOrganization } from '@/libs/ActiveChurch';
 import { getSession } from '@/libs/Auth';
 import { db } from '@/libs/DB';
+import { getSongsChurchAccess } from '@/libs/SongsAccess';
 
 /** Who is asking for an object, once the ownership chain in its key admits them. */
 type ObjectReader = { userId: string; organizationId: string; churchId?: string };
@@ -13,6 +17,7 @@ type ObjectReader = { userId: string; organizationId: string; churchId?: string 
 type ResourceRule = (options: {
   reader: ObjectReader;
   parts: ObjectKeyParts;
+  params: URLSearchParams;
 }) => boolean | Promise<boolean>;
 
 /**
@@ -28,6 +33,25 @@ type ResourceRule = (options: {
  */
 const resourceRules: Record<string, ResourceRule> = {
   logo: () => true,
+  [songFileResource]: async ({ reader, parts, params }) => {
+    if (!reader.churchId) {
+      return false;
+    }
+    const access = await getSongsChurchAccess({ ...reader, churchId: reader.churchId });
+    if (!access) {
+      return false;
+    }
+    const collectionId = params.get('collectionId');
+    const entryId = params.get('entryId');
+    return await canReadSongFile({
+      ...access,
+      objectKey: buildObjectKey(parts),
+      chart: {
+        revisionId: params.get('revisionId'),
+        pin: collectionId === null && entryId === null ? undefined : { collectionId, entryId },
+      },
+    });
+  },
 };
 
 /**
@@ -40,10 +64,13 @@ const resourceRules: Record<string, ResourceRule> = {
  * which makes a new kind of owner opt in here rather than leak by default.
  * The resource's own rule then decides the object itself.
  * @param parts The key, already read into its parts.
+ * @param params Context for resources opened through a particular chart or collection.
  * @returns Whether the object may be served.
  */
-export const canReadObject = async (parts: ObjectKeyParts) => {
-  const rule = resourceRules[parts.resource];
+export const canReadObject = async (parts: ObjectKeyParts, params: URLSearchParams) => {
+  const rule = Object.hasOwn(resourceRules, parts.resource)
+    ? resourceRules[parts.resource]
+    : undefined;
   const [organization, church, ...rest] = parts.owners;
   if (!rule || organization?.type !== organizationOwnerType || rest.length > 0) {
     return false;
@@ -75,5 +102,6 @@ export const canReadObject = async (parts: ObjectKeyParts) => {
   return await rule({
     reader: { userId: session.user.id, organizationId: organization.id, churchId: church?.id },
     parts,
+    params,
   });
 };
