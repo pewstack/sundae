@@ -1,6 +1,7 @@
 import { userTable } from '@sundae/app-users/db';
 import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq, ne, sql } from 'drizzle-orm';
+import { chartMetadata } from '../../ChartFile';
 import type { SongEdit, SongFields } from '../../contracts';
 import { searchText } from '../../Search';
 import {
@@ -11,7 +12,7 @@ import {
 
 function details(fields: SongFields) {
   const { title, artist, writer, credits, language, source } = fields;
-  return { title, artist, writer, credits, language, source };
+  return { title, artist, writer, credits, language, source, ccli: fields.ccli ?? '' };
 }
 
 async function currentCharts(options: { db: DbExecutor; churchId: string; songId: string }) {
@@ -52,6 +53,7 @@ function nextCharts(options: {
       original.writer !== shared.writer ||
       original.artist !== shared.artist ||
       original.credits !== shared.credits ||
+      (original.ccli ?? '') !== shared.ccli ||
       original.language !== shared.language ||
       original.source !== shared.source)
   ) {
@@ -141,6 +143,7 @@ export async function publish(options: {
       churchId,
       arrangementId: item.id,
       search: searchText(item.fields),
+      tags: chartMetadata(item.fields.chart).tags,
       authorId: userId,
       publishedBy: author.name,
     })),

@@ -4,15 +4,62 @@ import type { Key } from '../Chart';
 export { parseKey } from '../Chart';
 export { maxAttachmentBytes } from '../Limits';
 
+export const songReportResource = 'song-report';
 export const songFileResource = 'song-file';
 
 export type SongsSection = 'library' | 'collections';
 
+export type DateRange = { from?: string; to?: string };
+
+export type LibraryCriteria = DateRange & {
+  tags?: string;
+  artist?: string;
+  language?: string;
+  minTempo?: number;
+  maxTempo?: number;
+  meter?: string;
+  never?: boolean;
+};
+
 export type LibraryFilters = {
+  criteria?: LibraryCriteria;
   tab: 'all_songs' | 'favorites' | 'recent';
   key?: Key;
   descending: boolean;
   page: number;
+};
+
+export type SavedSearch = {
+  name: string;
+  search: string;
+  filters: LibraryFilters;
+  archived: boolean;
+};
+
+export type UsageEdit = {
+  id: string;
+  version: number;
+  revisionId: string;
+  date: string;
+  key: Key;
+  printed: number;
+  projected: number;
+  recorded: number;
+  translated: number;
+  source: string;
+  credits: string;
+  ccli: string;
+};
+
+export type UsageEntry = UsageEdit &
+  Pick<Song, 'songId' | 'title' | 'arrangement' | 'revision' | 'writer' | 'artist'> & {
+    arrangementId: string;
+  };
+
+export type UsageQuery = DateRange & { songId?: string; arrangementId?: string };
+export type UsageReport = {
+  entries: UsageEntry[];
+  totals: Pick<UsageEdit, 'printed' | 'projected' | 'recorded' | 'translated'> & { uses: number };
 };
 
 export type SongsView = {
@@ -34,6 +81,7 @@ export type SongsNavigation = {
 };
 
 export type SongFields = {
+  ccli?: string;
   title: string;
   writer: string;
   artist: string;
@@ -123,9 +171,12 @@ export type Preferences = {
   large: boolean;
   capos: Record<string, number>;
   favorites?: string[];
+  searches?: SavedSearch[];
 };
 
 export type PreferenceEdit =
+  | { setting: 'search'; value: SavedSearch }
+  | { setting: 'removeSearch'; name: string }
   | { setting: 'chords' | 'large'; value: boolean }
   | { setting: 'capo'; id: string; value: number }
   | { setting: 'favorite'; songId: string; value: boolean };
@@ -191,12 +242,14 @@ export type SongsQuery =
 export type SongsChangeQuery = (SongsQuery & { search?: never }) | null;
 
 export type SongLookup =
+  | { type: 'usage'; query: UsageQuery; page: number }
   | { type: 'picker'; search: string; page: number }
   | { type: 'versions'; songId: string; arrangementId?: string }
   | { type: 'revision'; revisionId: string }
   | { type: 'titles' };
 
 export type SongLookupResult =
+  | { type: 'usage'; report: UsageReport | null }
   | { type: 'picker'; results: PickerPage }
   | {
       type: 'versions';
@@ -227,6 +280,8 @@ export type SongEdit = SongFields & {
 };
 
 export type SongsChange =
+  | { type: 'usage'; entry: UsageEdit }
+  | { type: 'removeUsage'; id: string; version: number }
   | { type: 'publish'; song: SongEdit }
   | { type: 'archive'; songId: string; version: number; archived: boolean }
   | { type: 'collection'; collection: CollectionEdit }
@@ -240,6 +295,7 @@ export type SongsResult =
   | { status: 'ok'; snapshot: SongsSnapshot; canEdit: boolean }
   | { status: RequestFailure };
 export type SongsActions = {
+  exportUsage?: (query: UsageQuery) => Promise<string | null>;
   read: (query: SongsQuery) => Promise<SongsResult>;
   lookup: (query: SongLookup) => Promise<SongLookupResult | null>;
   change: (

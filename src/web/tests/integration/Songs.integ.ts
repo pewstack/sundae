@@ -12,6 +12,9 @@ import {
 } from '@sundae/app-churches/queries';
 import type {
   CollectionEdit,
+  LibraryCriteria,
+  UsageEdit,
+  UsageQuery,
   PreferenceEdit,
   SongEdit,
   SongLookup,
@@ -23,6 +26,7 @@ import {
   canReadSongFile,
   changeSongAttachment,
   changeSongs,
+  exportUsage,
   lookupSong,
   readDownloadManifest,
   saveAnnotation,
@@ -90,6 +94,23 @@ async function openStore(backup?: Blob) {
   };
 }
 
+function occurrence(revisionId: string): UsageEdit {
+  return {
+    revisionId,
+    id: crypto.randomUUID(),
+    version: 0,
+    date: '2025-01-26',
+    key: 'E',
+    printed: 2,
+    projected: 1,
+    recorded: 0,
+    translated: 1,
+    source: song.source,
+    credits: song.credits,
+    ccli: '54321',
+  };
+}
+
 function rehearsal(revisionId: string): CollectionEdit {
   return {
     id: crypto.randomUUID(),
@@ -110,6 +131,169 @@ test.describe('Songs store', () => {
   });
   test.afterEach(async () => {
     await store.close();
+  });
+
+  test('combines arrangement filters with private saved searches and actual last use', async () => {
+    const tagged = {
+      ...song,
+      chart: `{ccli: 000123}\n{tags: Calm, Evening}\n{meta keywords: Hymn}\n${song.chart}`,
+    };
+    expect(await store.save({ type: 'publish', song: tagged })).toBe('ok');
+    const other = {
+      ...song,
+      version: 1,
+      id: crypto.randomUUID(),
+      arrangement: 'Choir',
+      tempo: 120,
+    };
+    expect(await store.save({ type: 'publish', song: other })).toBe('ok');
+    const filters = {
+      ...library.filters,
+      tab: 'favorites',
+      key: 'D',
+      criteria: {
+        tags: 'calm, HYMN',
+        minTempo: 85,
+        maxTempo: 86,
+        meter: '6/8',
+        artist: 'sam',
+        language: 'FR',
+        never: true,
+      },
+    } as const;
+    const search = 'lumiere';
+    const query = { ...library, filters, search };
+    const before = await store.read(reader, query);
+    expect(before.page?.count).toBe(0);
+    await store.save(
+      { type: 'preferences', edit: { setting: 'favorite', songId: song.songId, value: true } },
+      reader,
+    );
+    const value = { name: 'Evening', search, filters, archived: false };
+    await store.save({ type: 'preferences', edit: { setting: 'search', value } }, reader);
+    const found = await store.read(reader, query);
+    expect(found.preferences.searches).toEqual([value]);
+    expect(found.charts[0]?.ccli).toBe('000123');
+    const editor = await store.read();
+    const elsewhere = await store.read({ ...reader, churchId: south.churchId });
+    expect(editor.preferences.searches).toBeUndefined();
+    expect(elsewhere.preferences.searches).toBeUndefined();
+    expect(found.page?.count).toBe(1);
+    expect(found.page?.arrangements[song.songId]).toMatchObject([{ id: song.id }]);
+    expect(found.arrangements).toHaveLength(2);
+    const second = found.arrangements.find((row) => row.id === other.id);
+    if (!second) {
+      throw new Error('Missing choir arrangement');
+    }
+    const match = async (criteria: LibraryCriteria) => {
+      const result = await store.read(reader, { ...query, filters: { ...filters, criteria } });
+      return result.page?.count;
+    };
+    expect(await match({ tags: 'cal' })).toBe(0);
+    expect(await match({ tags: 'Calm', minTempo: 100 })).toBe(0);
+    expect(await match({ meter: '4/4' })).toBe(0);
+    expect(await match({ artist: 'else' })).toBe(0);
+    expect(await match({ language: 'en' })).toBe(0);
+    await store.save({ type: 'collection', collection: rehearsal(second.revisionId) });
+    expect(await match(filters.criteria)).toBe(1);
+    const entry = occurrence(second.revisionId);
+    expect(await store.save({ type: 'usage', entry })).toBe('ok');
+    expect(await match(filters.criteria)).toBe(0);
+    expect(await match({ tags: 'calm', from: entry.date, to: entry.date })).toBe(1);
+    expect(await match({ to: '2025-01-01' })).toBe(0);
+    const linked = await store.read(reader, { ...query, song: song.id });
+    expect(linked.page?.active?.id).toBe(song.id);
+    expect(linked.page?.filters.criteria).toBeUndefined();
+    await store.save(
+      { type: 'preferences', edit: { setting: 'removeSearch', name: value.name } },
+      reader,
+    );
+    const removed = await store.read(reader);
+    expect(removed.preferences.searches).toEqual([]);
+  });
+
+  test('corrects actual usage and exports revision credits across an inclusive date range', async () => {
+    expect(await store.save({ type: 'publish', song: { ...song, ccli: '54321' } })).toBe('ok');
+    const {
+      charts: [chart],
+    } = await store.read();
+    if (!chart) {
+      throw new Error('Missing publication');
+    }
+    const entry = occurrence(chart.revisionId);
+    const report = async (query: UsageQuery, scope = north) =>
+      await store.lookup({ type: 'usage', page: 0, query }, scope);
+    expect(await store.save({ type: 'usage', entry }, reader)).toBe('unavailable');
+    expect(await store.save({ type: 'usage', entry }, south)).toBe('invalid');
+    expect(await store.save({ type: 'usage', entry })).toBe('ok');
+    expect(await store.save({ type: 'usage', entry })).toBe('conflict');
+    const update = { ...entry, version: 1, printed: 10, date: '2025-02-02', key: 'A' } as const;
+    expect(await store.save({ type: 'usage', entry: update })).toBe('ok');
+    expect(await store.save({ type: 'usage', entry: update })).toBe('conflict');
+    expect(await store.save({ type: 'usage', entry: occurrence(chart.revisionId) })).toBe('ok');
+    expect(
+      await store.save({
+        type: 'publish',
+        song: { ...song, version: 1, writer: 'New', title: 'Edited', ccli: '99' },
+      }),
+    ).toBe('ok');
+    expect(await report({}, south)).toMatchObject({ report: { entries: [] } });
+    expect(await report({}, reader)).toEqual({ type: 'usage', report: null });
+    expect(await report({ songId: song.songId, arrangementId: song.id }, reader)).toMatchObject({
+      report: { totals: { uses: 2, printed: 12, projected: 2, recorded: 0, translated: 2 } },
+    });
+    const query = { from: update.date, to: update.date };
+    expect(await report(query)).toMatchObject({
+      report: {
+        entries: [{ ...update, version: 2, title: song.title, writer: song.writer }],
+        totals: { uses: 1, printed: 10 },
+      },
+    });
+    await store.save({ type: 'archive', songId: song.songId, version: 2, archived: true });
+    expect(await report({ songId: song.songId }, reader)).toMatchObject({
+      report: { entries: [] },
+    });
+    const directory = await mkdtemp(path.join(tmpdir(), 'sundae-usage-'));
+    const storage = createFileStorage({ directory });
+    const runtime = { db: store.db, logger: await createLogger({ level: 'error' }), storage };
+    const options = { ...north, runtime, organizationId: 'org', query };
+    try {
+      expect(await exportUsage({ ...options, canEdit: false })).toBeNull();
+      expect(await exportUsage({ ...options, query: { from: 'invalid' } })).toBeNull();
+      const key = await exportUsage(options);
+      expect(key).toMatch(/^org\/org\/church\/north\/song-report\/.+\.csv$/u);
+      const file = await storage.get(key ?? '');
+      expect(file?.contentType).toContain('text/csv');
+      const csv = await new Response(file?.body).text();
+      expect(csv).toContain('"2025-02-02","Light","Acoustic","1","A","Jo"');
+      expect(csv).toContain('"54321","Original","Notebook","10","1","0","1"');
+      expect(csv).not.toContain(entry.date);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+    const remove = { type: 'removeUsage', id: entry.id, version: 2 } as const;
+    expect(await store.save(remove, reader)).toBe('unavailable');
+    expect(await store.save({ ...remove, version: 1 })).toBe('conflict');
+    expect(await store.save(remove)).toBe('ok');
+    expect(await report(query)).toMatchObject({ report: { entries: [] } });
+  });
+
+  test('totals actual usage across every page of the reporting period', async () => {
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    await store.seed(`
+      INSERT INTO song_usage (church_id, id, revision_id, date, key, printed, projected,
+        recorded, translated, source, credits, ccli)
+      SELECT church_id, gen_random_uuid(), id, date '2025-02-01' + n, 'A', 5, 2, 1, 0, '', '', ''
+        FROM song_revision CROSS JOIN generate_series(0, 20) n;
+    `);
+    const query = { from: '2025-02-02', to: '2025-02-20' };
+    const last = await store.lookup({ type: 'usage', page: 1, query });
+    expect(last).toMatchObject({
+      report: {
+        entries: [{ date: query.from }],
+        totals: { uses: 19, printed: 95, projected: 38, recorded: 19, translated: 0 },
+      },
+    });
   });
 
   test('guards live cues by leader, collection version and session lifetime', async () => {

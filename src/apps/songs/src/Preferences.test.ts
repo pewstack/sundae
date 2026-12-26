@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { initialFilters } from './Library';
 import { maxCapos, maxFavorites } from './Limits';
 import { applyPreference, defaultPreferences } from './Preferences';
 
@@ -17,6 +18,19 @@ describe(applyPreference, () => {
       capos: { acoustic: 2 },
     });
     expect(applyPreference(chords, favorite('dawn', false)).favorites).toStrictEqual([]);
+  });
+
+  it('replaces a named search and removes it without losing favorites', () => {
+    const current = applyPreference(defaultPreferences, favorite('dawn'));
+    const value = { name: 'Evening', search: 'song', filters: initialFilters, archived: false };
+    const saved = applyPreference(current, { setting: 'search', value });
+    const updated = { ...value, search: 'changed' };
+    const next = applyPreference(saved, { setting: 'search', value: updated });
+    expect(next.searches).toStrictEqual([updated]);
+    expect(applyPreference(next, { setting: 'removeSearch', name: value.name })).toStrictEqual({
+      ...current,
+      searches: [],
+    });
   });
 
   it('keeps the newest favorites once the musician passes the limit', () => {

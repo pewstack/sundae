@@ -10,7 +10,15 @@ const recoverySchema = songEditSchema.extend({
   chart: z.string().max(maxChartLength),
   tempo: z.string(),
   inherited: songEditSchema
-    .pick({ title: true, writer: true, artist: true, language: true, credits: true, source: true })
+    .pick({
+      title: true,
+      writer: true,
+      artist: true,
+      language: true,
+      credits: true,
+      source: true,
+      ccli: true,
+    })
     .optional(),
 });
 
@@ -25,7 +33,7 @@ export function newEdit(options: {
   if (song) {
     // Another arrangement may have published new shared details since this chart was written.
     const { title, writer, artist, language, credits, source } = song;
-    const shared = { title, writer, artist, language, credits, source };
+    const shared = { title, writer, artist, language, credits, source, ccli: song.ccli ?? '' };
     return {
       id: addArrangement ? crypto.randomUUID() : song.id,
       songId: song.songId,
@@ -48,6 +56,7 @@ export function newEdit(options: {
     artist: '',
     language: '',
     credits: '',
+    ccli: '',
     source: '',
     chart: '',
     arrangement: options.defaultName,
@@ -64,6 +73,7 @@ export function importChart(edit: Edit, chart: string) {
     title: edit.title || (fields.title ?? ''),
     writer: edit.writer || (fields.writer ?? ''),
     artist: edit.artist || (fields.artist ?? ''),
+    ccli: (edit.ccli ?? '') || (fields.ccli ?? ''),
     credits: edit.credits || (fields.credits ?? ''),
     source: edit.source || (fields.source ?? ''),
     language: edit.language || (fields.language ?? ''),

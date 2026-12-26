@@ -21,6 +21,7 @@ import {
 } from '../index';
 import { claimCollection } from './CollectionOwnership';
 import { publish } from './Publish';
+import { changeUsage } from './Usage';
 
 type Scope = { db: DbExecutor; churchId: string; userId: string };
 
@@ -159,6 +160,10 @@ async function savePreference(scope: Scope, edit: PreferenceEdit) {
 async function applyChange(scope: Scope, change: SongsChange) {
   const { db, churchId } = scope;
   switch (change.type) {
+    case 'usage':
+    case 'removeUsage': {
+      return await changeUsage(scope, change);
+    }
     case 'publish': {
       return await publish({ ...scope, edit: change.song });
     }

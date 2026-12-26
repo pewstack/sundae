@@ -1,7 +1,7 @@
 import { churchOwnerType } from '@sundae/app-churches/storage';
 import { findOrganizationMembership } from '@sundae/app-organizations/queries';
 import { organizationOwnerType } from '@sundae/app-organizations/storage';
-import { songFileResource } from '@sundae/app-songs/contracts';
+import { songFileResource, songReportResource } from '@sundae/app-songs/contracts';
 import { canReadSongFile } from '@sundae/app-songs/queries';
 import { buildObjectKey } from '@sundae/libs/storage/keys';
 import type { ObjectKeyParts } from '@sundae/libs/storage/keys';
@@ -33,6 +33,13 @@ type ResourceRule = (options: {
  */
 const resourceRules: Record<string, ResourceRule> = {
   logo: () => true,
+  [songReportResource]: async ({ reader }) => {
+    if (!reader.churchId) {
+      return false;
+    }
+    const access = await getSongsChurchAccess({ ...reader, churchId: reader.churchId });
+    return Boolean(access?.canEdit);
+  },
   [songFileResource]: async ({ reader, parts, params }) => {
     if (!reader.churchId) {
       return false;

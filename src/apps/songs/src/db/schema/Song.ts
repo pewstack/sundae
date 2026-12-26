@@ -13,6 +13,7 @@ export const songTable = pgTable(
     artist: text('artist').notNull(),
     language: text('language').notNull(),
     credits: text('credits').notNull(),
+    ccli: text('ccli').default('').notNull(),
     source: text('source').notNull(),
     archived: boolean('archived').default(false).notNull(),
     version: integer('version').default(1).notNull(),

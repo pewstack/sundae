@@ -2,7 +2,7 @@
 
 Find a proposal by subject or search for its permanent ID. The [roadmap](./roadmap.md) defines the scope of each milestone. Each description below covers the full idea. The **target** names the first part to build.
 
-- **M1–M4** lead to Songs 1.0. **M5–M7** are candidates to revisit after the pilot. **Unscheduled** means no milestone has been chosen.
+- **M1–M4** lead to Songs 1.0. **M5–M7** have some features available for testing. The pilot will guide remaining work. **Unscheduled** means no milestone has been chosen.
 - **Status** describes progress independently of the target.
 - *Individual* marks personal use and *organization* marks group use. Unmarked proposals can serve both.
 
@@ -35,14 +35,14 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | --- | --- | --- |
 | <a id="s010"></a>**S010. Song record**<br>Start with a title or lyric. Track aliases, first line, writers, artist, language, credits and IDs. | [M1](./roadmap.md#m1)<br>Basic details | Implemented |
 | <a id="s011"></a>**S011. Browse and reopen**<br>Show artist, arrangements, key, tempo, favorites and recents in compact mobile lists or sortable desktop columns. | [M1](./roadmap.md#m1)<br>Browse | Implemented |
-| <a id="s012"></a>**S012. Tags for songs and collections**<br>Organize songs and collections by style, mood, theme, occasion or project. | [M5](./roadmap.md#m5) | Proposed |
+| <a id="s012"></a>**S012. Tags for songs and collections**<br>Organize songs and collections by style, mood, theme, occasion or project. | [M5](./roadmap.md#m5)<br>Chart tags and filtering | Implemented |
 | <a id="s013"></a>**S013. Archive and recover**<br>Hide retired songs from search, allow restoration and flag active collections before deletion. | [M1](./roadmap.md#m1) | Implemented |
 | <a id="s014"></a>**S014. Clean up duplicates**<br>Compare titles, writers, lyrics, source IDs and transposed charts. Distinguish arrangements from duplicates. Confirm merges and retain files, history and collection references. | Unscheduled | Proposed |
 | <a id="s015"></a>**S015. Bulk management**<br>Preview bulk changes to tags, folders, ownership, archive status and metadata. Support undo where possible. | Unscheduled | Proposed |
-| <a id="s016"></a>**S016. Worship details** *(organization)*<br>Offer optional scripture, season, hymnal number, ministry, theme and CCLI fields in church libraries. | Unscheduled | Proposed |
+| <a id="s016"></a>**S016. Worship details** *(organization)*<br>Offer optional scripture, season, hymnal number, ministry, theme and CCLI fields in church libraries. | [M5](./roadmap.md#m5)<br>Optional CCLI song number | Implemented |
 | <a id="s115"></a>**S115. Credits and usage rights**<br>Record writers, publishers, translators, sources, notices and IDs. Mark original, public-domain, licensed or unverified material. | [M1](./roadmap.md#m1)<br>Credits and source | Implemented |
-| <a id="s119"></a>**S119. Usage history** *(organization)*<br>Record date, venue, frequency and key per arrangement. Reconcile plans, cancellations and actual performances. | Unscheduled | Proposed |
-| <a id="s120"></a>**S120. Reporting exports** *(organization)*<br>Track print, projection, recording and translation usage separately. Support corrections, date filters, CSV and submission history. | Unscheduled | Proposed |
+| <a id="s119"></a>**S119. Usage history** *(organization)*<br>Record date, venue, frequency and key per arrangement. Reconcile plans, cancellations and actual performances. | [M5](./roadmap.md#m5)<br>Actual use by song, arrangement, date and key | Implemented |
+| <a id="s120"></a>**S120. Reporting exports** *(organization)*<br>Track print, projection, recording and translation usage separately. Support corrections, date filters, CSV and submission history. | [M5](./roadmap.md#m5)<br>Corrections, date totals and manual CSV export | Implemented |
 | <a id="s121"></a>**S121. Administration and audit** *(organization)*<br>Audit publishing, access changes, exports and removals. Manage storage, retention, recovery and files by provider. | Unscheduled | Proposed |
 | <a id="s126"></a>**S126. Library review**<br>Flag missing credits, incomplete sections, inconsistent formatting and possible chord errors. Preview fixes against the original before applying them. | Unscheduled | Proposed |
 
@@ -52,11 +52,11 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | --- | --- | --- |
 | <a id="s019"></a>**S019. One search box**<br>Search titles, aliases, first lines, artists, writers, catalog numbers and lyrics. Highlight matches by arrangement. | [M1](./roadmap.md#m1)<br>Title, writer, lyrics | Implemented |
 | <a id="s020"></a>**S020. Lyric matching**<br>Match words across inline chords, formatting, punctuation and accent variations. | [M1](./roadmap.md#m1) | Implemented |
-| <a id="s021"></a>**S021. Combined filters**<br>Combine tags, key, language, artist and favorites. Show counts, clear filters and restore scroll position. | Unscheduled | Proposed |
-| <a id="s022"></a>**S022. Musical filters**<br>Filter by tempo, meter, duration, difficulty, tuning, vocal range, instrument, sounding key or capo shapes. | Unscheduled | Proposed |
+| <a id="s021"></a>**S021. Combined filters**<br>Combine tags, key, language, artist and favorites. Show counts, clear filters and restore scroll position. | [M5](./roadmap.md#m5)<br>Combined filters, counts and reset | Implemented |
+| <a id="s022"></a>**S022. Musical filters**<br>Filter by tempo, meter, duration, difficulty, tuning, vocal range, instrument, sounding key or capo shapes. | [M5](./roadmap.md#m5)<br>Original key, tempo range and meter | Implemented |
 | <a id="s023"></a>**S023. Available material**<br>Find lyrics, editable charts, translations, recordings, scores and missing parts. | Unscheduled | Proposed |
-| <a id="s024"></a>**S024. Repertoire rotation** *(organization)*<br>Filter by last use, date range, service type, team or leader. Separate plans from performances. | Unscheduled | Proposed |
-| <a id="s025"></a>**S025. Saved searches**<br>Pin or share collections that update as songs match saved filters. | Unscheduled | Proposed |
+| <a id="s024"></a>**S024. Repertoire rotation** *(organization)*<br>Filter by last use, date range, service type, team or leader. Separate plans from performances. | [M5](./roadmap.md#m5)<br>Last actual use and unused songs | Implemented |
+| <a id="s025"></a>**S025. Saved searches**<br>Pin or share collections that update as songs match saved filters. | [M5](./roadmap.md#m5)<br>Private named searches per church | Implemented |
 | <a id="s026"></a>**S026. Search shortcuts**<br>Support typos, exact phrases, exclusions, keyboard shortcuts and recent queries per library. | Unscheduled | Proposed |
 | <a id="s027"></a>**S027. Musical discovery**<br>Find songs with similar progressions or familiar chords. Suggest transitions by key and tempo. | Unscheduled | Research |
 | <a id="s127"></a>**S127. Search by meaning**<br>Find related songs even when the words differ. Show why a lyric or theme matches and limit results to the selected library. | Unscheduled | Research |

@@ -11,3 +11,6 @@ export const minTempo = 30;
 export const maxTempo = 300;
 export const maxAttachmentBytes = 25 * 1024 * 1024;
 export const maxAttachments = 30;
+export const maxSavedSearches = 30;
+export const maxCcliLength = 20;
+export const maxUsageCount = 1_000_000;
