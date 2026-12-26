@@ -1,6 +1,6 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
-import { chartMetadata } from '../../ChartFile';
+import { revisionCcli } from '../../ChartFile';
 import type {
   Collection,
   LibraryCriteria,
@@ -286,9 +286,7 @@ async function readCharts(
   return rows.map(({ fields, publishedAt, ...row }) => ({
     attachments: attachments.get(row.revisionId) ?? [],
     ...fields,
-    // Older revisions kept CCLI numbers only in the source. Preserve them on the next edit.
-    ...(fields.ccli === undefined &&
-      /\bccli\b/iu.test(fields.chart) && { ccli: chartMetadata(fields.chart).fields.ccli }),
+    ccli: revisionCcli(fields),
     ...row,
     publishedAt: publishedAt.toISOString(),
   }));
