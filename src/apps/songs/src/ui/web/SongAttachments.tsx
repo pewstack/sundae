@@ -24,12 +24,13 @@ import { maxAttachmentBytes, maxAttachments, maxDetailLength } from '../../Limit
 import { attachmentChangeSchema } from '../../validations';
 
 type FilesProps = {
-  files: SongFiles;
   song: Song;
   performanceKey: Key;
-  canEdit: boolean;
   pin?: ChartTarget['pin'];
-};
+} & (
+  | { files: SongFiles; canEdit: boolean; download?: never }
+  | { download: Map<string, Blob>; canEdit: false; files?: never }
+);
 
 function AttachmentFields(props: { performanceKey: Key }) {
   const t = useTranslations('Songs');
@@ -77,7 +78,7 @@ function AttachmentFields(props: { performanceKey: Key }) {
   );
 }
 
-function AttachmentDialog(props: FilesProps & { remove?: SongAttachment }) {
+function AttachmentDialog(props: FilesProps & { files: SongFiles; remove?: SongAttachment }) {
   const t = useTranslations('Songs');
   const { song, remove } = props;
   const [open, setOpen] = useState(false);
@@ -169,6 +170,20 @@ function AttachmentDialog(props: FilesProps & { remove?: SongAttachment }) {
 
 const icons = { pdf: FileTextIcon, audio: FileAudioIcon, link: ExternalLinkIcon };
 
+function fileLink(file: Blob) {
+  return (element: HTMLAnchorElement | null) => {
+    const url = element && URL.createObjectURL(file);
+    if (element && url) {
+      element.href = url;
+    }
+    return () => {
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  };
+}
+
 function AttachmentList(props: FilesProps & { items: SongAttachment[] }) {
   const t = useTranslations('Songs');
   return (
@@ -176,10 +191,14 @@ function AttachmentList(props: FilesProps & { items: SongAttachment[] }) {
       {props.items.map((item) => {
         const { source } = item;
         const Icon = icons[source.kind];
+        const local = props.download?.get(item.id);
         const href =
           source.kind === 'link'
             ? referenceUrl(source.url)
-            : props.files.getUrl(source.objectKey, { revisionId: item.revisionId, pin: props.pin });
+            : props.files?.getUrl(source.objectKey, {
+                revisionId: item.revisionId,
+                pin: props.pin,
+              });
         const format = {
           pdf: t('attachment_pdf'),
           audio: t('attachment_audio'),
@@ -190,6 +209,7 @@ function AttachmentList(props: FilesProps & { items: SongAttachment[] }) {
             <a
               className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-sm py-1 hover:bg-accent"
               href={href ?? undefined}
+              ref={local && fileLink(local)}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -216,8 +236,9 @@ function AttachmentList(props: FilesProps & { items: SongAttachment[] }) {
 
 export function SongAttachments(props: FilesProps) {
   const t = useTranslations('Songs');
+  const attachments = props.song.attachments ?? [];
   const { matching, other } = matchingAttachments(
-    props.song.attachments ?? [],
+    props.download ? attachments.filter((item) => props.download.has(item.id)) : attachments,
     props.performanceKey,
   );
   return (

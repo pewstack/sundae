@@ -14,6 +14,7 @@ import { transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
 import type {
   Collection,
+  CollectionDownloads,
   SongEdit,
   SongFiles,
   SongsActions,
@@ -25,6 +26,7 @@ import type {
 } from '../../contracts';
 import { collectionSelection, editorTarget, initialFilters } from '../../Library';
 import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
+import { DownloadControls } from './DownloadControls';
 import { LibraryIndex } from './LibraryIndex';
 import { SaveError, SaveErrorContext } from './SaveError';
 import { CopyLink } from './SongActions';
@@ -39,6 +41,8 @@ function CollectionSongList(
   props: SongsNavigation &
     ReturnType<typeof collectionSelection> & {
       canEdit: boolean;
+      downloads?: CollectionDownloads;
+      read: SongsActions['read'];
       snapshot: SongsSnapshot;
       onChoose: (id: string) => void;
       onClaim: (collection: Collection) => Promise<boolean>;
@@ -63,6 +67,14 @@ function CollectionSongList(
             props.onNavigate({ collection: id });
           }}
           onSave={props.canEdit ? props.onSaveCollection : undefined}
+        />
+      )}
+      {collection && props.downloads && (
+        <DownloadControls
+          host={props.downloads}
+          collection={collection}
+          snapshot={snapshot}
+          read={props.read}
         />
       )}
       {props.canEdit && collection?.canClaim && (
@@ -162,6 +174,7 @@ type WorkspaceProps = SongsNavigation & {
   storageKey: string;
   actions: SongsActions;
   files?: SongFiles;
+  downloads?: CollectionDownloads;
   badge?: string;
   renderSongExtras?: React.ComponentProps<typeof SongDetail>['renderExtras'];
 };
@@ -564,6 +577,8 @@ export function SongsWorkspace(props: WorkspaceProps) {
               onNavigate={props.onNavigate}
               {...result}
               snapshot={snapshot}
+              downloads={props.downloads}
+              read={props.actions.read}
               canEdit={canEdit}
               onChoose={choose}
               onClaim={async (item) =>
