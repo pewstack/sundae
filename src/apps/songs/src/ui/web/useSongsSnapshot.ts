@@ -30,6 +30,7 @@ function queryKey(query: SongsQuery, snapshot?: SongsSnapshot) {
     Boolean(query.archived),
     query.search?.trim() ?? '',
     tab,
+    query.filters.criteria,
     key,
     page,
     descending,
@@ -236,6 +237,11 @@ export function useSongsSnapshot(
               snapshot: { ...current.snapshot, preferences: result.preferences },
             },
         );
+      } else if (
+        result.status === 'saved' &&
+        (change.type === 'usage' || change.type === 'removeUsage')
+      ) {
+        await refresh();
       } else if (result.status === 'ok' || result.status === 'saved') {
         // Reload a private search through read after navigation, independently of the save.
         setData(
@@ -277,6 +283,7 @@ export function useSongsSnapshot(
     save,
     verify,
     verifyChart,
+    revoke: () => fail('unavailable'),
     savePreferences,
     preferences,
   };

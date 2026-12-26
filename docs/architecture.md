@@ -172,6 +172,16 @@ Environment variables are validated in `src/web/src/libs/Env.ts`, with local def
 
 Every table belongs to an app package, one file per table under `src/apps/<name>/src/db/schema/`. The repository-level `drizzle.config.ts` globs them all and writes one migration history in `migrations/`: edit a schema file, then run `mise run db:generate` and `mise run db:migrate`.
 
+Before the first schema edit after `0003_songs_rehearsal_and_usage`, rebuild its local snapshot from a clean checkout. Skip this step if a later snapshot exists. Without this baseline, Drizzle generates the Songs changes again.
+
+```sh
+out=$(mktemp -d ./drizzle-XXXXXX)
+cp -R migrations/meta "$out/"
+pnpm exec drizzle-kit generate --dialect postgresql --schema './src/apps/*/src/db/schema/*.ts' --out "$out"
+mv "$out/meta/0004_snapshot.json" migrations/meta/0003_snapshot.json
+rm -r "$out"
+```
+
 No schema is bound to the connection, so the relational query API (`db.query.<table>`) is unavailable everywhere. Stores pass the tables they own to `db.select()` and the rest of the query builder.
 
 ## Object storage

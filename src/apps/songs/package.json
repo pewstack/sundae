@@ -16,11 +16,13 @@
   },
   "dependencies": {
     "@sundae/app-churches": "workspace:*",
+    "@sundae/app-organizations": "workspace:*",
     "@sundae/app-users": "workspace:*",
     "@sundae/design-system": "workspace:*",
     "@sundae/libs": "workspace:*",
     "drizzle-orm": "0.45.4",
     "lucide-react": "1.93.0",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "use-intl": "4.16.2",
     "zod": "4.6.7"

@@ -1,16 +1,25 @@
 import * as z from 'zod';
 import { chartMetadata, textDirectives, writeMetadata } from './ChartFile';
 import type { Song, SongEdit } from './contracts';
-import { maxChartLength, maxDetailLength } from './Limits';
+import { maxCcliLength, maxChartLength, maxDetailLength } from './Limits';
 import { songEditSchema } from './validations';
 
 const recoverySchema = songEditSchema.extend({
   title: z.string().max(maxDetailLength),
   arrangement: z.string().max(maxDetailLength),
   chart: z.string().max(maxChartLength),
+  ccli: z.string().max(maxCcliLength).optional(),
   tempo: z.string(),
   inherited: songEditSchema
-    .pick({ title: true, writer: true, artist: true, language: true, credits: true, source: true })
+    .pick({
+      title: true,
+      writer: true,
+      artist: true,
+      language: true,
+      credits: true,
+      source: true,
+      ccli: true,
+    })
     .optional(),
 });
 
@@ -25,7 +34,7 @@ export function newEdit(options: {
   if (song) {
     // Another arrangement may have published new shared details since this chart was written.
     const { title, writer, artist, language, credits, source } = song;
-    const shared = { title, writer, artist, language, credits, source };
+    const shared = { title, writer, artist, language, credits, source, ccli: song.ccli ?? '' };
     return {
       id: addArrangement ? crypto.randomUUID() : song.id,
       songId: song.songId,
@@ -48,6 +57,7 @@ export function newEdit(options: {
     artist: '',
     language: '',
     credits: '',
+    ccli: '',
     source: '',
     chart: '',
     arrangement: options.defaultName,
@@ -64,6 +74,7 @@ export function importChart(edit: Edit, chart: string) {
     title: edit.title || (fields.title ?? ''),
     writer: edit.writer || (fields.writer ?? ''),
     artist: edit.artist || (fields.artist ?? ''),
+    ccli: (edit.ccli ?? '') || (fields.ccli ?? ''),
     credits: edit.credits || (fields.credits ?? ''),
     source: edit.source || (fields.source ?? ''),
     language: edit.language || (fields.language ?? ''),

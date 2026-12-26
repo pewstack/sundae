@@ -5,14 +5,15 @@ import type {
   SongsQuery,
 } from '@sundae/app-songs/contracts';
 import { songsApp } from '@sundae/app-songs/definition';
+import { songsLibraryAccess } from '@sundae/app-songs/permissions';
 import {
   canReadChart,
   changeSongs,
+  exportUsage,
   lookupSong,
   readPublicCollectionIds,
   readSongs,
 } from '@sundae/app-songs/queries';
-import { allows } from '@sundae/libs/registry';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { songsCollectionsSection } from '@/libs/AppMenus';
 import { appRuntime } from '@/libs/AppRuntime';
@@ -22,9 +23,11 @@ import { getChurchSettings } from '@/libs/ChurchApps';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
 import { churchPath, churchSegment } from '@/libs/DashboardPaths';
+import { storagePath } from '@/libs/StoragePaths';
 import { getOrganizations } from '@/libs/WorkspaceSelection';
 
-type Target = DashboardParams & { organizationId: string; churchId: string; userId: string };
+export type SongsScope = { organizationId: string; churchId: string; userId: string };
+type Target = DashboardParams & SongsScope;
 
 function named(value: unknown) {
   return typeof value === 'string' ? value : undefined;
@@ -48,28 +51,17 @@ function failureDetails(error: unknown) {
   };
 }
 
-// Recheck the URL and the original account even if the session changed in another tab.
-async function resolveAccess(target: Target) {
+export async function getSongsChurchAccess(target: SongsScope) {
   const session = await getSession();
   if (!appCatalog.offers(songsApp.id) || session?.user.id !== target.userId) {
     return null;
   }
-  const organizations = await getOrganizations(target.userId);
-  if (
-    !organizations.some(
-      (org) => org.id === target.organizationId && org.slug === target.organizationSlug,
-    )
-  ) {
+  const settings = await getChurchSettings(target);
+  if (!settings || !settings.apps.some((app) => app.id === songsApp.id)) {
     return null;
   }
-  const settings = await getChurchSettings(target);
-  const resource = songsApp.permissions[0].key;
-  if (
-    !settings ||
-    churchSegment(settings.church.slug) !== target.churchSlug ||
-    !settings.apps.some((app) => app.id === songsApp.id) ||
-    !allows(settings.permissions, { [resource]: ['read'] })
-  ) {
+  const access = songsLibraryAccess(settings.permissions);
+  if (!access) {
     return null;
   }
 
@@ -77,8 +69,24 @@ async function resolveAccess(target: Target) {
     db: appRuntime.db,
     userId: target.userId,
     churchId: settings.church.id,
-    canEdit: allows(settings.permissions, { [resource]: ['write'] }),
+    churchSlug: churchSegment(settings.church.slug),
+    apps: settings.apps,
+    canEdit: access.canEdit,
   };
+}
+
+// Recheck the URL and the original account even if the session changed in another tab.
+async function resolveAccess(target: Target) {
+  const access = await getSongsChurchAccess(target);
+  if (!access || access.churchSlug !== target.churchSlug) {
+    return null;
+  }
+  const organizations = await getOrganizations(target.userId);
+  return organizations.some(
+    (org) => org.id === target.organizationId && org.slug === target.organizationSlug,
+  )
+    ? access
+    : null;
 }
 
 async function requestSongs(target: Target, query: SongsQuery): ReturnType<SongsActions['read']>;
@@ -158,6 +166,20 @@ export async function getSongsAccess(params: DashboardParams) {
       'use server';
       return await requestSongs(target, query, change);
     },
+    exportUsage: async (query) => {
+      'use server';
+      const access = await resolveAccess(target);
+      if (!access?.canEdit) {
+        return null;
+      }
+      const key = await exportUsage({
+        ...access,
+        runtime: appRuntime,
+        organizationId: target.organizationId,
+        query,
+      });
+      return key ? storagePath(key) : null;
+    },
     verify: async () => {
       'use server';
       const access = await resolveAccess(target);
@@ -174,6 +196,11 @@ export async function getSongsAccess(params: DashboardParams) {
   };
   return {
     actions,
+    fileScope: {
+      userId: target.userId,
+      organizationId: target.organizationId,
+      churchId: target.churchId,
+    },
     collectionsPath: churchPath(churchRoot, songsCollectionsSection.path),
     churchName: church.name,
     storageKey: `sundae.songs.recovery.${session.user.id}.${church.id}`,

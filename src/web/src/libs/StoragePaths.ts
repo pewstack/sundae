@@ -11,7 +11,7 @@ import { parseObjectKey } from '@sundae/libs/storage/keys';
  */
 const storageBasePath = '/api/storage';
 
-const storagePath = (key: string) => `${storageBasePath}/${key}`;
+export const storagePath = (key: string) => `${storageBasePath}/${key}`;
 
 /**
  * Resolves what an image field holds into something an `<img>` can load.

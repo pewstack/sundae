@@ -28,12 +28,15 @@ import { maxCollectionEntries } from '../../Limits';
 import { ExportChart } from './PrintChart';
 import { SaveError } from './SaveError';
 import { EditSongButton, SongEditor } from './SongEditor';
+import { UsageDialog } from './UsageDialog';
 import { useSongLookup } from './useSongLookup';
 
 type InspectorProps = Pick<SongsSnapshot, 'arrangements' | 'pinnedIds' | 'collections'> & {
   detailsId: string;
   detailsOpen: boolean;
   current: Song;
+  canEdit: boolean;
+  performanceKey: Song['key'];
   revisionId: string;
   song: Song | null | undefined;
   additionalFiles?: React.ReactNode;
@@ -69,6 +72,7 @@ function SongInformation(props: { song: Song; children?: React.ReactNode }) {
     ['original_key', song.key],
     ['meter', song.meter],
     ['duration', duration],
+    ['ccli', song.ccli],
   ] as const;
   return (
     <section className="grid gap-3 py-4">
@@ -302,6 +306,13 @@ export function SongInspector(props: InspectorProps) {
             <SongInformation song={song}>
               {props.editor && <EditSongButton details onEdit={props.onEdit} />}
             </SongInformation>
+            <section className="py-2">
+              <UsageDialog
+                song={song}
+                performanceKey={props.performanceKey}
+                onSave={props.canEdit ? props.onSave : undefined}
+              />
+            </section>
             <section className="py-4">
               <h3 className="mb-3 flex items-center justify-between text-heading-3 text-heading">
                 {t('files')}

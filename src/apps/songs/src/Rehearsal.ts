@@ -25,7 +25,8 @@ export function revisionKey(performance: Key, original: Key) {
 
 type EntryChange = { id: string } & (
   | { type: 'up' | 'down' | 'repeat' | 'remove' }
-  | { type: 'version'; revision: Pick<Song, 'revisionId' | 'key'> }
+  | { type: 'version'; revision: Pick<Song, 'revisionId' | 'key' | 'chart'>; originalChart: string }
+  | { type: 'sequence'; sequence?: readonly number[] }
 );
 
 export function changeEntry(collection: Collection, change: EntryChange) {
@@ -40,11 +41,25 @@ export function changeEntry(collection: Collection, change: EntryChange) {
       entries.splice(index, 1);
       break;
     }
+    case 'sequence': {
+      const updated = { ...entry };
+      if (change.sequence) {
+        updated.sequence = change.sequence;
+      } else {
+        delete updated.sequence;
+      }
+      entries[index] = updated;
+      break;
+    }
     case 'version': {
       entries[index] = {
-        ...entry,
+        id: entry.id,
         revisionId: change.revision.revisionId,
         key: revisionKey(entry.key, change.revision.key),
+        ...(entry.sequence &&
+          change.originalChart === change.revision.chart && {
+            sequence: entry.sequence,
+          }),
       };
       break;
     }

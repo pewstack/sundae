@@ -231,6 +231,7 @@ function EditorForm(props: EditorProps & { close: () => void; saving: boolean })
           initial.language,
           initial.credits,
           initial.source,
+          initial.ccli,
           initial.arrangement,
           initial.key,
           initial.tempo,

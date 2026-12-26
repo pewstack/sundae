@@ -11,17 +11,17 @@ import { canReadObject } from '@/libs/StorageAccess';
  * signed link would hand out access that outlives the session it came from.
  * A key that cannot be read and a key that holds nothing both answer 404, so
  * the route never reveals which objects exist.
- * @param _request The incoming request.
+ * @param request The incoming request.
  * @param props Route parameters.
  * @param props.params The key, split on the slashes of the path.
  * @returns The object, or an empty 404.
  */
-export const GET = async (_request: Request, props: { params: Promise<{ key: string[] }> }) => {
+export const GET = async (request: Request, props: { params: Promise<{ key: string[] }> }) => {
   const params = await props.params;
   const key = params.key.join('/');
   const parts = parseObjectKey(key);
 
-  if (!parts || !(await canReadObject(parts))) {
+  if (!parts || !(await canReadObject(parts, new URL(request.url).searchParams))) {
     return new NextResponse(null, { status: 404 });
   }
 
@@ -33,8 +33,8 @@ export const GET = async (_request: Request, props: { params: Promise<{ key: str
   return new NextResponse(object.body, {
     headers: {
       'Content-Type': object.contentType ?? 'application/octet-stream',
-      'Cache-Control': immutableCacheControl,
-      // The bytes are an image whatever the type says, and are never a page.
+      'Cache-Control': parts.resource === 'logo' ? immutableCacheControl : 'private, no-store',
+      ...(object.size !== undefined && { 'Content-Length': String(object.size) }),
       'Content-Disposition': 'inline',
       'X-Content-Type-Options': 'nosniff',
     },

@@ -19,29 +19,35 @@ import type {
   Preferences,
   Song,
   SongEdit,
+  SongFiles,
   SongSummary,
   SongsChange,
   SongsNavigation,
 } from '../../contracts';
-import { Chart, Cover } from './Chart';
+import { AnnotationLayer } from './AnnotationLayer';
+import { Cover } from './Chart';
 import { PersonalControls } from './PersonalControls';
+import { Practice } from './Practice';
 import { ExportChart, PrintChart } from './PrintChart';
+import { PrivateChart } from './PrivateChart';
 import { ArchiveSong, CopyLink, Credits } from './SongActions';
+import { SongAttachments } from './SongAttachments';
 import { EditSongButton } from './SongEditor';
 import type { SongEditor } from './SongEditor';
 import { SongInspector } from './SongInspector';
 import { Stage } from './Stage';
+import type { StageItem } from './Stage';
 import { useRevision } from './useSongLookup';
 
-type Selection = { id: string; song: Song; key: Key };
-
 type DetailProps = {
-  active: Selection;
-  items: Selection[];
+  session?: React.ComponentProps<typeof Stage>['session'];
+  active: StageItem;
+  items: StageItem[];
   detailsOpen: boolean;
   onToggleDetails: () => void;
   collection?: Collection;
   canEdit: boolean;
+  files?: SongFiles;
   renderExtras?: (
     song: Song,
     performanceKey: Key,
@@ -92,6 +98,7 @@ function SongTools(
       )}
       <PrintChart
         song={song}
+        sequence={props.active.sequence}
         performanceKey={props.performanceKey}
         capo={props.preferences.capos[id] ?? 0}
         chords={props.preferences.chords}
@@ -335,16 +342,49 @@ function SongBack(props: Pick<DetailProps, 'collection' | 'onSelect'> & { id: st
   );
 }
 
+function songExtras(
+  props: DetailProps,
+  options: { song: Song | null | undefined; key: Key; pin?: ChartTarget['pin']; stage: boolean },
+) {
+  const { song, key, pin } = options;
+  const extras = song && props.renderExtras?.(song, key);
+  const attachments = song && props.files && (
+    <SongAttachments
+      key={song.revisionId}
+      song={song}
+      files={props.files}
+      performanceKey={key}
+      canEdit={props.canEdit && !pin && !song.archived}
+      pin={pin}
+    />
+  );
+  return {
+    practice: song && !options.stage && (
+      <Practice key={`practice-${song.revisionId}`} song={song} performanceKey={key} pin={pin} />
+    ),
+    collectionFiles: pin && song?.attachments?.length ? attachments : null,
+    files: (
+      <>
+        {attachments}
+        {extras?.files}
+      </>
+    ),
+    chartFooter: extras?.chartFooter,
+  };
+}
+
 export function SongDetail(props: DetailProps) {
   const t = useTranslations('Songs');
   const { song: current, id } = props.active;
   const detailsId = useId();
+  const [stage, setStage] = useState(false);
   const [revisionId, setRevisionId] = useState(current.revisionId);
   const [preview, setPreview] = useState<Key>();
   const [saving, setSaving] = useState(false);
-  const song = useRevision(current, revisionId);
+  const { song, annotations } = useRevision(current, revisionId);
   const { previous, baseKey, key, editable, editor } = chartSettings(props, { song, preview });
-  const extras = song && props.renderExtras?.(song, key);
+  const pin = props.collection && { collectionId: props.collection.id, entryId: id };
+  const extras = songExtras(props, { song, key, pin, stage });
   const { chords, large, capos } = props.preferences;
   const capo = capos[id] ?? 0;
   const shapes = shapesFor(key, capo);
@@ -363,7 +403,7 @@ export function SongDetail(props: DetailProps) {
     }
     return await props.onVerifyChart({
       revisionId: song.revisionId,
-      pin: props.collection && { collectionId: props.collection.id, entryId: id },
+      pin,
     });
   }
 
@@ -386,12 +426,18 @@ export function SongDetail(props: DetailProps) {
           <div className="flex flex-wrap items-center gap-1 print:hidden">
             {inLibrary && tools}
             <Stage
+              open={stage}
+              session={props.session}
+              onOpenChange={setStage}
+              key={JSON.stringify(props.active.sequence)}
               items={previous ? [{ id, song, key }] : props.items}
               selected={id}
               performanceKey={key}
               preferences={props.preferences}
               onPreferences={props.onPreferences}
               inCollection={Boolean(props.collection)}
+              collectionId={props.collection?.id}
+              files={props.files}
               onSelect={props.onSelect}
             />
           </div>
@@ -399,7 +445,7 @@ export function SongDetail(props: DetailProps) {
       )}
     </>
   );
-  return (
+  const content = (
     <>
       {inLibrary && (
         <header className="@container min-w-0 border-b border-border py-2.5 @max-3xl/workspace:grid @max-3xl/workspace:gap-3 @3xl/workspace:flex @3xl/workspace:min-h-15 @3xl/workspace:flex-col @3xl/workspace:justify-center @3xl/workspace:py-1.5 @3xl/workspace:ps-5 @6xl/workspace:ps-6 print:border-0 print:p-0">
@@ -451,13 +497,23 @@ export function SongDetail(props: DetailProps) {
                 />
               )}
             </DisplaySettings>
-            <Chart
+            {extras.collectionFiles && (
+              <section className="grid gap-1 border-y border-border py-2 print:hidden">
+                <h3 className="text-heading-3 text-heading">{t('files')}</h3>
+                {extras.collectionFiles}
+              </section>
+            )}
+            {extras.practice}
+            <PrivateChart
+              key={song.revisionId}
+              target={{ revisionId: song.revisionId, pin }}
               chart={transposeChart(song.chart, { from: song.key, to: shapes })}
+              sequence={props.active.sequence}
               chords={chords}
               large={large}
               library={inLibrary}
             />
-            {extras?.chartFooter}
+            {extras.chartFooter}
           </article>
         ) : (
           <output className="p-4 text-body-sm">
@@ -467,7 +523,8 @@ export function SongDetail(props: DetailProps) {
         {inLibrary && (
           <SongInspector
             {...props}
-            additionalFiles={extras?.files}
+            additionalFiles={extras.files}
+            performanceKey={key}
             onVerify={verifyChart}
             detailsId={detailsId}
             song={song}
@@ -483,4 +540,5 @@ export function SongDetail(props: DetailProps) {
       </div>
     </>
   );
+  return annotations ? <AnnotationLayer items={annotations}>{content}</AnnotationLayer> : content;
 }

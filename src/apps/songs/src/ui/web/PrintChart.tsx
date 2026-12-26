@@ -20,6 +20,7 @@ import type { Key } from '../../Chart';
 import { exportChordPro } from '../../ChartFile';
 import { chartSections } from '../../ChordPro';
 import type { Song } from '../../contracts';
+import { orderedSections } from '../../Sequence';
 import { SaveError } from './SaveError';
 
 type ChartAction = {
@@ -65,6 +66,7 @@ export function ExportChart(props: ChartAction & { children?: React.ReactNode })
 }
 
 type PrintPart = ChartAction & {
+  sequence?: readonly number[];
   performanceKey: Key;
   capo: number;
   chords: boolean;
@@ -79,7 +81,7 @@ function estimatedHeight(part: PrintPart) {
   for (const line of part.song.credits.split('\n')) {
     height += Math.ceil(line.length / 80) * 22;
   }
-  for (const section of chartSections(part.song.chart)) {
+  for (const section of orderedSections(chartSections(part.song.chart), part.sequence)) {
     height += 40;
     for (const line of section.lines) {
       const length = part.chords ? line.length : lyrics(line).length;

@@ -1,14 +1,30 @@
 'use client';
 
+import { clearDownloads, watchDownloads } from '@sundae/app-songs/ui/web';
 import type { UsersAuthActions } from '@sundae/app-users/contracts';
 import { UsersAuthProvider } from '@sundae/app-users/ui';
+import { useEffect } from 'react';
 import { authClient } from '@/libs/AuthClient';
+import { downloadHost } from '@/libs/SongsDownloads';
 
 const actions: UsersAuthActions = {
-  signIn: async (credentials) => await authClient.signIn.email(credentials),
-  signUp: async (input) => await authClient.signUp.email(input),
+  signIn: async (credentials) => {
+    const result = await authClient.signIn.email(credentials);
+    if (!result.error) {
+      await clearDownloads().catch(() => null);
+    }
+    return result;
+  },
+  signUp: async (input) => {
+    const result = await authClient.signUp.email(input);
+    if (!result.error) {
+      await clearDownloads().catch(() => null);
+    }
+    return result;
+  },
   signOut: async () => {
     await authClient.signOut();
+    await clearDownloads().catch(() => null);
   },
 };
 
@@ -19,6 +35,7 @@ const actions: UsersAuthActions = {
  * @param props.children The tree that may authenticate.
  * @returns The children, with this client's authentication available to them.
  */
-export const ShellAuth = (props: { children: React.ReactNode }) => (
-  <UsersAuthProvider actions={actions}>{props.children}</UsersAuthProvider>
-);
+export const ShellAuth = (props: { children: React.ReactNode }) => {
+  useEffect(() => watchDownloads(downloadHost), []);
+  return <UsersAuthProvider actions={actions}>{props.children}</UsersAuthProvider>;
+};

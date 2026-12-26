@@ -14,7 +14,10 @@ import { transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
 import type {
   Collection,
+  CollectionDownloads,
+  SessionHost,
   SongEdit,
+  SongFiles,
   SongsActions,
   SongsFailure,
   SongsNavigation,
@@ -23,14 +26,20 @@ import type {
   SongsView,
 } from '../../contracts';
 import { collectionSelection, editorTarget, initialFilters } from '../../Library';
+import { AnnotationLayer } from './AnnotationLayer';
 import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
+import { DownloadControls } from './DownloadControls';
+import { updateDownloadedAnnotations } from './DownloadStore';
 import { LibraryIndex } from './LibraryIndex';
+import { RecordingContext } from './Practice';
 import { SaveError, SaveErrorContext } from './SaveError';
 import { CopyLink } from './SongActions';
 import { SongDetail } from './SongDetail';
 import { SongEditor } from './SongEditor';
 import type { SongsActivity } from './SongsActivity';
 import { SongsActivityContext, useSongsActivity } from './SongsActivity';
+import { sharedSession } from './StageSession';
+import { UsageDialog } from './UsageDialog';
 import { SongLookupContext } from './useSongLookup';
 import { useSongsSnapshot } from './useSongsSnapshot';
 
@@ -38,6 +47,8 @@ function CollectionSongList(
   props: SongsNavigation &
     ReturnType<typeof collectionSelection> & {
       canEdit: boolean;
+      downloads?: CollectionDownloads;
+      read: SongsActions['read'];
       snapshot: SongsSnapshot;
       onChoose: (id: string) => void;
       onClaim: (collection: Collection) => Promise<boolean>;
@@ -62,6 +73,14 @@ function CollectionSongList(
             props.onNavigate({ collection: id });
           }}
           onSave={props.canEdit ? props.onSaveCollection : undefined}
+        />
+      )}
+      {collection && props.downloads && (
+        <DownloadControls
+          host={props.downloads}
+          collection={collection}
+          snapshot={snapshot}
+          read={props.read}
         />
       )}
       {props.canEdit && collection?.canClaim && (
@@ -112,6 +131,7 @@ function CollectionSongList(
                       name: item.song.arrangement,
                       revision: item.song.revision,
                     })}
+                    {item.sequence && <> · {t('custom_sequence')}</>}
                   </span>
                 </span>
                 <Badge className="shrink-0 rounded-xs bg-sheet" variant="outline">
@@ -160,6 +180,9 @@ type WorkspaceProps = SongsNavigation & {
   churchName: string;
   storageKey: string;
   actions: SongsActions;
+  files?: SongFiles;
+  session?: SessionHost;
+  downloads?: CollectionDownloads;
   badge?: string;
   renderSongExtras?: React.ComponentProps<typeof SongDetail>['renderExtras'];
 };
@@ -304,15 +327,34 @@ function LoadingSongs(props: { error?: SongsFailure; onRefresh: () => void }) {
 }
 
 function SongsContext(props: {
+  annotations?: SongsSnapshot['annotations'];
+  downloads?: CollectionDownloads;
   lookup: SongsActions['lookup'];
   activity: SongsActivity;
   error?: SongsFailure;
   children: React.ReactNode;
 }) {
+  const { downloads } = props;
   return (
     <SongsActivityContext value={props.activity}>
       <SongLookupContext value={props.lookup}>
-        <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
+        <AnnotationLayer
+          items={props.annotations}
+          onSave={
+            downloads &&
+            (async (edit) => {
+              const status = await downloads.saveAnnotation(downloads.scope, edit);
+              if (status === 'ok') {
+                await updateDownloadedAnnotations(downloads, edit).catch(() => null);
+              }
+              return status;
+            })
+          }
+        >
+          <RecordingContext value={downloads}>
+            <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
+          </RecordingContext>
+        </AnnotationLayer>
       </SongLookupContext>
     </SongsActivityContext>
   );
@@ -357,6 +399,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
     save,
     verify,
     verifyChart,
+    revoke,
     savePreferences,
     preferences,
   } = useSongsSnapshot(
@@ -374,6 +417,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
       </WorkspaceFrame>
     );
   }
+  const { files, downloads } = props;
   const { snapshot, canEdit } = data;
   const { page } = snapshot;
   const result = workspaceSelection({ view: props.view, snapshot, loading, canEdit });
@@ -487,7 +531,13 @@ export function SongsWorkspace(props: WorkspaceProps) {
   }
 
   return (
-    <SongsContext lookup={lookup} activity={activity} error={error}>
+    <SongsContext
+      lookup={lookup}
+      activity={activity}
+      error={error}
+      downloads={downloads}
+      annotations={snapshot.annotations}
+    >
       <WorkspaceFrame
         workspace={props}
         selected={Boolean(selected)}
@@ -531,6 +581,9 @@ export function SongsWorkspace(props: WorkspaceProps) {
               view={props.view}
               canEdit={canEdit}
               favorites={favorites}
+              report={<UsageDialog onSave={save} exportUsage={props.actions.exportUsage} />}
+              searches={preferences.searches}
+              onPreference={async (edit) => await save({ type: 'preferences', edit })}
               onChoose={choose}
               onRefresh={refresh}
               onSearch={(text) => {
@@ -561,6 +614,8 @@ export function SongsWorkspace(props: WorkspaceProps) {
               onNavigate={props.onNavigate}
               {...result}
               snapshot={snapshot}
+              downloads={props.downloads}
+              read={props.actions.read}
               canEdit={canEdit}
               onChoose={choose}
               onClaim={async (item) =>
@@ -576,7 +631,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
           {loading && <LoadingSongs error={error} onRefresh={refresh} />}
           {active && (
             <div
-              key={`${collection?.id}:${active.id}:${active.song.revisionId}:${active.song.version}`}
+              key={`${collection?.id}:${selected?.id}:${active.id}:${active.song.revisionId}:${active.song.version}`}
               className={cn(
                 page
                   ? 'min-w-0 @3xl:contents'
@@ -586,12 +641,25 @@ export function SongsWorkspace(props: WorkspaceProps) {
             >
               <SongDetail
                 active={active}
+                session={sharedSession({ collection, send: props.session, canEdit, revoke })}
                 items={items}
                 detailsOpen={detailsOpen}
                 onToggleDetails={() => {
                   setDetailsOpen((open) => !open);
                 }}
                 renderExtras={props.renderSongExtras}
+                files={
+                  files && {
+                    getUrl: files.getUrl,
+                    change: async (change) => {
+                      const status = await files.change(change);
+                      if (status === 'ok' || status === 'unavailable') {
+                        refresh();
+                      }
+                      return status;
+                    },
+                  }
+                }
                 collection={collection}
                 churchName={props.churchName}
                 storageKey={props.storageKey}
