@@ -420,19 +420,23 @@ export function ServingSettings(props: Props) {
   const { sharing, version } = props.data;
   const { busy, error, submit } = useScheduleChange(props.onChange);
   return (
-    <section className="grid min-w-0 gap-3 border-t border-border pt-4 text-body-sm">
+    <section className="grid min-w-0 gap-1 border-t border-border pt-4 text-body-sm">
       <details>
-        <summary className="cursor-pointer text-label text-primary">
+        <summary className="min-h-control cursor-pointer content-center text-label text-primary">
           {t('serving_preferences')}
         </summary>
         <Preferences key={JSON.stringify([props.data.preferences, props.data.teams])} {...props} />
       </details>
       <details>
-        <summary className="cursor-pointer text-label text-primary">{t('household')}</summary>
+        <summary className="min-h-control cursor-pointer content-center text-label text-primary">
+          {t('household')}
+        </summary>
         <Household {...props} />
       </details>
       <details>
-        <summary className="cursor-pointer text-label text-primary">{t('sharing')}</summary>
+        <summary className="min-h-control cursor-pointer content-center text-label text-primary">
+          {t('sharing')}
+        </summary>
         <div className="grid gap-3 pt-3">
           <p>{t('sharing_hint')}</p>
           <Button

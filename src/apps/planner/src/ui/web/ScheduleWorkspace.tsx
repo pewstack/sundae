@@ -27,7 +27,7 @@ import { positionGroup } from '../../Volunteers';
 import { AssignmentDetail } from './AssignmentDetail';
 import { BlockEditor, Blocks, ServingSettings } from './AvailabilityPanel';
 import { CalendarSubscription } from './CalendarSubscription';
-import { CommunicationPanel } from './CommunicationPanel';
+import { CommunicationPanel, NotificationSettings } from './CommunicationPanel';
 import { MonthNavigation, Pages } from './Pagination';
 import { PersonalAgenda } from './PersonalAgenda';
 import { PositionStatus, useScheduleChange } from './TeamControls';
@@ -119,7 +119,7 @@ function EmailVerification(props: { onVerifyEmail: () => Promise<boolean> }) {
   const t = useTranslations('Planner');
   const [status, setStatus] = useState<'sending' | 'sent' | 'failed'>();
   return (
-    <section className="grid min-w-0 justify-items-start gap-2 border-t border-border pt-4">
+    <section className="grid min-w-0 justify-items-start gap-2">
       <h2 className="text-heading-3 text-heading">{t('email_notifications')}</h2>
       <p className="text-body-sm text-subtle-foreground">{t('verification_hint')}</p>
       {status === 'sent' ? (
@@ -235,33 +235,6 @@ function CombinedAgenda(props: { entries: CombinedEntry[] }) {
   );
 }
 
-function ScheduleExtras(props: {
-  generation: string | null;
-  onCalendar?: CalendarAction;
-  communications?: Communications | null;
-  communication?: CommunicationActions;
-  onPush?: (enable: boolean) => Promise<PlannerResult>;
-  onVerifyEmail?: () => Promise<boolean>;
-  onPlan: OpenPlan;
-}) {
-  return (
-    <div className="grid min-w-0 content-start gap-5 @2xl:border-s @2xl:border-border @2xl:ps-5 [&>section:first-child]:border-0 [&>section:first-child]:p-0">
-      {props.communications && props.communication && (
-        <CommunicationPanel
-          actions={props.communication}
-          data={props.communications}
-          onPlan={props.onPlan}
-          onPush={props.onPush}
-        />
-      )}
-      {props.onVerifyEmail && <EmailVerification onVerifyEmail={props.onVerifyEmail} />}
-      {props.onCalendar && (
-        <CalendarSubscription generation={props.generation} onCalendar={props.onCalendar} />
-      )}
-    </div>
-  );
-}
-
 export function ScheduleWorkspace(props: {
   onCombined?: (combined: boolean) => void;
   churchName: string;
@@ -282,6 +255,10 @@ export function ScheduleWorkspace(props: {
 }) {
   const t = useTranslations('Planner');
   const { personal, onChange, openings, onOpenings } = props;
+  const messaging = props.communications && props.communication && {
+    data: props.communications,
+    actions: props.communication,
+  };
   const [selected, setSelected] = useState<string>();
   const trigger = useRef<HTMLButtonElement>(null);
   const detail = personal?.duties.find(
@@ -373,15 +350,28 @@ export function ScheduleWorkspace(props: {
                     setSelected(duty.requestId);
                   }}
                 />
-                <ScheduleExtras
-                  generation={personal.calendarGeneration}
-                  communications={props.communications}
-                  communication={props.communication}
-                  onPlan={props.onPlan}
-                  onPush={props.onPush}
-                  onVerifyEmail={props.onVerifyEmail}
-                  onCalendar={props.onCalendar}
-                />
+                {messaging && <CommunicationPanel {...messaging} onPlan={props.onPlan} />}
+                {(messaging || props.onVerifyEmail) && (
+                  <div className="grid min-w-0 gap-4 border-t border-border pt-4 text-body-sm @2xl:col-start-1">
+                    {messaging && (
+                      <details>
+                        <summary className="min-h-control cursor-pointer content-center text-heading-3 text-primary">
+                          {t('notification_preferences')}
+                        </summary>
+                        <NotificationSettings {...messaging} onPush={props.onPush} />
+                      </details>
+                    )}
+                    {props.onVerifyEmail && (
+                      <EmailVerification onVerifyEmail={props.onVerifyEmail} />
+                    )}
+                  </div>
+                )}
+                {props.onCalendar && (
+                  <CalendarSubscription
+                    generation={personal.calendarGeneration}
+                    onCalendar={props.onCalendar}
+                  />
+                )}
               </WorkspaceColumns>
             </TabsContent>
             <TabsContent value="availability">

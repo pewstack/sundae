@@ -874,6 +874,7 @@
     "template_reminderText": "Automatic reminder note",
     "template_messageText": "Team message template",
     "scheduler_off": "The notification worker is off. Group messages, replies and updates are available here. Automatic reminders and alerts are paused.",
+    "reminders_paused": "Automatic reminders and alerts are paused. Check here for messages and updates.",
     "inbox_only": "Saved in My schedule. External delivery is off.",
     "frequency_limit": "Monthly limit exceeded",
     "team_limit": "Team limit exceeded",

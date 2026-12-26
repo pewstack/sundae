@@ -1,10 +1,16 @@
 import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
-import type { CommunicationActions, Communications, PlannerResult } from '../../contracts';
+import { page, userEvent } from 'vitest/browser';
+import type {
+  CommunicationActions,
+  Communications,
+  PlannerResult,
+  ScheduleAction,
+} from '../../contracts';
 import messages from '../../locales/en.json';
 import { CommunicationPanel } from './CommunicationPanel';
+import { ScheduleWorkspace } from './ScheduleWorkspace';
 
 const rule = {
   teamId: 'band',
@@ -30,7 +36,7 @@ const data: Communications = {
     chat: false,
   },
 };
-async function panel() {
+async function panel(teams = data.teams) {
   const save = vi.fn<CommunicationActions['save']>().mockResolvedValue('ok');
   const load = vi.fn<CommunicationActions['load']>().mockResolvedValue({
     ...data,
@@ -47,9 +53,13 @@ async function panel() {
   const push = vi.fn<(enable: boolean) => Promise<PlannerResult>>().mockResolvedValue('ok');
   await render(
     <IntlProvider messages={messages} locale="en" timeZone="UTC">
-      <CommunicationPanel
-        data={data}
-        actions={{ save, load, locales: ['en', 'sv'] }}
+      <ScheduleWorkspace
+        churchName="North"
+        personal={{ page: 0, hasNext: false, calendarGeneration: null, dates: [], duties: [] }}
+        onChange={vi.fn<ScheduleAction>()}
+        onRefresh={vi.fn<() => void>()}
+        communications={{ ...data, teams }}
+        communication={{ save, load, locales: ['en', 'sv'], scheduler: false }}
         onPlan={vi.fn<() => void>()}
         onPush={push}
       />
@@ -59,6 +69,16 @@ async function panel() {
 }
 
 describe(CommunicationPanel, () => {
+  it('shows volunteers the reminder status and keeps conversations ahead of settings', async () => {
+    await page.viewport(320, 680);
+    await panel([{ id: 'band', name: 'Band', member: true }]);
+    await expect.element(page.getByText(messages.Planner.reminders_paused)).toBeVisible();
+    await expect.element(page.getByText(messages.Planner.scheduler_off)).not.toBeInTheDocument();
+    page.getByText('Team conversations and settings').element().focus();
+    await userEvent.keyboard('{Tab}');
+    await expect.element(page.getByText('Notification settings')).toHaveFocus();
+  });
+
   it('posts to the selected team and refreshes the private discussion', async () => {
     await page.viewport(320, 680);
     const { save, load } = await panel();
@@ -76,6 +96,7 @@ describe(CommunicationPanel, () => {
     'saves lead times and the %s policy with the reviewed team version',
     async (declines) => {
       const { save } = await panel();
+      await expect.element(page.getByText(messages.Planner.scheduler_off)).toBeVisible();
       await page.getByText('Team conversations and settings').click();
       await page.getByText('Reminders and templates').click();
       await page

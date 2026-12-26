@@ -268,6 +268,18 @@ describe(ScheduleWorkspace, () => {
       .not.toBeInTheDocument();
   });
 
+  it('opens the signup sheet from an empty schedule on a phone', async () => {
+    await page.viewport(320, 680);
+    const opening = { ...duty, positionId: 'keys', version: 6, offerId: 'open', substitute: false };
+    await render(schedule({ opportunities: [opening] }));
+    const empty = page.getByRole('region', { name: 'No upcoming requests' });
+    const browse = empty.getByRole('button', { name: 'Browse open positions' });
+    await expect.element(browse).toHaveAttribute('aria-expanded', 'false');
+    await browse.click();
+    await expect.element(browse).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(page.getByRole('button', { name: 'Sign up' })).toBeVisible();
+  });
+
   it('signs up, requests a substitute and confirms withdrawal with a reason on a phone', async () => {
     await page.viewport(320, 680);
     const onChange = vi.fn<ScheduleAction>().mockResolvedValue('ok');

@@ -214,6 +214,8 @@ export function PersonalAgenda(props: {
   const upcoming = personal.duties.filter((duty) => duty.status === 'accepted' && !duty.cancelled);
   const inactive = personal.duties.filter((duty) => duty.cancelled || duty.status === 'declined');
   const openings = offers.filter((offer) => !offer.substitute);
+  const empty = !personal.duties.length && !replies.length;
+  const emptyTitle = useId();
   const [browse, setBrowse] = useState(false);
 
   function invitations(entries: (Duty | Opportunity)[]) {
@@ -258,33 +260,35 @@ export function PersonalAgenda(props: {
           </section>
         ) : null,
       )}
-      {!personal.duties.length && !replies.length && (
-        <Empty className="py-8">
-          <CalendarDaysIcon aria-hidden="true" />
-          {t('no_requests')}
-        </Empty>
-      )}
       {props.onPage && (
         <Pages page={personal.page} hasNext={personal.hasNext} onPage={props.onPage} />
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button
-          variant="link"
-          className="px-0 text-button-lg"
-          aria-expanded={browse}
-          onClick={() => {
-            setBrowse(!browse);
-          }}
-        >
-          {t('browse_positions')}
-          <ArrowRightIcon aria-hidden="true" className={browse ? 'rotate-90' : undefined} />
-        </Button>
-        {props.onCombined && (
-          <Button variant="ghost" onClick={() => props.onCombined?.(true)}>
-            {t('all_churches')}
-          </Button>
+      <section className="grid min-w-0 gap-3" aria-labelledby={empty ? emptyTitle : undefined}>
+        {empty && (
+          <h2 id={emptyTitle} className="flex items-center gap-2 text-heading-2 text-heading">
+            <CalendarDaysIcon aria-hidden="true" className="size-5 shrink-0 text-primary" />
+            {t('no_requests')}
+          </h2>
         )}
-      </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant={empty ? 'default' : 'link'}
+            className={empty ? 'text-button-lg' : 'px-0 text-button-lg'}
+            aria-expanded={browse}
+            onClick={() => {
+              setBrowse(!browse);
+            }}
+          >
+            {t('browse_positions')}
+            <ArrowRightIcon aria-hidden="true" className={browse ? 'rotate-90' : undefined} />
+          </Button>
+          {props.onCombined && (
+            <Button variant="ghost" onClick={() => props.onCombined?.(true)}>
+              {t('all_churches')}
+            </Button>
+          )}
+        </div>
+      </section>
       {browse && (
         <section className="grid gap-2">
           <h2 className="text-heading-3 text-heading">{t('signup_sheet')}</h2>

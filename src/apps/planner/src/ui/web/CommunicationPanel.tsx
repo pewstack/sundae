@@ -17,10 +17,12 @@ import type {
   PlannerView,
 } from '../../contracts';
 
-type Props = {
+type CommunicationProps = {
   actions: CommunicationActions;
   data: Communications;
-  onPush?: (enable: boolean) => Promise<PlannerResult>;
+};
+
+type Props = CommunicationProps & {
   onPlan: (view: PlannerView) => void;
 };
 
@@ -45,7 +47,9 @@ function useSave() {
   return { busy, status, submit };
 }
 
-function NotificationSettings(props: Props) {
+export function NotificationSettings(
+  props: CommunicationProps & { onPush?: (enable: boolean) => Promise<PlannerResult> },
+) {
   const t = useTranslations('Planner');
   const locale = useLocale();
   const [preferences, setPreferences] = useState(props.data.preferences);
@@ -53,7 +57,7 @@ function NotificationSettings(props: Props) {
   const labels = new Intl.DisplayNames(locale, { type: 'language' });
   const push = props.onPush;
   return (
-    <fieldset disabled={busy} className="grid min-w-0 gap-3 pt-3">
+    <fieldset disabled={busy} className="grid max-w-lg min-w-0 gap-3 pt-3">
       <p>{t('preference_hint')}</p>
       <Field label={t('mail_language')}>
         <NativeSelect
@@ -135,7 +139,9 @@ function Rules(props: {
   const { busy, status, submit } = useSave();
   return (
     <details>
-      <summary className="cursor-pointer text-label text-primary">{t('automation')}</summary>
+      <summary className="min-h-control cursor-pointer content-center text-label text-primary">
+        {t('automation')}
+      </summary>
       <form
         onSubmit={async (event) => {
           event.preventDefault();
@@ -360,18 +366,17 @@ export function CommunicationPanel(props: Props) {
   const [selected, setSelected] = useState(teams.find((team) => team.member)?.id);
   const team = teams.find((row) => row.id === selected) ?? teams[0];
   return (
-    <section className="grid min-w-0 gap-3 border-b border-border pb-4 text-body-sm">
-      <h2 className="text-heading-3">{t('communications')}</h2>
-      {props.actions.scheduler === false && <Alert variant="warning">{t('scheduler_off')}</Alert>}
+    <section className="grid min-w-0 gap-1 border-t border-border pt-4 text-body-sm @2xl:border-0 @2xl:pt-0">
+      <h2 className="text-heading-3 text-heading">{t('communications')}</h2>
       <details>
-        <summary className="cursor-pointer text-label text-primary">
+        <summary className="min-h-control cursor-pointer content-center text-label text-primary">
           {t('inbox_count', { count: inbox.length })}
         </summary>
         <Entries entries={inbox} onPlan={props.onPlan} />
       </details>
       {team && (
         <details>
-          <summary className="cursor-pointer text-label text-primary">
+          <summary className="min-h-control cursor-pointer content-center text-label text-primary">
             {t('team_messaging')}
           </summary>
           <div className="grid min-w-0 gap-3 pt-3">
@@ -393,12 +398,14 @@ export function CommunicationPanel(props: Props) {
           </div>
         </details>
       )}
-      <details>
-        <summary className="cursor-pointer text-label text-primary">
-          {t('notification_preferences')}
-        </summary>
-        <NotificationSettings {...props} />
-      </details>
+      {props.actions.scheduler === false &&
+        (teams.some((row) => row.rule) ? (
+          <Alert variant="warning">{t('scheduler_off')}</Alert>
+        ) : (
+          <p role="status" className="text-subtle-foreground">
+            {t('reminders_paused')}
+          </p>
+        ))}
     </section>
   );
 }

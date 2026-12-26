@@ -874,6 +874,7 @@
     "template_reminderText": "Text för automatiska påminnelser",
     "template_messageText": "Mall för teammeddelanden",
     "scheduler_off": "Aviseringstjänsten är avstängd. Gruppmeddelanden, svar och uppdateringar visas här. Automatiska påminnelser och aviseringar är pausade.",
+    "reminders_paused": "Automatiska påminnelser och aviseringar är pausade. Här kan du läsa meddelanden och uppdateringar.",
     "inbox_only": "Sparat i Mitt schema. Externa utskick är avstängda.",
     "frequency_limit": "Månadsgränsen har överskridits",
     "team_limit": "Teamets gräns har överskridits",

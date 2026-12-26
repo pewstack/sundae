@@ -874,6 +874,7 @@
     "template_reminderText": "Note de rappel automatique",
     "template_messageText": "Modèle de message d’équipe",
     "scheduler_off": "Le service de notification est désactivé. Messages de groupe, réponses et mises à jour restent accessibles ici. Les rappels et alertes automatiques sont suspendus.",
+    "reminders_paused": "Les rappels et alertes automatiques sont suspendus. Consultez vos messages et les mises à jour ici.",
     "inbox_only": "Enregistré dans Mon planning. Envoi externe désactivé.",
     "frequency_limit": "Limite mensuelle dépassée",
     "team_limit": "Limite de l’équipe dépassée",
