@@ -19,10 +19,15 @@ export type Download = {
   files: Map<string, Blob>;
   stale: boolean;
   annotations?: Annotation[];
-  pending?: AnnotationEdit[];
+  pending?: (AnnotationEdit & { conflict?: true })[];
+  /** Older downloads recorded a conflict without identifying the mark. */
   conflict?: boolean;
   generation?: string;
 };
+
+export function annotationKey(edit: AnnotationEdit) {
+  return `${edit.chart.revisionId}:${edit.id}`;
+}
 
 export function displaySettings(collection: Collection, preferences: Preferences): Preferences {
   return {
@@ -114,7 +119,10 @@ export function reconcile(download: Download, manifest: DownloadManifest): Downl
       unsynced.get(token) === revisionId ||
       (revisions.has(revisionId) && (mark.kind === 'note' || attachments.has(mark.attachmentId))),
   );
-  return { ...download, charts, files, annotations, pending, stale: changed(download, manifest) };
+  // The rejected edit may already have been pruned from an older download.
+  // Replay surviving edits with their original tokens to identify actual conflicts.
+  const { conflict: _legacyConflict, ...saved } = download;
+  return { ...saved, charts, files, annotations, pending, stale: changed(download, manifest) };
 }
 
 export function belongsTo(download: Download, scope: DownloadScope) {

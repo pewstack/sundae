@@ -1,31 +1,41 @@
+import { IntlProvider } from 'use-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page } from 'vitest/browser';
 import type { AnnotationEdit } from '../../Annotations';
 import type { CollectionDownloads, DownloadHost, SongsActions } from '../../contracts';
 import { finishedEdit, newEdit } from '../../Editing';
+import messages from '../../locales/en.json';
 import { defaultPreferences } from '../../Preferences';
 import { createCollection } from '../../Rehearsal';
+import { DownloadControls } from './DownloadControls';
 import {
   clearDownloads,
+  discardAnnotation,
   queueAnnotation,
   removeDownload,
   savedCollections,
   saveDownload,
+  updateDownloadedAnnotations,
   watchDownloads,
 } from './DownloadStore';
 
 async function setup() {
   const song = {
     ...finishedEdit(newEdit({ defaultName: 'Acoustic' })),
+    title: 'Daybreak',
     revisionId: 'old',
     revision: 1,
     publishedAt: '2026-01-01',
     publishedBy: 'Sam',
     archived: false,
   };
+  const another = { ...song, title: 'Sunset', revisionId: 'another' };
   const entry = { id: 'first', revisionId: song.revisionId, key: song.key };
-  const collection = { ...createCollection({ title: 'Friday' }), entries: [entry] };
+  const next = { id: 'next', revisionId: another.revisionId, key: another.key };
+  const collection = { ...createCollection({ title: 'Friday' }), entries: [entry, next] };
   const scope = { userId: 'sam', churchId: 'north', organizationId: 'org' };
-  const preferences = { ...defaultPreferences, capos: { first: 0 } };
+  const preferences = { ...defaultPreferences, capos: { first: 0, next: 0 } };
   const edit: AnnotationEdit = {
     chart: { revisionId: 'old', pin: { collectionId: collection.id, entryId: entry.id } },
     id: 'note',
@@ -33,12 +43,19 @@ async function setup() {
     previous: null,
     mark: { kind: 'note', section: null, color: 'blue', text: 'Count in' },
   };
+  const otherChart = {
+    revisionId: another.revisionId,
+    pin: { collectionId: collection.id, entryId: next.id },
+  };
   const manifest = {
     version: collection.version,
     preferences,
-    revisions: ['old'],
+    revisions: ['old', 'another'],
     attachments: [],
-    annotationTargets: [{ chart: edit.chart, pdfs: [] }],
+    annotationTargets: [
+      { chart: edit.chart, pdfs: [] },
+      { chart: otherChart, pdfs: [] },
+    ],
   };
   const check = vi.fn<DownloadHost['check']>().mockResolvedValue(manifest);
   const saveAnnotation = vi.fn<DownloadHost['saveAnnotation']>().mockResolvedValue('ok');
@@ -52,17 +69,16 @@ async function setup() {
     },
     file: vi.fn<CollectionDownloads['file']>(),
   };
-  const read = vi.fn<SongsActions['read']>().mockResolvedValue({
-    status: 'ok',
-    canEdit: false,
-    snapshot: {
-      charts: [song],
-      collections: [collection],
-      preferences,
-      pinnedIds: [],
-      arrangements: [],
-    },
-  });
+  const snapshot = {
+    charts: [song, another],
+    collections: [collection],
+    preferences,
+    pinnedIds: [],
+    arrangements: [],
+  };
+  const read = vi
+    .fn<SongsActions['read']>()
+    .mockResolvedValue({ status: 'ok', canEdit: false, snapshot });
   await saveDownload({ host, id: collection.id, read });
   async function current() {
     const [download] = await savedCollections(host);
@@ -75,7 +91,19 @@ async function setup() {
     const locks = await navigator.locks.query();
     return locks[state]?.some((lock) => lock.name?.includes(collection.id));
   }
-  return { host, check, saveAnnotation, edit, current, manifest, hasLock };
+  return {
+    host,
+    check,
+    saveAnnotation,
+    edit,
+    current,
+    manifest,
+    hasLock,
+    snapshot,
+    read,
+    collection,
+    otherChart,
+  };
 }
 
 async function queuedEdits() {
@@ -103,6 +131,87 @@ describe(queueAnnotation, () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await clearDownloads();
+  });
+
+  it('syncs independent marks in order across songs while a conflicting mark stays queued', async () => {
+    const { host, current, saveAnnotation, edit, second, otherChart } = await queuedEdits();
+    const other = { ...edit, id: 'other', token: 'other' };
+    const anotherSong = { ...edit, chart: otherChart, token: 'another' };
+    const update = { ...other, previous: other.token, token: 'update' };
+    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await queueAnnotation(host, await current(), other);
+    await queueAnnotation(host, await current(), anotherSong);
+    await queueAnnotation(host, await current(), update);
+    offline.mockRestore();
+    saveAnnotation.mockResolvedValueOnce('conflict');
+    syncOnce(host);
+    await expect.poll(current).toMatchObject({ pending: [{ ...edit, conflict: true }, second] });
+
+    const later = { ...edit, id: 'later', token: 'later' };
+    await queueAnnotation(host, await current(), later);
+    await expect.poll(current).toMatchObject({ pending: [{ ...edit, conflict: true }, second] });
+    expect(saveAnnotation.mock.calls.map(([, item]) => item)).toStrictEqual([
+      edit,
+      other,
+      anotherSong,
+      update,
+      later,
+    ]);
+  });
+
+  it('shows the latest local text and discards only that mark without writing to the server', async () => {
+    const { host, current, edit, saveAnnotation, snapshot, read, collection } = await queuedEdits();
+    saveAnnotation.mockResolvedValueOnce('conflict');
+    syncOnce(host);
+    await expect
+      .poll(current)
+      .toMatchObject({ pending: [{ conflict: true }, { token: 'second' }] });
+    const online = { ...edit, id: 'online', token: 'online' };
+    await updateDownloadedAnnotations(host, online);
+    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const other = { ...edit, id: 'other', token: 'other' };
+    await queueAnnotation(host, await current(), other);
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <DownloadControls host={host} collection={collection} snapshot={snapshot} read={read} />
+      </IntlProvider>,
+    );
+    const text = page.getByRole('textbox', { name: 'Performance note' });
+    await expect.element(page.getByText('Song 1 of 2 · Daybreak · v1')).toBeVisible();
+    await expect.element(text).toHaveValue('Count four');
+    await expect.element(text).toHaveAttribute('readonly');
+    await page.getByRole('button', { name: 'Discard local edits to this mark' }).click();
+    await expect.poll(current).toMatchObject({
+      pending: [other],
+      annotations: [{ token: online.token }, { token: other.token }],
+      stale: true,
+    });
+    expect(saveAnnotation).toHaveBeenCalledOnce();
+    await expect
+      .element(page.getByText(messages.Songs.annotation_sync_conflict))
+      .not.toBeInTheDocument();
+    const refresh = page.getByRole('button', { name: 'Refresh download' });
+    await expect.element(refresh).toBeDisabled();
+    offline.mockRestore();
+    syncOnce(host);
+    await expect.element(refresh).toBeEnabled();
+    expect(saveAnnotation.mock.calls.map(([, item]) => item)).toStrictEqual([edit, other]);
+  });
+
+  it('protects edits added in another tab after the conflict appeared', async () => {
+    const { host, current, saveAnnotation, second } = await queuedEdits();
+    saveAnnotation.mockResolvedValueOnce('conflict');
+    syncOnce(host);
+    await expect.poll(current).toMatchObject({ pending: [{ conflict: true }, second] });
+    const download = await current();
+    const third = { ...second, token: 'third', previous: second.token };
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await expect(queueAnnotation(host, download, third)).resolves.toBe('ok');
+    await expect(discardAnnotation({ host, download, edit: second })).resolves.toBeFalsy();
+    await expect(current()).resolves.toMatchObject({
+      pending: [{ conflict: true }, second, third],
+      annotations: [{ token: third.token }],
+    });
   });
 
   it('waits for the active sync on focus and reads the committed queue', async () => {

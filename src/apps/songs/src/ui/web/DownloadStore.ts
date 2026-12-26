@@ -7,6 +7,7 @@ import type {
   SongsActions,
 } from '../../contracts';
 import {
+  annotationKey,
   belongsTo,
   downloadFiles,
   collectFiles,
@@ -157,31 +158,68 @@ export async function updateDownloadedAnnotations(host: CollectionDownloads, edi
     const current = items.find(
       (item) => item.id === edit.id && item.revisionId === edit.chart.revisionId,
     );
-    if ((current?.token ?? null) === edit.previous && !copy.pending?.length) {
+    const pending = copy.pending?.some((item) => annotationKey(item) === annotationKey(edit));
+    if ((current?.token ?? null) === edit.previous && !pending) {
       // oxlint-disable-next-line no-await-in-loop -- Write one collection with its files at a time.
       await updateSaved(copy, { ...copy, annotations: applyAnnotation(items, edit) });
     }
   }
 }
 
+export async function discardAnnotation(options: {
+  host: DownloadHost;
+  download: Download;
+  edit: AnnotationEdit;
+}) {
+  const { host, download, edit } = options;
+  const markKey = annotationKey(edit);
+  return await changeSaved(download, (current) => {
+    const edits = current.pending?.filter((item) => annotationKey(item) === markKey);
+    // Never discard a newer edit made while the user was reviewing the conflict.
+    if (
+      host.account() !== current.scope.userId ||
+      !edits?.[0]?.conflict ||
+      edits.at(-1)?.token !== edit.token
+    ) {
+      return 'skip';
+    }
+    return {
+      ...current,
+      pending: current.pending?.filter((item) => annotationKey(item) !== markKey),
+      annotations: applyAnnotation(current.annotations ?? [], { ...edit, mark: null }),
+      stale: true,
+    };
+  });
+}
+
 async function replay(host: DownloadHost, download: Download) {
+  const blocked = new Set<string>();
   for (const edit of download.pending ?? []) {
+    const markKey = annotationKey(edit);
+    if (edit.conflict || blocked.has(markKey)) {
+      blocked.add(markKey);
+      continue;
+    }
     if (host.account() !== download.scope.userId) {
       return;
     }
     // oxlint-disable-next-line no-await-in-loop -- Each edit depends on its predecessor's token.
     const result = await host.saveAnnotation(download.scope, edit);
     // An enqueue can change the generation during the request. Only consume the
-    // acknowledged head of the live queue, preserving any edits appended to it.
+    // acknowledged head for this mark, preserving any edits appended to it.
     // oxlint-disable-next-line no-await-in-loop -- Commit progress before sending the next edit.
     const saved = await changeSaved(download, (current) => {
-      if (current.pending?.[0]?.token !== edit.token) {
+      const pending = current.pending ?? [];
+      const index = pending.findIndex((item) => annotationKey(item) === markKey);
+      const head = pending[index];
+      if (head?.token !== edit.token) {
         return 'skip';
       }
       if (result !== 'ok') {
-        return { ...current, conflict: true };
+        head.conflict = true;
+        return current;
       }
-      current.pending.shift();
+      pending.splice(index, 1);
       if (!edit.chart.pin) {
         current.annotations = current.annotations?.filter(
           (item) => item.revisionId !== edit.chart.revisionId || item.token !== edit.token,
@@ -189,8 +227,11 @@ async function replay(host: DownloadHost, download: Download) {
       }
       return current;
     });
-    if (!saved || result !== 'ok') {
+    if (!saved) {
       return;
+    }
+    if (result !== 'ok') {
+      blocked.add(markKey);
     }
   }
 }
@@ -205,6 +246,7 @@ async function recheck(host: DownloadHost, previous: Download) {
   }
   const next = reconcile(previous, access);
   const needsUpdate =
+    previous.conflict !== undefined ||
     previous.stale !== next.stale ||
     previous.charts.length !== next.charts.length ||
     previous.files.size !== next.files.size ||
@@ -213,9 +255,7 @@ async function recheck(host: DownloadHost, previous: Download) {
   if (needsUpdate && !(await updateSaved(previous, next))) {
     return;
   }
-  if (!next.conflict) {
-    await replay(host, next);
-  }
+  await replay(host, next);
 }
 
 async function checkDownloads(host: DownloadHost) {

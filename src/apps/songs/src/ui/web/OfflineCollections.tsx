@@ -230,7 +230,7 @@ export function OfflineCollections(props: { host: DownloadHost }) {
             }}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <DownloadStatus download={current} />
+            <DownloadStatus host={host} download={current} />
             <Button
               variant="ghost"
               onClick={async () => {

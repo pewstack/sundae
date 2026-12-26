@@ -176,6 +176,25 @@ describe(reconcile, () => {
     expect(next.pending).toStrictEqual([]);
   });
 
+  it('rechecks surviving edits without inheriting a legacy collection conflict', () => {
+    const saved = reconcile(
+      { ...annotated, conflict: true, pending },
+      { ...manifest, annotationTargets: [{ chart, pdfs: [part.id] }] },
+    );
+    expect(saved).not.toHaveProperty('conflict');
+    expect(saved.pending).toStrictEqual(pending);
+  });
+
+  it('drops the conflict with a withdrawn PDF and keeps other edits on the same chart', () => {
+    const note = { chart, id: 'two', token: 'third', previous: 'second', mark: null };
+    const saved = reconcile(
+      { ...annotated, pending: [{ ...item, chart, previous: null, conflict: true }, note] },
+      { ...manifest, attachments: [], annotationTargets: [{ chart, pdfs: [] }] },
+    );
+    expect(saved.annotations).toStrictEqual([]);
+    expect(saved.pending).toStrictEqual([note]);
+  });
+
   it('keeps unsynced PDF marks until access to their original revision ends', () => {
     const original = { revisionId: song.revisionId };
     const moved = { ...manifest, version: 3, revisions: ['new'], attachments: [] };
