@@ -12,7 +12,7 @@ During the pilot, Songs starts off for new churches. Once a deployment [offers S
 
 | Permission | What you can do |
 | --- | --- |
-| Read | Find and rehearse published music, open files and public collections, download a collection for offline use, print or export a chart and share member links. |
+| Read | Find and rehearse published music, open files and public collections, make private notes, download a collection for offline use, print or export a chart and share member links. |
 | Read and write | Also publish charts, manage arrangements, attach files and links and prepare collections. |
 
 Anyone opening a link needs their own access to the named church. Check the church before saving or sharing. Only use music you have permission to reproduce.
@@ -71,6 +71,19 @@ A score or recording stays in its original key. Changing the band’s key moves 
 
 Every collection using this version shows the same items. Making a collection private leaves the original library material available to its readers. Publishing another revision leaves the files with the earlier one. Add the parts that still apply to the new revision. To withdraw an item, use the trash button beside its name in the library and confirm **Remove**. This affects every appearance of that version. Restore archived songs before editing their files.
 
+## Mark your part
+
+Anyone with read access can add private marks in the library, a collection or **Stage mode**.
+
+1. Choose **Add private note** above the lyrics. Pick **Whole chart** for a reminder like “Count in four” or choose a numbered section for a cue like “Drop out after the second chorus”. Repeated choruses have separate numbers.
+2. Enter your **Performance note**, choose a color and select **Save mark**. Select the note to edit it, move it to another section or **Delete mark**. **Hide notes** clears the chart until you show them again.
+3. For an attached PDF, use the pen button beside its name in **Files**, or select the PDF name in **Stage mode**. Turn to the page you want and zoom in if needed. Choose **Text** and tap the page, or choose **Pen** or **Highlight** and drag. With the page focused, use the arrow keys to position text or draw a line. Hold Shift for larger steps.
+4. Choose **Save mark** after each stroke or text entry. Use **Edit mark** below the page to change a color, reposition text, redraw a stroke or delete it. Open the original file from **Files** for a clean copy.
+
+Your account can save up to 200 marks per published version in each church. Each note can contain 500 characters. Your cues follow the same section through key, capo, text size and column changes. All appearances of that version use your marks. A new publication starts clean. Choose **Published version** to revisit your older notes. Removing a PDF also removes its marks.
+
+Other musicians see their own notes when they open a shared link. Printing and ChordPro export omit private marks. The original PDF stays unchanged.
+
 ## Prepare and share a collection
 
 1. In **Collections**, choose **New collection** or **Duplicate collection**. Both start **Private**, so only you can see them. A duplicate keeps the original order, keys and revisions.
@@ -86,9 +99,11 @@ Private collections stay private. If you rejoin with the same account and regain
 ## Download a collection for offline use
 
 1. On a personal device, sign in while connected. In **Songs → Collections**, choose the collection and set your capo, chord visibility and text size. On a phone, return to the collection list.
-2. Choose **Download for offline use**. Wait for **Available offline** and review the saved time and approximate size. The download includes the order, repeated entries, their pinned versions and saved keys, your display settings and accessible PDFs and recordings. External links need a connection. Check any missing charts or files and use **Refresh download** to fetch a new copy.
+2. Choose **Download for offline use**. Wait for **Available offline** and review the saved time and approximate size. The download includes the order, repeated entries, their pinned versions and saved keys, your display settings, private marks and accessible PDFs and recordings. External links need a connection. Check any missing charts or files and use **Refresh download** to fetch a new copy.
 3. Bookmark this church’s **Collections** page. Test it in airplane mode by reloading the bookmark in the same browser and language. Select a downloaded collection and song, open your files and enter **Stage mode**. Display adjustments in the offline reader last for that visit.
 4. When you reconnect, finish the song before choosing **Open online**. Songs checks access and marks outdated downloads while you keep reading the same chart. Use **Refresh download** to adopt the current order, versions, keys, settings and files. **Remove download** deletes only your local copy.
+
+You can edit marks while reading a downloaded collection offline. Reconnect in the same browser and wait for the pending message to disappear before signing out or removing the download. Either action discards unsynced changes. If another device changed the same mark, Songs keeps your local copy and shows a warning. Make a separate copy of your edits before removing and downloading the collection again. **Refresh download** brings in changes made on other devices.
 
 Use HTTPS and allow site storage. Downloads occupy space in this browser profile. Anyone using the profile while you’re signed in could see them. Signing out clears downloads. The offline reader needs the account marker saved at download time, which expires with the session. Removed permissions and withdrawn material can only be detected when the browser can reach Sundae again. Clearing site data or running low on space can also remove downloads. Keep a permitted backup for a performance.
 

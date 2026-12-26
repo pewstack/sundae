@@ -1,4 +1,6 @@
 import * as z from 'zod';
+import { colors, maxNoteLength, maxStrokePoints } from '../Annotations';
+import type { AnnotationEdit } from '../Annotations';
 import { attachmentFormat, referenceUrl } from '../Attachments';
 import { chartSections, keys } from '../Chart';
 import type { AttachmentChange, ChartTarget, SongsChange } from '../contracts';
@@ -49,6 +51,43 @@ export const chartTargetSchema = z.strictObject({
   revisionId: id,
   pin: z.strictObject({ collectionId: id, entryId: id }).optional(),
 }) satisfies z.ZodType<ChartTarget>;
+
+const coordinate = z.int().min(0).max(10_000);
+const point = z.tuple([coordinate, coordinate]);
+const color = z.enum(colors);
+const pageMark = { attachmentId: id, page: z.int32().positive(), color };
+
+export const annotationEditSchema = z
+  .strictObject({
+    chart: chartTargetSchema,
+    id,
+    previous: id.nullable(),
+    token: id,
+    mark: z
+      .discriminatedUnion('kind', [
+        z.strictObject({
+          kind: z.literal('note'),
+          color,
+          section: version.nullable(),
+          text: text(maxNoteLength).trim().min(1),
+        }),
+        z.strictObject({
+          ...pageMark,
+          kind: z.literal('text'),
+          point,
+          text: text(maxNoteLength).trim().min(1),
+        }),
+        z.strictObject({
+          ...pageMark,
+          kind: z.enum(['pen', 'highlight']),
+          points: z.array(point).min(2).max(maxStrokePoints),
+        }),
+      ])
+      .nullable(),
+  })
+  .refine(
+    (edit) => edit.previous !== edit.token && (edit.previous !== null || edit.mark !== null),
+  ) satisfies z.ZodType<AnnotationEdit>;
 
 export const songEditSchema = z.object({
   id,

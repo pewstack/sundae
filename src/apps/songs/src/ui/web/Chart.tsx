@@ -180,6 +180,7 @@ export function Chart(props: {
   chords: boolean;
   large?: boolean;
   section?: number;
+  renderNotes?: (section: number) => React.ReactNode;
   library?: boolean;
 }) {
   const sections = useChartSections(props.chart);
@@ -212,6 +213,7 @@ export function Chart(props: {
                   library={props.library}
                 />
               )}
+              {props.renderNotes?.(section.position)}
               <div
                 className={cn(
                   'space-y-1 text-chart-lyric leading-relaxed dark:text-stage-lyric print:[&_p]:break-inside-avoid',

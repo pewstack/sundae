@@ -6,6 +6,35 @@ export const downloadHost: DownloadHost = {
       .split('; ')
       .find((pair) => pair.startsWith('sundae.songs='))
       ?.slice('sundae.songs='.length),
+  saveAnnotation: async (scope, edit) => {
+    const response = await fetch('/api/songs/annotations', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Organization-Id': scope.organizationId,
+        'X-Church-Id': scope.churchId,
+        'X-User-Id': scope.userId,
+      },
+      body: JSON.stringify(edit),
+    });
+    switch (response.status) {
+      case 204: {
+        return 'ok';
+      }
+      case 409: {
+        return 'conflict';
+      }
+      case 400: {
+        return 'invalid';
+      }
+      case 403: {
+        return 'unavailable';
+      }
+      default: {
+        throw new Error('Annotation save failed');
+      }
+    }
+  },
   check: async ({ scope, collection, preparing }) => {
     const response = await fetch('/api/songs/offline', {
       cache: 'no-store',
@@ -38,7 +67,7 @@ export const downloadHost: DownloadHost = {
   },
 };
 
-export async function prepareReader() {
+export async function prepareReader(assets: string[]) {
   const scope = window.location.pathname;
   const script = `/api/songs/worker?scope=${encodeURIComponent(scope)}`;
   const registration = await navigator.serviceWorker.register(script, { scope });
@@ -52,7 +81,7 @@ export async function prepareReader() {
     throw new Error('Reader unavailable');
   }
 
-  const urls = new Set<string>();
+  const urls = new Set(assets);
   for (const element of page.querySelectorAll('script[src], link[href]')) {
     const source = element.getAttribute('src') ?? element.getAttribute('href');
     if (source?.startsWith('/_next/static/')) {

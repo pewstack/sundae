@@ -163,12 +163,12 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | <a id="s009"></a>**S009. My chart edits** *(individual)*<br>Save permitted substitutions and reminders against a revision. Compare with the team chart and flag updated passages. | Unscheduled | Proposed |
 | <a id="s087"></a>**S087. Stage mode**<br>Open a high-contrast chart in one tap. Adjust text size, disable motion and optionally keep the screen awake. | [M3](./roadmap.md#m3)<br>Read on stage | Implemented |
 | <a id="s088"></a>**S088. Live navigation**<br>Navigate pages, sections and songs by touch or keyboard. Preview the next song and key. Preserve position on exit. | [M3](./roadmap.md#m3)<br>Manual jumps | Implemented |
-| <a id="s089"></a>**S089. Private cues**<br>Anchor private notes to sections through key and font changes. Omit them from shared copies by default. | [M6](./roadmap.md#m6) | Proposed |
+| <a id="s089"></a>**S089. Private cues**<br>Anchor private notes to sections through key and font changes. Omit them from shared copies by default. | [M6](./roadmap.md#m6)<br>Private chart and section notes | Implemented |
 | <a id="s090"></a>**S090. Hands-free control**<br>Map and test pedals or keys for navigation, scrolling, playback and jumps. | [M6](./roadmap.md#m6) | Proposed |
 | <a id="s091"></a>**S091. Page and scroll modes**<br>Choose pages, columns, screen fit or timed scrolling with speed, pause, resume and manual control. | Unscheduled | Proposed |
 | <a id="s092"></a>**S092. Offline preparation**<br>Download permitted charts, collection order and media. Show missing files, storage and last sync. Verify playback in airplane mode. | [M6](./roadmap.md#m6)<br>Browser downloads | Implemented |
-| <a id="s093"></a>**S093. Safe reconnection**<br>Avoid replacing charts mid-song. Reconcile notes, flag revisions and remove expired access on reconnect. Explain offline limits. | [M6](./roadmap.md#m6)<br>Access checks and stale downloads | Implemented |
-| <a id="s094"></a>**S094. PDF markup**<br>Crop, rotate, zoom, draw, highlight, type and link repeats. Tie markings to the page and revision. | Unscheduled | Proposed |
+| <a id="s093"></a>**S093. Safe reconnection**<br>Avoid replacing charts mid-song. Reconcile notes, flag revisions and remove expired access on reconnect. Explain offline limits. | [M6](./roadmap.md#m6)<br>Access checks, stale downloads and private mark sync | Implemented |
+| <a id="s094"></a>**S094. PDF markup**<br>Crop, rotate, zoom, draw, highlight, type and link repeats. Tie markings to the page and revision. | [M6](./roadmap.md#m6)<br>Zoom, draw, highlight and type | Implemented |
 | <a id="s096"></a>**S096. Stage equipment** *(organization)*<br>Configure and disable MIDI triggers for song selection, patches, backing tracks and lighting. | Unscheduled | Research |
 | <a id="s117"></a>**S117. Device and language support**<br>Support phones, tablets, desktops, keyboards and screen readers. Test French and English lyrics and controls at 320 px and 200% zoom. | [M2](./roadmap.md#m2) | In progress |
 

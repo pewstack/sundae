@@ -1,3 +1,4 @@
+export { saveAnnotation } from './Annotations';
 export { canReadSongFile, changeSongAttachment } from './Attachments';
 export { canReadChart } from './CanReadChart';
 export { changeSongs } from './ChangeSongs';

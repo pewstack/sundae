@@ -43,14 +43,14 @@ export function useRevision(current: Song, revisionId: string) {
     current,
   );
   if (revisionId === current.revisionId) {
-    return current;
+    return { song: current };
   }
   if (!result) {
-    return result;
+    return { song: result };
   }
   return result.type === 'revision' &&
     result.song?.songId === current.songId &&
     result.song.revisionId === revisionId
-    ? result.song
-    : null;
+    ? { song: result.song, annotations: result.annotations }
+    : { song: null };
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Annotation } from './Annotations';
 import type { Collection, Song, SongAttachment } from './contracts';
 import {
   belongsTo,
@@ -138,6 +139,29 @@ describe(reconcile, () => {
       preferences: { ...preferences, large: false },
     });
     expect(next).toMatchObject({ stale: true, collection, preferences });
+  });
+
+  it('flags remote edits and removes private marks and queued changes with withdrawn pages', () => {
+    const item: Annotation = {
+      revisionId: song.revisionId,
+      id: 'one',
+      token: 'first',
+      mark: {
+        kind: 'text',
+        page: 2,
+        color: 'red',
+        attachmentId: part.id,
+        point: [50, 50],
+        text: 'Solo',
+      },
+    };
+    const annotated = { ...download, annotations: [item] };
+    expect(changed(annotated, { ...manifest, annotationTokens: ['first'] })).toBeFalsy();
+    expect(changed(annotated, { ...manifest, annotationTokens: ['second'] })).toBeTruthy();
+    const pending = [{ ...item, chart: { revisionId: item.revisionId }, previous: null }];
+    const next = reconcile({ ...annotated, pending }, { ...manifest, attachments: ['link'] });
+    expect(next.annotations).toStrictEqual([]);
+    expect(next.pending).toStrictEqual([]);
   });
 
   it('discards withdrawn files and revisions', () => {

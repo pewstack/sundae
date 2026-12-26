@@ -99,6 +99,29 @@ async function checkWidth(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 }
 
+// A real two-page PDF, including byte offsets, so the offline test exercises the renderer.
+function scorePdf() {
+  const page =
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Resources << >> /Contents 5 0 R >>';
+  const content = '40 250 320 2 re f';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    page,
+    page,
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let pdf = '%PDF-1.6\n';
+  let xref = 'xref\n0 6\n0000000000 65535 f \n';
+  for (const [index, object] of objects.entries()) {
+    xref += `${String(pdf.length).padStart(10, '0')} 00000 n \n`;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  }
+  return Buffer.from(
+    `${pdf}${xref}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF`,
+  );
+}
+
 async function attachPdf(page: Page) {
   await page.getByRole('button', { name: 'Add file or link' }).click();
   const dialog = page.getByRole('dialog');
@@ -106,7 +129,7 @@ async function attachPdf(page: Page) {
   await dialog.getByLabel('File', { exact: true }).setInputFiles({
     name: 'part.pdf',
     mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF-1.6\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF'),
+    buffer: scorePdf(),
   });
   await dialog.getByRole('button', { name: 'Add file or link' }).click();
   const part = page.getByRole('link', { name: /Piano part/u });
@@ -117,6 +140,111 @@ async function attachPdf(page: Page) {
   }
   return url;
 }
+
+test.describe('Private annotations', () => {
+  test('keeps private notes with a section across keys, layouts, stage and print', async ({
+    page,
+  }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    const dialog = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Add private note' }).click();
+    await dialog.getByLabel('Note location').selectOption('1');
+    await dialog.getByLabel('Performance note').fill('Mute strings');
+    await dialog.getByRole('button', { name: 'Save mark' }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await page.getByLabel('Key', { exact: true }).selectOption('A');
+    await page.getByLabel('Capo', { exact: true }).selectOption('2');
+    await page.getByRole('button', { name: 'Large text' }).click();
+    const chorus = page.locator('article section').filter({ hasText: 'Final chorus' });
+    await expect(chorus.getByText('Mute strings')).toBeVisible();
+    await page.emulateMedia({ media: 'print' });
+    await expect(chorus.getByText('Mute strings')).toBeHidden();
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    await dialog.getByRole('button', { name: /Verse 1/u }).click();
+    await expect(dialog.getByText('Mute strings')).toBeHidden();
+    await dialog.getByRole('button', { name: /Final chorus/u }).click();
+    await dialog.getByText('Mute strings').click();
+    await page.getByLabel('Performance note').fill('Let it ring');
+    await page.getByRole('button', { name: 'Save mark' }).click();
+    await expect(dialog.getByText('Let it ring')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await chorus.getByText('Let it ring').click();
+    await dialog.getByRole('button', { name: 'Delete mark' }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Add private note' })).toBeVisible();
+    await expect(page.getByText('Let it ring')).toHaveCount(0);
+  });
+
+  test('reopens private PDF markup offline and syncs edits from stage', async ({ page }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await attachPdf(page);
+    const markup = page.getByRole('button', { name: 'Mark up Piano part' });
+    const dialog = page.getByRole('dialog', { name: 'Piano part' });
+    const next = dialog.getByRole('button', { name: 'Next page' });
+    await markup.click();
+    await next.click();
+    await expect(dialog.locator('canvas')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Text', exact: true }).click();
+    await dialog.getByLabel('Performance note').fill('Solo');
+    await dialog
+      .getByRole('button', { name: /Tap to place/u })
+      .click({ position: { x: 120, y: 120 } });
+    await dialog.getByRole('button', { name: 'Save mark' }).click();
+    await expect(dialog.getByRole('button', { name: /Edit mark 1/u })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await prepareCollection(page, ['Daybreak']);
+    await page.getByRole('button', { name: 'Download for offline use' }).click();
+    await expect(page.getByText('Available offline')).toBeVisible();
+    await page.context().setOffline(true);
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.reload();
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    await markup.click();
+    await expect(dialog.locator('canvas')).toBeVisible();
+    await expect(dialog.getByText('Solo')).toHaveCount(0);
+    await next.click();
+    await expect(dialog.getByText('Solo', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Zoom in' }).click();
+    await dialog.getByRole('button', { name: /Edit mark 1/u }).click();
+    await dialog.getByLabel('Performance note').fill('Duet');
+    await dialog.getByRole('button', { name: 'Save mark' }).click();
+    await expect(dialog.getByRole('button', { name: /Edit mark 1.*Duet/u })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Highlight' }).click();
+    const surface = dialog.getByRole('button', { name: /Tap to place/u });
+    await surface.press('ArrowRight');
+    await surface.press('ArrowRight');
+    await dialog.getByRole('button', { name: 'Save mark' }).click();
+    await expect(dialog.locator('polyline')).toHaveCount(1);
+    await checkWidth(page);
+    await page.reload();
+    await expect(page.getByText(/Private edits saved/u)).toBeVisible();
+    await markup.click();
+    await next.click();
+    await expect(dialog.getByText('Duet', { exact: true })).toBeVisible();
+    await expect(dialog.locator('polyline')).toHaveCount(1);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await page.context().setOffline(false);
+    await expect(page.getByText(/Private edits saved/u)).toBeHidden();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'Open online' }).click();
+    await expect(page.getByRole('button', { name: 'Refresh download' })).toBeVisible();
+    await markup.click();
+    await next.click();
+    await expect(dialog.getByText('Duet', { exact: true })).toBeVisible();
+    await expect(dialog.locator('polyline')).toHaveCount(1);
+    await dialog.getByRole('button', { name: /Edit mark .*Highlight/u }).click();
+    await dialog.getByRole('button', { name: 'Delete mark' }).click();
+    await expect(dialog.locator('polyline')).toHaveCount(0);
+    await expect(dialog.getByText('Duet', { exact: true })).toBeVisible();
+  });
+});
 
 test.describe('Offline collections', () => {
   test('reopens downloaded pins and files after a reload and keeps stage mode steady on reconnect', async ({

@@ -1,10 +1,11 @@
 import { Button } from '@sundae/design-system/components/button';
 import { CloudDownloadIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Collection, CollectionDownloads, SongsActions, SongsSnapshot } from '../../contracts';
 import { belongsTo, changed, displaySettings, downloadFiles, missingItems } from '../../Downloads';
 import type { Download } from '../../Downloads';
+import { AnnotationContext } from './AnnotationLayer';
 import { observeDownloads, removeDownload, savedCollections, saveDownload } from './DownloadStore';
 
 export function DownloadStatus(props: { download: Download; stale?: boolean }) {
@@ -27,6 +28,11 @@ export function DownloadStatus(props: { download: Download; stale?: boolean }) {
                 : 'download_ready',
             )}
       </strong>
+      {!!download.pending?.length && (
+        <span className="print:hidden">
+          {t(download.conflict ? 'annotation_sync_conflict' : 'annotation_pending')}
+        </span>
+      )}
       <span className="text-caption text-subtle-foreground">
         {format.dateTime(download.savedAt, { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
         {format.number(bytes, { style: 'unit', unit: 'byte', notation: 'compact' })}
@@ -60,6 +66,7 @@ export function DownloadControls(props: {
   const [failed, setFailed] = useState(false);
   const { host, collection, snapshot } = props;
   const { id } = collection;
+  const layer = use(AnnotationContext);
   useEffect(() => {
     async function update() {
       const downloads = await savedCollections(host).catch(() => null);
@@ -78,6 +85,7 @@ export function DownloadControls(props: {
     saved &&
     changed(saved, {
       version: collection.version,
+      annotationTokens: layer?.items.map((item) => item.token),
       revisions: collection.entries.map((entry) => entry.revisionId),
       preferences: displaySettings(collection, snapshot.preferences),
       attachments: downloadFiles(snapshot.charts).map((item) => item.id),
@@ -105,7 +113,7 @@ export function DownloadControls(props: {
         <Button
           className="flex-1"
           variant="outline"
-          disabled={pending || !collection.entries.length}
+          disabled={pending || !collection.entries.length || Boolean(saved?.pending?.length)}
           onClick={() => {
             void change();
           }}
