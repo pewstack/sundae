@@ -512,6 +512,57 @@ test.describe('Planner', () => {
     await reader.close();
   });
 
+  test('keeps the director cue and both items in view while backstage notes scroll', async ({
+    page,
+  }) => {
+    await startPlanning(page);
+    await createDraft(page);
+    const title = 'Welcome, announcements and community news';
+    const next = 'Call to worship and prayer';
+    await page.getByRole('button', { name: 'Add item' }).press('Enter');
+    const item = orderEditor(page);
+    await item.getByLabel('Title', { exact: true }).fill(title);
+    await item.getByLabel(/Duration/u).fill('5');
+    await item.getByLabel('Entrance cue').fill('Bring up the house lights. '.repeat(5));
+    await item.getByText('More options').press('Enter');
+    await item.getByLabel('Technical notes').fill('Switch to camera two. '.repeat(60));
+    await saveChanges(page);
+    await addItem(page, { title: next, duration: '3' });
+    await page.getByRole('button', { name: 'Member preview' }).click();
+    await approve(page, 'Publish plan');
+    await page.getByRole('tab', { name: 'Live', exact: true }).click();
+    const live = page.getByRole('tabpanel', { name: 'Live' });
+    await live.getByRole('button', { name: 'Start service' }).click();
+    await live.getByRole('textbox', { name: 'Send backstage cue' }).fill('Open mic two');
+    await live.getByRole('button', { name: 'Send backstage cue' }).click();
+    const popup = page.waitForEvent('popup');
+    await live.getByRole('link', { name: 'Backstage monitor' }).click();
+    const monitor = await popup;
+    const cue = monitor.getByRole('status').filter({ hasText: 'Open mic two' });
+    const notes = monitor.getByRole('region', { name: 'Notes' });
+    await expect(notes).toContainText(/Bring up the house lights.*Switch to camera two/u);
+    // Resize the same display while the service is running.
+    /* oxlint-disable no-await-in-loop */
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 320, height: 640 },
+      { width: 640, height: 320 },
+    ]) {
+      await monitor.setViewportSize(viewport);
+      await expect(cue).toBeInViewport({ ratio: 1 });
+      await expect(monitor.getByRole('timer')).toBeInViewport({ ratio: 1 });
+      await expect(monitor.getByRole('heading', { name: title })).toBeInViewport({ ratio: 1 });
+      await expect(monitor.getByRole('heading', { name: next })).toBeInViewport({ ratio: 1 });
+    }
+    /* oxlint-enable no-await-in-loop */
+    await notes.press('End');
+    await expect
+      .poll(async () => await notes.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    await expect(cue).toBeInViewport({ ratio: 1 });
+    await monitor.close();
+  });
+
   test('runs Live across a phone, a director and a dedicated confidence monitor', async ({
     page,
     browser,

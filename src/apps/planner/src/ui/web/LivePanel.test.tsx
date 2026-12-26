@@ -122,9 +122,12 @@ async function displayScreen(display: 'backstage' | 'confidence') {
 }
 
 describe(LiveMonitor, () => {
-  it('displays the current production cue and response backstage', async () => {
+  it('places the director cue ahead of the next item and scrollable backstage notes', async () => {
     const screen = await displayScreen('backstage');
-    await expect.element(screen).toHaveTextContent(/Open mic.*Spotlight.*Stand by.*Ready/u);
+    await expect.element(screen).toHaveTextContent(/Welcome.*0:50.*Stand by.*Reading.*Ready/u);
+    const notes = screen.getByRole('region', { name: 'Notes' });
+    await expect.element(notes).toHaveTextContent(/Sam · Ready.*Open mic.*Spotlight/u);
+    await expect.element(notes.getByRole('status')).not.toBeInTheDocument();
   });
 
   it('omits cues and responses on the confidence monitor', async () => {
