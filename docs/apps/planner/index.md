@@ -352,8 +352,6 @@ Individual requests and reminders use your saved notification language or the co
 
 Open **Services → Compare weeks**. The table starts with four weeks from today in the church time zone. People with draft read access see drafts. Everyone else sees approved plans. Each plan has its own column with its local date and all service times. Cancelled plans carry a label. Archived plans are absent.
 
-![Compare weeks shows four Sundays. Slides is open on May 9 and May 30. The May 23 response and May 30 closing song slots are unfilled.](./overview.png)
-
 ### Choose dates and rows
 
 - Select **Service type**. In **Filters**, set **From** and **Through** (up to 366 days inclusive), then **Apply filters**. The arrows beside the range move a whole period. **Compare with previous period** adds the preceding period of equal length.
