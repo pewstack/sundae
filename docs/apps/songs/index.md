@@ -12,7 +12,7 @@ During the pilot, Songs starts off for new churches. Once a deployment [offers S
 
 | Permission | What you can do |
 | --- | --- |
-| Read | Find and rehearse published music, open files and public collections, print or export a chart and share member links. |
+| Read | Find and rehearse published music, open files and public collections, download a collection for offline use, print or export a chart and share member links. |
 | Read and write | Also publish charts, manage arrangements, attach files and links and prepare collections. |
 
 Anyone opening a link needs their own access to the named church. Check the church before saving or sharing. Only use music you have permission to reproduce.
@@ -82,6 +82,15 @@ Every collection using this version shows the same items. Making a collection pr
 If the owner leaves the church or deletes their account, a church administrator can select the public collection and choose **Take ownership**. The collection stays public with the same link, song order, keys and revisions. The new owner can change visibility under **Edit collection**.
 
 Private collections stay private. If you rejoin with the same account and regain Songs access, you can open yours again. Deleting your account makes them inaccessible to everyone, including administrators.
+
+## Download a collection for offline use
+
+1. On a personal device, sign in while connected. In **Songs → Collections**, choose the collection and set your capo, chord visibility and text size. On a phone, return to the collection list.
+2. Choose **Download for offline use**. Wait for **Available offline** and review the saved time and approximate size. The download includes the order, repeated entries, their pinned versions and saved keys, your display settings and accessible PDFs and recordings. External links need a connection. Check any missing charts or files and use **Refresh download** to fetch a new copy.
+3. Bookmark this church’s **Collections** page. Test it in airplane mode by reloading the bookmark in the same browser and language. Select a downloaded collection and song, open your files and enter **Stage mode**. Display adjustments in the offline reader last for that visit.
+4. When you reconnect, finish the song before choosing **Open online**. Songs checks access and marks outdated downloads while you keep reading the same chart. Use **Refresh download** to adopt the current order, versions, keys, settings and files. **Remove download** deletes only your local copy.
+
+Use HTTPS and allow site storage. Downloads occupy space in this browser profile. Anyone using the profile while you’re signed in could see them. Signing out clears downloads. The offline reader needs the account marker saved at download time, which expires with the session. Removed permissions and withdrawn material can only be detected when the browser can reach Sundae again. Clearing site data or running low on space can also remove downloads. Keep a permitted backup for a performance.
 
 ## Read or print your part
 

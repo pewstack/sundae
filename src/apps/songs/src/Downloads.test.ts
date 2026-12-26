@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import type { Collection, Song, SongAttachment } from './contracts';
+import {
+  belongsTo,
+  changed,
+  collectFiles,
+  downloadContent,
+  missingItems,
+  reconcile,
+} from './Downloads';
+import type { Download } from './Downloads';
+import { finishedEdit, newEdit } from './Editing';
+import { createCollection } from './Rehearsal';
+
+const part: SongAttachment = {
+  id: 'pdf',
+  revisionId: 'old',
+  name: 'Score',
+  key: 'G',
+  source: { kind: 'pdf', size: 5, contentType: 'application/pdf', objectKey: 'score' },
+};
+const link: SongAttachment = {
+  ...part,
+  id: 'link',
+  name: 'Video',
+  source: { kind: 'link', url: 'https://example.org/' },
+};
+const recording: SongAttachment = {
+  ...part,
+  id: 'mp3',
+  name: 'Guide',
+  source: { kind: 'audio', size: 3, contentType: 'audio/mpeg', objectKey: 'guide' },
+};
+const song: Song = {
+  ...finishedEdit(newEdit({ defaultName: 'Acoustic' })),
+  title: 'Daybreak',
+  chart: '[G]Rise',
+  archived: true,
+  revisionId: 'old',
+  revision: 1,
+  publishedAt: '2026-01-01T12:00:00Z',
+  publishedBy: 'Sam',
+  attachments: [part, recording, link],
+};
+const collection: Collection = {
+  ...createCollection({ title: 'Friday' }),
+  entries: [
+    { id: 'first', revisionId: 'old', key: 'A' },
+    { id: 'repeat', revisionId: 'old', key: 'G' },
+  ],
+};
+const pdf = new Blob(['%PDF-'], { type: 'application/pdf' });
+const preferences = { large: true, chords: false, capos: { first: 2, repeat: 0 } };
+const download: Download = {
+  path: '/north/songs/collections',
+  savedAt: 1,
+  collection,
+  preferences,
+  charts: [song],
+  scope: { userId: 'sam', churchId: 'north', organizationId: 'org' },
+  files: new Map([[part.id, pdf]]),
+  stale: false,
+};
+const manifest = {
+  preferences,
+  version: collection.version,
+  revisions: ['old'],
+  attachments: ['link', 'mp3', 'pdf'],
+};
+
+describe(downloadContent, () => {
+  it('keeps only the selected rehearsal, pinned revisions and relevant settings', () => {
+    const snapshot = {
+      charts: [song, { ...song, revisionId: 'latest' }],
+      collections: [createCollection({ title: 'Private' }), collection],
+      preferences: { ...preferences, capos: { first: 2, other: 5 }, favorites: ['secret'] },
+      pinnedIds: [],
+      arrangements: [],
+    };
+    expect(downloadContent(snapshot, collection.id)).toStrictEqual({
+      charts: [song],
+      collection,
+      preferences,
+    });
+    expect(downloadContent(snapshot, 'missing')).toBeNull();
+  });
+
+  it('matches the complete account and church scope', () => {
+    expect(belongsTo(download, download.scope)).toBeTruthy();
+    for (const field of Object.keys(download.scope)) {
+      expect(belongsTo(download, { ...download.scope, [field]: 'other' })).toBeFalsy();
+    }
+  });
+});
+
+describe(collectFiles, () => {
+  it('fetches each upload once with an exact pin and excludes external links', async () => {
+    const requests: string[] = [];
+    const files = await collectFiles({
+      ...download,
+      read: async (item, entry) => {
+        requests.push(`${entry}/${item.id}`);
+        return await Promise.resolve(
+          item.id === part.id ? pdf : new Blob(['MP3'], { type: 'audio/mpeg' }),
+        );
+      },
+    });
+    expect(requests).toStrictEqual(['first/pdf', 'first/mp3']);
+    expect([...files.keys()]).toStrictEqual(['pdf', 'mp3']);
+    expect(missingItems({ ...download, files })).toStrictEqual({
+      entries: [],
+      files: [],
+      links: [link],
+    });
+  });
+
+  it('reports absent pins, failed requests and damaged files', async () => {
+    const files = await collectFiles({
+      ...download,
+      read: async (item) => {
+        if (item.id === 'mp3') {
+          throw new Error('Offline');
+        }
+        return await Promise.resolve(pdf.slice(0, 2, pdf.type));
+      },
+    });
+    expect(missingItems({ ...download, files }).files).toStrictEqual([part, recording]);
+    expect(missingItems({ ...download, charts: [] }).entries).toStrictEqual([1, 2]);
+  });
+});
+
+describe(reconcile, () => {
+  it('flags new settings and versions without adopting them', () => {
+    expect(changed(download, manifest)).toBeFalsy();
+    expect(changed(download, { ...manifest, version: 3 })).toBeTruthy();
+    const next = reconcile(download, {
+      ...manifest,
+      preferences: { ...preferences, large: false },
+    });
+    expect(next).toMatchObject({ stale: true, collection, preferences });
+  });
+
+  it('discards withdrawn files and revisions', () => {
+    const next = reconcile(download, { ...manifest, attachments: ['link'] });
+    expect(next.stale).toBeTruthy();
+    expect(next.files.size).toBe(0);
+    expect(next.charts[0]?.attachments).toStrictEqual([link]);
+    expect(
+      reconcile(download, { ...manifest, revisions: [], attachments: [] }).charts,
+    ).toStrictEqual([]);
+  });
+});

@@ -118,6 +118,149 @@ async function attachPdf(page: Page) {
   return url;
 }
 
+test.describe('Offline collections', () => {
+  test('reopens downloaded pins and files after a reload and keeps stage mode steady on reconnect', async ({
+    page,
+    browser,
+  }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await attachPdf(page);
+    await publish(page, 'Evening');
+    await prepareCollection(page, ['Daybreak', 'Evening', 'Daybreak']);
+    const first = page.getByRole('button', { name: /^1 Daybreak/u });
+    await first.click();
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('combobox', { name: 'Key', exact: true }).selectOption('A');
+    await page.getByRole('button', { name: 'Save to this collection' }).click();
+    await expect(page.getByRole('button', { name: 'Save to this collection' })).toBeHidden();
+    await page.getByRole('combobox', { name: 'Capo' }).selectOption('2');
+    const prepare = page.getByRole('button', { name: 'Download for offline use' });
+    await prepare.click();
+    const available = page.getByText('Available offline', { exact: true });
+    await expect(available).toBeVisible();
+
+    const context = page.context();
+    const leader = await browser.newPage({ storageState: await context.storageState() });
+    await leader.goto(page.url());
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Offline collections' })).toBeVisible();
+    await expect(page.getByText('G shapes · Capo 2 · Sounds in A')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit collection' })).toHaveCount(0);
+    await page.getByText('Different key from A (1)').click();
+    const file = page.getByRole('link', { name: /Piano part/u });
+    await expect(file).toHaveAttribute('href', /^blob:/u);
+    const contents = await file.evaluate(async (link: HTMLAnchorElement) => {
+      const response = await fetch(link.href);
+      return await response.text();
+    });
+    expect(contents).toContain('%PDF-');
+    await page.setViewportSize({ width: 320, height: 720 });
+    await checkWidth(page);
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    const stage = page.getByRole('dialog');
+    await expect(stage).toContainText('Next · Evening');
+    await leader.getByRole('button', { name: 'Options for Evening' }).click();
+    await leader.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect(leader.getByRole('button', { name: /^1 Evening/u })).toBeVisible();
+    await leader.close();
+    await context.setOffline(false);
+    await expect(page.getByText('Download out of date')).toBeAttached();
+    await expect(stage).toContainText('Next · Evening');
+    await page.keyboard.press('ArrowRight');
+    await expect(stage.getByRole('heading', { name: 'Evening' })).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(stage).toContainText('G shapes · Capo 0 · Sounds in G');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'Open online' }).click();
+    await page.getByRole('button', { name: 'Refresh download' }).click();
+    await expect(available).toBeVisible();
+    await page.getByRole('button', { name: 'Remove download' }).click();
+    await expect(prepare).toBeVisible();
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText(/No download available/u)).toBeVisible();
+    await expect(page.getByText(/Daybreak/u)).toHaveCount(0);
+  });
+
+  test('reports missing uploads and clears downloaded charts on sign out', async ({ page }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await attachPdf(page);
+    await prepareCollection(page, ['Daybreak']);
+    await page.route(
+      '**/api/storage/**',
+      async (route) => {
+        await route.fulfill({ status: 404 });
+      },
+      { times: 1 },
+    );
+    await page.getByRole('button', { name: 'Download for offline use' }).click();
+    await expect(page.getByText('Incomplete download')).toBeVisible();
+    await expect(page.getByText('Missing files — Piano part')).toBeVisible();
+    await page.getByRole('button', { name: 'Refresh download' }).click();
+    await expect(page.getByText('Available offline')).toBeVisible();
+
+    const context = page.context();
+    const reader = await context.newPage();
+    await context.setOffline(true);
+    await reader.goto(page.url());
+    await expect(reader.getByRole('heading', { name: 'Daybreak' })).toBeVisible();
+    await context.setOffline(false);
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(reader.getByText(/No download available/u)).toBeVisible();
+    await context.setOffline(true);
+    await reader.reload();
+    await expect(reader.getByText(/No download available/u)).toBeVisible();
+    await expect(reader.getByText(/Daybreak/u)).toHaveCount(0);
+  });
+
+  test('removes offline access when a shared collection becomes private', async ({
+    browser,
+    page,
+    baseURL,
+  }) => {
+    test.slow();
+    const root = await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await prepareCollection(page, ['Daybreak']);
+    const edit = page.getByRole('button', { name: 'Edit collection' });
+    const dialog = page.getByRole('dialog');
+    await edit.click();
+    await dialog.getByRole('radio', { name: 'Public' }).click();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog).toBeHidden();
+    const link = page.url();
+    const reader = await browser.newPage();
+    await joinOrganization({ page: reader, ownerPage: page, role: 'member', baseURL });
+    const { settings } = await grantSongsRead({ page, reader, root, link });
+    await reader.goto(link);
+    await reader.getByRole('button', { name: 'Download for offline use' }).click();
+    await expect(reader.getByText('Available offline')).toBeVisible();
+    await reader.context().setOffline(true);
+    await reader.reload();
+    await reader.getByRole('button', { name: 'Stage mode' }).click();
+    await expect(reader.getByRole('dialog')).toContainText('Daybreak');
+    await edit.click();
+    await dialog.getByRole('radio', { name: 'Private' }).click();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog).toBeHidden();
+    await reader.context().setOffline(false);
+    await expect(reader.getByText(/No download available/u)).toBeVisible();
+    await expect(reader.getByRole('dialog')).toHaveCount(0);
+    await reader.context().setOffline(true);
+    await reader.reload();
+    await expect(reader.getByText(/No download available/u)).toBeVisible();
+    await reader.close();
+    await settings.close();
+  });
+});
+
 test.describe('Songs attachments', () => {
   test('matches fixed files by sounding key and removes the stored part', async ({ page }) => {
     test.slow();

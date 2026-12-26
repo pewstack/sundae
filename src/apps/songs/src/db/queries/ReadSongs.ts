@@ -8,6 +8,7 @@ import type {
   SongsQuery,
   SongsSnapshot,
 } from '../../contracts';
+import { displaySettings } from '../../Downloads';
 import {
   initialFilters,
   libraryMatches,
@@ -308,7 +309,10 @@ export async function lookupSong(
   }
 }
 
-async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds?: string[] }) {
+async function readCollections(
+  db: DbExecutor,
+  reader: Reader & { arrangementIds?: string[]; collectionId?: string },
+) {
   const { userId, churchId, arrangementIds } = reader;
   const isOwner = sql<boolean>`coalesce(${collectionTable.ownerId} = ${userId}, false)`;
   const inCollection = and(
@@ -337,7 +341,12 @@ async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds
     })
     .from(collectionTable)
     .leftJoin(entry, and(inCollection, revisions && inArray(entry.revisionId, revisions)))
-    .where(visibleCollections(reader))
+    .where(
+      and(
+        visibleCollections(reader),
+        reader.collectionId ? eq(collectionTable.id, reader.collectionId) : undefined,
+      ),
+    )
     .orderBy(desc(collectionTable.updatedAt), collectionTable.id, entry.position);
 
   const collections = new Map<string, Collection>();
@@ -429,6 +438,32 @@ export async function readSongs(
         ids: active ? [active.revisionId] : [],
       });
       return { preferences, page, arrangements, charts, ...visible };
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
+// Check one saved collection without sending chart text or unrelated preferences.
+export async function readDownloadManifest(
+  options: Reader & { db: Database; collectionId: string },
+) {
+  const { db, churchId, collectionId, userId } = options;
+  return await db.transaction(
+    async (tx) => {
+      const { collections } = await readCollections(tx, { ...options, canEdit: false });
+      const [collection] = collections;
+      if (!collection || collection.id !== collectionId) {
+        return null;
+      }
+      const revisions = [...new Set(collection.entries.map((item) => item.revisionId))];
+      const attachments = await readAttachments({ db: tx, churchId, revisionIds: revisions });
+      const preferences = await readPreferences({ db: tx, churchId, userId });
+      return {
+        version: collection.version,
+        preferences: displaySettings(collection, preferences),
+        revisions,
+        attachments: [...attachments.values()].flat().map((item) => item.id),
+      };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );

@@ -248,3 +248,29 @@ export type SongsActions = {
   verify: () => Promise<{ publicCollectionIds: string[] } | null>;
   verifyChart: (chart: ChartTarget) => Promise<'ok' | 'missing_record' | 'unavailable'>;
 };
+
+export type DownloadScope = { userId: string; organizationId: string; churchId: string };
+
+export type DownloadManifest = {
+  version: number;
+  preferences: Preferences;
+  revisions: string[];
+  attachments: string[];
+};
+
+export type DownloadAccess = 'signedOut' | 'forbidden' | 'removed' | DownloadManifest;
+
+export type DownloadHost = {
+  account: () => string | undefined;
+  check: (options: {
+    scope: DownloadScope;
+    collection: string;
+    preparing?: boolean;
+  }) => Promise<DownloadAccess>;
+};
+
+export type CollectionDownloads = DownloadHost & {
+  scope: DownloadScope;
+  prepare: () => Promise<void>;
+  file: (key: string, chart: ChartTarget) => Promise<Blob>;
+};

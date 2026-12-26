@@ -4,6 +4,7 @@ import type { SongFiles, SongsActions, SongsSection, SongsView } from '@sundae/a
 import { SongsWorkspace } from '@sundae/app-songs/ui/web';
 import { useSearchParams } from 'next/navigation';
 import type { SongsScope } from '@/libs/SongsAccess';
+import { downloadHost, prepareReader } from '@/libs/SongsDownloads';
 import { songsPath, songsView } from '@/libs/SongsNavigation';
 import { storagePath } from '@/libs/StoragePaths';
 import { usePrivateSearch } from './useDashboardHistory';
@@ -64,12 +65,28 @@ export function SongsDashboardHost(props: {
   collectionsPath: string;
 }) {
   const params = useSearchParams();
+  const files = songFiles(props.fileScope);
   const { search, navigate } = usePrivateSearch(props.storageKey);
   return (
     <SongsWorkspace
       key={`${props.storageKey}.${props.section}`}
       {...props}
-      files={songFiles(props.fileScope)}
+      files={files}
+      downloads={{
+        ...downloadHost,
+        scope: props.fileScope,
+        prepare: prepareReader,
+        file: async (key, chart) => {
+          const response = await fetch(files.getUrl(key, chart), {
+            cache: 'no-store',
+            redirect: 'error',
+          });
+          if (!response.ok) {
+            throw new Error('Attachment unavailable');
+          }
+          return await response.blob();
+        },
+      }}
       getLink={linkTo}
       getCollectionEntryLink={(collection, song) =>
         songsPath(props.collectionsPath, { collection, song })
