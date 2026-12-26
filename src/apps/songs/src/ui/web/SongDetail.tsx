@@ -40,6 +40,7 @@ import type { StageItem } from './Stage';
 import { useRevision } from './useSongLookup';
 
 type DetailProps = {
+  session?: React.ComponentProps<typeof Stage>['session'];
   active: StageItem;
   items: StageItem[];
   detailsOpen: boolean;
@@ -426,6 +427,7 @@ export function SongDetail(props: DetailProps) {
             {inLibrary && tools}
             <Stage
               open={stage}
+              session={props.session}
               onOpenChange={setStage}
               key={JSON.stringify(props.active.sequence)}
               items={previous ? [{ id, song, key }] : props.items}

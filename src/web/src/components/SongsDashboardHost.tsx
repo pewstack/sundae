@@ -1,6 +1,13 @@
 'use client';
 
-import type { SongFiles, SongsActions, SongsSection, SongsView } from '@sundae/app-songs/contracts';
+import type {
+  SessionHost,
+  SessionResult,
+  SongFiles,
+  SongsActions,
+  SongsSection,
+  SongsView,
+} from '@sundae/app-songs/contracts';
 import { SongsWorkspace } from '@sundae/app-songs/ui/web';
 import { useSearchParams } from 'next/navigation';
 import type { SongsScope } from '@/libs/SongsAccess';
@@ -11,6 +18,33 @@ import { usePrivateSearch } from './useDashboardHistory';
 
 function linkTo(view: SongsView) {
   return new URL(songsPath(window.location.pathname, view), window.location.origin).href;
+}
+
+function sessionHost(scope: SongsScope): SessionHost {
+  return async (request, signal) => {
+    const timeout = AbortSignal.timeout(5000);
+    const response = await fetch('/api/songs/session', {
+      method: 'POST',
+      cache: 'no-store',
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      keepalive: request.type === 'end',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Organization-Id': scope.organizationId,
+        'X-Church-Id': scope.churchId,
+        'X-User-Id': scope.userId,
+      },
+      body: JSON.stringify(request),
+    });
+    if (response.status === 403) {
+      return { status: 'unavailable' };
+    }
+    if (!response.ok) {
+      throw new Error('Session unavailable');
+    }
+    const result: SessionResult = await response.json();
+    return result;
+  };
 }
 
 function songFiles(scope: SongsScope): SongFiles {
@@ -72,6 +106,7 @@ export function SongsDashboardHost(props: {
       key={`${props.storageKey}.${props.section}`}
       {...props}
       files={files}
+      session={sessionHost(props.fileScope)}
       downloads={{
         ...downloadHost,
         scope: props.fileScope,

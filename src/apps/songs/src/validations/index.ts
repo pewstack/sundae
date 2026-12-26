@@ -3,7 +3,7 @@ import { colors, maxNoteLength, maxStrokePoints } from '../Annotations';
 import type { AnnotationEdit } from '../Annotations';
 import { attachmentFormat, referenceUrl } from '../Attachments';
 import { chartSections, keys } from '../Chart';
-import type { AttachmentChange, ChartTarget, SongsChange } from '../contracts';
+import type { AttachmentChange, ChartTarget, SessionRequest, SongsChange } from '../contracts';
 import {
   maxChartLength,
   maxCollectionEntries,
@@ -178,3 +178,18 @@ export const songLookupSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('revision'), revisionId: id }),
   z.object({ type: z.literal('titles') }),
 ]);
+
+const session = { collectionId: id, version: version.positive() };
+const position = z.strictObject({ id, occurrence: version.optional() });
+export const sessionRequestSchema = z.discriminatedUnion('type', [
+  z.strictObject({ ...session, type: z.literal('start'), position }),
+  z.strictObject({ ...session, type: z.literal('read'), sessionId: id.optional() }),
+  z.strictObject({
+    ...session,
+    type: z.literal('cue'),
+    sessionId: id,
+    serial: version.positive(),
+    position,
+  }),
+  z.strictObject({ ...session, type: z.literal('end'), sessionId: id }),
+]) satisfies z.ZodType<SessionRequest>;

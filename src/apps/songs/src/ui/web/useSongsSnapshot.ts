@@ -277,6 +277,7 @@ export function useSongsSnapshot(
     save,
     verify,
     verifyChart,
+    revoke: () => fail('unavailable'),
     savePreferences,
     preferences,
   };

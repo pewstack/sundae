@@ -164,7 +164,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | <a id="s087"></a>**S087. Stage mode**<br>Open a high-contrast chart in one tap. Adjust text size, disable motion and optionally keep the screen awake. | [M3](./roadmap.md#m3)<br>Read on stage | Implemented |
 | <a id="s088"></a>**S088. Live navigation**<br>Navigate pages, sections and songs by touch or keyboard. Preview the next song and key. Preserve position on exit. | [M3](./roadmap.md#m3)<br>Manual jumps | Implemented |
 | <a id="s089"></a>**S089. Private cues**<br>Anchor private notes to sections through key and font changes. Omit them from shared copies by default. | [M6](./roadmap.md#m6)<br>Private chart and section notes | Implemented |
-| <a id="s090"></a>**S090. Hands-free control**<br>Map and test pedals or keys for navigation, scrolling, playback and jumps. | [M6](./roadmap.md#m6) | Proposed |
+| <a id="s090"></a>**S090. Hands-free control**<br>Map and test pedals or keys for navigation, scrolling, playback and jumps. | [M6](./roadmap.md#m6)<br>Keyboard and keyboard-style pedals | Implemented |
 | <a id="s091"></a>**S091. Page and scroll modes**<br>Choose pages, columns, screen fit or timed scrolling with speed, pause, resume and manual control. | Unscheduled | Proposed |
 | <a id="s092"></a>**S092. Offline preparation**<br>Download permitted charts, collection order and media. Show missing files, storage and last sync. Verify playback in airplane mode. | [M6](./roadmap.md#m6)<br>Browser downloads | Implemented |
 | <a id="s093"></a>**S093. Safe reconnection**<br>Avoid replacing charts mid-song. Reconcile notes, flag revisions and remove expired access on reconnect. Explain offline limits. | [M6](./roadmap.md#m6)<br>Access checks, stale downloads and private mark sync | Implemented |
@@ -176,8 +176,8 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s137"></a>**S137. Start or join a session** *(organization)*<br>Start from a collection. Join through the team, a link or a QR code. See who’s connected, who’s following and who leads. Pass the lead or end the session. | [M7](./roadmap.md#m7) | Proposed |
-| <a id="s095"></a>**S095. Follow a leader** *(organization)*<br>Follow the leader to the same song and section, including the correct repeat. Keep personal chord shapes, capo, text size and notes. Look ahead independently, catch up or leave. | [M7](./roadmap.md#m7) | Proposed |
+| <a id="s137"></a>**S137. Start or join a session** *(organization)*<br>Start from a collection. Join through the team, a link or a QR code. See who’s connected, who’s following and who leads. Pass the lead or end the session. | [M7](./roadmap.md#m7)<br>Start, join, leave and end from a public collection | Implemented |
+| <a id="s095"></a>**S095. Follow a leader** *(organization)*<br>Follow the leader to the same song and section, including the correct repeat. Keep personal chord shapes, capo, text size and notes. Look ahead independently, catch up or leave. | [M7](./roadmap.md#m7)<br>Song and section repeats | Implemented |
 | <a id="s138"></a>**S138. Live cues** *(organization)*<br>Signal “Repeat chorus”, “Bridge next”, “Hold” or “End quietly” to the band. Keep the current section visible until the leader moves on. | [M7](./roadmap.md#m7) | Proposed |
 | <a id="s139"></a>**S139. Edit a collection together** *(organization)*<br>See who’s editing and drag songs into order. Show changes to the running order, keys and arrangements as they happen. Flag conflicting edits and keep the current chart in place during a performance. | [M7](./roadmap.md#m7) | Proposed |
 | <a id="s143"></a>**S143. Rehearsal queue** *(organization)*<br>Flag a section for another run and vote on passages to revisit while the band plays. Let the leader jump to a queued passage and mark it done. | Unscheduled | Proposed |

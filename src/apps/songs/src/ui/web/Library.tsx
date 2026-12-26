@@ -15,6 +15,7 @@ import type { Key } from '../../Chart';
 import type {
   Collection,
   CollectionDownloads,
+  SessionHost,
   SongEdit,
   SongFiles,
   SongsActions,
@@ -37,6 +38,7 @@ import { SongDetail } from './SongDetail';
 import { SongEditor } from './SongEditor';
 import type { SongsActivity } from './SongsActivity';
 import { SongsActivityContext, useSongsActivity } from './SongsActivity';
+import { sharedSession } from './StageSession';
 import { SongLookupContext } from './useSongLookup';
 import { useSongsSnapshot } from './useSongsSnapshot';
 
@@ -178,6 +180,7 @@ type WorkspaceProps = SongsNavigation & {
   storageKey: string;
   actions: SongsActions;
   files?: SongFiles;
+  session?: SessionHost;
   downloads?: CollectionDownloads;
   badge?: string;
   renderSongExtras?: React.ComponentProps<typeof SongDetail>['renderExtras'];
@@ -395,6 +398,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
     save,
     verify,
     verifyChart,
+    revoke,
     savePreferences,
     preferences,
   } = useSongsSnapshot(
@@ -633,6 +637,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
             >
               <SongDetail
                 active={active}
+                session={sharedSession({ collection, send: props.session, canEdit, revoke })}
                 items={items}
                 detailsOpen={detailsOpen}
                 onToggleDetails={() => {

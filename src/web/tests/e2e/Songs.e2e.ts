@@ -421,6 +421,150 @@ async function attachRecording(page: Page, name: string) {
   await expect(page.getByRole('link', { name })).toBeVisible();
 }
 
+test.describe('Stage controls', () => {
+  test('maps and tests keyboard pedals without playing or moving the chart', async ({ page }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await attachRecording(page, 'Guide');
+    await prepareCollection(page, ['Daybreak', 'Daybreak']);
+    await page.getByRole('button', { name: /^1 Daybreak/u }).click();
+    await page.setViewportSize({ width: 320, height: 720 });
+    const stage = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    await expect(stage.getByRole('button', { name: 'Start session' })).toHaveCount(0);
+    await stage.getByRole('button', { name: 'Keyboard and pedals' }).click();
+    const setup = page.getByRole('dialog', { name: 'Keyboard and pedals' });
+    const probe = setup.getByRole('textbox', { name: 'Test mode' });
+    await setup.getByRole('textbox', { name: 'Next song' }).press('PageDown');
+    await expect(setup.getByRole('textbox', { name: 'Scroll down' })).toHaveValue('');
+    await setup.getByRole('textbox', { name: 'Play or pause recording' }).press('Space');
+    await setup.getByRole('textbox', { name: 'Metronome' }).press('k');
+    await probe.press('Space');
+    await expect(setup.getByRole('status')).toHaveText('Play or pause recording');
+    await probe.press('PageDown');
+    await expect(setup.getByRole('status')).toHaveText('Next song');
+    expect(await setup.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await setup.getByRole('button', { name: 'Close' }).click();
+    await expect(stage).toContainText('Song 1 of 2');
+    await expect(stage.getByRole('button', { name: 'Play recording' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    await page.keyboard.press('Space');
+    await expect(stage.getByRole('button', { name: 'Pause recording' })).toBeVisible();
+    await page.keyboard.press('k');
+    await expect(stage.getByRole('button', { name: 'Metronome' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.keyboard.press('ArrowDown');
+    await expect(stage.getByRole('heading', { name: 'Final chorus' })).toBeHidden();
+    await stage.getByRole('spinbutton').press('ArrowUp');
+    await expect(stage.getByRole('spinbutton')).toHaveValue('85');
+    await stage.getByRole('button', { name: 'All sections' }).press('PageDown');
+    await expect(stage).toContainText('Song 2 of 2');
+    await checkWidth(page);
+  });
+
+  test('follows a live cue to the repeated chorus in the second appearance across accounts', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow();
+    const root = await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await prepareCollection(page, ['Daybreak', 'Daybreak']);
+    const leader = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Options for Daybreak' }).last().click();
+    await page.getByRole('menuitem', { name: 'Edit section order' }).click();
+    await leader.getByRole('button', { name: 'Repeat section · 2 · Final chorus' }).click();
+    await leader.getByRole('button', { name: 'Save order' }).click();
+    await expect(leader).toBeHidden();
+    await page.getByRole('button', { name: 'Edit collection' }).click();
+    await leader.getByRole('radio', { name: 'Public' }).click();
+    await leader.getByRole('button', { name: 'Save changes' }).click();
+    await expect(leader).toBeHidden();
+    const link = page.url();
+    const reader = await browser.newPage();
+    await joinOrganization({ page: reader, ownerPage: page, role: 'member', baseURL });
+    const { read, save, member, settings } = await grantSongsRead({ page, reader, root, link });
+    await reader.goto(link);
+    const follower = reader.getByRole('dialog');
+    await reader.getByRole('button', { name: /^2 Daybreak/u }).click();
+    await reader.getByLabel('Key', { exact: true }).selectOption('A');
+    await reader.getByLabel('Capo', { exact: true }).selectOption('2');
+    await reader.getByRole('switch', { name: 'Large text' }).click();
+    await reader.getByRole('button', { name: 'Add private note' }).click();
+    await follower.getByLabel('Note location').selectOption('1');
+    await follower.getByLabel('Performance note').fill('Mute strings');
+    await follower.getByRole('button', { name: 'Save mark' }).click();
+    await expect(follower).toBeHidden();
+    await reader.getByRole('button', { name: 'Stage mode' }).click();
+    await reader.setViewportSize({ width: 320, height: 720 });
+    await expect(follower.getByRole('button', { name: 'Start session' })).toHaveCount(0);
+    await page.getByRole('button', { name: /^1 Daybreak/u }).click();
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    await leader.getByRole('button', { name: 'Start session' }).click();
+    await expect(leader.getByText('Leading', { exact: true })).toBeVisible();
+    const join = follower.getByRole('button', { name: 'Join session' });
+    await join.click();
+    await expect(follower).toContainText('Song 1 of 2');
+    await page.keyboard.press('ArrowRight');
+    await leader.getByRole('button', { name: 'Final chorus' }).last().click();
+    const repeat = follower.getByRole('heading', { name: '3 Final chorus' });
+    await expect(repeat).toBeVisible();
+    await expect(follower).toContainText('Song 2 of 2');
+    await expect(follower.getByRole('button', { name: 'Final chorus' }).last()).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(follower.getByRole('heading', { name: '2 Final chorus' })).toBeHidden();
+    await expect(follower).toContainText('G shapes · Capo 2 · Sounds in A');
+    await expect(follower.getByText('Mute strings')).toBeVisible();
+    const display = follower.getByRole('button', { name: 'My display settings' });
+    await display.click();
+    await expect(follower.getByRole('switch', { name: 'Large text' })).toBeChecked();
+    await display.click();
+    await expect(leader.getByText('Mute strings')).toHaveCount(0);
+    await expect(leader).toContainText('G shapes · Capo 0 · Sounds in G');
+    await checkWidth(reader);
+
+    await reader.keyboard.press('ArrowLeft');
+    await expect(follower).toContainText('Following paused');
+    await page.keyboard.press('ArrowUp');
+    await expect(leader.getByRole('heading', { name: '2 Final chorus' })).toBeVisible();
+    await expect(follower).toContainText('Song 1 of 2');
+    await follower.getByRole('button', { name: 'Resume following' }).click();
+    await expect(follower.getByRole('heading', { name: '2 Final chorus' })).toBeVisible();
+    await reader.context().setOffline(true);
+    await expect(follower).toContainText('Connection lost');
+    await page.keyboard.press('ArrowDown');
+    await reader.context().setOffline(false);
+    await expect(repeat).toBeVisible();
+    await follower.getByRole('button', { name: 'Leave session' }).click();
+    await expect(join).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await join.click();
+    await expect(follower).toContainText('Song 1 of 2');
+    await leader.getByRole('button', { name: 'End session' }).click();
+    await expect(follower).toContainText('Session ended');
+
+    await leader.getByRole('button', { name: 'Start session' }).click();
+    await expect(leader).toContainText('Leading');
+    await join.click();
+    await expect(follower).toContainText('Following');
+    await read.uncheck();
+    await save.click();
+    await expect(member.getByText('Saved', { exact: true })).toBeVisible();
+    await expect(follower).toBeHidden();
+    await expect(reader.getByText(/Songs is unavailable/u)).toBeVisible();
+    await reader.close();
+    await settings.close();
+  });
+});
+
 test.describe('Chart practice', () => {
   test('seeks and repeats a saved passage on just the selected recording', async ({ page }) => {
     test.slow();

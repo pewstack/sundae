@@ -26,6 +26,7 @@ import {
   lookupSong,
   readDownloadManifest,
   saveAnnotation,
+  syncSession,
   readPublicCollectionIds,
   readSongs,
 } from '@sundae/app-songs/queries';
@@ -109,6 +110,75 @@ test.describe('Songs store', () => {
   });
   test.afterEach(async () => {
     await store.close();
+  });
+
+  test('guards live cues by leader, collection version and session lifetime', async () => {
+    const sync = async (request: unknown, scope = north) =>
+      await syncSession({ db: store.db, ...scope, request });
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      charts: [chart],
+    } = await store.read();
+    if (!chart) {
+      throw new Error('Missing publication');
+    }
+    const collection = rehearsal(chart.revisionId);
+    const [first, second] = collection.entries;
+    if (!first || !second) {
+      throw new Error('Missing repeats');
+    }
+    second.sequence = [0, 0, 0];
+    const target = { collectionId: collection.id, version: 2 };
+    const start = { ...target, type: 'start', position: { id: first.id } };
+    expect(await store.save({ type: 'collection', collection })).toBe('ok');
+    expect(await sync({ ...start, version: 1 })).toEqual({ status: 'unavailable' });
+    const shared = { ...collection, isPublic: true, version: 1 };
+    expect(await store.save({ type: 'collection', collection: shared })).toBe('ok');
+    expect(await sync(start, reader)).toEqual({ status: 'denied' });
+    expect(await sync(start, south)).toEqual({ status: 'unavailable' });
+    expect(await sync({ ...start, position: { id: crypto.randomUUID() } })).toEqual({
+      status: 'invalid',
+    });
+    const live = await sync(start);
+    if (live.status !== 'live') {
+      throw new Error('Missing session');
+    }
+    const { sessionId } = live;
+    expect(await sync(start, musician)).toEqual({ status: 'busy' });
+    const read = { ...target, type: 'read', sessionId };
+    const end = { ...target, type: 'end', sessionId };
+    const position = { id: second.id, occurrence: 2 };
+    const cue = { ...target, type: 'cue', sessionId, serial: 2, position };
+    expect(await sync(cue, musician)).toEqual({ status: 'denied' });
+    expect(await sync(end, musician)).toEqual({ status: 'denied' });
+    expect(await sync({ ...cue, position: { ...position, occurrence: 3 } })).toEqual({
+      status: 'invalid',
+    });
+    expect(await sync({ ...cue, position: { ...position, capo: 5 } })).toEqual({
+      status: 'invalid',
+    });
+    expect(await sync(cue)).toEqual({ ...live, position });
+    expect(await sync({ ...cue, serial: 1, position: start.position })).toEqual({
+      status: 'stale',
+    });
+    expect(await sync(read, reader)).toEqual({ ...live, position });
+    await store.seed("UPDATE song_session SET expires_at = now() - interval '1 minute'");
+    expect(await sync(read, reader)).toEqual({ status: 'ended' });
+    expect(await sync({ ...cue, serial: 3 })).toEqual({ status: 'ended' });
+    expect(await sync(start, musician)).toMatchObject({ status: 'live' });
+    expect(await sync(end)).toEqual({ status: 'ended' });
+    expect(await sync(read, reader)).toEqual({ status: 'ended' });
+    expect(await sync({ ...target, type: 'read' }, reader)).toMatchObject({ status: 'live' });
+    expect(await store.save({ type: 'collection', collection: { ...shared, version: 2 } })).toBe(
+      'ok',
+    );
+    expect(await sync(read, reader)).toEqual({ status: 'stale' });
+    expect(await sync(start)).toEqual({ status: 'stale' });
+    expect(await sync({ ...start, version: 3 })).toMatchObject({ status: 'live' });
+    expect(
+      await store.save({ type: 'collection', collection: { ...collection, version: 3 } }),
+    ).toBe('ok');
+    expect(await sync({ ...read, version: 3 }, reader)).toEqual({ status: 'unavailable' });
   });
 
   test('isolates private annotations by reader, church, revision and accessible pin', async () => {
