@@ -1,8 +1,11 @@
-import { hasChurchAccess } from '@sundae/app-churches/queries';
+import { findChurchAccess } from '@sundae/app-churches/queries';
+import { permissionsForChurchRole } from '@sundae/app-churches/roles';
 import type { Database, DbExecutor } from '@sundae/libs/db';
+import type { AppDefinition } from '@sundae/libs/registry';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { chartSections } from '../../Chart';
 import type { SessionRequest, SessionResult, StagePosition } from '../../contracts';
+import { songsLibraryAccess } from '../../permissions';
 import { sessionRequestSchema } from '../../validations';
 import {
   songCollectionEntryTable as entry,
@@ -11,7 +14,7 @@ import {
   songSessionTable as session,
 } from '../index';
 
-type Scope = { db: DbExecutor; churchId: string; userId: string };
+type Scope = { db: DbExecutor; churchId: string; userId: string; apps: readonly AppDefinition[] };
 type Target = Scope & { collectionId: string; version: number };
 
 function shared(target: Target) {
@@ -22,27 +25,33 @@ function shared(target: Target) {
   );
 }
 
-function active(target: Target) {
+function unexpired(target: Target) {
   return and(
     eq(session.churchId, target.churchId),
     eq(session.collectionId, target.collectionId),
     eq(session.version, target.version),
     gt(session.expiresAt, sql`now()`),
-    hasChurchAccess({ ...target, userId: session.leaderId }),
   );
+}
+
+async function active(target: Target, candidate: typeof session.$inferSelect | null | undefined) {
+  if (!candidate) {
+    return null;
+  }
+  const leader = await findChurchAccess({ ...target, userId: candidate.leaderId });
+  if (!leader) {
+    return null;
+  }
+  const permissions = permissionsForChurchRole({ ...leader, apps: target.apps });
+  return songsLibraryAccess(permissions)?.canEdit ? candidate : null;
 }
 
 // Check sharing, version and position in a single snapshot, even during an edit.
 async function readSession(target: Target, sessionId?: string): Promise<SessionResult> {
   const [row] = await target.db
-    .select({
-      version: collection.version,
-      id: session.id,
-      entry: session.entryId,
-      occurrence: session.occurrence,
-    })
+    .select({ version: collection.version, candidate: session })
     .from(collection)
-    .leftJoin(session, active(target))
+    .leftJoin(session, unexpired(target))
     .where(shared(target));
   if (!row) {
     return { status: 'unavailable' };
@@ -50,13 +59,14 @@ async function readSession(target: Target, sessionId?: string): Promise<SessionR
   if (row.version !== target.version) {
     return { status: 'stale' };
   }
-  if (!row.id || !row.entry || (sessionId && row.id !== sessionId)) {
+  const live = await active(target, row.candidate);
+  if (!live || (sessionId && live.id !== sessionId)) {
     return { status: 'ended' };
   }
   return {
     status: 'live',
-    sessionId: row.id,
-    position: { id: row.entry, occurrence: row.occurrence ?? undefined },
+    sessionId: live.id,
+    position: { id: live.entryId, occurrence: live.occurrence ?? undefined },
   };
 }
 
@@ -102,7 +112,8 @@ async function writeSession(
   if (current.version !== version) {
     return { status: 'stale' };
   }
-  const [live] = await db.select().from(session).where(active(target));
+  const [candidate] = await db.select().from(session).where(unexpired(target));
+  const live = await active(target, candidate);
   const owner = and(eq(session.churchId, churchId), eq(session.collectionId, collectionId));
   if (request.type === 'start') {
     if (live) {
@@ -151,13 +162,14 @@ async function writeSession(
 
 /**
  * Resolves a stage request after the host verifies Songs access for this account and church.
- * @param options Database, verified membership, write permission and untrusted request.
+ * @param options Database, verified membership, enabled apps, write permission and untrusted request.
  * @returns The current position or the reason the device cannot synchronize.
  */
 export async function syncSession(options: {
   db: Database;
   churchId: string;
   userId: string;
+  apps: readonly AppDefinition[];
   canEdit: boolean;
   request: unknown;
 }): Promise<SessionResult> {

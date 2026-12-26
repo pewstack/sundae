@@ -2,7 +2,7 @@ import { organizationMemberTable, organizationTable } from '@sundae/app-organiza
 import { administersOrganization } from '@sundae/app-organizations/roles';
 import { parsePermissionSet } from '@sundae/app-organizations/validations';
 import { userTable } from '@sundae/app-users/db';
-import type { Database } from '@sundae/libs/db';
+import type { Database, DbExecutor } from '@sundae/libs/db';
 import type { AppDefinition } from '@sundae/libs/registry';
 import { and, eq, inArray, like, lte, sql } from 'drizzle-orm';
 import { inheritsChurchAdmin, resolveChurchRole } from '../../roles';
@@ -168,13 +168,13 @@ export const listChurchesForUser = async (options: {
  * on its own — except to its owner and admins, who administer every church
  * their organization runs.
  * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
+ * @param options.db Connection to the platform schema, or an open transaction.
  * @param options.churchId Church to open.
  * @param options.userId User asking for it.
  * @returns The church, the user's role in it and the grant that role carries, or `null` without access.
  */
 export const findChurchAccess = async (options: {
-  db: Database;
+  db: DbExecutor;
   churchId: string;
   userId: string;
 }) => {

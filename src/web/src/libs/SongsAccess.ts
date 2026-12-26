@@ -5,6 +5,7 @@ import type {
   SongsQuery,
 } from '@sundae/app-songs/contracts';
 import { songsApp } from '@sundae/app-songs/definition';
+import { songsLibraryAccess } from '@sundae/app-songs/permissions';
 import {
   canReadChart,
   changeSongs,
@@ -13,7 +14,6 @@ import {
   readPublicCollectionIds,
   readSongs,
 } from '@sundae/app-songs/queries';
-import { allows } from '@sundae/libs/registry';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { songsCollectionsSection } from '@/libs/AppMenus';
 import { appRuntime } from '@/libs/AppRuntime';
@@ -57,12 +57,11 @@ export async function getSongsChurchAccess(target: SongsScope) {
     return null;
   }
   const settings = await getChurchSettings(target);
-  const resource = songsApp.permissions[0].key;
-  if (
-    !settings ||
-    !settings.apps.some((app) => app.id === songsApp.id) ||
-    !allows(settings.permissions, { [resource]: ['read'] })
-  ) {
+  if (!settings || !settings.apps.some((app) => app.id === songsApp.id)) {
+    return null;
+  }
+  const access = songsLibraryAccess(settings.permissions);
+  if (!access) {
     return null;
   }
 
@@ -71,7 +70,8 @@ export async function getSongsChurchAccess(target: SongsScope) {
     userId: target.userId,
     churchId: settings.church.id,
     churchSlug: churchSegment(settings.church.slug),
-    canEdit: allows(settings.permissions, { [resource]: ['write'] }),
+    apps: settings.apps,
+    canEdit: access.canEdit,
   };
 }
 
