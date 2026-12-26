@@ -5,6 +5,7 @@ import { page } from 'vitest/browser';
 import type {
   Collection,
   Song,
+  SongLookupResult,
   SongsActions,
   SongsNavigation,
   SongsSnapshot,
@@ -17,6 +18,7 @@ import { defaultPreferences } from '../../Preferences';
 import { createCollection } from '../../Rehearsal';
 import { AddSong } from './Collections';
 import { SongsWorkspace } from './Library';
+import { UsageDialog } from './UsageDialog';
 import { SongLookupContext } from './useSongLookup';
 
 const song: Song = {
@@ -31,6 +33,64 @@ const song: Song = {
   archived: false,
 };
 const button = (name: string) => page.getByRole('button', { name, exact: true });
+
+describe(UsageDialog, () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the remaining uses and export when the next page disappears', async () => {
+    const firstPage = (uses: number): SongLookupResult => ({
+      type: 'usage',
+      report: {
+        page: 0,
+        entries: Array.from({ length: Math.min(uses, pageSize) }, () => ({
+          ...song,
+          id: crypto.randomUUID(),
+          arrangementId: song.id,
+          date: '2025-02-20',
+          ccli: '',
+          printed: 5,
+          projected: 0,
+          recorded: 0,
+          translated: 0,
+        })),
+        totals: { uses, printed: uses * 5, projected: 0, recorded: 0, translated: 0 },
+      },
+    });
+    const lookup = vi
+      .fn<SongsActions['lookup']>()
+      .mockResolvedValueOnce(firstPage(19))
+      .mockResolvedValueOnce(firstPage(18))
+      .mockResolvedValueOnce(firstPage(0));
+    const exportUsage = vi
+      .fn<NonNullable<SongsActions['exportUsage']>>()
+      .mockResolvedValue('/songs.csv');
+    const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <SongLookupContext value={lookup}>
+          <UsageDialog song={song} exportUsage={exportUsage} />
+        </SongLookupContext>
+      </IntlProvider>,
+    );
+    await button('Usage history').click();
+    await button('Next page').click();
+    await expect.element(page.getByText('90', { exact: true })).toBeVisible();
+    expect(lookup.mock.lastCall?.[0]).toMatchObject({ type: 'usage', page: 1 });
+    expect(page.getByRole('listitem').all()).toHaveLength(18);
+    await expect.element(button('Previous page')).not.toBeInTheDocument();
+    await expect.element(button('Next page')).not.toBeInTheDocument();
+    await expect.element(page.getByText(messages.Songs.no_usage)).not.toBeInTheDocument();
+    await button('Download CSV').click();
+    expect(exportUsage).toHaveBeenCalledWith(expect.objectContaining({ songId: song.songId }));
+    expect(download).toHaveBeenCalledOnce();
+
+    await page.getByLabelText('From').fill('2025-02-21');
+    await expect.element(page.getByText(messages.Songs.no_usage)).toBeVisible();
+    await expect.element(button('Download CSV')).not.toBeInTheDocument();
+  });
+});
 
 describe(AddSong, () => {
   it('resets paging on a lyric search and pins the chosen arrangement after a failed save', async () => {
