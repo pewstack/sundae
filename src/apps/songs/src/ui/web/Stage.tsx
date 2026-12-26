@@ -28,8 +28,10 @@ import { SaveError } from './SaveError';
 import { StagePdfs } from './SongAttachments';
 import { keepScreenAwake } from './WakeLock';
 
+export type StageItem = { id: string; song: Song; key: Key; sequence?: readonly number[] };
+
 type StageProps = {
-  items: { id: string; song: Song; key: Key }[];
+  items: StageItem[];
   selected: string;
   performanceKey: Key;
   preferences: Preferences;
@@ -41,7 +43,7 @@ type StageProps = {
   onSelect: (id: string) => void;
 };
 
-type Position = { id: string; section?: number };
+type Position = { id: string; occurrence?: number };
 
 function revealSection(button: HTMLButtonElement | null) {
   button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -49,37 +51,37 @@ function revealSection(button: HTMLButtonElement | null) {
 
 function SectionPicker(props: {
   sections: ReturnType<typeof useChartSections>;
-  section?: number;
-  onChange: (section?: number) => void;
+  occurrence?: number;
+  onChange: (occurrence?: number) => void;
 }) {
   const t = useTranslations('Songs');
   return (
     <div className="flex items-center gap-1 overflow-x-auto py-1 *:shrink-0 *:-outline-offset-2">
       <Button
-        ref={props.section === undefined ? revealSection : undefined}
+        ref={props.occurrence === undefined ? revealSection : undefined}
         className="min-h-11"
-        variant={props.section === undefined ? 'default' : 'ghost'}
-        aria-pressed={props.section === undefined}
+        variant={props.occurrence === undefined ? 'default' : 'ghost'}
+        aria-pressed={props.occurrence === undefined}
         onClick={() => {
           props.onChange();
         }}
       >
         {t('all_sections')}
       </Button>
-      {props.sections.map((part) => (
+      {props.sections.map((part, occurrence) => (
         <Button
-          ref={props.section === part.position ? revealSection : undefined}
+          ref={props.occurrence === occurrence ? revealSection : undefined}
           className="min-h-11 max-w-full"
-          key={part.position}
-          aria-description={t('section', { number: part.position + 1 })}
-          variant={props.section === part.position ? 'default' : 'ghost'}
-          aria-pressed={props.section === part.position}
+          key={occurrence}
+          aria-description={t('section', { number: occurrence + 1 })}
+          variant={props.occurrence === occurrence ? 'default' : 'ghost'}
+          aria-pressed={props.occurrence === occurrence}
           onClick={() => {
-            props.onChange(part.position);
+            props.onChange(occurrence);
           }}
         >
           <span data-numeric aria-hidden="true" className="text-caption">
-            {part.position + 1}
+            {occurrence + 1}
           </span>
           {part.color && <SectionMarker title={part.title} color={part.color} />}
           <span className="truncate">
@@ -171,13 +173,12 @@ function StageChart(
   const chart = useRef<HTMLElement>(null);
   const index = props.items.findIndex((item) => item.id === props.position.id);
   const item = props.items[index];
-  const sections = useChartSections(item?.song.chart ?? '');
+  const sections = useChartSections(item?.song.chart ?? '', item?.sequence);
   if (!item) {
     return null;
   }
   const { song, id } = item;
-  const section =
-    props.position.section === undefined ? undefined : sections[props.position.section]?.position;
+  const { occurrence } = props.position;
   const keyFor = (entry: StageProps['items'][number]) =>
     entry.id === props.selected ? props.performanceKey : entry.key;
   const key = keyFor(item);
@@ -207,9 +208,9 @@ function StageChart(
     }
     if (sections.length > 1 && (pressed === 'ArrowUp' || pressed === 'ArrowDown')) {
       event.preventDefault();
-      const target = (section ?? -1) + (pressed === 'ArrowUp' ? -1 : 1);
+      const target = (occurrence ?? -1) + (pressed === 'ArrowUp' ? -1 : 1);
       if (target >= -1 && target < sections.length) {
-        jump({ id, section: sections[target]?.position });
+        jump({ id, occurrence: target < 0 ? undefined : target });
       }
     }
     if (chart.current && (pressed === 'PageDown' || pressed === 'PageUp')) {
@@ -241,9 +242,9 @@ function StageChart(
             </p>
             <p className="text-label text-primary">{t('part', { shapes, capo, key })}</p>
             {key !== item.key && <p className="text-caption">{t('personal_hint')}</p>}
-            {section !== undefined && (
+            {occurrence !== undefined && (
               <span className="sr-only">
-                {t('section', { number: section + 1 })} {sections[section]?.title}
+                {t('section', { number: occurrence + 1 })} {sections[occurrence]?.title}
               </span>
             )}
           </div>
@@ -278,9 +279,9 @@ function StageChart(
         {sections.length > 1 && (
           <SectionPicker
             sections={sections}
-            section={section}
+            occurrence={occurrence}
             onChange={(position) => {
-              jump({ id, section: position });
+              jump({ id, occurrence: position });
             }}
           />
         )}
@@ -298,7 +299,8 @@ function StageChart(
           chart={transposeChart(song.chart, { from: song.key, to: shapes })}
           chords={props.preferences.chords}
           large={props.preferences.large}
-          section={section}
+          sequence={item.sequence}
+          occurrence={occurrence}
         >
           <StagePdfs song={song} pin={pin} files={props.files} download={props.download} />
         </PrivateChart>

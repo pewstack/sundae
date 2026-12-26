@@ -94,6 +94,8 @@ export type CollectionEntry = {
   id: string;
   revisionId: string;
   key: Key;
+  /** Source section indexes in performance order. Omit for the published order. */
+  sequence?: readonly number[];
 };
 
 export type ChartTarget = {

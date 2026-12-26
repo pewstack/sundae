@@ -25,19 +25,21 @@ import { Chart, useChartSections } from './Chart';
 type NoteProps = {
   target: ChartTarget;
   chart: string;
-  section?: number;
+  sequence?: readonly number[];
+  occurrence?: number;
   existing?: Annotation & { mark: Note };
   large?: boolean;
 };
 
 function NoteForm(props: NoteProps & { close: () => void }) {
   const t = useTranslations('Songs');
-  const sections = useChartSections(props.chart);
+  const sections = useChartSections(props.chart, props.sequence);
+  const locations = Map.groupBy(sections.entries(), ([, item]) => item);
   const { existing } = props;
   const [text, setText] = useState(existing?.mark.text ?? '');
   const [color, setColor] = useState<Ink>(existing?.mark.color ?? 'amber');
   const [section, setSection] = useState(
-    existing ? existing.mark.section : (props.section ?? null),
+    existing ? existing.mark.section : (sections[props.occurrence ?? -1]?.position ?? null),
   );
   const { save, pending, error } = useAnnotationSave(props.target);
   async function submit(mark: Note | null) {
@@ -59,9 +61,10 @@ function NoteForm(props: NoteProps & { close: () => void }) {
           }}
         >
           <NativeSelectOption value="">{t('whole_chart')}</NativeSelectOption>
-          {sections.map((item) => (
+          {[...locations].map(([item, appearances]) => (
             <NativeSelectOption key={item.position} value={item.position}>
-              {item.position + 1} · {item.title || t('section', { number: item.position + 1 })}
+              {appearances.map(([index]) => index + 1).join(', ')} ·{' '}
+              {item.title || t('section', { number: item.position + 1 })}
             </NativeSelectOption>
           ))}
         </NativeSelect>

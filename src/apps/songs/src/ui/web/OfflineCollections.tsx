@@ -114,6 +114,7 @@ function SavedChart(props: { download: Download; entry?: string; onSelect: (id: 
             pin: { collectionId: download.collection.id, entryId: id },
           }}
           chart={transposeChart(song.chart, { from: song.key, to: shapes })}
+          sequence={active.sequence}
           large={preferences.large}
           chords={preferences.chords}
         />

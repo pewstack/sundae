@@ -1,3 +1,4 @@
+import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
 import {
   Dialog,
@@ -22,6 +23,7 @@ import {
   ArrowUpIcon,
   EllipsisIcon,
   HistoryIcon,
+  ListOrderedIcon,
   MinusCircleIcon,
   Repeat1Icon,
 } from 'lucide-react';
@@ -33,6 +35,7 @@ import { maxCollectionEntries } from '../../Limits';
 import { changeEntry, revisionKey } from '../../Rehearsal';
 import { Chart } from './Chart';
 import { SaveError } from './SaveError';
+import { SequenceEditor } from './SequenceEditor';
 import { useRevision, useSongLookup } from './useSongLookup';
 
 function VersionPicker(props: {
@@ -49,6 +52,7 @@ function VersionPicker(props: {
   const options = versions?.type === 'versions' ? versions.versions : [];
   const { song: selected } = useRevision(props.song, revisionId);
   const key = revisionKey(props.entry.key, selected?.key ?? props.entry.key);
+  const sequence = selected?.chart === props.song.chart ? props.entry.sequence : undefined;
   return (
     <>
       <DialogHeader>
@@ -82,6 +86,9 @@ function VersionPicker(props: {
       )}
       {selected && (
         <div className="grid min-w-0 gap-3">
+          {props.entry.sequence && !sequence && (
+            <Alert variant="warning">{t('sequence_version_reset')}</Alert>
+          )}
           <div>
             <h3 className="text-heading-4">{selected.title}</h3>
             <p className="text-caption text-subtle-foreground">
@@ -102,7 +109,11 @@ function VersionPicker(props: {
             // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard users scroll the preview.
             tabIndex={0}
           >
-            <Chart chart={transposeChart(selected.chart, { from: selected.key, to: key })} chords />
+            <Chart
+              chart={transposeChart(selected.chart, { from: selected.key, to: key })}
+              sequence={sequence}
+              chords
+            />
           </section>
         </div>
       )}
@@ -138,7 +149,12 @@ export function EntryActions(props: {
 }) {
   const t = useTranslations('Songs');
   const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<{
+    type: 'version' | 'sequence';
+    collection: Collection;
+    entry: CollectionEntry;
+    song: Song;
+  }>();
   const [pending, setPending] = useState(false);
   const entry = props.collection.entries[props.index];
   if (!entry) {
@@ -150,7 +166,7 @@ export function EntryActions(props: {
     const saved = await props.onChange(next);
     setPending(false);
     if (saved) {
-      setOpen(false);
+      setDialog(undefined);
     }
   }
 
@@ -171,18 +187,31 @@ export function EntryActions(props: {
         </DropdownMenuTrigger>
         <DropdownMenuContent
           onCloseAutoFocus={(event) => {
-            if (open) {
+            if (dialog) {
               event.preventDefault();
             }
           }}
         >
           <DropdownMenuItem
             onSelect={() => {
-              setOpen(true);
+              setDialog({ type: 'version', collection: props.collection, entry, song: props.song });
             }}
           >
             <HistoryIcon aria-hidden="true" />
             {t('change_version')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              setDialog({
+                type: 'sequence',
+                collection: props.collection,
+                entry,
+                song: props.song,
+              });
+            }}
+          >
+            <ListOrderedIcon aria-hidden="true" />
+            {t('edit_sequence')}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={props.collection.entries.length >= maxCollectionEntries}
@@ -224,25 +253,54 @@ export function EntryActions(props: {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Dialog open={open} onOpenChange={pending ? undefined : setOpen}>
+      <Dialog
+        open={Boolean(dialog)}
+        onOpenChange={(open) => {
+          if (!open && !pending) {
+            setDialog(undefined);
+          }
+        }}
+      >
         <DialogContent
           data-private=""
+          className={dialog?.type === 'sequence' ? 'sm:max-w-4xl' : undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             trigger.current?.focus();
           }}
         >
-          <VersionPicker
-            entry={entry}
-            collection={props.collection}
-            song={props.song}
-            pending={pending}
-            onSave={async (revision) => {
-              await save(
-                changeEntry(props.collection, { id: entry.id, type: 'version', revision }),
-              );
-            }}
-          />
+          {dialog?.type === 'version' && (
+            <VersionPicker
+              {...dialog}
+              pending={pending}
+              onSave={async (revision) => {
+                await save(
+                  changeEntry(dialog.collection, {
+                    id: dialog.entry.id,
+                    type: 'version',
+                    originalChart: dialog.song.chart,
+                    revision,
+                  }),
+                );
+              }}
+            />
+          )}
+          {dialog?.type === 'sequence' && (
+            <SequenceEditor
+              entry={dialog.entry}
+              song={dialog.song}
+              pending={pending}
+              onSave={async (sequence) => {
+                await save(
+                  changeEntry(dialog.collection, {
+                    id: dialog.entry.id,
+                    type: 'sequence',
+                    sequence,
+                  }),
+                );
+              }}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </>

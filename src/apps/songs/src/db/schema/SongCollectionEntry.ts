@@ -1,4 +1,13 @@
-import { foreignKey, index, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
+import {
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  unique,
+} from 'drizzle-orm/pg-core';
 import type { Key } from '../../Chart';
 import { songCollectionTable } from './SongCollection';
 import { songRevisionTable } from './SongRevision';
@@ -12,6 +21,7 @@ export const songCollectionEntryTable = pgTable(
     revisionId: text('revision_id').notNull(),
     key: text('key').$type<Key>().notNull(),
     position: integer('position').notNull(),
+    sequence: jsonb('sequence').$type<readonly number[]>(),
   },
   (table) => [
     primaryKey({ columns: [table.churchId, table.id] }),

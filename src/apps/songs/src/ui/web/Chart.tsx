@@ -9,6 +9,7 @@ import { useTranslations } from 'use-intl';
 import { chartSections, keys, lyrics, plainText, syllables } from '../../Chart';
 import type { Key } from '../../Chart';
 import { comment } from '../../ChordPro';
+import { orderedSections } from '../../Sequence';
 
 function imageUrl(image: string | { src: string }) {
   return typeof image === 'string' ? image : image.src;
@@ -78,8 +79,9 @@ export function useSectionLabels() {
   };
 }
 
-export function useChartSections(chart: string) {
-  return chartSections(chart, useSectionLabels());
+export function useChartSections(chart: string, sequence?: readonly number[]) {
+  const sections = chartSections(chart, useSectionLabels());
+  return orderedSections(sections, sequence);
 }
 
 function ChartLine(props: { line: string; chords: boolean }) {
@@ -156,11 +158,17 @@ export function SectionMarker(props: { title: string; color?: string; className?
   );
 }
 
-function SectionHeading(props: { title: string; color?: string; library?: boolean }) {
+function SectionHeading(props: {
+  title: string;
+  color?: string;
+  library?: boolean;
+  number?: number;
+}) {
   const repeat = props.library ? /\s+[x×]\s*(\d+)$/iu.exec(props.title) : undefined;
   return (
     <h3 className="mb-2 flex break-after-avoid items-center gap-2 text-chart-section text-subtle-foreground uppercase print:text-black">
       {(props.color ?? props.library) && <SectionMarker title={props.title} color={props.color} />}
+      {props.number && <span data-numeric>{props.number} </span>}
       {repeat ? (
         <>
           {props.title.slice(0, repeat.index)}
@@ -179,36 +187,39 @@ export function Chart(props: {
   chart: string;
   chords: boolean;
   large?: boolean;
-  section?: number;
+  sequence?: readonly number[];
+  occurrence?: number;
   renderNotes?: (section: number) => React.ReactNode;
   library?: boolean;
 }) {
-  const sections = useChartSections(props.chart);
+  const t = useTranslations('Songs');
+  const sections = useChartSections(props.chart, props.sequence);
   return (
     <div
       className={cn(
         'min-w-0 wrap-anywhere print:block print:columns-1 print:text-black',
         props.library ? 'shrink-0 gap-8 pt-4' : 'grid gap-6',
-        props.section === undefined &&
+        props.occurrence === undefined &&
           !props.large &&
           sections.length > 1 &&
           (props.library ? '@min-[30rem]:columns-2' : '@xl:grid-cols-2'),
       )}
     >
       {sections.map(
-        (section) =>
-          (props.section === undefined || props.section === section.position) && (
+        (section, occurrence) =>
+          (props.occurrence === undefined || props.occurrence === occurrence) && (
             <section
-              key={section.position}
+              key={occurrence}
               className={cn(
                 'min-w-0 print:mb-4 print:break-inside-avoid',
                 props.library &&
                   'break-inside-avoid-column not-last:mb-5 not-last:border-b not-last:border-border/80 not-last:pb-5 print:border-0',
               )}
             >
-              {section.title && (
+              {(section.title || props.sequence) && (
                 <SectionHeading
-                  title={section.title}
+                  number={props.sequence ? occurrence + 1 : undefined}
+                  title={section.title || t('section', { number: section.position + 1 })}
                   color={section.color}
                   library={props.library}
                 />
