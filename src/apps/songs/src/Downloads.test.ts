@@ -8,18 +8,19 @@ import {
   downloadContent,
   missingItems,
   reconcile,
+  withSavedFiles,
 } from './Downloads';
 import type { Download } from './Downloads';
 import { finishedEdit, newEdit } from './Editing';
 import { createCollection } from './Rehearsal';
 
-const part: SongAttachment = {
+const part = {
   id: 'pdf',
   revisionId: 'old',
   name: 'Score',
   key: 'G',
   source: { kind: 'pdf', size: 5, contentType: 'application/pdf', objectKey: 'score' },
-};
+} satisfies SongAttachment;
 const link: SongAttachment = {
   ...part,
   id: 'link',
@@ -127,6 +128,44 @@ describe(collectFiles, () => {
     });
     expect(missingItems({ ...download, files }).files).toStrictEqual([part, recording]);
     expect(missingItems({ ...download, charts: [] }).entries).toStrictEqual([1, 2]);
+  });
+});
+
+describe(withSavedFiles, () => {
+  const refresh = { ...download, files: new Map<string, Blob>() };
+
+  it('fills only missing files with verified copies of the same upload', () => {
+    expect(withSavedFiles(refresh, download).files.get(part.id)).toBe(pdf);
+    const fresh = new Blob(['%PDF-'], { type: pdf.type });
+    const next = { ...refresh, files: new Map([[part.id, fresh]]) };
+    expect(withSavedFiles(next, download).files.get(part.id)).toBe(fresh);
+    for (const blob of [pdf.slice(0, 2, pdf.type), pdf.slice(0, pdf.size, 'audio/mpeg')]) {
+      const damaged = { ...download, files: new Map([[part.id, blob]]) };
+      expect(withSavedFiles(refresh, damaged).files.size).toBe(0);
+    }
+  });
+
+  it('rejects changed revisions, object keys and file metadata', () => {
+    const mismatches: SongAttachment[] = [
+      { ...part, revisionId: 'other' },
+      { ...part, source: { ...part.source, objectKey: 'replacement' } },
+      { ...part, source: { ...part.source, kind: 'audio' } },
+      { ...part, source: { ...part.source, size: 10 } },
+      { ...part, source: { ...part.source, contentType: 'audio/mpeg' } },
+      { ...part, source: link.source },
+    ];
+    for (const item of mismatches) {
+      const charts = [{ ...song, attachments: [item] }];
+      expect(withSavedFiles(refresh, { ...download, charts }).files.size).toBe(0);
+      expect(withSavedFiles({ ...refresh, charts }, download).files.size).toBe(0);
+    }
+  });
+
+  it('excludes files from other churches and collections', () => {
+    const scope = { ...download.scope, churchId: 'south' };
+    expect(withSavedFiles(refresh, { ...download, scope }).files.size).toBe(0);
+    const other = { ...collection, id: 'other' };
+    expect(withSavedFiles(refresh, { ...download, collection: other }).files.size).toBe(0);
   });
 });
 
