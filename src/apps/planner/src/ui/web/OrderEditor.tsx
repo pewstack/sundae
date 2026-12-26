@@ -14,7 +14,6 @@ import { ImportCollection } from './MusicDialog';
 import type { OrderDraft, Proposal } from './OrderDraft';
 import { keepLatestChart } from './OrderDraft';
 import type { OrderTimes } from './OrderTimes';
-import { fitPanel } from './PanelLayout';
 import { PlannerConfirmation } from './PlannerGuard';
 import type { Editor } from './useOrderEditor';
 
@@ -211,10 +210,7 @@ function Timing(props: { times: OrderTimes }) {
   const t = useTranslations('Planner');
   const { runs, clock } = props.times;
   return (
-    <output
-      className="flex max-h-16 flex-wrap gap-x-3 overflow-y-auto text-caption text-primary"
-      data-numeric
-    >
+    <output className="flex flex-wrap gap-x-3 text-caption text-primary" data-numeric>
       <strong>{t('preview_finish')}</strong>
       {runs.map(({ slot, total }) => (
         <span key={slot.id}>
@@ -244,7 +240,7 @@ function EditorHeading(props: { draft: OrderDraft; editor: Editor; modal: boolea
   const { Icon, label } = heading(draft);
   const title = t(label);
   return (
-    <div className="grid max-h-[24dvh] min-w-0 gap-1 overflow-y-auto">
+    <div className="mb-2 grid min-w-0 gap-1">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
@@ -278,10 +274,50 @@ function EditorHeading(props: { draft: OrderDraft; editor: Editor; modal: boolea
   );
 }
 
-function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal }) {
+function focusField(field: HTMLElement) {
+  const details = field.closest('details');
+  if (details) {
+    details.open = true;
+  }
+  field.focus();
+}
+
+// The dialog portal remounts the same controls in the same order on resize.
+function captureFocus(form: HTMLFormElement) {
+  const active = document.activeElement;
+  if (!active || !form.contains(active)) {
+    return;
+  }
+  const index = [...form.elements].indexOf(active);
+  const text = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement;
+  const start = text ? active.selectionStart : null;
+  const end = text ? active.selectionEnd : null;
+  return (next: HTMLFormElement) => {
+    const field = next.elements.item(index);
+    if (!(field instanceof HTMLElement)) {
+      return;
+    }
+    focusField(field);
+    if (
+      start !== null &&
+      (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)
+    ) {
+      field.setSelectionRange(start, end);
+    }
+  };
+}
+
+function EditorForm(
+  props: PanelProps & {
+    draft: OrderDraft;
+    proposed: Proposal;
+    restoreFocus: React.RefObject<ReturnType<typeof captureFocus>>;
+    submitted: boolean;
+    onSubmit: () => void;
+  },
+) {
   const t = useTranslations('Planner');
-  const { draft, proposed, editor, plan } = props;
-  const [submitted, setSubmitted] = useState(false);
+  const { draft, proposed, editor, plan, restoreFocus } = props;
   const form = useRef<HTMLFormElement>(null);
   const selected = draft.type === 'item' ? draft.item.id : undefined;
   useLayoutEffect(() => {
@@ -290,22 +326,28 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
         .querySelector(`#order-row-${CSS.escape(selected)}`)
         ?.scrollIntoView({ block: 'nearest' });
     }
-  }, [props.modal, selected]);
+    const current = form.current;
+    if (!current) {
+      return;
+    }
+    restoreFocus.current?.(current);
+    return () => {
+      restoreFocus.current = captureFocus(current);
+    };
+  }, [props.modal, restoreFocus, selected]);
 
   function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (editor.stale || editor.pending) {
       return;
     }
-    setSubmitted(true);
+    props.onSubmit();
     if (!proposed.order) {
       requestAnimationFrame(() => {
         const first = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-        const details = first?.closest('details');
-        if (details) {
-          details.open = true;
+        if (first) {
+          focusField(first);
         }
-        first?.focus();
       });
       return;
     }
@@ -318,10 +360,10 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
       ref={form}
       noValidate
       onSubmit={submit}
-      className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-2"
+      className="@container-size grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] gap-2"
     >
-      <EditorHeading draft={draft} editor={editor} modal={props.modal} />
       <div className="@container min-w-0 scroll-py-3 overflow-y-auto overscroll-contain px-1 py-1">
+        <EditorHeading draft={draft} editor={editor} modal={props.modal} />
         <fieldset disabled={!editor.editing} className="grid min-w-0 gap-3">
           {draft.type === 'target' ? (
             <Field
@@ -344,7 +386,6 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
               draft={draft}
               stale={editor.stale}
               services={props.times.runs.map((run) => run.slot)}
-              submitted={submitted}
               onChange={(item) => {
                 editor.update({ ...draft, item });
               }}
@@ -356,7 +397,7 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
         </fieldset>
       </div>
       <div className="grid min-w-0 gap-2 border-t border-border pt-2">
-        <div className="grid max-h-[25dvh] min-w-0 gap-2 overflow-y-auto empty:hidden">
+        <div className="grid max-h-[25cqh] min-w-0 gap-2 overflow-y-auto empty:hidden">
           {editor.pending && (
             <div>
               <output>{editor.message}</output>
@@ -381,7 +422,7 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
             <Alert variant="warning">{t('collection_limit')}</Alert>
           )}
         </div>
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex justify-end gap-2">
           <Button variant="ghost" disabled={editor.pending} onClick={editor.handleClose}>
             {t('cancel_edit')}
           </Button>
@@ -395,14 +436,20 @@ function EditorForm(props: PanelProps & { draft: OrderDraft; proposed: Proposal 
 }
 
 export function OrderEditor(props: PanelProps) {
+  const restoreFocus = useRef<ReturnType<typeof captureFocus>>(undefined);
+  const [submitted, setSubmitted] = useState(false);
   const { editor } = props;
   const { draft, proposed, confirmation } = editor;
   const panel = draft && proposed && (
     <EditorForm
-      key={draft.type === 'target' ? 'target' : draft.item.id}
       {...props}
       draft={draft}
       proposed={proposed}
+      restoreFocus={restoreFocus}
+      submitted={submitted}
+      onSubmit={() => {
+        setSubmitted(true);
+      }}
     />
   );
   const confirm = confirmation && !confirmation.navigation && (
@@ -424,7 +471,7 @@ export function OrderEditor(props: PanelProps) {
             event.preventDefault();
           }}
           aria-describedby={undefined}
-          className="h-dvh max-h-dvh grid-rows-[minmax(0,1fr)] overflow-hidden rounded-none sm:max-w-none sm:rounded-none"
+          className="h-dvh max-h-dvh grid-rows-[minmax(0,1fr)] overflow-hidden rounded-none sm:max-w-none sm:rounded-none [@media(height<28rem)]:py-1"
         >
           {panel}
           {confirm}
@@ -436,9 +483,8 @@ export function OrderEditor(props: PanelProps) {
     <>
       {panel && (
         <aside
-          ref={fitPanel}
           aria-labelledby="order-editor-title"
-          className="sticky top-0 grid w-[36%] min-w-80 shrink-0 grid-rows-[minmax(0,1fr)] self-start border-s border-border ps-4 text-body-sm print:hidden"
+          className="sticky top-0 grid h-(--order-panel-height) w-[36%] min-w-80 shrink-0 grid-rows-[minmax(0,1fr)] self-start border-s border-border ps-4 text-body-sm print:hidden"
         >
           {panel}
         </aside>

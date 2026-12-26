@@ -1,13 +1,20 @@
 // The header scrolls with the workspace. Size the sticky panel to the
 // remaining space so its footer stays reachable before and after that scroll.
-export function fitPanel(panel: HTMLElement) {
+export function observePanel(
+  panel: HTMLElement,
+  resize: (size: { width: number; height: number }) => void,
+) {
   const workspace = panel.closest('[data-slot="workspace-content"]');
   function fit() {
-    const bottom = workspace?.getBoundingClientRect().bottom ?? window.innerHeight;
-    const available = Math.min(bottom, window.innerHeight) - panel.getBoundingClientRect().top;
-    panel.style.height = `${Math.max(available - 12, window.innerHeight / 2)}px`;
+    const bounds = workspace?.getBoundingClientRect();
+    const { top, width } = panel.getBoundingClientRect();
+    const available = bounds
+      ? Math.min(bounds.bottom, window.innerHeight) - Math.max(top, bounds.top)
+      : window.innerHeight;
+    resize({ width, height: available - 12 });
   }
   const observer = new ResizeObserver(fit);
+  observer.observe(panel);
   if (workspace) {
     observer.observe(workspace);
     workspace.addEventListener('scroll', fit);
@@ -21,4 +28,10 @@ export function fitPanel(panel: HTMLElement) {
     window.removeEventListener('resize', fit);
     window.removeEventListener('scroll', fit);
   };
+}
+
+export function fitPanel(panel: HTMLElement) {
+  return observePanel(panel, ({ height }) => {
+    panel.style.height = `${Math.max(height, window.innerHeight / 2)}px`;
+  });
 }

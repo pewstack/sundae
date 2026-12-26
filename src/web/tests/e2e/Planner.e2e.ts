@@ -2036,8 +2036,23 @@ test.describe('Planner without Songs', () => {
     await expect(end.getByText('11:58')).toBeVisible();
     await selectService(page, '09:00');
     await expect(end.getByText('09:50')).toBeVisible();
-    await first.press('Enter');
+    await page.setViewportSize({ width: 1200, height: 380 });
+    await first.tap();
+    const title = page
+      .getByRole('dialog', { name: 'Edit song' })
+      .getByLabel('Title', { exact: true });
+    await title.tap();
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Tab');
+    await expect(key).toBeFocused();
     await key.fill('E');
+    await expect(key).toBeInViewport({ ratio: 1 });
+    expect(
+      await title.evaluate((field) => field.closest('fieldset')?.parentElement?.clientHeight),
+    ).toBeGreaterThanOrEqual(192);
+    await expect(editor.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+    await expect(editor.getByRole('button', { name: 'Save changes' })).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 320, height: 800 });
     await other
       .getByRole('button', { name: /Edit item Living hope/u })
       .first()

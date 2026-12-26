@@ -29,6 +29,7 @@ import { OrderEditor, OrderTools, OrderStatus } from './OrderEditor';
 import type { ServiceSelection } from './OrderTimes';
 import { ServicePicker, useOrderTimes } from './OrderTimes';
 import { defaultColumns, OrderColumns, OrderView } from './OrderView';
+import { observePanel } from './PanelLayout';
 import { ArchivePlan, PlanHeader } from './PlanHeader';
 import { OrderGuard } from './PlannerGuard';
 import { PlanNotes, PrintRecipient } from './PlanNotes';
@@ -45,27 +46,27 @@ import { useTabNavigation } from './useTabNavigation';
 function useInformationRail() {
   const [wide, setWide] = useState(false);
   const [modal, setModal] = useState<boolean>();
+  const [short, setShort] = useState(false);
   const [desktop, setDesktop] = useState(true);
   const [compact, setCompact] = useState(false);
   const expanded = wide ? desktop : compact;
 
   function measure(element: HTMLElement) {
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) {
-        const rem = Number(getComputedStyle(document.documentElement).fontSize.replace('px', ''));
-        setWide(entry.contentRect.width >= 64 * rem);
-        setModal(entry.contentRect.width < 48 * rem);
-      }
+    // Measure the row even while the order editor is in a fullscreen dialog.
+    return observePanel(element, ({ width, height }) => {
+      const rem = Number(getComputedStyle(document.documentElement).fontSize.replace('px', ''));
+      setWide(width >= 64 * rem);
+      setModal(width < 48 * rem);
+      // Budget 12rem for the fields plus room for the heading, feedback and actions.
+      setShort(height < 24 * rem);
+      element.style.setProperty('--order-panel-height', `${height}px`);
     });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
   }
 
   return {
     measure,
     modal,
+    orderModal: modal || short,
     expanded,
     handleToggle: () => {
       if (wide) {
@@ -168,7 +169,7 @@ type Panels = DetailProps &
     editor: Editor;
     restore: React.ReactNode;
     expanded: boolean;
-    modal?: boolean;
+    rail: ReturnType<typeof useInformationRail>;
   };
 
 function OrderPanel(
@@ -328,6 +329,7 @@ function PlanPanels(props: Panels) {
   const orderVisible = !props.snapshot.pendingChanges || !staffingOnly(props.rights);
   return (
     <div
+      ref={props.rail.measure}
       className="flex min-w-0 flex-col gap-4 data-[picker=true]:flex-row @5xl/plan:flex-row print:block"
       data-picker={Boolean(entry ?? editor.draft)}
     >
@@ -422,8 +424,9 @@ function PlanPanels(props: Panels) {
           </TabsContent>
         )}
       </Tabs>
-      {props.modal !== undefined && (
+      {props.rail.modal !== undefined && (
         <OrderEditor
+          key={editor.draft?.type === 'item' ? editor.draft.item.id : editor.draft?.type}
           editor={editor}
           restore={props.restore}
           plan={plan}
@@ -432,16 +435,16 @@ function PlanPanels(props: Panels) {
           songLink={props.songLink}
           members={props.music ? props.snapshot.musicians : undefined}
           leaders={props.snapshot.leaders}
-          modal={props.modal}
+          modal={props.rail.orderModal}
           onRefresh={props.onRefresh}
         />
       )}
-      {staffing && entry && props.modal !== undefined && (
+      {staffing && entry && props.rail.modal !== undefined && (
         <TeamPicker
           key={pickerKey(props)}
           {...staffing}
           entry={entry}
-          modal={props.modal}
+          modal={props.rail.modal}
           lookup={props.candidates}
           onVerify={props.onVerify}
           onClose={() => {
@@ -546,7 +549,7 @@ export function PlanDetail(props: DetailProps) {
     music: Boolean(music ?? props.musicSuspended),
     leaders: props.snapshot.leaders,
     members: music ? props.snapshot.musicians : undefined,
-    modal: rail.modal,
+    modal: rail.orderModal,
     itemId: props.itemId,
     invalidService: props.invalidService,
     serviceId: props.service.selected,
@@ -568,7 +571,6 @@ export function PlanDetail(props: DetailProps) {
   const expanded = rail.expanded && !selection.entry && !editor.draft;
   const detail = (
     <article
-      ref={rail.measure}
       data-order-editor=""
       data-unsaved={editor.dirty || editor.pending}
       className="@container/plan grid min-w-0 gap-3 pb-6 print:block print:space-y-2 print:pb-0 print:text-black"
@@ -668,7 +670,7 @@ export function PlanDetail(props: DetailProps) {
         restore={canChangeStatus && <ArchivePlan plan={plan} onSave={props.onSave} />}
         plan={plan}
         music={music}
-        modal={rail.modal}
+        rail={rail}
         editing={editing}
         expanded={expanded}
       />

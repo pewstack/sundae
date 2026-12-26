@@ -1830,6 +1830,14 @@ describe('Order editing', () => {
     await expect.element(first).toHaveAttribute('aria-expanded', 'true');
     await expect.element(page.getByRole('heading', { name: 'Edit song' })).toHaveFocus();
     await key.fill('E');
+    const dialog = page.getByRole('dialog', { name: 'Edit song' });
+    await page.viewport(1200, 380);
+    await expect.element(dialog).toBeVisible();
+    await expect.element(key).toHaveFocus();
+    await expect.element(key).toHaveValue('E');
+    await page.viewport(1440, 960);
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(key).toHaveFocus();
     await page.getByRole('textbox', { name: /Duration/u }).fill('6:30');
     await expect
       .element(page.getByRole('row', { name: /End of service/u }).first())
