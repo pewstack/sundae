@@ -351,6 +351,7 @@ function RefreshButton(props: Refresh) {
 
 function IndexTools(props: { refresh: Refresh; library?: Library; plans: boolean }) {
   const t = useTranslations('Planner');
+  const { onRefresh: handleRefresh } = props.refresh;
   if (!props.library) {
     return <RefreshButton {...props.refresh} />;
   }
@@ -380,7 +381,7 @@ function IndexTools(props: { refresh: Refresh; library?: Library; plans: boolean
                 variant="ghost"
                 className="justify-start"
                 loading={props.refresh.pending}
-                onClick={props.refresh.onRefresh}
+                onClick={handleRefresh}
               >
                 <RefreshCwIcon aria-hidden="true" />
                 {t('refresh')}

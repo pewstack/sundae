@@ -402,9 +402,7 @@ export function CommunicationPanel(props: Props) {
         (teams.some((row) => row.rule) ? (
           <Alert variant="warning">{t('scheduler_off')}</Alert>
         ) : (
-          <p role="status" className="text-subtle-foreground">
-            {t('reminders_paused')}
-          </p>
+          <output className="text-subtle-foreground">{t('reminders_paused')}</output>
         ))}
     </section>
   );

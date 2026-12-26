@@ -235,7 +235,7 @@ function CombinedAgenda(props: { entries: CombinedEntry[] }) {
   );
 }
 
-export function ScheduleWorkspace(props: {
+type ScheduleWorkspaceProps = {
   onCombined?: (combined: boolean) => void;
   churchName: string;
   personal?: PersonalSchedule;
@@ -252,13 +252,80 @@ export function ScheduleWorkspace(props: {
   onChange?: ScheduleAction;
   onRefresh: () => void;
   onPlan: OpenPlan;
-}) {
+};
+
+function PersonalTabs(
+  props: ScheduleWorkspaceProps & {
+    personal: PersonalSchedule;
+    onChange: ScheduleAction;
+    onSelect: React.ComponentProps<typeof PersonalAgenda>['onSelect'];
+  },
+) {
+  const t = useTranslations('Planner');
+  const { personal, onChange } = props;
+  const messaging = props.communications &&
+    props.communication && {
+      data: props.communications,
+      actions: props.communication,
+    };
+  return (
+    <Tabs defaultValue="schedule" className="gap-0">
+      <TabsList aria-label={t('my_schedule')} className="gap-x-6 px-1">
+        <TabsTrigger value="schedule" className="text-heading-3">
+          {t('schedule')}
+        </TabsTrigger>
+        <TabsTrigger value="availability" className="text-heading-3">
+          {t('availability_tab')}
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="schedule" forceMount className="data-[state=inactive]:hidden">
+        <WorkspaceColumns className="pt-4 @2xl:grid-cols-[minmax(0,1.3fr)_minmax(16rem,0.7fr)]">
+          <PersonalAgenda
+            churchName={props.churchName}
+            personal={personal}
+            onPage={props.onPersonalPage}
+            onCombined={props.onCombined}
+            onChange={onChange}
+            onPlan={props.onPlan}
+            onSelect={props.onSelect}
+          />
+          {messaging && <CommunicationPanel {...messaging} onPlan={props.onPlan} />}
+          {(Boolean(messaging) || Boolean(props.onVerifyEmail)) && (
+            <div className="grid min-w-0 gap-4 border-t border-border pt-4 text-body-sm @2xl:col-start-1">
+              {messaging && (
+                <details>
+                  <summary className="min-h-control cursor-pointer content-center text-heading-3 text-primary">
+                    {t('notification_preferences')}
+                  </summary>
+                  <NotificationSettings {...messaging} onPush={props.onPush} />
+                </details>
+              )}
+              {props.onVerifyEmail && <EmailVerification onVerifyEmail={props.onVerifyEmail} />}
+            </div>
+          )}
+          {props.onCalendar && (
+            <CalendarSubscription
+              generation={personal.calendarGeneration}
+              onCalendar={props.onCalendar}
+            />
+          )}
+        </WorkspaceColumns>
+      </TabsContent>
+      <TabsContent value="availability">
+        <WorkspaceColumns className="pt-4">
+          <Availability data={personal.availability} dates={personal.dates} onChange={onChange} />
+          {personal.availability && (
+            <ServingSettings data={personal.availability} onChange={onChange} />
+          )}
+        </WorkspaceColumns>
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+export function ScheduleWorkspace(props: ScheduleWorkspaceProps) {
   const t = useTranslations('Planner');
   const { personal, onChange, openings, onOpenings } = props;
-  const messaging = props.communications && props.communication && {
-    data: props.communications,
-    actions: props.communication,
-  };
   const [selected, setSelected] = useState<string>();
   const trigger = useRef<HTMLButtonElement>(null);
   const detail = personal?.duties.find(
@@ -327,66 +394,16 @@ export function ScheduleWorkspace(props: {
           </>
         )}
         {personal && !personal.combined && onChange && (
-          <Tabs key={props.accountKey} defaultValue="schedule" className="gap-0">
-            <TabsList aria-label={t('my_schedule')} className="gap-x-6 px-1">
-              <TabsTrigger value="schedule" className="text-heading-3">
-                {t('schedule')}
-              </TabsTrigger>
-              <TabsTrigger value="availability" className="text-heading-3">
-                {t('availability_tab')}
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="schedule" forceMount className="data-[state=inactive]:hidden">
-              <WorkspaceColumns className="pt-4 @2xl:grid-cols-[minmax(0,1.3fr)_minmax(16rem,0.7fr)]">
-                <PersonalAgenda
-                  churchName={props.churchName}
-                  personal={personal}
-                  onPage={props.onPersonalPage}
-                  onCombined={props.onCombined}
-                  onChange={onChange}
-                  onPlan={props.onPlan}
-                  onSelect={(duty, button) => {
-                    trigger.current = button;
-                    setSelected(duty.requestId);
-                  }}
-                />
-                {messaging && <CommunicationPanel {...messaging} onPlan={props.onPlan} />}
-                {(messaging || props.onVerifyEmail) && (
-                  <div className="grid min-w-0 gap-4 border-t border-border pt-4 text-body-sm @2xl:col-start-1">
-                    {messaging && (
-                      <details>
-                        <summary className="min-h-control cursor-pointer content-center text-heading-3 text-primary">
-                          {t('notification_preferences')}
-                        </summary>
-                        <NotificationSettings {...messaging} onPush={props.onPush} />
-                      </details>
-                    )}
-                    {props.onVerifyEmail && (
-                      <EmailVerification onVerifyEmail={props.onVerifyEmail} />
-                    )}
-                  </div>
-                )}
-                {props.onCalendar && (
-                  <CalendarSubscription
-                    generation={personal.calendarGeneration}
-                    onCalendar={props.onCalendar}
-                  />
-                )}
-              </WorkspaceColumns>
-            </TabsContent>
-            <TabsContent value="availability">
-              <WorkspaceColumns className="pt-4">
-                <Availability
-                  data={personal.availability}
-                  dates={personal.dates}
-                  onChange={onChange}
-                />
-                {personal.availability && (
-                  <ServingSettings data={personal.availability} onChange={onChange} />
-                )}
-              </WorkspaceColumns>
-            </TabsContent>
-          </Tabs>
+          <PersonalTabs
+            key={props.accountKey}
+            {...props}
+            personal={personal}
+            onChange={onChange}
+            onSelect={(duty, button) => {
+              trigger.current = button;
+              setSelected(duty.requestId);
+            }}
+          />
         )}
       </div>
     </div>

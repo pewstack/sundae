@@ -213,7 +213,7 @@ export function PlanRail(props: {
           <p className="whitespace-pre-wrap">{plan.notes}</p>
         </RailSection>
       )}
-      {(props.attachments.actions || Boolean(props.attachments.files?.length)) && (
+      {(Boolean(props.attachments.actions) || Boolean(props.attachments.files?.length)) && (
         <RailSection title={t('media_attachments')} screenOnly>
           <Attachments {...props.attachments} />
         </RailSection>

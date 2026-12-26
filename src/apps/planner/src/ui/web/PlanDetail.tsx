@@ -51,10 +51,7 @@ function useInformationRail() {
   const [compact, setCompact] = useState(false);
   const expanded = wide ? desktop : compact;
 
-  function measure(element: HTMLElement | null) {
-    if (!element) {
-      return undefined;
-    }
+  function measure(element: HTMLElement) {
     // Measure the row even while the order editor is in a fullscreen dialog.
     return observePanel(element, ({ width, height }) => {
       const rem = Number(getComputedStyle(document.documentElement).fontSize.replace('px', ''));
@@ -67,7 +64,7 @@ function useInformationRail() {
   }
 
   return {
-    measure,
+    measure: (element: HTMLElement | null) => (element ? measure(element) : undefined),
     modal,
     orderModal: short || Boolean(modal),
     expanded,
@@ -502,8 +499,63 @@ function ServiceReports(props: DetailProps) {
   );
 }
 
-export function PlanDetail(props: DetailProps) {
+function planAttachments(
+  props: DetailProps,
+  options: { draft: boolean; viewingDraft: boolean; editor: Editor },
+) {
+  const { plan, rights } = props;
+  const files = Map.groupBy(props.snapshot.attachments ?? [], (file) => file.itemId);
+  const canAttach =
+    options.viewingDraft &&
+    !options.editor.draft &&
+    !options.editor.pending &&
+    !plan.archived &&
+    !plan.cancelled;
+  function attachments(itemId?: string): AttachmentProps {
+    const editable = itemId ? rights.canEditOrder : rights.canEditDetails;
+    return {
+      draft: options.draft,
+      actions: canAttach && editable ? props.library : undefined,
+      target: { type: 'plan', id: plan.id, version: plan.version, itemId },
+      files: files.get(itemId),
+      choices: props.snapshot.mediaChoices,
+    };
+  }
+  return attachments;
+}
+
+function PlanInformationButton(props: {
+  count?: number;
+  expanded: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
   const t = useTranslations('Planner');
+  return (
+    <Button
+      size={props.count ? 'default' : 'icon'}
+      className="gap-1 px-1"
+      variant="ghost"
+      disabled={props.disabled}
+      aria-expanded={props.expanded}
+      aria-label={t('plan_information')}
+      aria-description={props.count ? `${t('media_attachments')} · ${props.count}` : undefined}
+      title={t('plan_information')}
+      aria-controls="plan-information"
+      onClick={props.onToggle}
+    >
+      <PanelLeftIcon aria-hidden="true" />
+      {props.count && (
+        <>
+          <PaperclipIcon aria-hidden="true" />
+          {props.count}
+        </>
+      )}
+    </Button>
+  );
+}
+
+export function PlanDetail(props: DetailProps) {
   const { plan, music } = visiblePlan(props);
   const { publication, pendingChanges } = props.snapshot;
   const draft = Boolean(pendingChanges);
@@ -539,21 +591,9 @@ export function PlanDetail(props: DetailProps) {
       />
     );
   }
-  const expanded = rail.expanded && !selection.entry && !editor.draft;
-  const files = Map.groupBy(props.snapshot.attachments ?? [], (file) => file.itemId);
-  const planCount = files.get(undefined)?.length;
-  const canAttach =
-    viewingDraft && !editor.draft && !editor.pending && !plan.archived && !plan.cancelled;
-  function attachments(itemId?: string): AttachmentProps {
-    const editable = itemId ? rights.canEditOrder : rights.canEditDetails;
-    return {
-      draft,
-      actions: canAttach && editable ? props.library : undefined,
-      target: { type: 'plan', id: plan.id, version: plan.version, itemId },
-      files: files.get(itemId),
-      choices: props.snapshot.mediaChoices,
-    };
-  }
+  const railDisabled = Boolean(selection.entry ?? editor.draft);
+  const expanded = rail.expanded && !railDisabled;
+  const attachments = planAttachments(props, { draft, viewingDraft, editor });
   const detail = (
     <article
       data-order-editor=""
@@ -575,26 +615,12 @@ export function PlanDetail(props: DetailProps) {
         canChangeStatus={canChangeStatus}
         controls={
           <>
-            <Button
-              size={planCount ? 'default' : 'icon'}
-              className="gap-1 px-1"
-              variant="ghost"
-              disabled={Boolean(selection.entry ?? editor.draft)}
-              aria-expanded={expanded}
-              aria-label={t('plan_information')}
-              aria-description={planCount ? `${t('media_attachments')} · ${planCount}` : undefined}
-              title={t('plan_information')}
-              aria-controls="plan-information"
-              onClick={rail.handleToggle}
-            >
-              <PanelLeftIcon aria-hidden="true" />
-              {planCount && (
-                <>
-                  <PaperclipIcon aria-hidden="true" />
-                  {planCount}
-                </>
-              )}
-            </Button>
+            <PlanInformationButton
+              count={attachments().files?.length}
+              expanded={expanded}
+              disabled={railDisabled}
+              onToggle={rail.handleToggle}
+            />
             <PrintRecipient
               notes={props.snapshot.extraNotes}
               value={printFor}

@@ -408,7 +408,13 @@ export function LibraryDialog(props: {
           </DialogTitle>
           <DialogDescription>{t('media_hint')}</DialogDescription>
         </DialogHeader>
-        <Browser {...props} state={state} onClose={() => changeOpen(false)} />
+        <Browser
+          {...props}
+          state={state}
+          onClose={() => {
+            changeOpen(false);
+          }}
+        />
         <DialogClose asChild>
           <Button disabled={state.busy} variant="outline">
             {t('close')}

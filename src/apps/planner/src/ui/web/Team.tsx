@@ -61,15 +61,12 @@ export function dutyRestriction(props: TeamProps, entry: TeamPosition) {
 }
 
 export function assignmentLookup(props: TeamProps, entry: TeamPosition) {
-  if (
+  const blocked =
     props.save.stale ||
-    entry.unlinked ||
+    Boolean(entry.unlinked) ||
     !canAssignPosition(props.rights, entry.led) ||
-    dutyRestriction(props, entry)
-  ) {
-    return undefined;
-  }
-  return props.lookup;
+    dutyRestriction(props, entry);
+  return blocked ? undefined : props.lookup;
 }
 
 function defaultsPresent(

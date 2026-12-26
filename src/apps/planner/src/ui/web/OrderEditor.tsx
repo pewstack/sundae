@@ -286,7 +286,7 @@ function focusField(field: HTMLElement) {
 function captureFocus(form: HTMLFormElement) {
   const active = document.activeElement;
   if (!active || !form.contains(active)) {
-    return undefined;
+    return null;
   }
   const index = [...form.elements].indexOf(active);
   const text = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement;
@@ -327,12 +327,11 @@ function EditorForm(
         ?.scrollIntoView({ block: 'nearest' });
     }
     const { current } = form;
-    if (!current) {
-      return undefined;
+    if (current) {
+      restoreFocus.current?.(current);
     }
-    restoreFocus.current?.(current);
     return () => {
-      restoreFocus.current = captureFocus(current);
+      restoreFocus.current = current ? captureFocus(current) : null;
     };
   }, [props.modal, restoreFocus, selected]);
 
@@ -436,7 +435,7 @@ function EditorForm(
 }
 
 export function OrderEditor(props: PanelProps) {
-  const restoreFocus = useRef<ReturnType<typeof captureFocus>>(undefined);
+  const restoreFocus = useRef<ReturnType<typeof captureFocus>>(null);
   const [submitted, setSubmitted] = useState(false);
   const { editor } = props;
   const { draft, proposed, confirmation } = editor;
