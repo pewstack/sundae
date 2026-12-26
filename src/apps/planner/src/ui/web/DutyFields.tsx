@@ -127,8 +127,10 @@ export function DutyEditor(
     }
   };
   return (
-    <details className="min-w-0 border-y border-border py-2">
-      <summary className="cursor-pointer text-label text-primary">{title}</summary>
+    <details className="min-w-0 border-y border-border open:pb-2">
+      <summary className="min-h-control cursor-pointer content-center text-label text-primary">
+        {title}
+      </summary>
       <div className="grid min-w-0 gap-2 pt-2">
         {personal && <p className="text-caption">{t('person_calls_hint')}</p>}
         {position && <DutyServices plan={plan} value={ids} onChange={setIds} />}

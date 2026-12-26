@@ -45,7 +45,9 @@ function WorkloadDetails(props: { label: string; children: () => React.ReactNode
         setExpanded(event.currentTarget.open);
       }}
     >
-      <summary className="cursor-pointer text-label text-primary">{props.label}</summary>
+      <summary className="min-h-control cursor-pointer content-center text-label text-primary">
+        {props.label}
+      </summary>
       {expanded && props.children()}
     </details>
   );

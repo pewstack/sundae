@@ -62,6 +62,7 @@ export function MediaFileView(props: { file: MediaFile }) {
             <Button
               variant="outline"
               size="sm"
+              className="min-h-control"
               aria-expanded={show}
               onClick={() => {
                 setShow(!show);

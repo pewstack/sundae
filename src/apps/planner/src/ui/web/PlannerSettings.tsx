@@ -22,8 +22,10 @@ function Categories(props: { settings: PlannerSettings; onSave: Configure; busy:
   const { categories, version } = props.settings;
   const category = categories.find((entry) => entry.id === id);
   return (
-    <details className="min-w-0 border-t border-border py-3">
-      <summary className="cursor-pointer text-heading-4">{t('categories')}</summary>
+    <details className="min-w-0 border-t border-border open:pb-3">
+      <summary className="min-h-control cursor-pointer content-center text-heading-4">
+        {t('categories')}
+      </summary>
       <p className="my-2 text-body-sm text-subtle-foreground">{t('category_hint')}</p>
       <Field label={t('category')}>
         <NativeSelect
@@ -179,8 +181,10 @@ function Settings(props: { settings: PlannerSettings; types: ServiceType[]; onSa
   return (
     <section className="mt-4 grid max-w-3xl gap-x-6 @2xl:grid-cols-2">
       <Categories settings={props.settings} onSave={save} busy={busy} />
-      <details className="min-w-0 border-t border-border py-3">
-        <summary className="cursor-pointer text-heading-4">{t('plan_access')}</summary>
+      <details className="min-w-0 border-t border-border open:pb-3">
+        <summary className="min-h-control cursor-pointer content-center text-heading-4">
+          {t('plan_access')}
+        </summary>
         <p className="my-2 text-body-sm text-subtle-foreground">{t('access_hint')}</p>
         <Field label={t('access_person')}>
           <NativeSelect

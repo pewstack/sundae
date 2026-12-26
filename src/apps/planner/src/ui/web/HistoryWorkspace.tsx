@@ -40,7 +40,9 @@ function Range(props: { history: MusicHistory }) {
         })}
       </strong>
       <details>
-        <summary className="cursor-pointer text-label text-primary">{t('history_help')}</summary>
+        <summary className="min-h-control cursor-pointer content-center text-label text-primary">
+          {t('history_help')}
+        </summary>
         <p>{t('history_hint')}</p>
       </details>
     </div>
@@ -117,7 +119,10 @@ function Appearances(props: {
         }
       }}
     >
-      <summary ref={summary} className="cursor-pointer text-label text-primary">
+      <summary
+        ref={summary}
+        className="min-h-control cursor-pointer content-center text-label text-primary"
+      >
         {props.label}
       </summary>
       {props.page !== undefined &&
