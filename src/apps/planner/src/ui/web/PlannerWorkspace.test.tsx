@@ -394,6 +394,43 @@ describe(PlannerWorkspace, () => {
   });
 
   it.each([
+    { initial: 60, minutes: 141, tab: 'upcoming' },
+    { initial: 180, minutes: 140, tab: 'past' },
+  ])(
+    'moves an overnight service to $tab across spring forward',
+    async ({ initial, minutes, tab }) => {
+      // At 03:15 in New York, only 140 minutes have elapsed since 23:55.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-03-08T07:15:00Z'));
+      try {
+        const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+        const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+        const onNavigate = vi.fn<(view: PlannerView) => void>();
+        const plan = {
+          ...active,
+          date: '2026-03-07',
+          timezone: 'America/New_York',
+          times: [{ ...late, time: '23:55', minutes: initial }],
+          starts: { late: Date.parse('2026-03-08T04:55:00Z') },
+        };
+        const view: PlannerView = {
+          tab: tab === 'upcoming' ? 'past' : 'upcoming',
+          page: 0,
+          plan: plan.id,
+        };
+        await render(workspace(verify, { plan, view, change, onNavigate }));
+        await button('More actions').click();
+        await button('Edit plan').click();
+        await page.getByLabelText('Length (min)').fill(String(minutes));
+        await button('Save draft').click();
+        expect(onNavigate.mock.calls[0]?.[0]).toMatchObject({ plan: plan.id, tab });
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each([
     { field: 'date', label: 'Service date', value: '2000-01-02' },
     { field: 'timezone', label: 'Service time zone', value: 'UTC' },
     { field: 'serviceTypeId', label: 'Service type', value: 'evening' },

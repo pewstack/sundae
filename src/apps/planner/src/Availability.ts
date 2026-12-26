@@ -4,7 +4,7 @@ import { dateAtOffset, dayOffset } from './Schedule';
 type Interval = { start: number; end: number };
 const minute = 60_000;
 
-function localClock(timezone: string) {
+export function localClock(timezone: string) {
   const format = new Intl.DateTimeFormat('sv-SE', {
     timeZone: timezone,
     year: 'numeric',

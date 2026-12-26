@@ -7,10 +7,12 @@ import { cn } from '@sundae/design-system/lib/utils';
 import { RefreshCwIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
+import { localClock } from '../../Availability';
 import type {
   LiveTime,
   LiveAudience,
   OverviewView,
+  Plan,
   PlannerActions,
   PlannerPanel,
   PlannerChange,
@@ -20,6 +22,7 @@ import type {
 } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { dateAtOffset, localDate } from '../../Schedule';
+import { slotMinutes } from '../../Volunteers';
 import { LibraryDialog } from './MediaLibrary';
 import type { Library } from './MediaLibrary';
 import { CreationWorkspace, initialPlanDay, NewPlan } from './NewPlan';
@@ -41,12 +44,53 @@ export function PlannerUnavailable() {
   );
 }
 
+function savedPlanTab(plan: Pick<Plan, 'date' | 'timezone' | 'times' | 'cancelled'>) {
+  const now = new Date();
+  const today = localDate(plan.timezone, now);
+  const upcoming = plan.times.some((slot) => {
+    if (slot.kind !== 'service') {
+      return false;
+    }
+    const day = dateAtOffset(plan.date, slot.dayOffset);
+    if (day >= today) {
+      return true;
+    }
+    if (plan.cancelled || day < dateAtOffset(today, -2)) {
+      return false;
+    }
+    const wall = `${day}T${slot.time}`;
+    const cutoff = now.getTime() - slotMinutes(slot) * 60_000;
+    if (typeof Temporal === 'undefined') {
+      return wall > localClock(plan.timezone)(cutoff);
+    }
+    // PostgreSQL uses the later instant when a local clock repeats.
+    const start = Temporal.ZonedDateTime.from(`${wall}[${plan.timezone}]`, {
+      disambiguation: 'later',
+    });
+    return start.epochMilliseconds > cutoff;
+  });
+  return upcoming ? 'upcoming' : 'past';
+}
+
+function savedPlan(change: PlannerChange, active?: Plan) {
+  if (change.type === 'plan') {
+    return { ...change.plan, cancelled: change.plan.id === active?.id && active.cancelled };
+  }
+  if (active && change.type === 'copy') {
+    return { ...active, id: change.newId, date: change.date, cancelled: false };
+  }
+  if (active && change.type === 'cancel') {
+    return { ...active, cancelled: change.cancelled };
+  }
+  return active;
+}
+
 function afterChange(
   change: PlannerChange,
   view: PlannerView,
   snapshot: PlannerSnapshot,
 ): PlannerView | undefined {
-  if (['serviceType', 'cancel', 'order', 'note', 'importCollection'].includes(change.type)) {
+  if (['serviceType', 'order', 'note', 'importCollection'].includes(change.type)) {
     return undefined;
   }
   if (change.type === 'publish') {
@@ -55,12 +99,18 @@ function afterChange(
   if (change.type === 'archive' && change.archived) {
     return { ...view, tab: 'archived', plan: change.id, page: 0 };
   }
-  const plan = change.type === 'plan' ? change.plan : snapshot.active;
+  const plan = savedPlan(change, snapshot.active);
   if (!plan) {
+    return undefined;
+  }
+  const { id } = plan;
+  const tab = savedPlanTab(plan);
+  if (change.type === 'cancel' && tab === view.tab) {
     return undefined;
   }
   if (
     change.type === 'plan' &&
+    tab === view.tab &&
     plan.id === snapshot.active?.id &&
     plan.date === snapshot.active.date &&
     plan.serviceTypeId === snapshot.active.serviceTypeId &&
@@ -68,17 +118,8 @@ function afterChange(
   ) {
     return { ...view, plan: plan.id };
   }
-  const { date, id } = change.type === 'copy' ? { date: change.date, id: change.newId } : plan;
   return {
-    tab:
-      dateAtOffset(
-        date,
-        Math.max(
-          ...plan.times.filter((slot) => slot.kind === 'service').map((slot) => slot.dayOffset),
-        ),
-      ) < localDate(plan.timezone)
-        ? 'past'
-        : 'upcoming',
+    tab,
     layout: view.layout,
     month: view.month,
     day: view.day,

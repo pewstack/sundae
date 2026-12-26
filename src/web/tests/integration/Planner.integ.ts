@@ -2034,6 +2034,55 @@ test.describe('Planner publication', () => {
     expect(pastList?.plans).toEqual([]);
   });
 
+  test('keeps an overnight service in Upcoming until its draft and published end times', async () => {
+    // Choose a zone where the current hour began at midnight.
+    const start = new Date();
+    start.setUTCMinutes(-5, 0, 0);
+    const timezone = Intl.supportedValuesOf('timeZone').find((timeZone) => {
+      const clock = new Intl.DateTimeFormat('sv-SE', {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      return (
+        clock.format(start) === '23:55' && clock.format(start.getTime() + 3_600_000) === '00:55'
+      );
+    });
+    if (!timezone) {
+      throw new Error('Missing local midnight');
+    }
+    const date = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(start);
+    const service = {
+      id: crypto.randomUUID(),
+      kind: 'service' as const,
+      dayOffset: 0,
+      time: '23:55',
+      minutes: 100,
+      label: '',
+    };
+    const call = { ...service, id: crypto.randomUUID(), kind: 'teardown' as const, dayOffset: 1 };
+    const draft = { ...plan, version: 1, date, timezone, times: [service, call] };
+    const scope = { ...north, db: store.db, publisher };
+    expect(await store.save({ type: 'plan', plan: draft })).toBe('ok');
+    expect(await changePlanner({ ...scope, change: { ...approve, version: 2 } })).toBe('ok');
+    const featured = {
+      plans: [{ id: plan.id, nextService: { serviceId: service.id, start: start.getTime() } }],
+    };
+    expect(await store.read(upcoming)).toMatchObject(featured);
+    expect(await store.read(past)).toMatchObject({ plans: [] });
+    expect(await store.read(upcoming, reader)).toMatchObject(featured);
+    expect(await store.read(past, reader)).toMatchObject({ plans: [] });
+
+    const ended = { ...draft, version: 3, times: [{ ...service, minutes: 5 }, call] };
+    expect(await store.save({ type: 'plan', plan: ended })).toBe('ok');
+    expect(await store.read(upcoming)).toMatchObject({ plans: [] });
+    expect(await store.read(past)).toMatchObject({ plans: [{ id: plan.id }] });
+    expect(await store.read(upcoming, reader)).toMatchObject(featured);
+    expect(await changePlanner({ ...scope, change: { ...approve, version: 4 } })).toBe('ok');
+    expect(await store.read(upcoming, reader)).toMatchObject({ plans: [] });
+    expect(await store.read(past, reader)).toMatchObject({ plans: [{ id: plan.id }] });
+  });
+
   test('features only the approved service details for a reader', async () => {
     const timezone = 'Pacific/Kiritimati';
     const now = Date.now();

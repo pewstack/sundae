@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, not, or, sql } from 'drizzle-orm';
 import type {
   AdjacentPlan,
   AgendaEntry,
@@ -46,14 +46,31 @@ type IndexScope = ChurchScope & {
   coordinatorId?: string;
 };
 
+function scheduleDates(source: Source) {
+  // Both the stored date and the offsets are wall dates in the plan's zone.
+  return {
+    slots: sql`jsonb_array_elements(${source.times}) AS slot`,
+    localDay: sql`(${source.date} + coalesce((slot->>'dayOffset')::int, 0))`,
+  };
+}
+
 export function dateFilter(tab: PlannerView['tab'], source: Source) {
-  const today = sql`(CURRENT_TIMESTAMP AT TIME ZONE ${source.timezone})::date`;
   if (tab === 'archived') {
     return eq(source.archived, true);
   }
-  const last = sql`${source.date} + (SELECT max(coalesce((slot->>'dayOffset')::int, 0))
-    FROM jsonb_array_elements(${source.times}) slot WHERE slot->>'kind' = 'service')`;
-  return and(eq(source.archived, false), tab === 'past' ? lt(last, today) : gte(last, today));
+  const today = sql`(CURRENT_TIMESTAMP AT TIME ZONE ${source.timezone})::date`;
+  const { slots, localDay } = scheduleDates(source);
+  // Only resolve recent starts. A 24-hour service can span two midnights
+  // when the intervening local day is shortened by a clock change.
+  const upcoming = sql`(
+    SELECT CASE
+      WHEN max(${localDay}) >= ${today} THEN true
+      WHEN ${source.cancelled} OR max(${localDay}) < ${today} - 2 THEN false
+      ELSE EXISTS (SELECT FROM (${slotsFor(source)}) scheduled
+        WHERE scheduled.kind = 'service' AND scheduled.ends_at > CURRENT_TIMESTAMP)
+    END FROM ${slots} WHERE slot->>'kind' = 'service'
+  )`;
+  return and(eq(source.archived, false), tab === 'past' ? not(upcoming) : upcoming);
 }
 
 // Pair the plan date with its first local start, even when another service precedes it.
@@ -85,14 +102,6 @@ function matchingPlans({ source, churchId, view, rights }: IndexScope) {
         )
       : undefined,
   );
-}
-
-function scheduleDates(source: Source) {
-  // Both the stored date and the offsets are wall dates in the plan's zone.
-  return {
-    slots: sql`jsonb_array_elements(${source.times}) AS slot`,
-    localDay: sql`(${source.date} + coalesce((slot->>'dayOffset')::int, 0))`,
-  };
 }
 
 async function monthMarkers(scope: IndexScope, month: string) {
@@ -302,8 +311,7 @@ async function draftSummaries(
   });
 }
 
-// Pin one live or upcoming service before pagination. A cancelled plan, an earlier
-// local date or a rehearsal must not displace the next service across time zones.
+// Pin one live or upcoming service by its actual start across time zones before pagination.
 async function nextService(scope: IndexScope) {
   const { db, source, view } = scope;
   if (view.tab !== 'upcoming' || servicesLayout(view) !== 'agenda') {
