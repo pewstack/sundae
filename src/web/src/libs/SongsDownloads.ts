@@ -35,10 +35,12 @@ export const downloadHost: DownloadHost = {
       }
     }
   },
-  check: async ({ scope, collection, preparing }) => {
+  check: async ({ scope, collection, preparing, pendingRevisions }) => {
     const response = await fetch('/api/songs/offline', {
       cache: 'no-store',
+      ...(pendingRevisions?.length && { method: 'POST', body: JSON.stringify(pendingRevisions) }),
       headers: {
+        ...(pendingRevisions?.length && { 'Content-Type': 'application/json' }),
         'X-Organization-Id': scope.organizationId,
         'X-Church-Id': scope.churchId,
         'X-User-Id': scope.userId,

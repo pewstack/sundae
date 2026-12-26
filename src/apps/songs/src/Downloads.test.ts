@@ -131,6 +131,26 @@ describe(collectFiles, () => {
 });
 
 describe(reconcile, () => {
+  const item: Annotation = {
+    revisionId: song.revisionId,
+    id: 'one',
+    token: 'first',
+    mark: {
+      kind: 'text',
+      page: 2,
+      color: 'red',
+      attachmentId: part.id,
+      point: [50, 50],
+      text: 'Solo',
+    },
+  };
+  const annotated = { ...download, annotations: [item] };
+  const chart = {
+    revisionId: item.revisionId,
+    pin: { collectionId: collection.id, entryId: 'first' },
+  };
+  const pending = [{ ...item, chart, previous: null }];
+
   it('flags new settings and versions without adopting them', () => {
     expect(changed(download, manifest)).toBeFalsy();
     expect(changed(download, { ...manifest, version: 3 })).toBeTruthy();
@@ -142,26 +162,49 @@ describe(reconcile, () => {
   });
 
   it('flags remote edits and removes private marks and queued changes with withdrawn pages', () => {
-    const item: Annotation = {
-      revisionId: song.revisionId,
-      id: 'one',
-      token: 'first',
-      mark: {
-        kind: 'text',
-        page: 2,
-        color: 'red',
-        attachmentId: part.id,
-        point: [50, 50],
-        text: 'Solo',
-      },
-    };
-    const annotated = { ...download, annotations: [item] };
     expect(changed(annotated, { ...manifest, annotationTokens: ['first'] })).toBeFalsy();
     expect(changed(annotated, { ...manifest, annotationTokens: ['second'] })).toBeTruthy();
-    const pending = [{ ...item, chart: { revisionId: item.revisionId }, previous: null }];
-    const next = reconcile({ ...annotated, pending }, { ...manifest, attachments: ['link'] });
+    const next = reconcile(
+      { ...annotated, pending },
+      {
+        ...manifest,
+        attachments: ['link'],
+        annotationTargets: [{ chart, pdfs: [] }],
+      },
+    );
     expect(next.annotations).toStrictEqual([]);
     expect(next.pending).toStrictEqual([]);
+  });
+
+  it('keeps unsynced PDF marks until access to their original revision ends', () => {
+    const original = { revisionId: song.revisionId };
+    const moved = { ...manifest, version: 3, revisions: ['new'], attachments: [] };
+    const saved = reconcile(
+      { ...annotated, pending },
+      {
+        ...moved,
+        annotationTargets: [{ chart: original, pdfs: [part.id] }],
+      },
+    );
+    expect(saved.pending).toStrictEqual([{ ...item, previous: null, chart: original }]);
+    expect(saved).toMatchObject({ annotations: [item], charts: [], files: new Map() });
+    const revoked = reconcile(saved, { ...moved, annotationTargets: [] });
+    expect(revoked).toMatchObject({ pending: [], annotations: [] });
+  });
+
+  it('uses a replacement entry only for the same revision', () => {
+    const edit = { id: 'one', chart, token: 'second', previous: 'first', mark: null };
+    const replacement = { ...chart, pin: { ...chart.pin, entryId: 'replacement' } };
+    const next = reconcile(
+      { ...download, pending: [edit] },
+      {
+        ...manifest,
+        version: 3,
+        annotationTargets: [{ chart: replacement, pdfs: [] }],
+      },
+    );
+    expect(next.pending).toStrictEqual([{ ...edit, chart: replacement }]);
+    expect(next.collection).toStrictEqual(collection);
   });
 
   it('discards withdrawn files and revisions', () => {

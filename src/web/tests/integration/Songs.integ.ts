@@ -442,6 +442,79 @@ test.describe('Songs store', () => {
     expect(await save({ ...edit, chart: { revisionId, pin } })).toBe('unavailable');
   });
 
+  test('resolves offline edits against the original publication after a collection change', async () => {
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      charts: [original],
+    } = await store.read();
+    if (!original) {
+      throw new Error('Missing publication');
+    }
+    const { revisionId } = original;
+    const collection = { ...rehearsal(revisionId), isPublic: true };
+    expect(await store.save({ type: 'collection', collection })).toBe('ok');
+    const pdf = crypto.randomUUID();
+    await store.seed(`
+      INSERT INTO song_attachment (church_id, id, revision_id, name, source)
+        VALUES ('north', '${pdf}', '${revisionId}', 'Part', '{"kind":"pdf"}');
+    `);
+    const collectionId = collection.id;
+    const check = async () =>
+      await readDownloadManifest({
+        ...reader,
+        db: store.db,
+        collectionId,
+        pendingRevisions: [revisionId],
+      });
+    const entryId = crypto.randomUUID();
+    const entry = { id: entryId, revisionId, key: song.key };
+    const replace = async (version: number, id: string) =>
+      await store.save({
+        type: 'collection',
+        collection: { ...collection, version, entries: [{ ...entry, revisionId: id }] },
+      });
+    expect(await replace(1, revisionId)).toBe('ok');
+    expect(await check()).toMatchObject({
+      annotationTargets: [{ chart: { revisionId, pin: { collectionId, entryId } }, pdfs: [pdf] }],
+    });
+
+    expect(await store.save({ type: 'publish', song: { ...song, version: 1 } })).toBe('ok');
+    const {
+      charts: [latest],
+    } = await store.read();
+    if (!latest) {
+      throw new Error('Missing new publication');
+    }
+    expect(await replace(2, latest.revisionId)).toBe('ok');
+    const manifest = await check();
+    expect(manifest).toMatchObject({
+      revisions: [latest.revisionId],
+      attachments: [],
+      annotationTargets: [{ chart: { revisionId }, pdfs: [pdf] }],
+    });
+    const edit = {
+      chart: manifest?.annotationTargets?.[0]?.chart,
+      id: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+      previous: null,
+      mark: { kind: 'note', section: null, text: 'Count in', color: 'blue' },
+    };
+    expect(await saveAnnotation({ ...reader, db: store.db, edit })).toBe('ok');
+    expect(await store.read(reader)).toMatchObject({ annotations: [] });
+    expect(await store.lookup({ type: 'revision', revisionId }, reader)).toMatchObject({
+      annotations: [{ token: edit.token }],
+    });
+
+    await store.seed('DELETE FROM song_attachment');
+    expect(await check()).toMatchObject({
+      annotationTargets: [{ chart: { revisionId }, pdfs: [] }],
+    });
+    expect(
+      await store.save({ type: 'archive', songId: song.songId, archived: true, version: 2 }),
+    ).toBe('ok');
+    expect(await check()).toMatchObject({ annotationTargets: [] });
+  });
+
   test('limits PDF marks to their attached revision and removes them with the file', async () => {
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {

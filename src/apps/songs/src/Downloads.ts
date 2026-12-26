@@ -85,6 +85,9 @@ export function changed(download: Download, current: DownloadManifest) {
 // A download never adopts new content in the background. Drop withdrawn material
 // from storage even when the musician has not requested the new version yet.
 export function reconcile(download: Download, manifest: DownloadManifest): Download {
+  if (download.pending?.length && !manifest.annotationTargets) {
+    throw new Error('Missing access check for pending annotations');
+  }
   const revisions = new Set(manifest.revisions);
   const attachments = new Set(manifest.attachments);
   const charts = download.charts
@@ -94,14 +97,22 @@ export function reconcile(download: Download, manifest: DownloadManifest): Downl
       attachments: song.attachments?.filter((item) => attachments.has(item.id)),
     }));
   const files = new Map([...download.files].filter(([id]) => attachments.has(id)));
+  // Authorize each queued edit against its original publication. A replacement
+  // entry can prove access to that revision, but never changes the revision.
+  const targets = new Map(manifest.annotationTargets?.map((item) => [item.chart.revisionId, item]));
+  const pending = download.pending?.flatMap((edit) => {
+    const target = targets.get(edit.chart.revisionId);
+    const { mark } = edit;
+    if (!target || (mark && mark.kind !== 'note' && !target.pdfs.includes(mark.attachmentId))) {
+      return [];
+    }
+    return [{ ...edit, chart: target.chart }];
+  });
+  const unsynced = new Map(pending?.map((edit) => [edit.token, edit.chart.revisionId]));
   const annotations = download.annotations?.filter(
-    ({ revisionId, mark }) =>
-      revisions.has(revisionId) && (mark.kind === 'note' || attachments.has(mark.attachmentId)),
-  );
-  const pending = download.pending?.filter(
-    ({ chart, mark }) =>
-      revisions.has(chart.revisionId) &&
-      (!mark || mark.kind === 'note' || attachments.has(mark.attachmentId)),
+    ({ revisionId, mark, token }) =>
+      unsynced.get(token) === revisionId ||
+      (revisions.has(revisionId) && (mark.kind === 'note' || attachments.has(mark.attachmentId))),
   );
   return { ...download, charts, files, annotations, pending, stale: changed(download, manifest) };
 }
