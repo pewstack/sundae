@@ -256,22 +256,22 @@ function History(props: {
 }) {
   const t = useTranslations('Songs');
   const format = useFormatter();
-  const [page, setPage] = useState(0);
-  const result = useSongLookup({ type: 'usage', query: props.query, page });
+  const [requestedPage, setRequestedPage] = useState(0);
+  const result = useSongLookup({ type: 'usage', query: props.query, page: requestedPage });
   if (result === undefined) {
     return <output>{t('loading')}</output>;
   }
   if (result?.type !== 'usage' || !result.report) {
     return <p role="alert">{t('load_failed')}</p>;
   }
-  const { entries, totals } = result.report;
+  const { page, entries, totals } = result.report;
   return (
     <>
       <Totals totals={totals} />
       {props.exportUsage && totals.uses > 0 && (
         <ExportUsage query={props.query} exportUsage={props.exportUsage} />
       )}
-      {!entries.length && <p>{t('no_usage')}</p>}
+      {totals.uses === 0 && <p>{t('no_usage')}</p>}
       <ol className="divide-y divide-border">
         {entries.map((entry) => (
           <li key={entry.id} className="grid gap-1 py-3">
@@ -305,13 +305,13 @@ function History(props: {
           </li>
         ))}
       </ol>
-      {(page > 0 || totals.uses > pageSize) && (
+      {totals.uses > pageSize && (
         <div className="flex flex-wrap justify-between gap-2">
           <Button
             variant="outline"
             disabled={!page}
             onClick={() => {
-              setPage(page - 1);
+              setRequestedPage(page - 1);
             }}
           >
             {t('previous_page')}
@@ -320,7 +320,7 @@ function History(props: {
             variant="outline"
             disabled={(page + 1) * pageSize >= totals.uses}
             onClick={() => {
-              setPage(page + 1);
+              setRequestedPage(page + 1);
             }}
           >
             {t('next_page')}

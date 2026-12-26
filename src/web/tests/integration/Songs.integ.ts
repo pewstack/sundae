@@ -290,8 +290,31 @@ test.describe('Songs store', () => {
     const last = await store.lookup({ type: 'usage', page: 1, query });
     expect(last).toMatchObject({
       report: {
+        page: 1,
         entries: [{ date: query.from }],
         totals: { uses: 19, printed: 95, projected: 38, recorded: 19, translated: 0 },
+      },
+    });
+    await store.seed("DELETE FROM song_usage WHERE date = '2025-02-02'");
+    const refreshed = await store.lookup({ type: 'usage', page: 1, query });
+    expect(refreshed).toMatchObject({
+      report: {
+        page: 0,
+        totals: { uses: 18, printed: 90, projected: 36, recorded: 18, translated: 0 },
+      },
+    });
+    expect(refreshed.type === 'usage' && refreshed.report?.entries).toHaveLength(18);
+
+    const empty = await store.lookup({
+      type: 'usage',
+      page: 1,
+      query: { ...query, to: query.from },
+    });
+    expect(empty).toMatchObject({
+      report: {
+        page: 0,
+        entries: [],
+        totals: { uses: 0, printed: 0, projected: 0, recorded: 0, translated: 0 },
       },
     });
   });

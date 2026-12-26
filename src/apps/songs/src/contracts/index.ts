@@ -58,6 +58,7 @@ export type UsageEntry = UsageEdit &
 
 export type UsageQuery = DateRange & { songId?: string; arrangementId?: string };
 export type UsageReport = {
+  page: number;
   entries: UsageEntry[];
   totals: Pick<UsageEdit, 'printed' | 'projected' | 'recorded' | 'translated'> & { uses: number };
 };

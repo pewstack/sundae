@@ -113,10 +113,17 @@ export async function readUsage(
   if (!options.canEdit && !options.query.songId) {
     return null;
   }
-  const rows = await usageRows(options)
+  let { page } = options;
+  let rows = await usageRows(options)
     .limit(pageSize)
-    .offset(options.page * pageSize);
+    .offset(page * pageSize);
+  // A deletion can remove the requested page. Window totals need a row to carry them.
+  if (page > 0 && !rows.length) {
+    page = 0;
+    rows = await usageRows(options).limit(pageSize);
+  }
   return {
+    page,
     entries: rows.map(({ totals: _totals, ...entry }) => entry),
     totals: rows[0]?.totals ?? { uses: 0, printed: 0, projected: 0, recorded: 0, translated: 0 },
   };
