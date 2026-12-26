@@ -1,6 +1,7 @@
 import { plannerApp } from '@sundae/app-planner/definition';
 import { getTranslations } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PlannerMessages } from '@/components/ClientMessages';
 import { appCatalog } from '@/libs/Apps';
 
 export async function generateMetadata() {
@@ -16,5 +17,5 @@ export default function PlannerLayout(props: { children: React.ReactNode }): Rea
   if (!appCatalog.offers(plannerApp.id)) {
     notFound();
   }
-  return props.children;
+  return <PlannerMessages>{props.children}</PlannerMessages>;
 }

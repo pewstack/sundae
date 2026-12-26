@@ -17,9 +17,8 @@ export default getRequestConfig(async ({ locale: explicitLocale }) => {
 
   return {
     locale,
-    // The shell owns its chrome and every installed app contributes its own
-    // namespaces. A disabled app costs only its catalogue, because nothing
-    // renders the components that read it.
+    // Keep every namespace available to server renderers and emails. The
+    // layouts decide which messages cross the client boundary.
     messages: {
       ...(await loadShellMessages(locale)),
       ...(await loadUsersMessages(locale)),
