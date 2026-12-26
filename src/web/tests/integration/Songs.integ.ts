@@ -8,8 +8,11 @@ import { expect, test } from '@playwright/test';
 import {
   findChurchAccess,
   readChurchApps,
+  setChurchMemberRole,
   setChurchMembership,
+  upsertChurchRole,
 } from '@sundae/app-churches/queries';
+import { permissionsForChurchRole } from '@sundae/app-churches/roles';
 import type {
   CollectionEdit,
   LibraryCriteria,
@@ -21,6 +24,8 @@ import type {
   SongsChange,
   SongsQuery,
 } from '@sundae/app-songs/contracts';
+import { songsApp } from '@sundae/app-songs/definition';
+import { songsLibraryAccess } from '@sundae/app-songs/permissions';
 import {
   canReadChart,
   canReadSongFile,
@@ -36,6 +41,7 @@ import {
 } from '@sundae/app-songs/queries';
 import { createDbConnection } from '@sundae/libs/db';
 import { createLogger } from '@sundae/libs/logger';
+import { resolveEnabledApps } from '@sundae/libs/registry';
 import { createFileStorage } from '@sundae/libs/storage';
 import { initializeSongs } from './SongsFixture';
 
@@ -83,6 +89,16 @@ async function openStore(backup?: Blob) {
     read: async (scope = north, query?: SongsQuery) => await readSongs({ db, ...scope, query }),
     lookup: async (query: SongLookup, scope = north) => await lookupSong({ db, ...scope, query }),
     seed: async (statement: string) => await data.exec(statement),
+    sync: async (request: unknown, scope = north) => {
+      const church = await findChurchAccess({ db, ...scope });
+      const enabledIds = await readChurchApps({ db, churchId: scope.churchId });
+      const apps = resolveEnabledApps({ catalog: { apps: [songsApp] }, enabledIds });
+      const access = church && songsLibraryAccess(permissionsForChurchRole({ ...church, apps }));
+      if (!access) {
+        throw new Error('Missing Songs access');
+      }
+      return await syncSession({ db, ...scope, apps, canEdit: access.canEdit, request });
+    },
     verify: async (chart: unknown, scope = reader) => await canReadChart({ db, ...scope, chart }),
     save: async (change: SongsChange, scope = north) => await changeSongs({ db, ...scope, change }),
     dump: async () => await data.dumpDataDir(),
@@ -320,8 +336,7 @@ test.describe('Songs store', () => {
   });
 
   test('guards live cues by leader, collection version and session lifetime', async () => {
-    const sync = async (request: unknown, scope = north) =>
-      await syncSession({ db: store.db, ...scope, request });
+    const { sync } = store;
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
       charts: [chart],
@@ -386,6 +401,56 @@ test.describe('Songs store', () => {
       await store.save({ type: 'collection', collection: { ...collection, version: 3 } }),
     ).toBe('ok');
     expect(await sync({ ...read, version: 3 }, reader)).toEqual({ status: 'unavailable' });
+  });
+
+  async function expectSessionReleased(revokeWrite: () => Promise<void>) {
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      charts: [chart],
+    } = await store.read();
+    if (!chart) {
+      throw new Error('Missing publication');
+    }
+    const collection = { ...rehearsal(chart.revisionId), isPublic: true };
+    expect(await store.save({ type: 'collection', collection })).toBe('ok');
+    const target = { collectionId: collection.id, version: 1 };
+    const start = { ...target, type: 'start', position: { id: collection.entries[0]?.id } };
+    const read = { ...target, type: 'read' };
+    const live = await store.sync(start, musician);
+    expect(live.status).toBe('live');
+    expect(await store.sync(read, reader)).toEqual(live);
+
+    await revokeWrite();
+
+    expect(await store.sync(read, reader)).toEqual({ status: 'ended' });
+    expect(await store.sync(start, musician)).toEqual({ status: 'denied' });
+    const replacement = await store.sync(start, north);
+    expect(replacement.status).toBe('live');
+    expect(replacement).not.toEqual(live);
+    expect(await store.sync(read, reader)).toEqual(replacement);
+  }
+
+  test('releases a live session immediately after leader demotion', async () => {
+    await expectSessionReleased(async () => {
+      await setChurchMemberRole({
+        db: store.db,
+        churchId: musician.churchId,
+        organizationId: 'org',
+        memberId: 'three',
+        role: 'member',
+      });
+    });
+  });
+
+  test('releases a live session when the leader’s role loses Songs write access', async () => {
+    await expectSessionReleased(async () => {
+      await upsertChurchRole({
+        db: store.db,
+        churchId: musician.churchId,
+        name: 'editor',
+        permissions: { 'songs.library': ['read'] },
+      });
+    });
   });
 
   test('isolates private annotations by reader, church, revision and accessible pin', async () => {
