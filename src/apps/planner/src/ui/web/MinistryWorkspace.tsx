@@ -171,7 +171,7 @@ function MinistryDialog(props: {
         <DialogHeader>
           <DialogTitle>{t(dialogTitles[change.type])}</DialogTitle>
           <DialogDescription>
-            {t(change.type === 'member' ? 'member_hint' : 'ministry_hint')}
+            {t(change.type === 'member' ? 'member_hint' : 'ministry_defaults')}
           </DialogDescription>
         </DialogHeader>
         <form className="grid min-w-0 gap-4" onSubmit={submit}>
@@ -419,8 +419,7 @@ export function MinistryWorkspace(props: {
       >
         {props.churchName}
       </WorkspacePageHeader>
-      <p className="max-w-3xl text-body-sm text-subtle-foreground">{t('ministry_hint')}</p>
-      {active && (
+      {active ? (
         <div className="grid max-w-5xl min-w-0 gap-5 @2xl:grid-cols-[minmax(10rem,1fr)_3fr]">
           <div className="flex min-w-0 flex-wrap content-start gap-1 @2xl:flex-col">
             {directory.teams.map((row) => (
@@ -439,6 +438,8 @@ export function MinistryWorkspace(props: {
           </div>
           <MinistryDetails team={active} directory={directory} edit={setChange} />
         </div>
+      ) : (
+        <p className="text-body-sm text-subtle-foreground">{t('ministry_hint')}</p>
       )}
       {change && (
         <MinistryDialog

@@ -238,6 +238,7 @@ describe(OverviewWorkspace, () => {
     await page.viewport(1440, 960);
     const automatic = vi
       .fn<NonNullable<OverviewActions['automatic']>>()
+      .mockResolvedValueOnce({ fingerprint: 'review', seats: [] })
       .mockResolvedValue('conflict');
     const actions = {
       automatic,
@@ -270,8 +271,11 @@ describe(OverviewWorkspace, () => {
     const boxes = page.getByRole('table').getByRole('checkbox');
     expect(boxes.elements()).toHaveLength(3);
     await boxes.first().click();
+    await boxes.nth(1).click();
     await boxes.last().click();
     await page.getByRole('button', { name: 'Auto-schedule' }).click();
+    const gap = page.getByRole('dialog').getByRole('checkbox', { name: /2027-05-12/u });
+    await gap.click();
     await page.getByRole('button', { name: 'Suggest volunteers' }).click();
     expect(automatic).toHaveBeenCalledExactlyOnceWith({
       type: 'review',
@@ -281,6 +285,9 @@ describe(OverviewWorkspace, () => {
       ],
       choices: [],
     });
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect.element(gap).not.toBeChecked();
+    await page.getByRole('button', { name: 'Suggest volunteers' }).click();
     await expect.element(page.getByText(english.Planner.schedule_changed)).toBeVisible();
     await expect
       .element(page.getByRole('button', { name: 'Assign volunteers' }))

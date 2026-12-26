@@ -59,6 +59,32 @@ async function workspace(load: HistoryAction) {
 }
 
 describe(HistoryWorkspace, () => {
+  it.each(['workspace', 'song'])(
+    'reveals counting help by keyboard in the %s report',
+    async (view) => {
+      const load = vi.fn<HistoryAction>().mockResolvedValue(history);
+      if (view === 'workspace') {
+        await workspace(load);
+      } else {
+        await render(
+          <IntlProvider locale="en" messages={messages} timeZone="UTC">
+            <SongHistoryPanel songId={song.songId} load={load} />
+          </IntlProvider>,
+        );
+        await page.getByRole('button', { name: 'Music history' }).click();
+      }
+      const help = page.getByText(messages.Planner.history_help);
+      const hint = page.getByText(messages.Planner.history_hint);
+      await expect.element(help).toBeVisible();
+      await expect.element(hint).not.toBeVisible();
+      help.element().focus();
+      await userEvent.keyboard('{Enter}');
+      await expect.element(hint).toBeVisible();
+      await userEvent.keyboard('{Enter}');
+      await expect.element(hint).not.toBeVisible();
+    },
+  );
+
   it('links reordered performances and scheduled repeats to the same occurrence', async () => {
     const first = { itemId: 'first', current: 1, total: 2 };
     const second = { itemId: 'second', current: 2, total: 2 };

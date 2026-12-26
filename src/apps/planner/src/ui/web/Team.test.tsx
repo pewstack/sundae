@@ -161,6 +161,10 @@ describe(ServiceTeam, () => {
       .mockResolvedValueOnce('ok');
     const pageView = await render(board({ positions, automatic }));
     await button('Auto-schedule').click();
+    const dialog = page.getByRole('dialog');
+    await expect.element(dialog.getByText(`${plan.date} · ${plan.title}`)).toBeVisible();
+    await expect.element(dialog.getByRole('checkbox')).not.toBeInTheDocument();
+    await expect.element(dialog).not.toHaveTextContent('24 plans');
     await button('Suggest volunteers').click();
     await expect
       .element(page.getByText('No available volunteer within monthly limits.'))

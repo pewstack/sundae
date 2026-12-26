@@ -18,12 +18,13 @@ import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { hasWarnings } from '../../Availability';
 import type { Mailing, MailingActions, MailingReview, PlannerResult } from '../../contracts';
+import type { DatedPlan } from './usePlanDates';
+import { usePlanDates } from './usePlanDates';
 
-type Choice = Mailing['plans'][number] & { date: string; title: string };
 type Props = {
   teams?: { id: string; name: string }[];
   actions: MailingActions;
-  plans: Choice[];
+  plans: DatedPlan[];
   custom: boolean;
   reviewRequests?: boolean;
 };
@@ -56,7 +57,7 @@ const audiences = ['request', 'all', 'pending', 'accepted', 'declined'] as const
 
 function Composer(props: Props) {
   const t = useTranslations('Planner');
-  const [selected, setSelected] = useState(props.plans.slice(0, 24).map((row) => row.id));
+  const { dates, targets } = usePlanDates(props.plans);
   const [audience, setAudience] = useState<Mailing['audience']>('request');
   const [team, setTeam] = useState('*');
   const { teams = [] } = props;
@@ -81,9 +82,7 @@ function Composer(props: Props) {
     const input = {
       audience,
       teamId: team === '*' ? undefined : team,
-      plans: props.plans
-        .filter((row) => selected.includes(row.id))
-        .map(({ id, version }) => ({ id, version })),
+      plans: targets,
     };
     const next = await props.actions.preview(input).catch(() => null);
     if (next) {
@@ -148,23 +147,8 @@ function Composer(props: Props) {
       )}
       {!preview && (
         <>
-          <div className="grid max-h-56 gap-2 overflow-auto p-1">
-            {props.plans.map((row) => (
-              <Label key={row.id} className="py-1">
-                <Checkbox
-                  checked={selected.includes(row.id)}
-                  disabled={!selected.includes(row.id) && selected.length >= 24}
-                  onCheckedChange={(checked) => {
-                    setSelected(
-                      checked ? [...selected, row.id] : selected.filter((id) => id !== row.id),
-                    );
-                  }}
-                />
-                {row.date} · {row.title}
-              </Label>
-            ))}
-          </div>
-          <Button disabled={!selected.length} loading={busy} onClick={review}>
+          {dates}
+          <Button disabled={!targets.length} loading={busy} onClick={review}>
             {t('review_recipients')}
           </Button>
         </>
@@ -202,7 +186,7 @@ function Composer(props: Props) {
                 setPreview(undefined);
               }}
             >
-              {t('select_plan')}
+              {t('review_back')}
             </Button>
             <Button
               loading={busy}

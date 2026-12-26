@@ -1,6 +1,5 @@
 import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
-import { Checkbox } from '@sundae/design-system/components/checkbox';
 import {
   Dialog,
   DialogClose,
@@ -12,7 +11,6 @@ import {
   DialogTrigger,
 } from '@sundae/design-system/components/dialog';
 import { Field } from '@sundae/design-system/components/field';
-import { Label } from '@sundae/design-system/components/label';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { CalendarCheckIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -26,12 +24,14 @@ import type {
   Position,
 } from '../../contracts';
 import { slotClock } from '../../Schedule';
+import type { DatedPlan } from './usePlanDates';
+import { usePlanDates } from './usePlanDates';
 
 type Props = {
   action: AutomaticAction;
   openingsOnly?: boolean;
   roles: Pick<Position, 'teamId' | 'group'>[];
-  plans: (AutomaticSelection['plans'][number] & { date: string; title: string })[];
+  plans: DatedPlan[];
 };
 type Preview = { input: AutomaticSelection; review: AutomaticReview };
 type Choice = AutomaticSelection['choices'][number];
@@ -90,66 +90,6 @@ function SuggestedSeat(props: {
   );
 }
 
-function Selection(props: Props & { onReview: (input: AutomaticSelection) => void }) {
-  const t = useTranslations('Planner');
-  const [selected, setSelected] = useState(props.plans.slice(0, 24).map((row) => row.id));
-  const [teamId, setTeamId] = useState('');
-  const teams = new Map<string, string>();
-  for (const role of props.roles) {
-    if (role.teamId && role.group) {
-      teams.set(role.teamId, role.group);
-    }
-  }
-  const plans = props.plans
-    .filter((row) => selected.includes(row.id))
-    .map(({ id, version }) => ({ id, version }));
-  return (
-    <>
-      {teams.size > 1 && (
-        <Field label={t('position_group')}>
-          <NativeSelect
-            value={teamId}
-            onChange={(event) => {
-              setTeamId(event.target.value);
-            }}
-          >
-            <NativeSelectOption value="">{t('all')}</NativeSelectOption>
-            {[...teams].map(([id, name]) => (
-              <NativeSelectOption key={id} value={id}>
-                {name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-      )}
-      <div className="grid max-h-56 gap-2 overflow-auto p-1">
-        {props.plans.map((row) => (
-          <Label key={row.id} className="py-1">
-            <Checkbox
-              checked={selected.includes(row.id)}
-              disabled={!selected.includes(row.id) && selected.length >= 24}
-              onCheckedChange={(checked) => {
-                setSelected(
-                  checked ? [...selected, row.id] : selected.filter((id) => id !== row.id),
-                );
-              }}
-            />
-            {[row.date, row.title].filter(Boolean).join(' · ')}
-          </Label>
-        ))}
-      </div>
-      <Button
-        disabled={!plans.length}
-        onClick={() => {
-          props.onReview({ plans, teamId: teamId || undefined, choices: [] });
-        }}
-      >
-        {t('auto_review')}
-      </Button>
-    </>
-  );
-}
-
 function Review(props: {
   preview: Preview;
   onChange: (input: AutomaticInput) => void;
@@ -195,7 +135,7 @@ function Review(props: {
       )}
       <DialogFooter>
         <Button variant="outline" onClick={props.onBack}>
-          {t('select_plan')}
+          {t('review_back')}
         </Button>
         <Button
           disabled={!count}
@@ -206,6 +146,62 @@ function Review(props: {
           {t('apply_rotation')}
         </Button>
       </DialogFooter>
+    </>
+  );
+}
+
+function Selection(
+  props: Props & {
+    preview?: Preview;
+    onChange: (input: AutomaticInput) => void;
+    onBack: () => void;
+  },
+) {
+  const t = useTranslations('Planner');
+  const { dates, targets } = usePlanDates(props.plans);
+  const [teamId, setTeamId] = useState('');
+  if (props.preview) {
+    return <Review preview={props.preview} onChange={props.onChange} onBack={props.onBack} />;
+  }
+  const teams = new Map<string, string>();
+  for (const role of props.roles) {
+    if (role.teamId && role.group) {
+      teams.set(role.teamId, role.group);
+    }
+  }
+  return (
+    <>
+      {teams.size > 1 && (
+        <Field label={t('position_group')}>
+          <NativeSelect
+            value={teamId}
+            onChange={(event) => {
+              setTeamId(event.target.value);
+            }}
+          >
+            <NativeSelectOption value="">{t('all')}</NativeSelectOption>
+            {[...teams].map(([id, name]) => (
+              <NativeSelectOption key={id} value={id}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
+      {dates}
+      <Button
+        disabled={!targets.length}
+        onClick={() => {
+          props.onChange({
+            type: 'review',
+            plans: targets,
+            teamId: teamId || undefined,
+            choices: [],
+          });
+        }}
+      >
+        {t('auto_review')}
+      </Button>
     </>
   );
 }
@@ -279,22 +275,14 @@ export function AutomaticDialog(props: Props) {
           </DialogHeader>
           {feedback}
           <fieldset className="grid min-w-0 gap-3" disabled={busy} aria-busy={busy}>
-            {preview ? (
-              <Review
-                preview={preview}
-                onChange={submit}
-                onBack={() => {
-                  setPreview(undefined);
-                }}
-              />
-            ) : (
-              <Selection
-                {...props}
-                onReview={(input) => {
-                  void submit({ ...input, type: 'review' });
-                }}
-              />
-            )}
+            <Selection
+              {...props}
+              preview={preview}
+              onChange={submit}
+              onBack={() => {
+                setPreview(undefined);
+              }}
+            />
             <DialogClose asChild>
               <Button variant="ghost">{t('close')}</Button>
             </DialogClose>

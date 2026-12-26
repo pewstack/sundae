@@ -10,7 +10,6 @@ import type { Duty, PlannerView, ScheduleAction, SubstituteAction } from '../../
 import { slotClock } from '../../Schedule';
 import { Arrival, DutyContext, DutyDate, dutyDate, dutyName, DutyTimeline } from './DutyTimes';
 import { useSummary } from './PublicationTools';
-import { SeriesArt } from './SeriesArt';
 import { Substitutes } from './Substitutes';
 import { PositionStatus, useScheduleChange } from './TeamControls';
 
@@ -180,7 +179,6 @@ export function AssignmentDetail(props: {
         <ChevronLeftIcon aria-hidden="true" />
         {t('my_schedule')}
       </Button>
-      <SeriesArt fallback className="aspect-[8/3] w-full rounded-xl" />
       <header className="grid gap-1">
         <div className="mb-1 flex flex-wrap gap-2 [&>span]:px-2.5 [&>span]:py-1 [&>span]:text-button-lg">
           <DutyStatus duty={duty} />

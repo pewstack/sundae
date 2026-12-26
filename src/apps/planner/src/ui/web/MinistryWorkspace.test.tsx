@@ -36,12 +36,22 @@ function workspace(onSave: MinistryAction, data = directory) {
 }
 
 describe(MinistryWorkspace, () => {
+  it('shows setup guidance only until the first team exists', async () => {
+    const save = vi.fn<MinistryAction>();
+    const screen = await render(workspace(save, { ...directory, teams: [] }));
+    const hint = page.getByText(messages.Planner.ministry_hint);
+    await expect.element(hint).toBeVisible();
+    await screen.rerender(workspace(save));
+    await expect.element(hint).not.toBeInTheDocument();
+  });
+
   it('creates a shared team and adds a named position on a phone', async () => {
     await page.viewport(375, 750);
     const save = vi.fn<MinistryAction>().mockResolvedValue('ok');
     await render(workspace(save));
     await page.getByRole('button', { name: 'New team' }).click();
     const dialog = page.getByRole('dialog');
+    await expect.element(dialog).toHaveAccessibleDescription(messages.Planner.ministry_defaults);
     await dialog.getByLabelText('Team name').fill('Hospitality');
     await dialog.getByRole('checkbox', { name: 'Sunday' }).click();
     await dialog.getByRole('checkbox', { name: 'Wednesday' }).click();
@@ -54,6 +64,7 @@ describe(MinistryWorkspace, () => {
       }),
     );
     await page.getByRole('button', { name: 'Add position' }).click();
+    await expect.element(dialog).toHaveAccessibleDescription(messages.Planner.ministry_defaults);
     await dialog.getByLabelText('Position', { exact: true }).fill('Drums');
     await dialog.getByLabelText('Default number needed').fill('2');
     await dialog.getByRole('button', { name: 'Save changes' }).click();
@@ -71,6 +82,7 @@ describe(MinistryWorkspace, () => {
     const screen = await render(workspace(save));
     await page.getByRole('button', { name: 'Add member' }).click();
     const dialog = page.getByRole('dialog');
+    await expect.element(dialog).toHaveAccessibleDescription(messages.Planner.member_hint);
     await dialog.getByRole('combobox').selectOptions(person.userId);
     await dialog.getByRole('checkbox', { name: 'Team leader' }).click();
     await dialog.getByRole('checkbox', { name: 'Keys' }).click();

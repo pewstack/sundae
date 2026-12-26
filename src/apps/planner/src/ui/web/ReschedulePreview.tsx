@@ -277,7 +277,7 @@ export function ReschedulePreview(props: {
       </p>
       <DialogFooter>
         <Button variant="outline" disabled={props.pending} onClick={back}>
-          {t('reschedule_back')}
+          {t('review_back')}
         </Button>
         {!confirm && count > 0 ? (
           <Button

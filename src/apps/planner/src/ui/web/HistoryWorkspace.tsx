@@ -39,7 +39,10 @@ function Range(props: { history: MusicHistory }) {
           through: date(props.history.through),
         })}
       </strong>
-      <p>{t('history_hint')}</p>
+      <details>
+        <summary className="cursor-pointer text-label text-primary">{t('history_help')}</summary>
+        <p>{t('history_hint')}</p>
+      </details>
     </div>
   );
 }

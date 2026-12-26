@@ -489,7 +489,6 @@ function DraftEditor(props: EditorProps) {
           {t(start.trigger.startsWith('template-') ? 'templates' : 'services')}
         </Button>
         <h1 className="text-heading-1 text-heading">{t('new_plan')}</h1>
-        <p className="text-secondary-foreground">{t('new_plan_hint')}</p>
       </header>
       <Tabs
         value={tab}
