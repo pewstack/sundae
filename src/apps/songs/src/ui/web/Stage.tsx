@@ -20,10 +20,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { shapesFor, transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
-import type { PreferenceEdit, Preferences, Song } from '../../contracts';
-import { Chart, SectionMarker, useChartSections } from './Chart';
+import type { PreferenceEdit, Preferences, Song, SongFiles } from '../../contracts';
+import { SectionMarker, useChartSections } from './Chart';
 import { PersonalControls } from './PersonalControls';
+import { PrivateChart } from './PrivateChart';
 import { SaveError } from './SaveError';
+import { StagePdfs } from './SongAttachments';
 import { keepScreenAwake } from './WakeLock';
 
 type StageProps = {
@@ -33,6 +35,9 @@ type StageProps = {
   preferences: Preferences;
   onPreferences: (edit: PreferenceEdit) => void;
   inCollection: boolean;
+  collectionId?: string;
+  files?: SongFiles;
+  download?: Map<string, Blob>;
   onSelect: (id: string) => void;
 };
 
@@ -88,6 +93,8 @@ function SectionPicker(props: {
 
 function isShortcut(event: React.KeyboardEvent) {
   return (
+    event.target instanceof Node &&
+    event.currentTarget.contains(event.target) &&
     !event.altKey &&
     !event.ctrlKey &&
     !event.metaKey &&
@@ -177,6 +184,7 @@ function StageChart(
   const capo = props.preferences.capos[id] ?? 0;
   const shapes = shapesFor(key, capo);
   const next = props.items[index + 1];
+  const pin = props.collectionId ? { collectionId: props.collectionId, entryId: id } : undefined;
 
   function jump(position: Position) {
     chart.current?.scrollTo(0, 0);
@@ -285,12 +293,15 @@ function StageChart(
         tabIndex={0}
         className="@container min-w-0 overflow-y-auto overscroll-contain py-1"
       >
-        <Chart
+        <PrivateChart
+          target={{ revisionId: song.revisionId, pin }}
           chart={transposeChart(song.chart, { from: song.key, to: shapes })}
           chords={props.preferences.chords}
           large={props.preferences.large}
           section={section}
-        />
+        >
+          <StagePdfs song={song} pin={pin} files={props.files} download={props.download} />
+        </PrivateChart>
       </section>
       {props.inCollection && (
         <div className="flex items-center justify-between gap-2 border-t border-border pt-3">

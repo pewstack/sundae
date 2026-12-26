@@ -22,6 +22,7 @@ import type { Key } from '../../Chart';
 import type { ChartTarget, Song, SongAttachment, SongFiles } from '../../contracts';
 import { maxAttachmentBytes, maxAttachments, maxDetailLength } from '../../Limits';
 import { attachmentChangeSchema } from '../../validations';
+import { PdfMarkup } from './PdfMarkup';
 
 type FilesProps = {
   song: Song;
@@ -199,6 +200,7 @@ function AttachmentList(props: FilesProps & { items: SongAttachment[] }) {
                 revisionId: item.revisionId,
                 pin: props.pin,
               });
+        const pdf = source.kind === 'pdf' && (local ?? href);
         const format = {
           pdf: t('attachment_pdf'),
           audio: t('attachment_audio'),
@@ -226,6 +228,13 @@ function AttachmentList(props: FilesProps & { items: SongAttachment[] }) {
                 <span className="sr-only">{t('attachment_new_tab')}</span>
               </span>
             </a>
+            {pdf && (
+              <PdfMarkup
+                item={item}
+                source={pdf}
+                target={{ revisionId: item.revisionId, pin: props.pin }}
+              />
+            )}
             {props.canEdit && <AttachmentDialog {...props} remove={item} />}
           </li>
         );
@@ -255,4 +264,21 @@ export function SongAttachments(props: FilesProps) {
       {props.canEdit && <AttachmentDialog {...props} />}
     </div>
   );
+}
+
+export function StagePdfs(props: {
+  song: Song;
+  pin?: ChartTarget['pin'];
+  files?: SongFiles;
+  download?: Map<string, Blob>;
+}) {
+  const target = { revisionId: props.song.revisionId, pin: props.pin };
+  return props.song.attachments?.map((item) => {
+    if (item.source.kind !== 'pdf') {
+      return null;
+    }
+    const source =
+      props.download?.get(item.id) ?? props.files?.getUrl(item.source.objectKey, target);
+    return source && <PdfMarkup key={item.id} item={item} target={target} source={source} stage />;
+  });
 }

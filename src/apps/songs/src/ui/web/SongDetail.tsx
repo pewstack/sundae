@@ -24,9 +24,11 @@ import type {
   SongsChange,
   SongsNavigation,
 } from '../../contracts';
-import { Chart, Cover } from './Chart';
+import { AnnotationLayer } from './AnnotationLayer';
+import { Cover } from './Chart';
 import { PersonalControls } from './PersonalControls';
 import { ExportChart, PrintChart } from './PrintChart';
+import { PrivateChart } from './PrivateChart';
 import { ArchiveSong, CopyLink, Credits } from './SongActions';
 import { SongAttachments } from './SongAttachments';
 import { EditSongButton } from './SongEditor';
@@ -373,7 +375,7 @@ export function SongDetail(props: DetailProps) {
   const [revisionId, setRevisionId] = useState(current.revisionId);
   const [preview, setPreview] = useState<Key>();
   const [saving, setSaving] = useState(false);
-  const song = useRevision(current, revisionId);
+  const { song, annotations } = useRevision(current, revisionId);
   const { previous, baseKey, key, editable, editor } = chartSettings(props, { song, preview });
   const pin = props.collection && { collectionId: props.collection.id, entryId: id };
   const extras = songExtras(props, { song, key, pin });
@@ -424,6 +426,8 @@ export function SongDetail(props: DetailProps) {
               preferences={props.preferences}
               onPreferences={props.onPreferences}
               inCollection={Boolean(props.collection)}
+              collectionId={props.collection?.id}
+              files={props.files}
               onSelect={props.onSelect}
             />
           </div>
@@ -431,7 +435,7 @@ export function SongDetail(props: DetailProps) {
       )}
     </>
   );
-  return (
+  const content = (
     <>
       {inLibrary && (
         <header className="@container min-w-0 border-b border-border py-2.5 @max-3xl/workspace:grid @max-3xl/workspace:gap-3 @3xl/workspace:flex @3xl/workspace:min-h-15 @3xl/workspace:flex-col @3xl/workspace:justify-center @3xl/workspace:py-1.5 @3xl/workspace:ps-5 @6xl/workspace:ps-6 print:border-0 print:p-0">
@@ -489,7 +493,9 @@ export function SongDetail(props: DetailProps) {
                 {extras.collectionFiles}
               </section>
             )}
-            <Chart
+            <PrivateChart
+              key={song.revisionId}
+              target={{ revisionId: song.revisionId, pin }}
               chart={transposeChart(song.chart, { from: song.key, to: shapes })}
               chords={chords}
               large={large}
@@ -521,4 +527,5 @@ export function SongDetail(props: DetailProps) {
       </div>
     </>
   );
+  return annotations ? <AnnotationLayer items={annotations}>{content}</AnnotationLayer> : content;
 }

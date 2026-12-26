@@ -1,3 +1,4 @@
+import type { Annotation, AnnotationEdit } from './Annotations';
 import type {
   Collection,
   DownloadManifest,
@@ -17,6 +18,10 @@ export type Download = {
   preferences: Preferences;
   files: Map<string, Blob>;
   stale: boolean;
+  annotations?: Annotation[];
+  pending?: AnnotationEdit[];
+  conflict?: boolean;
+  generation?: string;
 };
 
 export function displaySettings(collection: Collection, preferences: Preferences): Preferences {
@@ -34,7 +39,13 @@ export function downloadContent(snapshot: SongsSnapshot, id: string) {
   }
   const revisions = new Set(collection.entries.map((entry) => entry.revisionId));
   const charts = snapshot.charts.filter((song) => revisions.has(song.revisionId));
-  return { collection, charts, preferences: displaySettings(collection, snapshot.preferences) };
+  const annotations = snapshot.annotations?.filter((item) => revisions.has(item.revisionId));
+  return {
+    collection,
+    charts,
+    ...(annotations && { annotations }),
+    preferences: displaySettings(collection, snapshot.preferences),
+  };
 }
 
 export function downloadFiles(charts: Song[]) {
@@ -57,10 +68,15 @@ export function changed(download: Download, current: DownloadManifest) {
   const revisions = new Set(current.revisions);
   const files = new Set(current.attachments);
   const previous = downloadFiles(download.charts);
+  const tokens = new Set(current.annotationTokens);
+  const annotations = download.annotations ?? [];
   return (
     download.collection.version !== current.version ||
     download.collection.entries.some((entry) => !revisions.has(entry.revisionId)) ||
     JSON.stringify(download.preferences) !== JSON.stringify(current.preferences) ||
+    (!download.pending?.length &&
+      (annotations.length !== tokens.size ||
+        annotations.some((item) => !tokens.has(item.token)))) ||
     previous.length !== files.size ||
     previous.some((item) => !files.has(item.id))
   );
@@ -78,7 +94,16 @@ export function reconcile(download: Download, manifest: DownloadManifest): Downl
       attachments: song.attachments?.filter((item) => attachments.has(item.id)),
     }));
   const files = new Map([...download.files].filter(([id]) => attachments.has(id)));
-  return { ...download, charts, files, stale: changed(download, manifest) };
+  const annotations = download.annotations?.filter(
+    ({ revisionId, mark }) =>
+      revisions.has(revisionId) && (mark.kind === 'note' || attachments.has(mark.attachmentId)),
+  );
+  const pending = download.pending?.filter(
+    ({ chart, mark }) =>
+      revisions.has(chart.revisionId) &&
+      (!mark || mark.kind === 'note' || attachments.has(mark.attachmentId)),
+  );
+  return { ...download, charts, files, annotations, pending, stale: changed(download, manifest) };
 }
 
 export function belongsTo(download: Download, scope: DownloadScope) {

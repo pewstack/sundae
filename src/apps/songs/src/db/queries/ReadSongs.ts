@@ -21,6 +21,7 @@ import { defaultPreferences } from '../../Preferences';
 import { searchNeedle } from '../../Search';
 import { songLookupSchema, songsQuerySchema } from '../../validations';
 import {
+  songAnnotationTable as annotation,
   songArrangementTable as arrangement,
   songCollectionEntryTable as entry,
   songCollectionTable as collectionTable,
@@ -28,6 +29,7 @@ import {
   songRevisionTable as revision,
   songTable as song,
 } from '../index';
+import { ownedAnnotations, readAnnotations } from './Annotations';
 import { readAttachments } from './Attachments';
 import { canClaimCollection } from './CollectionOwnership';
 
@@ -301,7 +303,11 @@ export async function lookupSong(
         ids: [query.revisionId],
         activeOnly: !canEdit,
       });
-      return { type, song: chart };
+      if (!chart) {
+        return { type, song: undefined };
+      }
+      const annotations = await readAnnotations(db, { ...options, revisions: [chart.revisionId] });
+      return { type, song: chart, annotations };
     }
     default: {
       throw new Error('Invalid song lookup');
@@ -405,7 +411,8 @@ export async function readSongs(
         const collection = selectedCollection(collections, query.collection);
         const ids = new Set(collection?.entries.map((item) => item.revisionId));
         const charts = await readCharts(tx, { churchId: reader.churchId, ids: [...ids] });
-        return { preferences, collections, charts, arrangements: [], pinnedIds: [] };
+        const annotations = await readAnnotations(tx, { ...reader, revisions: [...ids] });
+        return { preferences, annotations, collections, charts, arrangements: [], pinnedIds: [] };
       }
 
       const favorites = preferences.favorites ?? [];
@@ -437,7 +444,11 @@ export async function readSongs(
         churchId: reader.churchId,
         ids: active ? [active.revisionId] : [],
       });
-      return { preferences, page, arrangements, charts, ...visible };
+      const annotations = await readAnnotations(tx, {
+        ...reader,
+        revisions: charts.map((item) => item.revisionId),
+      });
+      return { preferences, annotations, page, arrangements, charts, ...visible };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );
@@ -458,7 +469,12 @@ export async function readDownloadManifest(
       const revisions = [...new Set(collection.entries.map((item) => item.revisionId))];
       const attachments = await readAttachments({ db: tx, churchId, revisionIds: revisions });
       const preferences = await readPreferences({ db: tx, churchId, userId });
+      const tokens = await tx
+        .select({ token: annotation.token })
+        .from(annotation)
+        .where(ownedAnnotations(options, revisions));
       return {
+        annotationTokens: tokens.map((item) => item.token),
         version: collection.version,
         preferences: displaySettings(collection, preferences),
         revisions,

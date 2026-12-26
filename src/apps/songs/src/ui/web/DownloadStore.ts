@@ -1,11 +1,21 @@
+import { applyAnnotation, maxAnnotations } from '../../Annotations';
+import type { AnnotationEdit } from '../../Annotations';
 import type {
   CollectionDownloads,
   DownloadHost,
   DownloadScope,
   SongsActions,
 } from '../../contracts';
-import { changed, downloadFiles, collectFiles, downloadContent, reconcile } from '../../Downloads';
+import {
+  belongsTo,
+  downloadFiles,
+  collectFiles,
+  downloadContent,
+  reconcile,
+  changed,
+} from '../../Downloads';
 import type { Download } from '../../Downloads';
+import { pdfAssets } from './PdfAssets';
 
 const name = 'sundae.songs.downloads';
 
@@ -91,12 +101,17 @@ export async function removeDownload(download: Download) {
 
 // A delayed response must never reinsert a download after removal or overwrite a refresh.
 async function updateSaved(previous: Download, next?: Download) {
+  let saved = false;
   await transaction('readwrite', (store) => {
     const request = store.get(key(previous.scope, previous.collection.id));
     request.onsuccess = () => {
-      if (request.result?.savedAt === previous.savedAt) {
+      if (
+        request.result?.savedAt === previous.savedAt &&
+        request.result.generation === previous.generation
+      ) {
+        saved = true;
         if (next) {
-          store.put(next);
+          store.put({ ...next, generation: crypto.randomUUID() });
         } else {
           store.delete(key(previous.scope, previous.collection.id));
         }
@@ -104,7 +119,37 @@ async function updateSaved(previous: Download, next?: Download) {
     };
     return request;
   });
-  notify();
+  if (saved) {
+    notify();
+  }
+  return saved;
+}
+
+// Keep an online edit on other saved copies of this revision too. Never replace
+// an unsynced or independently changed mark.
+export async function updateDownloadedAnnotations(host: CollectionDownloads, edit: AnnotationEdit) {
+  if (host.account() !== host.scope.userId) {
+    return;
+  }
+  const copies: Download[] = await transaction('readonly', (store) =>
+    store.index('user').getAll(host.scope.userId),
+  );
+  for (const copy of copies) {
+    if (
+      !belongsTo(copy, host.scope) ||
+      !copy.charts.some((item) => item.revisionId === edit.chart.revisionId)
+    ) {
+      continue;
+    }
+    const items = copy.annotations ?? [];
+    const current = items.find(
+      (item) => item.id === edit.id && item.revisionId === edit.chart.revisionId,
+    );
+    if ((current?.token ?? null) === edit.previous && !copy.pending?.length) {
+      // oxlint-disable-next-line no-await-in-loop -- Write one collection with its files at a time.
+      await updateSaved(copy, { ...copy, annotations: applyAnnotation(items, edit) });
+    }
+  }
 }
 
 async function recheck(host: DownloadHost, previous: Download) {
@@ -112,16 +157,34 @@ async function recheck(host: DownloadHost, previous: Download) {
   const access = await host.check({ scope, collection: collection.id });
   if (typeof access === 'string') {
     await updateSaved(previous);
-  } else if (changed(previous, access) || previous.stale) {
-    const next = reconcile(previous, access);
-    if (
-      previous.stale !== next.stale ||
-      previous.charts.length !== next.charts.length ||
-      previous.files.size !== next.files.size ||
-      downloadFiles(previous.charts).length !== downloadFiles(next.charts).length
-    ) {
-      await updateSaved(previous, next);
+    return;
+  }
+  const next = reconcile(previous, access);
+  // Never send a queued edit under another account or silently change its pin.
+  if (next.pending?.length && !previous.conflict && host.account() === scope.userId) {
+    while (next.pending.length) {
+      const [edit] = next.pending;
+      if (!edit) {
+        break;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- Each edit depends on its predecessor's token.
+      const result = await host.saveAnnotation(scope, edit).catch(() => null);
+      if (result !== 'ok') {
+        next.conflict = result !== null;
+        break;
+      }
+      next.pending.shift();
     }
+  }
+  if (
+    previous.stale !== next.stale ||
+    previous.charts.length !== next.charts.length ||
+    previous.files.size !== next.files.size ||
+    previous.pending?.length !== next.pending?.length ||
+    previous.conflict !== next.conflict ||
+    downloadFiles(previous.charts).length !== downloadFiles(next.charts).length
+  ) {
+    await updateSaved(previous, next);
   }
 }
 
@@ -140,11 +203,40 @@ async function checkDownloads(host: DownloadHost) {
   );
 }
 
-export function watchDownloads(host: DownloadHost) {
-  async function check() {
-    // Network and storage errors do not establish that a download was revoked.
-    await checkDownloads(host).catch(() => null);
+async function checkConnection(host: DownloadHost) {
+  // Network and storage errors do not establish that a download was revoked.
+  await checkDownloads(host).catch(() => null);
+}
+
+export async function queueAnnotation(
+  host: DownloadHost,
+  download: Download,
+  edit: AnnotationEdit,
+) {
+  const items = download.annotations ?? [];
+  const annotations = applyAnnotation(items, edit);
+  if (
+    annotations.filter((item) => item.revisionId === edit.chart.revisionId).length > maxAnnotations
+  ) {
+    return 'invalid';
   }
+  const pending = [...(download.pending ?? []), edit];
+  if (
+    host.account() !== download.scope.userId ||
+    !(await updateSaved(download, { ...download, annotations, pending }))
+  ) {
+    return 'conflict';
+  }
+  if (navigator.onLine) {
+    void checkConnection(host);
+  }
+  return 'ok';
+}
+
+export function watchDownloads(host: DownloadHost) {
+  const check = async () => {
+    await checkConnection(host);
+  };
   void check();
   const timer = window.setInterval(() => {
     if (
@@ -183,7 +275,8 @@ export async function saveDownload(options: {
   if (window.location.pathname !== path) {
     throw new Error('Workspace changed');
   }
-  await host.prepare();
+  const hasPdf = downloadFiles(content.charts).some((item) => item.source.kind === 'pdf');
+  await host.prepare(hasPdf ? Object.values(pdfAssets()) : []);
   const files = await collectFiles({
     ...content,
     read: async (item, entryId) => {
@@ -205,7 +298,15 @@ export async function saveDownload(options: {
     if (host.account() !== scope.userId) {
       throw new Error('Account changed');
     }
-    return store.put(download);
+    const existing = store.get(key(scope, id));
+    existing.onsuccess = () => {
+      if (existing.result?.pending?.length) {
+        store.transaction.abort();
+      } else {
+        store.put(download);
+      }
+    };
+    return existing;
   });
   notify();
 }

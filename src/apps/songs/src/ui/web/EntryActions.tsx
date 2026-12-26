@@ -47,7 +47,7 @@ function VersionPicker(props: {
   const [revisionId, setRevisionId] = useState(props.entry.revisionId);
   const versions = useSongLookup({ type: 'versions', songId: props.song.songId });
   const options = versions?.type === 'versions' ? versions.versions : [];
-  const selected = useRevision(props.song, revisionId);
+  const { song: selected } = useRevision(props.song, revisionId);
   const key = revisionKey(props.entry.key, selected?.key ?? props.entry.key);
   return (
     <>

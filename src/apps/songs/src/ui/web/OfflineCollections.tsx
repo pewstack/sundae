@@ -9,11 +9,17 @@ import type { DownloadHost, PreferenceEdit } from '../../contracts';
 import type { Download } from '../../Downloads';
 import { collectionSongs } from '../../Library';
 import { applyPreference } from '../../Preferences';
-import { Chart } from './Chart';
+import { AnnotationLayer } from './AnnotationLayer';
 import { CollectionPicker } from './Collections';
 import { DownloadStatus } from './DownloadControls';
-import { observeDownloads, removeDownload, savedCollections } from './DownloadStore';
+import {
+  queueAnnotation,
+  observeDownloads,
+  removeDownload,
+  savedCollections,
+} from './DownloadStore';
 import { PersonalControls } from './PersonalControls';
+import { PrivateChart } from './PrivateChart';
 import { Credits } from './SongActions';
 import { SongAttachments } from './SongAttachments';
 import { Stage } from './Stage';
@@ -88,6 +94,8 @@ function SavedChart(props: { download: Download; entry?: string; onSelect: (id: 
             preferences={preferences}
             onPreferences={edit}
             inCollection
+            collectionId={download.collection.id}
+            download={download.files}
             onSelect={onSelect}
           />
         </div>
@@ -96,10 +104,15 @@ function SavedChart(props: { download: Download; entry?: string; onSelect: (id: 
         <SongAttachments
           song={song}
           download={download.files}
+          pin={{ collectionId: download.collection.id, entryId: id }}
           canEdit={false}
           performanceKey={key}
         />
-        <Chart
+        <PrivateChart
+          target={{
+            revisionId: song.revisionId,
+            pin: { collectionId: download.collection.id, entryId: id },
+          }}
           chart={transposeChart(song.chart, { from: song.key, to: shapes })}
           large={preferences.large}
           chords={preferences.chords}
@@ -224,14 +237,19 @@ export function OfflineCollections(props: { host: DownloadHost }) {
             </Button>
           </div>
           <p className="text-body-sm text-subtle-foreground">{t('download_temporary')}</p>
-          <SavedChart
-            key={current.collection.id}
-            download={current}
-            entry={view.entry}
-            onSelect={(id) => {
-              select(current.collection.id, id);
-            }}
-          />
+          <AnnotationLayer
+            items={current.annotations}
+            onSave={async (edit) => await queueAnnotation(host, current, edit)}
+          >
+            <SavedChart
+              key={current.collection.id}
+              download={current}
+              entry={view.entry}
+              onSelect={(id) => {
+                select(current.collection.id, id);
+              }}
+            />
+          </AnnotationLayer>
         </>
       )}
     </main>

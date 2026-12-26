@@ -24,6 +24,8 @@ import {
   changeSongAttachment,
   changeSongs,
   lookupSong,
+  readDownloadManifest,
+  saveAnnotation,
   readPublicCollectionIds,
   readSongs,
 } from '@sundae/app-songs/queries';
@@ -107,6 +109,121 @@ test.describe('Songs store', () => {
   });
   test.afterEach(async () => {
     await store.close();
+  });
+
+  test('isolates private annotations by reader, church, revision and accessible pin', async () => {
+    const save = async (edit: unknown, scope = reader) =>
+      await saveAnnotation({ db: store.db, ...scope, edit });
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    expect(await store.save({ type: 'publish', song }, south)).toBe('ok');
+    await store.seed(`
+      UPDATE song_revision SET id = (SELECT id FROM song_revision WHERE church_id = 'north')
+      WHERE church_id = 'south';
+    `);
+    const {
+      charts: [original],
+    } = await store.read();
+    if (!original) {
+      throw new Error('Missing publication');
+    }
+    const { revisionId } = original;
+    const mark = { kind: 'note', section: 0, text: 'Wait two beats', color: 'red' };
+    const edit = {
+      id: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+      previous: null,
+      chart: { revisionId },
+      mark,
+    };
+    expect(await save({ ...edit, mark: { ...mark, section: 1 } })).toBe('invalid');
+    expect(await save(edit)).toBe('ok');
+    expect(await save(edit)).toBe('ok');
+    expect(await store.read(reader)).toMatchObject({
+      annotations: [{ id: edit.id, token: edit.token, revisionId, mark }],
+    });
+    expect(await store.read()).toMatchObject({ annotations: [] });
+    expect(await store.read({ ...reader, churchId: south.churchId })).toMatchObject({
+      annotations: [],
+    });
+    const update = {
+      ...edit,
+      previous: edit.token,
+      token: crypto.randomUUID(),
+      mark: { ...mark, text: 'Stop' },
+    };
+    expect(await save(update, north)).toBe('conflict');
+    expect(await save(update)).toBe('ok');
+    expect(await save({ ...update, token: crypto.randomUUID() })).toBe('conflict');
+    expect(await store.save({ type: 'publish', song: { ...song, version: 1 } })).toBe('ok');
+    expect(await store.read(reader)).toMatchObject({ annotations: [] });
+    expect(await store.lookup({ type: 'revision', revisionId }, reader)).toMatchObject({
+      annotations: [{ mark: update.mark }],
+    });
+    const collection = { ...rehearsal(revisionId), isPublic: true };
+    expect(await store.save({ type: 'collection', collection })).toBe('ok');
+    const query = { section: 'collections', collection: collection.id } as const;
+    expect(await store.read(reader, query)).toMatchObject({ annotations: [{ mark: update.mark }] });
+    expect(await store.read(north, query)).toMatchObject({ annotations: [] });
+    const manifest = await readDownloadManifest({
+      ...reader,
+      db: store.db,
+      collectionId: collection.id,
+    });
+    expect(manifest?.annotationTokens).toEqual([update.token]);
+    expect(JSON.stringify(manifest)).not.toContain('Stop');
+    const remove = { ...edit, token: crypto.randomUUID(), previous: update.token, mark: null };
+    expect(
+      await store.save({ type: 'archive', songId: song.songId, archived: true, version: 2 }),
+    ).toBe('ok');
+    expect(await save(remove)).toBe('unavailable');
+    const pin = { collectionId: collection.id, entryId: collection.entries[0]?.id };
+    expect(await save({ ...remove, chart: { revisionId, pin } })).toBe('ok');
+    expect(await store.read(reader, query)).toMatchObject({ annotations: [] });
+    expect(
+      await store.save({
+        type: 'collection',
+        collection: { ...collection, isPublic: false, version: 1 },
+      }),
+    ).toBe('ok');
+    expect(await save({ ...edit, chart: { revisionId, pin } })).toBe('unavailable');
+  });
+
+  test('limits PDF marks to their attached revision and removes them with the file', async () => {
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      charts: [first],
+    } = await store.read();
+    const attachmentId = crypto.randomUUID();
+    await store.seed(`
+      INSERT INTO song_attachment (church_id, id, revision_id, name, source)
+        SELECT church_id, '${attachmentId}', id, 'Part', '{"kind":"pdf"}' FROM song_revision;
+    `);
+    expect(await store.save({ type: 'publish', song: { ...song, version: 1 } })).toBe('ok');
+    const {
+      charts: [latest],
+    } = await store.read();
+    const edit = {
+      id: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+      previous: null,
+      mark: {
+        kind: 'highlight',
+        attachmentId,
+        page: 1,
+        color: 'amber',
+        points: [
+          [0, 0],
+          [20, 20],
+        ],
+      },
+    };
+    const save = async (revisionId?: string) =>
+      await saveAnnotation({ db: store.db, ...reader, edit: { ...edit, chart: { revisionId } } });
+    expect(await save(latest?.revisionId)).toBe('invalid');
+    expect(await save(first?.revisionId)).toBe('ok');
+    await store.seed('DELETE FROM song_attachment');
+    const result = await store.seed('SELECT id FROM song_annotation');
+    expect(result[0]?.rows).toEqual([]);
   });
 
   test('keeps uploaded audio and links scoped to one church and published arrangement revision', async () => {

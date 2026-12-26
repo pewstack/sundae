@@ -1,3 +1,4 @@
+import type { Annotation, AnnotationEdit } from '../Annotations';
 import type { Key } from '../Chart';
 
 export { parseKey } from '../Chart';
@@ -202,10 +203,12 @@ export type SongLookupResult =
         'id' | 'revisionId' | 'revision' | 'publishedAt' | 'arrangement' | 'key'
       >[];
     }
-  | { type: 'revision'; song?: Song }
+  | { type: 'revision'; song?: Song; annotations?: Annotation[] }
   | { type: 'titles'; titles: string[] };
 
 export type SongsSnapshot = {
+  /** Private to this reader. Never part of a publishable Song. */
+  annotations?: Annotation[];
   /** The active library chart or the distinct pins of the open rehearsal. */
   charts: Song[];
   page?: LibraryPage;
@@ -252,6 +255,7 @@ export type SongsActions = {
 export type DownloadScope = { userId: string; organizationId: string; churchId: string };
 
 export type DownloadManifest = {
+  annotationTokens?: string[];
   version: number;
   preferences: Preferences;
   revisions: string[];
@@ -261,6 +265,10 @@ export type DownloadManifest = {
 export type DownloadAccess = 'signedOut' | 'forbidden' | 'removed' | DownloadManifest;
 
 export type DownloadHost = {
+  saveAnnotation: (
+    scope: DownloadScope,
+    edit: AnnotationEdit,
+  ) => Promise<'ok' | 'conflict' | 'unavailable' | 'invalid'>;
   account: () => string | undefined;
   check: (options: {
     scope: DownloadScope;
@@ -271,6 +279,6 @@ export type DownloadHost = {
 
 export type CollectionDownloads = DownloadHost & {
   scope: DownloadScope;
-  prepare: () => Promise<void>;
+  prepare: (assets: string[]) => Promise<void>;
   file: (key: string, chart: ChartTarget) => Promise<Blob>;
 };

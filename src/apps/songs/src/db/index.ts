@@ -1,3 +1,4 @@
+export { songAnnotationTable } from './schema/SongAnnotation';
 export { songTable } from './schema/Song';
 export { songArrangementTable } from './schema/SongArrangement';
 export { songAttachmentTable } from './schema/SongAttachment';

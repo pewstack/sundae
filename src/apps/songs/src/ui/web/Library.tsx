@@ -25,8 +25,10 @@ import type {
   SongsView,
 } from '../../contracts';
 import { collectionSelection, editorTarget, initialFilters } from '../../Library';
+import { AnnotationLayer } from './AnnotationLayer';
 import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
 import { DownloadControls } from './DownloadControls';
+import { updateDownloadedAnnotations } from './DownloadStore';
 import { LibraryIndex } from './LibraryIndex';
 import { SaveError, SaveErrorContext } from './SaveError';
 import { CopyLink } from './SongActions';
@@ -319,15 +321,32 @@ function LoadingSongs(props: { error?: SongsFailure; onRefresh: () => void }) {
 }
 
 function SongsContext(props: {
+  annotations?: SongsSnapshot['annotations'];
+  downloads?: CollectionDownloads;
   lookup: SongsActions['lookup'];
   activity: SongsActivity;
   error?: SongsFailure;
   children: React.ReactNode;
 }) {
+  const { downloads } = props;
   return (
     <SongsActivityContext value={props.activity}>
       <SongLookupContext value={props.lookup}>
-        <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
+        <AnnotationLayer
+          items={props.annotations}
+          onSave={
+            downloads &&
+            (async (edit) => {
+              const status = await downloads.saveAnnotation(downloads.scope, edit);
+              if (status === 'ok') {
+                await updateDownloadedAnnotations(downloads, edit).catch(() => null);
+              }
+              return status;
+            })
+          }
+        >
+          <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
+        </AnnotationLayer>
       </SongLookupContext>
     </SongsActivityContext>
   );
@@ -389,7 +408,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
       </WorkspaceFrame>
     );
   }
-  const { files } = props;
+  const { files, downloads } = props;
   const { snapshot, canEdit } = data;
   const { page } = snapshot;
   const result = workspaceSelection({ view: props.view, snapshot, loading, canEdit });
@@ -503,7 +522,13 @@ export function SongsWorkspace(props: WorkspaceProps) {
   }
 
   return (
-    <SongsContext lookup={lookup} activity={activity} error={error}>
+    <SongsContext
+      lookup={lookup}
+      activity={activity}
+      error={error}
+      downloads={downloads}
+      annotations={snapshot.annotations}
+    >
       <WorkspaceFrame
         workspace={props}
         selected={Boolean(selected)}
