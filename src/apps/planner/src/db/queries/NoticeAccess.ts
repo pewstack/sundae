@@ -12,7 +12,7 @@ import { opportunities } from './Coverage';
 import { mailingDates } from './Mailing';
 import { staffingAccess } from './Ministries';
 import type { Account, Audience, Notice } from './Notices';
-import { canReopen, leads, manages, member, scheduledVolunteer } from './Notices';
+import { declineAuthor, leads, manages, member, scheduledVolunteer } from './Notices';
 import { scheduleStarts, warningsChanged } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { assignee, locksSchedule } from './Volunteers';
@@ -212,23 +212,31 @@ function validSlot(options: SlotOptions) {
   return row.requestId === ref.requestId && validAssignment(options, slot);
 }
 
-function currentRule(data: Audience, item: Notice) {
-  const { ruleVersion, teamId } = item.scope;
-  if (ruleVersion !== undefined) {
-    const rule = data.rules.get(teamId ?? '');
-    const declineRule = item.content.kind === 'signup' || item.content.kind === 'request';
-    const source = declineRule ? rule?.declinePolicy : rule;
-    const author = source && assignee(source, data.accounts);
-    if (
-      !rule ||
-      rule.version !== ruleVersion ||
-      !author ||
-      !(declineRule ? canReopen(data, rule.teamId, author) : manages(data, rule.teamId, author))
-    ) {
+function currentRule(options: Pick<SlotOptions, 'data' | 'item' | 'actor'>) {
+  const { data, item, actor } = options;
+  const { ruleVersion, declineVersion, teamId } = item.scope;
+  if (ruleVersion === undefined) {
+    return declineVersion === undefined;
+  }
+  const rule = data.rules.get(teamId ?? '');
+  if (!rule) {
+    return false;
+  }
+  const { kind } = item.content;
+  if (kind === 'signup' || kind === 'request') {
+    const policy = rule.declinePolicy;
+    const author = declineAuthor(data, rule);
+    if (!author || policy?.mode !== (kind === 'signup' ? 'notify' : 'refill')) {
       return false;
     }
+    // Older signups omitted the author. Trust legacy notices only under the original rule.
+    if (declineVersion === undefined) {
+      return rule.version === ruleVersion && (actor === author || (kind === 'signup' && !actor));
+    }
+    return actor === author && declineVersion === (policy.version ?? 0);
   }
-  return true;
+  const author = assignee(rule, data.accounts);
+  return Boolean(rule.version === ruleVersion && author && manages(data, rule.teamId, author));
 }
 
 function permittedNotice(options: {
@@ -246,7 +254,7 @@ function permittedNotice(options: {
     item.membership !== person.membership ||
     item.userId !== person.userId ||
     (item.scope.actor && !actor) ||
-    !currentRule(data, item)
+    !currentRule({ data, item, actor })
   ) {
     return null;
   }

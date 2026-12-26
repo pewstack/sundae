@@ -18,7 +18,7 @@ import {
 import { mailingDates } from './Mailing';
 import { staffingAccess } from './Ministries';
 import type { Account, Audience } from './Notices';
-import { audience, canReopen, enqueue, identity } from './Notices';
+import { audience, declineAuthor, enqueue, identity } from './Notices';
 import type { Opening } from './RankVolunteers';
 import { opening, ranking } from './RankVolunteers';
 import { notifyReply } from './ScheduleNotices';
@@ -45,6 +45,15 @@ async function update(scope: ChurchScope, row: PositionRow, values: Partial<Posi
     throw new Error('Locked position disappeared');
   }
   return saved;
+}
+
+function declineScope(rule: typeof rules.$inferSelect, author: Account) {
+  return {
+    teamId: rule.teamId,
+    ruleVersion: rule.version,
+    declineVersion: rule.declinePolicy?.version ?? 0,
+    actor: identity(author),
+  };
 }
 
 // An explicit team policy can invite one warning-free volunteer. The ordinary
@@ -93,9 +102,7 @@ async function refill(
       person,
       event: requestId,
       scope: {
-        teamId: rule.teamId,
-        ruleVersion: rule.version,
-        actor: identity(author),
+        ...declineScope(rule, author),
         positions: [{ id: row.id, requestId, reviewed: { unavailable: false, overlap: false } }],
       },
       content: {
@@ -122,8 +129,8 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
     .where(and(eq(rules.churchId, scope.churchId), eq(rules.teamId, teamId)))
     .for('share');
   const policy = rule && rule.declinePolicy;
-  const author = policy && assignee(policy, data.accounts);
-  if (!rule || !policy || !author || !canReopen(data, teamId, author)) {
+  const author = rule && declineAuthor(data, rule);
+  if (!rule || !policy || !author) {
     return false;
   }
   const access = staffingAccess({
@@ -162,8 +169,7 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
         person,
         event: offerId,
         scope: {
-          teamId,
-          ruleVersion: rule.version,
+          ...declineScope(rule, author),
           offerId,
           positions: [{ id: row.id, requestId: row.requestId }],
         },

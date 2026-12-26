@@ -21,6 +21,8 @@ export const plannerCommunicationRuleTable = pgTable(
       userId: string;
       membership: string;
       mode: 'reopen' | 'notify' | 'refill';
+      // The rule version that authorized this policy. Existing policies count as version zero.
+      version?: number;
     }>(),
   },
   (table) => [primaryKey({ columns: [table.churchId, table.teamId] })],

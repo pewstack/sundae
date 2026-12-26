@@ -17,6 +17,7 @@ export type NoticeScope = {
   slotId?: string;
   publicationVersion?: number;
   ruleVersion?: number;
+  declineVersion?: number;
 };
 
 export const plannerNoticeTable = pgTable(

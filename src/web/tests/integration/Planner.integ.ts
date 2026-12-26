@@ -9190,13 +9190,13 @@ test.describe('Ministry teams', () => {
       expect(await deliverNotifications(transport)).toEqual({ superseded: 1 });
     });
 
-    async function declineWithRefill() {
+    async function declineWithRefill(declines: 'refill' | 'notify' = 'refill') {
       const fixture = await arrange();
       const { db, save, send, schedule, person, member, manage, keys } = fixture;
       expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
         'ok',
       );
-      expect(await save({ type: 'rule', rule: { ...rule, declines: 'refill' } })).toBe('ok');
+      expect(await save({ type: 'rule', rule: { ...rule, declines } })).toBe('ok');
       await db.$client.query('UPDATE "user" SET email_verified = true');
       expect(await send()).toBe('ok');
       const pending = await readPersonalSchedule(person);
@@ -9214,6 +9214,68 @@ test.describe('Ministry teams', () => {
           .toSorted();
       return { ...fixture, decline, subjects };
     }
+
+    for (const declines of ['refill', 'notify'] as const) {
+      const kind = declines === 'refill' ? 'request' : 'signup';
+
+      test(`keeps the decline-triggered ${kind} when another coordinator edits reminder text`, async () => {
+        const { save, recent, transport, subjects, messages } = await declineWithRefill(declines);
+        const initial = await recent('leader');
+        const notice = initial.find((entry) => entry.kind === kind);
+        expect(notice).toBeDefined();
+        const edited = { ...rule, declines, version: 1, reminderText: 'Bring scores' };
+        expect(await save({ type: 'rule', rule: edited })).toBe('ok');
+        expect(await recent('leader')).toContainEqual(notice);
+        const updated = { ...edited, version: 2, reminderText: 'Bring charts' };
+        expect(await save({ type: 'rule', rule: updated }, 'editor')).toBe('ok');
+        expect(await recent('leader')).toContainEqual(notice);
+        await deliverNotifications(transport);
+        expect(subjects('kim@example.com')).toEqual(['declined', kind]);
+        const sent = messages.find((message) => message.email?.subject === kind);
+        expect(sent?.email?.text).toBe(JSON.stringify(notice));
+      });
+
+      test(`supersedes the decline-triggered ${kind} when the policy changes`, async () => {
+        const { save, recent, transport, subjects } = await declineWithRefill(declines);
+        const next = declines === 'refill' ? 'notify' : 'manual';
+        expect(await save({ type: 'rule', rule: { ...rule, version: 1, declines: next } })).toBe(
+          'ok',
+        );
+        expect(await recent('leader')).toMatchObject([{ kind: 'declined' }]);
+        expect(await save({ type: 'rule', rule: { ...rule, version: 2, declines } })).toBe('ok');
+        expect(await recent('leader')).toMatchObject([{ kind: 'declined' }]);
+        await deliverNotifications(transport);
+        expect(subjects('kim@example.com')).toEqual(['declined']);
+      });
+    }
+
+    test('replaces a revoked policy author without reviving the pending invitation', async () => {
+      const { db, save, recent, transport, subjects } = await declineWithRefill();
+      await db.$client.query(`UPDATE church_role SET permission =
+        (permission::jsonb - 'planner.teamAssignments')::text WHERE id = 'delegate'`);
+      expect(await recent('leader')).toMatchObject([{ kind: 'declined' }]);
+      const edited = { ...rule, version: 1, declines: 'refill' };
+      expect(await save({ type: 'rule', rule: edited }, 'editor')).toBe('ok');
+      const policy = await db.$client.query(
+        "SELECT decline_policy->>'userId' AS author FROM planner_communication_rule",
+      );
+      expect(policy.rows).toEqual([{ author: 'editor' }]);
+      expect(await recent('leader')).toMatchObject([{ kind: 'declined' }]);
+      await deliverNotifications(transport);
+      expect(subjects('kim@example.com')).toEqual(['declined']);
+    });
+
+    test('requires the original rule version for a legacy signup notice', async () => {
+      const { db, save, recent, transport, subjects } = await declineWithRefill('notify');
+      await db.$client.query(`UPDATE planner_notice SET scope = scope - 'actor' - 'declineVersion'
+        WHERE content->>'kind' = 'signup'`);
+      expect(await recent('leader')).toContainEqual(expect.objectContaining({ kind: 'signup' }));
+      const edited = { ...rule, version: 1, reminderText: 'Bring scores' };
+      expect(await save({ type: 'rule', rule: edited })).toBe('ok');
+      expect(await recent('leader')).toMatchObject([{ kind: 'declined' }]);
+      await deliverNotifications(transport);
+      expect(subjects('kim@example.com')).toEqual(['declined']);
+    });
 
     test('delivers the decline and the automatic invitation without sharing the reason', async () => {
       const { transport, messages, decline, subjects } = await declineWithRefill();

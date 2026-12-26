@@ -13,6 +13,7 @@ import type { Account, Audience } from './Notices';
 import {
   audience,
   canReopen,
+  declineAuthor,
   defaults,
   enqueue,
   identity,
@@ -113,18 +114,22 @@ export async function readCommunications(
 
 async function saveRule(
   scope: ChurchScope,
-  actor: Account,
-  input: CommunicationRule,
+  options: { data: Audience; actor: Account; input: CommunicationRule },
 ): Promise<PlannerResult> {
+  const { data, actor, input } = options;
   const { teamId, version, declines, ...settings } = input;
   const { db, churchId } = scope;
+  const saved = data.rules.get(teamId);
+  // The form resubmits the mode even when another coordinator only edits reminders.
+  const keepPolicy = saved && saved.declinePolicy?.mode === declines && declineAuthor(data, saved);
+  const revision = { ...identity(actor), version: version + 1 };
   const values = {
-    ...identity(actor),
-    version: version + 1,
+    ...revision,
     settings,
-    ...(declines && {
-      declinePolicy: declines === 'manual' ? null : { ...identity(actor), mode: declines },
-    }),
+    ...(declines &&
+      !keepPolicy && {
+        declinePolicy: declines === 'manual' ? null : { ...revision, mode: declines },
+      }),
   };
   const rows =
     version === 0
@@ -200,7 +205,7 @@ export async function changeCommunications(
           return 'unavailable';
         }
         return manages(data, teamId, actor)
-          ? await saveRule(scope, actor, change.rule)
+          ? await saveRule(scope, { data, actor, input: change.rule })
           : 'unavailable';
       }
       case 'chat':

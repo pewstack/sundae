@@ -13,7 +13,7 @@ import type { NoticeScope } from '../schema/PlannerNotice';
 import { digest } from './Digest';
 import { ministries, staffingAccess } from './Ministries';
 import type { ChurchScope, PositionRow } from './Volunteers';
-import { roster } from './Volunteers';
+import { assignee, roster } from './Volunteers';
 
 export type Account = NonNullable<ReturnType<Awaited<ReturnType<typeof roster>>['get']>>;
 export type Notice = typeof notice.$inferSelect;
@@ -73,6 +73,12 @@ export function canReopen(data: Audience, teamId: string, actor: Account) {
     manages(data, teamId, actor) &&
     canAssignPosition(actor.rights, member(data, teamId, actor.userId)?.leader),
   );
+}
+
+export function declineAuthor(data: Audience, saved: typeof rule.$inferSelect) {
+  const policy = saved.declinePolicy;
+  const author = policy && assignee(policy, data.accounts);
+  return author && canReopen(data, saved.teamId, author) ? author : undefined;
 }
 
 export function leads(data: Audience, row: PositionRow, serviceTypeId: string, person: Account) {
