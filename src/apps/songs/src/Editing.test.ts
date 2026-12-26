@@ -9,7 +9,8 @@ import {
   recoverEdit,
   reverseChartEdit,
 } from './Editing';
-import { maxDetailLength } from './Limits';
+import { maxCcliLength, maxDetailLength } from './Limits';
+import { songEditSchema } from './validations';
 
 const base = newEdit({ defaultName: 'Acoustic' });
 const song: Song = {
@@ -161,6 +162,25 @@ describe(recoverEdit, () => {
   it('restores an unfinished draft with only chart headers', () => {
     const draft = { ...base, title: '', arrangement: '', chart: '{key: D}' };
     expect(recoverEdit(JSON.stringify(draft), base)).toStrictEqual(draft);
+  });
+
+  it('restores an unfinished CCLI number but requires digits to publish', () => {
+    const draft = { ...base, title: 'Dawn', chart: '[G]Hello', ccli: '123-45' };
+    expect(recoverEdit(JSON.stringify(draft), base)).toStrictEqual(draft);
+    expect(songEditSchema.safeParse(finishedEdit(draft)).success).toBeFalsy();
+    expect(
+      songEditSchema.safeParse(finishedEdit({ ...draft, ccli: '12345' })).success,
+    ).toBeTruthy();
+  });
+
+  it('restores older drafts without a CCLI field', () => {
+    const { ccli: _ccli, ...draft } = base;
+    expect(recoverEdit(JSON.stringify(draft), base)).toStrictEqual(draft);
+  });
+
+  it('rejects drafts with an oversized CCLI number', () => {
+    const draft = { ...base, ccli: '1'.repeat(maxCcliLength + 1) };
+    expect(recoverEdit(JSON.stringify(draft), base)).toBeUndefined();
   });
 
   it('retains the original version of interrupted work even when a newer edit exists', () => {

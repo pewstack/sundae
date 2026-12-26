@@ -1,13 +1,14 @@
 import * as z from 'zod';
 import { chartMetadata, textDirectives, writeMetadata } from './ChartFile';
 import type { Song, SongEdit } from './contracts';
-import { maxChartLength, maxDetailLength } from './Limits';
+import { maxCcliLength, maxChartLength, maxDetailLength } from './Limits';
 import { songEditSchema } from './validations';
 
 const recoverySchema = songEditSchema.extend({
   title: z.string().max(maxDetailLength),
   arrangement: z.string().max(maxDetailLength),
   chart: z.string().max(maxChartLength),
+  ccli: z.string().max(maxCcliLength).optional(),
   tempo: z.string(),
   inherited: songEditSchema
     .pick({
