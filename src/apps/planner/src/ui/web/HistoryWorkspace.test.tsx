@@ -59,6 +59,54 @@ async function workspace(load: HistoryAction) {
 }
 
 describe(HistoryWorkspace, () => {
+  it('opens a song’s history from the summary table by keyboard', async () => {
+    const load = vi.fn<HistoryAction>().mockResolvedValue({
+      ...history,
+      songs: [
+        { ...song, lastPerformed: '2026-03-22', past: { rows: [appearance], hasNext: false } },
+      ],
+    });
+    await workspace(load);
+    const table = page.getByRole('table', { name: 'Music history' });
+    const toggle = table.getByRole('button', { name: song.title });
+    await expect.element(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      table
+        .getByRole('columnheader')
+        .elements()
+        .map((cell) => cell.textContent),
+    ).toEqual(['Song', 'Last performed', 'Last scheduled', 'Last 90 days', 'Upcoming']);
+    const row = table.getByRole('row').filter({ has: page.getByRole('rowheader') });
+    expect(
+      row
+        .getByRole('cell')
+        .elements()
+        .map((cell) => cell.textContent),
+    ).toEqual(['Mar 22, 2026', 'Mar 29, 2026', 'Scheduled 2 · Performed 1', '1']);
+    expect(load).toHaveBeenCalledExactlyOnceWith(initialHistory);
+    toggle.element().focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(toggle).toHaveAttribute('aria-expanded', 'true');
+    const event = table.getByRole('link', { name: /Morning/u });
+    await expect.element(event).toBeVisible();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect.element(toggle).toHaveFocus();
+    await expect.element(event).not.toBeInTheDocument();
+  });
+
+  it('opens upcoming appearances for a song with no past records', async () => {
+    const load = vi.fn<HistoryAction>().mockResolvedValue({
+      ...history,
+      songs: [{ ...song, lastPerformed: undefined, lastScheduled: undefined }],
+    });
+    await workspace(load);
+    await page.getByRole('button', { name: song.title }).click();
+    await expect
+      .poll(() => load.mock.lastCall?.[0])
+      .toEqual({ songId: song.songId, upcomingPage: 0 });
+  });
+
   it.each(['workspace', 'song'])(
     'reveals counting help by keyboard in the %s report',
     async (view) => {
@@ -245,7 +293,9 @@ describe(HistoryWorkspace, () => {
     expect(load).toHaveBeenLastCalledWith({ songId: song.songId, pastPage: 1, upcomingPage: 0 });
     await page.getByLabelText('Arrangement').selectOptions('piano');
     await expect.element(page.getByText('Newly introduced').last()).toBeVisible();
-    await expect.element(page.getByText('Scheduled 1 · Performed 1')).toBeVisible();
+    await expect
+      .element(page.getByRole('cell', { name: 'Scheduled 1 · Performed 1', exact: true }))
+      .toBeVisible();
     expect(load.mock.lastCall?.[0]).toMatchObject({
       songId: song.songId,
       arrangementId: 'piano',
