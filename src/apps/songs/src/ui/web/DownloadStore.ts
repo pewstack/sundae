@@ -14,6 +14,7 @@ import {
   downloadContent,
   reconcile,
   changed,
+  withSavedFiles,
 } from '../../Downloads';
 import type { Download } from '../../Downloads';
 import { pdfAssets } from './PdfAssets';
@@ -376,10 +377,11 @@ export async function saveDownload(options: {
     }
     const existing = store.get(key(scope, id));
     existing.onsuccess = () => {
-      if (existing.result?.pending?.length) {
+      const current: Download | undefined = existing.result;
+      if (current?.pending?.length) {
         store.transaction.abort();
       } else {
-        store.put(download);
+        store.put(current ? withSavedFiles(download, current) : download);
       }
     };
     return existing;

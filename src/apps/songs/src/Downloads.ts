@@ -133,6 +133,38 @@ export function belongsTo(download: Download, scope: DownloadScope) {
   );
 }
 
+function matchesFile(blob: Blob, source: { size: number; contentType: string }) {
+  return blob.size === source.size && blob.type === source.contentType;
+}
+
+export function withSavedFiles(download: Download, previous: Download): Download {
+  if (!belongsTo(previous, download.scope) || previous.collection.id !== download.collection.id) {
+    return download;
+  }
+  const saved = new Map(downloadFiles(previous.charts).map((item) => [item.id, item]));
+  const files = new Map(download.files);
+  // Only fill gaps in the authorized snapshot, never carry forward the old file list.
+  for (const { id, revisionId, source } of downloadFiles(download.charts)) {
+    if (source.kind === 'link' || files.has(id)) {
+      continue;
+    }
+    const item = saved.get(id);
+    const blob = previous.files.get(id);
+    if (
+      blob &&
+      item?.revisionId === revisionId &&
+      item.source.kind === source.kind &&
+      item.source.objectKey === source.objectKey &&
+      matchesFile(blob, item.source) &&
+      matchesFile(blob, source) &&
+      download.collection.entries.some((entry) => entry.revisionId === revisionId)
+    ) {
+      files.set(id, blob);
+    }
+  }
+  return { ...download, files };
+}
+
 export async function collectFiles(options: {
   collection: Collection;
   charts: Song[];
@@ -148,7 +180,7 @@ export async function collectFiles(options: {
     }
     // oxlint-disable-next-line no-await-in-loop -- Keep at most one attachment in flight.
     const blob = await options.read(item, pin.id).catch(() => null);
-    if (blob?.size === source.size && blob.type === source.contentType) {
+    if (blob && matchesFile(blob, source)) {
       files.set(item.id, blob);
     }
   }

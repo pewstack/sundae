@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import type { AnnotationEdit } from '../../Annotations';
-import type { CollectionDownloads, DownloadHost, SongsActions } from '../../contracts';
+import type {
+  CollectionDownloads,
+  DownloadHost,
+  SongAttachment,
+  SongsActions,
+} from '../../contracts';
 import { finishedEdit, newEdit } from '../../Editing';
 import messages from '../../locales/en.json';
 import { defaultPreferences } from '../../Preferences';
@@ -126,6 +131,44 @@ function syncOnce(host: DownloadHost) {
   const stop = watchDownloads(host);
   stop();
 }
+
+describe(saveDownload, () => {
+  afterEach(clearDownloads);
+
+  it('keeps a recording after a failed request until it is withdrawn', async () => {
+    const { host, check, manifest, read, snapshot, collection, current } = await setup();
+    const recording: SongAttachment = {
+      id: 'mp3',
+      revisionId: 'old',
+      name: 'Guide',
+      key: null,
+      source: { kind: 'audio', size: 3, contentType: 'audio/mpeg', objectKey: 'guide' },
+    };
+    const charts = snapshot.charts.map((song) =>
+      song.revisionId === recording.revisionId ? { ...song, attachments: [recording] } : song,
+    );
+    read.mockResolvedValue({ status: 'ok', canEdit: false, snapshot: { ...snapshot, charts } });
+    check.mockResolvedValue({ ...manifest, attachments: [recording.id] });
+    const file = vi.mocked(host.file);
+    file.mockResolvedValueOnce(new Blob(['MP3'], { type: 'audio/mpeg' }));
+    file.mockRejectedValue(new Error('Offline'));
+    const options = { host, id: collection.id, read };
+    await saveDownload(options);
+    const saved = await current();
+    expect(saved.files.has(recording.id)).toBeTruthy();
+
+    await saveDownload(options);
+    expect(file).toHaveBeenCalledTimes(2);
+    const refreshed = await current();
+    await expect(refreshed.files.get(recording.id)?.text()).resolves.toBe('MP3');
+
+    read.mockResolvedValue({ status: 'ok', canEdit: false, snapshot });
+    check.mockResolvedValue(manifest);
+    await saveDownload(options);
+    const withdrawn = await current();
+    expect(withdrawn.files.size).toBe(0);
+  });
+});
 
 describe(queueAnnotation, () => {
   afterEach(async () => {
