@@ -398,7 +398,12 @@ export type PlannerActions = {
   candidates?: CandidateAction;
   music?: MusicActions;
   change: (change: PlannerChange) => Promise<PlannerResult>;
-  verify: () => Promise<{ music: boolean; changed: boolean; musicSuspended?: boolean } | null>;
+  verify: () => Promise<{
+    music: boolean;
+    changed: boolean;
+    musicSuspended?: boolean;
+    hiddenNoteIds?: string[];
+  } | null>;
 };
 
 export type MinistryRole = { id: string; name: string; needed: number };

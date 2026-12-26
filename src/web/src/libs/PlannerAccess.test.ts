@@ -656,6 +656,54 @@ describe(getPlannerAccess, () => {
     await expect(actions.verify()).rejects.toThrow('Offline');
   });
 
+  it('reports only withdrawn protected notes when a draft changes', async () => {
+    grant({ ...editor, 'planner.privateNotes': ['write'] });
+    const category = { category: 'Production', categoryId: 'production' };
+    const kept = { ...category, id: 'kept', audience: 'private', text: 'Keep' } as const;
+    vi.mocked(readPlanner).mockResolvedValueOnce({
+      ...base,
+      active,
+      extraNotes: [
+        kept,
+        { ...kept, id: 'removed', text: 'Private reminder' },
+        { ...category, id: 'shared', audience: 'everyone', text: 'Welcome' },
+      ],
+    });
+    const { actions } = await getPlannerAccess(params, { ...list, plan: active.id });
+    vi.mocked(readPlanner).mockResolvedValue({
+      ...base,
+      active: { ...active, version: active.version + 1 },
+      extraNotes: [kept],
+    });
+    vi.mocked(planStatus).mockResolvedValue({ music: true, changed: true });
+    await expect(actions.verify()).resolves.toStrictEqual({
+      changed: true,
+      music: true,
+      hiddenNoteIds: ['removed'],
+    });
+    vi.mocked(planStatus).mockResolvedValueOnce(null);
+    await expect(actions.verify()).resolves.toBeNull();
+  });
+
+  it('marks a published plan stale when team access changes without a new version', async () => {
+    grant(reader);
+    const note = { category: 'Production', categoryId: 'production', id: 'sound', text: 'Cue' };
+    vi.mocked(readPlanner).mockResolvedValueOnce({
+      ...base,
+      active,
+      extraNotes: [{ ...note, audience: 'team', teamId: 'band' }],
+    });
+    const { actions } = await getPlannerAccess(params, member);
+    vi.mocked(readPlanner).mockResolvedValueOnce({ ...base, active });
+    await expect(actions.verify()).resolves.toStrictEqual({
+      changed: true,
+      music: false,
+      hiddenNoteIds: [note.id],
+    });
+    vi.mocked(readPlanner).mockResolvedValueOnce(null);
+    await expect(actions.verify()).resolves.toBeNull();
+  });
+
   it('keeps roster parameters out of candidate lookup errors', async () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
     vi.mocked(readCandidates).mockRejectedValueOnce(new Error('Private roster'));

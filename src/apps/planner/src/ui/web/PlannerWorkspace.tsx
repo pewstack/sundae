@@ -93,9 +93,12 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
   const [restriction, setRestriction] = useState<'revoked' | PlannerSnapshot>();
   const [status, setStatus] = useState<'verified' | 'disconnected' | 'unavailable'>('verified');
   const requests = useRef(0);
-  // A refresh can replace team warnings without changing the draft version.
-  const [outdated, setOutdated] = useState<PlannerSnapshot>();
-  const changed = outdated === snapshot;
+  // A refresh can replace notes and team warnings without changing the draft version.
+  const [outdated, setOutdated] = useState<{
+    snapshot: PlannerSnapshot;
+    hiddenNoteIds?: string[];
+  }>();
+  const changed = outdated?.snapshot === snapshot;
 
   function revoke() {
     requests.current += 1;
@@ -118,7 +121,7 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
       // Only a temporary archive can keep unsaved chart edits across a refresh.
       const nextRestriction = access.musicSuspended ? snapshot : 'revoked';
       setRestriction(access.music ? undefined : nextRestriction);
-      setOutdated(access.changed ? snapshot : undefined);
+      setOutdated(access.changed ? { snapshot, hiddenNoteIds: access.hiddenNoteIds } : undefined);
       setStatus('verified');
       return !access.changed;
     } catch {
@@ -155,9 +158,16 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
 
   const suspended = restriction === snapshot || snapshot.musicSuspended;
   const musicRevoked = restriction === 'revoked';
+  const hidden = changed && outdated.hiddenNoteIds;
   return {
     verify,
     changed,
+    snapshot: hidden
+      ? {
+          ...snapshot,
+          extraNotes: snapshot.extraNotes?.filter((note) => !hidden.includes(note.id)),
+        }
+      : snapshot,
     music: musicRevoked || suspended ? undefined : actions.music,
     musicSuspended: !musicRevoked && suspended,
     completion: musicRevoked && actions.music ? undefined : actions.completion,
@@ -440,7 +450,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           music={music}
           musicSuspended={props.access.musicSuspended}
           songLink={props.songLink}
-          snapshot={snapshot}
+          snapshot={props.access.snapshot}
           completion={completion}
           onSchedule={guardStaffing(props.actions.schedule, revoke)}
           rights={rights}

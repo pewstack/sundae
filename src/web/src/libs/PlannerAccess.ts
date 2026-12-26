@@ -985,37 +985,56 @@ function configureAction(target: Target, configured: boolean): PlannerActions['c
     : undefined;
 }
 
-function noteAccess(snapshot: PlannerSnapshot, rights: PlannerRights) {
+function snapshotAccess(snapshot: PlannerSnapshot, rights: PlannerRights) {
   return {
     configured: Boolean(snapshot.settings),
     scopeKey: JSON.stringify(rights.restriction),
-    ids: snapshot.extraNotes?.filter((note) => note.audience !== 'everyone').map((note) => note.id),
+    protectedNoteIds: snapshot.extraNotes
+      ?.filter((note) => note.audience !== 'everyone')
+      .map((note) => note.id),
   };
 }
 
-async function stillVisible(
+async function verifySnapshot(
   current: NonNullable<Awaited<ReturnType<typeof resolveAccess>>>,
   options: {
-    notes: ReturnType<typeof noteAccess>;
+    original: ReturnType<typeof snapshotAccess>;
     source?: PlanSource;
-    published: boolean;
+    reviewedWarnings?: ReviewedPosition[];
+    serviceTypeVersion?: number;
   },
 ) {
-  const { notes, source, published } = options;
+  const { original, source, reviewedWarnings, serviceTypeVersion } = options;
   if (
-    notes.scopeKey !== JSON.stringify(current.rights.restriction) ||
-    (notes.configured && !current.admin)
+    original.scopeKey !== JSON.stringify(current.rights.restriction) ||
+    (original.configured && !current.admin)
   ) {
-    return false;
+    return null;
   }
-  if (!source || !notes.ids?.length) {
-    return true;
+  if (!source) {
+    return { music: Boolean(current.songs), changed: false };
   }
+  const status = await planStatus({
+    ...current,
+    target: source,
+    reviewedWarnings,
+    serviceTypeVersion,
+  });
+  if (!status || !original.protectedNoteIds?.length) {
+    return status;
+  }
+  const published = source.source === 'published';
   const updated = await privateRead(
     'note access',
     readPlanner({ ...current, view: { tab: 'upcoming', page: 0, published, plan: source.id } }),
   );
-  return notes.ids.every((id) => updated?.extraNotes?.some((note) => note.id === id));
+  if (updated?.active?.id !== source.id) {
+    return null;
+  }
+  const visible = new Set(updated.extraNotes?.map((note) => note.id));
+  const hiddenNoteIds = original.protectedNoteIds.filter((id) => !visible.has(id));
+  // Team membership can change without a new plan version. Block stale prints as well.
+  return hiddenNoteIds.length ? { ...status, changed: true, hiddenNoteIds } : status;
 }
 
 export async function getPlannerAccess(params: DashboardParams, route?: PlannerRoute) {
@@ -1045,9 +1064,9 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   const creating = !published && rights.canCreate;
   const media = libraryActions(target, published, rights);
   const { mediaGrant, serviceTypeVersion } = mediaReview({ media, published, snapshot });
-  const notes = noteAccess(snapshot, rights);
+  const original = snapshotAccess(snapshot, rights);
   const actions: PlannerActions = {
-    configure: configureAction(target, notes.configured),
+    configure: configureAction(target, original.configured),
     media,
     ...creationActions(target, creating),
     live: planLiveActions({ target, snapshot, backstage: rights.canViewBackstage }),
@@ -1086,7 +1105,6 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
       const current = await resolveAccess(target);
       if (
         !current ||
-        !(await stillVisible(current, { notes, source, published })) ||
         (!published && !current.rights.canViewDrafts) ||
         (mediaGrant && !current.rights[mediaGrant]) ||
         (templates && !current.rights.canViewTemplates) ||
@@ -1098,12 +1116,12 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
       ) {
         return null;
       }
-      return source
-        ? await planStatus({ ...current, target: source, reviewedWarnings, serviceTypeVersion })
-        : {
-            music: Boolean(current.songs),
-            changed: false,
-          };
+      return await verifySnapshot(current, {
+        original,
+        source,
+        reviewedWarnings,
+        serviceTypeVersion,
+      });
     },
   };
   return {

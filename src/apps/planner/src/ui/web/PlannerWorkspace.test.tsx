@@ -104,6 +104,7 @@ function workspace(
     musicSuspended?: boolean;
     musicians?: PlannerSnapshot['musicians'];
     extraNotes?: PlannerSnapshot['extraNotes'];
+    noteOptions?: PlannerSnapshot['noteOptions'];
     songLink?: (arrangementId: string) => string;
     leaders?: PlannerSnapshot['leaders'];
     onRefresh?: () => void;
@@ -149,6 +150,7 @@ function workspace(
           team: options.team,
           musicians: options.musicians,
           extraNotes: options.extraNotes,
+          noteOptions: options.noteOptions,
           musicSuspended: options.musicSuspended,
           leaders: options.leaders,
           adjacent: options.adjacent,
@@ -923,6 +925,76 @@ describe(PlannerWorkspace, () => {
     expect(printed()).toStrictEqual(['1', '3']);
     await choice.selectOptions('mine');
     expect(printed()).toStrictEqual(['1', '2', '3']);
+  });
+
+  it('keeps an unsaved target length when another editor deletes a private note', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('conflict');
+    const category = { category: 'Production', categoryId: 'production' };
+    const extraNotes: PlannerSnapshot['extraNotes'] = [
+      { ...category, id: 'removed', audience: 'private', text: 'Private reminder' },
+      { ...category, id: 'kept', audience: 'private', text: 'Another reminder' },
+    ];
+    const screen = await render(workspace(verify, { extraNotes, change }));
+    await button('Edit target length').click();
+    const target = page.getByRole('spinbutton', { name: /Target length/u });
+    await target.fill('60');
+    await expect.element(page.getByText('Private reminder')).toBeVisible();
+    verify.mockResolvedValue({ ...verified, changed: true, hiddenNoteIds: ['removed'] });
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText('Private reminder')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Another reminder')).toBeVisible();
+    await expect.element(page.getByText(messages.Planner.version_changed)).toBeVisible();
+    await expect.element(target).toHaveValue(60);
+    await button('Save changes').click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'order',
+      id: active.id,
+      version: active.version,
+      order: { ...active.order, targetMinutes: 60 },
+    });
+    await button('Review latest draft').click();
+    const plan = { ...active, version: active.version + 1 };
+    await screen.rerender(workspace(verify, { plan, change, extraNotes: extraNotes.slice(1) }));
+    await expect.element(target).toHaveValue(60);
+    await button('Reapply changes').click();
+    await expect.element(target).toHaveValue(60);
+    await expect.element(button('Save changes')).toBeEnabled();
+  });
+
+  it('closes an open team note editor when its note is withdrawn', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const category = {
+      id: 'production',
+      name: 'Production',
+      scope: 'both',
+      archived: false,
+    } as const;
+    const note = {
+      id: 'sound',
+      category: category.name,
+      categoryId: category.id,
+      audience: 'team',
+      teamId: 'band',
+      team: 'Band',
+      text: 'Check monitors',
+    } as const;
+    await render(
+      workspace(verify, {
+        extraNotes: [note],
+        noteOptions: { version: 1, categories: [category], teams: [{ id: 'band', name: 'Band' }] },
+      }),
+    );
+    await button('Edit note').click();
+    const input = page.getByRole('textbox', { name: 'Note text' });
+    await expect.element(input).toHaveValue(note.text);
+    verify.mockResolvedValue({ ...verified, changed: true, hiddenNoteIds: [note.id] });
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(page.getByText(note.text)).not.toBeInTheDocument();
+    await expect.element(page.getByRole('combobox', { name: 'Print for' })).not.toBeInTheDocument();
+    await expect.element(button('Edit target length')).toBeEnabled();
   });
 
   it('withdraws the published order before printing when verification denies access', async () => {
