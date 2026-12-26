@@ -41,7 +41,7 @@ async function transaction<T>(
   const database = await opening.promise;
   try {
     const result = Promise.withResolvers<T>();
-    const tx = database.transaction('collections', mode);
+    const tx = database.transaction('collections', mode, { durability: 'strict' });
     const request = run(tx.objectStore('collections'));
     tx.oncomplete = () => {
       result.resolve(request.result);
@@ -100,21 +100,27 @@ export async function removeDownload(download: Download) {
 }
 
 // A delayed response must never reinsert a download after removal or overwrite a refresh.
-async function updateSaved(previous: Download, next?: Download) {
+async function changeSaved(
+  previous: Download,
+  change: (current: Download) => Download | 'remove' | 'skip',
+) {
   let saved = false;
   await transaction('readwrite', (store) => {
     const request = store.get(key(previous.scope, previous.collection.id));
     request.onsuccess = () => {
-      if (
-        request.result?.savedAt === previous.savedAt &&
-        request.result.generation === previous.generation
-      ) {
-        saved = true;
-        if (next) {
-          store.put({ ...next, generation: crypto.randomUUID() });
-        } else {
-          store.delete(key(previous.scope, previous.collection.id));
-        }
+      const current: Download | undefined = request.result;
+      if (current?.savedAt !== previous.savedAt) {
+        return;
+      }
+      const next = change(current);
+      if (next === 'skip') {
+        return;
+      }
+      saved = true;
+      if (next === 'remove') {
+        store.delete(key(previous.scope, previous.collection.id));
+      } else {
+        store.put({ ...next, generation: crypto.randomUUID() });
       }
     };
     return request;
@@ -123,6 +129,12 @@ async function updateSaved(previous: Download, next?: Download) {
     notify();
   }
   return saved;
+}
+
+async function updateSaved(previous: Download, next?: Download) {
+  return await changeSaved(previous, (current) =>
+    current.generation === previous.generation ? (next ?? 'remove') : 'skip',
+  );
 }
 
 // Keep an online edit on other saved copies of this revision too. Never replace
@@ -152,6 +164,37 @@ export async function updateDownloadedAnnotations(host: CollectionDownloads, edi
   }
 }
 
+async function replay(host: DownloadHost, download: Download) {
+  for (const edit of download.pending ?? []) {
+    if (host.account() !== download.scope.userId) {
+      return;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- Each edit depends on its predecessor's token.
+    const result = await host.saveAnnotation(download.scope, edit);
+    // An enqueue can change the generation during the request. Only consume the
+    // acknowledged head of the live queue, preserving any edits appended to it.
+    // oxlint-disable-next-line no-await-in-loop -- Commit progress before sending the next edit.
+    const saved = await changeSaved(download, (current) => {
+      if (current.pending?.[0]?.token !== edit.token) {
+        return 'skip';
+      }
+      if (result !== 'ok') {
+        return { ...current, conflict: true };
+      }
+      current.pending.shift();
+      if (!edit.chart.pin) {
+        current.annotations = current.annotations?.filter(
+          (item) => item.revisionId !== edit.chart.revisionId || item.token !== edit.token,
+        );
+      }
+      return current;
+    });
+    if (!saved || result !== 'ok') {
+      return;
+    }
+  }
+}
+
 async function recheck(host: DownloadHost, previous: Download) {
   const { scope, collection } = previous;
   const pendingRevisions = [...new Set(previous.pending?.map((edit) => edit.chart.revisionId))];
@@ -161,35 +204,17 @@ async function recheck(host: DownloadHost, previous: Download) {
     return;
   }
   const next = reconcile(previous, access);
-  if (next.pending?.length && !previous.conflict && host.account() === scope.userId) {
-    while (next.pending.length) {
-      const [edit] = next.pending;
-      if (!edit) {
-        break;
-      }
-      // oxlint-disable-next-line no-await-in-loop -- Each edit depends on its predecessor's token.
-      const result = await host.saveAnnotation(scope, edit).catch(() => null);
-      if (result !== 'ok') {
-        next.conflict = result !== null;
-        break;
-      }
-      next.pending.shift();
-      if (!edit.chart.pin) {
-        next.annotations = next.annotations?.filter(
-          (item) => item.revisionId !== edit.chart.revisionId || item.token !== edit.token,
-        );
-      }
-    }
-  }
-  if (
+  const needsUpdate =
     previous.stale !== next.stale ||
     previous.charts.length !== next.charts.length ||
     previous.files.size !== next.files.size ||
     previous.pending?.length !== next.pending?.length ||
-    previous.conflict !== next.conflict ||
-    downloadFiles(previous.charts).length !== downloadFiles(next.charts).length
-  ) {
-    await updateSaved(previous, next);
+    downloadFiles(previous.charts).length !== downloadFiles(next.charts).length;
+  if (needsUpdate && !(await updateSaved(previous, next))) {
+    return;
+  }
+  if (!next.conflict) {
+    await replay(host, next);
   }
 }
 
@@ -198,12 +223,18 @@ async function checkDownloads(host: DownloadHost) {
   if (!user || !navigator.onLine) {
     return;
   }
-  const downloads: Download[] = await transaction('readonly', (store) =>
-    store.index('user').getAll(user),
-  );
+  const keys = await transaction('readonly', (store) => store.index('user').getAllKeys(user));
+  // Other tabs may have drained or removed the queue while we waited for the lock.
   await Promise.allSettled(
-    downloads.map(async (previous) => {
-      await recheck(host, previous);
+    keys.map(async (id) => {
+      await navigator.locks.request(`${name}:${JSON.stringify(id)}`, async () => {
+        const download: Download | undefined = await transaction('readonly', (store) =>
+          store.get(id),
+        );
+        if (download && host.account() === user && navigator.onLine) {
+          await recheck(host, download);
+        }
+      });
     }),
   );
 }
