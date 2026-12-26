@@ -7232,7 +7232,8 @@ test.describe('Ministry teams', () => {
     const midweek = { ...draft, serviceTypeId: second.id };
 
     test('blocks an unauthorized move until the assignment is cleared', async () => {
-      const { scope, store, target, schedule } = await setup();
+      const { scope, store, target, schedule, board, detail } = await setup();
+      const { db } = scope;
       const restriction = {
         userId: 'musician',
         serviceTypeIds: [serviceType.id],
@@ -7246,7 +7247,7 @@ test.describe('Ministry teams', () => {
       expect(await schedule({ ...target, type: 'assign', userId: 'musician' })).toBe('ok');
       expect(await save(2)).toBe('reschedule_blocked');
       expect(await schedule({ ...target, type: 'request', version: 2 })).toBe('ok');
-      const viewer = { ...reader, db: scope.db };
+      const viewer = { ...reader, db, locale: 'en' };
       const pending = await readPersonalSchedule(viewer);
       expect(await save(3)).toBe('reschedule_blocked');
       expect(await readPersonalSchedule(viewer)).toEqual(pending);
@@ -7262,9 +7263,31 @@ test.describe('Ministry teams', () => {
           'musician',
         ),
       ).toBe('ok');
-      expect(await save(4)).toBe('reschedule_blocked');
-      expect(await schedule({ ...target, type: 'assign', version: 4, userId: null })).toBe('ok');
-      expect(await save(5)).toBe('ok');
+      const positionId = board.find((row) => row.seat === 2)?.id;
+      const sheet = { type: 'sheet', id: draft.id, version: 4, positionId, open: true };
+      expect(await schedule(sheet)).toBe('ok');
+      const token = (await changeCalendar({ ...viewer, operation: 'generate' })) ?? '';
+      const feed = await readCalendar(db, token);
+      expect(feed?.events.length).toBeGreaterThan(0);
+      const accepted = await readPersonalSchedule(viewer);
+      expect(accepted?.duties).toMatchObject([{ requestId, status: 'accepted' }]);
+      const notices = async () =>
+        (await db.$client.query('SELECT * FROM planner_notice ORDER BY id')).rows;
+      const before = await notices();
+
+      expect(await save(5)).toBe('reschedule_blocked');
+      expect(await readPersonalSchedule(viewer)).toEqual(accepted);
+      expect(await readCalendar(db, token)).toEqual(feed);
+      expect(await notices()).toEqual(before);
+      const positions = await detail(draft.id);
+      expect(positions.find((row) => row.id === target.positionId)).toMatchObject({
+        status: 'accepted',
+        volunteer: { userId: 'musician' },
+        ineligible: false,
+      });
+      expect(positions.find((row) => row.id === positionId)?.signup).toBe(true);
+      expect(await schedule({ ...target, type: 'assign', version: 5, userId: null })).toBe('ok');
+      expect(await save(6)).toBe('ok');
     });
 
     test('rejects a stale custom assignment even when another service time changes', async () => {
