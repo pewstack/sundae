@@ -1,5 +1,6 @@
 export const maxDetailLength = 300;
 export const maxCollectionEntries = 500;
+export const maxSequenceLength = 128;
 // One row holds every display setting of one musician and is rewritten on each change.
 export const maxFavorites = 500;
 export const maxCapos = 500;

@@ -10,6 +10,7 @@ import {
   maxCreditsLength,
   maxDetailLength,
   maxMeterLength,
+  maxSequenceLength,
   maxTempo,
   minTempo,
 } from '../Limits';
@@ -114,7 +115,14 @@ const collection = z.object({
   isPublic: z.boolean().default(false),
   version,
   entries: z
-    .array(z.object({ id, revisionId: id, key }))
+    .array(
+      z.object({
+        id,
+        revisionId: id,
+        key,
+        sequence: z.array(z.int32().nonnegative()).min(1).max(maxSequenceLength).optional(),
+      }),
+    )
     .max(maxCollectionEntries)
     .refine((items) => new Set(items.map((entry) => entry.id)).size === items.length),
 });

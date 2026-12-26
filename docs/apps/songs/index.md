@@ -86,7 +86,7 @@ Other musicians see their own notes when they open a shared link. Printing and C
 
 ## Prepare and share a collection
 
-1. In **Collections**, choose **New collection** or **Duplicate collection**. Both start **Private**, so only you can see them. A duplicate keeps the original order, keys and revisions.
+1. In **Collections**, choose **New collection** or **Duplicate collection**. Both start **Private**, so only you can see them. A duplicate keeps the song order, section orders, keys and revisions.
 2. Choose **Add from library**. You can also open a song in the library and choose **Add to collection** under **In collections**. Use each entry’s options to move, repeat or remove it. **Change version** previews the arrangement and revision for that appearance. Check the key and choose **Apply to this collection**.
 3. Select the song, change **Key** and review the chart. Choose **Save to this collection** to change the band’s key for that appearance. An unsaved preview affects only your screen. **Publish new key** in the library creates a new revision. Existing collections keep the revision they rehearsed.
 4. To share with the band, choose **Public** when creating the collection or open **Edit collection** and choose **Public → Save changes**. Everyone with Songs access in this church can see it. Editors can change the name and songs. Only the owner can change visibility.
@@ -96,10 +96,20 @@ If the owner leaves the church or deletes their account, a church administrator 
 
 Private collections stay private. If you rejoin with the same account and regain Songs access, you can open yours again. Deleting your account makes them inaccessible to everyone, including administrators.
 
+### Change the section order for one appearance
+
+1. Open the options beside the song in **Collections** and choose **Edit section order**.
+2. Move sections up or down. **Repeat section** adds another copy immediately after that section. **Omit section** skips it for this appearance. Choose **Restore** beside an omitted section to put it at the end, then move it into place.
+3. Check the preview in the band’s key and choose **Save order**. To undo the override later, choose **Reset to original** and **Save order**. A custom order can contain up to 128 sections. Keep at least one section with music or lyrics.
+
+The numbered sections appear in the same order in rehearsal, **Stage mode** and print. A repeat uses the same private notes as its source section. The note picker groups those numbers together. A linked chorus keeps its music even if you omit the original. Other appearances, the published chart, ChordPro exports and attached files stay unchanged.
+
+**Repeat song** starts the new entry with the same section order. You can edit each entry separately. Publishing a revision leaves both entries on the versions you chose. If you use **Change version**, identical chart text keeps the order. When the text differs, the preview warns you before applying the new chart’s original order.
+
 ## Download a collection for offline use
 
 1. On a personal device, sign in while connected. In **Songs → Collections**, choose the collection and set your capo, chord visibility and text size. On a phone, return to the collection list.
-2. Choose **Download for offline use**. Wait for **Available offline** and review the saved time and approximate size. The download includes the order, repeated entries, their pinned versions and saved keys, your display settings, private marks and accessible PDFs and recordings. External links need a connection. Check any missing charts or files and use **Refresh download** to fetch a new copy.
+2. Choose **Download for offline use**. Wait for **Available offline** and review the saved time and approximate size. The download includes the song and section order, repeated entries, their pinned versions and saved keys, your display settings, private marks and accessible PDFs and recordings. External links need a connection. Check any missing charts or files and use **Refresh download** to fetch a new copy.
 3. Bookmark this church’s **Collections** page. Test it in airplane mode by reloading the bookmark in the same browser and language. Select a downloaded collection and song, open your files and enter **Stage mode**. Display adjustments in the offline reader last for that visit.
 4. When you reconnect, finish the song before choosing **Open online**. Songs checks access and marks outdated downloads while you keep reading the same chart. Use **Refresh download** to adopt the current order, versions, keys, settings and files. **Remove download** deletes only your local copy.
 

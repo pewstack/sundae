@@ -436,6 +436,120 @@ test.describe('Songs attachments', () => {
   });
 });
 
+test.describe('Collection section order', () => {
+  test('repeats a chorus in one appearance through rehearsal, print and offline stage', async ({
+    page,
+  }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await prepareCollection(page, ['Daybreak', 'Daybreak']);
+    const options = page.getByRole('button', { name: 'Options for Daybreak' }).first();
+    const dialog = page.getByRole('dialog');
+    const headings = page.locator('article section h3');
+    const original = ['Verse 1', 'Final chorus'];
+    const custom = ['1 Final chorus', '2 Verse 1', '3 Final chorus'];
+    await page.getByRole('button', { name: /^1 Daybreak/u }).click();
+    await options.click();
+    await page.getByRole('menuitem', { name: 'Edit section order' }).click();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await dialog.getByRole('button', { name: 'Omit section · 1 · Verse 1' }).click();
+    await expect(dialog.getByRole('button', { name: /Omit section/u })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Restore 1 · Verse 1' }).click();
+    await dialog.getByRole('button', { name: 'Repeat section · 1 · Final chorus' }).click();
+    await dialog.getByRole('button', { name: 'Move down · 2 · Final chorus' }).click();
+    await expect(dialog.getByRole('region', { name: 'Preview' }).locator('section h3')).toHaveText(
+      custom,
+    );
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+    await checkWidth(page);
+    await dialog.getByRole('button', { name: 'Save order' }).click();
+    await expect(dialog).toBeHidden();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.reload();
+    await expect(headings).toHaveText(custom);
+    await page.getByRole('button', { name: /^2 Daybreak/u }).click();
+    await expect(headings).toHaveText(original);
+    await page.getByRole('button', { name: /^1 Daybreak/u }).click();
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    const choruses = dialog.getByRole('button', { name: 'Final chorus' });
+    await choruses.last().click();
+    await expect(choruses.last()).toHaveAttribute('aria-pressed', 'true');
+    await dialog.getByRole('button', { name: 'Add private note' }).click();
+    await expect(page.getByLabel('Note location')).toHaveValue('1');
+    await page.getByLabel('Performance note').fill('Mute strings');
+    await page.getByRole('button', { name: 'Save mark' }).click();
+    await expect(dialog.getByRole('button', { name: /Mute strings/u })).toBeVisible();
+    await choruses.last().press('ArrowUp');
+    await expect(dialog.getByRole('heading', { name: '2 Verse 1' })).toBeVisible();
+    await expect(dialog.getByText('Mute strings')).toBeHidden();
+    await page.keyboard.press('ArrowUp');
+    await expect(choruses.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByText('Mute strings')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Mute strings')).toHaveCount(2);
+    await page.emulateMedia({ media: 'print' });
+    await expect(headings).toHaveText(custom);
+    await expect(page.getByText('Mute strings').first()).toBeHidden();
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByRole('button', { name: 'Download for offline use' }).click();
+    await expect(page.getByText('Available offline')).toBeVisible();
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(headings).toHaveText(custom);
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    await choruses.last().click();
+    await expect(dialog.getByRole('heading', { name: '3 Final chorus' })).toBeVisible();
+    await expect(dialog.getByText('Mute strings')).toBeVisible();
+  });
+
+  test('resets one copy and warns before adopting a changed chart', async ({ page }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await prepareCollection(page, ['Daybreak']);
+    const options = page.getByRole('button', { name: 'Options for Daybreak' });
+    const dialog = page.getByRole('dialog');
+    const edit = page.getByRole('menuitem', { name: 'Edit section order' });
+    const save = dialog.getByRole('button', { name: 'Save order' });
+    const headings = page.locator('article section h3');
+    await options.click();
+    await edit.click();
+    await dialog.getByRole('button', { name: 'Omit section · 1 · Verse 1' }).click();
+    await save.click();
+    await expect(headings).toHaveText(['1 Final chorus']);
+    await page.getByRole('button', { name: 'Duplicate collection' }).click();
+    await dialog.getByRole('button', { name: 'Duplicate collection' }).click();
+    const collection = page.getByRole('combobox', { name: 'Collection' });
+    await expect(collection.locator('option:checked')).toHaveText('Copy of Friday · Private');
+    await expect(headings).toHaveText(['1 Final chorus']);
+    await options.click();
+    await edit.click();
+    await dialog.getByRole('button', { name: 'Reset to original' }).click();
+    await save.click();
+    await expect(headings).toHaveText(['Verse 1', 'Final chorus']);
+    await page.getByRole('link', { name: 'Song library' }).click();
+    await expect(headings).toHaveText(['Verse 1', 'Final chorus']);
+    await page.getByRole('button', { name: 'Edit song' }).click();
+    const editor = page.getByRole('form', { name: 'Edit song' });
+    await editor.getByRole('button', { name: 'ChordPro source editor' }).click();
+    await editor.getByLabel('Lyrics and chords').fill('# Intro\nLight\n# Ending\nDaybreak');
+    await editor.getByRole('button', { name: 'Publish revision' }).click();
+    await expect(headings).toHaveText(['Intro', 'Ending']);
+    await page.getByRole('link', { name: 'Collections' }).click();
+    await collection.selectOption({ label: 'Friday · Private' });
+    await expect(headings).toHaveText(['1 Final chorus']);
+    await options.click();
+    await page.getByRole('menuitem', { name: 'Change version' }).click();
+    await dialog.getByRole('combobox').selectOption({ label: 'Acoustic · v2 · G' });
+    await expect(dialog.getByText(/will reset the section order/u)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Apply to this collection' }).click();
+    await expect(headings).toHaveText(['Intro', 'Ending']);
+  });
+});
+
 test.describe('Songs', () => {
   test('restores a chart outside the latest search on browser Back', async ({ page }) => {
     await openLibrary(page);

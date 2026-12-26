@@ -404,6 +404,52 @@ test.describe('Songs store', () => {
     }
   });
 
+  test('validates section order against each pin and preserves other appearances', async () => {
+    const chart = '# Verse\n[D]Light\n{soc}\n[G]Rise\n{eoc}\n{chorus}';
+    expect(await store.save({ type: 'publish', song: { ...song, chart } })).toBe('ok');
+    const {
+      charts: [published],
+    } = await store.read();
+    if (!published) {
+      throw new Error('Missing published chart');
+    }
+    const collection = { ...rehearsal(published.revisionId), isPublic: true };
+    const [opening, closing] = collection.entries;
+    if (!opening || !closing) {
+      throw new Error('Missing rehearsal entries');
+    }
+    const query = { section: 'collections', collection: collection.id } as const;
+    const entries = [{ ...opening, sequence: [2, 0, 2] }, closing];
+    expect(await store.save({ type: 'collection', collection: { ...collection, entries } })).toBe(
+      'ok',
+    );
+    expect(await store.save({ type: 'publish', song: { ...song, version: 1 } })).toBe('ok');
+    const {
+      charts: [latest],
+    } = await store.read();
+    if (!latest) {
+      throw new Error('Missing updated chart');
+    }
+    const update = { type: 'collection', collection: { ...collection, version: 1 } } as const;
+    const invalid = [{ ...opening, revisionId: latest.revisionId, sequence: [2, 0] }, closing];
+    expect(
+      await store.save({
+        type: 'collection',
+        collection: { ...update.collection, entries: invalid },
+      }),
+    ).toBe('invalid');
+    expect(await store.save(update, reader)).toBe('unavailable');
+    const snapshot = await store.read(reader, query);
+    expect(snapshot.charts).toHaveLength(1);
+    expect(snapshot.charts[0]).toMatchObject({ chart, revisionId: published.revisionId });
+    expect(snapshot.collections[0]?.entries).toEqual(entries);
+    expect(await store.save(update)).toBe('ok');
+    expect(await store.save(update)).toBe('conflict');
+    const reset = await store.read(reader, query);
+    expect(reset.collections[0]?.version).toBe(2);
+    expect(reset.collections[0]?.entries).toStrictEqual(collection.entries);
+  });
+
   test('appends to a shared collection without replacing entries omitted from the library', async () => {
     const other = { ...song, id: crypto.randomUUID(), songId: crypto.randomUUID(), title: 'Night' };
     const band = { ...song, id: crypto.randomUUID(), arrangement: 'Band', version: 1 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SongEdit } from '../contracts';
-import { maxChartLength } from '../Limits';
+import { maxChartLength, maxSequenceLength } from '../Limits';
 import { songsChangeSchema } from './index';
 
 const id = crypto.randomUUID();
@@ -64,6 +64,30 @@ describe('Songs changes', () => {
       }).success,
     ).toBeFalsy();
   });
+
+  it.each([
+    { sequence: [1, 0, 1], valid: true },
+    { sequence: [], valid: false },
+    { sequence: [-1], valid: false },
+    { sequence: [0.5], valid: false },
+    { sequence: ['1'], valid: false },
+    { sequence: Array.from({ length: maxSequenceLength + 1 }, () => 0), valid: false },
+  ])(
+    'accepts only bounded lists of nonnegative section indexes in case %#',
+    ({ sequence, valid }) => {
+      expect(
+        songsChangeSchema.safeParse({
+          type: 'collection',
+          collection: {
+            id,
+            title: 'Friday',
+            version: 1,
+            entries: [{ id, revisionId: id, key: 'G', sequence }],
+          },
+        }).success,
+      ).toBe(valid);
+    },
+  );
 
   it('accepts only a collection ID and an existing version for ownership claims', () => {
     const claim = { type: 'claimCollection', collectionId: id, version: 1 };

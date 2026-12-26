@@ -19,9 +19,9 @@ export function collectionSongs(collection: Collection | undefined, revisions: S
     return [];
   }
   const byId = new Map(revisions.map((song) => [song.revisionId, song]));
-  return collection.entries.flatMap((entry) => {
-    const song = byId.get(entry.revisionId);
-    return song ? [{ song, id: entry.id, key: entry.key, snippet: song.writer }] : [];
+  return collection.entries.flatMap(({ revisionId, ...entry }) => {
+    const song = byId.get(revisionId);
+    return song ? [{ song, ...entry, snippet: song.writer }] : [];
   });
 }
 

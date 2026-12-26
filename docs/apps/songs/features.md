@@ -147,7 +147,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | Feature | Target | Status |
 | --- | --- | --- |
 | <a id="s079"></a>**S079. Standalone collections**<br>Group songs for practice or a gig independently of Services. Keep a collection private or make it public within the church. Add, reorder, repeat or remove songs. Show keys and duration. | [M3](./roadmap.md#m3)<br>Order and keys | Implemented |
-| <a id="s080"></a>**S080. Collection overrides**<br>Choose arrangement, revision, concert key, sequence and cues for each occurrence without changing other collections. | [M3](./roadmap.md#m3)<br>Revision and key | Implemented |
+| <a id="s080"></a>**S080. Collection overrides**<br>Choose arrangement, revision, concert key, sequence and cues for each occurrence without changing other collections. | [M3](./roadmap.md#m3)<br>Revision, key and section order | Implemented |
 | <a id="s081"></a>**S081. Collection readiness**<br>Flag missing charts or recordings, inaccessible items and wrong-key PDFs. Distinguish required parts from extras. | Unscheduled | Proposed |
 | <a id="s084"></a>**S084. Templates and timing**<br>Reuse partial or complete collections. Include breaks and optional songs in estimates of duration, time remaining and finish. | [M3](./roadmap.md#m3)<br>Duplicate a collection | Implemented |
 | <a id="s085"></a>**S085. Medleys and transitions**<br>Link excerpts with chords or spoken cues. Advance directly between charts and retain each song’s credits. | Unscheduled | Proposed |

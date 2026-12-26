@@ -343,7 +343,12 @@ async function readCollections(
       canClaim: reader.canEdit ? canClaimCollection({ db, ...reader }) : sql<boolean>`false`,
       version: collectionTable.version,
       ...(revisions && { entryCount: db.$count(entry, inCollection) }),
-      entry: { id: entry.id, key: entry.key, revisionId: entry.revisionId },
+      entry: {
+        id: entry.id,
+        key: entry.key,
+        revisionId: entry.revisionId,
+        sequence: entry.sequence,
+      },
     })
     .from(collectionTable)
     .leftJoin(entry, and(inCollection, revisions && inArray(entry.revisionId, revisions)))
@@ -360,7 +365,8 @@ async function readCollections(
   for (const { entry: appearance, ...row } of rows) {
     const collection = collections.get(row.id) ?? { ...row, entries: [] };
     if (appearance) {
-      collection.entries.push(appearance);
+      const { sequence, ...pin } = appearance;
+      collection.entries.push(sequence ? { ...pin, sequence } : pin);
       if (revisions) {
         pinnedIds.add(appearance.revisionId);
       }
