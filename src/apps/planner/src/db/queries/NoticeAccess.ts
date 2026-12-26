@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import type { InboxEntry } from '../../contracts';
+import type { InboxEntry, NoticeKind } from '../../contracts';
 import { permitsType, canSendForPosition } from '../../permissions';
 import { remainingDuty } from '../../Volunteers';
 import {
@@ -97,6 +97,10 @@ function matchesClock(options: SlotOptions, slot: Slot) {
   );
 }
 
+function isPlanNotice(kind: NoticeKind) {
+  return kind === 'publication' || kind === 'cancellation';
+}
+
 function validRecipient(
   options: Pick<SlotOptions, 'person' | 'actor' | 'item'> & {
     row: typeof position.$inferSelect;
@@ -117,7 +121,7 @@ function validRecipient(
   if (!locksSchedule(row) || scheduledVolunteer(options) !== person) {
     return false;
   }
-  if (kind === 'publication' || kind === 'cancellation') {
+  if (isPlanNotice(kind)) {
     return publicationVersion === undefined || publicationVersion === published;
   }
   return (
@@ -248,22 +252,23 @@ function permittedNotice(options: {
   }
   if (positions?.length) {
     const valid = (ref: Reference) => validSlot({ ...options, ref, actor });
-    if (content.kind !== 'request' || positions.length === 1) {
+    const groupedRequest = content.kind === 'request' && positions.length > 1;
+    if (!groupedRequest && !isPlanNotice(content.kind)) {
       return positions.every(valid) ? { content, positions } : null;
     }
-    const { pending, superseded } = Object.groupBy(positions, (ref) =>
-      valid(ref) ? 'pending' : 'superseded',
+    const { current, superseded } = Object.groupBy(positions, (ref) =>
+      valid(ref) ? 'current' : 'superseded',
     );
-    if (!pending) {
+    if (!current) {
       return null;
     }
-    const duties = pending.flatMap((ref) => {
+    const duties = current.flatMap((ref) => {
       const slot = options.slots.get(ref.id);
       return slot ? [{ row: slot, times: slot.times }] : [];
     });
     return {
-      positions: pending,
-      superseded,
+      positions: current,
+      superseded: groupedRequest ? superseded : undefined,
       content: { ...content, dates: mailingDates(duties) },
     };
   }
