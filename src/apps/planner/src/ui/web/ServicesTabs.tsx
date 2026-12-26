@@ -48,7 +48,7 @@ export function ServicesTabs(props: {
         {props.types.length > 0 && (
           <div className="flex min-w-0 flex-wrap items-center gap-2 @max-3xl/services:w-full">
             {props.range}
-            <div className="min-w-0 flex-1 @3xl/services:w-44 @3xl/services:flex-none">
+            <div className="min-w-0 flex-1 @3xl/services:w-60 @3xl/services:flex-none">
               <NativeSelect
                 id="planner-type"
                 aria-label={t('service_type')}

@@ -19,6 +19,7 @@ import swedish from '../../locales/sv.json';
 import { newItem } from '../../Order';
 import { plannerRights } from '../../permissions';
 import { blankDraft, newPlan } from './DraftFixture';
+import type { Library } from './MediaLibrary';
 import { PlanList } from './PlanList';
 import { PlannerWorkspace } from './PlannerWorkspace';
 import type { Navigate } from './usePlanNavigation';
@@ -94,6 +95,7 @@ function index(options: {
   view?: PlannerView;
   onNavigate?: Navigate;
   onOverview?: (view?: OverviewView) => void;
+  library?: Library;
   rights?: typeof admin;
   locale?: keyof typeof messages;
 }) {
@@ -106,6 +108,7 @@ function index(options: {
         <PlannerWorkspace
           workspaceKey={route.plan ?? 'list'}
           churchName="North"
+          library={options.library}
           rights={options.rights ?? admin}
           view={route}
           snapshot={options.snapshot ?? snapshot}
@@ -152,6 +155,37 @@ describe(PlanList, () => {
     publication: 'published' as const,
   };
   const services = { ...snapshot, plans: [featured, coming, prayer] };
+
+  it('leads recurring rows with their dates and reserves artwork for named series', async () => {
+    await page.viewport(1440, 960);
+    const weekly = { ...coming, title: '', series: undefined };
+    const following = { ...weekly, id: 'following', date: '2027-05-23', series: 'Rivers' };
+    await render(
+      index({ view: agenda, snapshot: { ...services, plans: [featured, weekly, following] } }),
+    );
+    const first = page.getByRole('button', { name: /^Sun, May 16, 2027.*Sunday worship/u });
+    const second = page.getByRole('button', { name: /^Sun, May 23, 2027.*Sunday worship/u });
+    const artwork = 'svg[viewBox="0 0 216 120"]';
+    expect(first.element().querySelector(artwork)).toBeNull();
+    expect(second.element().querySelector(artwork)).toBeVisible();
+  });
+
+  it('opens the media library from the Services actions on a phone', async () => {
+    await page.viewport(320, 720);
+    const library: Library = {
+      churchId: 'north',
+      userId: 'user',
+      search: vi.fn<Library['search']>().mockResolvedValue({ results: [], more: false }),
+      upload: vi.fn<Library['upload']>(),
+      change: vi.fn<Library['change']>(),
+    };
+    await render(index({ view: agenda, library }));
+    await page.getByRole('button', { name: 'More actions' }).click();
+    const menu = page.getByRole('dialog', { name: 'More actions' });
+    await menu.getByRole('button', { name: 'Media library' }).click();
+    await expect.element(page.getByRole('dialog', { name: 'Media library' })).toBeVisible();
+    expect(library.search).toHaveBeenCalledExactlyOnceWith({ query: '', page: 0 });
+  });
 
   it('opens the next service and links each action to the relevant panel', async () => {
     await page.viewport(1440, 960);

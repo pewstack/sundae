@@ -30,7 +30,7 @@ type Entry = {
 function ServiceDate(props: { date: string }) {
   const format = useFormatter();
   return (
-    <time dateTime={props.date}>
+    <time className="text-heading-3 text-heading" dateTime={props.date}>
       {format.dateTime(new Date(props.date), {
         weekday: 'short',
         month: 'short',
@@ -245,29 +245,30 @@ function AgendaRow(props: Entry & { staffing: boolean }) {
         className={cn(
           'grid w-full grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-0.5 py-2 text-start text-body-sm font-normal text-foreground @lg/plans:gap-x-4',
           props.staffing
-            ? '@3xl/plans:grid-cols-[14%_1fr_1fr_1.2fr_0.9fr_auto]'
-            : '@3xl/plans:grid-cols-[14%_1.3fr_1fr_0.9fr_auto]',
+            ? '@3xl/plans:grid-cols-[1fr_1.6fr_1.2fr_0.9fr_auto]'
+            : '@3xl/plans:grid-cols-[1fr_2fr_1fr_auto]',
         )}
         onClick={() => {
           props.open();
         }}
       >
-        <SeriesArt
-          series={plan.series?.trim() ? plan.series : service}
-          className="hidden aspect-[3/1] size-auto w-full rounded-sm @3xl/plans:block"
-        />
-        <span className="grid gap-0.5">
-          <span className="text-heading-3 text-heading">{plan.title || service}</span>
-          <span className="text-caption text-subtle-foreground">
-            <ServiceDate date={plan.date} />
-            {plan.title && <> · {service}</>}
+        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 @3xl/plans:grid">
+          <ServiceDate date={plan.date} />
+          <span className="text-subtle-foreground" data-numeric>
+            {format.list(plan.services)}
           </span>
         </span>
-        <span
-          className="col-start-1 @3xl/plans:col-auto @3xl/plans:border-s @3xl/plans:border-border @3xl/plans:ps-4"
-          data-numeric
-        >
-          {format.list(plan.services)}
+        <span className="col-start-1 flex items-center justify-between gap-3 @3xl/plans:col-auto">
+          <span className="grid gap-0.5">
+            <span className="font-medium">{plan.title || service}</span>
+            {plan.title && plan.title !== service && (
+              <span className="text-caption text-subtle-foreground">{service}</span>
+            )}
+          </span>
+          <SeriesArt
+            series={plan.series}
+            className="hidden aspect-[3/1] size-auto w-1/3 max-w-32 rounded-sm @3xl/plans:block"
+          />
         </span>
         {props.staffing && (
           <span className="col-start-1 empty:hidden @3xl/plans:col-auto @3xl/plans:empty:block">

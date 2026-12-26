@@ -359,6 +359,7 @@ export function LibraryDialog(props: {
   actions: Library;
   destination?: Destination;
   label?: string;
+  inMenu?: boolean;
 }) {
   const t = useTranslations('Planner');
   const [open, setOpen] = useState(false);
@@ -377,7 +378,11 @@ export function LibraryDialog(props: {
       }}
     >
       <DialogTrigger asChild>
-        <Button size={props.destination ? 'sm' : 'default'} variant="outline">
+        <Button
+          size={props.destination ? 'sm' : 'default'}
+          variant={props.inMenu ? 'ghost' : 'outline'}
+          className={props.inMenu ? 'justify-start' : undefined}
+        >
           <FolderOpenIcon aria-hidden="true" />
           {title}
         </Button>

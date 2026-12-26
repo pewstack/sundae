@@ -2,9 +2,15 @@
 
 import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from '@sundae/design-system/components/popover';
 import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
 import { cn } from '@sundae/design-system/lib/utils';
-import { RefreshCwIcon } from 'lucide-react';
+import { EllipsisIcon, RefreshCwIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
 import { localClock } from '../../Availability';
@@ -325,19 +331,96 @@ function listView(view: PlannerView, canViewDrafts: boolean): PlannerView {
 
 type ContentProps = WorkspaceProps & { navigation: PlanNavigation };
 
-function IndexHeader(
-  props: Pick<WorkspaceProps, 'view' | 'snapshot' | 'churchName' | 'rights' | 'library'> & {
-    refresh: React.ReactNode;
-    onSave: PlannerActions['change'];
-  },
-) {
+type Refresh = { pending: boolean; onRefresh: () => void };
+
+function RefreshButton(props: Refresh) {
+  const t = useTranslations('Planner');
+  return (
+    <Button
+      size="icon"
+      variant="ghost"
+      aria-label={t('refresh')}
+      title={t('refresh')}
+      loading={props.pending}
+      onClick={props.onRefresh}
+    >
+      <RefreshCwIcon aria-hidden="true" />
+    </Button>
+  );
+}
+
+function IndexTools(props: { refresh: Refresh; library?: Library; plans: boolean }) {
+  const t = useTranslations('Planner');
+  if (!props.library) {
+    return <RefreshButton {...props.refresh} />;
+  }
+  return (
+    <>
+      <div className={cn('flex flex-wrap items-center gap-2', props.plans && 'max-md:hidden')}>
+        <RefreshButton {...props.refresh} />
+        <LibraryDialog actions={props.library} />
+      </div>
+      {props.plans && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="md:hidden"
+              aria-label={t('more')}
+              title={t('more')}
+            >
+              <EllipsisIcon aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-fit gap-0 p-1" aria-label={t('more')}>
+            <LibraryDialog actions={props.library} inMenu />
+            <PopoverClose asChild>
+              <Button
+                variant="ghost"
+                className="justify-start"
+                loading={props.refresh.pending}
+                onClick={props.refresh.onRefresh}
+              >
+                <RefreshCwIcon aria-hidden="true" />
+                {t('refresh')}
+              </Button>
+            </PopoverClose>
+          </PopoverContent>
+        </Popover>
+      )}
+    </>
+  );
+}
+
+type IndexProps = Pick<
+  WorkspaceProps,
+  'view' | 'snapshot' | 'churchName' | 'rights' | 'library'
+> & {
+  refresh: Refresh;
+  onSave: PlannerActions['change'];
+};
+
+function CreateAction(props: IndexProps) {
+  const { snapshot, view, rights } = props;
+  const { types } = snapshot;
+  const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
+  if (view && initial) {
+    return rights.canCreate && <NewPlan initial={initial} day={initialPlanDay(view, snapshot)} />;
+  }
+  return (
+    !rights.restriction &&
+    rights.canManageTypes && <TypeEditor timezone={snapshot.timezone} onSave={props.onSave} />
+  );
+}
+
+function IndexHeader(props: IndexProps) {
   const t = useTranslations('Planner');
   const { snapshot, view } = props;
-  const { templates, types } = snapshot;
+  const { templates } = snapshot;
   const heading = view ? 'services' : 'service_types';
   const plans = view && !templates;
   const setup = !templates && !view?.published;
-  const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
   return (
     <WorkspacePageHeader
       className={cn(
@@ -348,17 +431,12 @@ function IndexHeader(
       metadata={!plans && props.churchName}
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {props.refresh}
-          {setup && props.library && <LibraryDialog actions={props.library} />}
-          {setup && view && initial && props.rights.canCreate && (
-            <NewPlan initial={initial} day={initialPlanDay(view, snapshot)} />
-          )}
-          {setup &&
-            (!view || !initial) &&
-            !props.rights.restriction &&
-            props.rights.canManageTypes && (
-              <TypeEditor timezone={snapshot.timezone} onSave={props.onSave} />
-            )}
+          <IndexTools
+            refresh={props.refresh}
+            library={setup ? props.library : undefined}
+            plans={Boolean(plans)}
+          />
+          {setup && <CreateAction {...props} />}
         </div>
       }
     />
@@ -436,23 +514,15 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
 
   const section = workspaceSection({ snapshot, view, canViewDrafts });
   const disconnected = props.access.status === 'disconnected';
-  const refresh = (
-    <Button
-      size="icon"
-      variant="ghost"
-      aria-label={t('refresh')}
-      title={t('refresh')}
-      loading={pending}
-      onClick={() => {
-        startTransition(() => {
-          void verify();
-          props.onRefresh();
-        });
-      }}
-    >
-      <RefreshCwIcon aria-hidden="true" />
-    </Button>
-  );
+  const refresh = {
+    pending,
+    onRefresh() {
+      startTransition(() => {
+        void verify();
+        props.onRefresh();
+      });
+    },
+  };
   const warning = changed && (
     <Alert variant="warning" className="mt-2 print:hidden">
       {t('version_changed')}
@@ -496,7 +566,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           onSchedule={guardStaffing(props.actions.schedule, revoke)}
           rights={rights}
           changed={changed}
-          refresh={refresh}
+          refresh={<RefreshButton {...refresh} />}
           onVerify={verify}
           getLink={() => props.getMemberLink({ plan: active.id, serviceId: service.startId })}
           onSwitch={() => {

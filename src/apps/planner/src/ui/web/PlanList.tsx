@@ -198,7 +198,7 @@ export function PlanList(props: ListProps) {
           filter({ serviceTypeId });
         }}
         range={
-          <div className="w-28 @max-sm/plans:w-full">
+          <div className="w-40 @max-md/plans:w-full">
             <NativeSelect
               id="planner-range"
               aria-label={t('plan_range')}
