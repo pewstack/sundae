@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import type { Proposal } from '../../Availability';
 import { blocked, services } from '../../Availability';
 import type { ServingPreferences, Warnings } from '../../contracts';
@@ -53,7 +53,16 @@ async function serviceHistory(scope: ChurchScope, options: Options) {
       eq(plan.cancelled, false),
       inArray(position.userId, users),
       omitPositionId ? ne(position.id, omitPositionId) : undefined,
-      options.omitPlanId ? ne(position.planId, options.omitPlanId) : undefined,
+      // Reschedule proposals replace only remaining duties. Earlier accepted dates still count.
+      options.omitPlanId
+        ? or(
+            ne(position.planId, options.omitPlanId),
+            and(
+              eq(position.status, 'accepted'),
+              sql`duty.ends_at <= ${new Date(options.now).toISOString()}::timestamptz`,
+            ),
+          )
+        : undefined,
       personal
         ? and(isNotNull(position.requestId), inArray(position.status, ['pending', 'accepted']))
         : inArray(position.status, ['assigned', 'pending', 'accepted']),

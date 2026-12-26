@@ -610,6 +610,7 @@
     "proposed_schedule": "Föreslagna uppgifter",
     "reschedule_access": "Du behöver behörighet att tilldela varje berörd plats och att skicka förfrågningar till inbjudna volontärer.",
     "reschedule_blocked": "Återställ en inställd plan och kontrollera volontärens behörighet. Båda schemana behöver ha minst ett pass kvar.",
+    "reschedule_past_service": "Låt volontärens tidigare gudstjänster vara oförändrade. Boka bara om återstående pass.",
     "reschedule_substitute": "Ändringen avslutar förfrågan om ersättare.",
     "request_reconfirmation": "Be berörda volontärer som tackat ja att svara igen. Deras pass försvinner ur kalendern tills de tackar ja.",
     "notice_rescheduled": "Ditt schema har ändrats. Din bekräftelse gäller fortfarande.",

@@ -175,13 +175,20 @@ async function storeNotices(scope: ChurchScope, records: (typeof notice.$inferIn
     return await insert.onConflictDoNothing().returning(fields);
   }
 
-  // A narrower window can reopen days later. Never extend the lifetime of an active retry.
+  // A narrower window or a filled vacancy can reopen days later. A removed device
+  // must not keep renewing the notice, and active retries retain their original expiry.
   const retired = sql`(
     select bool_and(${outbox.availableAt} is null)
-       and bool_or(${outbox.outcome} = 'superseded' and ${outbox.payloadDigest} is null)
+       and bool_or(${outbox.outcome} = 'superseded' and ${outbox.payloadDigest} is null
+         and (${outbox.channel} = 'email' or exists (
+           select from ${device} where ${device.id} = ${outbox.channel}
+             and ${device.membership} = ${notice.membership}
+         )))
     from ${outbox} where ${outbox.noticeId} = ${notice.id}
   )`;
-  // Only the scheduler can renew a notice, after checking the new rule's window and audience.
+  // A gap can return under the same rule after the original alert was superseded.
+  const currentVersion = sql`(${notice.scope}->>'ruleVersion')::int`;
+  const incomingVersion = sql`(excluded.scope->>'ruleVersion')::int`;
   const saved = await insert
     .onConflictDoUpdate({
       target: [notice.churchId, notice.userId, notice.event],
@@ -190,7 +197,10 @@ async function storeNotices(scope: ChurchScope, records: (typeof notice.$inferIn
         content: sql`excluded.content`,
         createdAt: sql`case when ${retired} then excluded.created_at else ${notice.createdAt} end`,
       },
-      setWhere: sql`(${notice.scope}->>'ruleVersion')::int < (excluded.scope->>'ruleVersion')::int`,
+      setWhere: sql`${currentVersion} < ${incomingVersion} or (
+        ${currentVersion} = ${incomingVersion}
+        and excluded.content->>'kind' in ('unfilled', 'unconfirmed') and ${retired}
+      )`,
     })
     .returning(fields);
   const ids = new Set(records.map((record) => record.id));

@@ -189,6 +189,32 @@ async function warnings(
   );
 }
 
+function elapsedServices(times: PlanTime[], remaining: PlanTime[]) {
+  const active = new Set(slotIds(remaining));
+  return times.filter((slot) => slot.kind === 'service' && !active.has(slot.id));
+}
+
+// A single acceptance can cover both completed and upcoming services. Compare
+// both sides so a move cannot erase a past service or backdate a new one.
+function changesAcceptedHistory(options: {
+  impact: Impact;
+  duty: Impact['duties'][number];
+  remainingBefore: PlanTime[];
+  remainingAfter: PlanTime[];
+}) {
+  const { impact, duty, remainingBefore, remainingAfter } = options;
+  if (!duty.changed || duty.row.status !== 'accepted') {
+    return false;
+  }
+  const previous = elapsedServices(duty.previous, remainingBefore);
+  const proposed = elapsedServices(duty.proposed, remainingAfter);
+  return (
+    (previous.length > 0 || proposed.length > 0) &&
+    (impact.before.timezone !== impact.after.timezone ||
+      clocks(impact.before, previous) !== clocks(impact.after, proposed))
+  );
+}
+
 export async function reviewImpact(
   scope: Scope,
   options: {
@@ -242,21 +268,28 @@ export async function reviewImpact(
     const person = assignee(row, data.accounts);
     const old = existing.get(row.id) ?? { times: duty.previous, warnings: none };
     const next = proposed.get(row.id) ?? { times: duty.proposed, warnings: none };
+    const changesPastService = changesAcceptedHistory({
+      impact,
+      duty,
+      remainingBefore: old.times,
+      remainingAfter: next.times,
+    });
     return {
       id: row.id,
       name: row.name,
       volunteer: person?.name ?? '',
       status: person && row.status ? row.status : 'revoked',
-      // Fully elapsed duties still need their clocks in the read-only and blocked lists.
-      before: slotIds(old.times.length ? old.times : duty.previous),
-      after: slotIds(next.times.length ? next.times : duty.proposed),
+      before: slotIds(changesPastService || !old.times.length ? duty.previous : old.times),
+      after: slotIds(changesPastService || !next.times.length ? duty.proposed : next.times),
+      ...(changesPastService && { changesPastService }),
       substitute: Boolean(row.substitute && closeOffer),
       existing: old.warnings,
       proposed: next.warnings,
       blocked:
-        changed &&
-        row.status !== 'declined' &&
-        (cancelled || !eligible.has(row.id) || !old.times.length || !next.times.length),
+        changesPastService ||
+        (changed &&
+          row.status !== 'declined' &&
+          (cancelled || !eligible.has(row.id) || !old.times.length || !next.times.length)),
     };
   }
   const positions = impact.affected.map(describePosition);

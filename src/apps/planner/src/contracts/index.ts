@@ -261,6 +261,7 @@ export type ReschedulePosition = {
   existing: Warnings;
   proposed: Warnings;
   blocked: boolean;
+  changesPastService?: boolean;
   substitute: boolean;
 };
 

@@ -610,6 +610,7 @@
     "proposed_schedule": "Proposed duties",
     "reschedule_access": "You need assignment access for each affected position and request access for invited volunteers.",
     "reschedule_blocked": "Reinstate a cancelled plan and check the volunteer’s eligibility. Both schedules need a remaining duty.",
+    "reschedule_past_service": "Keep past services for this volunteer unchanged. Only reschedule remaining duties.",
     "reschedule_substitute": "This change closes the substitute request.",
     "request_reconfirmation": "Ask affected confirmed volunteers to reply again. Their duties leave the calendar until accepted.",
     "notice_rescheduled": "Your schedule changed. You are still confirmed.",

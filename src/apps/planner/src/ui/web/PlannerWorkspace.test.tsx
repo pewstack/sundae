@@ -680,7 +680,10 @@ describe(PlannerWorkspace, () => {
                 token: 'blocked',
                 before: sunday,
                 after: plan,
-                positions: [{ ...seat, blocked: true, before: duties, after: duties }],
+                positions: [
+                  { ...seat, blocked: true, before: duties, after: duties },
+                  { ...seat, id: 'past', blocked: true, changesPastService: true },
+                ],
                 unchanged: [],
               }),
           ),
@@ -697,6 +700,9 @@ describe(PlannerWorkspace, () => {
       await expect.element(review.getByText(/Rehearsal · 2027-05-08 · 19:00/u)).toBeVisible();
       await expect.element(review.getByText(/Rehearsal · 2027-05-15 · 19:45/u)).toBeVisible();
       await expect.element(review.getByText(messages.Planner.reschedule_blocked)).toBeVisible();
+      await expect
+        .element(review.getByText(messages.Planner.reschedule_past_service))
+        .toBeVisible();
       await expect.element(button('Save without notifying')).toBeDisabled();
       expect(change).toHaveBeenCalledOnce();
     });

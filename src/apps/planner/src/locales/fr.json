@@ -610,6 +610,7 @@
     "proposed_schedule": "Horaires proposés",
     "reschedule_access": "Vous devez pouvoir affecter chaque poste concerné et envoyer des demandes aux bénévoles invités.",
     "reschedule_blocked": "Rétablissez le plan annulé et vérifiez que le bénévole est éligible. Chaque planning doit inclure un créneau restant.",
+    "reschedule_past_service": "Conservez les cultes passés de ce bénévole tels quels. Modifiez uniquement les créneaux restants.",
     "reschedule_substitute": "Ce changement clôt la demande de remplacement.",
     "request_reconfirmation": "Redemander une réponse aux bénévoles confirmés concernés. Leurs créneaux disparaîtront du calendrier jusqu’à leur accord.",
     "notice_rescheduled": "Vos horaires ont changé. Votre participation reste confirmée.",

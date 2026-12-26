@@ -7881,9 +7881,12 @@ test.describe('Ministry teams', () => {
       expect(await openings('leader')).toBeUndefined();
     });
 
-    async function expectEarlierAcceptance(fixture: Awaited<ReturnType<typeof partlyServed>>) {
+    async function expectEarlierAcceptance(
+      fixture: Awaited<ReturnType<typeof partlyServed>>,
+      version = 4,
+    ) {
       const positionId = fixture.board.find((row) => row.seat === 2)?.id;
-      const pool = await fixture.candidates({ id: draft.id, version: 4, positionId });
+      const pool = await fixture.candidates({ id: draft.id, version, positionId });
       expect(pool?.find((person) => person.userId === userId)?.lastScheduled).toBe(date);
     }
 
@@ -7923,6 +7926,77 @@ test.describe('Ministry teams', () => {
         calls: { [rehearsal.id]: false },
       });
       expect(await personal()).toMatchObject({ duties: [] });
+    });
+
+    test('blocks shifting an accepted past service with the remaining plan', async () => {
+      const fixture = await partlyServed();
+      const { store, personal, request } = fixture;
+      const next = { ...edit, version: 3, date: draft.date };
+      const move = await reviewMove(store, next);
+      expect(move.positions).toMatchObject([
+        {
+          blocked: true,
+          changesPastService: true,
+          before: [yesterday.id, tomorrow.id],
+          after: [yesterday.id, tomorrow.id],
+        },
+      ]);
+      const review = { token: move.token, reconfirm: true };
+      expect(await store.save({ type: 'plan', plan: next, review })).toBe('reschedule_blocked');
+      expect(await personal()).toMatchObject({
+        duties: [
+          { status: 'accepted', requestId: request.requestId, times: [{ id: tomorrow.id }] },
+        ],
+      });
+      await expectEarlierAcceptance(fixture, 3);
+    });
+
+    test('blocks editing only the elapsed start of a confirmed position', async () => {
+      const { store } = await partlyServed();
+      const next = { ...edit, version: 3, times: [{ ...yesterday, time: '09:00' }, tomorrow] };
+      const move = await reviewMove(store, next);
+      expect(move.positions).toMatchObject([{ blocked: true }]);
+      const review = { token: move.token, reconfirm: false };
+      expect(await store.save({ type: 'plan', plan: next, review })).toBe('reschedule_blocked');
+    });
+
+    test('blocks backdating a confirmed start while another duty remains', async () => {
+      const later = { ...tomorrow, id: crypto.randomUUID(), dayOffset: 3 };
+      const { store } = await partlyServed([yesterday, tomorrow, later]);
+      const earlier = { ...later, dayOffset: -1 };
+      const next = { ...edit, version: 3, times: [yesterday, tomorrow, earlier] };
+      const move = await reviewMove(store, next);
+      expect(move.positions).toMatchObject([{ blocked: true, changesPastService: true }]);
+    });
+
+    test('counts earlier accepted dates in monthly limits when moving a later service', async () => {
+      const { store, schedule, personal } = await confirmed();
+      const times = [yesterday, { ...tomorrow, dayOffset: 31 }];
+      await store.db.$client.query('UPDATE planner_plan SET times=$1', [JSON.stringify(times)]);
+      const profile = await personal();
+      const version = profile?.availability?.version;
+      const preferences = { monthly: 1, times: [], weeks: [], limits: [{ teamId, monthly: 1 }] };
+      const settings = { type: 'settings', version, edit: { kind: 'preferences', preferences } };
+      expect(await schedule(settings, userId)).toBe('ok');
+      // Move the April service into March after the volunteer has served on March 1.
+      mock.timers.enable({ apis: ['Date'], now: Date.parse('2099-03-02T12:00:00Z') });
+      try {
+        const next = { ...draft, version: 3, times: [yesterday, tomorrow] };
+        const move = await reviewMove(store, next);
+        const flags = ['frequency_limit', 'team_limit'];
+        expect(move.positions[0]?.existing.preferences).toBeUndefined();
+        expect(move.positions[0]?.proposed.preferences).toEqual(flags);
+        const review = { token: move.token, reconfirm: true };
+        expect(await store.save({ type: 'plan', plan: next, review })).toBe('ok');
+        const updated = await personal();
+        expect(updated?.duties[0]?.preferences).toEqual(flags);
+        const later = { ...next, version: 4, times: [yesterday, { ...tomorrow, time: '11:00' }] };
+        const again = await reviewMove(store, later);
+        expect(again.positions[0]?.existing.preferences).toEqual(flags);
+        expect(again.positions[0]?.proposed.preferences).toEqual(flags);
+      } finally {
+        mock.timers.reset();
+      }
     });
 
     test('changes the venue for remaining duties while protecting the past start', async () => {
@@ -9747,6 +9821,21 @@ test.describe('Ministry teams', () => {
       expect(pending.find((row) => row.id === slot?.id)?.delivery).toBe('sent');
     });
 
+    test('keeps a grouped follow-up for dates still awaiting a reply', async () => {
+      const { input, send, acceptFirst, recent, next, transport, messages } =
+        await groupedRequest();
+      const plans = input.plans.map(({ id }) => ({ id, version: 3 }));
+      expect(await send({ ...input, plans, audience: 'pending' })).toBe('ok');
+      expect(await acceptFirst()).toBe('ok');
+      const inbox = await recent();
+      const followUp = inbox.find((entry) => entry.kind === 'message');
+      expect(followUp).toMatchObject({ body: 'Hello', planId: next.id, dates: [next.date] });
+      await deliverNotifications(transport);
+      expect(messages.filter((entry) => entry.email?.subject === 'message')).toMatchObject([
+        { to: 'max@example.com', email: { text: JSON.stringify(followUp) } },
+      ]);
+    });
+
     test('blocks a grouped invitation when warnings change for the outstanding request', async () => {
       const { acceptFirst, schedule, transport, messages, next } = await groupedRequest();
       expect(await acceptFirst()).toBe('ok');
@@ -10258,6 +10347,51 @@ test.describe('Ministry teams', () => {
       expect(await deliverNotifications(worker)).toEqual({ sent: 1 });
       expect(messages).toMatchObject([{ email: { subject: 'rehearsal' } }]);
       expect(messages[0]?.email?.text).toContain(edited.reminderText);
+    });
+
+    test('renews undelivered gap alerts once when a vacancy reopens', async () => {
+      const { db, save, recent, target, schedule, transport, messages } = await arrange();
+      expect(await save({ type: 'rule', rule })).toBe('ok');
+      await db.$client.query('UPDATE "user" SET email_verified = true');
+      const now = Date.parse('2099-03-01T13:15:00Z');
+      const assign = async (version: number, userId: string | null) =>
+        await schedule({ ...target, type: 'assign', version, userId });
+      const gaps = async () => {
+        const inbox = await recent('leader');
+        return inbox.filter((item) => item.kind === 'unfilled');
+      };
+      const alerts = () =>
+        messages.filter(
+          (item) => item.to === 'kim@example.com' && item.email?.subject === 'unfilled',
+        );
+      expect(await assign(2, null)).toBe('ok');
+      await scheduleNotifications({ db, now });
+      expect(await gaps()).toHaveLength(6);
+      expect(await assign(3, 'musician')).toBe('ok');
+      await deliverNotifications(transport);
+      expect(await gaps()).toHaveLength(4);
+      expect(alerts()).toHaveLength(4);
+
+      expect(await assign(4, null)).toBe('ok');
+      await scheduleNotifications({ db, now });
+      await scheduleNotifications({ db, now });
+      expect(await gaps()).toHaveLength(6);
+      await deliverNotifications(transport);
+      expect(alerts()).toHaveLength(6);
+      await scheduleNotifications({ db, now });
+      expect(await deliverNotifications(transport)).toEqual({});
+    });
+
+    test('leaves superseded alerts retired for an unsubscribed device', async () => {
+      const { db, save, transport } = await arrange();
+      expect(await save({ type: 'rule', rule })).toBe('ok');
+      expect(await save({ type: 'subscribe', device: subscription })).toBe('ok');
+      const now = Date.parse('2099-03-01T13:15:00Z');
+      await scheduleNotifications({ db, now });
+      expect(await save({ type: 'unsubscribe' })).toBe('ok');
+      expect(await deliverNotifications(transport)).toMatchObject({ superseded: 6 });
+      await scheduleNotifications({ db, now });
+      expect(await deliverNotifications(transport)).toEqual({});
     });
 
     test('keeps due gap alerts when service reminders are disabled', async () => {

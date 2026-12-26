@@ -84,7 +84,11 @@ function PositionList(props: {
             </div>
           )}
           {entry.substitute && <Alert variant="warning">{t('reschedule_substitute')}</Alert>}
-          {entry.blocked && <Alert variant="warning">{t('reschedule_blocked')}</Alert>}
+          {entry.blocked && (
+            <Alert variant="warning">
+              {t(entry.changesPastService ? 'reschedule_past_service' : 'reschedule_blocked')}
+            </Alert>
+          )}
         </li>
       ))}
     </ul>

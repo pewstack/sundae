@@ -242,7 +242,12 @@ function currentRule(options: Pick<SlotOptions, 'data' | 'item' | 'actor'>) {
 }
 
 function usesRemainingDates(kind: NoticeKind, positionCount: number) {
-  return isPlanNotice(kind) || kind === 'request' || (kind === 'reminder' && positionCount === 1);
+  return (
+    isPlanNotice(kind) ||
+    kind === 'request' ||
+    kind === 'message' ||
+    (kind === 'reminder' && positionCount === 1)
+  );
 }
 
 function permittedNotice(options: {
