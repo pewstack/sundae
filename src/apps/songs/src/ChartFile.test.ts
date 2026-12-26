@@ -15,6 +15,7 @@ const source = [
   '{copyright: Original}',
   '{language: fr}',
   '{source: Manuscrit}',
+  '{ccli: 000123}',
   '{capo: 2}',
   '# Note',
   '{soc}',
@@ -39,6 +40,7 @@ describe(chartMetadata, () => {
       arrangement: 'Chœur',
       language: 'fr',
       source: 'Manuscrit',
+      ccli: '000123',
       credits: 'Original',
       chart: source,
     });

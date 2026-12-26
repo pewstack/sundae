@@ -1,7 +1,14 @@
 import { isChord, parseKey } from './Chart';
 import { directive } from './ChordPro';
 import type { SongFields } from './contracts';
-import { maxCreditsLength, maxDetailLength, maxMeterLength, maxTempo, minTempo } from './Limits';
+import {
+  maxCcliLength,
+  maxCreditsLength,
+  maxDetailLength,
+  maxMeterLength,
+  maxTempo,
+  minTempo,
+} from './Limits';
 
 const writers = new Set(['writer', 'author', 'composer', 'lyricist']);
 export const textDirectives = [
@@ -12,6 +19,7 @@ export const textDirectives = [
   ['copyright', 'credits'],
   ['language', 'language'],
   ['source', 'source'],
+  ['ccli', 'ccli'],
   ['time', 'meter'],
 ] as const;
 
@@ -56,12 +64,13 @@ export function chartMetadata(chart: string) {
   const oversized = new Set<string>();
   const limits = new Map([
     ['meter', maxMeterLength],
+    ['ccli', maxCcliLength],
     ['credits', maxCreditsLength],
   ]);
   for (const [name, field] of textDirectives) {
     const value = field === 'writer' ? [...authors].join(', ') : values.get(name);
     const maxLength = limits.get(field) ?? maxDetailLength;
-    if (value && value.length > maxLength) {
+    if (value && (value.length > maxLength || (name === 'ccli' && !/^\d+$/u.test(value)))) {
       oversized.add(name);
     } else if (value) {
       fields[field] = value;

@@ -8,6 +8,7 @@ import { songsApp } from '@sundae/app-songs/definition';
 import {
   canReadChart,
   changeSongs,
+  exportUsage,
   lookupSong,
   readPublicCollectionIds,
   readSongs,
@@ -22,6 +23,7 @@ import { getChurchSettings } from '@/libs/ChurchApps';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
 import { churchPath, churchSegment } from '@/libs/DashboardPaths';
+import { storagePath } from '@/libs/StoragePaths';
 import { getOrganizations } from '@/libs/WorkspaceSelection';
 
 export type SongsScope = { organizationId: string; churchId: string; userId: string };
@@ -163,6 +165,20 @@ export async function getSongsAccess(params: DashboardParams) {
     change: async (change, query) => {
       'use server';
       return await requestSongs(target, query, change);
+    },
+    exportUsage: async (query) => {
+      'use server';
+      const access = await resolveAccess(target);
+      if (!access?.canEdit) {
+        return null;
+      }
+      const key = await exportUsage({
+        ...access,
+        runtime: appRuntime,
+        organizationId: target.organizationId,
+        query,
+      });
+      return key ? storagePath(key) : null;
     },
     verify: async () => {
       'use server';

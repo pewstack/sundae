@@ -832,6 +832,99 @@ test.describe('Collection section order', () => {
   });
 });
 
+test.describe('Songs usage', () => {
+  test('saves a combined search and updates it after recording and correcting a use', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow();
+    const root = await openLibrary(page);
+    const link = page.url();
+    await publish(page, 'Daybreak');
+    await page.getByRole('button', { name: 'Edit details' }).click();
+    const editor = page.getByRole('form', { name: 'Edit song' });
+    await editor.getByLabel('CCLI song number').fill('012345');
+    await editor.getByLabel('Source', { exact: true }).fill('Notebook');
+    await editor.getByRole('button', { name: 'Add tag' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Tag', { exact: true }).fill('Morning');
+    await dialog.getByLabel('Tag', { exact: true }).press('Enter');
+    await editor.getByRole('button', { name: 'Publish revision' }).click();
+    await expect(page.getByRole('heading', { name: 'Daybreak' })).toBeVisible();
+    const filters = page.getByRole('button', { name: 'Filter songs' });
+    await page.getByRole('searchbox').fill('sing with me');
+    await filters.click();
+    await dialog.getByLabel('Tags (separate with commas)').fill('Morning');
+    await dialog.getByLabel('Meter').fill('4/4');
+    await dialog.getByLabel('Minimum bpm').fill('80');
+    await dialog.getByRole('checkbox', { name: 'Never used' }).check();
+    await dialog.getByLabel('Search name').fill('New songs');
+    await dialog.getByRole('button', { name: 'Save search' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: /Filters \(4\)/u })).toBeVisible();
+    await page.reload();
+    await filters.click();
+    await dialog.getByText('My saved searches').click();
+    await dialog.getByRole('button', { name: 'New songs', exact: true }).click();
+    await expect(page.getByRole('searchbox')).toHaveValue('sing with me');
+    expect(page.url()).not.toContain('Morning');
+    await page.getByRole('button', { name: /^Daybreak/u }).click();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.getByRole('button', { name: 'Usage history' }).click();
+    await expect(dialog.getByText('No uses recorded in this period.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Record use' }).click();
+    await expect(dialog.getByLabel('CCLI song number')).toHaveValue('012345');
+    await expect(dialog.getByLabel('Source')).toHaveValue('Notebook');
+    await dialog.getByLabel('Date used').fill('2025-01-15');
+    await dialog.getByLabel('Key used').selectOption('A');
+    await dialog.getByLabel('Print copies').fill('10');
+    await dialog.getByLabel('Projections').fill('1');
+    await checkWidth(page);
+    await dialog.getByRole('button', { name: 'Save use' }).click();
+    await expect(dialog.getByText('Print copies 10', { exact: false })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Correct use' }).click();
+    await dialog.getByLabel('Print copies').fill('12');
+    await dialog.getByRole('button', { name: 'Save use' }).click();
+    await expect(dialog.getByText('Print copies 12', { exact: false })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Back to list' }).click();
+    await filters.click();
+    await dialog.getByText('My saved searches').click();
+    await dialog.getByRole('button', { name: 'New songs', exact: true }).click();
+    await expect(page.getByText('No matching songs')).toBeVisible();
+    await page.getByRole('button', { name: 'Licensing report' }).click();
+    await dialog.getByLabel('From', { exact: true }).fill('2025-01-16');
+    await expect(dialog.getByText('No uses recorded in this period.')).toBeVisible();
+    await dialog.getByLabel('From', { exact: true }).fill('2025-01-15');
+    await dialog.getByLabel('Through', { exact: true }).fill('2025-01-15');
+    const download = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Download CSV' }).click();
+    const file = await download;
+    expect(file.url()).toMatch(/\/api\/storage\/org\/.+\/church\/.+\/song-report\/.+\.csv$/u);
+    const csv = await readFile(await file.path(), 'utf-8');
+    expect(csv).toContain('"2025-01-15","Daybreak","Acoustic","2","A","Jo Reed"');
+    expect(csv).toContain('"012345","","Notebook","12","1","0","0"');
+    await checkWidth(page);
+
+    const reader = await browser.newPage();
+    await joinOrganization({ page: reader, ownerPage: page, role: 'member', baseURL });
+    const { settings } = await grantSongsRead({ page, reader, root, link });
+    await reader.goto(link);
+    await reader.getByRole('button', { name: 'Usage history' }).click();
+    const history = reader.getByRole('dialog');
+    await expect(history.getByText('Print copies 12', { exact: false })).toBeVisible();
+    await expect(history.getByRole('button', { name: 'Record use' })).toHaveCount(0);
+    await expect(history.getByRole('button', { name: 'Correct use' })).toHaveCount(0);
+    await reader.keyboard.press('Escape');
+    await expect(reader.getByRole('button', { name: 'Licensing report' })).toHaveCount(0);
+    const denied = await reader.request.get(file.url());
+    expect(denied.status()).toBe(404);
+    await settings.close();
+    await reader.close();
+  });
+});
+
 test.describe('Songs', () => {
   test('restores a chart outside the latest search on browser Back', async ({ page }) => {
     await openLibrary(page);

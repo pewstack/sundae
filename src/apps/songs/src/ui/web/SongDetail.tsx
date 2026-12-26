@@ -524,6 +524,7 @@ export function SongDetail(props: DetailProps) {
           <SongInspector
             {...props}
             additionalFiles={extras.files}
+            performanceKey={key}
             onVerify={verifyChart}
             detailsId={detailsId}
             song={song}

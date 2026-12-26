@@ -39,6 +39,7 @@ import { SongEditor } from './SongEditor';
 import type { SongsActivity } from './SongsActivity';
 import { SongsActivityContext, useSongsActivity } from './SongsActivity';
 import { sharedSession } from './StageSession';
+import { UsageDialog } from './UsageDialog';
 import { SongLookupContext } from './useSongLookup';
 import { useSongsSnapshot } from './useSongsSnapshot';
 
@@ -580,6 +581,9 @@ export function SongsWorkspace(props: WorkspaceProps) {
               view={props.view}
               canEdit={canEdit}
               favorites={favorites}
+              report={<UsageDialog onSave={save} exportUsage={props.actions.exportUsage} />}
+              searches={preferences.searches}
+              onPreference={async (edit) => await save({ type: 'preferences', edit })}
               onChoose={choose}
               onRefresh={refresh}
               onSearch={(text) => {

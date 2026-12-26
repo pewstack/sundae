@@ -12,8 +12,8 @@ During the pilot, Songs starts off for new churches. Once a deployment [offers S
 
 | Permission | What you can do |
 | --- | --- |
-| Read | Find and rehearse published music, open files and public collections, make private notes, download a collection for offline use, print or export a chart and share member links. |
-| Read and write | Also publish charts, manage arrangements, attach files and links and prepare collections. |
+| Read | Find and rehearse published music, save searches, review song usage history, open files and public collections, make private notes, download a collection for offline use, print or export a chart and share member links. |
+| Read and write | Also publish charts, manage arrangements, attach files and links, prepare collections, record and correct actual use and download licensing reports. |
 
 Anyone opening a link needs their own access to the named church. Check the church before saving or sharing. Only use music you have permission to reproduce.
 
@@ -55,6 +55,31 @@ Choose **Edit song** to open the selected arrangement in the same editor as **Ne
 Use **Add arrangement** for a different version of the same song, such as a choir part. Give each arrangement a distinct name. The title and credits belong to the song. Changing those details publishes updated revisions of all its arrangements. A chart edit alone publishes just that arrangement. Choose **Published version** to read, export or print a previous revision.
 
 **Archive song** hides all its arrangements from ordinary searches. Editors can open **Archived** and choose **Restore song**. Existing collections keep their chosen charts.
+
+## Save a library search
+
+1. Open **Song library**. Enter a search or select **Favorites** to start with your starred songs. **Recent** sorts by publication date.
+2. Open **Filter songs**. Enter tags separated by commas and choose an original key, tempo range, meter, language or artist. A single arrangement must match every tag and musical filter. Enter the language as saved on the song. Part of an artist’s name is enough.
+3. Under **Last use of the song**, set either or both dates, or select **Never used**. Songs checks the latest recorded use across all arrangements. Both dates are inclusive. **Apply filters** starts at the first page. **Clear search** removes the text and filters.
+4. To keep the search, enter a **Search name** and choose **Save search**. A saved search includes the text, tab, filters and sort order. It runs again against the current library each time you open it under **Filter songs → My saved searches**. Save under the same name to replace it or use × to remove it.
+
+Your 30 most recent saved searches are private to your account in this church. Search text can include up to 300 characters when saved. Links omit the search text and advanced filters.
+
+## Record actual use
+
+Preparing a collection, printing a chart, practicing or following a leader leaves usage history unchanged. An editor enters each actual use once, even if several categories apply.
+
+1. In **Song library**, open the arrangement you used. If needed, choose the earlier **Published version** under **Version history**. Check the source, credits and optional **CCLI song number**. Editors can set these in **Edit details** under **Credits**.
+2. In **Song details**, open **Usage history → Record use**. Confirm the date and sounding key. Enter print copies, projections, recordings and translations separately. Leave counts at zero for a performance with none of those uses.
+3. Check the source, credits and CCLI number for this occurrence and choose **Save use**. Later library revisions leave past entries intact.
+
+Readers can review the song’s history by date or limit it to the open arrangement. Editors can choose **Correct use** to change an entry. For a duplicate or the wrong arrangement, choose **Delete use → Confirm deletion** and record the correct version if needed.
+
+## Prepare a licensing report
+
+Editors can open **Licensing report** below the song list. The report covers the whole church, including archived songs, regardless of library filters. Set **From** and **Through** to include both boundary dates. **Uses** counts occurrences. Each other total sums its own category across all pages.
+
+Choose **Download CSV** for one row per occurrence. The file includes the date, song and arrangement identifiers, published version, key, writers, artist, CCLI number, credits, source and four counts. When importing into a spreadsheet, keep the CCLI column as text to preserve leading zeros. Review missing details and duplicates, correct the entries and download a fresh copy after any changes. Songs leaves submission and license checks to your church.
 
 ## Share files and recordings
 

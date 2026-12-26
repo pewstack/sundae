@@ -7,3 +7,4 @@ export { songCollectionEntryTable } from './schema/SongCollectionEntry';
 export { songPreferencesTable } from './schema/SongPreferences';
 export { songRevisionTable } from './schema/SongRevision';
 export { songSessionTable } from './schema/SongSession';
+export { songUsageTable } from './schema/SongUsage';
