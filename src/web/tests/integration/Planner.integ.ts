@@ -7574,6 +7574,25 @@ test.describe('Ministry teams', () => {
     return { ...fixture, owner, request, choices, ask };
   }
 
+  async function expectOneServiceDay(store: PlannerStore, userId: string) {
+    const next = {
+      ...draft,
+      id: crypto.randomUUID(),
+      date: new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10),
+    };
+    expect(await store.save({ type: 'plan', plan: next })).toBe('ok');
+    const input = { type: 'review', plans: [{ id: next.id, version: 1 }], choices: [] };
+    const review = await automaticSchedule({ ...north, db: store.db, input });
+    if (typeof review === 'string' || !('seats' in review)) {
+      throw new Error('Missing proposal');
+    }
+    const volunteer = review.seats
+      .flatMap((seat) => seat.candidates)
+      .find((person) => person.userId === userId);
+    expect(volunteer?.workload).toBe(1);
+    expect(volunteer?.lastScheduled).toBeUndefined();
+  }
+
   test.describe('Automatic scheduling', () => {
     const source = { id: draft.id, version: 1 };
     const selection = { type: 'review', plans: [source], choices: [] };
@@ -7668,6 +7687,7 @@ test.describe('Ministry teams', () => {
         const volunteer = pool?.find((person) => person.userId === userId);
         expect(volunteer).toBeDefined();
         expect(volunteer?.lastScheduled).toBeUndefined();
+        await expectOneServiceDay(store, userId);
       });
     }
 
@@ -7676,22 +7696,17 @@ test.describe('Ministry teams', () => {
         await prepare();
       const { edit, yesterday, tomorrow } = multiDayPlan();
       const later = { ...tomorrow, id: crypto.randomUUID(), dayOffset: 2 };
-      const times = [...edit.times, later];
+      const call = { ...later, id: crypto.randomUUID(), kind: 'rehearsal' as const, dayOffset: 3 };
+      const times = [...edit.times, later, call];
       expect(await store.save({ type: 'plan', plan: { ...edit, times } })).toBe('ok');
       expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
         'ok',
       );
       const { id, positionId } = target;
       const other = board.find((row) => row.seat === 2);
-      const serviceIds = [yesterday.id, tomorrow.id];
-      const duties = {
-        type: 'duties',
-        ...target,
-        version: 2,
-        serviceId: null,
-        serviceIds,
-        calls: {},
-      };
+      const serviceIds = [tomorrow.id, yesterday.id];
+      const calls = { [call.id]: false };
+      const duties = { type: 'duties', ...target, version: 2, serviceId: null, serviceIds, calls };
       expect(await schedule(duties, 'editor')).toBe('ok');
       const item = { ...baptism(tomorrow.id), positionId };
       const order = { items: [item], targetMinutes: null };
@@ -7707,7 +7722,10 @@ test.describe('Ministry teams', () => {
         throw new Error('Missing undo');
       }
       const assigned = await detail(id);
-      expect(assigned.find((row) => row.id === positionId)?.serviceId).toBe(tomorrow.id);
+      expect(assigned.find((row) => row.id === positionId)).toMatchObject({
+        serviceId: tomorrow.id,
+        calls,
+      });
       expect(assigned.find((row) => row.id === other?.id)?.serviceIds).toEqual([
         tomorrow.id,
         later.id,
@@ -7717,8 +7735,15 @@ test.describe('Ministry teams', () => {
       expect(restored.find((row) => row.id === positionId)).toMatchObject({
         serviceId: null,
         serviceIds,
+        calls,
       });
       expect(restored.find((row) => row.id === other?.id)).toEqual(other);
+      // JSON null would look identical in the board but exclude every service in SQL.
+      const all = await store.db.$client.query(
+        'SELECT service_ids IS NULL AS unrestricted FROM planner_position WHERE id = $1',
+        [other?.id],
+      );
+      expect(all.rows).toEqual([{ unrestricted: true }]);
     });
 
     test('rejects a run when two positions narrow to the same ministry seat', async () => {
@@ -7794,7 +7819,7 @@ test.describe('Ministry teams', () => {
     }
 
     test('limits a refill invitation to the remaining services after a withdrawal', async () => {
-      const { schedule, request, personal, date, tomorrow } = await partialRefill();
+      const { store, schedule, request, personal, date, tomorrow } = await partialRefill();
       expect(await schedule({ type: 'availability', date, unavailable: true })).toBe('ok');
       expect(await schedule({ type: 'withdraw', ...request }, 'musician')).toBe('ok');
       const replacement = await personal('leader');
@@ -7806,6 +7831,36 @@ test.describe('Ministry teams', () => {
           times: [{ id: tomorrow.id }],
         },
       ]);
+      const requestId = replacement?.duties[0]?.requestId;
+      const reply = { type: 'respond', id: request.id, requestId, response: 'accepted' };
+      expect(await schedule(reply, 'leader')).toBe('ok');
+      await expectOneServiceDay(store, 'leader');
+    });
+
+    test('keeps explicit starts when undoing a run without stored service selections', async () => {
+      const { target, schedule, detail, review, run, scope } = await prepare();
+      const { id, positionId } = target;
+      const serviceId = draft.times[0]?.id;
+      expect(await schedule({ ...target, type: 'duties', serviceId, calls: {} }, 'editor')).toBe(
+        'ok',
+      );
+      const choices = [{ positionId, userId: 'musician' }];
+      const input = { ...selection, plans: [{ id, version: 2 }], choices };
+      const { fingerprint } = await review(input);
+      const saved = await run({ ...input, type: 'apply', fingerprint });
+      if (typeof saved === 'string' || !('runId' in saved)) {
+        throw new Error('Missing undo');
+      }
+      await scope.db.$client.query(
+        "UPDATE planner_position SET automatic = automatic #- '{previous,services}' WHERE id = $1",
+        [positionId],
+      );
+      expect(await run({ type: 'undo', ...saved })).toBe('ok');
+      const restored = await detail(id);
+      expect(restored.find((row) => row.id === positionId)).toMatchObject({
+        status: 'open',
+        serviceId,
+      });
     });
 
     test('keeps a withdrawn position closed when linked to an earlier start', async () => {
@@ -8226,19 +8281,7 @@ test.describe('Ministry teams', () => {
       const volunteer = pool?.find((person) => person.userId === 'musician');
       expect(volunteer).toBeDefined();
       expect(volunteer?.lastScheduled).toBeUndefined();
-
-      const next = {
-        ...draft,
-        id: crypto.randomUUID(),
-        date: new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10),
-      };
-      expect(await store.save({ type: 'plan', plan: next })).toBe('ok');
-      const input = { type: 'review', plans: [{ id: next.id, version: 1 }], choices: [] };
-      const review = await automaticSchedule({ ...scope, input });
-      if (typeof review === 'string' || !('seats' in review)) {
-        throw new Error('Missing proposal');
-      }
-      expect(review.seats[0]?.candidates).toMatchObject([{ userId: 'musician', workload: 1 }]);
+      await expectOneServiceDay(store, 'musician');
     });
 
     async function partialCover() {
