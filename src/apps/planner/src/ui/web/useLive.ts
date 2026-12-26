@@ -10,6 +10,8 @@ type Sample = {
 };
 type Status = 'connecting' | 'disconnected' | 'unavailable';
 
+const readTimeout = 6000;
+
 // A browser tab keeps control across panel changes. A full reload requires an explicit takeover.
 let deviceId: string | undefined;
 function liveDevice() {
@@ -30,31 +32,42 @@ export function useLive(actions: LiveActions, time: LiveTime) {
 
   useEffect(() => {
     let latest: Sample | undefined;
-    let request = 0;
+    let active: PromiseWithResolvers<void> | undefined;
     let timer: number;
     let closed = false;
+
+    function cancelSync() {
+      window.clearTimeout(timer);
+      // Release a command waiting for its read even when another refresh supersedes it.
+      active?.resolve();
+      active = undefined;
+    }
 
     async function sync() {
       if (closed || document.visibilityState === 'hidden') {
         return;
       }
-      window.clearTimeout(timer);
-      request += 1;
-      const sequence = request;
+      cancelSync();
+      const deadline = Promise.withResolvers<void>();
+      active = deadline;
+      timer = window.setTimeout(deadline.resolve, readTimeout);
       const sent = performance.now();
-      const response = await load({
+      const read = load({
         serviceId,
         start,
         device: liveDevice(),
         known: latest?.stamp,
-      }).catch(() => false as const);
-      if (closed || sequence !== request) {
+      });
+      const response = await Promise.race([read, deadline.promise]).catch(() => false as const);
+      if (active !== deadline) {
         return;
       }
+      active = undefined;
+      window.clearTimeout(timer);
       timer = window.setTimeout(sync, 2000);
       const board = response && (response.board ?? latest?.board);
       const received = performance.now();
-      if (!response || !board || received - sent > 6000) {
+      if (!response || !board || received - sent > readTimeout) {
         latest = undefined;
         setSample(undefined);
         setStatus(response === null ? 'unavailable' : 'disconnected');
@@ -68,8 +81,7 @@ export function useLive(actions: LiveActions, time: LiveTime) {
     }
 
     function hide() {
-      request += 1;
-      window.clearTimeout(timer);
+      cancelSync();
       latest = undefined;
       setSample(undefined);
       setStatus('disconnected');
@@ -96,7 +108,7 @@ export function useLive(actions: LiveActions, time: LiveTime) {
     window.addEventListener('online', sync);
     return () => {
       closed = true;
-      window.clearTimeout(timer);
+      cancelSync();
       window.clearInterval(clock);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pageshow', sync);

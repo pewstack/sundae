@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { IntlProvider } from 'use-intl';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import type { LiveActions, LiveBoard } from '../../contracts';
@@ -57,6 +57,10 @@ function panel(actions: LiveActions, selected: string) {
 }
 
 describe(LivePanel, () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('ignores a delayed response for another service and refuses to substitute a removed time', async () => {
     const pending = Promise.withResolvers<typeof sample>();
     const load = vi
@@ -79,6 +83,43 @@ describe(LivePanel, () => {
     await expect
       .element(page.getByRole('button', { name: 'Start service' }))
       .not.toBeInTheDocument();
+  });
+
+  it('recovers from a stalled read after a command and ignores its late response', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const stalled = Promise.withResolvers<typeof sample>();
+    const load = vi
+      .fn<LiveActions['load']>()
+      .mockResolvedValueOnce(sample)
+      .mockReturnValueOnce(stalled.promise)
+      .mockResolvedValue({
+        ...sample,
+        stamp: 'resumed',
+        board: { ...board, status: 'running' },
+      });
+    const change = vi.fn<NonNullable<LiveActions['change']>>().mockResolvedValue('ok');
+    await render(panel({ load, change }, early.serviceId));
+    await page.getByRole('button', { name: 'Resume' }).click();
+
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(load).toHaveBeenCalledTimes(2);
+    await expect.element(page.getByRole('status')).toHaveTextContent(messages.Planner.disconnected);
+
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(load.mock.lastCall?.[0].known).toBeUndefined();
+    const pause = page.getByRole('button', { name: 'Pause' });
+    await expect.element(pause).toBeEnabled();
+
+    await act(async () => {
+      stalled.resolve(sample);
+      await stalled.promise;
+    });
+    await expect.element(pause).toBeEnabled();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(load.mock.lastCall?.[0].known).toBe('resumed');
+    expect(change).toHaveBeenCalledTimes(1);
   });
 
   it('reloads a stale command without repeating it on the new item', async () => {
