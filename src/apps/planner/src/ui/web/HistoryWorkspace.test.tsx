@@ -75,14 +75,14 @@ describe(HistoryWorkspace, () => {
         .getByRole('columnheader')
         .elements()
         .map((cell) => cell.textContent),
-    ).toEqual(['Song', 'Last performed', 'Last scheduled', 'Last 90 days', 'Upcoming']);
+    ).toStrictEqual(['Song', 'Last performed', 'Last scheduled', 'Last 90 days', 'Upcoming']);
     const row = table.getByRole('row').filter({ has: page.getByRole('rowheader') });
     expect(
       row
         .getByRole('cell')
         .elements()
         .map((cell) => cell.textContent),
-    ).toEqual(['Mar 22, 2026', 'Mar 29, 2026', 'Scheduled 2 · Performed 1', '1']);
+    ).toStrictEqual(['Mar 22, 2026', 'Mar 29, 2026', 'Scheduled 2 · Performed 1', '1']);
     expect(load).toHaveBeenCalledExactlyOnceWith(initialHistory);
     toggle.element().focus();
     await userEvent.keyboard('{Enter}');

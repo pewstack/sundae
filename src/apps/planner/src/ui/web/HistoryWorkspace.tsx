@@ -329,9 +329,7 @@ function HistoryRow(props: { song: SongHistory; load: HistoryAction; planLink?: 
         {song?.rotation && <Badge variant="secondary">{t(song.rotation)}</Badge>}
       </div>
       <ArrangementSelect query={query} choices={choices} onChange={setSelection} />
-      {!song ? (
-        <output>{t(report ? 'empty_history' : 'loading')}</output>
-      ) : (
+      {song ? (
         <>
           <Counts song={song} />
           {song.upcoming > 0 && (
@@ -357,6 +355,8 @@ function HistoryRow(props: { song: SongHistory; load: HistoryAction; planLink?: 
             />
           )}
         </>
+      ) : (
+        <output>{t(report ? 'empty_history' : 'loading')}</output>
       )}
     </div>
   );
