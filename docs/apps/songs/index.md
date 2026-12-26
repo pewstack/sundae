@@ -58,12 +58,11 @@ Use **Add arrangement** for a different version of the same song, such as a choi
 
 ## Save a library search
 
-1. Open **Song library**. Enter a search or select **Favorites** to start with your starred songs. **Recent** sorts by publication date.
-2. Open **Filter songs**. Enter tags separated by commas and choose an original key, tempo range, meter, language or artist. A single arrangement must match every tag and musical filter. Enter the language as saved on the song. Part of an artist’s name is enough.
-3. Under **Last use of the song**, set either or both dates, or select **Never used**. Songs checks the latest recorded use across all arrangements. Both dates are inclusive. **Apply filters** starts at the first page. **Clear search** removes the text and filters.
-4. To keep the search, enter a **Search name** and choose **Save search**. A saved search includes the text, tab, filters and sort order. It runs again against the current library each time you open it under **Filter songs → My saved searches**. Save under the same name to replace it or use × to remove it.
+1. In **Song library → Filter songs**, enter comma-separated tags, key, tempo, meter, language or artist. One arrangement must match all tags and musical filters.
+2. **Last use of the song** looks across arrangements. Set an inclusive date range or choose **Never used**, then **Apply filters**.
+3. Enter a **Search name** and choose **Save search**. Reuse a name to replace a search. Under **My saved searches**, select one to run it again or × to remove it.
 
-Your 30 most recent saved searches are private to your account in this church. Search text can include up to 300 characters when saved. Links omit the search text and advanced filters.
+Songs keeps your 30 latest searches private to this church. Shared links omit search text and advanced filters.
 
 ## Record actual use
 
@@ -79,7 +78,7 @@ Readers can review the song’s history by date or limit it to the open arrangem
 
 Editors can open **Licensing report** below the song list. The report covers the whole church, including archived songs, regardless of library filters. Set **From** and **Through** to include both boundary dates. **Uses** counts occurrences. Each other total sums its own category across all pages.
 
-Choose **Download CSV** for one row per occurrence. The file includes the date, song and arrangement identifiers, published version, key, writers, artist, CCLI number, credits, source and four counts. When importing into a spreadsheet, keep the CCLI column as text to preserve leading zeros. Review missing details and duplicates, correct the entries and download a fresh copy after any changes. Songs leaves submission and license checks to your church.
+Choose **Download CSV** for one row per occurrence. Import the CCLI column as text to preserve leading zeros. Correct missing details or duplicates before submitting the report yourself.
 
 ## Share files and recordings
 
@@ -90,23 +89,19 @@ An editor can add up to 30 files and links to each published version of an arran
 3. Give the part a name musicians will recognize, such as **Alto guide** or **Piano score**. Choose a PDF, MP3, M4A or WAV file up to 25 MiB, or choose **Reference link** and enter an HTTPS address without login details.
 4. Select the **Sounding key** of the file or **All keys** for material such as lyrics. Choose **Add file or link** to share it with everyone who can read that version.
 
-Open **Files** in the library or above the chart in a collection. Select a name to open the file or external site in a new tab. Your browser determines which files it can display or play. External sites may require their own sign-in. Songs saves the link without fetching its contents.
+Open **Files** in the library or above a collection chart. Scores and recordings keep their original key. **Different key** lists parts that don’t match the band’s key, regardless of capo.
 
-A score or recording stays in its original key. Changing the band’s key moves unmatched files under **Different key**. Changing your capo leaves the matches alone.
-
-Every collection using this version shows the same items. Making a collection private leaves the original library material available to its readers. Publishing another revision leaves the files with the earlier one. Add the parts that still apply to the new revision. To withdraw an item, use the trash button beside its name in the library and confirm **Remove**. This affects every appearance of that version. Restore archived songs before editing their files.
+Files belong to the published version. Add them again when publishing a new revision. Removing a file from the library removes it from every collection using that version. Restore archived songs before editing their files.
 
 ## Practice a passage
 
-Open an arrangement, a collection entry or **Stage mode**. The practice controls sit above the chart. With a [downloaded collection](#download-a-collection-for-offline-use), you can also practice offline.
+Use the controls above the chart in the library, a collection or **Stage mode**. They also work [offline](#download-a-collection-for-offline-use).
 
-1. Choose a **Recording** by name and sounding key. Matching keys appear first. Choose **Play recording** to load the take. Use **Pause recording** or move the position slider to find your entrance. The recording keeps its original pitch and speed.
-2. Open **Passage loop** beside the slider. Seek to the start and choose **A**. Move at least a quarter second forward and choose **B**. Choose **Save loop** to return to A. Press play if paused.
-3. To adjust either point, move the slider, select **A** or **B** again and save. Seeking outside the loop suspends it. Choose **Save loop** to repeat it again or **Clear loop** to remove the points.
+1. Select a **Recording** and choose **Play recording**. Matching keys appear first. Playback keeps the original pitch and speed.
+2. Open **Passage loop**. Seek to the start and choose **A**, then move forward at least a quarter second and choose **B**. Select **Save loop**.
+3. Seeking outside the loop pauses repetition. Choose **Save loop** to resume or **Clear loop** to forget the points. This browser remembers one loop per recording for your account and church.
 
-Songs remembers one loop per recording for your account and church in this browser. The next time you play that take, it starts at A. Clearing site data removes the saved points.
-
-Choose **Metronome** for a click and a visible beat number, even without a recording. The first beat is accented. The click starts at the chart tempo and counts the top number of the meter, falling back to four beats for unrecognized meters. Enter a temporary tempo from 30 to 300 bpm. The click runs independently of the recording. Changing songs or entering or leaving stage mode stops both and restores the chart tempo.
+**Metronome** plays independently of the recording and displays the beat. It starts at the chart tempo. Set a temporary tempo of 30–300 bpm. Changing songs or switching stage mode stops both players and resets the tempo.
 
 ## Mark your part
 
@@ -145,16 +140,14 @@ The numbered sections appear in the same order in rehearsal, **Stage mode** and 
 
 ## Download a collection for offline use
 
-1. On a personal device, sign in while connected. In **Songs → Collections**, choose the collection and set your capo, chord visibility and text size. On a phone, return to the collection list.
-2. Choose **Download for offline use**. Wait for **Available offline** and review the saved time and approximate size. The download includes the song and section order, repeated entries, their pinned versions and saved keys, your display settings, private marks and accessible PDFs and recordings. External links need a connection. Check any missing charts or files and use **Refresh download** to fetch a new copy.
-3. Bookmark this church’s **Collections** page. Test it in airplane mode by reloading the bookmark in the same browser and language. Select a downloaded collection and song, open your files and enter **Stage mode**. Display adjustments in the offline reader last for that visit.
-4. When you reconnect, finish the song before choosing **Open online**. Songs checks access and marks outdated downloads while you keep reading the same chart. Use **Refresh download** to adopt the current order, versions, keys, settings and files. **Remove download** deletes only your local copy.
+1. Sign in on a personal device over HTTPS and allow site storage. In **Songs → Collections**, choose a collection and set your display preferences. On phones, return to the collection list.
+2. Choose **Download for offline use**. Wait for **Available offline** and check for missing charts or files. External links still need a connection.
+3. Bookmark **Collections**. In airplane mode, reload the bookmark in the same browser and language. Open a song and check its files in **Stage mode**.
+4. On reconnect, the chart stays open. Choose **Open online** when ready. **Refresh download** replaces the local copy with the latest order, charts, settings and files.
 
-You can edit marks while reading a downloaded collection offline. Reconnect in the same browser and wait for the pending message to disappear before signing out or removing the download. Either action discards unsynced changes.
+**Sync private marks before signing out or removing a download.** Both actions discard pending edits. If a mark changed on another device, copy any local text you need, choose **Discard local edits to this mark**, then refresh after the other marks sync.
 
-If another device changed the same mark, Songs lists it under the download status and continues syncing your other marks. Copy any local text you want to keep, then choose **Discard local edits to this mark**. This leaves the online version unchanged. Once all other edits have synced or been discarded, choose **Refresh download** online to see the latest marks.
-
-Use HTTPS and allow site storage. Downloads occupy space in this browser profile. Anyone using the profile while you’re signed in could see them. Signing out clears downloads. The offline reader needs the account marker saved at download time, which expires with the session. Removed permissions and withdrawn material can only be detected when the browser can reach Sundae again. Clearing site data or running low on space can also remove downloads. Keep a permitted backup for a performance.
+Anyone sharing your browser profile could see downloads while you’re signed in. Offline access expires with your session. Songs detects revoked access when you reconnect. Signing out clears downloads, and your browser can remove them if space runs low.
 
 ## Read or print your part
 

@@ -63,6 +63,7 @@ next-env.d.ts
 # Generated migrations are source and must be committed, even when a global
 # gitignore excludes *.sql
 !migrations/**/*.sql
+/migrations/meta/0003_snapshot.json
 
 build-archive.log
 
