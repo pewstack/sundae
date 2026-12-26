@@ -7272,7 +7272,9 @@ test.describe('Ministry teams', () => {
       const accepted = await readPersonalSchedule(viewer);
       expect(accepted?.duties).toMatchObject([{ requestId, status: 'accepted' }]);
       const notices = async () => {
-        const result = await db.$client.query('SELECT * FROM planner_notice ORDER BY id');
+        const result = await db.$client.query<Record<string, unknown>>(
+          'SELECT * FROM planner_notice ORDER BY id',
+        );
         return result.rows;
       };
       const before = await notices();
