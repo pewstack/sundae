@@ -51,7 +51,10 @@ function useInformationRail() {
   const [compact, setCompact] = useState(false);
   const expanded = wide ? desktop : compact;
 
-  function measure(element: HTMLElement) {
+  function measure(element: HTMLElement | null) {
+    if (!element) {
+      return undefined;
+    }
     // Measure the row even while the order editor is in a fullscreen dialog.
     return observePanel(element, ({ width, height }) => {
       const rem = Number(getComputedStyle(document.documentElement).fontSize.replace('px', ''));
@@ -66,7 +69,7 @@ function useInformationRail() {
   return {
     measure,
     modal,
-    orderModal: modal || short,
+    orderModal: short || Boolean(modal),
     expanded,
     handleToggle: () => {
       if (wide) {
@@ -136,6 +139,10 @@ function teamSelection(props: DetailProps, viewingDraft: boolean) {
 
 function hasMusic(plan: Plan) {
   return !plan.cancelled && !plan.archived && plan.order.items.some((item) => item.kind === 'song');
+}
+
+function orderEditorKey(draft: Editor['draft']) {
+  return draft?.type === 'item' ? draft.item.id : draft?.type;
 }
 
 function pickerKey(props: DetailProps & ReturnType<typeof teamSelection>) {
@@ -426,7 +433,7 @@ function PlanPanels(props: Panels) {
       </Tabs>
       {props.rail.modal !== undefined && (
         <OrderEditor
-          key={editor.draft?.type === 'item' ? editor.draft.item.id : editor.draft?.type}
+          key={orderEditorKey(editor.draft)}
           editor={editor}
           restore={props.restore}
           plan={plan}

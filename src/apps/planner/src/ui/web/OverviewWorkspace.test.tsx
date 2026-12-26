@@ -615,6 +615,22 @@ describe(OverviewWorkspace, () => {
     await expect.element(page.getByText(offset)).toBeVisible();
   });
 
+  it('shows selection actions above the matrix and returns focus after clearing', async () => {
+    await page.viewport(1200, 800);
+    await render(matrix({ overview: { ...overview, plans: [plan, next] } }));
+    const boxes = page.getByRole('table').getByRole('checkbox');
+    await boxes.first().click();
+    await boxes.last().click();
+    const region = page.getByRole('region', { name: 'Compare weeks' });
+    const bar = page.getByRole('region', { name: '2 plans selected' });
+    expect(bar.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      region.element().getBoundingClientRect().top,
+    );
+    await page.getByRole('button', { name: 'Clear selection' }).click();
+    await expect.element(bar).not.toBeInTheDocument();
+    await expect.element(region).toHaveFocus();
+  });
+
   it('reviews only checked dates across a gap and clears targets when filters change', async () => {
     await page.viewport(1440, 960);
     const last = { ...plan, id: 'last', title: 'The well', date: '2027-05-23' };
@@ -652,11 +668,7 @@ describe(OverviewWorkspace, () => {
     await expect.element(boxes.first()).toHaveFocus();
     await expect.element(boxes.first()).toBeChecked();
     await expect.element(boxes.nth(1)).not.toBeChecked();
-    const region = page.getByRole('region', { name: 'Compare weeks' });
     const bar = page.getByRole('region', { name: '2 plans selected' });
-    expect(bar.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      region.element().getBoundingClientRect().top,
-    );
     await expect.element(bar).toHaveTextContent('May 9 and May 23 · All service times');
     await expect.element(page.getByText(/Accepted 1/u)).toBeVisible();
     await page.getByRole('button', { name: 'Copy selected items' }).click();
@@ -679,8 +691,6 @@ describe(OverviewWorkspace, () => {
     );
     await userEvent.keyboard('{Escape}');
     await page.getByRole('button', { name: 'Clear selection' }).click();
-    await expect.element(bar).not.toBeInTheDocument();
-    await expect.element(region).toHaveFocus();
     await boxes.nth(1).click();
     const view = { series: plan.series };
     await screen.rerender(matrix({ overview: options, view, actions }));

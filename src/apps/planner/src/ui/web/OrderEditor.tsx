@@ -286,7 +286,7 @@ function focusField(field: HTMLElement) {
 function captureFocus(form: HTMLFormElement) {
   const active = document.activeElement;
   if (!active || !form.contains(active)) {
-    return;
+    return undefined;
   }
   const index = [...form.elements].indexOf(active);
   const text = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement;
@@ -326,9 +326,9 @@ function EditorForm(
         .querySelector(`#order-row-${CSS.escape(selected)}`)
         ?.scrollIntoView({ block: 'nearest' });
     }
-    const current = form.current;
+    const { current } = form;
     if (!current) {
-      return;
+      return undefined;
     }
     restoreFocus.current?.(current);
     return () => {

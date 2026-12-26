@@ -25,6 +25,14 @@ async function enablePlanner(page: Page, name: string) {
   await expect(page.getByRole('button', { name: 'Add a church' })).toBeVisible();
 }
 
+function topEdge(element: Element) {
+  return element.getBoundingClientRect().top;
+}
+
+function bottomEdge(element: Element) {
+  return element.getBoundingClientRect().bottom;
+}
+
 function newPlan(page: Page) {
   return page.getByRole('form', { name: 'New plan' });
 }
@@ -1287,16 +1295,14 @@ test.describe('Planner', () => {
     await other.close();
     await page.getByRole('link', { name: 'Service types' }).click();
     await page.setViewportSize({ width: 390, height: 740 });
-    const top = (element: Element) => element.getBoundingClientRect().top;
-    const bottom = (element: Element) => element.getBoundingClientRect().bottom;
     const title = page.getByRole('heading', { name: 'Service types' });
     const details = page.getByText(/Main hall/u);
     await expect(title).toBeVisible();
-    expect(await page.getByRole('button', { name: 'Refresh' }).evaluate(top)).toBeGreaterThan(
-      await title.evaluate(bottom),
+    expect(await page.getByRole('button', { name: 'Refresh' }).evaluate(topEdge)).toBeGreaterThan(
+      await title.evaluate(bottomEdge),
     );
     const attach = page.getByRole('button', { name: 'Attach recurring file' });
-    expect(await attach.evaluate(top)).toBeGreaterThan(await details.evaluate(bottom));
+    expect(await attach.evaluate(topEdge)).toBeGreaterThan(await details.evaluate(bottomEdge));
     await page.getByRole('button', { name: 'Edit Sunday worship' }).click();
     await page.getByLabel('Venue').fill('Chapel');
     await page.getByRole('button', { name: 'Save service type' }).click();
