@@ -65,10 +65,10 @@ export function ServiceTypes(props: {
     );
   }
   return (
-    <ul className="max-w-3xl divide-y divide-border">
+    <ul className="@container max-w-3xl divide-y divide-border">
       {props.types.map((type) => (
         <li key={type.id} className="flex flex-wrap items-center gap-3 py-3">
-          <div className="min-w-0 flex-1 wrap-anywhere">
+          <div className="min-w-0 basis-full wrap-anywhere @2xl:flex-1">
             <h2 className="text-heading-4">{type.name}</h2>
             <p className="text-body-sm text-subtle-foreground">
               <time data-numeric>{type.time}</time> · {type.timezone.replaceAll('_', ' ')}

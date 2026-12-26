@@ -1286,10 +1286,22 @@ test.describe('Planner', () => {
     await saveChanges(other);
     await other.close();
     await page.getByRole('link', { name: 'Service types' }).click();
+    await page.setViewportSize({ width: 390, height: 740 });
+    const top = (element: Element) => element.getBoundingClientRect().top;
+    const bottom = (element: Element) => element.getBoundingClientRect().bottom;
+    const title = page.getByRole('heading', { name: 'Service types' });
+    const details = page.getByText(/Main hall/u);
+    await expect(title).toBeVisible();
+    expect(await page.getByRole('button', { name: 'Refresh' }).evaluate(top)).toBeGreaterThan(
+      await title.evaluate(bottom),
+    );
+    const attach = page.getByRole('button', { name: 'Attach recurring file' });
+    expect(await attach.evaluate(top)).toBeGreaterThan(await details.evaluate(bottom));
     await page.getByRole('button', { name: 'Edit Sunday worship' }).click();
     await page.getByLabel('Venue').fill('Chapel');
     await page.getByRole('button', { name: 'Save service type' }).click();
     await expect(page.getByText(/Chapel/u)).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 850 });
     await page.getByRole('link', { name: 'Services', exact: true }).click();
     await page.getByRole('button', { name: 'New plan', exact: true }).click();
     await newPlan(page).getByRole('radio', { name: 'Blank plan' }).click();

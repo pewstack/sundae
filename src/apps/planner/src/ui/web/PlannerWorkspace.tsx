@@ -3,6 +3,7 @@
 import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
 import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
+import { cn } from '@sundae/design-system/lib/utils';
 import { RefreshCwIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
@@ -288,7 +289,10 @@ function IndexHeader(
   const initial = types.find((type) => type.id === view?.serviceTypeId) ?? types[0];
   return (
     <WorkspacePageHeader
-      className={plans ? '[&>div:first-child]:flex-initial' : undefined}
+      className={cn(
+        plans && '[&>div:first-child]:flex-initial',
+        !templates && !view && '@container @max-2xl:*:order-none @max-2xl:*:basis-full',
+      )}
       heading={t(templates ? 'templates' : heading)}
       metadata={!plans && props.churchName}
       actions={
