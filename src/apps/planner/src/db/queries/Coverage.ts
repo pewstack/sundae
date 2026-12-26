@@ -1,11 +1,11 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { hasWarnings } from '../../Availability';
-import type { Opportunity, Plan, TeamCalls } from '../../contracts';
+import type { Opportunity, Plan, PlanTime, TeamCalls } from '../../contracts';
 import { permitsType } from '../../permissions';
 import { maxDayOffset } from '../../Schedule';
 import { substituteRequestSchema } from '../../validations';
-import { personalTimes, remainingDuty } from '../../Volunteers';
+import { personalTimes, remainingDuty, serviceScope } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { planFilter } from './Access';
 import { digest } from './Digest';
@@ -30,6 +30,31 @@ export function coverageDuty(options: { draft: Schedule; row: PositionRow; now: 
   );
   const duty = remainingDuty({ ...draft, ...row, times, attendance: null, now });
   return duty.times.some((slot) => slot.kind === 'service') ? duty : null;
+}
+
+function serviceSelection(ids: string[]) {
+  return ids.length > 1
+    ? { serviceId: null, serviceIds: ids }
+    : { serviceId: ids[0] ?? null, serviceIds: null };
+}
+
+// Leave an all-services position open to future additions unless some starts were excluded.
+export function coverageServices(options: {
+  draft: Pick<Plan, 'times'>;
+  row: PositionRow;
+  times: Pick<PlanTime, 'kind' | 'id'>[];
+}) {
+  const { draft, row, times } = options;
+  const offered = times.filter((slot) => slot.kind === 'service').map((slot) => slot.id);
+  const assigned =
+    serviceScope(row) ??
+    draft.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id);
+  const previous = assigned.filter((id) => !offered.includes(id));
+  if (!previous.length) {
+    return null;
+  }
+  const services = serviceSelection(offered);
+  return { services, previous: serviceSelection(previous) };
 }
 
 function accessFor(options: { data: Audience; draft: Schedule; row: PositionRow }) {

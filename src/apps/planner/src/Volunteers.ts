@@ -1,8 +1,8 @@
 import type {
   DutyScope,
+  OrderItem,
   PlanTime,
   Position,
-  ServiceOrder,
   TeamCalls,
   TeamPosition,
 } from './contracts';
@@ -166,7 +166,9 @@ export function unavailableDuring(options: {
   );
 }
 
-export function validLeaders(order: ServiceOrder, positions: Position[]) {
+export type LeaderOrder = { items: Pick<OrderItem, 'positionId' | 'serviceIds'>[] };
+
+export function validLeaders(order: LeaderOrder, positions: Position[]) {
   return order.items.every((item) => {
     if (!item.positionId) {
       return true;
@@ -177,7 +179,7 @@ export function validLeaders(order: ServiceOrder, positions: Position[]) {
 }
 
 export function dutyScopeError(options: {
-  order: ServiceOrder;
+  order: LeaderOrder;
   positions: Position[];
   next: Position;
   past?: DutyScope;

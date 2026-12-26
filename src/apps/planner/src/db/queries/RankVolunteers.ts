@@ -3,7 +3,7 @@ import { services } from '../../Availability';
 import type { AutomaticReview, Suggestion } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { overlaps } from '../../Volunteers';
-import { coverageDuty, qualifiedReplacements } from './Coverage';
+import { coverageDuty, coverageServices, qualifiedReplacements } from './Coverage';
 import { dutyWarnings } from './DutyWarnings';
 import type { Audience } from './Notices';
 import type { SchedulingCalendar } from './PreferenceWarnings';
@@ -31,6 +31,7 @@ export function opening(options: {
     row,
     people,
     times,
+    services: coverageServices({ draft, row, times })?.services,
     seat: row.seat ?? 1,
     duty: { planId: draft.id, teamId: row.teamId, timezone: draft.timezone, intervals },
   };

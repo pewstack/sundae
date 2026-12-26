@@ -1,18 +1,25 @@
 import { and, eq } from 'drizzle-orm';
 import type { Opportunity, PlannerResult, VolunteerChange } from '../../contracts';
 import { permitsType } from '../../permissions';
-import { dutyScopeError, remainingDuty, serviceScope } from '../../Volunteers';
+import { dutyScopeError, remainingDuty } from '../../Volunteers';
 import type { plannerPlanTable as plan } from '../index';
 import {
   plannerCommunicationRuleTable as rules,
   plannerDeliveryTable as delivery,
   plannerPositionTable as position,
 } from '../index';
-import { availableReplacements, coverageDuty, opportunities, substituteChoices } from './Coverage';
+import {
+  availableReplacements,
+  coverageDuty,
+  coverageServices,
+  opportunities,
+  substituteChoices,
+} from './Coverage';
 import { mailingDates } from './Mailing';
 import { staffingAccess } from './Ministries';
 import type { Account, Audience } from './Notices';
 import { audience, canReopen, enqueue, identity } from './Notices';
+import type { Opening } from './RankVolunteers';
 import { opening, ranking } from './RankVolunteers';
 import { notifyReply } from './ScheduleNotices';
 import type { ChurchScope, PositionRow } from './Volunteers';
@@ -22,6 +29,7 @@ type Draft = typeof plan.$inferSelect & { starts: Record<string, number> };
 type Context = {
   draft: Draft;
   row: PositionRow;
+  positions: PositionRow[];
   data: Audience;
   actor: Account;
   locale: string;
@@ -46,12 +54,12 @@ async function refill(
   options: Context & {
     author: Account;
     rule: typeof rules.$inferSelect;
+    slot: Opening;
+    now: number;
   },
 ) {
-  const { data, draft, row, author, rule } = options;
-  const now = Date.now();
-  const slot = opening({ data, draft, row, now });
-  if (!slot?.people.length || row.status !== 'declined') {
+  const { data, draft, row, author, rule, slot, now } = options;
+  if (!slot.people.length || row.status !== 'declined') {
     return false;
   }
   const { rank } = await ranking(scope, { data, openings: [slot], now, rights: author.rights });
@@ -62,6 +70,7 @@ async function refill(
   }
   const requestId = crypto.randomUUID();
   await update(scope, row, {
+    ...slot.services,
     ...identity(person),
     status: 'pending',
     requestId,
@@ -114,8 +123,7 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
     .for('share');
   const policy = rule && rule.declinePolicy;
   const author = policy && assignee(policy, data.accounts);
-  const duty = coverageDuty({ draft, row, now: Date.now() });
-  if (!rule || !policy || !author || !canReopen(data, teamId, author) || !duty) {
+  if (!rule || !policy || !author || !canReopen(data, teamId, author)) {
     return false;
   }
   const access = staffingAccess({
@@ -127,7 +135,20 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
   if (access.unlinked) {
     return false;
   }
-  if (policy.mode === 'refill' && (await refill(scope, { ...context, author, rule }))) {
+  const now = Date.now();
+  const slot = policy.mode === 'refill' ? opening({ data, draft, row, now }) : null;
+  const duty = slot ?? coverageDuty({ draft, row, now });
+  if (!duty) {
+    return false;
+  }
+  // A signup would require the same invalid change as a replacement invitation.
+  if (slot?.services) {
+    const next = { ...row, ...slot.services };
+    if (dutyScopeError({ order: draft.order, positions: context.positions, next })) {
+      return false;
+    }
+  }
+  if (slot && (await refill(scope, { ...context, author, rule, slot, now }))) {
     return true;
   }
   const offerId = crypto.randomUUID();
@@ -213,33 +234,18 @@ async function askSubstitute(
   return 'ok';
 }
 
-function serviceSelection(ids: string[]) {
-  return ids.length > 1
-    ? { serviceId: null, serviceIds: ids }
-    : { serviceId: ids[0] ?? null, serviceIds: null };
-}
-
-function claimServices(options: {
-  draft: Draft;
-  row: PositionRow;
-  positions: PositionRow[];
-  offer: Opportunity;
-}) {
-  const { draft, row, positions, offer } = options;
-  const offered = offer.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id);
-  const assigned =
-    serviceScope(row) ??
-    draft.times.filter((slot) => slot.kind === 'service').map((slot) => slot.id);
-  const previous = assigned.filter((id) => !offered.includes(id));
-  if (!previous.length) {
+function claimServices(context: Context, offer: Opportunity) {
+  const { draft, row, positions } = context;
+  const coverage = coverageServices({ draft, row, times: offer.times });
+  if (!coverage) {
     return null;
   }
-  const services = serviceSelection(offered);
+  const { services, previous } = coverage;
   // Keep the original acceptance for history without inheriting any remaining team calls.
   const past = offer.substitute
     ? {
         ...row,
-        ...serviceSelection(previous),
+        ...previous,
         id: crypto.randomUUID(),
         calls: Object.fromEntries(
           draft.times.filter((slot) => slot.kind !== 'service').map((slot) => [slot.id, false]),
@@ -259,7 +265,7 @@ function claimServices(options: {
 
 async function claim(
   scope: ChurchScope,
-  context: Context & { positions: PositionRow[] },
+  context: Context,
   change: Extract<VolunteerChange, { type: 'signup' | 'answerSubstitute' }>,
 ): Promise<PlannerResult> {
   const { row, draft, actor, data } = context;
@@ -274,7 +280,7 @@ async function claim(
   ) {
     return 'conflict';
   }
-  const coverage = decline ? null : claimServices({ ...context, offer });
+  const coverage = decline ? null : claimServices(context, offer);
   if (typeof coverage === 'string') {
     return coverage;
   }
@@ -360,10 +366,10 @@ export async function volunteerReply(
   if ('requestId' in change && assignee(row, data.accounts) !== actor) {
     return 'conflict';
   }
-  const context = { row, draft, actor, data, locale: scope.locale };
+  const context = { row, draft, actor, data, positions: input.positions, locale: scope.locale };
   await lockVolunteers(scope.db, replyParticipants(context, change));
   if (change.type === 'signup' || change.type === 'answerSubstitute') {
-    return await claim(scope, { ...context, positions: input.positions }, change);
+    return await claim(scope, context, change);
   }
   if (!remainingDuty({ ...draft, ...row, now: Date.now() }).times.length) {
     return 'conflict';

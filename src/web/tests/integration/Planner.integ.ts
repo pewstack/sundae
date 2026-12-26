@@ -45,6 +45,7 @@ import {
   readCopyChoices,
   readCopySources,
   automaticSchedule,
+  staffMatrix,
   planBatch,
   copyItems,
   changePlanner,
@@ -7603,8 +7604,226 @@ test.describe('Ministry teams', () => {
         }
         return result;
       };
-      return { ...fixture, run, review };
+      const matrix = async (input: unknown) => {
+        const preview = await staffMatrix({ ...scope, input });
+        if (typeof preview === 'string') {
+          throw new TypeError(preview);
+        }
+        return preview;
+      };
+      return { ...fixture, run, review, matrix };
     }
+
+    function multiDayPlan() {
+      const start = new Date(Date.now() - 10 * 60_000).toISOString();
+      const service = (dayOffset: number) => ({
+        id: crypto.randomUUID(),
+        kind: 'service' as const,
+        time: start.slice(11, 16),
+        dayOffset,
+        label: '',
+      });
+      const yesterday = service(-1);
+      const current = service(0);
+      const tomorrow = service(1);
+      const times = [yesterday, current, tomorrow];
+      const edit = { ...draft, version: 1, timezone: 'UTC', date: start.slice(0, 10), times };
+      return { edit, yesterday, tomorrow };
+    }
+
+    for (const mode of ['automatic', 'matrix']) {
+      test(`limits ${mode} assignments to reviewed starts in warnings and history`, async () => {
+        const { store, scope, target, board, schedule, candidates, detail, review, run, matrix } =
+          await prepare();
+        const { edit, tomorrow } = multiDayPlan();
+        expect(await store.save({ type: 'plan', plan: edit })).toBe('ok');
+        const userId = 'musician';
+        const { id, positionId } = target;
+        const plans = [{ id, version: 2 }];
+        const block = { type: 'availability', date: edit.date, unavailable: true };
+        expect(await schedule(block, userId)).toBe('ok');
+        if (mode === 'automatic') {
+          const input = { ...selection, plans, choices: [{ positionId, userId }] };
+          const { seats, fingerprint } = await review(input);
+          expect(seats[0]?.times).toMatchObject([{ dayOffset: 1 }]);
+          expect(await run({ ...input, type: 'apply', fingerprint })).toHaveProperty('runId');
+        } else {
+          const input = { type: 'cell', plans, positionId };
+          const { seats, fingerprint } = await matrix(input);
+          expect(seats[0]?.times).toMatchObject([{ dayOffset: 1 }]);
+          const approval = { fingerprint, userId };
+          expect(await staffMatrix({ ...scope, input, approval })).toBe('ok');
+        }
+        const positions = await detail(id);
+        const assigned = positions.find((row) => row.id === positionId);
+        expect(assigned).toMatchObject({ serviceId: tomorrow.id, unavailable: false });
+        expect(await schedule({ type: 'request', ...target, version: 3 })).toBe('ok');
+        const personal = await readPersonalSchedule({ ...scope, userId });
+        const duty = personal?.duties[0];
+        expect(duty?.times).toMatchObject([{ id: tomorrow.id }]);
+        const reply = { type: 'respond', id, requestId: duty?.requestId, response: 'accepted' };
+        expect(await schedule(reply, userId)).toBe('ok');
+        const other = board.find((row) => row.seat === 2);
+        const pool = await candidates({ id, version: 5, positionId: other?.id });
+        const volunteer = pool?.find((person) => person.userId === userId);
+        expect(volunteer).toBeDefined();
+        expect(volunteer?.lastScheduled).toBeUndefined();
+      });
+    }
+
+    test('restores all starts and explicit subsets after undoing partial assignments', async () => {
+      const { store, target, board, keys, schedule, manage, member, detail, review, run } =
+        await prepare();
+      const { edit, yesterday, tomorrow } = multiDayPlan();
+      const later = { ...tomorrow, id: crypto.randomUUID(), dayOffset: 2 };
+      const times = [...edit.times, later];
+      expect(await store.save({ type: 'plan', plan: { ...edit, times } })).toBe('ok');
+      expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+      const { id, positionId } = target;
+      const other = board.find((row) => row.seat === 2);
+      const serviceIds = [yesterday.id, tomorrow.id];
+      const duties = {
+        type: 'duties',
+        ...target,
+        version: 2,
+        serviceId: null,
+        serviceIds,
+        calls: {},
+      };
+      expect(await schedule(duties, 'editor')).toBe('ok');
+      const item = { ...baptism(tomorrow.id), positionId };
+      const order = { items: [item], targetMinutes: null };
+      expect(await store.save({ type: 'order', id, version: 3, order })).toBe('ok');
+      const choices = [
+        { positionId, userId: 'musician' },
+        { positionId: other?.id, userId: 'leader' },
+      ];
+      const input = { ...selection, plans: [{ id, version: 4 }], choices };
+      const { fingerprint } = await review(input);
+      const saved = await run({ ...input, type: 'apply', fingerprint });
+      if (typeof saved === 'string' || !('runId' in saved)) {
+        throw new Error('Missing undo');
+      }
+      const assigned = await detail(id);
+      expect(assigned.find((row) => row.id === positionId)?.serviceId).toBe(tomorrow.id);
+      expect(assigned.find((row) => row.id === other?.id)?.serviceIds).toEqual([
+        tomorrow.id,
+        later.id,
+      ]);
+      expect(await run({ type: 'undo', ...saved })).toBe('ok');
+      const restored = await detail(id);
+      expect(restored.find((row) => row.id === positionId)).toMatchObject({
+        serviceId: null,
+        serviceIds,
+      });
+      expect(restored.find((row) => row.id === other?.id)).toEqual(other);
+    });
+
+    test('rejects a run when two positions narrow to the same ministry seat', async () => {
+      const { store, target, keys, schedule, manage, member, detail, review, run } =
+        await prepare();
+      const { edit, yesterday, tomorrow } = multiDayPlan();
+      expect(await store.save({ type: 'plan', plan: edit })).toBe('ok');
+      expect(await manage({ ...member('leader', 5), positionIds: [keys.teamPositionId] })).toBe(
+        'ok',
+      );
+      const { id, positionId } = target;
+      const add = {
+        type: 'ministry',
+        id,
+        version: 2,
+        teamId,
+        teamVersion: 6,
+        teamPositionId: keys.teamPositionId,
+        serviceId: null,
+        serviceIds: [yesterday.id, tomorrow.id],
+      };
+      expect(await schedule(add, 'editor')).toBe('ok');
+      const before = await detail(id);
+      const extra = before.find((row) => row.serviceIds);
+      const choices = [
+        { positionId, userId: 'musician' },
+        { positionId: extra?.id, userId: 'leader' },
+      ];
+      const input = { ...selection, plans: [{ id, version: 3 }], choices };
+      const { fingerprint } = await review(input);
+      expect(await run({ ...input, type: 'apply', fingerprint })).toBe('duplicate_ministry');
+      expect(await detail(id)).toEqual(before);
+    });
+
+    test('preserves the source when a matrix move would detach an earlier leader', async () => {
+      const { store, scope, target, schedule, board, detail, matrix } = await prepare();
+      const { edit, yesterday } = multiDayPlan();
+      expect(await store.save({ type: 'plan', plan: edit })).toBe('ok');
+      const { id, positionId } = target;
+      const item = { ...baptism(yesterday.id), positionId };
+      const order = { items: [item], targetMinutes: null };
+      expect(await store.save({ type: 'order', id, version: 2, order })).toBe('ok');
+      const origin = { ...draft, id: crypto.randomUUID() };
+      expect(await store.save({ type: 'plan', plan: origin })).toBe('ok');
+      const positions = await detail(origin.id);
+      const sourceId = positions[0]?.id;
+      const from = { id: origin.id, version: 1, positionId: sourceId };
+      expect(await schedule({ ...from, type: 'assign', userId: 'musician' })).toBe('ok');
+      const before = await detail(origin.id);
+      const plans = [
+        { id, version: 3 },
+        { id: origin.id, version: 2 },
+      ];
+      const input = { type: 'cell', plans, sourceId, positionId };
+      const { fingerprint } = await matrix(input);
+      const approval = { fingerprint };
+      expect(await staffMatrix({ ...scope, input, approval })).toBe('position_in_use');
+      expect(await detail(origin.id)).toEqual(before);
+      expect(await detail(id)).toEqual(board);
+    });
+
+    async function partialRefill() {
+      const fixture = await confirmed();
+      const { scope } = fixture;
+      expect(await changeCommunications({ ...scope, change: policy })).toBe('ok');
+      const { edit, yesterday, tomorrow } = multiDayPlan();
+      await scope.db.$client.query('UPDATE planner_plan SET date=$1, times=$2, timezone=$3', [
+        edit.date,
+        JSON.stringify(edit.times),
+        edit.timezone,
+      ]);
+      return { ...fixture, date: edit.date, yesterday, tomorrow };
+    }
+
+    test('limits a refill invitation to the remaining services after a withdrawal', async () => {
+      const { schedule, request, personal, date, tomorrow } = await partialRefill();
+      expect(await schedule({ type: 'availability', date, unavailable: true })).toBe('ok');
+      expect(await schedule({ type: 'withdraw', ...request }, 'musician')).toBe('ok');
+      const replacement = await personal('leader');
+      expect(replacement?.duties).toMatchObject([
+        {
+          status: 'pending',
+          unavailable: false,
+          serviceId: tomorrow.id,
+          times: [{ id: tomorrow.id }],
+        },
+      ]);
+    });
+
+    test('keeps a withdrawn position closed when linked to an earlier start', async () => {
+      const { store, target, yesterday, schedule, request, personal, detail } =
+        await partialRefill();
+      const { id, positionId } = target;
+      const item = { ...baptism(yesterday.id), positionId };
+      const order = { items: [item], targetMinutes: null };
+      expect(await store.save({ type: 'order', id, version: 3, order })).toBe('ok');
+      expect(await schedule({ type: 'withdraw', ...request }, 'musician')).toBe('ok');
+      const positions = await detail(id);
+      expect(positions.find((row) => row.id === positionId)).toMatchObject({
+        status: 'declined',
+        signup: false,
+        serviceId: null,
+      });
+      expect(await personal('leader')).toMatchObject({ duties: [] });
+    });
 
     test('reserves scarce skills, reviews alternatives and undoes only the unsent run', async () => {
       const { manage, member, keys, board, review, run, detail, scope } = await prepare();
@@ -7644,6 +7863,7 @@ test.describe('Ministry teams', () => {
       expect(await run(apply)).toBe('conflict');
       const assigned = await detail(draft.id);
       expect(assigned.map((row) => row.status)).toEqual(['assigned', 'assigned', 'assigned']);
+      expect(assigned.every((row) => row.serviceId === null && !row.serviceIds)).toBe(true);
       const personal = await readPersonalSchedule({ ...scope, userId: 'musician' });
       expect(personal?.duties).toEqual([]);
       const notices = await scope.db.$client.query('SELECT * FROM planner_notice');

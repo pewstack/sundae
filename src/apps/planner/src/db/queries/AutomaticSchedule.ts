@@ -9,6 +9,8 @@ import type {
 import { canAssignPosition, mayAssign } from '../../permissions';
 import { chronological } from '../../Schedule';
 import { automaticSchema } from '../../validations';
+import type { LeaderOrder } from '../../Volunteers';
+import { dutyScopeError } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { permitsPlans } from './Access';
 import { coverageDuty } from './Coverage';
@@ -227,47 +229,105 @@ export async function advance(scope: ChurchScope, ids: string[]) {
     .where(and(eq(plan.churchId, scope.churchId), inArray(plan.id, ids)));
 }
 
-async function apply(scope: ChurchScope, context: StaffingContext, changes: Change[]) {
-  const runId = crypto.randomUUID();
-  const planIds = [...new Set(changes.map(({ slot }) => slot.row.planId))];
-  const values = changes.map(({ slot: { row }, person }) => {
-    const {
-      signupId,
-      userId,
-      membership,
-      requestId,
-      status,
-      respondedAt,
-      declineReason,
-      attendance,
-    } = row;
-    const automatic: PositionRow['automatic'] = {
-      runId,
-      actor: context.actor.membership,
-      count: changes.length,
-      version: (context.drafts.get(row.planId)?.version ?? 0) + 1,
-      previous: {
-        signupId,
-        userId,
-        membership,
-        requestId,
-        status,
-        respondedAt: respondedAt?.toISOString() ?? null,
-        declineReason,
-        attendance,
-      },
-    };
-    return { id: row.id, ...identity(person), automatic };
+async function assignmentScopeError(
+  scope: ChurchScope,
+  options: { context: StaffingContext; changes: Change[] },
+) {
+  const narrowed = new Map<string, PositionRow>();
+  for (const { slot } of options.changes) {
+    if (slot.services) {
+      narrowed.set(slot.row.id, { ...slot.row, ...slot.services });
+    }
+  }
+  if (!narrowed.size) {
+    return null;
+  }
+  // The plans are already locked. Fetch only leader links on the affected plans.
+  const ids = [...new Set([...narrowed.values()].map((row) => row.planId))];
+  const orders = await scope.db
+    .select({
+      id: plan.id,
+      items: sql<LeaderOrder['items']>`(
+        SELECT coalesce(jsonb_agg(jsonb_build_object(
+          'positionId', item->'positionId', 'serviceIds', item->'serviceIds'
+        )), '[]'::jsonb)
+        FROM jsonb_array_elements(${plan.order}->'items') item WHERE item ? 'positionId'
+      )`,
+    })
+    .from(plan)
+    .where(and(eq(plan.churchId, scope.churchId), inArray(plan.id, ids)));
+  // Check the final scopes together, since two subsets can narrow to the same seat.
+  const byPlan = Map.groupBy(
+    options.context.positions.map((row) => narrowed.get(row.id) ?? row),
+    (row) => row.planId,
+  );
+  for (const next of narrowed.values()) {
+    const order = orders.find((draft) => draft.id === next.planId);
+    const positions = byPlan.get(next.planId);
+    if (!order || !positions) {
+      return 'conflict' as const;
+    }
+    const error = dutyScopeError({ order, positions, next });
+    if (error) {
+      return error;
+    }
+  }
+  return null;
+}
+
+export async function assignOpenings(
+  scope: ChurchScope,
+  options: { context: StaffingContext; changes: Change[]; runId?: string },
+) {
+  const error = await assignmentScopeError(scope, options);
+  if (error) {
+    return error;
+  }
+  const { context, changes, runId } = options;
+  const values = changes.map(({ slot, person }) => {
+    const { row, services } = slot;
+    const original = { serviceId: row.serviceId, serviceIds: row.serviceIds };
+    const automatic: PositionRow['automatic'] = runId
+      ? {
+          runId,
+          actor: context.actor.membership,
+          count: changes.length,
+          version: (context.drafts.get(row.planId)?.version ?? 0) + 1,
+          previous: {
+            signupId: row.signupId,
+            userId: row.userId,
+            membership: row.membership,
+            requestId: row.requestId,
+            status: row.status,
+            respondedAt: row.respondedAt?.toISOString() ?? null,
+            declineReason: row.declineReason,
+            attendance: row.attendance,
+            ...(services && { services: original }),
+          },
+        }
+      : null;
+    return { id: row.id, ...identity(person), ...(services ?? original), automatic };
   });
   // Only server-built values cross into this update. The undo record stays on
   // the unsent assignment and is never part of a plan snapshot or template.
   await scope.db.execute(sql`
     UPDATE ${position} SET user_id = chosen."userId", membership = chosen.membership,
+      service_id = chosen."serviceId", service_ids = chosen."serviceIds",
       automatic = chosen.automatic, status = 'assigned', signup_id = NULL,
       attendance = NULL, request_id = NULL, responded_at = NULL, decline_reason = NULL
     FROM jsonb_to_recordset(${JSON.stringify(values)}::jsonb)
-      AS chosen(id text, "userId" text, membership text, automatic jsonb)
+      AS chosen(id text, "userId" text, membership text, "serviceId" text, "serviceIds" jsonb, automatic jsonb)
     WHERE ${position.churchId} = ${scope.churchId} AND ${position.id} = chosen.id`);
+  return null;
+}
+
+async function apply(scope: ChurchScope, context: StaffingContext, changes: Change[]) {
+  const runId = crypto.randomUUID();
+  const error = await assignOpenings(scope, { context, changes, runId });
+  if (error) {
+    return error;
+  }
+  const planIds = [...new Set(changes.map(({ slot }) => slot.row.planId))];
   await advance(scope, planIds);
   return { runId, planIds };
 }
@@ -305,9 +365,14 @@ async function undo(
     }
   }
   const previous = sql`${position.automatic}->'previous'`;
+  const services = sql`${previous}->'services'`;
   await scope.db
     .update(position)
     .set({
+      serviceId: sql`case when ${services} is null then ${position.serviceId}
+        else ${services}->>'serviceId' end`,
+      serviceIds: sql`case when ${services} is null then ${position.serviceIds}
+        else nullif(${services}->'serviceIds', 'null'::jsonb) end`,
       signupId: sql`${previous}->>'signupId'`,
       userId: sql`${previous}->>'userId'`,
       membership: sql`${previous}->>'membership'`,

@@ -47,6 +47,7 @@ export const plannerPositionTable = pgTable(
       count: number;
       version: number;
       previous: {
+        services?: { serviceId: string | null; serviceIds: string[] | null };
         signupId: string | null;
         userId: string | null;
         membership: string | null;

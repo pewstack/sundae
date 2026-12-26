@@ -1,11 +1,11 @@
 import type { Database } from '@sundae/libs/db';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { MatrixReview, MatrixSelection, PlannerResult } from '../../contracts';
 import { chronological } from '../../Schedule';
 import { approvalSchema, matrixSchema } from '../../validations';
 import { plannerPositionTable as position } from '../index';
 import type { StaffingContext } from './AutomaticSchedule';
-import { advance, permitted, staffingContext } from './AutomaticSchedule';
+import { advance, assignOpenings, permitted, staffingContext } from './AutomaticSchedule';
 import { coverageDuty } from './Coverage';
 import { digest } from './Digest';
 import { identity } from './Notices';
@@ -200,13 +200,6 @@ async function commit(
       })
       .where(and(eq(position.churchId, churchId), eq(position.id, source.id)));
   }
-  const values = choices.map(({ slot, person }) => ({ id: slot.row.id, ...identity(person) }));
-  await db.execute(sql`
-    UPDATE ${position} SET user_id = chosen."userId", membership = chosen.membership,
-      status = 'assigned', signup_id = NULL, attendance = NULL, automatic = NULL
-    FROM jsonb_to_recordset(${JSON.stringify(values)}::jsonb)
-      AS chosen(id text, "userId" text, membership text)
-    WHERE ${position.churchId} = ${churchId} AND ${position.id} = chosen.id`);
   await advance(scope, [...ids]);
 }
 
@@ -280,6 +273,10 @@ export async function staffMatrix(options: {
         fingerprint !== approval.fingerprint
       ) {
         return 'conflict';
+      }
+      const error = await assignOpenings(scope, { context, changes });
+      if (error) {
+        return error;
       }
       await commit(scope, selection, changes);
       return 'ok';
