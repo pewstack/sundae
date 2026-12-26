@@ -8815,7 +8815,7 @@ test.describe('Ministry teams', () => {
       expect(await recent()).toMatchObject([{ kind: 'cancellation', dates }]);
     });
 
-    async function acceptedServices() {
+    async function scheduledServices(status: 'pending' | 'accepted') {
       const { db, board, target, schedule, send, input, person, recent, transport, messages } =
         await arrange();
       const { id } = draft;
@@ -8835,22 +8835,30 @@ test.describe('Ministry teams', () => {
       expect(await send({ ...input, plans: [{ id, version: 5 }] })).toBe('ok');
       const personal = await readPersonalSchedule(person);
       expect(personal?.duties).toHaveLength(2);
-      const reply = { type: 'respond', id, response: 'accepted' };
-      const accept = async (requestId?: string) =>
-        await schedule({ ...reply, requestId }, 'musician');
-      expect(await accept(personal?.duties[0]?.requestId)).toBe('ok');
-      expect(await accept(personal?.duties[1]?.requestId)).toBe('ok');
+      if (status === 'accepted') {
+        const reply = { type: 'respond', id, response: 'accepted' };
+        const accept = async (requestId?: string) =>
+          await schedule({ ...reply, requestId }, 'musician');
+        expect(await accept(personal?.duties[0]?.requestId)).toBe('ok');
+        expect(await accept(personal?.duties[1]?.requestId)).toBe('ok');
+      }
       await deliverNotifications(transport);
 
       const scope = { ...north, db, publisher: { id: 'editor', name: 'Sam' } };
       const save = async (change: PlannerChange) => await changePlanner({ ...scope, change });
+      const version = status === 'accepted' ? 8 : 6;
       const publishPlan = async () =>
-        await save({ type: 'publish', id, version: 8, serviceTypeVersion: 1, notify: true });
-      const cancel = async (version: number) =>
-        await save({ type: 'cancel', id, version, cancelled: true, notify: true });
+        await save({ type: 'publish', id, version, serviceTypeVersion: 1, notify: true });
+      const cancel = async (cancelVersion = version + 1) =>
+        await save({ type: 'cancel', id, version: cancelVersion, cancelled: true, notify: true });
       const expectDelivery = async (kind: 'publication' | 'cancellation', date: string) => {
         const notices = await recent();
-        expect(notices).toMatchObject([{ kind, planId: id, dates: [date] }]);
+        const duty = { planId: id, dates: [date] };
+        const pending = status === 'pending' && kind === 'publication';
+        expect(notices).toMatchObject([
+          { kind, ...duty },
+          ...(pending ? [{ kind: 'request', ...duty }] : []),
+        ]);
         expect(await deliverNotifications(transport)).toEqual({ sent: 1 });
         expect(messages.at(-1)).toMatchObject({
           to: 'max@example.com',
@@ -8860,21 +8868,33 @@ test.describe('Ministry teams', () => {
       return { db, publishPlan, cancel, expectDelivery, recent, transport, schedule, target };
     }
 
-    test('delivers publication and cancellation for the remaining duty between services', async () => {
-      const { db, publishPlan, cancel, expectDelivery } = await acceptedServices();
-      const now = Date.now();
-      const pastDate = new Date(now - 2 * 86_400_000).toISOString().slice(0, 10);
-      const futureDate = new Date(now + 2 * 86_400_000).toISOString().slice(0, 10);
-      await db.$client.query('UPDATE planner_plan SET date=$1', [pastDate]);
+    for (const status of ['accepted', 'pending'] as const) {
+      test(`delivers publication and cancellation for the remaining ${status} duty`, async () => {
+        const { db, publishPlan, cancel, expectDelivery, recent } = await scheduledServices(status);
+        const now = Date.now();
+        const pastDate = new Date(now - 2 * 86_400_000).toISOString().slice(0, 10);
+        const futureDate = new Date(now + 2 * 86_400_000).toISOString().slice(0, 10);
+        await db.$client.query('UPDATE planner_plan SET date=$1', [pastDate]);
+        expect(await publishPlan()).toBe('ok');
+        await expectDelivery('publication', futureDate);
+        expect(await cancel()).toBe('ok');
+        await expectDelivery('cancellation', futureDate);
+        await db.$client.query("UPDATE planner_plan SET date='2021-03-07'");
+        expect(await recent()).toEqual([]);
+      });
+    }
+
+    test('drops a queued publication when all pending duties have ended', async () => {
+      const { db, publishPlan, recent, transport } = await scheduledServices('pending');
       expect(await publishPlan()).toBe('ok');
-      await expectDelivery('publication', futureDate);
-      expect(await cancel(9)).toBe('ok');
-      await expectDelivery('cancellation', futureDate);
+      await db.$client.query("UPDATE planner_plan SET date='2021-03-07'");
+      expect(await recent()).toEqual([]);
+      expect(await deliverNotifications(transport)).toEqual({ superseded: 1 });
     });
 
     test('omits withdrawn and expired duties from queued plan notices', async () => {
       const { db, publishPlan, cancel, expectDelivery, recent, transport, schedule, target } =
-        await acceptedServices();
+        await scheduledServices('accepted');
       expect(await publishPlan()).toBe('ok');
       const dates = [draft.date, '2099-03-05'];
       expect(await recent()).toMatchObject([{ kind: 'publication', dates }]);
