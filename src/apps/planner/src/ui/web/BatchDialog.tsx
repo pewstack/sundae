@@ -15,7 +15,7 @@ import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { Label } from '@sundae/design-system/components/label';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
-import { UsersIcon } from 'lucide-react';
+import { Repeat2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
@@ -235,12 +235,12 @@ export function BatchDialog(props: Options) {
         <DialogTrigger asChild>
           <Button
             variant="outline"
-            className="border-primary text-primary"
+            className="border-primary text-primary @max-xl/overview:size-control @max-xl/overview:p-0"
             aria-label={label}
             title={label}
           >
-            <UsersIcon aria-hidden="true" />
-            {label}
+            <Repeat2Icon aria-hidden="true" />
+            <span className="@max-xl/overview:hidden">{label}</span>
           </Button>
         </DialogTrigger>
         {guard.confirmation}

@@ -13,7 +13,7 @@ import { Field } from '@sundae/design-system/components/field';
 import { Label } from '@sundae/design-system/components/label';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Textarea } from '@sundae/design-system/components/textarea';
-import { ArrowRightIcon, SendIcon } from 'lucide-react';
+import { MailCheckIcon, SendIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { hasWarnings } from '../../Availability';
@@ -212,9 +212,15 @@ export function MailingDialog(props: Props) {
     <Dialog>
       <DialogTrigger asChild>
         {props.reviewRequests ? (
-          <Button>
-            {t('review_requests')}
-            <ArrowRightIcon aria-hidden="true" />
+          <Button
+            className="group/review"
+            aria-label={t('review_requests')}
+            title={t('review_requests')}
+          >
+            <MailCheckIcon aria-hidden="true" />
+            <span className="hidden @xs/overview:group-only/review:inline @xl/overview:inline">
+              {t('review_requests')}
+            </span>
           </Button>
         ) : (
           <Button

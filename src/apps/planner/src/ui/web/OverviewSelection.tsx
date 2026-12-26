@@ -1,5 +1,6 @@
 import { Button } from '@sundae/design-system/components/button';
-import { XIcon } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@sundae/design-system/components/popover';
+import { ChevronDownIcon, XIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Overview, OverviewActions, PresetAction, SelectablePlan } from '../../contracts';
 import { planTarget, selectionLimit } from '../../contracts';
@@ -30,18 +31,31 @@ function SelectedDates(props: { plans: SelectablePlan[] }) {
       .filter(Boolean)
       .join(' · ');
   });
+  const count = t('plans_selected', { count: plans.length });
+  const summary = `${format.list(dates)} · ${t('all_services')}`;
+  const limit = plans.length === selectionLimit && t('selection_limit', { count: selectionLimit });
   return (
-    <output className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-      <strong className="text-heading-3 text-accent-foreground">
-        {t('plans_selected', { count: plans.length })}
-      </strong>
-      <span className="min-w-0 text-body-sm @lg/overview:border-s @lg/overview:border-border @lg/overview:ps-3">
-        {format.list(dates)} · {t('all_services')}
-      </span>
-      {plans.length === selectionLimit && (
-        <span className="text-caption">{t('selection_limit', { count: selectionLimit })}</span>
-      )}
-    </output>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          aria-label={count}
+          className="min-w-0 px-0 py-0 text-accent-foreground @max-[11rem]/picked:underline"
+        >
+          <span className="grid min-w-0 text-start">
+            <output className="text-label">{count}</output>
+            <span className="truncate text-caption font-normal @max-[11rem]/picked:hidden">
+              {limit || summary}
+            </span>
+          </span>
+          <ChevronDownIcon className="@max-[11rem]/picked:hidden" aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent aria-label={count} data-private="">
+        {limit && <strong>{limit}</strong>}
+        {summary}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -72,11 +86,10 @@ export function OverviewSelection(props: {
   }));
   return (
     <section
-      className="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-accent px-3 py-2 @lg/overview:px-4 @lg/overview:py-3"
+      className="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-accent p-1"
       aria-label={t('plans_selected', { count: plans.length })}
     >
-      <div className="flex min-w-0 flex-auto items-center justify-between gap-1 @lg/overview:justify-start">
-        <SelectedDates plans={selected} />
+      <div className="@container/picked flex min-w-0 flex-1 basis-30 items-center gap-1">
         <Button
           variant="ghost"
           size="icon"
@@ -86,10 +99,11 @@ export function OverviewSelection(props: {
         >
           <XIcon aria-hidden="true" />
         </Button>
+        <SelectedDates plans={selected} />
       </div>
       <div
         key={JSON.stringify(selected.map((plan) => plan.id))}
-        className="flex min-w-0 flex-wrap items-center gap-2 @max-lg/overview:w-full @max-lg/overview:[&>button:not([data-size=icon])]:grow"
+        className="ms-auto flex min-w-0 flex-wrap items-center gap-2 empty:hidden"
       >
         {rights.canEditOrder && selected.length > 1 && (
           <CopySelection plans={selected} actions={actions} enabled={Boolean(overview.canCopy)} />

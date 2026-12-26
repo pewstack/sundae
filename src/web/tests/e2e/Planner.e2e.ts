@@ -2577,13 +2577,19 @@ test.describe('Multi-week planning', () => {
     await next.press('Enter');
     await check.press('Space');
     const bar = page.getByRole('region', { name: '2 plans selected' });
-    await expect(bar).toContainText('Mar 3 and Mar 17 · All service times');
+    await expect(check).toBeFocused();
+    await expect(check).toBeInViewport({ ratio: 1 });
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    await bar.getByRole('button', { name: /2 plans selected/u }).tap();
+    await expect(dialog).toContainText('Mar 3 and Mar 17 · All service times');
+    await page.keyboard.press('Escape');
     await expect(copy).toHaveAttribute('title', 'Copy selected items');
     await expect(rotate).toHaveAttribute('title', 'Rotate volunteers');
     const controls = await Promise.all([
       copy.boundingBox(),
       rotate.boundingBox(),
       primary.boundingBox(),
+      bar.getByRole('button', { name: 'Clear selection' }).boundingBox(),
       bar.getByRole('button', { name: 'Review requests' }).boundingBox(),
     ]);
     for (const box of controls) {

@@ -265,6 +265,19 @@ function Comparison(props: Props) {
             )}
           </OverviewControls>
           <MatrixEditor plans={available} action={editingAction(props)}>
+            {actions && selected.length > 0 && (
+              <OverviewSelection
+                overview={overview}
+                selected={selected}
+                onPreset={props.onPreset}
+                actions={actions}
+                rights={props.rights}
+                onClear={() => {
+                  clear();
+                  navigation.viewport.current?.focus({ preventScroll: true });
+                }}
+              />
+            )}
             {filtered.length ? (
               <OverviewMatrix
                 navigation={navigation}
@@ -286,19 +299,6 @@ function Comparison(props: Props) {
               />
             ) : (
               <EmptyComparison {...props} />
-            )}
-            {actions && selected.length > 0 && (
-              <OverviewSelection
-                overview={overview}
-                selected={selected}
-                onPreset={props.onPreset}
-                actions={actions}
-                rights={props.rights}
-                onClear={() => {
-                  clear();
-                  navigation.viewport.current?.focus();
-                }}
-              />
             )}
           </MatrixEditor>
           {team && <Workloads people={team.people} period={period} />}
