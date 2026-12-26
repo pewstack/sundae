@@ -387,4 +387,5 @@ export async function saveDownload(options: {
     return existing;
   });
   notify();
+  return { savedAt: download.savedAt, manifest: access };
 }

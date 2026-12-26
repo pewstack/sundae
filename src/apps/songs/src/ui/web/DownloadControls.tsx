@@ -8,6 +8,7 @@ import type {
   Collection,
   CollectionDownloads,
   DownloadHost,
+  DownloadManifest,
   SongsActions,
   SongsSnapshot,
 } from '../../contracts';
@@ -148,6 +149,43 @@ export function DownloadStatus(props: { host: DownloadHost; download: Download; 
   );
 }
 
+type Dashboard = Pick<SongsSnapshot, 'charts' | 'preferences' | 'annotations'> & {
+  collection: Collection;
+};
+
+type Refresh = {
+  savedAt: number;
+  manifest: DownloadManifest;
+  base: Dashboard;
+};
+
+function downloadStale(options: { saved: Download; dashboard: Dashboard; refresh?: Refresh }) {
+  const { saved, dashboard, refresh } = options;
+  const { collection, charts, preferences, annotations } = dashboard;
+  // Refresh verifies a new manifest without replacing an open chart. Use it only
+  // for dashboard data that has not changed since the request started.
+  const latest =
+    refresh?.base.collection === collection && refresh.savedAt === saved.savedAt
+      ? refresh
+      : undefined;
+  return changed(saved, {
+    version: latest?.manifest.version ?? collection.version,
+    revisions: latest?.manifest.revisions ?? collection.entries.map((entry) => entry.revisionId),
+    preferences:
+      latest && latest.base.preferences === preferences
+        ? latest.manifest.preferences
+        : displaySettings(latest ? saved.collection : collection, preferences),
+    annotationTokens:
+      latest && latest.base.annotations === annotations
+        ? latest.manifest.annotationTokens
+        : annotations?.map((item) => item.token),
+    attachments:
+      latest && latest.base.charts === charts
+        ? latest.manifest.attachments
+        : downloadFiles(charts).map((item) => item.id),
+  });
+}
+
 export function DownloadControls(props: {
   host: CollectionDownloads;
   collection: Collection;
@@ -160,7 +198,10 @@ export function DownloadControls(props: {
   const [failed, setFailed] = useState(false);
   const { host, collection, snapshot } = props;
   const { id } = collection;
-  const layer = use(AnnotationContext);
+  const annotations = use(AnnotationContext)?.items ?? snapshot.annotations;
+  const { charts, preferences } = snapshot;
+  const dashboard = { collection, charts, preferences, annotations };
+  const [refresh, setRefresh] = useState<Refresh>();
   useEffect(() => {
     async function update() {
       const downloads = await savedCollections(host).catch(() => null);
@@ -175,21 +216,19 @@ export function DownloadControls(props: {
     void update();
     return observeDownloads(update);
   }, [host, id]);
-  const stale =
-    saved &&
-    changed(saved, {
-      version: collection.version,
-      annotationTokens: layer?.items.map((item) => item.token),
-      revisions: collection.entries.map((entry) => entry.revisionId),
-      preferences: displaySettings(collection, snapshot.preferences),
-      attachments: downloadFiles(snapshot.charts).map((item) => item.id),
-    });
+  const stale = saved && downloadStale({ saved, dashboard, refresh });
 
   async function change(remove?: Download) {
     setPending(true);
     setFailed(false);
     try {
-      await (remove ? removeDownload(remove) : saveDownload({ host, id, read: props.read }));
+      if (remove) {
+        await removeDownload(remove);
+        setRefresh(undefined);
+      } else {
+        const result = await saveDownload({ host, id, read: props.read });
+        setRefresh({ ...result, base: dashboard });
+      }
     } catch {
       setFailed(true);
     }
