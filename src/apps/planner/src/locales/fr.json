@@ -486,6 +486,7 @@
     "duty_ended": "Ce service est terminé. Vous pouvez encore retirer une affectation ou supprimer un poste vacant.",
     "saving_team": "Enregistrement du planning…",
     "assign_position": "Pourvoir le poste « {name} »",
+    "assign_action": "Affecter",
     "find_volunteer": "Rechercher un bénévole",
     "available_people": "Disponibles",
     "conflicts": "Conflits",

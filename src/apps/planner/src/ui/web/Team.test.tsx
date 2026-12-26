@@ -290,8 +290,10 @@ describe(ServiceTeam, () => {
     await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 2 confirmed');
     await userEvent.keyboard('{Escape}');
     const rail = page.getByRole('complementary', { name: 'Plan information' });
+    await expect.element(rail.getByText('Production')).not.toBeInTheDocument();
     await rail.getByRole('button', { name: /1 of 3 confirmed/u }).click();
     await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 3 confirmed');
+    await expect.element(rail.getByText('Teams', { exact: true })).not.toBeInTheDocument();
     await screen.rerender(board({ team: { ...team, withdrawOnly: true }, candidates }));
     await expect.element(panel.getByRole('progressbar')).toHaveAccessibleName('1 of 3 confirmed');
     await expect
@@ -311,7 +313,7 @@ describe(ServiceTeam, () => {
     const panel = page.getByRole('tabpanel', { name: 'Teams' });
     await expect.element(panel.getByRole('button', { name: /^Production/u })).toHaveFocus();
     expect(candidates).not.toHaveBeenCalled();
-    const row = panel.getByRole('button', { name: /Slides/u });
+    const row = panel.getByRole('button', { name: /Slides.*Open.*Assign/u });
     row.element().focus();
     await userEvent.keyboard('{Enter}');
     await expect.element(page.getByRole('heading', { name: 'Assign Slides' })).toHaveFocus();
@@ -349,8 +351,11 @@ describe(ServiceTeam, () => {
     await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
     expect(dialog.element().contains(document.activeElement)).toBeTruthy();
     await userEvent.keyboard('{Escape}');
-    await expect.element(page.getByRole('button', { name: /Slides/u })).toHaveFocus();
+    const row = page.getByRole('button', { name: /Slides/u });
+    await expect.element(row).toHaveFocus();
     expect(candidates).toHaveBeenCalledExactlyOnceWith(target);
+    await row.getByText(french.Planner.assign_action).click();
+    await expect.element(dialog).toBeVisible();
     expect(schedule).not.toHaveBeenCalled();
   });
 
@@ -373,6 +378,7 @@ describe(ServiceTeam, () => {
       led: true,
     };
     const screen = await render(board({ ...options, positions: [position] }));
+    await expect.element(page.getByText('Assign', { exact: true })).not.toBeInTheDocument();
     const clear = page.getByRole('button', { name: 'Clear assignment' });
     await expect.element(page.getByRole('radio', { name: /Ben Hall/u })).toBeVisible();
     await expect.element(clear).toBeEnabled();
@@ -382,6 +388,16 @@ describe(ServiceTeam, () => {
     await screen.rerender(board({ ...options, positions: [{ ...position, led: false }] }));
     await expect.element(clear).not.toBeInTheDocument();
     await expect.element(page.getByRole('radio')).not.toBeInTheDocument();
+    const open = { ...slides, teamId: 'team', led: true };
+    const positions = [
+      open,
+      { ...open, id: 'sound', name: 'Sound', led: false },
+      { ...open, id: 'host', name: 'Host', ended: true },
+      { ...open, id: 'keys', name: 'Keys', unlinked: true },
+    ];
+    await screen.rerender(board({ rights, candidates, positions }));
+    await expect.element(page.getByRole('button', { name: /Slides.*Assign/u })).toBeVisible();
+    expect(page.getByText('Assign', { exact: true }).elements()).toHaveLength(1);
   });
 
   it('lets a request sender contact an assigned volunteer without changing the team', async () => {
@@ -662,6 +678,7 @@ describe(ServiceTeam, () => {
     const screen = await render(board({ team, candidates, view: linked }));
     await page.getByRole('radio', { name: 'Grace Park' }).click();
     await screen.rerender(board({ team, view: linked }));
+    await expect.element(page.getByText('Assign', { exact: true })).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Remove Slides' })).toBeVisible();
     await expect.element(page.getByRole('searchbox')).not.toBeInTheDocument();
     await expect.element(page.getByText(messages.Planner.loading_people)).not.toBeInTheDocument();

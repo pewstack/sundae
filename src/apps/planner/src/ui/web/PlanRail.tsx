@@ -117,10 +117,15 @@ function Schedule(props: { plan: Plan; team?: Team; onTime: (id: string) => void
   );
 }
 
-function Coverage(props: { team: Team; onTeams: (group?: string | null) => void }) {
+function Coverage(props: {
+  team: Team;
+  showGroups: boolean;
+  onTeams: (group?: string | null) => void;
+}) {
   const t = useTranslations('Planner');
   const { positions } = props.team;
   const { count, total, open } = staffing(positions);
+  const groups = props.showGroups ? [...teamGroups(positions)] : [];
   return (
     <RailSection title={t('teams_tab')} screenOnly>
       <Button
@@ -134,7 +139,7 @@ function Coverage(props: { team: Team; onTeams: (group?: string | null) => void 
         {total ? t('confirmed', { count, total }) : t('no_positions')}
         {open > 0 && <Badge variant="warning">{t('open_count', { count: open })}</Badge>}
       </Button>
-      {[...teamGroups(positions)].map(([group, entries]) => {
+      {groups.map(([group, entries]) => {
         const coverage = staffing(entries);
         return (
           <Button
@@ -169,6 +174,8 @@ export function PlanRail(props: {
   attachments: AttachmentProps;
   expanded: boolean;
   team?: Team;
+  teamsActive: boolean;
+  serviceId?: string;
   onTeams: (group?: string | null, timeId?: string) => void;
   music: boolean;
 }) {
@@ -198,7 +205,9 @@ export function PlanRail(props: {
           props.onTeams(undefined, id);
         }}
       />
-      {team && !plan.cancelled && <Coverage team={team} onTeams={props.onTeams} />}
+      {team && !plan.cancelled && (!props.teamsActive || props.serviceId) && (
+        <Coverage team={team} showGroups={!props.teamsActive} onTeams={props.onTeams} />
+      )}
       {plan.notes && (
         <RailSection title={t('plan_notes')}>
           <p className="whitespace-pre-wrap">{plan.notes}</p>

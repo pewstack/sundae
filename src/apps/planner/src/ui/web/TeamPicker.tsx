@@ -9,19 +9,19 @@ import {
 import { BellIcon, SendIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { CandidateAction, Plan, TeamPosition } from '../../contracts';
+import type { Plan, TeamPosition } from '../../contracts';
 import { canAssignPosition, canSendForPosition } from '../../permissions';
 import { chronological, slotClock } from '../../Schedule';
 import { dutyTimes, positionGroup } from '../../Volunteers';
 import { DutyEditor } from './DutyFields';
 import { fitPanel } from './PanelLayout';
+import { assignmentLookup, dutyRestriction } from './Team';
 import type { TeamProps } from './Team';
 import { GroupField, Initials, PositionStatus, TeamError } from './TeamControls';
 import { useVolunteerPicker, VolunteerAssignment, VolunteerPicker } from './VolunteerPicker';
 
 type PickerProps = TeamProps & {
   entry: TeamPosition;
-  lookup?: CandidateAction;
   modal: boolean;
   onClose: () => void;
   onVerify: () => Promise<boolean>;
@@ -181,15 +181,6 @@ function PositionSettings(props: PickerProps & { locked: boolean }) {
   );
 }
 
-function dutyRestriction(props: PickerProps) {
-  const { entry, team, plan } = props;
-  if (plan.cancelled) {
-    return 'schedule_locked';
-  }
-  const ended = entry.ended ?? (entry.serviceId && team.endedServiceIds?.includes(entry.serviceId));
-  return team.withdrawOnly || ended ? 'duty_ended' : undefined;
-}
-
 function DutySettings(props: PickerProps) {
   const { entry, plan } = props;
   if (
@@ -253,7 +244,7 @@ function PositionActions(props: PickerProps & { picker: ReturnType<typeof useVol
   const t = useTranslations('Planner');
   const { entry, plan, save } = props;
   const target = { id: plan.id, version: plan.version, positionId: entry.id };
-  const restriction = dutyRestriction(props);
+  const restriction = dutyRestriction(props, entry);
   const locked = Boolean(restriction);
   const { people } = props.picker;
   const canAssign = Array.isArray(people);
@@ -322,20 +313,17 @@ function focusHeading(element: HTMLHeadingElement | null) {
 export function TeamPicker(props: PickerProps) {
   const t = useTranslations('Planner');
   const { entry, plan } = props;
-  const restriction = dutyRestriction(props);
+  const lookup = assignmentLookup(props, entry);
   // Keep the search and choice when a resize replaces the panel with a dialog.
-  const canAssign = !entry.unlinked && canAssignPosition(props.rights, entry.led);
   const picker = useVolunteerPicker({
-    lookup: !canAssign || restriction || props.save.stale ? undefined : props.lookup,
+    lookup,
     target: { id: plan.id, version: plan.version, positionId: entry.id },
     team: props.team,
     onVerify: props.onVerify,
     current: entry.status === 'declined' ? undefined : entry.volunteer?.userId,
   });
   const title =
-    canAssign && !restriction && entry.status === 'open'
-      ? t('assign_position', { name: entry.name })
-      : entry.name;
+    lookup && entry.status === 'open' ? t('assign_position', { name: entry.name }) : entry.name;
   const times = dutyTimes(chronological(plan.times), {
     ...entry,
     teamCalls: props.team.teamCalls,

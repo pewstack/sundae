@@ -486,6 +486,7 @@
     "duty_ended": "Passet har avslutats. Du kan fortfarande ta bort en tilldelning eller en ledig uppgift.",
     "saving_team": "Sparar schemat…",
     "assign_position": "Tillsätt rollen {name}",
+    "assign_action": "Tilldela",
     "find_volunteer": "Sök volontär",
     "available_people": "Tillgängliga",
     "conflicts": "Konflikter",

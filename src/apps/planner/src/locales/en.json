@@ -486,6 +486,7 @@
     "duty_ended": "This duty has ended. You can still clear an assignment or remove a vacant position.",
     "saving_team": "Saving schedule…",
     "assign_position": "Assign {name}",
+    "assign_action": "Assign",
     "find_volunteer": "Find a volunteer",
     "available_people": "Available",
     "conflicts": "Conflicts",

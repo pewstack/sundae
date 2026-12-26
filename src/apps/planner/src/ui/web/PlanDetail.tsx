@@ -288,6 +288,7 @@ function PlanPanels(props: Panels) {
     plan,
     team,
     save,
+    lookup: props.candidates,
     rights: props.rights,
     onRefresh: props.onRefresh,
   };
@@ -328,6 +329,8 @@ function PlanPanels(props: Panels) {
         attachments={props.attachments()}
         expanded={props.expanded}
         team={team}
+        teamsActive={panel === 'teams'}
+        serviceId={props.service.selected}
         music={Boolean(props.music)}
         onTeams={(group, timeId) => {
           editor.leave(() => {
@@ -436,7 +439,6 @@ function PlanPanels(props: Panels) {
           {...staffing}
           entry={entry}
           modal={props.rail.modal}
-          lookup={props.candidates}
           onVerify={props.onVerify}
           onClose={() => {
             props.onPosition();

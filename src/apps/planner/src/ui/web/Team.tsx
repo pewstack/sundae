@@ -19,6 +19,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
   CallRules,
+  CandidateAction,
   DutyScope,
   Ministry,
   Plan,
@@ -26,6 +27,7 @@ import type {
   Team,
   TeamPosition,
 } from '../../contracts';
+import { canAssignPosition } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { slotClock } from '../../Schedule';
 import { attendsTime, serviceScope, sameServices, positionGroup } from '../../Volunteers';
@@ -44,9 +46,31 @@ export type TeamProps = {
   rights: PlannerRights;
   plan: Plan;
   team: Team;
+  lookup?: CandidateAction;
   save: ReturnType<typeof useTeamChange>;
   onRefresh: () => void;
 };
+
+export function dutyRestriction(props: TeamProps, entry: TeamPosition) {
+  if (props.plan.cancelled) {
+    return 'schedule_locked';
+  }
+  const { team } = props;
+  const ended = entry.ended ?? (entry.serviceId && team.endedServiceIds?.includes(entry.serviceId));
+  return team.withdrawOnly || ended ? 'duty_ended' : undefined;
+}
+
+export function assignmentLookup(props: TeamProps, entry: TeamPosition) {
+  if (
+    props.save.stale ||
+    entry.unlinked ||
+    !canAssignPosition(props.rights, entry.led) ||
+    dutyRestriction(props, entry)
+  ) {
+    return undefined;
+  }
+  return props.lookup;
+}
 
 function defaultsPresent(
   team: Team,
@@ -249,6 +273,7 @@ function PositionRow(props: {
   plan: Plan;
   entry: TeamPosition;
   selected: boolean;
+  canAssign: boolean;
   onSelect: (id: string) => void;
 }) {
   const t = useTranslations('Planner');
@@ -271,7 +296,7 @@ function PositionRow(props: {
         }}
       >
         {name && <Initials name={name} />}
-        <span className="grid min-w-0 gap-1">
+        <span className="grid min-w-0 flex-1 gap-1">
           <span className="flex flex-wrap items-baseline gap-x-2 text-body-sm">
             {entry.name}
             {entry.seat && ` · ${entry.seat}`}
@@ -286,10 +311,15 @@ function PositionRow(props: {
             </span>
           </span>
           {name && <strong className="text-heading-4 text-heading">{name}</strong>}
-          <span className="flex flex-wrap gap-1">
+          <span className="flex flex-wrap items-center gap-1">
             <PositionStatus entry={entry} />
             {entry.signup && <Badge variant="info">{t('signup_sheet')}</Badge>}
             {entry.seekingCover && <Badge variant="info">{t('seeking_cover')}</Badge>}
+            {props.canAssign && (
+              <span className="ms-auto text-button-sm text-primary underline underline-offset-4">
+                {t('assign_action')}
+              </span>
+            )}
           </span>
         </span>
       </Button>
@@ -305,6 +335,7 @@ function PositionGroup(props: {
   entries: TeamPosition[];
   selected?: TeamPosition;
   disabled: boolean;
+  canAssign: (entry: TeamPosition) => boolean;
   focus?: TeamFocus;
   onAdd?: (button: HTMLButtonElement) => void;
   onSelect: (id: string) => void;
@@ -374,6 +405,7 @@ function PositionGroup(props: {
             plan={props.plan}
             entry={entry}
             selected={entry.id === props.selected?.id}
+            canAssign={entry.status === 'open' && props.canAssign(entry)}
             onSelect={props.onSelect}
           />
         ))}
@@ -435,6 +467,7 @@ export function ServiceTeam(
             entries={entries}
             selected={props.selected}
             disabled={props.save.disabled}
+            canAssign={(entry) => !props.save.pending && Boolean(assignmentLookup(props, entry))}
             focus={props.focus?.group === group ? props.focus : undefined}
             onSelect={props.onSelect}
             onAdd={
