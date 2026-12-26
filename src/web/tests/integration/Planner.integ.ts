@@ -7264,15 +7264,17 @@ test.describe('Ministry teams', () => {
         ),
       ).toBe('ok');
       const positionId = board.find((row) => row.seat === 2)?.id;
-      const sheet = { type: 'sheet', id: draft.id, version: 4, positionId, open: true };
-      expect(await schedule(sheet)).toBe('ok');
+      const openSheet = { type: 'sheet', id: draft.id, version: 4, positionId, open: true };
+      expect(await schedule(openSheet)).toBe('ok');
       const token = (await changeCalendar({ ...viewer, operation: 'generate' })) ?? '';
       const feed = await readCalendar(db, token);
       expect(feed?.events.length).toBeGreaterThan(0);
       const accepted = await readPersonalSchedule(viewer);
       expect(accepted?.duties).toMatchObject([{ requestId, status: 'accepted' }]);
-      const notices = async () =>
-        (await db.$client.query('SELECT * FROM planner_notice ORDER BY id')).rows;
+      const notices = async () => {
+        const result = await db.$client.query('SELECT * FROM planner_notice ORDER BY id');
+        return result.rows;
+      };
       const before = await notices();
 
       expect(await save(5)).toBe('reschedule_blocked');
