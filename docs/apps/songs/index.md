@@ -71,6 +71,18 @@ A score or recording stays in its original key. Changing the band’s key moves 
 
 Every collection using this version shows the same items. Making a collection private leaves the original library material available to its readers. Publishing another revision leaves the files with the earlier one. Add the parts that still apply to the new revision. To withdraw an item, use the trash button beside its name in the library and confirm **Remove**. This affects every appearance of that version. Restore archived songs before editing their files.
 
+## Practice a passage
+
+Open an arrangement, a collection entry or **Stage mode**. The practice controls sit above the chart. With a [downloaded collection](#download-a-collection-for-offline-use), you can also practice offline.
+
+1. Choose a **Recording** by name and sounding key. Matching keys appear first. Choose **Play recording** to load the take. Use **Pause recording** or move the position slider to find your entrance. The recording keeps its original pitch and speed.
+2. Open **Passage loop** beside the slider. Seek to the start and choose **A**. Move at least a quarter second forward and choose **B**. Choose **Save loop** to return to A. Press play if paused.
+3. To adjust either point, move the slider, select **A** or **B** again and save. Seeking outside the loop suspends it. Choose **Save loop** to repeat it again or **Clear loop** to remove the points.
+
+Songs remembers one loop per recording for your account and church in this browser. The next time you play that take, it starts at A. Clearing site data removes the saved points.
+
+Choose **Metronome** for a click and a visible beat number, even without a recording. The first beat is accented. The click starts at the chart tempo and counts the top number of the meter, falling back to four beats for unrecognized meters. Enter a temporary tempo from 30 to 300 bpm. The click runs independently of the recording. Changing songs or entering or leaving stage mode stops both and restores the chart tempo.
+
 ## Mark your part
 
 Anyone with read access can add private marks in the library, a collection or **Stage mode**.

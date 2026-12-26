@@ -30,6 +30,7 @@ import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collec
 import { DownloadControls } from './DownloadControls';
 import { updateDownloadedAnnotations } from './DownloadStore';
 import { LibraryIndex } from './LibraryIndex';
+import { RecordingContext } from './Practice';
 import { SaveError, SaveErrorContext } from './SaveError';
 import { CopyLink } from './SongActions';
 import { SongDetail } from './SongDetail';
@@ -346,7 +347,9 @@ function SongsContext(props: {
             })
           }
         >
-          <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
+          <RecordingContext value={downloads}>
+            <SaveErrorContext value={props.error}>{props.children}</SaveErrorContext>
+          </RecordingContext>
         </AnnotationLayer>
       </SongLookupContext>
     </SongsActivityContext>
@@ -620,7 +623,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
           {loading && <LoadingSongs error={error} onRefresh={refresh} />}
           {active && (
             <div
-              key={`${collection?.id}:${active.id}:${active.song.revisionId}:${active.song.version}`}
+              key={`${collection?.id}:${selected?.id}:${active.id}:${active.song.revisionId}:${active.song.version}`}
               className={cn(
                 page
                   ? 'min-w-0 @3xl:contents'

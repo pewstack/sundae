@@ -283,9 +283,9 @@ export async function saveDownload(options: {
       if (item.source.kind === 'link') {
         throw new Error('Online only');
       }
-      return await host.file(item.source.objectKey, {
-        revisionId: item.revisionId,
-        pin: { collectionId: id, entryId },
+      return await host.file({
+        key: item.source.objectKey,
+        chart: { revisionId: item.revisionId, pin: { collectionId: id, entryId } },
       });
     },
   });

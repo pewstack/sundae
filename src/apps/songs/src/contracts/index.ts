@@ -282,5 +282,5 @@ export type DownloadHost = {
 export type CollectionDownloads = DownloadHost & {
   scope: DownloadScope;
   prepare: (assets: string[]) => Promise<void>;
-  file: (key: string, chart: ChartTarget) => Promise<Blob>;
+  file: (options: { key: string; chart: ChartTarget; signal?: AbortSignal }) => Promise<Blob>;
 };

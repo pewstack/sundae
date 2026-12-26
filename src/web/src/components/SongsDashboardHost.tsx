@@ -76,10 +76,11 @@ export function SongsDashboardHost(props: {
         ...downloadHost,
         scope: props.fileScope,
         prepare: prepareReader,
-        file: async (key, chart) => {
+        file: async ({ key, chart, signal }) => {
           const response = await fetch(files.getUrl(key, chart), {
             cache: 'no-store',
             redirect: 'error',
+            signal,
           });
           if (!response.ok) {
             throw new Error('Attachment unavailable');

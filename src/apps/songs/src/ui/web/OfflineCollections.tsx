@@ -19,6 +19,7 @@ import {
   savedCollections,
 } from './DownloadStore';
 import { PersonalControls } from './PersonalControls';
+import { Practice, RecordingContext } from './Practice';
 import { PrivateChart } from './PrivateChart';
 import { Credits } from './SongActions';
 import { SongAttachments } from './SongAttachments';
@@ -27,6 +28,7 @@ import { Stage } from './Stage';
 function SavedChart(props: { download: Download; entry?: string; onSelect: (id: string) => void }) {
   const t = useTranslations('Songs');
   const { download, onSelect } = props;
+  const [stage, setStage] = useState(false);
   // Hold the order and pins for this reading session. A background check can withdraw
   // a file or the entire collection, but a revision change must not turn a page.
   const [session, setSession] = useState(() => ({
@@ -87,6 +89,8 @@ function SavedChart(props: { download: Download; entry?: string; onSelect: (id: 
             <p className="text-label text-primary">{t('part', { shapes, capo, key })}</p>
           </div>
           <Stage
+            open={stage}
+            onOpenChange={setStage}
             key={id}
             items={items}
             selected={id}
@@ -108,6 +112,7 @@ function SavedChart(props: { download: Download; entry?: string; onSelect: (id: 
           canEdit={false}
           performanceKey={key}
         />
+        {!stage && <Practice key={id} song={song} performanceKey={key} />}
         <PrivateChart
           target={{
             revisionId: song.revisionId,
@@ -242,14 +247,16 @@ export function OfflineCollections(props: { host: DownloadHost }) {
             items={current.annotations}
             onSave={async (edit) => await queueAnnotation(host, current, edit)}
           >
-            <SavedChart
-              key={current.collection.id}
-              download={current}
-              entry={view.entry}
-              onSelect={(id) => {
-                select(current.collection.id, id);
-              }}
-            />
+            <RecordingContext value={current}>
+              <SavedChart
+                key={current.collection.id}
+                download={current}
+                entry={view.entry}
+                onSelect={(id) => {
+                  select(current.collection.id, id);
+                }}
+              />
+            </RecordingContext>
           </AnnotationLayer>
         </>
       )}
