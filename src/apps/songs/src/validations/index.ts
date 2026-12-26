@@ -55,6 +55,8 @@ export const chartTargetSchema = z.strictObject({
   pin: z.strictObject({ collectionId: id, entryId: id }).optional(),
 }) satisfies z.ZodType<ChartTarget>;
 
+export const pendingRevisionsSchema = z.array(id).max(maxCollectionEntries);
+
 const coordinate = z.int().min(0).max(10_000);
 const point = z.tuple([coordinate, coordinate]);
 const color = z.enum(colors);

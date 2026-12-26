@@ -34,6 +34,7 @@ import {
 } from '../index';
 import { ownedAnnotations, readAnnotations } from './Annotations';
 import { readAttachments } from './Attachments';
+import { readableLibraryRevisions } from './CanReadChart';
 import { canClaimCollection } from './CollectionOwnership';
 import { readUsage } from './Usage';
 
@@ -513,7 +514,7 @@ export async function readSongs(
 
 // Check one saved collection without sending chart text or unrelated preferences.
 export async function readDownloadManifest(
-  options: Reader & { db: Database; collectionId: string },
+  options: Reader & { db: Database; collectionId: string; pendingRevisions?: string[] },
 ) {
   const { db, churchId, collectionId, userId } = options;
   return await db.transaction(
@@ -523,19 +524,37 @@ export async function readDownloadManifest(
       if (!collection || collection.id !== collectionId) {
         return null;
       }
-      const revisions = [...new Set(collection.entries.map((item) => item.revisionId))];
-      const attachments = await readAttachments({ db: tx, churchId, revisionIds: revisions });
+      const entries = new Map(collection.entries.map((item) => [item.revisionId, item.id]));
+      const revisions = [...entries.keys()];
+      // Changing a pin does not withdraw library access to the original publication.
+      const requested = new Set(options.pendingRevisions);
+      const unpinned = [...requested].filter((id) => !entries.has(id));
+      const library = await readableLibraryRevisions({ ...options, db: tx, ids: unpinned });
+      const accessible = [...revisions, ...library.map(({ id }) => id)];
+      const attachments = await readAttachments({ db: tx, churchId, revisionIds: accessible });
+      const annotationTargets = accessible
+        .filter((id) => requested.has(id))
+        .map((revisionId) => {
+          const entryId = entries.get(revisionId);
+          return {
+            chart: entryId ? { revisionId, pin: { collectionId, entryId } } : { revisionId },
+            pdfs: (attachments.get(revisionId) ?? [])
+              .filter((item) => item.source.kind === 'pdf')
+              .map((item) => item.id),
+          };
+        });
       const preferences = await readPreferences({ db: tx, churchId, userId });
       const tokens = await tx
         .select({ token: annotation.token })
         .from(annotation)
         .where(ownedAnnotations(options, revisions));
       return {
+        annotationTargets: options.pendingRevisions ? annotationTargets : undefined,
         annotationTokens: tokens.map((item) => item.token),
         version: collection.version,
         preferences: displaySettings(collection, preferences),
         revisions,
-        attachments: [...attachments.values()].flat().map((item) => item.id),
+        attachments: revisions.flatMap((id) => attachments.get(id) ?? []).map((item) => item.id),
       };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },

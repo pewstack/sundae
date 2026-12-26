@@ -154,13 +154,13 @@ export async function updateDownloadedAnnotations(host: CollectionDownloads, edi
 
 async function recheck(host: DownloadHost, previous: Download) {
   const { scope, collection } = previous;
-  const access = await host.check({ scope, collection: collection.id });
+  const pendingRevisions = [...new Set(previous.pending?.map((edit) => edit.chart.revisionId))];
+  const access = await host.check({ scope, collection: collection.id, pendingRevisions });
   if (typeof access === 'string') {
     await updateSaved(previous);
     return;
   }
   const next = reconcile(previous, access);
-  // Never send a queued edit under another account or silently change its pin.
   if (next.pending?.length && !previous.conflict && host.account() === scope.userId) {
     while (next.pending.length) {
       const [edit] = next.pending;
@@ -174,6 +174,11 @@ async function recheck(host: DownloadHost, previous: Download) {
         break;
       }
       next.pending.shift();
+      if (!edit.chart.pin) {
+        next.annotations = next.annotations?.filter(
+          (item) => item.revisionId !== edit.chart.revisionId || item.token !== edit.token,
+        );
+      }
     }
   }
   if (

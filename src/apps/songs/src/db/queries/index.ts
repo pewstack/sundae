@@ -1,3 +1,4 @@
+export { pendingRevisionsSchema } from '../../validations';
 export { saveAnnotation } from './Annotations';
 export { canReadSongFile, changeSongAttachment } from './Attachments';
 export { canReadChart } from './CanReadChart';

@@ -1,5 +1,5 @@
 import type { DbExecutor } from '@sundae/libs/db';
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { chartTargetSchema } from '../../validations';
 import {
   songArrangementTable as arrangement,
@@ -8,6 +8,33 @@ import {
   songRevisionTable as revision,
   songTable as song,
 } from '../index';
+
+export async function readableLibraryRevisions(options: {
+  db: DbExecutor;
+  churchId: string;
+  canEdit: boolean;
+  ids: string[];
+}) {
+  const { db, churchId, canEdit, ids } = options;
+  if (!ids.length) {
+    return [];
+  }
+  return await db
+    .select({ id: revision.id })
+    .from(revision)
+    .innerJoin(
+      arrangement,
+      and(eq(revision.churchId, arrangement.churchId), eq(revision.arrangementId, arrangement.id)),
+    )
+    .innerJoin(song, and(eq(arrangement.churchId, song.churchId), eq(arrangement.songId, song.id)))
+    .where(
+      and(
+        eq(revision.churchId, churchId),
+        inArray(revision.id, ids),
+        canEdit ? undefined : eq(song.archived, false),
+      ),
+    );
+}
 
 /**
  * Rechecks the displayed revision without fetching the chart or changing the rehearsal.
@@ -48,20 +75,6 @@ export async function canReadChart(options: {
     return Boolean(match);
   }
 
-  const [match] = await db
-    .select({ id: revision.id })
-    .from(revision)
-    .innerJoin(
-      arrangement,
-      and(eq(revision.churchId, arrangement.churchId), eq(revision.arrangementId, arrangement.id)),
-    )
-    .innerJoin(song, and(eq(arrangement.churchId, song.churchId), eq(arrangement.songId, song.id)))
-    .where(
-      and(
-        eq(revision.churchId, churchId),
-        eq(revision.id, revisionId),
-        canEdit ? undefined : eq(song.archived, false),
-      ),
-    );
+  const [match] = await readableLibraryRevisions({ db, churchId, canEdit, ids: [revisionId] });
   return Boolean(match);
 }

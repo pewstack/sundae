@@ -314,6 +314,8 @@ export type DownloadScope = { userId: string; organizationId: string; churchId: 
 
 export type DownloadManifest = {
   annotationTokens?: string[];
+  /** Accessible targets for queued edits, including versions outside the collection. */
+  annotationTargets?: { chart: ChartTarget; pdfs: string[] }[];
   version: number;
   preferences: Preferences;
   revisions: string[];
@@ -331,6 +333,7 @@ export type DownloadHost = {
   check: (options: {
     scope: DownloadScope;
     collection: string;
+    pendingRevisions?: string[];
     preparing?: boolean;
   }) => Promise<DownloadAccess>;
 };
