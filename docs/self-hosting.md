@@ -52,32 +52,11 @@ Nothing in the stack schedules the reset. Add a daily cron entry on the host, re
 
 ## Bring your own services
 
-Nothing ties the app to the bundled containers. Point `S3_STORAGE_ENDPOINT`, `S3_STORAGE_REGION`, `S3_STORAGE_BUCKET` and the two keys at AWS S3, Cloudflare R2, MinIO or any other S3-compatible service, set `S3_STORAGE_FORCE_PATH_STYLE=false` for AWS and R2, and clear `COMPOSE_PROFILES` so the bundled `storage` and `storage-init` services are left out. The same holds for `DATABASE_URL` and a managed PostgreSQL. The [backend comparison](/architecture#choosing-a-backend) weighs the usual candidates.
+Nothing ties the app to the bundled containers. Point `S3_STORAGE_ENDPOINT`, `S3_STORAGE_REGION`, `S3_STORAGE_BUCKET` and the two keys at AWS S3, Cloudflare R2, MinIO or any other S3-compatible service, set `S3_STORAGE_FORCE_PATH_STYLE=false` for AWS and R2, and clear `COMPOSE_PROFILES` so the bundled `storage` and `storage-init` services are left out. The [backend comparison](/architecture#choosing-a-backend) weighs the usual candidates.
 
-With both external, the deployment needs only the `web` service. The image already ships pre-built, so there is nothing left to `build`:
+If PostgreSQL is external too, use [`docker-compose.prod-slim.yml`](https://github.com/pewstack/sundae/blob/main/docker-compose.prod-slim.yml). It runs only the prebuilt `web` image and builds `DATABASE_URL` from the `POSTGRES_*` settings, including `POSTGRES_HOST`.
 
-```yaml
-services:
-  web:
-    image: ghcr.io/pewstack/sundae:${WEB_IMAGE_TAG:-latest}
-    restart: unless-stopped
-    ports:
-      - '${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000'
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@${POSTGRES_HOST:?set POSTGRES_HOST}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?set POSTGRES_DB}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-}
-      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL}
-      STORAGE_DRIVER: s3
-      S3_STORAGE_ACCESS_KEY_ID: ${S3_STORAGE_ACCESS_KEY_ID:?set S3_STORAGE_ACCESS_KEY_ID}
-      S3_STORAGE_SECRET_ACCESS_KEY: ${S3_STORAGE_SECRET_ACCESS_KEY:?set S3_STORAGE_SECRET_ACCESS_KEY}
-      S3_STORAGE_ENDPOINT: ${S3_STORAGE_ENDPOINT:?set S3_STORAGE_ENDPOINT}
-      S3_STORAGE_REGION: ${S3_STORAGE_REGION:-us-east-1}
-      S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-sundae}
-```
-
-Put the `web` container on whatever network your reverse proxy already uses instead of publishing its port, and drop the `ports` block.
+The slim file publishes no host port. Put your reverse proxy on the same Docker network as `web` and forward requests to `http://web:3000`. For a proxy running on the host, add a `127.0.0.1:3000:3000` port mapping for `web` in a Compose override and forward to `http://127.0.0.1:3000`.
 
 ### Skip object storage entirely
 

@@ -430,7 +430,7 @@
     "published": "Publicerad",
     "publish": "Publicera plan",
     "republish": "Publicera på nytt",
-    "publish_hint": "Medlemmar med tillgång till Planering ser ordningen, alla tider och alla anteckningar. Ackordblad kräver även tillgång till Sånger.",
+    "publish_hint": "Läsarna ser ordningen, tiderna och delade anteckningar. Bara aktiva teammedlemmar ser sitt teams anteckningar. Privata samordnaranteckningar stannar i utkastet. Ackordblad kräver tillgång till Sånger. Aviseringar är valfria.",
     "songs_review_required": "Förhandsvisningen döljer ändringar i avsnittsordningen eller repetitionslänkarna. Be en publicerare med tillgång till Sånger att granska och publicera planen.",
     "published_by": "Publicerad av {author} · {date}",
     "review": "Granska ändringar",

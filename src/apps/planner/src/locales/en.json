@@ -430,7 +430,7 @@
     "published": "Published",
     "publish": "Publish plan",
     "republish": "Republish plan",
-    "publish_hint": "Members with Planner access will see this order, all times and all notes. Charts also require Songs access.",
+    "publish_hint": "Readers see the order, times and shared notes. Only active team members see their team’s notes. Private coordinator notes stay in the draft. Charts require Songs access. Notifications are optional.",
     "songs_review_required": "This preview hides changes to the section order or rehearsal links. Ask a publisher with Songs access to review and publish the plan.",
     "published_by": "Published by {author} · {date}",
     "review": "Review changes",

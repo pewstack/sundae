@@ -103,11 +103,7 @@ export function Review(props: {
       className="grid gap-3 print:hidden"
     >
       <Summary lines={lines.length ? lines : [t('unchanged')]} heading={t('review')} />
-      {props.needsSongsAccess ? (
-        <Alert variant="warning">{t('songs_review_required')}</Alert>
-      ) : (
-        <p className="text-body-sm text-subtle-foreground">{t('publish_hint')}</p>
-      )}
+      {props.needsSongsAccess && <Alert variant="warning">{t('songs_review_required')}</Alert>}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={props.onClose}>
           {t('back_to_draft')}

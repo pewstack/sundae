@@ -75,7 +75,7 @@ export const appMenus = {
   planner: {
     path: '/planner',
     sections: [
-      { id: 'plans', appId: 'planner', labelTransKey: 'Planner.plans', path: '/planner' },
+      { id: 'services', appId: 'planner', labelTransKey: 'Planner.services', path: '/planner' },
       {
         id: 'templates',
         appId: 'planner',

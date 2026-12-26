@@ -430,7 +430,7 @@
     "published": "Publié",
     "publish": "Publier le plan",
     "republish": "Republier le plan",
-    "publish_hint": "Les membres ayant accès à Planification verront le déroulement, tous les horaires et toutes les notes. Les grilles nécessitent aussi l’accès aux chants.",
+    "publish_hint": "Les lecteurs voient le déroulement, les horaires et les notes partagées. Seuls les membres actifs voient les notes de leur équipe. Les notes privées des coordinateurs restent dans le brouillon. Les grilles nécessitent l’accès à Chants. Les notifications sont facultatives.",
     "songs_review_required": "Cet aperçu masque les modifications de l’ordre des sections ou des liens de répétition. Demandez à une personne autorisée à publier et ayant accès à Chants de vérifier et de publier le plan.",
     "published_by": "Publié par {author} · {date}",
     "review": "Vérifier les modifications",

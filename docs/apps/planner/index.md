@@ -37,7 +37,7 @@ For narrower scheduling access, start with the same three read permissions. Give
 
 [Songs](../songs/index.md) has its own permissions. Musicians who need charts and rehearsal links need **Song library → Read**. Adding library music to plans also requires order editing access.
 
-Church admins and organization owners and admins have all permissions. Upgrading preserves the abilities of existing editors, coordinators and publishers. Review each role if you want to narrow its access.
+Church admins and organization owners and admins have all permissions. Review each role if you want to narrow its access.
 
 Check the church in the header before editing or sharing. Permissions can differ by church. Member links require sign-in. Keep your [private calendar URL](#calendar) secret.
 
@@ -62,8 +62,8 @@ Church administrators and organization owners and administrators can open **Serv
 
 ## Find a plan
 
-1. In **Services**, choose **Upcoming**, **Past** or, with draft read access, **Archived**. Filter by **Service type** or search **Title or series** with Enter. Expand a service type to see its plans. If nothing matches, choose **Clear filters**.
-2. Select a marked day for an agenda of service starts, rehearsals, arrivals, setup and teardown across all results. Each event appears on its local date. An empty day leaves the list available. On a phone, use the date button, then choose an event or **Show plans**.
+1. In **Services**, choose **Agenda** for a list or **Calendar** to browse by day. In either view, use **Plan dates** to select **Upcoming**, **Past** or, with draft read access, **Archived**. Filter by **Service type** or enter a **Title or series** and press Enter. In **Agenda**, choose **Search plans** to reveal the search field. If nothing matches, choose **Clear filters**.
+2. In **Calendar**, expand a service type to see its plans or select a marked day for an agenda of service starts, rehearsals, arrivals, setup and teardown across all results. Each event appears on its local date. An empty day leaves the list available. On a phone, use the date button, then choose an event or **Show plans**.
 3. Open a row or choose an agenda service to select its start time. The date arrows move between plans of the same type. Toggle **Plan information** for times, notes, details, resources and, for coordinators, team counts.
 
 **By keyboard**, Tab to the calendar. Left and Right move by day, Up and Down by week. Home and End jump to the first and last day of the week. Page Up and Page Down move by month, or by year with Shift.
@@ -75,8 +75,9 @@ Search text, series and season stay out of shared links. Back restores recent fi
 ## Prepare Sunday
 
 1. In **Services**, choose **New service type** for your first service. Enter the name, usual start, venue and **Service time zone**. Change defaults later under **Service types**.
-2. Choose **New plan** or the plus beside a service type. Check the date, venue and time zone. Add services, rehearsals, arrivals, setup and teardown with lengths and optional labels. Keep at least one service on the plan date. Use **Start date** to put another service on Saturday evening or Monday morning. Two days can have the same start time. All dates move with the plan. A signed day offset in a picker or template is relative to the plan date.
-3. Add the title, series, season, theme, scripture, speaker, worship leader and notes you want at every time. Typing a name sends no request. Choose **Save draft** to share with everyone who has draft read access. Use **More actions → Edit plan** for later changes.
+2. Choose **New plan → One date** or use the plus beside a service type in **Calendar**. Under **Start from**, choose **Blank plan** for the service type’s defaults, **Previous plan** or **Template**. Check the service date and add an optional title.
+3. Expand **More details and schedule** to check the venue and time zone. Add services, rehearsals, arrivals, setup and teardown with lengths and optional labels. Keep at least one service on the plan date. Use **Start date** to put another service on Saturday evening or Monday morning. Two days can have the same start time. All dates move with the plan. A signed day offset in a picker or template is relative to the plan date.
+4. Add the series, season, theme, scripture, speaker, worship leader and notes you want at every time. Typing a name sends no request. Choose **Create draft** to share the plan with people who have draft access. For later changes, choose **More actions → Edit plan**, then **Save draft**.
 
 ### Build the order
 
@@ -134,13 +135,13 @@ Plan copies, templates and repeated plans keep file versions and remap item and 
 
 People with draft read access see **Draft** before first publication, **Published** when the draft matches the approved copy and **Unpublished changes** when they differ. People without draft access always see the latest publication. Cancellation and staffing counts are separate.
 
-::: warning Review every note
-Publishing makes plan and item notes visible to readers, including music and technical notes. Check names and links, and keep confidential information elsewhere.
+::: warning Check who can see each note
+Everyone who can open the published plan sees the order, times and original plan and item notes, including music, technical and transition notes. They also see [categorized notes](#categorized-notes) marked **All plan readers**. Only active members of a linked team see that team’s notes. Notes marked **Private to coordinators** stay in the draft. Charts require Songs access.
 :::
 
 1. Choose **Member preview**. Focus moves to **Review changes**. Check all times, cues, linked leaders and keys. Preview and the member copy omit Teams. Choose **Back to draft** to correct anything.
-2. A publisher chooses **Publish plan** and confirms. Adding, changing or removing a section sequence or rehearsal link requires Songs access to publish. If the plan or a leader changed during review, refresh and review again.
-3. Check the publisher and time. Select a service time, then **Share plan → Copy link** or **Copy summary and link**. If needed, copy the selected text manually. Share only with authorized members. Publishing sends no notifications.
+2. A publisher chooses **Publish plan** or **Republish plan**. Before confirming, select **Notify invited and confirmed volunteers** if you want to send a notice. Notifications are off by default. Adding, changing or removing a section sequence or rehearsal link requires Songs access to publish. If the plan or a leader changed during review, refresh and review again.
+3. Check the publisher and time. Select a service time, then **Share plan → Copy link** or **Copy summary and link**. If needed, copy the selected text manually. Share only with authorized members.
 4. After rehearsal, choose **Open draft**, change a song from D to E and save. **More actions → View published plan** still shows D. Return to the draft, review **Member preview**, then confirm **Republish plan**. The same link now shows E. Ask players to refresh open charts, read **Latest changes** and replace old printouts.
 
 For an approved paper copy, open the published plan. From **Order** or **Music**, choose **Print full order**. Check the date, time zone, publication details and page breaks in A4 or Letter preview.
@@ -227,7 +228,7 @@ Each suggestion explains what gave that volunteer priority over the next match, 
 ### Open a signup sheet {#signup}
 
 1. In **Teams**, select an open or declined ministry position and choose **Open for signup**. You need permission to assign volunteers to that team. Repeat for each place you want to offer. Custom positions and labels have no qualification list and stay under coordinator control.
-2. Volunteers with Planner read access can see eligible places under **My schedule → Signup sheet**, even before publication. Review the venue, local service times and calls. **Sign up** confirms all the listed times immediately. The first successful signup takes the place. If it changed while you were looking, refresh your schedule.
+2. Volunteers with Planner read access can see eligible places under **My schedule → Browse open positions**, even before publication. Review the venue, local service times and calls. **Sign up** confirms all the listed times immediately. The first successful signup takes the place. If it changed while you were looking, refresh your schedule.
 3. Choose **Close signup** in **Teams** to remove an offer. Filling the place, changing its duties or venue, switching service types, cancelling or archiving the plan also closes it. If someone declined, their reply remains visible until the assignment changes. **Suggested replacements** lists qualified alternatives without warnings. You can still review conflicts and assign someone directly.
 
 Signup and substitute searches require a future service start and active team membership with the right qualification. Planner checks availability again when you confirm, including calls, overlaps, serving preferences and shared conflicts. A volunteer who just declined the position is excluded. Ask a coordinator to review exceptions.
@@ -264,17 +265,17 @@ If a reply, permission or conflict changes while you review, refresh the plan an
 
 ### Answer a request and set availability
 
-In **Planner → My schedule**, check the team, position, venue, local times and warnings. Only the assigned account can **Accept** or **Decline** a pending request. To give up a confirmed place, choose **Withdraw acceptance**, optionally enter a reason and choose **Confirm withdrawal**. Declines and withdrawals notify coordinators. An optional reason of up to 500 characters is visible in the position to people with assignment or request access. Planner leaves it out of messages, calendar events and signup sheets. Requests stay visible through the last duty, even a rehearsal after the service.
+In **Planner → My schedule**, find the request under **Needs your reply**. Check the team, position, venue, local times and warnings. Only the assigned account can **Accept** or **Decline** a pending request. To give up a confirmed place, choose **Withdraw acceptance**, optionally enter a reason and choose **Confirm withdrawal**. Declines and withdrawals notify coordinators. An optional reason of up to 500 characters is visible in the position to people with assignment or request access. Planner leaves it out of messages, calendar events and signup sheets. Requests stay visible through the last duty, even a rehearsal after the service.
 
 **My schedule** shows up to 20 requests per page. Overlap warnings include requests on other pages. Your private calendar includes accepted duties across all pages.
 
-Requests keep draft titles, labels, orders, notes, charts and other volunteers private. **View published plan** opens the latest approved copy. Check with the coordinator if its times differ.
+Requests keep draft titles, labels, orders, notes, charts and other volunteers private. **Open published order** opens the latest approved copy. Check with the coordinator if its times differ.
 
 #### Ask someone to cover a confirmed position
 
 1. Choose **Find a substitute** on your confirmed ministry duty. Select an available teammate under **Suggested replacements** and choose **Request substitute**. The list shares names only. Check ambiguous names with your coordinator.
 2. You stay on the schedule while the request is pending. **Cancel substitute request** lets you ask someone else. Withdrawing your own acceptance also cancels the invitation.
-3. The invited teammate opens **My schedule → Substitute requests**, reviews the position’s times and chooses **Confirm as substitute** or **Decline**. Individual attendance exceptions stay with the original volunteer. A refusal leaves the original acceptance intact.
+3. The invited teammate opens **My schedule → Needs your reply** and finds the position marked **Request to cover**. They review the times and choose **Accept** or **Decline**. Individual attendance exceptions stay with the original volunteer. A refusal leaves the original acceptance intact.
 4. Confirmation transfers the position, updates both schedules and calendar feeds, and notifies the original volunteer and coordinators. Calendar apps choose when to fetch the updated feed. A published order keeps its approved leader until the plan is republished.
 
 #### Unavailable dates and serving preferences {#availability}
@@ -396,7 +397,7 @@ A dash means there is no corresponding item or position. If a linked item or pos
 
 ### Create a series or season
 
-1. Choose **Plan multiple services**. Use **Service type defaults** for a single time and the current ministry team defaults or choose a template to include multiple times, rehearsals, an order and open positions.
+1. In **Compare weeks**, choose **Plan multiple services**, or choose **New plan → Multiple dates**. Under **Start from**, choose **Blank plan** for a single service time and the current ministry team defaults. Choose **Previous plan** or **Template** to reuse multiple times, rehearsals, an order and open positions.
 2. Set the first date, interval in weeks and number of dates or inclusive end date. Add the series and season. Choose up to 52 future dates within a year.
 3. Choose **Review dates**. Check times, time zone, venue and any charts that will become manual songs. Add a theme and scripture per new date. Existing dates of the same type count toward the total but are skipped, including cancelled and archived plans. If a clock change skips a time, adjust the schedule or split the range.
 4. Choose **Create drafts**. Each plan is independent. No orders are published or requests sent. If the review is stale, review again.
@@ -480,7 +481,7 @@ Copies, templates and repeated drafts preserve team names, ministry links, numbe
 These actions require **Plan status → Write**. Published plans also require **Plan publishing → Write**. Tell volunteers directly about changes.
 
 - **Cancel service** immediately marks the member copy and personal requests cancelled. Pending draft edits stay private and volunteers cannot reply. **Reinstate service** removes the cancellation.
-- **Archive plan** disables the member link and hides requests. Under **Plans → Archived**, open the plan and choose **More actions → Restore plan** to reopen its last publication, if any. Restoration preserves cancellation. Check the status and remaining requests before sharing again. Restoring or reinstating can reopen requests.
+- **Archive plan** disables the member link and hides requests. In **Services**, open **Agenda** or **Calendar** and choose **Plan dates → Archived**. Open the plan and choose **More actions → Restore plan** to reopen its last publication, if any. Restoration preserves cancellation. Check the status and remaining requests before sharing again. Restoring or reinstating can reopen requests.
 
 ## Recover work and understand limits
 
