@@ -23,6 +23,7 @@ import type { Key } from '../../Chart';
 import type { PreferenceEdit, Preferences, Song, SongFiles } from '../../contracts';
 import { SectionMarker, useChartSections } from './Chart';
 import { PersonalControls } from './PersonalControls';
+import { Practice } from './Practice';
 import { PrivateChart } from './PrivateChart';
 import { SaveError } from './SaveError';
 import { StagePdfs } from './SongAttachments';
@@ -31,6 +32,8 @@ import { keepScreenAwake } from './WakeLock';
 export type StageItem = { id: string; song: Song; key: Key; sequence?: readonly number[] };
 
 type StageProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   items: StageItem[];
   selected: string;
   performanceKey: Key;
@@ -102,6 +105,7 @@ function isShortcut(event: React.KeyboardEvent) {
     !event.metaKey &&
     !event.shiftKey &&
     !(event.target instanceof HTMLSelectElement) &&
+    !(event.target instanceof HTMLInputElement) &&
     !event.defaultPrevented
   );
 }
@@ -223,7 +227,7 @@ function StageChart(
     <DialogContent
       data-private=""
       aria-describedby={undefined}
-      className="h-dvh max-h-dvh grid-rows-[auto_minmax(12rem,1fr)_auto] gap-3 rounded-none border-none bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none sm:rounded-none sm:px-[max(2rem,calc(50vw-32rem))] sm:py-6"
+      className="h-dvh max-h-dvh grid-rows-[auto_minmax(8rem,1fr)_auto] gap-3 rounded-none border-none bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none sm:rounded-none sm:px-[max(2rem,calc(50vw-32rem))] sm:py-6"
       onKeyDown={navigate}
       onCloseAutoFocus={(event) => {
         // Changing songs remounts the detail view and replaces the original trigger.
@@ -233,7 +237,7 @@ function StageChart(
         }
       }}
     >
-      <div className="grid min-w-0 gap-2">
+      <div className="@container grid min-w-0 gap-2">
         <div className="flex items-start gap-1">
           <div className="min-w-0 flex-1" aria-live="polite" aria-atomic="true">
             <DialogTitle className="text-heading-2">{song.title || t('untitled')}</DialogTitle>
@@ -285,6 +289,7 @@ function StageChart(
             }}
           />
         )}
+        <Practice key={id} song={song} performanceKey={key} pin={pin} />
       </div>
       <section
         ref={chart}
@@ -354,7 +359,7 @@ function StageChart(
 
 export function Stage(props: StageProps) {
   const t = useTranslations('Songs');
-  const [open, setOpen] = useState(false);
+  const { open } = props;
   const [position, setPosition] = useState<Position>({ id: props.selected });
   const current = props.items.some((item) => item.id === position.id)
     ? position
@@ -364,7 +369,7 @@ export function Stage(props: StageProps) {
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setOpen(next);
+        props.onOpenChange(next);
         if (!next && current.id !== props.selected) {
           props.onSelect(current.id);
         }

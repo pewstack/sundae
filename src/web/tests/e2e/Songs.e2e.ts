@@ -389,6 +389,144 @@ test.describe('Offline collections', () => {
   });
 });
 
+// Eight seconds of mono PCM silence. Each test creates its own recording.
+function silentWav() {
+  const size = 8 * 8000 * 2;
+  const wav = Buffer.alloc(44 + size);
+  wav.write('RIFF');
+  wav.writeUInt32LE(size + 36, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16_000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(size, 40);
+  return wav;
+}
+
+async function attachRecording(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Add file or link' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Display name').fill(name);
+  await dialog.getByLabel('File', { exact: true }).setInputFiles({
+    name: 'silence.wav',
+    mimeType: 'audio/wav',
+    buffer: silentWav(),
+  });
+  await dialog.getByRole('button', { name: 'Add file or link' }).click();
+  await expect(page.getByRole('link', { name })).toBeVisible();
+}
+
+test.describe('Chart practice', () => {
+  test('seeks and repeats a saved passage on just the selected recording', async ({ page }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await attachRecording(page, 'Alto');
+    await attachRecording(page, 'Tenor');
+    const practice = page.getByRole('region', { name: 'Practice' });
+    const tracks = practice.getByRole('combobox', { name: 'Recording' });
+    const seek = practice.getByRole('slider', { name: 'Recording position' });
+    const play = practice.getByRole('button', { name: 'Play recording' });
+    const active = practice.getByRole('button', { name: 'Passage loop active' });
+    await tracks.selectOption({ label: 'G · Alto' });
+    await play.click();
+    await expect(seek).toHaveAttribute('max', '8');
+    await practice.getByRole('button', { name: 'Pause recording' }).click();
+    await practice.getByRole('button', { name: 'Passage loop' }).click();
+    await seek.fill('1');
+    await practice.getByRole('button', { name: /Set loop start/u }).click();
+    const save = practice.getByRole('button', { name: 'Save loop' });
+    await expect(save).toBeDisabled();
+    await seek.fill('2');
+    await practice.getByRole('button', { name: /Set loop end/u }).click();
+    await save.click();
+    await expect(seek).toHaveValue('1');
+    await play.click();
+    const currentTime = async () => Number(await seek.inputValue());
+    await expect.poll(currentTime, { intervals: [50] }).toBeGreaterThan(1.5);
+    await expect.poll(currentTime, { intervals: [50] }).toBeLessThan(1.5);
+    await tracks.selectOption({ label: 'G · Tenor' });
+    await expect(play).toBeVisible();
+    await play.click();
+    await expect(seek).toBeVisible();
+    await expect(active).toBeHidden();
+    await page.reload();
+    await tracks.selectOption({ label: 'G · Alto' });
+    await play.click();
+    await active.click();
+    await expect(practice.getByText('Loop saved in this browser.')).toBeVisible();
+    await practice.getByRole('button', { name: 'Clear loop' }).click();
+    await expect(active).toBeHidden();
+    await page.reload();
+    await tracks.selectOption({ label: 'G · Alto' });
+    await play.click();
+    await expect(seek).toBeVisible();
+    await expect(active).toBeHidden();
+  });
+
+  test('plays a downloaded take beside the stage chart and resets on the next song', async ({
+    page,
+  }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await attachRecording(page, 'Guide');
+    await publish(page, 'Evening');
+    await prepareCollection(page, ['Daybreak', 'Evening']);
+    await page.getByRole('button', { name: /^1 Daybreak/u }).click();
+    const practice = page.getByRole('region', { name: 'Practice' });
+    const play = practice.getByRole('button', { name: 'Play recording' });
+    const seek = practice.getByRole('slider');
+    const click = practice.getByRole('button', { name: 'Metronome' });
+    const tempo = practice.getByRole('spinbutton');
+    const request = page.waitForRequest(/\/api\/storage\/.+\.wav\?/u);
+    await play.click();
+    const recording = await request;
+    expect(recording.url()).toMatch(/collectionId=.+&entryId=/u);
+    await expect(seek).toBeVisible();
+    await page.getByRole('button', { name: 'Download for offline use' }).click();
+    await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Offline collections' })).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await play.click();
+    await expect(seek).toBeVisible();
+    await checkWidth(page);
+    await page.getByRole('button', { name: 'Stage mode' }).click();
+    const stage = page.getByRole('dialog');
+    await expect(play).toBeVisible();
+    await play.click();
+    await expect(seek).toBeVisible();
+    await seek.press('ArrowRight');
+    await expect(tempo).toHaveValue('84');
+    await expect(practice).toContainText('4/4');
+    await tempo.fill('180');
+    await tempo.press('ArrowUp');
+    await expect(tempo).toHaveValue('181');
+    await click.click();
+    await expect(click).toHaveAttribute('aria-pressed', 'true');
+    await expect(click).toHaveText(/[1-4]/u);
+    await practice.getByRole('button', { name: 'Passage loop' }).click();
+    await expect(stage.getByRole('heading', { name: 'Verse 1' })).toBeInViewport();
+    expect(await practice.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBeTruthy();
+    await page.keyboard.press('ArrowRight');
+    await expect(stage.getByRole('heading', { name: 'Evening' })).toBeVisible();
+    await expect(play).toBeHidden();
+    await expect(click).toHaveAttribute('aria-pressed', 'false');
+    await expect(tempo).toHaveValue('84');
+    await click.click();
+    await page.keyboard.press('Escape');
+    await expect(stage).toBeHidden();
+    await expect(click).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
 test.describe('Songs attachments', () => {
   test('matches fixed files by sounding key and removes the stored part', async ({ page }) => {
     test.slow();

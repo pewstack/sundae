@@ -130,9 +130,9 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | --- | --- | --- |
 | <a id="s007"></a>**S007. My practice queue** *(individual)*<br>Bookmark accessible songs across groups. Show the source and hide entries when access ends. | Unscheduled | Proposed |
 | <a id="s047"></a>**S047. Demo recording**<br>Record takes against a click, trim clips, align favorites to sections and export a demo. | Unscheduled | Research |
-| <a id="s067"></a>**S067. Playback**<br>Play, pause, seek and replay beside the chart. Show title, arrangement and recording key. Open unsupported links externally. | [M5](./roadmap.md#m5) | Prototyped |
-| <a id="s068"></a>**S068. Passage loops**<br>Set, remember and clear loop points per player and recording. | [M6](./roadmap.md#m6) | Proposed |
-| <a id="s069"></a>**S069. Metronome and count-in**<br>Use the arrangement’s meter and tempo, with tap tempo, accents, visual pulse, count-in and temporary overrides. | [M6](./roadmap.md#m6) | Proposed |
+| <a id="s067"></a>**S067. Playback**<br>Play, pause, seek and replay beside the chart. Show title, arrangement and recording key. Open unsupported links externally. | [M5](./roadmap.md#m5)<br>Attached recordings | Implemented |
+| <a id="s068"></a>**S068. Passage loops**<br>Set, remember and clear loop points per player and recording. | [M6](./roadmap.md#m6)<br>One saved loop per recording in this browser | Implemented |
+| <a id="s069"></a>**S069. Metronome and count-in**<br>Use the arrangement’s meter and tempo, with tap tempo, accents, visual pulse, count-in and temporary overrides. | [M6](./roadmap.md#m6)<br>Accented click, visual beat and tempo control | Implemented |
 | <a id="s070"></a>**S070. Speed and pitch**<br>Slow playback without shifting pitch or transpose to match the chart. Show the new key and a reset button. | Unscheduled | Proposed |
 | <a id="s071"></a>**S071. Rehearsal playlist**<br>Play collections in order, remember preferred takes, skip tracks and resume across sessions. | Unscheduled | Proposed |
 | <a id="s072"></a>**S072. Practice journal** *(individual)*<br>Privately track readiness, difficult passages, target tempo, recordings and next steps. Share by choice. | Unscheduled | Proposed |

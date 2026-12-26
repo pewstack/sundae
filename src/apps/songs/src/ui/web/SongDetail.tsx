@@ -27,6 +27,7 @@ import type {
 import { AnnotationLayer } from './AnnotationLayer';
 import { Cover } from './Chart';
 import { PersonalControls } from './PersonalControls';
+import { Practice } from './Practice';
 import { ExportChart, PrintChart } from './PrintChart';
 import { PrivateChart } from './PrivateChart';
 import { ArchiveSong, CopyLink, Credits } from './SongActions';
@@ -342,7 +343,7 @@ function SongBack(props: Pick<DetailProps, 'collection' | 'onSelect'> & { id: st
 
 function songExtras(
   props: DetailProps,
-  options: { song: Song | null | undefined; key: Key; pin?: ChartTarget['pin'] },
+  options: { song: Song | null | undefined; key: Key; pin?: ChartTarget['pin']; stage: boolean },
 ) {
   const { song, key, pin } = options;
   const extras = song && props.renderExtras?.(song, key);
@@ -357,6 +358,9 @@ function songExtras(
     />
   );
   return {
+    practice: song && !options.stage && (
+      <Practice key={`practice-${song.revisionId}`} song={song} performanceKey={key} pin={pin} />
+    ),
     collectionFiles: pin && song?.attachments?.length ? attachments : null,
     files: (
       <>
@@ -372,13 +376,14 @@ export function SongDetail(props: DetailProps) {
   const t = useTranslations('Songs');
   const { song: current, id } = props.active;
   const detailsId = useId();
+  const [stage, setStage] = useState(false);
   const [revisionId, setRevisionId] = useState(current.revisionId);
   const [preview, setPreview] = useState<Key>();
   const [saving, setSaving] = useState(false);
   const { song, annotations } = useRevision(current, revisionId);
   const { previous, baseKey, key, editable, editor } = chartSettings(props, { song, preview });
   const pin = props.collection && { collectionId: props.collection.id, entryId: id };
-  const extras = songExtras(props, { song, key, pin });
+  const extras = songExtras(props, { song, key, pin, stage });
   const { chords, large, capos } = props.preferences;
   const capo = capos[id] ?? 0;
   const shapes = shapesFor(key, capo);
@@ -420,6 +425,8 @@ export function SongDetail(props: DetailProps) {
           <div className="flex flex-wrap items-center gap-1 print:hidden">
             {inLibrary && tools}
             <Stage
+              open={stage}
+              onOpenChange={setStage}
               key={JSON.stringify(props.active.sequence)}
               items={previous ? [{ id, song, key }] : props.items}
               selected={id}
@@ -494,6 +501,7 @@ export function SongDetail(props: DetailProps) {
                 {extras.collectionFiles}
               </section>
             )}
+            {extras.practice}
             <PrivateChart
               key={song.revisionId}
               target={{ revisionId: song.revisionId, pin }}
