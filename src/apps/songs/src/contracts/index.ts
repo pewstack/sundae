@@ -284,3 +284,19 @@ export type CollectionDownloads = DownloadHost & {
   prepare: (assets: string[]) => Promise<void>;
   file: (options: { key: string; chart: ChartTarget; signal?: AbortSignal }) => Promise<Blob>;
 };
+
+/** Identifies an appearance in the collection and an occurrence in its performance order. */
+export type StagePosition = { id: string; occurrence?: number };
+
+export type SessionRequest = { collectionId: string; version: number } & (
+  | { type: 'start'; position: StagePosition }
+  | { type: 'read'; sessionId?: string }
+  | { type: 'cue'; sessionId: string; serial: number; position: StagePosition }
+  | { type: 'end'; sessionId: string }
+);
+
+export type SessionResult =
+  | { status: 'live'; sessionId: string; position: StagePosition }
+  | { status: 'busy' | 'ended' | 'stale' | 'invalid' | 'unavailable' | 'denied' };
+
+export type SessionHost = (request: SessionRequest, signal?: AbortSignal) => Promise<SessionResult>;

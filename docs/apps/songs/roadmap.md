@@ -15,7 +15,7 @@ outline: [2, 3]
 | [Songs 1.0](#release) | Rely on Songs for weekly rehearsals. | Pending pilot |
 | [M5 · Preparation](#m5) | Bring existing music into Songs faster. | Proposed |
 | [M6 · Performance](#m6) | Keep playing when the connection drops. | Proposed |
-| [M7 · Collaboration](#m7) | Follow a leader across devices. | Proposed |
+| [M7 · Collaboration](#m7) | Follow a leader across devices. | In progress |
 
 <a id="feature-inventory"></a>The [feature inventory](./features.md) tracks each proposal by subject, milestone and status. The [development plan](./development.md) lists technical checks and the pilot sequence. Songs 1.0 is part of [Sundae’s Phase 3](../../roadmap.md#phase-3-song-library-and-chord-charts). The [Sundae v1 pilot](../../roadmap.md#pilot-and-release-v1) also covers service planning and scheduling.
 
@@ -31,7 +31,7 @@ outline: [2, 3]
 
 Use a test church in the [dashboard](./index.md) on a phone and desktop. Ask a musician to find a song by a lyric, insert a chord above a syllable, publish a song and prepare the guitarist’s part. Before they save, ask them to predict [who sees each change](#who-sees-a-key-change).
 
-For the [pilot](./development.md#pilot), use a real church workspace and authorized accounts. Each musician controls their own place in the collection. Following a leader across devices remains a [later proposal](#m7).
+For the [pilot](./development.md#pilot), use a real church workspace and authorized accounts. Try independent navigation first, then [follow a leader](./index.md#follow-a-leader) across devices.
 
 ## First release
 
@@ -104,11 +104,11 @@ If leaders spend most of their time retyping charts, try [batch imports](./featu
 
 ### M6. Perform reliably {#m6}
 
-If connectivity interrupts rehearsal, prioritize [offline preparation](./features.md#s092) and [safe reconnection](./features.md#s093). Test a whole collection in airplane mode and reconnect mid-song without replacing the open chart. Other candidates include pedal controls, personal notes, passage loops and a metronome.
+If connectivity interrupts rehearsal, prioritize [offline preparation](./features.md#s092) and [safe reconnection](./features.md#s093). Test a whole collection in airplane mode and reconnect mid-song without replacing the open chart. Verify [keyboard pedals](./index.md#set-up-a-keyboard-or-foot-pedal), personal notes, passage loops and the metronome on the band’s devices.
 
 ### M7. Rehearse together {#m7}
 
-If musicians lose their place, test [live sessions](./features.md#s137), leader handoff and cues. Check that players with different layouts reach the same repeat. Test [simultaneous collection edits](./features.md#s139) separately, including two editors moving the same song while the band plays. Try [readiness checks](./features.md#s141) if leaders need help deciding what to rehearse.
+Test [live sessions](./features.md#s137) with players using different layouts. Check that they reach the same repeat and can catch up after a pause. Leader handoff and text cues remain proposals. Test [simultaneous collection edits](./features.md#s139) separately, including two editors moving the same song while the band plays. Try [readiness checks](./features.md#s141) if leaders need help deciding what to rehearse.
 
 ### Services integration
 

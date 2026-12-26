@@ -133,9 +133,29 @@ Use HTTPS and allow site storage. Downloads occupy space in this browser profile
 
 On a narrow screen, open **My display settings**. Capo is personal to the arrangement or collection entry. **Show chords** and **Large text** apply to your account in this church. For a song in G moved to A, the pianist sees A, E/G♯ and F♯m7. Capo 2 gives the guitarist G, D/F♯ and Em7 shapes while the band still plays in A.
 
-**Stage mode** opens a high-contrast chart. Use the section buttons or Up and Down to jump between sections, Left and Right for songs, and Page Up and Page Down to scroll. Escape returns to the selected song. Navigation is independent on each device. Where supported, you can ask the browser to keep the screen awake.
+**Stage mode** opens a high-contrast chart. Use the section buttons or Up and Down to jump between sections, Left and Right for songs, and Page Up and Page Down to scroll. Escape returns to the selected song. Each musician navigates independently until they join a session. Where supported, you can ask the browser to keep the screen awake.
 
 Choose **Print chart**, check the key, capo and display choices, select A4 or Letter and open the browser’s print preview. Check page breaks before printing. For a long part, use standard text or hide chords. Bring a permitted printout if connectivity is uncertain.
+
+## Set up a keyboard or foot pedal
+
+1. Pair the pedal with your device in keyboard mode. Open **Stage mode** and choose **Keyboard and pedals**.
+2. Select the field beside an action and press one key or pedal. Assigning a key moves it from its previous action. Use the × beside a field to clear it or **Reset** to restore the defaults.
+3. Select **Test mode** and press each pedal. Check the action shown. Testing leaves the chart, recording and metronome alone.
+4. Close the dialog and focus the chart. The arrow and page keys start with the defaults above. Press **P** to play or pause the selected recording and **M** to toggle the metronome. Changing songs stops both.
+
+Mappings stay in this browser for your account and also work on downloaded charts. Use single keys without modifiers. Tab and Escape keep their usual functions. While a field has focus, its keys still edit the field. Space and Enter activate a focused button. Tap the chart to return control to the pedal.
+
+## Follow a leader
+
+Open the same **Public** collection online in **Stage mode**. A collection link works for members who already have Songs access in that church.
+
+1. An editor selects a song and chooses **Start session**. One editor at a time can lead this collection.
+2. Other musicians choose **Join session**. When the leader selects a song or section, everyone following moves to that exact appearance, even the second chorus of a repeated song. Each person keeps their key preview, capo, text size, chords and private notes. Scrolling and practice controls are local.
+3. Choose **Pause following** or navigate to another song or section to look ahead. Choose **Resume following** to catch up, or **Leave session** to continue independently.
+4. The leader chooses **End session** or closes stage mode. Everyone keeps their open chart.
+
+Devices check for the latest position about once a second. During a connection loss you can still navigate locally. Following resumes on reconnect unless you paused or moved independently. If the leader stays disconnected for 20 seconds, start and join a new session. After a collection edit, close stage mode, choose **Refresh** and start a new session with the updated order. Withdrawing sharing or Songs access stops synchronization.
 
 ## Recover work
 
