@@ -88,11 +88,9 @@ Authorized musicians can find the same chart by a lyric and rehearse it on separ
 
 ## Phase 4. Service plans and sets
 
-[Planner](./apps/planner/index.md) supports multiple service times, rehearsals, arrival times and a timed order. Editors can use manual songs or pin charts from Songs. Members can open the approved order on a phone and print it in full. Draft edits stay private to editors until a publisher approves the changes.
+[Planner](./apps/planner/index.md) supports multiple service times, rehearsals, arrival times and a timed order. Editors can use manual songs or pin charts from Songs. Members can open the approved order on a phone and print it in full. Members see the last approved order until republication.
 
-[Planner 1.3](./apps/planner/index.md#music-history) adds published song history and optional performance reports per service time. Leaders can recall a previous key, repeat chart sections, add transition notes and share rehearsal links. The [music planning pilot](./apps/planner/roadmap.md#music-pilot) remains pending.
-
-The [Planner roadmap](./apps/planner/roadmap.md) tracks the implemented milestones and the field pilot required before release.
+[Planner 1.3](./apps/planner/index.md#music-history) adds published song history and optional performance reports per service time. Leaders can recall a previous key, repeat chart sections, add transition notes and share rehearsal links. Directors can run each published service in [Live](./apps/planner/index.md#live). [Music and Live field checks](./apps/planner/roadmap.md#music-pilot) remain pending.
 
 ::: tip Ready when
 The band sees a republished key change while last week's set and the library retain their original keys.
@@ -100,9 +98,9 @@ The band sees a republished key change while last week's set and the library ret
 
 ## Phase 5. People and scheduling
 
-[Planner 1.1](./apps/planner/index.md#scheduling) lets coordinators assign church accounts independently of People, request replies before publishing an order and see open positions across services. Volunteers answer in **My schedule** on a phone, record unavailable dates and see overlapping commitments. Email is optional. Only an approved order can expose charts, subject to Songs access. Plans and templates copy required positions without sending requests.
+[Planner 1.1](./apps/planner/index.md#scheduling) lets coordinators assign church accounts independently of People, request replies before publishing an order and see open positions across services. Volunteers answer in **My schedule** on a phone, record unavailable dates and see overlapping commitments. Email is optional. Requests keep draft content private. Plans and templates copy required positions without sending requests.
 
-[Planner 1.2](./apps/planner/index.md#multi-week) adds **Services → Compare weeks**, recurring drafts, series and seasons, selected item copies, rotations, workload and [personal calendar subscriptions](./apps/planner/index.md#calendar). Coordinators can [staff a month](./apps/planner/index.md#staff-month) with saved views and team lineups. The [pilot walkthrough](./apps/planner/roadmap.md#multi-week-pilot) covers calendar privacy and multi-week scheduling.
+[Planner 1.2](./apps/planner/index.md#multi-week) adds **Services → Compare weeks**, recurring drafts, series and seasons, selected item copies, rotations, workload and [personal calendar subscriptions](./apps/planner/index.md#calendar). Coordinators can [staff a month](./apps/planner/index.md#staff-month) with saved views and team lineups. [Field checks](./apps/planner/roadmap.md#multi-week-pilot) remain for calendar updates and multi-week scheduling.
 
 People is still planned. It will import contacts from CSV, preview duplicates and rejected rows before saving, and limit exports to the active church. When enabled, it will add a picker for contacts without logins.
 

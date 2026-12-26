@@ -109,7 +109,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
    pnpm --dir src/web exec next start
    ```
 
-4. Before enabling Planner, configure the [private calendar endpoint](./apps/planner/index.md#calendar). Preserve its query string for the app, exclude it from logs and analytics, and bypass shared caches. Follow the [recovery precautions](#return-to-service) for restored subscriptions.
+4. Before enabling Planner, configure the [private calendar endpoint](#planner-calendar).
 
 5. Serve the app over HTTPS at the configured origin. Protect access to server logs and [configure email](#email) before inviting participants. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
 
@@ -120,6 +120,12 @@ Fresh databases run `0000`–`0003`. If your database is at `0002_parallel_kate_
 [Rehearse the upgrade](#rehearse-a-restore) on a restored copy. If you tested an unpublished Planner migration sequence, keep that database intact and start with a fresh database or a backup from before Planner. Do not edit the migration journal manually.
 
 Live uses authenticated web requests about every two seconds per visible display and the PostgreSQL clock. Keep database time synchronized and allow these requests through the proxy. Unchanged polls return a clock sample and a revision marker. No additional worker, push provider or persistent connection is needed. Treat backups as private. Each run stores its frozen order, director and up to 30 recent messages. Deleting the parent publication removes the run.
+
+## Planner calendar subscriptions {#planner-calendar}
+
+Anyone with a [private calendar link](./apps/planner/index.md#calendar) can read the volunteer’s accepted duties. Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS origin at build time and runtime. Forward `GET /api/planner/calendar.ics` with its query string intact. Exclude this route from sign-in redirects, caching, access logs, request recording and analytics. Never log the query string.
+
+Check that invalid and revoked links return 404 and a valid subscription without commitments returns an empty calendar. Keep both responses private and uncached. A backup can revive revoked links. Follow the [recovery precautions](#return-to-service) before reopening access.
 
 ## Transactional email {#email}
 
