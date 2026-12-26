@@ -3,7 +3,7 @@
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import { usersApp } from '@sundae/app-users/definition';
 import { useUsersAuth } from '@sundae/app-users/ui';
-import { SignOutButton, UserAvatar } from '@sundae/app-users/ui/web';
+import { UserAvatar } from '@sundae/app-users/ui/web';
 import { AppIcon } from '@sundae/design-system/components/app-icon';
 import { AppNavigation } from '@sundae/design-system/components/app-switcher';
 import { Button } from '@sundae/design-system/components/button';
@@ -46,6 +46,7 @@ import { useTranslations } from 'next-intl';
 import type { DashboardMenu } from '@/libs/DashboardMenu';
 import type { Destination, WorkspaceApp, WorkspaceSection } from '@/libs/DashboardNavigation';
 import { activeDestination, dashboardView, settingsSections } from '@/libs/DashboardNavigation';
+import { requestNavigation } from '@/libs/GuardedNavigation';
 import { Link, usePathname, useRouter } from '@/libs/I18nNavigation';
 import { ChurchSwitch, useChurchSwitch } from './ChurchSwitch';
 import { LocaleSwitcher } from './LocaleSwitcher';
@@ -123,7 +124,11 @@ function ChurchMenu(props: { menu: DashboardMenu; className: string }) {
   );
 }
 
-function DashboardAccount(props: { user: DashboardUser; menu: DashboardMenu }) {
+function DashboardAccount(props: {
+  user: DashboardUser;
+  menu: DashboardMenu;
+  onSignOut: () => void;
+}) {
   const t = useTranslations('DashboardLayout');
   const language = useTranslations('LocaleSwitcher');
   const router = useRouter();
@@ -137,7 +142,9 @@ function DashboardAccount(props: { user: DashboardUser; menu: DashboardMenu }) {
           variant="ghost"
           className="justify-start px-2"
           onClick={() => {
-            router.push(path);
+            requestNavigation(() => {
+              router.push(path);
+            });
           }}
         >
           {icon}
@@ -168,10 +175,13 @@ function DashboardAccount(props: { user: DashboardUser; menu: DashboardMenu }) {
         {language('change_language')}
         <LocaleSwitcher />
       </div>
-      <SignOutButton className="flex min-h-control cursor-pointer items-center gap-2 border-t border-border px-2 text-label text-subtle-foreground hover:text-primary">
+      <PopoverClose
+        className="flex min-h-control cursor-pointer items-center gap-2 border-t border-border px-2 text-label text-subtle-foreground hover:text-primary"
+        onClick={props.onSignOut}
+      >
         <LogOutIcon aria-hidden="true" className="size-4" />
         {t('sign_out')}
-      </SignOutButton>
+      </PopoverClose>
     </WorkspaceAccount>
   );
 }
@@ -180,11 +190,10 @@ function DashboardSearch(props: {
   menu: DashboardMenu;
   initialQuery?: string;
   onNavigate: (path: string, query: string) => void;
+  onSignOut: () => void;
 }) {
   const t = useTranslations('DashboardLayout');
   const changeChurch = useChurchSwitch();
-  const auth = useUsersAuth();
-  const router = useRouter();
   const { apps, accountPath, settings, destinations, churchGroups, activeChurchId } = props.menu;
   const ambiguous = churchGroups.length > 1;
 
@@ -262,11 +271,7 @@ function DashboardSearch(props: {
           id: 'sign-out',
           name: t('sign_out'),
           icon: <LogOutIcon aria-hidden="true" />,
-          onSelect: async () => {
-            await auth.signOut();
-            router.push('/');
-            router.refresh();
-          },
+          onSelect: props.onSignOut,
         },
       ],
     },
@@ -353,7 +358,9 @@ function WorkspaceSidebarApp(props: {
 }) {
   const t = useTranslations('DashboardLayout');
   const { sections } = props.app;
-  const active = activeDestination(sections, props.pathname);
+  const visible = sections.filter((item) => item.sidebarGroup !== null);
+  const groups = Map.groupBy(visible, (item) => item.sidebarGroup);
+  const active = activeDestination(visible, props.pathname);
   const pinned = usePinnedSections({
     userId: props.userId,
     churchId: props.menu.activeChurchId,
@@ -373,14 +380,30 @@ function WorkspaceSidebarApp(props: {
       }
       illustration={sidebarIllustrations[props.app.id] ?? hillside.src}
     >
-      {sections.length > 1 && (
-        <SidebarMenu aria-label={props.app.name}>
-          {sections.map((item) => menuItem(item, active))}
-        </SidebarMenu>
-      )}
+      {sections.length > 1 &&
+        Array.from(groups, ([group, items]) => {
+          const links = (
+            <SidebarMenu key={group ?? props.app.id} aria-label={group ?? props.app.name}>
+              {items.map((item) => menuItem(item, active))}
+            </SidebarMenu>
+          );
+          return group ? (
+            <SidebarGroup
+              key={group}
+              className="not-first:border-t not-first:border-border not-first:pt-2"
+            >
+              <SidebarGroupLabel>{group}</SidebarGroupLabel>
+              {links}
+            </SidebarGroup>
+          ) : (
+            links
+          );
+        })}
       {sections.length > 1 && (
         <WorkspacePins {...pinned.menu}>
-          {pinned.selected.map((item) => menuItem(item, active))}
+          {pinned.selected.map((item) =>
+            menuItem(item, activeDestination(sections, props.pathname)),
+          )}
         </WorkspacePins>
       )}
     </WorkspaceSidebar>
@@ -580,11 +603,21 @@ function Workspace(
   const t = useTranslations('DashboardLayout');
   const pathname = usePathname();
   const router = useRouter();
+  const auth = useUsersAuth();
   const { history } = props;
   const { apps, settings, accountPath, churchRoot, organizationRoot } = props.menu;
   const view = dashboardView({ apps, pathname });
   const area = view.mode === 'settings' ? settings : view.app;
   const homePath = churchRoot ?? organizationRoot;
+
+  function requestSignOut() {
+    requestNavigation(async () => {
+      await auth.signOut();
+      router.push('/');
+      router.refresh();
+    });
+  }
+
   // The church/organization switcher stays the same everywhere, workspace or settings.
   const scope = (className: string) => <ChurchMenu menu={props.menu} className={className} />;
 
@@ -599,7 +632,11 @@ function Workspace(
           brand={
             <>
               {homePath ? (
-                <Link href={homePath} aria-label={t('workspace_home')}>
+                <Link
+                  href={homePath}
+                  aria-label={t('workspace_home')}
+                  className="flex min-h-control min-w-0 items-center sm:shrink-0"
+                >
                   <Wordmark className="w-22 min-w-0" />
                 </Link>
               ) : (
@@ -631,7 +668,9 @@ function Workspace(
                 onAppChange={(id) => {
                   const next = apps.find((item) => item.id === id);
                   if (next) {
-                    router.push(next.path);
+                    requestNavigation(() => {
+                      router.push(next.path);
+                    });
                   }
                 }}
               />
@@ -643,13 +682,16 @@ function Workspace(
                 key={history.route}
                 menu={props.menu}
                 initialQuery={history.query}
+                onSignOut={requestSignOut}
                 onNavigate={(path, query) => {
-                  history.saveSearch(query);
-                  router.push(path);
+                  requestNavigation(() => {
+                    history.saveSearch(query);
+                    router.push(path);
+                  });
                 }}
               />
               <DashboardNotifications invitations={props.invitations} />
-              <DashboardAccount user={props.user} menu={props.menu} />
+              <DashboardAccount user={props.user} menu={props.menu} onSignOut={requestSignOut} />
             </>
           }
           sidebar={

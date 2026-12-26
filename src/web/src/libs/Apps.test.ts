@@ -1,29 +1,43 @@
+import { counterApp } from '@sundae/app-counter/definition';
+import { plannerApp } from '@sundae/app-planner/definition';
 import { songsApp } from '@sundae/app-songs/definition';
+import { sundaeConfig } from '@sundae/config';
 import { resolveEnabledApps } from '@sundae/libs/registry';
-import { describe, expect, it, vi } from 'vitest';
-import { appCatalog, churchAppPaths, navigationFor } from './Apps';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// A previous deployment enabled Songs in this church before the operator removed it.
-vi.mock(import('@sundae/config'), async (load) => {
-  const { sundaeConfig } = await load();
-  return {
-    sundaeConfig: { ...sundaeConfig, settings: { ...sundaeConfig.settings, apps: ['counter'] } },
-  };
-});
+async function deployment(apps: string[]) {
+  vi.doMock(import('@sundae/config'), () => ({
+    sundaeConfig: { ...sundaeConfig, settings: { allowSignup: true, apps } },
+  }));
+  return await import('./Apps');
+}
 
-describe('Deployment without Songs', () => {
-  it('ignores a saved church grant and hides both destinations', () => {
-    const apps = resolveEnabledApps({ catalog: appCatalog, enabledIds: ['counter', songsApp.id] });
-    expect(apps.map((app) => app.id)).toContain('counter');
-    expect(apps).not.toContain(songsApp);
-    expect(appCatalog.offers(songsApp.id)).toBeFalsy();
-    expect(appCatalog.fullPermissions).not.toHaveProperty([songsApp.permissions[0].key]);
-    expect(navigationFor({ appId: songsApp.id, canAccessApp: appCatalog.offers })).toBeNull();
+describe('Deployment catalog', () => {
+  afterEach(() => {
+    vi.doUnmock(import('@sundae/config'));
+    vi.resetModules();
   });
 
-  it('keeps unavailable member links separate from public and organization pages', () => {
+  it.each([
+    { offered: counterApp.id, missing: songsApp },
+    { offered: plannerApp.id, missing: songsApp },
+    { offered: songsApp.id, missing: plannerApp },
+  ])('ignores a saved $missing.id grant with only $offered', async ({ offered, missing }) => {
+    const { appCatalog, navigationFor } = await deployment([offered]);
+    const apps = resolveEnabledApps({ catalog: appCatalog, enabledIds: [offered, missing.id] });
+    const ids = apps.map((app) => app.id);
+    expect(ids).toContain(offered);
+    expect(ids).not.toContain(missing.id);
+    expect(appCatalog.offers(missing.id)).toBeFalsy();
+    expect(appCatalog.fullPermissions).not.toHaveProperty([missing.permissions[0].key]);
+    expect(navigationFor({ appId: missing.id, canAccessApp: appCatalog.offers })).toBeNull();
+  });
+
+  it('keeps unavailable member links separate from public and organization pages', async () => {
+    const { churchAppPaths } = await deployment([]);
     expect(churchAppPaths).toContain('/songs');
     expect(churchAppPaths).toContain('/songs/collections');
+    expect(churchAppPaths).toContain('/planner');
     expect(churchAppPaths).not.toContain('/counter');
     expect(churchAppPaths).not.toContain('/churches');
   });

@@ -31,6 +31,20 @@ describe('Browser privacy', () => {
     expect(browserPrivacy.beforeBreadcrumb(navigation)).toBe(navigation);
   });
 
+  it.each(['/api/auth/verify-email', '/api/planner/calendar.ics'])(
+    'excludes %s from browser breadcrumbs and page measurements',
+    (path) => {
+      const url = `${path}?token=private-test-token`;
+      expect(browserPrivacy.beforeBreadcrumb({ category: 'fetch', data: { url } })).toBeNull();
+      const result = browserPrivacy.beforeSendSpan({
+        ...span,
+        name: '/dashboard',
+        attributes: { 'sentry.op': 'pageload', 'http.target': { value: url } },
+      });
+      expect(JSON.stringify(result)).not.toContain('private-test-token');
+    },
+  );
+
   it.each(['ui.interaction.click', 'ui.interaction.press', 'ui.webvital.lcp', 'ui.webvital.cls'])(
     'removes the serialized DOM target from %s spans',
     (op) => {

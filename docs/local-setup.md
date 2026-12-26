@@ -40,7 +40,9 @@ All available tasks are defined in `mise.toml`; list them with `mise tasks`.
 
 ## Sample data
 
-`mise run dev` seeds two sample accounts, an organization and a church on every start where `DEMO_MODE` is `true` — the default for the Docker stack — so you can sign in and exercise both an editor and a read-only role without creating them by hand. Sign in as `editor@sundae.sample` or `reader@sundae.sample`, password `sundae-sample`.
+`mise run dev` seeds two sample accounts, an organization and two churches on every start where `DEMO_MODE` is `true` — the default for the Docker stack. Sign in as `editor@sundae.sample` or `reader@sundae.sample`, password `sundae-sample`.
+
+When the deployment offers Planner, Riverside East and Riverside West each start with a published service for the next Sunday and a draft for the following week. The reader sees the published order. The editor can also edit the draft and fill an open sound engineer role. If Songs is available, the published order links to that church's sample chart.
 
 Seeding is safe to repeat: it creates no duplicates and leaves any data you added yourself untouched, which is why the entrypoint reruns it on every container start rather than only the first. Run it by hand with `mise run db:seed`; it refuses to run when `NODE_ENV=production`.
 

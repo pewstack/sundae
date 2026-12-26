@@ -10,6 +10,7 @@ import process from 'node:process';
 import * as churchesDb from '@sundae/app-churches/db';
 import * as counterDb from '@sundae/app-counter/db';
 import * as organizationsDb from '@sundae/app-organizations/db';
+import * as plannerDb from '@sundae/app-planner/db';
 import * as songsDb from '@sundae/app-songs/db';
 import * as usersDb from '@sundae/app-users/db';
 import { createDbConnection } from '@sundae/libs/db';
@@ -35,6 +36,7 @@ const tables: PgTable[] = Object.values({
   ...churchesDb,
   ...counterDb,
   ...organizationsDb,
+  ...plannerDb,
   ...songsDb,
   ...usersDb,
 }).filter((value) => is(value, PgTable));

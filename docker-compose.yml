@@ -125,6 +125,7 @@ services:
       - node-modules-churches:/app/src/apps/churches/node_modules
       - node-modules-counter:/app/src/apps/counter/node_modules
       - node-modules-organizations:/app/src/apps/organizations/node_modules
+      - node-modules-planner:/app/src/apps/planner/node_modules
       - node-modules-songs:/app/src/apps/songs/node_modules
       - node-modules-users:/app/src/apps/users/node_modules
       - next-cache:/app/src/web/.next
@@ -147,5 +148,6 @@ volumes:
   node-modules-churches:
   node-modules-counter:
   node-modules-organizations:
+  node-modules-planner:
   node-modules-songs:
   node-modules-users:

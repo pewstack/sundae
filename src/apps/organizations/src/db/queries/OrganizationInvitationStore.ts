@@ -1,5 +1,5 @@
 import type { Database } from '@sundae/libs/db';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq, gt } from 'drizzle-orm';
 import { organizationTable } from '../schema/Organization';
 import { organizationInvitationTable } from '../schema/OrganizationInvitation';
 
@@ -47,3 +47,26 @@ export const findPendingInvitation = async (options: { db: Database; invitationI
     organizationName: invitation.organizationName,
   };
 };
+
+/**
+ * Lists pending invitations independently of the bounded organization join.
+ * @param options Organization and database connection.
+ * @param options.db Connection to the platform schema.
+ * @param options.organizationId Organization shown in the directory.
+ * @returns Active invitations with the newest first.
+ */
+export function listPendingInvitations(options: { db: Database; organizationId: string }) {
+  const { id, email, role, status, expiresAt, createdAt, organizationId } =
+    organizationInvitationTable;
+  return options.db
+    .select({ id, email, role })
+    .from(organizationInvitationTable)
+    .where(
+      and(
+        eq(organizationId, options.organizationId),
+        eq(status, 'pending'),
+        gt(expiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(createdAt), desc(id));
+}

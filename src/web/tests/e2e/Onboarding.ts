@@ -2,6 +2,9 @@ import { faker } from '@faker-js/faker';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 
+// Keep invitation recipients on a reserved domain and distinct across parallel tests.
+export const exampleEmail = () => `${faker.string.alphanumeric(16).toLowerCase()}@example.com`;
+
 export async function signUp(page: Page, options: { name: string; email: string }) {
   await page.goto('/sign-up');
   await page.getByLabel('Name').fill(options.name);

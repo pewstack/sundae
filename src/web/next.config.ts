@@ -3,6 +3,8 @@ import path from 'node:path';
 import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
+import { plannerActionBytes } from './src/libs/ActionBody';
+import { privateUrlPattern } from './src/libs/TelemetryPrivacy';
 
 const monorepoRoot = path.join(import.meta.dirname, '..', '..');
 
@@ -17,6 +19,7 @@ const baseConfig: NextConfig = {
     '@sundae/app-churches',
     '@sundae/app-counter',
     '@sundae/app-organizations',
+    '@sundae/app-planner',
     '@sundae/app-songs',
     '@sundae/app-users',
     '@sundae/design-system',
@@ -26,12 +29,24 @@ const baseConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT_STANDALONE === 'true' ? 'standalone' : undefined,
   // Let file tracing reach workspace packages outside this app directory
   outputFileTracingRoot: monorepoRoot,
+  // The optimizer caches derivatives. Keep private storage behind the authenticated route.
+  images: {
+    localPatterns: [
+      { pathname: '/_next/static/media/**' },
+      { pathname: '/assets/**' },
+      { pathname: '/brand/**' },
+    ],
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   reactCompiler: process.env.NODE_ENV === 'production', // Keep the development environment fast
   // Don't let the Next.js CLI auto-write agent instructions into AGENTS.md on every `next dev`/`next build`.
   agentRules: false,
   experimental: {
+    // Next discards the entire HTTP read that crosses its buffer ceiling. Leave room
+    // for the proxy to count the read crossing the action limit and return 413.
+    proxyClientMaxBodySize: plannerActionBytes + 1024 * 1024,
+    serverActions: { bodySizeLimit: plannerActionBytes },
     // Clean up unused compilation work from memory and disk caches.
     turbopackGc: true,
     // Use the Rust version, instead of the OG Babel one
@@ -41,6 +56,7 @@ const baseConfig: NextConfig = {
   logging: {
     // Server action arguments can contain unpublished lyrics.
     serverFunctions: false,
+    incomingRequests: { ignore: [privateUrlPattern] },
     browserToTerminal: process.env.BROWSER_TO_TERMINAL_DISABLED !== 'true',
   },
   outputFileTracingIncludes: {

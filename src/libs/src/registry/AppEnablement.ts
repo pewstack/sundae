@@ -69,9 +69,8 @@ export const dependencyGroup = <TransKey extends string>(
  * Resolves which of a church's enabled apps actually run.
  *
  * An app runs when the deployment offers it, the church enabled it and every
- * app it depends on also runs. Dropping an app can leave another one without
- * its dependency, so the set is narrowed until it stops changing: switching
- * Services off stops Scheduling too, rather than leaving it half-running.
+ * app it depends on also runs. Removing one app can break a chain of
+ * dependencies, so the set is narrowed until it stops changing.
  * A required app always runs, so no church records a choice about it.
  * @param options Resolution inputs.
  * @param options.catalog Apps this deployment offers.

@@ -1,5 +1,7 @@
+import { mediaResource } from '@sundae/app-planner/contracts';
 import { parseObjectKey } from '@sundae/libs/storage/keys';
 import { NextResponse } from 'next/server';
+import { servePlannerMedia } from '@/libs/PlannerMedia';
 import { immutableCacheControl, storage } from '@/libs/Storage';
 import { canReadObject } from '@/libs/StorageAccess';
 
@@ -11,16 +13,19 @@ import { canReadObject } from '@/libs/StorageAccess';
  * signed link would hand out access that outlives the session it came from.
  * A key that cannot be read and a key that holds nothing both answer 404, so
  * the route never reveals which objects exist.
- * @param _request The incoming request.
+ * @param request The incoming request.
  * @param props Route parameters.
  * @param props.params The key, split on the slashes of the path.
  * @returns The object, or an empty 404.
  */
-export const GET = async (_request: Request, props: { params: Promise<{ key: string[] }> }) => {
+export const GET = async (request: Request, props: { params: Promise<{ key: string[] }> }) => {
   const params = await props.params;
   const key = params.key.join('/');
   const parts = parseObjectKey(key);
 
+  if (parts?.resource === mediaResource) {
+    return await servePlannerMedia(request, parts);
+  }
   if (!parts || !(await canReadObject(parts))) {
     return new NextResponse(null, { status: 404 });
   }

@@ -7,7 +7,7 @@ Sundae is not a vibe-coded clone. It is a deliberate, community-driven effort to
 Churches differ, so Sundae is modular by design:
 
 - **Administration belongs to the platform.** One account can belong to several churches. Each organization manages its own members and roles.
-- **Product apps are optional.** A deployment lists the apps it offers in `sundae.config.ts`. Each church chooses which of those apps to run. [Songs](./apps/songs/index.md) works on its own. The roadmap also proposes Services and People.
+- **Product apps are optional.** A deployment lists the apps it offers in `sundae.config.ts`. Each church chooses which of those apps to run. [Planner](./apps/planner/index.md) and [Songs](./apps/songs/index.md) work separately or together. See the [Planner roadmap](./apps/planner/roadmap.md) for current limits and pending field checks.
 - **Every domain is an app.** Users, organizations and churches are packages like any other, each owning its own tables, logic, translations and UI. A platform-neutral framework holds only what carries them.
 - **Clients are interchangeable surfaces.** The web client exists today and a mobile client is planned, both reading the same apps, framework and configuration.
 

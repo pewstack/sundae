@@ -1,10 +1,17 @@
 'use client';
 
+import type { SongPlanActions } from '@sundae/app-planner/contracts';
 import type { SongsActions, SongsSection, SongsView } from '@sundae/app-songs/contracts';
 import { SongsWorkspace } from '@sundae/app-songs/ui/web';
 import { useSearchParams } from 'next/navigation';
+import { lazy, Suspense } from 'react';
 import { songsPath, songsView } from '@/libs/SongsNavigation';
 import { usePrivateSearch } from './useDashboardHistory';
+
+const SongExtras = lazy(async () => {
+  const planner = await import('@sundae/app-planner/ui/web/song-extras');
+  return { default: planner.SongExtras };
+});
 
 function linkTo(view: SongsView) {
   return new URL(songsPath(window.location.pathname, view), window.location.origin).href;
@@ -12,6 +19,7 @@ function linkTo(view: SongsView) {
 
 export function SongsDashboardHost(props: {
   section: SongsSection;
+  planner?: SongPlanActions;
   churchName: string;
   actions: SongsActions;
   storageKey: string;
@@ -23,6 +31,18 @@ export function SongsDashboardHost(props: {
     <SongsWorkspace
       key={`${props.storageKey}.${props.section}`}
       {...props}
+      renderSongExtras={(song, performanceKey) =>
+        props.planner && !song.archived
+          ? {
+              chartFooter: (
+                <Suspense fallback={null}>
+                  <SongExtras actions={props.planner} song={song} performanceKey={performanceKey} />
+                </Suspense>
+              ),
+              files: null,
+            }
+          : null
+      }
       getLink={linkTo}
       getCollectionEntryLink={(collection, song) =>
         songsPath(props.collectionsPath, { collection, song })

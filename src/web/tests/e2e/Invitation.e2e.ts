@@ -1,12 +1,10 @@
-import { faker } from '@faker-js/faker';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { createFirstOrganization, signUp } from './Onboarding';
+import { createFirstOrganization, exampleEmail, signUp } from './Onboarding';
 
 const password = 'password123';
 
-// The invitation link is emailed, so the test asks the API for the invitation
-// the owner would have sent from the Users page
+// Set up an existing invitation for scenarios focused on the recipient.
 const inviteMember = async (page: Page, data: { email: string; role: 'member' | 'admin' }) => {
   const invited = await page.request.post('/api/auth/organization/invite-member', {
     // Better Auth refuses a write without an origin it recognises
@@ -23,16 +21,21 @@ const inviteMember = async (page: Page, data: { email: string; role: 'member' | 
 
 test.describe('Invitation', () => {
   test('creates an account from an invitation link and joins the organization', async ({
-    page,
+    page: owner,
+    browser,
   }) => {
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
-
-    const organizationName = await createFirstOrganization(page);
-    const guest = faker.internet.email().toLowerCase();
-    const invitationId = await inviteMember(page, { email: guest, role: 'member' });
-
-    await page.context().clearCookies();
-    await page.goto(`/accept-invitation/${invitationId}`);
+    await signUp(owner, { name: 'Owner', email: exampleEmail() });
+    const organizationName = await createFirstOrganization(owner);
+    const guest = exampleEmail();
+    await owner.getByRole('link', { name: 'Users' }).click();
+    await owner.getByRole('tab', { name: 'Invitations' }).click();
+    await owner.getByLabel('Email address').fill(guest);
+    await owner.getByRole('button', { name: 'Send invitation' }).click();
+    const link = await owner.getByRole('textbox', { name: 'Invitation link' }).inputValue();
+    const invitationId = new URL(link).pathname.split('/').at(-1);
+    expect(new URL(link).origin).toBe(new URL(owner.url()).origin);
+    const page = await browser.newPage({ baseURL: new URL(owner.url()).origin });
+    await page.goto(link);
 
     // An address that has never signed up has no password to sign in with
     await expect(page).toHaveURL(`/sign-up?invitation=${invitationId}`);
@@ -54,12 +57,13 @@ test.describe('Invitation', () => {
     const home = page.url();
     await page.goto('/onboarding');
     await expect(page).toHaveURL(home);
+    await page.close();
   });
 
   test('opens the only church after accepting an admin invitation and signing back in', async ({
     page,
   }) => {
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await signUp(page, { name: 'Owner', email: exampleEmail() });
     await createFirstOrganization(page);
     const organization = page.url();
     await page.getByRole('link', { name: 'Churches' }).click();
@@ -68,7 +72,7 @@ test.describe('Invitation', () => {
     await page.getByRole('button', { name: 'Add church' }).click();
     await expect(page).toHaveURL(`${organization}/churches`);
 
-    const email = faker.internet.email().toLowerCase();
+    const email = exampleEmail();
     const invitationId = await inviteMember(page, { email, role: 'admin' });
     await page.context().clearCookies();
     await page.goto(`/accept-invitation/${invitationId}`);
@@ -93,12 +97,12 @@ test.describe('Invitation', () => {
   });
 
   test('signs an invited address that already has an account in to accept', async ({ page }) => {
-    const guest = faker.internet.email().toLowerCase();
+    const guest = exampleEmail();
 
     await signUp(page, { name: 'Guest', email: guest });
     await page.context().clearCookies();
 
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await signUp(page, { name: 'Owner', email: exampleEmail() });
 
     const organizationName = await createFirstOrganization(page);
     const invitationId = await inviteMember(page, { email: guest, role: 'member' });

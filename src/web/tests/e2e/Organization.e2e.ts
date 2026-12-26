@@ -1,13 +1,12 @@
-import { faker } from '@faker-js/faker';
 import { expect, test } from '@playwright/test';
 import { createOrganization } from './ChurchSetup';
-import { createFirstOrganization, signUp } from './Onboarding';
+import { createFirstOrganization, exampleEmail, signUp } from './Onboarding';
 
 test.describe('Organization', () => {
   test('protects reserved slugs and opens account settings outside the workspace', async ({
     page,
   }) => {
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await signUp(page, { name: 'Owner', email: exampleEmail() });
     await page.goto('/organization');
     await page.getByLabel('Name', { exact: true }).fill('Admin');
     await page.getByRole('button', { name: 'Create organization' }).click();
@@ -30,7 +29,7 @@ test.describe('Organization', () => {
   });
 
   test('signs up, creates an organization, and invites a member', async ({ page }) => {
-    const owner = faker.internet.email();
+    const owner = exampleEmail();
     await signUp(page, { name: 'Owner', email: owner });
     const organizationName = await createFirstOrganization(page);
 
@@ -98,7 +97,7 @@ test.describe('Organization', () => {
     await invite.click();
     await expect(email).toHaveAccessibleDescription('This person is already a member.');
 
-    const guest = faker.internet.email();
+    const guest = exampleEmail();
     await email.fill(guest);
     await page.getByRole('tab', { name: 'All users' }).click();
     await expect(invite).toHaveCount(0);
@@ -107,7 +106,12 @@ test.describe('Organization', () => {
     await page.getByLabel('Role', { exact: true }).selectOption('member');
     await invite.click();
 
-    await expect(page.getByText('Invitation sent.')).toBeVisible();
+    await expect(
+      page.getByText('Invitation created. Email is off. Share the link below.'),
+    ).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Invitation link' })).toHaveValue(
+      /\/accept-invitation\/[^/]+$/u,
+    );
     await email.fill(guest);
     await invite.click();
     await expect(email).toHaveAccessibleDescription(
@@ -116,11 +120,12 @@ test.describe('Organization', () => {
     const cancellation = page.getByRole('button', { name: `Cancel invitation ${guest}` });
     await cancellation.click();
     await expect(page.getByText('No outstanding invitations')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Invitation link' })).toHaveCount(0);
   });
 
   test('discards edits only after confirming an organization switch', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await signUp(page, { name: 'Owner', email: exampleEmail() });
     await page.goto('/organization');
 
     const first = 'A very long organization name for a small screen';
@@ -163,7 +168,7 @@ test.describe('Organization', () => {
   });
 
   test('shows invitations and role creation in French on a narrow screen', async ({ page }) => {
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await signUp(page, { name: 'Owner', email: exampleEmail() });
     await createFirstOrganization(page, 'Riverside');
 
     await page.setViewportSize({ width: 320, height: 720 });
@@ -186,7 +191,7 @@ test.describe('Organization', () => {
   });
 
   test('configures the default member role and adds a custom one', async ({ page }) => {
-    await signUp(page, { name: 'Owner', email: faker.internet.email() });
+    await signUp(page, { name: 'Owner', email: exampleEmail() });
     await createFirstOrganization(page);
 
     await page.getByRole('link', { name: 'Roles & permissions' }).click();

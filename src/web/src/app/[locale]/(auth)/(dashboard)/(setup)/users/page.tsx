@@ -1,4 +1,5 @@
 import { listChurchMemberships } from '@sundae/app-churches/queries';
+import { listPendingInvitations } from '@sundae/app-organizations/queries';
 import { OrganizationUsers } from '@sundae/app-organizations/ui/web';
 import { setRequestLocale } from 'next-intl/server';
 import { headers } from 'next/headers';
@@ -10,6 +11,7 @@ import { getWorkspace } from '@/libs/DashboardContext';
 import { organizationPath } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
 import { redirect } from '@/libs/I18nNavigation';
+import { invitationLink } from '@/libs/InvitationEmail';
 import {
   assignChurchAction,
   changeMemberRoleAction,
@@ -58,6 +60,10 @@ export default async function UsersPage(props: { params: Promise<DashboardParams
     getSession(),
   ]);
 
+  const invitations =
+    organization && canInvite
+      ? await listPendingInvitations({ db, organizationId: organization.id })
+      : [];
   const churches = canReadChurches ? await getChurches(organizationId) : undefined;
   const memberships =
     organization && churches
@@ -72,17 +78,19 @@ export default async function UsersPage(props: { params: Promise<DashboardParams
       : undefined;
   return (
     <OrganizationUsers
+      key={organizationId}
       organizationPath={organizationHome}
       organization={
         organization && {
           id: organization.id,
           name: organization.name,
           churches: churches?.map(({ id, name }) => ({ id, name })),
-          invitations: canInvite
-            ? organization.invitations
-                .filter((item) => item.status === 'pending' && item.expiresAt > new Date())
-                .map(({ id, email, role }) => ({ id, email, role: role ?? 'member' }))
-            : [],
+          invitations: invitations.map(({ id, email, role }) => ({
+            id,
+            email,
+            role: role ?? 'member',
+            link: invitationLink(id, locale),
+          })),
           members: organization.members.map(({ id, role, user, createdAt }) => ({
             createdAt,
             isCurrentUser: user.id === session?.user.id,
@@ -111,7 +119,9 @@ export default async function UsersPage(props: { params: Promise<DashboardParams
               cancelInvitation: canCancel
                 ? cancelInvitationAction.bind(null, organizationId)
                 : undefined,
-              invite: canInvite ? inviteMemberAction.bind(null, organizationId) : undefined,
+              invite: canInvite
+                ? inviteMemberAction.bind(null, { organizationId, locale })
+                : undefined,
               removeMember: canRemove ? removeMemberAction.bind(null, organizationId) : undefined,
             }
           : {}

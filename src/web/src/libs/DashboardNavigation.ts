@@ -1,5 +1,13 @@
+import type { Restriction } from '@sundae/app-planner/contracts';
+import { plannerRights, restrictRights } from '@sundae/app-planner/permissions';
 import type { AppDefinition, createNavigationResolver, PermissionSet } from '@sundae/libs/registry';
 import { allows, normalizeAppPath } from '@sundae/libs/registry';
+import {
+  plannerHistorySection,
+  plannerOpeningsSection,
+  plannerTeamsSection,
+  plannerTemplatesSection,
+} from './AppMenus';
 
 /**
  * Resolves the dashboard menu before sending destinations to the client.
@@ -13,10 +21,12 @@ import { allows, normalizeAppPath } from '@sundae/libs/registry';
 export function resolveDashboardApps<Key extends string>(options: {
   apps: readonly AppDefinition<Key>[];
   permissions: PermissionSet;
+  restriction?: Restriction;
   navigationFor: ReturnType<typeof createNavigationResolver<Key>>;
   canAccessPublicApp: (id: string) => boolean;
 }) {
   const canRead = (key: string) => allows(options.permissions, { [key]: ['read'] });
+  const planner = restrictRights(plannerRights(options.permissions), options.restriction);
   const products = options.apps.filter(
     (app) =>
       !app.required &&
@@ -32,7 +42,15 @@ export function resolveDashboardApps<Key extends string>(options: {
       hasPermission: (owner, key) => accessible.has(owner) && canRead(key),
     });
 
-    if (!menu?.sections.length) {
+    const sections = menu?.sections.filter(
+      (section) =>
+        (section.path !== plannerHistorySection.path ||
+          (accessible.has('songs') && planner.canViewHistory)) &&
+        (section.path !== plannerTeamsSection.path || planner.canManageTeams) &&
+        (section.path !== plannerTemplatesSection.path || planner.canViewTemplates) &&
+        (section.path !== plannerOpeningsSection.path || planner.canViewTeam),
+    );
+    if (!menu || !sections?.length) {
       return [];
     }
 
@@ -43,8 +61,8 @@ export function resolveDashboardApps<Key extends string>(options: {
         nameTransKey: menu.nameTransKey,
         appearance: app.appearance,
         sections: [
-          ...menu.sections.filter((section) => section.appId === app.id),
-          ...menu.sections.filter((section) => section.appId !== app.id),
+          ...sections.filter((section) => section.appId === app.id),
+          ...sections.filter((section) => section.appId !== app.id),
         ],
       },
     ];
@@ -57,7 +75,7 @@ export type Destination = {
   icon?: string;
 };
 
-export type WorkspaceSection = Destination & { pinId: string };
+export type WorkspaceSection = Destination & { pinId: string; sidebarGroup?: string | null };
 
 export type WorkspaceApp = Destination & {
   id: string;

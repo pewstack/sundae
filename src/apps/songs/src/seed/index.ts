@@ -2,8 +2,10 @@ import { findChurchRole, upsertChurchRole } from '@sundae/app-churches/queries';
 import type { ChurchesSeed } from '@sundae/app-churches/seed';
 import type { Seeder } from '@sundae/libs/registry';
 import { requireSeed } from '@sundae/libs/registry';
-import type { SongEdit } from '../contracts';
+import { and, eq } from 'drizzle-orm';
+import type { Song, SongEdit } from '../contracts';
 import { changeSongs } from '../db/queries';
+import { songRevisionTable as revision } from '../db/schema/SongRevision';
 
 const chart = [
   '{custom: Hosanna}',
@@ -82,6 +84,11 @@ const song: SongEdit = {
   meter: '4/4',
 };
 
+export type SeededChart = Pick<Song, 'revisionId' | 'title' | 'key'>;
+
+/** The original sample chart in each church, keyed by church ID. */
+export type SongsSeed = Map<string, SeededChart>;
+
 /**
  * Seeds the same sample song in each seeded church, published by the editor,
  * and grants each church's `member` role read access so the read-only
@@ -91,13 +98,14 @@ const song: SongEdit = {
  * this deployment does not offer it: the runner skips a seeder outright when
  * its own app is not offered, but a church enables apps one at a time.
  */
-export const seeder: Seeder = {
+export const seeder: Seeder<SongsSeed> = {
   appId: 'songs',
   run: async ({ runtime, ids }) => {
     const church = requireSeed<ChurchesSeed>(ids, 'churches');
+    const charts: SongsSeed = new Map();
 
     if (!church.enabledAppIds.includes('songs')) {
-      return;
+      return charts;
     }
 
     await Promise.all(
@@ -110,6 +118,21 @@ export const seeder: Seeder = {
           change: { type: 'publish', song },
         });
 
+        const [original] = await runtime.db
+          .select({ revisionId: revision.id, fields: revision.fields })
+          .from(revision)
+          .where(
+            and(
+              eq(revision.churchId, churchId),
+              eq(revision.arrangementId, song.id),
+              eq(revision.revision, 1),
+            ),
+          );
+        if (original) {
+          const { title, key } = original.fields;
+          charts.set(churchId, { revisionId: original.revisionId, title, key });
+        }
+
         const current = await findChurchRole({ db: runtime.db, churchId, name: 'member' });
         await upsertChurchRole({
           db: runtime.db,
@@ -119,5 +142,6 @@ export const seeder: Seeder = {
         });
       }),
     );
+    return charts;
   },
 };
