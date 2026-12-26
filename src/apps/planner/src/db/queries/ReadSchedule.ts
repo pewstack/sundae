@@ -557,11 +557,7 @@ export async function readTeam(
     accounts: data.accounts,
     team: {
       endedServiceIds: active.times
-        .filter(
-          (slot) =>
-            slot.kind === 'service' &&
-            times.every((time) => time.kind === 'service' && time.id !== slot.id),
-        )
+        .filter((slot) => slot.kind === 'service' && times.every((time) => time.id !== slot.id))
         .map((slot) => slot.id),
       ...(await ministryBoard(scope, {
         accounts: data.accounts,

@@ -382,6 +382,18 @@ async function savePlan(
   if (typeof reviewed === 'string') {
     return reviewed;
   }
+  if (impact) {
+    const error = await applyImpact(scope, {
+      edit,
+      impact,
+      order,
+      review: reviewed,
+      reconfirm: approval?.reconfirm ?? false,
+    });
+    if (error) {
+      return error;
+    }
+  }
   const teamCalls = await removeCallRules(scope, { current, times: fields.times });
   const calendarChanged = impact?.affected.some(({ row }) => row.status === 'accepted');
   await db
@@ -400,14 +412,6 @@ async function savePlan(
     await retireOffers(scope, {
       id,
       positions: impact.duties.filter((duty) => duty.closeOffer).map(({ row }) => row.id),
-    });
-  }
-  if (impact) {
-    await applyImpact(scope, {
-      edit,
-      impact,
-      review: reviewed,
-      reconfirm: approval?.reconfirm ?? false,
     });
   }
   return 'ok';
@@ -663,6 +667,7 @@ export async function publishPlan(
   }
   const {
     teamCalls: _teamCalls,
+    cancellationVersion: _cancellationVersion,
     calendarVersion: _calendarVersion,
     calendarUpdatedAt: _calendarUpdatedAt,
     ...fields
@@ -753,9 +758,16 @@ async function changeStatus(
     change.type === 'cancel'
       ? draft.cancelled !== change.cancelled
       : draft.archived !== change.archived;
+  const cancellationChanged = change.type === 'cancel' && visibilityChanged;
   await db
     .update(plan)
-    .set({ ...status, ...(visibilityChanged && calendarRevision(draft)) })
+    .set({
+      ...status,
+      ...(visibilityChanged && calendarRevision(draft)),
+      ...(cancellationChanged && {
+        cancellationVersion: change.cancelled ? status.version : null,
+      }),
+    })
     .where(target);
   if (visibilityChanged) {
     await retireOffers(scope, { id: change.id });
@@ -764,7 +776,7 @@ async function changeStatus(
     await db.update(publication).set(status).where(approved);
     await closeRemovedRuns(scope, change.id);
   }
-  if (change.type === 'cancel' && change.cancelled && change.notify && visibilityChanged) {
+  if (cancellationChanged && change.cancelled && change.notify) {
     await notifyPlan(scope, {
       id: change.id,
       date: draft.date,

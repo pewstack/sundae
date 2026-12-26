@@ -93,7 +93,7 @@ export async function notifyPlan(
         event: JSON.stringify(['publication', id, version]),
         scope: {
           positions: duties.map((row) => ({ id: row.id, requestId: row.requestId })),
-          publicationVersion: next ? version : undefined,
+          ...(next ? { publicationVersion: version } : { cancellationVersion: version }),
         },
         content: {
           kind: next ? 'publication' : 'cancellation',

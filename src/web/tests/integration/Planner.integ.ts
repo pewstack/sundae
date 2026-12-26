@@ -7736,6 +7736,73 @@ test.describe('Ministry teams', () => {
       return { ...fixture, withdraw: { type: 'withdraw', ...request } };
     }
 
+    const rehearsal = {
+      ...tomorrow,
+      id: crypto.randomUUID(),
+      kind: 'rehearsal' as const,
+      time: '09:00',
+    };
+
+    async function pendingInvitation(times: PlanEdit['times'] = edit.times) {
+      const fixture = await setup();
+      const { scope, schedule, target } = fixture;
+      expect(await schedule({ ...target, type: 'assign', userId })).toBe('ok');
+      expect(await schedule({ ...target, type: 'request', version: 2 })).toBe('ok');
+      await scope.db.$client.query('UPDATE planner_plan SET date=$1, times=$2, timezone=$3', [
+        date,
+        JSON.stringify(times),
+        edit.timezone,
+      ]);
+      const personal = async () => await readPersonalSchedule({ ...scope, userId });
+      const pending = await personal();
+      const requestId = pending?.duties[0]?.requestId;
+      const accept = { type: 'respond', id: target.id, requestId, response: 'accepted' };
+      return { ...fixture, pending, personal, accept };
+    }
+
+    for (const remaining of [tomorrow, rehearsal]) {
+      test(`accepts only the remaining ${remaining.kind} on a late reply`, async () => {
+        const { schedule, board, candidates, pending, personal, accept } = await pendingInvitation([
+          yesterday,
+          remaining,
+        ]);
+        const times = [{ id: remaining.id }];
+        expect(pending?.duties).toMatchObject([{ status: 'pending', times }]);
+        expect(await schedule(accept, userId)).toBe('ok');
+        const current = await personal();
+        expect(current?.duties).toMatchObject([
+          { status: 'accepted', requestId: accept.requestId, times },
+        ]);
+        const positionId = board.find((row) => row.seat === 2)?.id;
+        const pool = await candidates({ id: draft.id, version: 4, positionId });
+        const volunteer = pool?.find((person) => person.userId === userId);
+        expect(volunteer).toBeDefined();
+        expect(volunteer?.lastScheduled).toBeUndefined();
+      });
+    }
+
+    test('rejects a late acceptance that would detach a past leader', async () => {
+      const { store, target, schedule, accept, personal } = await pendingInvitation();
+      const item = { ...baptism(yesterday.id), positionId: target.positionId };
+      const order = { items: [item], targetMinutes: null };
+      expect(await store.save({ type: 'order', id: target.id, version: 3, order })).toBe('ok');
+      expect(await schedule(accept, userId)).toBe('position_in_use');
+      expect(await personal()).toMatchObject({
+        duties: [{ status: 'pending', requestId: accept.requestId }],
+      });
+    });
+
+    test('lists ended services while a rehearsal remains', async () => {
+      const { scope } = await partlyServed([yesterday, rehearsal, tomorrow]);
+      const snapshot = await readPlanner({
+        ...north,
+        db: scope.db,
+        coordinatorId: 'editor',
+        view: { ...upcoming, plan: draft.id },
+      });
+      expect(snapshot?.team?.endedServiceIds).toEqual([yesterday.id]);
+    });
+
     async function partialSheet() {
       const fixture = await setup();
       const { store, scope, target } = fixture;
@@ -7810,6 +7877,94 @@ test.describe('Ministry teams', () => {
       expect(await choices()).toMatchObject({ people: [] });
       expect(await schedule(ask, userId)).toBe('conflict');
       expect(await openings('leader')).toBeUndefined();
+    });
+
+    async function expectEarlierAcceptance(fixture: Awaited<ReturnType<typeof partlyServed>>) {
+      const positionId = fixture.board.find((row) => row.seat === 2)?.id;
+      const pool = await fixture.candidates({ id: draft.id, version: 4, positionId });
+      expect(pool?.find((person) => person.userId === userId)?.lastScheduled).toBe(date);
+    }
+
+    for (const replacement of ['leader', null]) {
+      const action = replacement ? 'replaces' : 'clears';
+      test(`retains the earlier accepted day when an editor ${action} the assignment`, async () => {
+        const fixture = await partlyServed();
+        const { target, schedule, detail } = fixture;
+        const change = { ...target, type: 'assign', userId: replacement, version: 3 };
+        expect(await schedule(change, 'editor')).toBe('ok');
+        await expectEarlierAcceptance(fixture);
+        const rows = await detail(draft.id);
+        expect(rows.find((row) => row.id === target.positionId)).toMatchObject({
+          serviceId: tomorrow.id,
+          status: replacement ? 'assigned' : 'open',
+          volunteer: replacement ? { userId: replacement } : undefined,
+        });
+      });
+    }
+
+    async function moveTomorrow(store: PlannerStore, version: number) {
+      const moved = { ...edit, version, times: [yesterday, { ...tomorrow, time: '11:00' }] };
+      const move = await previewReschedule({ db: store.db, ...north, plan: moved });
+      if (typeof move === 'string') {
+        throw new TypeError(move);
+      }
+      expect(move.positions).toMatchObject([{ before: [tomorrow.id], after: [tomorrow.id] }]);
+      const review = { token: move.token, reconfirm: true };
+      return await store.save({ type: 'plan', plan: moved, review });
+    }
+
+    test('retains the earlier accepted day when reconfirming a moved service', async () => {
+      const fixture = await partlyServed();
+      const { store, inbox, personal, schedule } = fixture;
+      expect(await moveTomorrow(store, 3)).toBe('ok');
+      await expectEarlierAcceptance(fixture);
+      const notices = await inbox(userId);
+      const reconfirm = notices?.filter((notice) => notice.kind === 'reconfirm');
+      expect(reconfirm).toMatchObject([{ duties: [{ id: tomorrow.id }] }]);
+      const current = await personal();
+      expect(current?.duties).toMatchObject([
+        { status: 'pending', times: [{ id: tomorrow.id, time: '11:00' }] },
+      ]);
+      const requestId = current?.duties[0]?.requestId;
+      const reply = { type: 'respond', id: draft.id, requestId, response: 'accepted' };
+      expect(await schedule(reply, userId)).toBe('ok');
+      const again = await previewReschedule({
+        db: store.db,
+        ...north,
+        plan: { ...edit, version: 5 },
+      });
+      expect(again).toMatchObject({
+        unchanged: [{ status: 'accepted', after: [yesterday.id] }],
+        positions: [{ status: 'accepted', after: [tomorrow.id] }],
+      });
+    });
+
+    test('keeps a past leader linked and sends reconfirmation to the new position', async () => {
+      const { store, target, detail, inbox, personal } = await partlyServed();
+      const { id, positionId } = target;
+      const order = { items: [{ ...baptism(yesterday.id), positionId }], targetMinutes: null };
+      expect(await store.save({ type: 'order', id, version: 3, order })).toBe('ok');
+      expect(await moveTomorrow(store, 4)).toBe('ok');
+      const rows = await detail(id);
+      expect(rows.find((row) => row.id === positionId)).toMatchObject({
+        status: 'accepted',
+        serviceId: yesterday.id,
+      });
+      const notices = await inbox(userId);
+      expect(notices?.filter((notice) => notice.kind === 'reconfirm')).toMatchObject([
+        { duties: [{ id: tomorrow.id }] },
+      ]);
+      const current = await personal();
+      expect(current?.duties).toMatchObject([{ status: 'pending', serviceId: tomorrow.id }]);
+    });
+
+    test('leaves the plan and acceptance intact when reconfirmation exceeds the position limit', async () => {
+      const { store, personal, inbox } = await fullPlan();
+      const before = await personal();
+      expect(await moveTomorrow(store, 3)).toBe('position_limit');
+      expect(await personal()).toEqual(before);
+      const notices = await inbox(userId);
+      expect(notices?.some((notice) => notice.kind === 'reconfirm')).toBe(false);
     });
 
     test('retains the earlier accepted day when a volunteer withdraws', async () => {
@@ -9348,7 +9503,7 @@ test.describe('Ministry teams', () => {
           email: { subject: kind, text: JSON.stringify(notices[0]) },
         });
       };
-      return { db, publishPlan, cancel, expectDelivery, recent, transport, schedule, target };
+      return { db, save, publishPlan, cancel, expectDelivery, recent, transport, schedule, target };
     }
 
     for (const status of ['accepted', 'pending'] as const) {
@@ -9366,6 +9521,29 @@ test.describe('Ministry teams', () => {
         expect(await recent()).toEqual([]);
       });
     }
+
+    test('drops a queued cancellation after reinstatement and a silent cancellation', async () => {
+      const { save, publishPlan, cancel, recent, transport } = await scheduledServices('accepted');
+      expect(await publishPlan()).toBe('ok');
+      expect(await cancel()).toBe('ok');
+      expect(await recent()).toMatchObject([{ kind: 'cancellation' }]);
+      const change = { type: 'cancel' as const, id: draft.id, notify: false };
+      expect(await save({ ...change, version: 10, cancelled: false })).toBe('ok');
+      expect(await recent()).toEqual([]);
+      expect(await save({ ...change, version: 11, cancelled: true })).toBe('ok');
+      expect(await recent()).toEqual([]);
+      expect(await deliverNotifications(transport)).toEqual({ superseded: 2 });
+    });
+
+    test('delivers a queued cancellation after edits to an unpublished plan', async () => {
+      const { save, cancel, schedule, target, expectDelivery } =
+        await scheduledServices('accepted');
+      expect(await cancel(8)).toBe('ok');
+      const order = { items: [], targetMinutes: 45 };
+      expect(await save({ type: 'order', id: draft.id, version: 9, order })).toBe('ok');
+      expect(await schedule({ ...target, type: 'assign', version: 10, userId: null })).toBe('ok');
+      await expectDelivery('cancellation', '2099-03-05');
+    });
 
     test('drops a queued publication when all pending duties have ended', async () => {
       const { db, publishPlan, recent, transport } = await scheduledServices('pending');

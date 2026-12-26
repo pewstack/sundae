@@ -8,6 +8,7 @@ import {
   plannerDeliveryTable as delivery,
   plannerPositionTable as position,
 } from '../index';
+import { prepareCoverage, saveCoverage } from './ChangeCoverage';
 import {
   availableReplacements,
   coverageDuty,
@@ -183,41 +184,17 @@ async function saveReply(
 ) {
   const { draft, row, positions, times, values } = options;
   const coverage = times && coverageServices({ draft, row, times });
-  if (!coverage) {
-    return await update(scope, row, values);
-  }
-  const { services } = coverage;
-  // Keep the original request and acceptance without inheriting any remaining calls.
-  const past = coverage.past && {
-    ...coverage.past,
-    calls: Object.fromEntries(
-      draft.times.filter((slot) => slot.kind !== 'service').map((slot) => [slot.id, false]),
-    ),
-    attendance: null,
-    substitute: null,
-  };
-  const remaining = { ...services, ...values, requestId: values.requestId ?? crypto.randomUUID() };
-  const { order } = draft;
-  const error = dutyScopeError({ order, positions, ...coverage });
-  if (error === 'position_in_use' && past && values.status === 'declined') {
-    // A past leader must keep the original position ID. A link spanning both parts blocks the split.
-    const linked = { ...row, ...past };
-    const conflict = dutyScopeError({ order, positions, next: linked, past: services });
-    if (conflict) {
-      return conflict;
-    }
-    await update(scope, row, past);
-    const saved = { ...row, ...remaining, id: crypto.randomUUID() };
-    await scope.db.insert(position).values(saved);
-    return saved;
-  }
-  if (error) {
-    return error;
-  }
-  if (past) {
-    await scope.db.insert(position).values({ ...row, ...past, id: crypto.randomUUID() });
-  }
-  return await update(scope, row, remaining);
+  const change = prepareCoverage({
+    draft,
+    row,
+    positions,
+    coverage,
+    values:
+      coverage?.past && values.status === 'declined'
+        ? { ...values, requestId: crypto.randomUUID() }
+        : values,
+  });
+  return typeof change === 'string' ? change : await saveCoverage(scope, change);
 }
 
 async function reply(
@@ -242,7 +219,8 @@ async function reply(
   }
   const saved = await saveReply(scope, {
     ...context,
-    times: change.type === 'withdraw' ? context.times : undefined,
+    // A pending invitation can still be declined when a past leader link prevents narrowing it.
+    times: response === 'accepted' || change.type === 'withdraw' ? context.times : undefined,
     values: {
       status: response,
       respondedAt: new Date(),

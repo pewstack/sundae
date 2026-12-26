@@ -24,6 +24,7 @@ import {
 } from '../index';
 import { changeAvailability } from './Availability';
 import { calendarRevision } from './Calendar';
+import { prepareCoverage, saveCoverage } from './ChangeCoverage';
 import { coverageDuty, coverageServices } from './Coverage';
 import { digest } from './Digest';
 import { positionDates } from './Mailing';
@@ -202,22 +203,18 @@ async function addPosition(options: {
   return 'ok';
 }
 
-function assignmentServices(options: {
-  draft: typeof plan.$inferSelect & Schedule;
-  target: PositionRow;
-  positions: PositionRow[];
-}) {
-  const { draft, target, positions } = options;
-  const { times } = remainingDuty({ ...draft, ...target, attendance: null, now: Date.now() });
-  if (draft.cancelled || !times.length) {
-    return 'conflict' as const;
-  }
-  const services = coverageServices({ draft, row: target, times })?.services;
-  if (!services) {
+function assignmentCoverage(options: { draft: Schedule; target: PositionRow; clearing: boolean }) {
+  const { draft, target, clearing } = options;
+  if (clearing && target.status !== 'accepted') {
     return null;
   }
-  const next = { ...target, ...services };
-  return dutyScopeError({ order: draft.order, positions, next }) ?? services;
+  const attendance = clearing ? target.attendance : null;
+  const { times } = remainingDuty({ ...draft, ...target, attendance, now: Date.now() });
+  if (!clearing && (draft.cancelled || !times.length)) {
+    return 'conflict' as const;
+  }
+  // Clearing an entirely elapsed position remains possible to unlock a past plan.
+  return times.length ? coverageServices({ draft, row: target, times }) : null;
 }
 
 async function assign(options: {
@@ -259,14 +256,16 @@ async function assign(options: {
       }
     }
   }
-  const services = member ? assignmentServices(options) : null;
-  if (typeof services === 'string') {
-    return services;
+  const coverage = assignmentCoverage({ draft, target, clearing: !member });
+  if (coverage === 'conflict') {
+    return coverage;
   }
-  await db
-    .update(position)
-    .set({
-      ...services,
+  const assignment = prepareCoverage({
+    draft,
+    row: target,
+    positions: options.positions,
+    coverage,
+    values: {
       attendance: null,
       userId: change.userId,
       membership: member?.membership ?? null,
@@ -278,8 +277,12 @@ async function assign(options: {
       automatic: null,
       declinedUsers: null,
       substitute: null,
-    })
-    .where(positionTarget(scope, target));
+    },
+  });
+  if (typeof assignment === 'string') {
+    return assignment;
+  }
+  await saveCoverage(scope, assignment);
   return 'ok';
 }
 

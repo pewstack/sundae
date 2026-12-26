@@ -30,6 +30,7 @@ const { churchId: _church, media: _media, ...typeFields } = getTableColumns(serv
 const {
   churchId: _owner,
   teamCalls: _teamCalls,
+  cancellationVersion: _cancellationVersion,
   calendarVersion: _calendarVersion,
   calendarUpdatedAt: _calendarUpdatedAt,
   ...planFields

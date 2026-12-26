@@ -40,6 +40,7 @@ async function noticeSlots(
       date: plan.date,
       serviceTypeId: plan.serviceTypeId,
       cancelled: plan.cancelled,
+      cancellationVersion: plan.cancellationVersion,
       times: plan.times,
       teamCalls: plan.teamCalls,
       starts: scheduleStarts,
@@ -88,6 +89,7 @@ function matchesClock(options: SlotOptions, slot: Slot) {
   return (
     (!ref.status || row.status === ref.status) &&
     cancelled === (item.content.kind === 'cancellation') &&
+    (!cancelled || item.scope.cancellationVersion === slot.cancellationVersion) &&
     times.length > 0 &&
     (!slotId ||
       (times.some((time) => time.id === slotId) &&

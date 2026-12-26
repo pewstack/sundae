@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import type { PlanEdit, PlanTime, ReschedulePosition, RescheduleReview } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import {
@@ -8,14 +8,13 @@ import {
   permitsType,
 } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
+import type { LeaderOrder } from '../../Volunteers';
 import { dutyTimes, remainingTimes, slotMinutes } from '../../Volunteers';
-import {
-  plannerDeliveryTable as delivery,
-  plannerPositionTable as position,
-  plannerRescheduleTable as history,
-} from '../index';
+import { plannerDeliveryTable as delivery, plannerRescheduleTable as history } from '../index';
 import type { plannerPlanTable } from '../index';
 import { legacyArrival } from './Calendar';
+import { prepareCoverage, saveCoverage } from './ChangeCoverage';
+import { coverageServices } from './Coverage';
 import { digest } from './Digest';
 import { dutyWarnings } from './DutyWarnings';
 import { staffingAccess } from './Ministries';
@@ -92,7 +91,11 @@ export function scheduleImpact(current: Draft, next: PlanEdit, positions: Positi
 }
 
 type Impact = ReturnType<typeof scheduleImpact>;
-type Review = { data: Audience; preview: RescheduleReview };
+type Review = {
+  data: Audience;
+  preview: RescheduleReview;
+  proposed: Awaited<ReturnType<typeof warnings>>;
+};
 
 async function warnings(
   scope: Scope,
@@ -116,7 +119,7 @@ async function warnings(
     if (!person || !row.status || row.status === 'declined') {
       return [];
     }
-    const { intervals } = remainingTimes({ starts, times: duty[side], now });
+    const { times, intervals } = remainingTimes({ starts, times: duty[side], now });
     return [
       {
         id: row.id,
@@ -124,6 +127,7 @@ async function warnings(
         userId: person.userId,
         teamId: row.teamId,
         timezone: schedule.timezone,
+        times,
         intervals,
       },
     ];
@@ -142,7 +146,7 @@ async function warnings(
       duty.id,
       {
         warnings: lookup(duty),
-        active: duty.intervals.length > 0,
+        times: duty.times,
         intervals: duty.intervals,
       },
     ]),
@@ -204,22 +208,23 @@ export async function reviewImpact(
   function describePosition(duty: Impact['duties'][number]): ReschedulePosition {
     const { row, changed, closeOffer } = duty;
     const person = assignee(row, data.accounts);
-    const old = existing.get(row.id);
-    const next = proposed.get(row.id);
+    const old = existing.get(row.id) ?? { times: duty.previous, warnings: none };
+    const next = proposed.get(row.id) ?? { times: duty.proposed, warnings: none };
     return {
       id: row.id,
       name: row.name,
       volunteer: person?.name ?? '',
       status: person && row.status ? row.status : 'revoked',
-      before: slotIds(duty.previous),
-      after: slotIds(duty.proposed),
+      // Fully elapsed duties still need their clocks in the read-only and blocked lists.
+      before: slotIds(old.times.length ? old.times : duty.previous),
+      after: slotIds(next.times.length ? next.times : duty.proposed),
       substitute: Boolean(row.substitute && closeOffer),
-      existing: old?.warnings ?? none,
-      proposed: next?.warnings ?? none,
+      existing: old.warnings,
+      proposed: next.warnings,
       blocked:
         changed &&
         row.status !== 'declined' &&
-        (cancelled || !eligible.has(row.id) || !old?.active || !next?.active),
+        (cancelled || !eligible.has(row.id) || !old.times.length || !next.times.length),
     };
   }
   const positions = impact.affected.map(describePosition);
@@ -265,6 +270,7 @@ export async function reviewImpact(
   );
   return {
     data,
+    proposed,
     preview: {
       before: impact.before,
       after: impact.after,
@@ -300,22 +306,55 @@ function assignmentChange(row: PositionRow, reconfirm: boolean) {
   return { status: row.status, requestId: row.requestId };
 }
 
+function reconfirmationCoverage(duty: Impact['duties'][number], times: PlanTime[]) {
+  const { row, previous, proposed } = duty;
+  if (row.status !== 'accepted') {
+    return null;
+  }
+  // A new service in the edited timetable was never part of the original acceptance.
+  const retained = previous.filter((slot) =>
+    proposed.some((next) => next.kind === 'service' && next.id === slot.id),
+  );
+  return coverageServices({ draft: { times: retained }, row, times });
+}
+
 export async function applyImpact(
   scope: Scope,
   options: {
     edit: PlanEdit;
     impact: Impact;
+    order: LeaderOrder;
     review?: Review;
     reconfirm: boolean;
   },
 ) {
   const { db, churchId, userId } = scope;
-  const { edit, impact, review, reconfirm } = options;
+  const { edit, impact, order, review, reconfirm } = options;
+  const positions = impact.duties.map(({ row }) => row);
+  const changes = [];
   const notices: Enqueue[] = [];
   const deliveries: (typeof delivery.$inferInsert)[] = [];
   const assignments: (typeof history.$inferSelect)['assignments'] = [];
-  for (const { row, previous, proposed } of impact.affected) {
+  for (const duty of impact.affected) {
+    const { row, previous, proposed } = duty;
     const next = assignmentChange(row, reconfirm);
+    const times = review?.proposed.get(row.id)?.times ?? proposed;
+    const change = prepareCoverage({
+      draft: { times: edit.times, order },
+      row,
+      positions,
+      coverage: reconfirm ? reconfirmationCoverage(duty, times) : null,
+      values: { ...next, automatic: null, signupId: null, substitute: null },
+    });
+    if (typeof change === 'string') {
+      return change;
+    }
+    changes.push(change);
+    if (change.insert) {
+      const index = positions.indexOf(row);
+      positions[index] = { ...row, ...change.values };
+      positions.push(change.insert);
+    }
     assignments.push({
       id: row.id,
       name: row.name,
@@ -326,13 +365,8 @@ export async function applyImpact(
       nextRequestId: next.requestId,
       nextStatus: next.status,
       before: slotIds(previous),
-      after: slotIds(proposed),
+      after: slotIds(times),
     });
-    // oxlint-disable-next-line no-await-in-loop -- Update each locked seat with its own reply identity.
-    await db
-      .update(position)
-      .set({ ...next, automatic: null, signupId: null, substitute: null })
-      .where(and(eq(position.churchId, churchId), eq(position.id, row.id)));
     if (!locksSchedule(row) || !next.requestId) {
       continue;
     }
@@ -341,12 +375,13 @@ export async function applyImpact(
       throw new Error('Unreviewed reschedule recipient');
     }
     const { requestId } = next;
+    const positionId = change.remaining.id;
     const pending = next.status === 'pending';
     if (pending) {
       deliveries.push({
         id: crypto.randomUUID(),
         churchId,
-        positionId: row.id,
+        positionId,
         requestId,
         reminder: false,
         locale: scope.locale ?? 'en',
@@ -356,12 +391,12 @@ export async function applyImpact(
     notices.push({
       person,
       event: requestId,
-      scope: { positions: [{ id: row.id, requestId }] },
+      scope: { positions: [{ id: positionId, requestId }] },
       content: {
         kind: pending ? 'reconfirm' : 'rescheduled',
         team: row.name,
         venue: edit.venue,
-        duties: proposed.map((time) => ({
+        duties: times.map((time) => ({
           id: time.id,
           kind: time.kind,
           start: `${dateAtOffset(edit.date, time.dayOffset)} · ${time.time} ${edit.timezone}`,
@@ -369,6 +404,10 @@ export async function applyImpact(
         })),
       },
     });
+  }
+  for (const change of changes) {
+    // oxlint-disable-next-line no-await-in-loop -- Update each locked seat with its own reply identity.
+    await saveCoverage(scope, change);
   }
   if (assignments.length) {
     await db.insert(history).values({
@@ -385,4 +424,5 @@ export async function applyImpact(
     await db.insert(delivery).values(deliveries);
   }
   await enqueue(scope, notices);
+  return null;
 }

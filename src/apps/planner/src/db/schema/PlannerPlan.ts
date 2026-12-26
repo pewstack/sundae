@@ -48,6 +48,7 @@ export const plannerPlanTable = pgTable(
   {
     ...planColumns(),
     teamCalls: jsonb('team_calls').$type<TeamCalls>().default({}).notNull(),
+    cancellationVersion: integer('cancellation_version'),
     calendarVersion: integer('calendar_version'),
     calendarUpdatedAt: timestamp('calendar_updated_at', { withTimezone: true }),
   },

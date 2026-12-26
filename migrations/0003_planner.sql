@@ -181,6 +181,7 @@ CREATE TABLE "planner_plan" (
 	"archived" boolean DEFAULT false NOT NULL,
 	"version" integer DEFAULT 1 NOT NULL,
 	"team_calls" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"cancellation_version" integer,
 	"calendar_version" integer,
 	"calendar_updated_at" timestamp with time zone,
 	"extra_notes" jsonb DEFAULT '[]'::jsonb NOT NULL,

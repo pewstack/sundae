@@ -16,6 +16,7 @@ export type NoticeScope = {
   start?: number;
   slotId?: string;
   publicationVersion?: number;
+  cancellationVersion?: number;
   ruleVersion?: number;
   declineVersion?: number;
 };

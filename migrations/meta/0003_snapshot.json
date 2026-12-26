@@ -2879,6 +2879,12 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
+        "cancellation_version": {
+          "name": "cancellation_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "calendar_version": {
           "name": "calendar_version",
           "type": "integer",
