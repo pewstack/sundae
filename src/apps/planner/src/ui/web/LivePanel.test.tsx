@@ -107,7 +107,6 @@ describe(LivePanel, () => {
 
     await vi.advanceTimersByTimeAsync(2000);
     expect(load).toHaveBeenCalledTimes(3);
-    expect(load.mock.lastCall?.[0].known).toBeUndefined();
     const pause = page.getByRole('button', { name: 'Pause' });
     await expect.element(pause).toBeEnabled();
 
@@ -117,9 +116,13 @@ describe(LivePanel, () => {
     });
     await expect.element(pause).toBeEnabled();
     await vi.advanceTimersByTimeAsync(2000);
-    expect(load).toHaveBeenCalledTimes(4);
-    expect(load.mock.lastCall?.[0].known).toBe('resumed');
-    expect(change).toHaveBeenCalledTimes(1);
+    expect(load.mock.calls.map(([poll]) => poll.known)).toStrictEqual([
+      undefined,
+      sample.stamp,
+      undefined,
+      'resumed',
+    ]);
+    expect(change).toHaveBeenCalledOnce();
   });
 
   it('reloads a stale command without repeating it on the new item', async () => {

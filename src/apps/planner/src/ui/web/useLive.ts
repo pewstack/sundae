@@ -32,14 +32,14 @@ export function useLive(actions: LiveActions, time: LiveTime) {
 
   useEffect(() => {
     let latest: Sample | undefined;
-    let active: PromiseWithResolvers<void> | undefined;
+    let active: PromiseWithResolvers<false> | undefined;
     let timer: number;
     let closed = false;
 
     function cancelSync() {
       window.clearTimeout(timer);
       // Release a command waiting for its read even when another refresh supersedes it.
-      active?.resolve();
+      active?.resolve(false);
       active = undefined;
     }
 
@@ -48,9 +48,9 @@ export function useLive(actions: LiveActions, time: LiveTime) {
         return;
       }
       cancelSync();
-      const deadline = Promise.withResolvers<void>();
+      const deadline = Promise.withResolvers<false>();
       active = deadline;
-      timer = window.setTimeout(deadline.resolve, readTimeout);
+      timer = window.setTimeout(deadline.resolve, readTimeout, false);
       const sent = performance.now();
       const read = load({
         serviceId,
