@@ -97,6 +97,7 @@ Uploads are filed under what owns them, so every object an organization holds si
 ```
 org/<organizationId>/logo/<digest>.webp
 org/<organizationId>/church/<churchId>/logo/<digest>.webp
+org/<organizationId>/church/<churchId>/song-file/<id>.<extension>
 ```
 
 A bucket policy can therefore scope a credential to `org/<id>/*` and reach nothing else. On AWS or R2 that is an IAM policy on the `s3:prefix` condition; SeaweedFS grants per identity in the file at `S3_CONFIG_FILE`.
@@ -104,6 +105,25 @@ A bucket policy can therefore scope a credential to `org/<id>/*` and reach nothi
 This is a second line of defence. The application does not rely on the policy to keep tenants apart: it derives every key from the organization it is saving and checks the prefix again on every read.
 
 Within a tenant, access is decided per kind of object rather than per tenant: see [who may read an object](/architecture/storage#who-may-read-an-object).
+
+## Set up a Songs pilot
+
+The steps below run the app from the checkout instead of the compose file above. The Songs configuration in steps 1 and 4 applies either way.
+
+Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The local build and browser tests start disposable databases. Keep the pilot separate from them.
+
+1. Install Node.js 24 and pnpm as configured in the repository. Include `'songs'` in `settings.apps` in `sundae.config.ts` before building. Review `settings.allowSignup` for the deployment.
+2. Supply `DATABASE_URL` for your PostgreSQL database, a private random `BETTER_AUTH_SECRET` of at least 32 characters and the public HTTPS origin in `NEXT_PUBLIC_APP_URL`. Point the deployment at an object store with the `S3_STORAGE_*` values, or set `STORAGE_DRIVER=file` and a `FILE_STORAGE_DIRECTORY` that survives a restart. Provide these during build and at runtime. Keep rate limiting enabled. Verify the migration process uses the intended database, since the repository’s local mise environment points to localhost.
+3. Back up an existing database first. From the repository root, install the locked dependencies, apply all migrations, then build and start the web client.
+
+   ```sh
+   pnpm install --frozen-lockfile
+   pnpm exec drizzle-kit migrate
+   pnpm --dir src/web exec next build
+   pnpm --dir src/web exec next start
+   ```
+
+4. Serve the app over HTTPS at the configured origin. For [Songs attachments](./apps/songs/index.md#share-files-and-recordings), allow a 26 MiB request body on `/api/songs/attachments` to fit a 25 MiB file and its form fields. Preserve the request’s content length. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable Songs for the pilot church and assign **Song library** read or read and write to the appropriate roles. Confirm a reader can open a published chart and cannot change the library.
 
 ## Back up and restore {#restore}
 

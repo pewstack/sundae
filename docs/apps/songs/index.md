@@ -12,8 +12,8 @@ During the pilot, Songs starts off for new churches. Once a deployment [offers S
 
 | Permission | What you can do |
 | --- | --- |
-| Read | Find and rehearse published music, open public collections, print or export a chart and share member links. |
-| Read and write | Also publish charts, manage arrangements and prepare collections. |
+| Read | Find and rehearse published music, open files and public collections, print or export a chart and share member links. |
+| Read and write | Also publish charts, manage arrangements, attach files and links and prepare collections. |
 
 Anyone opening a link needs their own access to the named church. Check the church before saving or sharing. Only use music you have permission to reproduce.
 
@@ -40,7 +40,7 @@ Anyone opening a link needs their own access to the named church. Check the chur
 
 5. Review the credits and chart, then choose **Save song** to publish to the church library.
 
-Files must be UTF-8 text up to 100,000 characters. Check any imported capo instruction against the sounding key. Unknown chord symbols stay visible as text. Unsupported directives stay in the source and export, but may have no effect on the preview. **Export ChordPro** downloads the saved arrangement in its original key.
+Imported charts must be UTF-8 text up to 100,000 characters. Check any imported capo instruction against the sounding key. Unknown chord symbols stay visible as text. Unsupported directives stay in the source and export, but may have no effect on the preview. **Export ChordPro** downloads the saved arrangement in its original key.
 
 ::: warning Before you leave a church
 The dashboard starts with an empty library.
@@ -55,6 +55,21 @@ Choose **Edit song** to open the selected arrangement in the same editor as **Ne
 Use **Add arrangement** for a different version of the same song, such as a choir part. Give each arrangement a distinct name. The title and credits belong to the song. Changing those details publishes updated revisions of all its arrangements. A chart edit alone publishes just that arrangement. Choose **Published version** to read, export or print a previous revision.
 
 **Archive song** hides all its arrangements from ordinary searches. Editors can open **Archived** and choose **Restore song**. Existing collections keep their chosen charts.
+
+## Share files and recordings
+
+An editor can add up to 30 files and links to each published version of an arrangement.
+
+1. Open the arrangement in **Song library**. For an earlier chart, choose **Version history → Published version** first.
+2. In **Song details → Files**, choose **Add file or link**. Check the arrangement and version in the dialog.
+3. Give the part a name musicians will recognize, such as **Alto guide** or **Piano score**. Choose a PDF, MP3, M4A or WAV file up to 25 MiB, or choose **Reference link** and enter an HTTPS address without login details.
+4. Select the **Sounding key** of the file or **All keys** for material such as lyrics. Choose **Add file or link** to share it with everyone who can read that version.
+
+Open **Files** in the library or above the chart in a collection. Select a name to open the file or external site in a new tab. Your browser determines which files it can display or play. External sites may require their own sign-in. Songs saves the link without fetching its contents.
+
+A score or recording stays in its original key. Changing the band’s key moves unmatched files under **Different key**. Changing your capo leaves the matches alone.
+
+Every collection using this version shows the same items. Making a collection private leaves the original library material available to its readers. Publishing another revision leaves the files with the earlier one. Add the parts that still apply to the new revision. To withdraw an item, use the trash button beside its name in the library and confirm **Remove**. This affects every appearance of that version. Restore archived songs before editing their files.
 
 ## Prepare and share a collection
 

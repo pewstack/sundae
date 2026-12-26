@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
@@ -17,12 +20,16 @@ import type {
 } from '@sundae/app-songs/contracts';
 import {
   canReadChart,
+  canReadSongFile,
+  changeSongAttachment,
   changeSongs,
   lookupSong,
   readPublicCollectionIds,
   readSongs,
 } from '@sundae/app-songs/queries';
 import { createDbConnection } from '@sundae/libs/db';
+import { createLogger } from '@sundae/libs/logger';
+import { createFileStorage } from '@sundae/libs/storage';
 import { initializeSongs } from './SongsFixture';
 
 const library = {
@@ -100,6 +107,88 @@ test.describe('Songs store', () => {
   });
   test.afterEach(async () => {
     await store.close();
+  });
+
+  test('keeps uploaded audio and links scoped to one church and published arrangement revision', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'sundae-songs-'));
+    const storage = createFileStorage({ directory });
+    const runtime = { db: store.db, logger: await createLogger({ level: 'error' }), storage };
+    const edit = async (change: unknown, scope = north) =>
+      await changeSongAttachment({ runtime, organizationId: 'org', ...scope, change });
+
+    try {
+      expect(await store.save({ type: 'publish', song })).toBe('ok');
+      const {
+        charts: [chart],
+      } = await store.read();
+      if (!chart) {
+        throw new Error('Missing chart');
+      }
+      const { revisionId } = chart;
+      const wav = new Uint8Array(48);
+      wav.set(new TextEncoder().encode('RIFF(\0\0\0WAVEfmt '));
+      wav.set([16, 0, 0, 0, 1, 0, 1, 0, 64, 31, 0, 0, 128, 62, 0, 0, 2, 0, 16, 0], 16);
+      wav.set(new TextEncoder().encode('data\u0004'), 36);
+      const file = new File([wav], '../take.wav', { type: 'audio/wav' });
+      const upload = { type: 'file', name: 'Band take', revisionId, key: 'A', file };
+      expect(await edit(upload, reader)).toBe('unavailable');
+      expect(await edit(upload, south)).toBe('unavailable');
+      expect(await edit({ ...upload, file: new File(['html'], 'bad.wav') })).toBe('invalid');
+      expect(await edit(upload)).toBe('ok');
+      const link = {
+        type: 'link',
+        revisionId,
+        name: 'Notes',
+        key: '',
+        url: 'https://example.org/',
+      };
+      expect(await edit(link)).toBe('ok');
+      const attached = await store.read(reader);
+      const [recording, notes] = attached.charts[0]?.attachments ?? [];
+      if (recording?.source.kind !== 'audio' || !notes) {
+        throw new Error('Missing attachments');
+      }
+      const { objectKey } = recording.source;
+      expect(objectKey).toBe(`org/org/church/north/song-file/${recording.id}.wav`);
+      expect(recording.source).toMatchObject({ contentType: 'audio/wav', size: wav.length });
+      expect(notes).toMatchObject({ key: null, source: { kind: 'link', url: link.url } });
+      const fileRead = { db: store.db, ...reader, objectKey, chart: { revisionId } };
+      expect(await canReadSongFile(fileRead)).toBe(true);
+      expect(await canReadSongFile({ ...fileRead, churchId: south.churchId })).toBe(false);
+      const collection = { ...rehearsal(revisionId), isPublic: true };
+      expect(await store.save({ type: 'collection', collection })).toBe('ok');
+      expect(await store.save({ type: 'publish', song: { ...song, version: 1 } })).toBe('ok');
+      const alternate = { ...song, id: crypto.randomUUID(), arrangement: 'Choir', version: 2 };
+      expect(await store.save({ type: 'publish', song: alternate })).toBe('ok');
+      const {
+        charts: [latest],
+      } = await store.read(reader, { ...library, song: song.id });
+      expect(latest?.attachments).toEqual([]);
+      const choir = await store.read(reader, { ...library, song: alternate.id });
+      expect(choir.charts[0]?.attachments).toEqual([]);
+      expect(
+        await canReadSongFile({ ...fileRead, chart: { revisionId: latest?.revisionId } }),
+      ).toBe(false);
+      const pinned = await store.read(reader, {
+        section: 'collections',
+        collection: collection.id,
+      });
+      expect(pinned.charts[0]?.attachments).toEqual([recording, notes]);
+      expect(await store.lookup({ type: 'revision', revisionId }, reader)).toMatchObject({
+        song: { attachments: [recording, notes] },
+      });
+      const remove = { type: 'remove', revisionId, id: recording.id };
+      expect(await edit(remove, reader)).toBe('unavailable');
+      expect(await edit({ ...remove, revisionId: latest?.revisionId })).toBe('invalid');
+      const stored = await storage.get(objectKey);
+      expect(stored?.size).toBe(wav.length);
+      expect(await edit(remove)).toBe('ok');
+      expect(await storage.get(objectKey)).toBeUndefined();
+      expect(await canReadSongFile(fileRead)).toBe(false);
+      expect(await edit({ ...remove, id: notes.id })).toBe('ok');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   test('keeps a library page and its active chart independent of unpinned history', async () => {
