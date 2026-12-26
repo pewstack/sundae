@@ -1,56 +1,150 @@
 import { Button } from '@sundae/design-system/components/button';
+import { Textarea } from '@sundae/design-system/components/textarea';
 import { CloudDownloadIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
 import { use, useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
-import type { Collection, CollectionDownloads, SongsActions, SongsSnapshot } from '../../contracts';
-import { belongsTo, changed, displaySettings, downloadFiles, missingItems } from '../../Downloads';
+import type { AnnotationEdit } from '../../Annotations';
+import type {
+  Collection,
+  CollectionDownloads,
+  DownloadHost,
+  SongsActions,
+  SongsSnapshot,
+} from '../../contracts';
+import {
+  annotationKey,
+  belongsTo,
+  changed,
+  displaySettings,
+  downloadFiles,
+  missingItems,
+} from '../../Downloads';
 import type { Download } from '../../Downloads';
 import { AnnotationContext } from './AnnotationLayer';
-import { observeDownloads, removeDownload, savedCollections, saveDownload } from './DownloadStore';
+import {
+  discardAnnotation,
+  observeDownloads,
+  removeDownload,
+  savedCollections,
+  saveDownload,
+} from './DownloadStore';
 
-export function DownloadStatus(props: { download: Download; stale?: boolean }) {
+function AnnotationConflict(props: {
+  host: DownloadHost;
+  download: Download;
+  edits: AnnotationEdit[];
+}) {
+  const t = useTranslations('Songs');
+  const [failed, setFailed] = useState(false);
+  const { host, download, edits } = props;
+  const edit = edits.at(-1);
+  if (!edit) {
+    return null;
+  }
+  const { revisionId } = edit.chart;
+  const song = download.charts.find((item) => item.revisionId === revisionId);
+  const { entries } = download.collection;
+  const position = entries.findIndex((entry) => entry.revisionId === revisionId) + 1;
+  const mark = edits.findLast((item) => item.mark)?.mark;
+  const file =
+    mark &&
+    mark.kind !== 'note' &&
+    song?.attachments?.find((item) => item.id === mark.attachmentId);
+  return (
+    <div className="grid gap-1 border-t border-border pt-2">
+      <strong>
+        {t('position', { current: position, total: entries.length })}
+        {song && ` · ${song.title} · ${t('revision', { number: song.revision })}`}
+      </strong>
+      {mark && mark.kind !== 'note' && (
+        <span>
+          {file && `${file.name} · `}
+          {t('pdf_page', { number: mark.page })} · {t(mark.kind)} · {t(mark.color)}
+        </span>
+      )}
+      {!edit.mark && <span>{t('annotation_deleted')}</span>}
+      {mark && 'text' in mark && (
+        <Textarea
+          readOnly
+          aria-label={t(mark.kind === 'note' ? 'performance_note' : 'text')}
+          value={mark.text}
+        />
+      )}
+      <Button
+        variant="destructive-ghost"
+        size="sm"
+        onClick={async () => {
+          const discarded = await discardAnnotation({ host, download, edit }).catch(() => false);
+          setFailed(!discarded);
+        }}
+      >
+        {t('annotation_discard')}
+      </Button>
+      {failed && <p role="alert">{t('download_failed')}</p>}
+    </div>
+  );
+}
+
+export function DownloadStatus(props: { host: DownloadHost; download: Download; stale?: boolean }) {
   const t = useTranslations('Songs');
   const format = useFormatter();
   const { download } = props;
+  const groups = Map.groupBy(download.pending ?? [], annotationKey);
+  const conflicts = [...groups.values()].filter(([edit]) => edit?.conflict);
   const missing = missingItems(download);
   const bytes = [...download.files.values()].reduce(
     (size, blob) => size + blob.size,
     new Blob([JSON.stringify(download)]).size,
   );
   return (
-    <output className="grid gap-1 text-body-sm" aria-live="polite">
-      <strong>
-        {props.stale || download.stale
-          ? t('download_stale')
-          : t(
-              missing.entries.length || missing.files.length
-                ? 'download_partial'
-                : 'download_ready',
-            )}
-      </strong>
-      {!!download.pending?.length && (
-        <span className="print:hidden">
-          {t(download.conflict ? 'annotation_sync_conflict' : 'annotation_pending')}
+    <div className="grid min-w-0 gap-2 text-body-sm">
+      <output className="grid gap-1" aria-live="polite">
+        <strong>
+          {props.stale || download.stale
+            ? t('download_stale')
+            : t(
+                missing.entries.length || missing.files.length
+                  ? 'download_partial'
+                  : 'download_ready',
+              )}
+        </strong>
+        {groups.size > conflicts.length && (
+          <span className="print:hidden">{t('annotation_pending')}</span>
+        )}
+        {!!conflicts.length && (
+          <span className="print:hidden">{t('annotation_sync_conflict')}</span>
+        )}
+        <span className="text-caption text-subtle-foreground">
+          {format.dateTime(download.savedAt, { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
+          {format.number(bytes, { style: 'unit', unit: 'byte', notation: 'compact' })}
         </span>
+        {!!missing.entries.length && (
+          <span>{t('download_charts', { items: missing.entries.join(', ') })}</span>
+        )}
+        {!!missing.files.length && (
+          <span>
+            {t('download_files', { items: missing.files.map((file) => file.name).join(', ') })}
+          </span>
+        )}
+        {!!missing.links.length && (
+          <span>
+            {t('download_links', { items: missing.links.map((link) => link.name).join(', ') })}
+          </span>
+        )}
+      </output>
+      {!!conflicts.length && (
+        <div data-private="" className="grid gap-2 print:hidden">
+          {conflicts.map((edits) => (
+            <AnnotationConflict
+              key={edits.at(-1)?.token}
+              host={props.host}
+              download={download}
+              edits={edits}
+            />
+          ))}
+        </div>
       )}
-      <span className="text-caption text-subtle-foreground">
-        {format.dateTime(download.savedAt, { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
-        {format.number(bytes, { style: 'unit', unit: 'byte', notation: 'compact' })}
-      </span>
-      {!!missing.entries.length && (
-        <span>{t('download_charts', { items: missing.entries.join(', ') })}</span>
-      )}
-      {!!missing.files.length && (
-        <span>
-          {t('download_files', { items: missing.files.map((file) => file.name).join(', ') })}
-        </span>
-      )}
-      {!!missing.links.length && (
-        <span>
-          {t('download_links', { items: missing.links.map((link) => link.name).join(', ') })}
-        </span>
-      )}
-    </output>
+    </div>
   );
 }
 
@@ -108,7 +202,7 @@ export function DownloadControls(props: {
 
   return (
     <div data-songs-download="" className="grid gap-2 rounded-md border border-border p-3">
-      {saved && <DownloadStatus download={saved} stale={stale} />}
+      {saved && <DownloadStatus host={host} download={saved} stale={stale} />}
       <div className="flex flex-wrap gap-1">
         <Button
           className="flex-1"
