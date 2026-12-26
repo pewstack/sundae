@@ -7,13 +7,15 @@ import type {
   MinistryMember,
   Position,
 } from '../../contracts';
+import { permitsType } from '../../permissions';
 import { sameServices } from '../../Volunteers';
 import {
   plannerServiceTeamTable as service,
   plannerTeamPositionTable as teamRole,
   plannerQualificationTable as qualification,
 } from '../index';
-import type { ChurchScope, roster } from './Volunteers';
+import type { ChurchScope, PositionRow } from './Volunteers';
+import { assignee, roster } from './Volunteers';
 
 type Accounts = Awaited<ReturnType<typeof roster>>;
 type DirectoryTeam = MinistryDirectory['teams'][number];
@@ -185,6 +187,48 @@ export function teamSlots(
   });
 }
 
+async function draftTeams(
+  scope: ChurchScope,
+  source: {
+    serviceTypeId: string;
+    positions?: Position[];
+    accounts?: Accounts;
+  },
+) {
+  const { positions, serviceTypeId, accounts } = source;
+  const ids = positions?.flatMap((slot) => (slot.teamId ? [slot.teamId] : []));
+  const teams = await ministries({ ...scope, ids, accounts, lock: 'share' });
+  if (
+    positions?.some(
+      (slot) => slot.teamId && !teams.get(slot.teamId)?.serviceTypeIds.includes(serviceTypeId),
+    )
+  ) {
+    return 'team_unlinked' as const;
+  }
+  return teams;
+}
+
+export async function serviceTypeMoveError(
+  scope: ChurchScope & { userId: string },
+  options: { serviceTypeId: string; positions: PositionRow[]; assignments: PositionRow[] },
+) {
+  const { serviceTypeId, positions, assignments } = options;
+  const ids = assignments.flatMap((row) => (row.userId ? [row.userId] : []));
+  const accounts = ids.length ? await roster({ ...scope, lock: 'assignment' }, ids) : undefined;
+  const teams = await draftTeams(scope, { serviceTypeId, positions, accounts });
+  if (typeof teams === 'string') {
+    return teams;
+  }
+  for (const row of assignments) {
+    const person = accounts && assignee(row, accounts);
+    const access = staffingAccess({ teams, userId: scope.userId, serviceTypeId, target: row });
+    if (!person || !permitsType(person.rights, serviceTypeId) || !access.eligible(person.userId)) {
+      return 'reschedule_blocked' as const;
+    }
+  }
+  return null;
+}
+
 export async function draftPositions(
   scope: ChurchScope,
   source: {
@@ -193,14 +237,12 @@ export async function draftPositions(
   },
 ): Promise<Position[] | 'team_unlinked' | 'position_limit'> {
   const { positions, serviceTypeId } = source;
-  const ids = positions?.flatMap((slot) => (slot.teamId ? [slot.teamId] : []));
-  const teams = await ministries({ ...scope, ids, lock: 'share' });
+  const teams = await draftTeams(scope, source);
+  if (typeof teams === 'string') {
+    return teams;
+  }
   if (positions) {
-    return positions.every(
-      (slot) => !slot.teamId || teams.get(slot.teamId)?.serviceTypeIds.includes(serviceTypeId),
-    )
-      ? positions
-      : 'team_unlinked';
+    return positions;
   }
   const slots = availableTeams(teams, serviceTypeId).flatMap((team) =>
     teamSlots({ team, serviceId: null }),

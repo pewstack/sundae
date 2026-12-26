@@ -31,7 +31,7 @@ import { currentRights, planFilter, typeFilter } from './Access';
 import { calendarRevision } from './Calendar';
 import { prepareDraft } from './Draft';
 import { closeRemovedRuns } from './Live';
-import { draftPositions } from './Ministries';
+import { draftPositions, serviceTypeMoveError } from './Ministries';
 import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
 import { saveNote } from './Notes';
@@ -194,14 +194,22 @@ async function prepareEdit(scope: Editor, fields: PlanEdit) {
   if (required.some((row) => serviceScope(row)?.some((key) => !services.has(key)))) {
     return 'position_in_use' as const;
   }
-  if (
-    current.serviceTypeId !== fields.serviceTypeId &&
-    typeof (await draftPositions(scope, {
+  const changed = changedSchedule(current, fields);
+  const impact = changed ? scheduleImpact(current, fields, required) : undefined;
+  if (current.serviceTypeId !== fields.serviceTypeId) {
+    // Reschedule review checks changed duties. The rest must still qualify at the destination.
+    const affected = new Set(impact?.affected.map(({ row }) => row.id));
+    const assignments = required.filter(
+      (row) => !affected.has(row.id) && (locksSchedule(row) || row.status === 'assigned'),
+    );
+    const error = await serviceTypeMoveError(scope, {
       serviceTypeId: fields.serviceTypeId,
       positions: required,
-    })) === 'string'
-  ) {
-    return 'team_unlinked' as const;
+      assignments,
+    });
+    if (error) {
+      return error;
+    }
   }
   const order = reconcileOrder(current.order, fields.times);
   if (!order) {
@@ -210,7 +218,6 @@ async function prepareEdit(scope: Editor, fields: PlanEdit) {
   if (!validOrderScope(order, fields.times)) {
     return 'invalid_order' as const;
   }
-  const changed = changedSchedule(current, fields);
   if (changed) {
     // Completion writers serialize on the published row, independently of draft versions.
     const [approved] = await db
@@ -222,7 +229,6 @@ async function prepareEdit(scope: Editor, fields: PlanEdit) {
       return 'completed_time' as const;
     }
   }
-  const impact = changed ? scheduleImpact(current, fields, required) : undefined;
   const review = impact?.affected.some(
     ({ row }) => locksSchedule(row) || row.status === 'assigned',
   );
