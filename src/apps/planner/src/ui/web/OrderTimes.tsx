@@ -4,7 +4,7 @@ import { Field } from '@sundae/design-system/components/field';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { TableCell, TableHead, TableRow } from '@sundae/design-system/components/table';
 import { cn } from '@sundae/design-system/lib/utils';
-import { TriangleAlertIcon } from 'lucide-react';
+import { CheckIcon, TriangleAlertIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Plan, PlanTime } from '../../contracts';
 import { durationLabel, orderedItems, timeOrder } from '../../Order';
@@ -74,6 +74,8 @@ export function useOrderTimes(plan: Plan, service: ServiceSelection) {
 
   const layout = layouts.get(runs.length);
   const columns = !layout && current ? [current] : runs;
+  const selectedColumn =
+    runs.length > 1 ? 'not-print:bg-primary/5 not-print:font-semibold' : undefined;
   return {
     items,
     label: (slot: PlanTime) => slotClock(slot, plan.date),
@@ -86,7 +88,7 @@ export function useOrderTimes(plan: Plan, service: ServiceSelection) {
     colSpan: columns.length + 3,
     pickerClass: layout?.picker,
     actionClass: layout?.action,
-    columnClass: (slot: PlanTime) => (slot === current?.slot ? undefined : layout?.column),
+    columnClass: (slot: PlanTime) => (slot === current?.slot ? selectedColumn : layout?.column),
   };
 }
 
@@ -120,6 +122,7 @@ export function TimeHeadings(props: { times: OrderTimes }) {
   const t = useTranslations('Planner');
   const { current, clock, runs, onSelect } = props.times;
   return props.times.columns.map(({ slot, total }) => {
+    const selected = slot === current?.slot;
     const range = `${props.times.label(slot)} – ${clock(slot, total)}`;
     const label = [range, slot.label].filter(Boolean).join(' · ');
     return (
@@ -133,18 +136,19 @@ export function TimeHeadings(props: { times: OrderTimes }) {
       >
         {props.times.actionClass && (
           <Button
-            variant="ghost"
+            variant="outline"
             className={cn(
-              'w-full px-0 aria-pressed:text-primary print:hidden!',
+              'w-full gap-1 border-input px-0 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-primary print:hidden!',
               props.times.actionClass,
             )}
             aria-label={label}
             title={label}
-            aria-pressed={slot.id === current?.slot.id}
+            aria-pressed={selected}
             onClick={() => {
               onSelect(slot.id);
             }}
           >
+            {selected && <CheckIcon aria-hidden="true" />}
             <time>{props.times.label(slot)}</time>
           </Button>
         )}
@@ -182,7 +186,9 @@ export function StartCells(props: { times: OrderTimes; id?: string }) {
   const { current, runs } = props.times;
   if (runs.length > 4 && current) {
     return (
-      <TableCell className="px-1 text-center print:text-start">
+      <TableCell
+        className={cn('px-1 text-center print:text-start', props.times.columnClass(current.slot))}
+      >
         <span className="print:hidden">
           <Start {...props} run={current} />
         </span>

@@ -1104,12 +1104,16 @@ describe(PlannerWorkspace, () => {
     expect(onNavigate).toHaveBeenLastCalledWith({ ...view, panel: 'music', published: false });
 
     await screen.rerender(workspace(verify, { plan, view: { ...view, serviceId: 'removed' } }));
+    const first = page.getByRole('button', { name: /10:00 –/u });
     await expect.element(second).toHaveAttribute('aria-pressed', 'false');
-    await expect
-      .element(page.getByRole('button', { name: /10:00 –/u }))
-      .toHaveAttribute('aria-pressed', 'true');
-    await second.click();
+    await expect.element(first).toHaveAttribute('aria-pressed', 'true');
+    expect(first.element().querySelector('svg[aria-hidden="true"]')).toBeVisible();
+    second.element().focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(second).toHaveFocus();
     await expect.element(second).toHaveAttribute('aria-pressed', 'true');
+    expect(second.element().querySelector('svg[aria-hidden="true"]')).toBeVisible();
+    expect(first.element().querySelector('svg')).toBeNull();
   });
 
   const endedStatuses = ['assigned', 'declined', 'pending'] as const;
