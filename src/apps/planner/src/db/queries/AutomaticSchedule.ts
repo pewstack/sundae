@@ -9,20 +9,19 @@ import type {
 import { canAssignPosition, mayAssign } from '../../permissions';
 import { chronological } from '../../Schedule';
 import { automaticSchema } from '../../validations';
-import type { LeaderOrder } from '../../Volunteers';
 import { dutyScopeError } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { permitsPlans } from './Access';
 import { coverageDuty } from './Coverage';
 import { digest } from './Digest';
 import { staffingAccess } from './Ministries';
-import type { Account, Audience } from './Notices';
+import type { Account, Audience, Recipient } from './Notices';
 import { audience, identity, member as teamMember } from './Notices';
 import type { Opening } from './RankVolunteers';
 import { opening, ranking } from './RankVolunteers';
 import { scheduleStarts } from './Slots';
 import type { ChurchScope, PositionRow } from './Volunteers';
-import { assignee, lockVolunteers, positionsFor, vacant } from './Volunteers';
+import { assignee, leaderOrders, lockVolunteers, positionsFor, vacant } from './Volunteers';
 
 type Selection =
   | (Pick<AutomaticSelection, 'plans'> & { type: 'review' | 'apply' })
@@ -229,10 +228,13 @@ export async function advance(scope: ChurchScope, ids: string[]) {
     .where(and(eq(plan.churchId, scope.churchId), inArray(plan.id, ids)));
 }
 
-async function assignmentScopeError(
-  scope: ChurchScope,
-  options: { context: StaffingContext; changes: Change[] },
-) {
+type Assignment = { slot: Pick<Opening, 'row' | 'services'>; person: Recipient };
+type Assignments = { changes: Assignment[] } & (
+  | { context: StaffingContext; runId?: string }
+  | { context?: never; runId?: never }
+);
+
+async function assignmentScopeError(scope: ChurchScope, options: Assignments) {
   const narrowed = new Map<string, PositionRow>();
   for (const { slot } of options.changes) {
     if (slot.services) {
@@ -244,25 +246,16 @@ async function assignmentScopeError(
   }
   // The plans are already locked. Fetch only leader links on the affected plans.
   const ids = [...new Set([...narrowed.values()].map((row) => row.planId))];
-  const orders = await scope.db
-    .select({
-      id: plan.id,
-      items: sql<LeaderOrder['items']>`(
-        SELECT coalesce(jsonb_agg(jsonb_build_object(
-          'positionId', item->'positionId', 'serviceIds', item->'serviceIds'
-        )), '[]'::jsonb)
-        FROM jsonb_array_elements(${plan.order}->'items') item WHERE item ? 'positionId'
-      )`,
-    })
-    .from(plan)
-    .where(and(eq(plan.churchId, scope.churchId), inArray(plan.id, ids)));
+  const orders = await leaderOrders(scope, ids);
+  // Rotations initially load only the matching role. Check all seats before narrowing.
+  const rows = options.context?.positions ?? (await positionsFor(scope, ids));
   // Check the final scopes together, since two subsets can narrow to the same seat.
   const byPlan = Map.groupBy(
-    options.context.positions.map((row) => narrowed.get(row.id) ?? row),
+    rows.map((row) => narrowed.get(row.id) ?? row),
     (row) => row.planId,
   );
   for (const next of narrowed.values()) {
-    const order = orders.find((draft) => draft.id === next.planId);
+    const order = orders.get(next.planId);
     const positions = byPlan.get(next.planId);
     if (!order || !positions) {
       return 'conflict' as const;
@@ -275,10 +268,7 @@ async function assignmentScopeError(
   return null;
 }
 
-export async function assignOpenings(
-  scope: ChurchScope,
-  options: { context: StaffingContext; changes: Change[]; runId?: string },
-) {
+export async function assignOpenings(scope: ChurchScope, options: Assignments) {
   const error = await assignmentScopeError(scope, options);
   if (error) {
     return error;

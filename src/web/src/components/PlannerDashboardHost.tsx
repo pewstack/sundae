@@ -11,6 +11,8 @@ import type {
 import type { PlannerRights } from '@sundae/app-planner/permissions';
 import { PlannerWorkspace } from '@sundae/app-planner/ui/web';
 import { usePathname, useRouter } from 'next/navigation';
+import type { PlannerLiveAccess } from '@/libs/PlannerLive';
+import { plannerLiveActions } from '@/libs/PlannerLive';
 import type { FilterNavigation } from '@/libs/PlannerNavigation';
 import { overviewPath, plannerPath } from '@/libs/PlannerNavigation';
 import { songsPath } from '@/libs/SongsNavigation';
@@ -60,6 +62,7 @@ export function PlannerDashboardHost(
     rights: PlannerRights;
     snapshot: PlannerSnapshot;
     actions: PlannerActions;
+    live?: PlannerLiveAccess;
     view?: PlannerView;
   },
 ) {
@@ -80,6 +83,7 @@ export function PlannerDashboardHost(
     <PlannerWorkspace
       {...props}
       {...links}
+      actions={{ ...props.actions, live: props.live && plannerLiveActions(props.live) }}
       library={libraryAccess(props.actions.media)}
       onNavigate={(view, options?: { replace: boolean }) => {
         navigate({

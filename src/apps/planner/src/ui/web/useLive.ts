@@ -10,7 +10,28 @@ type Sample = {
 };
 type Status = 'connecting' | 'disconnected' | 'unavailable';
 
-const readTimeout = 6000;
+const requestTimeout = 6000;
+
+async function request<Result>(controller: AbortController, pending: Promise<Result>) {
+  // Release the UI even if a host finishes after cancellation or ignores the signal.
+  const cancelled = Promise.withResolvers<false>();
+  const { signal } = controller;
+  function cancel() {
+    cancelled.resolve(false);
+  }
+  signal.addEventListener('abort', cancel);
+  const timer = window.setTimeout(() => {
+    controller.abort();
+  }, requestTimeout);
+  try {
+    return await Promise.race([pending, cancelled.promise]);
+  } catch {
+    return false as const;
+  } finally {
+    window.clearTimeout(timer);
+    signal.removeEventListener('abort', cancel);
+  }
+}
 
 // A browser tab keeps control across panel changes. A full reload requires an explicit takeover.
 let deviceId: string | undefined;
@@ -27,19 +48,18 @@ export function useLive(actions: LiveActions, time: LiveTime) {
   const [status, setStatus] = useState<Status>('connecting');
   const [error, setError] = useState<'conflict' | 'failed'>();
   const [pending, setPending] = useState(false);
-  const refresh = useRef<() => Promise<void>>(undefined);
-  const writing = useRef(false);
+  const refresh = useRef<(options?: { fresh: boolean }) => Promise<void>>(undefined);
+  const writing = useRef<AbortController>(undefined);
 
   useEffect(() => {
     let latest: Sample | undefined;
-    let active: PromiseWithResolvers<false> | undefined;
+    let active: AbortController | undefined;
     let timer: number;
     let closed = false;
 
     function cancelSync() {
       window.clearTimeout(timer);
-      // Release a command waiting for its read even when another refresh supersedes it.
-      active?.resolve(false);
+      active?.abort();
       active = undefined;
     }
 
@@ -48,26 +68,19 @@ export function useLive(actions: LiveActions, time: LiveTime) {
         return;
       }
       cancelSync();
-      const deadline = Promise.withResolvers<false>();
-      active = deadline;
-      timer = window.setTimeout(deadline.resolve, readTimeout, false);
+      const poll = new AbortController();
+      active = poll;
       const sent = performance.now();
-      const read = load({
-        serviceId,
-        start,
-        device: liveDevice(),
-        known: latest?.stamp,
-      });
-      const response = await Promise.race([read, deadline.promise]).catch(() => false as const);
-      if (active !== deadline) {
+      const input = { serviceId, start, device: liveDevice(), known: latest?.stamp };
+      const response = await request(poll, load(input, poll.signal));
+      if (active !== poll) {
         return;
       }
       active = undefined;
-      window.clearTimeout(timer);
       timer = window.setTimeout(sync, 2000);
       const board = response && (response.board ?? latest?.board);
       const received = performance.now();
-      if (!response || !board || received - sent > readTimeout) {
+      if (!response || !board || received - sent > requestTimeout) {
         latest = undefined;
         setSample(undefined);
         setStatus(response === null ? 'unavailable' : 'disconnected');
@@ -82,6 +95,7 @@ export function useLive(actions: LiveActions, time: LiveTime) {
 
     function hide() {
       cancelSync();
+      writing.current?.abort();
       latest = undefined;
       setSample(undefined);
       setStatus('disconnected');
@@ -95,7 +109,12 @@ export function useLive(actions: LiveActions, time: LiveTime) {
       }
     }
 
-    refresh.current = sync;
+    refresh.current = async (options) => {
+      if (options?.fresh) {
+        latest = undefined;
+      }
+      await sync();
+    };
     void sync();
     const clock = window.setInterval(() => {
       if (latest) {
@@ -108,7 +127,9 @@ export function useLive(actions: LiveActions, time: LiveTime) {
     window.addEventListener('online', sync);
     return () => {
       closed = true;
+      refresh.current = undefined;
       cancelSync();
+      writing.current?.abort();
       window.clearInterval(clock);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pageshow', sync);
@@ -125,18 +146,21 @@ export function useLive(actions: LiveActions, time: LiveTime) {
     if (!token || !change || writing.current) {
       return false;
     }
-    writing.current = true;
+    const write = new AbortController();
+    writing.current = write;
+    const sync = refresh.current;
     setPending(true);
     setError(undefined);
-    const result = await change({ device: liveDevice(), serviceId, start, token, command }).catch(
-      () => 'failed',
-    );
-    if (result !== 'ok') {
-      setError(result === 'conflict' ? 'conflict' : 'failed');
+    const input = { device: liveDevice(), serviceId, start, token, command };
+    const result = await request(write, change(input, write.signal));
+    if (sync === refresh.current) {
+      if (result !== 'ok') {
+        setError(result === 'conflict' ? 'conflict' : 'failed');
+      }
+      // Discard the stamp after a lost response. Never replay a command.
+      await sync?.({ fresh: result === false });
     }
-    // Read back committed state even after a lost response. Never replay a command.
-    await refresh.current?.();
-    writing.current = false;
+    writing.current = undefined;
     setPending(false);
     return result === 'ok';
   }

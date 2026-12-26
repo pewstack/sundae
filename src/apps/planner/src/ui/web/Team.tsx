@@ -275,7 +275,8 @@ function PositionRow(props: {
 }) {
   const t = useTranslations('Planner');
   const { entry, plan } = props;
-  const starts = plan.times.filter((time) => serviceScope(entry)?.includes(time.id));
+  const services = serviceScope(entry);
+  const starts = plan.times.filter((time) => services?.includes(time.id));
   const name = entry.volunteer && (entry.volunteer.name || t('unnamed'));
   return (
     <li className="min-w-0 py-1">
@@ -304,7 +305,7 @@ function PositionRow(props: {
                       [slotClock(slot, plan.date), slot.label].filter(Boolean).join(' · '),
                     )
                     .join(', ')
-                : t('all_services')}
+                : t(services ? 'calls_only' : 'all_services')}
             </span>
           </span>
           {name && <strong className="text-heading-4 text-heading">{name}</strong>}

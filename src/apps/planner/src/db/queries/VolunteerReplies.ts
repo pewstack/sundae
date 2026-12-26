@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import type { Opportunity, PlannerResult, VolunteerChange } from '../../contracts';
+import type { PlannerResult, PlanTime, VolunteerChange } from '../../contracts';
 import { permitsType } from '../../permissions';
 import { dutyScopeError, remainingDuty } from '../../Volunteers';
 import type { plannerPlanTable as plan } from '../index';
@@ -145,15 +145,12 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
   const now = Date.now();
   const slot = policy.mode === 'refill' ? opening({ data, draft, row, now }) : null;
   const duty = slot ?? coverageDuty({ draft, row, now });
-  if (!duty) {
+  if (
+    !duty ||
+    (duty.coverage &&
+      dutyScopeError({ order: draft.order, positions: context.positions, ...duty.coverage }))
+  ) {
     return false;
-  }
-  // A signup would require the same invalid change as a replacement invitation.
-  if (slot?.services) {
-    const next = { ...row, ...slot.services };
-    if (dutyScopeError({ order: draft.order, positions: context.positions, next })) {
-      return false;
-    }
   }
   if (slot && (await refill(scope, { ...context, author, rule, slot, now }))) {
     return true;
@@ -180,9 +177,52 @@ async function reopenAfterDecline(scope: ChurchScope, context: Context) {
   return false;
 }
 
+async function saveReply(
+  scope: ChurchScope,
+  options: Context & { times?: Pick<PlanTime, 'kind' | 'id'>[]; values: Partial<PositionRow> },
+) {
+  const { draft, row, positions, times, values } = options;
+  const coverage = times && coverageServices({ draft, row, times });
+  if (!coverage) {
+    return await update(scope, row, values);
+  }
+  const { services } = coverage;
+  // Keep the original request and acceptance without inheriting any remaining calls.
+  const past = coverage.past && {
+    ...coverage.past,
+    calls: Object.fromEntries(
+      draft.times.filter((slot) => slot.kind !== 'service').map((slot) => [slot.id, false]),
+    ),
+    attendance: null,
+    substitute: null,
+  };
+  const remaining = { ...services, ...values, requestId: values.requestId ?? crypto.randomUUID() };
+  const { order } = draft;
+  const error = dutyScopeError({ order, positions, ...coverage });
+  if (error === 'position_in_use' && past && values.status === 'declined') {
+    // A past leader must keep the original position ID. A link spanning both parts blocks the split.
+    const linked = { ...row, ...past };
+    const conflict = dutyScopeError({ order, positions, next: linked, past: services });
+    if (conflict) {
+      return conflict;
+    }
+    await update(scope, row, past);
+    const saved = { ...row, ...remaining, id: crypto.randomUUID() };
+    await scope.db.insert(position).values(saved);
+    return saved;
+  }
+  if (error) {
+    return error;
+  }
+  if (past) {
+    await scope.db.insert(position).values({ ...row, ...past, id: crypto.randomUUID() });
+  }
+  return await update(scope, row, remaining);
+}
+
 async function reply(
   scope: ChurchScope,
-  context: Context,
+  context: Context & { times: PlanTime[] },
   change: Extract<VolunteerChange, { type: 'respond' | 'withdraw' }>,
 ): Promise<PlannerResult> {
   const { row, draft, data, actor } = context;
@@ -200,17 +240,27 @@ async function reply(
   if (response === 'accepted' && !access.eligible(actor.userId)) {
     return 'conflict';
   }
-  const saved = await update(scope, row, {
-    status: response,
-    respondedAt: new Date(),
-    substitute: null,
-    declineReason: change.reason ?? null,
-    ...(response === 'declined' && {
-      declinedUsers: [...new Set([...(row.declinedUsers ?? []), actor.userId])],
-    }),
+  const saved = await saveReply(scope, {
+    ...context,
+    times: change.type === 'withdraw' ? context.times : undefined,
+    values: {
+      status: response,
+      respondedAt: new Date(),
+      substitute: null,
+      declineReason: change.reason ?? null,
+      ...(response === 'declined' && {
+        declinedUsers: [...new Set([...(row.declinedUsers ?? []), actor.userId])],
+      }),
+    },
   });
+  if (typeof saved === 'string') {
+    return saved;
+  }
+  // Do not reopen a new position split off from a linked leader.
   const refilled =
-    response === 'declined' && (await reopenAfterDecline(scope, { ...context, row: saved }));
+    response === 'declined' &&
+    saved.id === row.id &&
+    (await reopenAfterDecline(scope, { ...context, row: saved }));
   await notifyReply(scope, { ...draft, data, row: saved, response, refilled });
   return 'ok';
 }
@@ -240,42 +290,18 @@ async function askSubstitute(
   return 'ok';
 }
 
-function claimServices(context: Context, offer: Opportunity) {
-  const { draft, row, positions } = context;
-  const coverage = coverageServices({ draft, row, times: offer.times });
-  if (!coverage) {
-    return null;
-  }
-  const { services, previous } = coverage;
-  // Keep the original acceptance for history without inheriting any remaining team calls.
-  const past = offer.substitute
-    ? {
-        ...row,
-        ...previous,
-        id: crypto.randomUUID(),
-        calls: Object.fromEntries(
-          draft.times.filter((slot) => slot.kind !== 'service').map((slot) => [slot.id, false]),
-        ),
-        attendance: null,
-        substitute: null,
-      }
-    : undefined;
-  const error = dutyScopeError({
-    order: draft.order,
-    positions,
-    next: { ...row, ...services },
-    past,
-  });
-  return error ?? { services, past };
-}
-
 async function claim(
   scope: ChurchScope,
   context: Context,
   change: Extract<VolunteerChange, { type: 'signup' | 'answerSubstitute' }>,
 ): Promise<PlannerResult> {
   const { row, draft, actor, data } = context;
-  const [offer] = await opportunities(scope, { actor, ids: [row.id], now: Date.now() });
+  const [offer] = await opportunities(scope, {
+    actor,
+    ids: [row.id],
+    now: Date.now(),
+    forReply: true,
+  });
   const substitute = change.type === 'answerSubstitute';
   const decline = substitute && change.response === 'declined';
   if (
@@ -286,20 +312,12 @@ async function claim(
   ) {
     return 'conflict';
   }
-  const coverage = decline ? null : claimServices(context, offer);
-  if (typeof coverage === 'string') {
-    return coverage;
-  }
-  if (coverage?.past) {
-    await scope.db.insert(position).values(coverage.past);
-  }
-  const saved = await update(
-    scope,
-    row,
-    decline
+  const saved = await saveReply(scope, {
+    ...context,
+    times: decline ? undefined : offer.times,
+    values: decline
       ? { substitute: null }
       : {
-          ...coverage?.services,
           ...identity(actor),
           requestId: crypto.randomUUID(),
           status: 'accepted',
@@ -309,7 +327,10 @@ async function claim(
           signupId: null,
           declineReason: null,
         },
-  );
+  });
+  if (typeof saved === 'string') {
+    return saved;
+  }
   const owner = assignee(row, data.accounts);
   if (substitute && owner) {
     await enqueue(scope, [
@@ -377,7 +398,8 @@ export async function volunteerReply(
   if (change.type === 'signup' || change.type === 'answerSubstitute') {
     return await claim(scope, context, change);
   }
-  if (!remainingDuty({ ...draft, ...row, now: Date.now() }).times.length) {
+  const { times } = remainingDuty({ ...draft, ...row, now: Date.now() });
+  if (!times.length) {
     return 'conflict';
   }
   if (change.type === 'askSubstitute') {
@@ -390,5 +412,5 @@ export async function volunteerReply(
     await update(scope, row, { substitute: null });
     return 'ok';
   }
-  return await reply(scope, context, change);
+  return await reply(scope, { ...context, times }, change);
 }

@@ -40,6 +40,8 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST } from '@/app/api/planner/live/route';
+import { getBaseUrl } from '@/utils/Helpers';
 import { appRuntime } from './AppRuntime';
 import { getSession } from './Auth';
 import { getChurchSettings } from './ChurchApps';
@@ -52,6 +54,7 @@ import {
   getScheduleAccess,
   getSongPlanActions,
 } from './PlannerAccess';
+import { plannerLiveActions } from './PlannerLive';
 import {
   overviewLinks,
   overviewPath,
@@ -187,51 +190,157 @@ function openWorkspace() {
   vi.mocked(planStatus).mockResolvedValue({ music: false, changed: false });
 }
 
-describe(getPlannerAccess, () => {
-  beforeEach(openWorkspace);
+describe('Live access', () => {
+  const { origin } = new URL(getBaseUrl());
+  const poll = { serviceId: crypto.randomUUID(), start: 1000, device: crypto.randomUUID() };
+  const start = { ...poll, token: '1', command: { type: 'start' } } as const;
+  const { signal } = new AbortController();
+  const sample = { now: 1000, stamp: 'current' };
 
-  it('binds the confidence display to one start and never issues monitor controls', async () => {
+  beforeEach(() => {
+    openWorkspace();
     grant({ ...reader, 'planner.live': ['read', 'write'] });
-    const service = crypto.randomUUID();
-    const monitor = await getLiveMonitorAccess(params, {
-      plan: active.id,
-      display: 'confidence',
-      service,
-      start: '1000',
+    vi.mocked(readPlanner).mockResolvedValue({
+      ...base,
+      active,
+      liveTimes: [{ ...poll, label: '', timezone: 'UTC' }],
     });
-    const poll = { ...monitor.time, device: crypto.randomUUID() };
-    await monitor.actions.load(poll);
-    expect(monitor.actions.change).toBeUndefined();
-    await expect(monitor.actions.load({ ...poll, start: 2000 })).resolves.toBeNull();
-    expect(readLive).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        audience: 'confidence',
-        input: poll,
-        churchId: church.id,
-        planId: active.id,
+    vi.mocked(readLive).mockResolvedValue(sample);
+    vi.mocked(changeLive).mockResolvedValue('ok');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (url, init) => {
+        const request = new Request(typeof url === 'string' ? new URL(url, origin) : url, init);
+        request.headers.set('origin', origin);
+        return await POST(request);
       }),
     );
   });
+  afterEach(() => vi.unstubAllGlobals());
 
-  it('keeps Live grants separate from drafts, rechecks revoked roles and denies an account switch', async () => {
-    const time = { serviceId: crypto.randomUUID(), start: 1000, label: '', timezone: 'UTC' };
-    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, liveTimes: [time] });
+  async function monitorAccess(display: string) {
+    return await getLiveMonitorAccess(params, {
+      plan: active.id,
+      display,
+      service: poll.serviceId,
+      start: String(poll.start),
+    });
+  }
+
+  it.each(['confidence', 'backstage'])(
+    'binds the %s monitor to one service start',
+    async (display) => {
+      const monitor = await monitorAccess(display);
+      const actions = plannerLiveActions(monitor.live);
+      await expect(actions.load(poll, signal)).resolves.toStrictEqual(sample);
+      await expect(actions.load({ ...poll, start: 2000 }, signal)).resolves.toBeNull();
+      await expect(
+        actions.load({ ...poll, serviceId: crypto.randomUUID() }, signal),
+      ).resolves.toBeNull();
+      expect(readLive).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          audience: display,
+          input: poll,
+          churchId: church.id,
+          planId: active.id,
+        }),
+      );
+    },
+  );
+
+  it.each(['confidence', 'backstage'])(
+    'rejects director commands from the %s monitor',
+    async (display) => {
+      const monitor = await monitorAccess(display);
+      expect(plannerLiveActions(monitor.live).change).toBeUndefined();
+      const forged = plannerLiveActions({ ...monitor.live, commands: true });
+      await expect(forged.change?.(start, signal)).resolves.toBe('unavailable');
+      expect(changeLive).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rechecks director and backstage grants on each request', async () => {
+    const { live } = await getPlannerAccess(params, member);
+    expect.assert(live);
+    const actions = plannerLiveActions(live);
+    grant({ ...reader, 'planner.live': ['read'] });
+    await expect(actions.change?.(start, signal)).resolves.toBe('unavailable');
+    expect(changeLive).not.toHaveBeenCalled();
+    const reply = { ...start, command: { type: 'reply', text: 'Ready' } } as const;
+    await expect(actions.change?.(reply, signal)).resolves.toBe('ok');
+    grant(reader);
+    await expect(actions.load(poll, signal)).resolves.toBeNull();
+    expect(readLive).not.toHaveBeenCalled();
+  });
+
+  it('denies access to the confidence display after an account switch', async () => {
     grant(reader);
     const viewer = await getPlannerAccess(params, member);
-    expect(viewer.actions.live?.change).toBeUndefined();
-    grant({ ...reader, 'planner.live': ['read', 'write'] });
-    const { actions } = await getPlannerAccess(params, member);
-    const poll = { device: crypto.randomUUID(), start: time.start, serviceId: time.serviceId };
-    grant({ ...reader, 'planner.live': ['read'] });
-    await expect(
-      actions.live?.change?.({ ...poll, token: '1', command: { type: 'start' } }),
-    ).resolves.toBe('unavailable');
-    grant(reader);
-    await expect(actions.live?.load(poll)).resolves.toBeNull();
+    expect.assert(viewer.live);
+    const confidence = plannerLiveActions(viewer.live);
+    expect(confidence.change).toBeUndefined();
     vi.mocked(getSession, partial).mockResolvedValue({ user: { id: 'guest' } });
-    await expect(viewer.actions.live?.load(poll)).resolves.toBeNull();
+    await expect(confidence.load(poll, signal)).resolves.toBeNull();
+    expect(readLive).not.toHaveBeenCalled();
+  });
+
+  it('sends a command and a fresh poll while the previous fetch is still stalled', async () => {
+    const { live } = await getPlannerAccess(params, member);
+    expect.assert(live);
+    const actions = plannerLiveActions(live);
+    const stalled = Promise.withResolvers<Response>();
+    vi.mocked(fetch).mockReturnValueOnce(stalled.promise);
+    const controller = new AbortController();
+    const first = actions.load(poll, controller.signal);
+    await expect(actions.change?.(start, signal)).resolves.toBe('ok');
+    await expect(actions.load(poll, signal)).resolves.toStrictEqual(sample);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      '/api/planner/live',
+      expect.objectContaining({ signal: controller.signal, method: 'POST' }),
+    );
+    expect(changeLive).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ input: start, churchId: church.id, planId: active.id }),
+    );
+    controller.abort();
+    stalled.resolve(Response.json(null));
+    await first;
+  });
+
+  it('rejects cross-origin commands before loading the board', async () => {
+    const { live } = await getPlannerAccess(params, member);
+    expect.assert(live);
+    const response = await POST(
+      new Request(new URL('/api/planner/live', origin), {
+        method: 'POST',
+        headers: { origin: 'https://other.example' },
+        body: JSON.stringify({ ticket: live.ticket, input: start }),
+      }),
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toContain('no-store');
     expect(changeLive).not.toHaveBeenCalled();
   });
+
+  it('rejects stale church bindings without running a query', async () => {
+    const { live } = await getPlannerAccess(params, member);
+    expect.assert(live);
+    vi.mocked(getChurchSettings, partial).mockResolvedValue({
+      church: { ...church, id: 'replacement' },
+      apps: [plannerApp],
+      permissions: { ...reader, 'planner.live': ['read', 'write'] },
+    });
+    const actions = plannerLiveActions(live);
+    await expect(actions.load(poll, signal)).resolves.toBeNull();
+    await expect(actions.change?.(start, signal)).resolves.toBe('unavailable');
+    expect(readLive).not.toHaveBeenCalled();
+    expect(changeLive).not.toHaveBeenCalled();
+  });
+});
+
+describe(getPlannerAccess, () => {
+  beforeEach(openWorkspace);
 
   it('omits library controls from the member view', async () => {
     grant({ ...drafts, 'planner.media': ['write'] });

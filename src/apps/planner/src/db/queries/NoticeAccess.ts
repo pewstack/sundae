@@ -239,6 +239,10 @@ function currentRule(options: Pick<SlotOptions, 'data' | 'item' | 'actor'>) {
   return Boolean(rule.version === ruleVersion && author && manages(data, rule.teamId, author));
 }
 
+function usesRemainingDates(kind: NoticeKind, positionCount: number) {
+  return isPlanNotice(kind) || kind === 'request' || (kind === 'reminder' && positionCount === 1);
+}
+
 function permittedNotice(options: {
   data: Audience;
   person: Account;
@@ -260,8 +264,7 @@ function permittedNotice(options: {
   }
   if (positions?.length) {
     const valid = (ref: Reference) => validSlot({ ...options, ref, actor });
-    const groupedRequest = content.kind === 'request' && positions.length > 1;
-    if (!groupedRequest && !isPlanNotice(content.kind)) {
+    if (!usesRemainingDates(content.kind, positions.length)) {
       return positions.every(valid) ? { content, positions } : null;
     }
     const { current, superseded } = Object.groupBy(positions, (ref) =>
@@ -276,7 +279,7 @@ function permittedNotice(options: {
     });
     return {
       positions: current,
-      superseded: groupedRequest ? superseded : undefined,
+      superseded: content.kind === 'request' ? superseded : undefined,
       content: { ...content, dates: mailingDates(duties) },
     };
   }

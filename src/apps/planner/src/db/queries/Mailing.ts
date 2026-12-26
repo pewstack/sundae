@@ -230,14 +230,16 @@ export async function sendMailing(options: Options & { locale: string }): Promis
       return 'conflict';
     }
     const { actor, people } = prepared;
-    const request = input.audience === 'request';
+    const target = input.audience;
+    const request = target === 'request';
+    const status = request || target === 'all' ? undefined : target;
     const changed = new Set<string>();
     const entries: Enqueue[] = [];
     const bookings: (typeof delivery.$inferInsert)[] = [];
     for (const [person, duties] of people) {
       const positions = [];
       for (const { row, warnings } of duties) {
-        const { id, planId, status } = row.position;
+        const { id, planId } = row.position;
         const requestId = row.position.requestId ?? crypto.randomUUID();
         if (request) {
           changed.add(planId);
@@ -255,7 +257,7 @@ export async function sendMailing(options: Options & { locale: string }): Promis
           id,
           requestId,
           reviewed: request ? warnings : undefined,
-          status: request ? undefined : (status ?? undefined),
+          status,
         });
       }
       entries.push({

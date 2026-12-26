@@ -251,6 +251,11 @@ export function TeamTime(props: {
           props.onChange(event.target.value);
         }}
       >
+        {props.value === 'calls' && (
+          <NativeSelectOption value="calls" disabled>
+            {t('calls_only')}
+          </NativeSelectOption>
+        )}
         <NativeSelectOption value="">{t('all_services')}</NativeSelectOption>
         {props.multiple && (
           <NativeSelectOption value="multiple">{t('choose_starts')}</NativeSelectOption>

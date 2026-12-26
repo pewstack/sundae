@@ -1,6 +1,6 @@
-import { LiveMonitor } from '@sundae/app-planner/ui/web';
 import { setRequestLocale } from 'next-intl/server';
 import { PlannerMessages } from '@/components/ClientMessages';
+import { PlannerLiveMonitor } from '@/components/PlannerLiveMonitor';
 import { getLiveMonitorAccess } from '@/libs/PlannerAccess';
 
 export default async function LiveMonitorPage(props: {
@@ -13,7 +13,7 @@ export default async function LiveMonitorPage(props: {
   const access = await getLiveMonitorAccess(params, await props.searchParams);
   return (
     <PlannerMessages>
-      <LiveMonitor key={JSON.stringify([access.display, access.time])} {...access} />
+      <PlannerLiveMonitor key={JSON.stringify([access.display, access.time])} {...access} />
     </PlannerMessages>
   );
 }

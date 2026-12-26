@@ -797,6 +797,30 @@ describe(ServiceTeam, () => {
     });
   });
 
+  it('keeps volunteer and team attendance editable for a calls-only position', async () => {
+    const times = [
+      ...plan.times,
+      { ...early, id: 'teardown', kind: 'teardown' as const, time: '13:00' },
+    ];
+    const position: TeamPosition = {
+      ...slides,
+      teamId: 'team',
+      status: 'assigned',
+      volunteer: grace,
+      serviceIds: [],
+    };
+    await render(board({ times, positions: [position] }));
+    await page.getByRole('button', { name: /Slides.*Calls only/u }).click();
+    await page.getByText('Volunteer attendance').click();
+    await expect.element(button('Save times')).toBeEnabled();
+    await page.getByText('Volunteer attendance').click();
+    await page.getByText('Call times for Production').click();
+    await expect.element(button('Save times')).toBeEnabled();
+    await page.getByText('Position times').click();
+    const option = page.getByRole('option', { name: 'Calls only' });
+    await expect.element(option).toHaveProperty('selected', true);
+  });
+
   it('adds linked positions without submitting an editable group label', async () => {
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
     const ministries = [

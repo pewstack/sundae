@@ -52,6 +52,9 @@ export type LiveRequest = LiveTime & { device: string };
 export type LivePoll = LiveRequest & { known?: string };
 export type LiveChange = LiveRequest & { token: string; command: LiveCommand };
 export type LiveActions = {
-  load: (poll: LivePoll) => Promise<{ now: number; stamp: string; board?: LiveBoard } | null>;
-  change?: (input: LiveChange) => Promise<'ok' | 'unavailable' | 'conflict'>;
+  load: (
+    poll: LivePoll,
+    signal: AbortSignal,
+  ) => Promise<{ now: number; stamp: string; board?: LiveBoard } | null>;
+  change?: (input: LiveChange, signal: AbortSignal) => Promise<'ok' | 'unavailable' | 'conflict'>;
 };

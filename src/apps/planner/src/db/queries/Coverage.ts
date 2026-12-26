@@ -5,7 +5,8 @@ import type { Opportunity, Plan, PlanTime, TeamCalls } from '../../contracts';
 import { permitsType } from '../../permissions';
 import { maxDayOffset } from '../../Schedule';
 import { substituteRequestSchema } from '../../validations';
-import { personalTimes, remainingDuty, serviceScope } from '../../Volunteers';
+import type { LeaderOrder } from '../../Volunteers';
+import { dutyScopeError, personalTimes, remainingDuty, serviceScope } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { planFilter } from './Access';
 import { digest } from './Digest';
@@ -16,26 +17,18 @@ import { audience } from './Notices';
 import { candidateWarnings } from './ReadCandidates';
 import { scheduleStarts } from './Slots';
 import type { ChurchScope, PositionRow } from './Volunteers';
-import { assignee, roster, vacant } from './Volunteers';
+import { assignee, leaderOrders, positionsFor, roster, vacant } from './Volunteers';
 
 type Schedule = Pick<Plan, 'id' | 'date' | 'timezone' | 'times' | 'starts' | 'serviceTypeId'> & {
   teamCalls: TeamCalls;
 };
 
-// A replacement takes the position's calls, never the previous person's attendance exceptions.
-export function coverageDuty(options: { draft: Schedule; row: PositionRow; now: number }) {
-  const { draft, row, now } = options;
-  const times = draft.times.filter(
-    (slot) => slot.kind !== 'service' || (draft.starts[slot.id] ?? 0) > now,
-  );
-  const duty = remainingDuty({ ...draft, ...row, times, attendance: null, now });
-  return duty.times.some((slot) => slot.kind === 'service') ? duty : null;
-}
-
 function serviceSelection(ids: string[]) {
-  return ids.length > 1
-    ? { serviceId: null, serviceIds: ids }
-    : { serviceId: ids[0] ?? null, serviceIds: null };
+  // An empty subset keeps a remaining call without assigning any past services.
+  const [id] = ids;
+  return id && ids.length === 1
+    ? { serviceId: id, serviceIds: null }
+    : { serviceId: null, serviceIds: ids };
 }
 
 // Leave an all-services position open to future additions unless some starts were excluded.
@@ -54,7 +47,45 @@ export function coverageServices(options: {
     return null;
   }
   const services = serviceSelection(offered);
-  return { services, previous: serviceSelection(previous) };
+  // Only an accepted volunteer keeps a second position for the elapsed services.
+  const past = row.status === 'accepted' ? serviceSelection(previous) : undefined;
+  return { services, next: { ...row, ...services }, past };
+}
+
+// A replacement takes the position's calls, never the previous person's attendance exceptions.
+export function coverageDuty(options: { draft: Schedule; row: PositionRow; now: number }) {
+  const { draft, row, now } = options;
+  const times = draft.times.filter(
+    (slot) => slot.kind !== 'service' || (draft.starts[slot.id] ?? 0) > now,
+  );
+  const duty = remainingDuty({ ...draft, ...row, times, attendance: null, now });
+  if (!duty.times.some((slot) => slot.kind === 'service')) {
+    return null;
+  }
+  return { ...duty, coverage: coverageServices({ draft, row, times: duty.times }) };
+}
+
+// Evaluate each possible claim independently, loading links and seats only for split plans.
+export async function blockedCoverage(
+  scope: ChurchScope,
+  changes: ReturnType<typeof coverageServices>[],
+) {
+  const blocked = new Set<string>();
+  const splits = changes.filter((change) => change !== null);
+  if (!splits.length) {
+    return blocked;
+  }
+  const ids = [...new Set(splits.map(({ next }) => next.planId))];
+  const orders = await leaderOrders(scope, ids);
+  const byPlan = Map.groupBy(await positionsFor(scope, ids), (row) => row.planId);
+  for (const { next, past } of splits) {
+    const order = orders.get(next.planId);
+    const positions = byPlan.get(next.planId);
+    if (!order || !positions || dutyScopeError({ order, positions, next, past })) {
+      blocked.add(next.id);
+    }
+  }
+  return blocked;
 }
 
 function accessFor(options: { data: Audience; draft: Schedule; row: PositionRow }) {
@@ -114,9 +145,15 @@ export async function availableReplacements(
 
 export async function substituteChoices(
   scope: ChurchScope,
-  options: { data: Audience; draft: Schedule; row: PositionRow; actor: Account },
+  options: {
+    data: Audience;
+    draft: Schedule & { order: LeaderOrder };
+    row: PositionRow;
+    actor: Account;
+    positions?: PositionRow[];
+  },
 ) {
-  const { data, row, actor } = options;
+  const { data, row, actor, draft } = options;
   if (
     row.status !== 'accepted' ||
     row.substitute ||
@@ -129,6 +166,12 @@ export async function substituteChoices(
   const duty = coverageDuty({ ...options, now: Date.now() });
   if (!duty) {
     return [];
+  }
+  if (duty.coverage) {
+    const positions = options.positions ?? (await positionsFor(scope, draft.id));
+    if (dutyScopeError({ order: draft.order, positions, ...duty.coverage })) {
+      return [];
+    }
   }
   const candidates = await availableReplacements(scope, { ...options, times: duty.times });
   return await Promise.all(
@@ -229,7 +272,7 @@ async function offeredPositions(scope: ChurchScope, options: OfferFilter) {
 // Check offers in a batch without counting one possible choice as a booking against another.
 export async function opportunities(
   scope: ChurchScope,
-  options: OfferFilter,
+  options: OfferFilter & { forReply?: boolean },
 ): Promise<Opportunity[]> {
   const { actor, now } = options;
   const rows = await offeredPositions(scope, options);
@@ -273,6 +316,13 @@ export async function opportunities(
     }
     return [{ draft, duty, offerId, substitute: Boolean(substitute) }];
   });
+  // Replies validate the same split against the locked plan in saveReply.
+  const conflicts = options.forReply
+    ? new Set<string>()
+    : await blockedCoverage(
+        scope,
+        eligible.map(({ duty }) => duty.coverage),
+      );
   const warnings = await dutyWarnings(scope, {
     accounts,
     users: [actor.userId],
@@ -281,15 +331,17 @@ export async function opportunities(
   });
   return eligible.flatMap(({ draft, duty, offerId, substitute }) => {
     const { row, date, timezone, venue, id, version } = draft;
-    const blocked = hasWarnings(
-      warnings({
-        userId: actor.userId,
-        planId: id,
-        teamId: row.teamId,
-        timezone,
-        intervals: duty.intervals,
-      }),
-    );
+    const blocked =
+      conflicts.has(row.id) ||
+      hasWarnings(
+        warnings({
+          userId: actor.userId,
+          planId: id,
+          teamId: row.teamId,
+          timezone,
+          intervals: duty.intervals,
+        }),
+      );
     if (blocked && !substitute) {
       return [];
     }

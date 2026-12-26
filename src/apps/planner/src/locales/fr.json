@@ -323,6 +323,7 @@
     "technical": "Notes techniques",
     "include_at": "Inclure à",
     "all_services": "Tous les horaires",
+    "calls_only": "Présences hors culte uniquement",
     "select_service": "Sélectionnez au moins un horaire.",
     "only_at": "Uniquement à {times}",
     "move_up": "Monter {name}",

@@ -1,4 +1,4 @@
-import { and, between, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, between, eq, inArray, isNull } from 'drizzle-orm';
 import type { BatchReview, PlannerResult, Rotation } from '../../contracts';
 import { periodLength, rotationScope } from '../../MultiWeek';
 import { permitsType, canAssignPosition } from '../../permissions';
@@ -6,9 +6,12 @@ import { slotClock } from '../../Schedule';
 import { positionGroup, remainingDuty, teamLink } from '../../Volunteers';
 import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { permitsPlans } from './Access';
+import { advance, assignOpenings } from './AutomaticSchedule';
+import { coverageServices } from './Coverage';
 import { digest } from './Digest';
 import { dutyWarnings } from './DutyWarnings';
 import { ministries, staffingAccess } from './Ministries';
+import type { Opening } from './RankVolunteers';
 import { scheduleStarts } from './ReadSchedule';
 import type { ChurchScope } from './Volunteers';
 import { lockVolunteers, roster } from './Volunteers';
@@ -102,7 +105,9 @@ async function candidates(scope: Scope, selection: Selection) {
       ) {
         return [];
       }
-      return [{ ...record, times, intervals, slot: matching.length === 1 ? first : undefined }];
+      const services = coverageServices({ draft: record, row: first, times })?.services;
+      const slot = matching.length === 1 ? { row: first, services } : undefined;
+      return [{ ...record, times, intervals, slot }];
     })
     .toSorted((a, b) => a.date.localeCompare(b.date));
 }
@@ -112,7 +117,7 @@ type Proposal = {
   membership: string;
   planId: string;
   teamId: string | null;
-  positionId: string;
+  slot: Pick<Opening, 'row' | 'services'>;
   timezone: string;
   intervals: ReturnType<typeof remainingDuty>['intervals'];
 };
@@ -132,16 +137,16 @@ async function reviewRotation(
   for (const [index, row] of rows.entries()) {
     const { slot, id, timezone } = row;
     const user = accounts.get(input.users[index % input.users.length] ?? '');
-    if (!slot || slot.status || slot.userId || !user) {
+    if (!slot || slot.row.status || slot.row.userId || !user) {
       continue;
     }
     proposals.set(id, {
       planId: id,
-      teamId: slot.teamId,
+      teamId: slot.row.teamId,
       timezone,
       userId: user.userId,
       membership: user.membership,
-      positionId: slot.id,
+      slot,
       intervals: row.intervals,
     });
   }
@@ -167,7 +172,8 @@ async function reviewRotation(
       ? { ...entry, userId: proposal.userId, warnings: warnings(proposal) }
       : { ...entry, skip: row.slot ? 'occupied' : 'ambiguous' };
   });
-  const fingerprint = await digest(JSON.stringify([scope.churchId, input, changes, dates]));
+  const assignments = changes.map(({ slot, ...duty }) => [slot.row.id, slot.services, duty]);
+  const fingerprint = await digest(JSON.stringify([scope.churchId, input, assignments, dates]));
   const { serviceTypeId, name, group, time } = input;
   return {
     changes,
@@ -195,7 +201,7 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
   if (!validPeriod(input)) {
     return 'invalid_range';
   }
-  const { churchId, db, coordinatorId } = scope;
+  const { db, coordinatorId } = scope;
   // Match individual assignments: lock plans, then eligibility, then volunteers.
   const records = await lockPlans(scope, input);
   if (
@@ -250,35 +256,13 @@ export async function rotate(scope: Scope, input: Rotation): Promise<BatchReview
     return 'conflict';
   }
   // The plan locks above are shared with requests, replies and edits.
-  for (const userId of input.users) {
-    const slots = changes.filter((change) => change.userId === userId);
-    if (slots.length) {
-      // oxlint-disable-next-line no-await-in-loop -- One grouped update per volunteer on the same connection.
-      await db
-        .update(position)
-        .set({ userId, membership: slots[0]?.membership, status: 'assigned', signupId: null })
-        .where(
-          and(
-            eq(position.churchId, churchId),
-            inArray(
-              position.id,
-              slots.map((row) => row.positionId),
-            ),
-          ),
-        );
-    }
+  const error = await assignOpenings(scope, {
+    changes: changes.map((change) => ({ slot: change.slot, person: change })),
+  });
+  if (error) {
+    return error;
   }
-  await db
-    .update(plan)
-    .set({ version: sql`${plan.version} + 1` })
-    .where(
-      and(
-        eq(plan.churchId, churchId),
-        inArray(
-          plan.id,
-          changes.map((row) => row.planId),
-        ),
-      ),
-    );
+  const planIds = changes.map((row) => row.planId);
+  await advance(scope, planIds);
   return 'ok';
 }

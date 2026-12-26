@@ -323,6 +323,7 @@
     "technical": "Technical notes",
     "include_at": "Include at",
     "all_services": "All service times",
+    "calls_only": "Calls only",
     "select_service": "Select at least one service time.",
     "only_at": "Only {times}",
     "move_up": "Move {name} up",

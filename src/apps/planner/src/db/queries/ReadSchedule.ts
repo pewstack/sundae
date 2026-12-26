@@ -35,7 +35,7 @@ import {
 } from '../index';
 import { planFilter, typeFilter } from './Access';
 import { readAvailability } from './Availability';
-import { coverageDuty, opportunities } from './Coverage';
+import { blockedCoverage, coverageDuty, opportunities } from './Coverage';
 import { combinedSchedule } from './CrossChurch';
 import { calendarGeneration } from './Digest';
 import { dutyWarnings } from './DutyWarnings';
@@ -44,7 +44,7 @@ import { pageSize } from './PlanIndex';
 import { preferenceLookup } from './PreferenceWarnings';
 import { positionSlots, scheduleStarts } from './Slots';
 import type { ChurchScope, PositionRow } from './Volunteers';
-import { roster, assignee, locksSchedule, positionsFor, staffingRole } from './Volunteers';
+import { roster, assignee, locksSchedule, positionsFor, staffingRole, vacant } from './Volunteers';
 
 type ReadScope = { db: Database; churchId: string; userId: string };
 type Delivery = typeof delivery.$inferSelect;
@@ -406,15 +406,29 @@ async function board(scope: BoardScope, now = Date.now()) {
     .where(and(eq(delivery.churchId, churchId), inArray(delivery.requestId, requests)))
     .orderBy(delivery.requestId, desc(delivery.createdAt));
   const latest = new Map(deliveries.map((row) => [row.requestId, row]));
+  const splits = visible.flatMap(({ row }) => {
+    const slot = row.position;
+    // Keep an existing sheet closable even when its remaining services cannot be claimed.
+    const check = scope.personalPage
+      ? slot.status === 'accepted' && !slot.substitute
+      : !slot.signupId && (vacant(slot) || slot.status === 'declined');
+    if (!slot.teamId || !check) {
+      return [];
+    }
+    const duty = coverageDuty({ draft: { ...row, id: slot.planId }, row: slot, now });
+    return duty?.coverage ? [duty.coverage] : [];
+  });
+  const blocked = await blockedCoverage(scope, splits);
   const result = visible.map(({ row, user, times, warnings }) => {
     const slot = row.position;
     const last = slot.requestId ? latest.get(slot.requestId) : undefined;
+    const canCover =
+      slot.teamId &&
+      !blocked.has(slot.id) &&
+      times.some((time) => time.kind === 'service' && (row.starts[time.id] ?? 0) > now);
     const entry: TeamPosition = {
       ...positionDetails(slot, user),
-      ...(slot.teamId &&
-        times.some((time) => time.kind === 'service' && (row.starts[time.id] ?? 0) > now) && {
-          signup: Boolean(slot.signupId),
-        }),
+      ...(canCover && { signup: Boolean(slot.signupId) }),
       ...(slot.substitute && { seekingCover: true }),
       ...(!times.length && { ended: true }),
       ...warnings,
@@ -423,7 +437,7 @@ async function board(scope: BoardScope, now = Date.now()) {
       reminder: last?.reminder,
       ...dispatchOptions(times.length && slot.status === 'pending' ? last : undefined),
     };
-    return { row, entry, warnings, times };
+    return { row, entry, warnings, times, canCover };
   });
   return {
     result,
@@ -601,7 +615,7 @@ async function personalDuties(
     : [];
   const publications = new Map(approved.map((record) => [record.id, record]));
   const duties: Duty[] = [];
-  for (const { row, entry, warnings, times } of data.result) {
+  for (const { row, entry, warnings, times, canCover } of data.result) {
     const { status, requestId, name, planId } = row.position;
     if (requestId && status && status !== 'assigned') {
       const ineligible =
@@ -612,17 +626,13 @@ async function personalDuties(
           serviceTypeId: row.serviceTypeId,
           target: entry,
         }).eligible(userId);
+      const canFindSubstitute =
+        status === 'accepted' && canCover && !ineligible && !row.position.substitute;
       duties.push({
         ...(entry.seat && { seat: entry.seat }),
         ...(ineligible && status === 'pending' && { ineligible: true }),
         ...(row.position.substitute && { pendingSubstitute: row.position.substitute.id }),
-        ...(status === 'accepted' &&
-          entry.teamId &&
-          !ineligible &&
-          !row.position.substitute &&
-          coverageDuty({ draft: { ...row, id: planId }, row: row.position, now: Date.now() }) && {
-            canFindSubstitute: true,
-          }),
+        ...(canFindSubstitute && { canFindSubstitute: true }),
         id: planId,
         serviceId: row.position.serviceId,
         requestId,

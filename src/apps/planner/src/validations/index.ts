@@ -529,9 +529,9 @@ export const batchSchema = z
       name: text(100).min(1),
       group,
       time: time.nullable(),
+      // An empty list targets a calls-only position. Omitting it targets every service.
       starts: z
         .array(z.strictObject({ time, dayOffset: slot.shape.dayOffset }))
-        .min(1)
         .max(maxTimes)
         .optional(),
       from: date,

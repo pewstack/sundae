@@ -323,6 +323,7 @@
     "technical": "Teknikanteckningar",
     "include_at": "Ta med kl.",
     "all_services": "Alla gudstjänsttider",
+    "calls_only": "Endast samlingstider",
     "select_service": "Välj minst en gudstjänsttid.",
     "only_at": "Bara {times}",
     "move_up": "Flytta upp {name}",

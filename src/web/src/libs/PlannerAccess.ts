@@ -1,7 +1,6 @@
 import type {
   MediaActions,
   AutomaticAction,
-  LiveActions,
   LiveAudience,
   LiveTime,
   AutomaticResult,
@@ -52,8 +51,6 @@ import {
   searchMedia,
   changeMedia,
   readMusicHistory,
-  readLive,
-  changeLive,
   changeCommunications,
   readCommunications,
   previewMailing,
@@ -89,6 +86,7 @@ import {
 import { songsApp } from '@sundae/app-songs/definition';
 import { changeSongs, lookupSong, readCollectionChoices } from '@sundae/app-songs/queries';
 import { allows } from '@sundae/libs/registry';
+import { symmetricDecodeJWT, symmetricEncodeJWT } from 'better-auth/crypto';
 import { hasLocale } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 import { revalidatePath } from 'next/cache';
@@ -96,7 +94,7 @@ import { notFound } from 'next/navigation';
 import * as z from 'zod';
 import { appRuntime } from '@/libs/AppRuntime';
 import { appCatalog } from '@/libs/Apps';
-import { getSession } from '@/libs/Auth';
+import { auth, getSession } from '@/libs/Auth';
 import { getChurchSettings } from '@/libs/ChurchApps';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
@@ -688,55 +686,49 @@ export async function getMusicHistory(params: DashboardParams) {
   return { churchName, load: historyAction(target) };
 }
 
-function liveActions(options: {
+type LiveScope = {
   target: Target;
   planId: string;
   audience: LiveAudience;
   monitor?: LiveTime;
-}): LiveActions {
-  const { target, planId, audience, monitor } = options;
+};
+
+// Keep the same server-bound scope as the page, including read-only monitor links.
+async function liveAccess(scope: LiveScope) {
+  const { secret, sessionConfig } = await auth.$context;
   return {
-    load: async (input) => {
-      'use server';
-      const current = await resolveAccess(target);
-      if (!current || (audience === 'backstage' && !current.rights.canViewBackstage)) {
-        return null;
-      }
-      if (monitor && (monitor.serviceId !== input?.serviceId || monitor.start !== input.start)) {
-        return null;
-      }
-      return await privateRead('live display', readLive({ ...current, planId, audience, input }));
-    },
-    change:
-      !monitor && audience === 'backstage'
-        ? async (input) => {
-            'use server';
-            const current = await resolveAccess(target);
-            if (
-              !current?.rights.canViewBackstage ||
-              (input?.command?.type !== 'reply' && !current.rights.canDirect)
-            ) {
-              return 'unavailable';
-            }
-            return await privateRead('live update', changeLive({ ...current, planId, input }));
-          }
-        : undefined,
+    ticket: await symmetricEncodeJWT(scope, secret, 'planner-live', sessionConfig.expiresIn),
+    commands: !scope.monitor && scope.audience === 'backstage',
   };
 }
 
-function planLiveActions(options: {
+async function planLiveAccess(options: {
   target: Target;
   snapshot: PlannerSnapshot;
   backstage: boolean;
 }) {
-  const { active, liveTimes } = options.snapshot;
-  return active && liveTimes?.length
-    ? liveActions({
-        target: options.target,
-        planId: active.id,
-        audience: options.backstage ? 'backstage' : 'confidence',
+  const { target, snapshot, backstage } = options;
+  return snapshot.active && snapshot.liveTimes?.length
+    ? await liveAccess({
+        target,
+        planId: snapshot.active.id,
+        audience: backstage ? 'backstage' : 'confidence',
       })
     : undefined;
+}
+
+export async function resolveLiveAccess(ticket: string) {
+  const { secret } = await auth.$context;
+  const scope = await symmetricDecodeJWT<LiveScope>(ticket, secret, 'planner-live');
+  if (!scope) {
+    return null;
+  }
+  const { target, planId, audience, monitor } = scope;
+  const current = await resolveAccess(target);
+  if (!current || (audience === 'backstage' && !current.rights.canViewBackstage)) {
+    return null;
+  }
+  return { ...current, planId, audience, monitor };
 }
 
 const monitorParams = z.object({
@@ -761,8 +753,8 @@ export async function getLiveMonitorAccess(params: DashboardParams, query: unkno
     notFound();
   }
   const time = { serviceId: service, start };
-  const actions = liveActions({ target, planId: plan, audience: display, monitor: time });
-  return { actions, time, display };
+  const live = await liveAccess({ target, planId: plan, audience: display, monitor: time });
+  return { live, time, display };
 }
 
 function completionActions(target: Target, source: PlanSource): CompletionActions {
@@ -1069,7 +1061,6 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
     configure: configureAction(target, original.configured),
     media,
     ...creationActions(target, creating),
-    live: planLiveActions({ target, snapshot, backstage: rights.canViewBackstage }),
     previewReschedule: rescheduleAction({ target, source, rights }),
     automatic,
     mailing:
@@ -1126,6 +1117,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   };
   return {
     actions,
+    live: await planLiveAccess({ target, snapshot, backstage: rights.canViewBackstage }),
     filterId,
     saveFilters: filterAction(target),
     rights,

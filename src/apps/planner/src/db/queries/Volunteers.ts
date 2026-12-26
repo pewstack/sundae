@@ -23,8 +23,13 @@ import type {
 } from '../../contracts';
 import { plannerRights, restrictRights } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
+import type { LeaderOrder } from '../../Volunteers';
 import { positionGroup, teamLink } from '../../Volunteers';
-import { plannerPositionTable as position, plannerSettingsTable as settings } from '../index';
+import {
+  plannerPlanTable as plan,
+  plannerPositionTable as position,
+  plannerSettingsTable as settings,
+} from '../index';
 import type { Scope } from './Music';
 
 export type ChurchScope = { db: DbExecutor; churchId: string };
@@ -300,6 +305,22 @@ function resolvedName(account: Account | undefined, fallback: string) {
     return account.name;
   }
   return fallback;
+}
+
+export async function leaderOrders(scope: ChurchScope, ids: string[]) {
+  const orders = await scope.db
+    .select({
+      id: plan.id,
+      items: sql<LeaderOrder['items']>`(
+        SELECT coalesce(jsonb_agg(jsonb_build_object(
+          'positionId', item->'positionId', 'serviceIds', item->'serviceIds'
+        )), '[]'::jsonb)
+        FROM jsonb_array_elements(${plan.order}->'items') item WHERE item ? 'positionId'
+      )`,
+    })
+    .from(plan)
+    .where(and(eq(plan.churchId, scope.churchId), inArray(plan.id, ids)));
+  return new Map(orders.map((order) => [order.id, order]));
 }
 
 type LeaderItem = Pick<OrderItem, 'id' | 'positionId' | 'memberId' | 'leader'>;

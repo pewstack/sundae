@@ -24,6 +24,7 @@ export function DutyServices(props: {
 }) {
   const { plan, value, onChange } = props;
   const [multiple, setMultiple] = useState(Boolean(value && value.length > 1));
+  const selected = value?.length === 0 ? 'calls' : value?.[0];
   const services = chronological(plan.times).filter(
     (slot) => slot.kind === 'service' && !props.exclude?.includes(slot.id),
   );
@@ -33,7 +34,7 @@ export function DutyServices(props: {
         plan={plan}
         exclude={props.exclude}
         multiple={services.length > 1}
-        value={multiple ? 'multiple' : value?.[0]}
+        value={multiple ? 'multiple' : selected}
         onChange={(id) => {
           setMultiple(id === 'multiple');
           if (id !== 'multiple') {
@@ -141,7 +142,7 @@ export function DutyEditor(
           onChange={setCalls}
         />
         {error && <TeamError error={error} onRefresh={props.onRefresh} />}
-        <Button variant="outline" disabled={ids?.length === 0} onClick={submit}>
+        <Button variant="outline" disabled={position && ids?.length === 0} onClick={submit}>
           {t('save_calls')}
         </Button>
       </div>

@@ -72,6 +72,7 @@ describe(LivePanel, () => {
       });
     const view = await render(panel({ load }, early.serviceId));
     await view.rerender(panel({ load }, late.serviceId));
+    expect(load.mock.calls[0]?.[1].aborted).toBeTruthy();
     await act(async () => {
       pending.resolve(sample);
       await pending.promise;
@@ -103,6 +104,7 @@ describe(LivePanel, () => {
 
     await vi.advanceTimersByTimeAsync(6000);
     expect(load).toHaveBeenCalledTimes(2);
+    expect(load.mock.calls[1]?.[1].aborted).toBeTruthy();
     await expect.element(page.getByRole('status')).toHaveTextContent(messages.Planner.disconnected);
 
     await vi.advanceTimersByTimeAsync(2000);
@@ -122,6 +124,80 @@ describe(LivePanel, () => {
       undefined,
       'resumed',
     ]);
+    expect(change).toHaveBeenCalledOnce();
+  });
+
+  it('cancels a stalled poll when a director command requests the updated board', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const stalled = Promise.withResolvers<typeof sample>();
+    const load = vi
+      .fn<LiveActions['load']>()
+      .mockResolvedValueOnce(sample)
+      .mockReturnValueOnce(stalled.promise)
+      .mockResolvedValue({ ...sample, board: { ...board, status: 'running' } });
+    const change = vi.fn<NonNullable<LiveActions['change']>>().mockResolvedValue('ok');
+    await render(panel({ load, change }, early.serviceId));
+    await vi.advanceTimersByTimeAsync(2000);
+    const signal = load.mock.calls[1]?.[1];
+    expect(signal?.aborted).toBeFalsy();
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect.element(page.getByRole('button', { name: 'Pause' })).toBeEnabled();
+    expect(signal?.aborted).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(change).toHaveBeenCalledOnce();
+  });
+
+  it('aborts a stalled write and reads the full board without replaying the command', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const stalled = Promise.withResolvers<'ok'>();
+    const change = vi.fn<NonNullable<LiveActions['change']>>().mockReturnValue(stalled.promise);
+    const load = vi
+      .fn<LiveActions['load']>()
+      .mockResolvedValueOnce(sample)
+      .mockImplementation(
+        async ({ known }) =>
+          await Promise.resolve(
+            known
+              ? { stamp: known, now: sample.now }
+              : { ...sample, stamp: 'resumed', board: { ...board, status: 'running' } },
+          ),
+      );
+    await render(panel({ load, change }, early.serviceId));
+    const resume = page.getByRole('button', { name: 'Resume' });
+    await resume.click();
+    await expect.element(resume).toBeDisabled();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(change.mock.calls[0]?.[1].aborted).toBeTruthy();
+    expect(load.mock.calls.at(-1)?.[0].known).toBeUndefined();
+    const pause = page.getByRole('button', { name: 'Pause' });
+    await expect.element(pause).toBeEnabled();
+    await act(async () => {
+      stalled.resolve('ok');
+      await stalled.promise;
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect.element(pause).toBeEnabled();
+    expect(load.mock.calls.at(-1)?.[0].known).toBe('resumed');
+    expect(change).toHaveBeenCalledOnce();
+  });
+
+  it('cancels pending commands and polls when leaving the service', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const change = vi
+      .fn<NonNullable<LiveActions['change']>>()
+      .mockReturnValue(Promise.withResolvers<'ok'>().promise);
+    const load = vi
+      .fn<LiveActions['load']>()
+      .mockResolvedValueOnce(sample)
+      .mockReturnValue(Promise.withResolvers<typeof sample>().promise);
+    const view = await render(panel({ load, change }, early.serviceId));
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await vi.advanceTimersByTimeAsync(2000);
+    await view.rerender(panel({ load, change }, 'removed'));
+    expect(change.mock.calls[0]?.[1].aborted).toBeTruthy();
+    expect(load.mock.calls[1]?.[1].aborted).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(load).toHaveBeenCalledTimes(2);
     expect(change).toHaveBeenCalledOnce();
   });
 
@@ -145,6 +221,7 @@ describe(LivePanel, () => {
         token: 'first',
         command: { type: 'go', itemId: 'Reading' },
       }),
+      expect.any(AbortSignal),
     );
   });
 });
