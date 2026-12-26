@@ -180,6 +180,8 @@ Open the same **Public** collection online in **Stage mode**. A collection link 
 3. Choose **Pause following** or navigate to another song or section to look ahead. Choose **Resume following** to catch up, or **Leave session** to continue independently.
 4. The leader chooses **End session** or closes stage mode. Everyone keeps their open chart.
 
+![A musician follows the repeated final chorus with a personal capo setting and a private note to mute the strings.](./following-a-leader.png)
+
 Devices check for the latest position about once a second. During a connection loss you can still navigate locally. Following resumes on reconnect unless you paused or moved independently. If the leader stays disconnected for 20 seconds, start and join a new session. After a collection edit, close stage mode, choose **Refresh** and start a new session with the updated order. Withdrawing sharing or Songs access stops synchronization.
 
 ## Recover work
