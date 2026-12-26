@@ -57,6 +57,19 @@ function initialRule(options: Options): Rotation {
   };
 }
 
+function rotationCandidates(team: NonNullable<Overview['team']>, rule: RotationRole) {
+  const { teamId, teamPositionId, serviceTypeId } = rule;
+  if (!teamPositionId) {
+    const excluded = new Set(team.customExclusions?.[serviceTypeId]);
+    return team.people.filter((row) => !excluded.has(row.userId));
+  }
+  const lineup = team.lineupTeams?.find(
+    (row) => row.teamId === teamId && row.serviceTypeId === serviceTypeId,
+  );
+  const eligible = new Set(lineup?.roles.find((role) => role.id === teamPositionId)?.eligible);
+  return team.people.filter((row) => eligible.has(row.userId));
+}
+
 function RotationFields(props: {
   roles: Choice[];
   overview: Overview;
@@ -133,31 +146,26 @@ function RotationFields(props: {
       </Field>
       <fieldset className="grid gap-1">
         <legend className="text-label">{t('rotation_order')}</legend>
-        {team.people
-          .filter(
-            (row) =>
-              !rule.teamPositionId || team.eligible?.[rule.teamPositionId]?.includes(row.userId),
-          )
-          .map(({ userId, name }) => {
-            const turn = rule.users.indexOf(userId);
-            return (
-              <Label key={userId} className="cursor-pointer py-1">
-                <Checkbox
-                  checked={turn !== -1}
-                  onCheckedChange={(checked) => {
-                    update({
-                      ...rule,
-                      users: checked
-                        ? [...rule.users, userId]
-                        : rule.users.filter((id) => id !== userId),
-                    });
-                  }}
-                />
-                {name || t('unnamed')}
-                {turn !== -1 && <Badge variant="secondary">{turn + 1}</Badge>}
-              </Label>
-            );
-          })}
+        {rotationCandidates(team, rule).map(({ userId, name }) => {
+          const turn = rule.users.indexOf(userId);
+          return (
+            <Label key={userId} className="cursor-pointer py-1">
+              <Checkbox
+                checked={turn !== -1}
+                onCheckedChange={(checked) => {
+                  update({
+                    ...rule,
+                    users: checked
+                      ? [...rule.users, userId]
+                      : rule.users.filter((id) => id !== userId),
+                  });
+                }}
+              />
+              {name || t('unnamed')}
+              {turn !== -1 && <Badge variant="secondary">{turn + 1}</Badge>}
+            </Label>
+          );
+        })}
       </fieldset>
     </>
   );

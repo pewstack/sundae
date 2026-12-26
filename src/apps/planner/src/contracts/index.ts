@@ -718,7 +718,7 @@ export type Overview = {
     messageTeams?: { id: string; name: string }[];
     roles: RotationRole[];
     people: Workload[];
-    eligible?: Record<string, string[]>;
+    customExclusions?: Record<string, string[]>;
   };
 };
 

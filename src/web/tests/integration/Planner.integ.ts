@@ -10001,6 +10001,61 @@ test.describe('Ministry teams', () => {
     );
   });
 
+  test('limits linked and custom rotation candidates by service type', async () => {
+    const { store, scope, keys, target, schedule } = await setup();
+    const midweek = {
+      ...draft,
+      id: crypto.randomUUID(),
+      serviceTypeId: second.id,
+      date: '2099-03-04',
+    };
+    expect(await store.save({ type: 'plan', plan: midweek })).toBe('ok');
+    const restriction = {
+      userId: 'musician',
+      serviceTypeIds: [serviceType.id],
+      assignedOnly: false,
+    };
+    expect(
+      await changeSettings({ ...scope, change: { type: 'access', version: 0, restriction } }),
+    ).toBe('ok');
+    expect(await schedule({ ...target, type: 'assign', userId: 'musician' })).toBe('ok');
+    const host = { type: 'position', name: 'Host', serviceId: null };
+    expect(await schedule({ ...host, id: draft.id, version: 2 }, 'editor')).toBe('ok');
+    expect(await schedule({ ...host, id: midweek.id, version: 1 }, 'editor')).toBe('ok');
+
+    const period = { from: draft.date, to: midweek.date };
+    const coordinator = { ...north, db: scope.db, coordinatorId: 'editor' };
+    const overview = await readOverview({ ...coordinator, view: period });
+    const choices = overview?.team;
+    const eligible = (typeId: string) =>
+      choices?.lineupTeams
+        ?.find((row) => row.teamId === teamId && row.serviceTypeId === typeId)
+        ?.roles.find((role) => role.id === keys.teamPositionId)?.eligible;
+    expect(eligible(serviceType.id)).toEqual(['musician']);
+    expect(eligible(second.id)).toEqual([]);
+    expect(choices?.customExclusions).toEqual({ [second.id]: ['musician'] });
+    expect(choices?.people.find((person) => person.userId === 'musician')).toMatchObject({
+      assigned: 1,
+      dates: [draft.date],
+    });
+    expect(JSON.stringify(choices)).not.toMatch(/restriction|serviceTypeIds|rights/u);
+
+    const preview = async (name: string) =>
+      await planBatch({
+        ...coordinator,
+        input: {
+          ...period,
+          ...choices?.roles.find((role) => role.serviceTypeId === second.id && role.name === name),
+          type: 'rotate',
+          plans: [{ id: midweek.id, version: 2 }],
+          every: 1,
+          users: ['musician'],
+        },
+      });
+    expect(await preview(host.name)).toBe('unavailable');
+    expect(await preview(keys.name)).toBe('unavailable');
+  });
+
   test('copies open seats and rotates a single qualified seat across service dates', async () => {
     const { store, scope, manage, member, keys, detail, target, schedule } = await setup();
     const { db } = scope;
@@ -10063,7 +10118,11 @@ test.describe('Ministry teams', () => {
     expect(overview.plans).toHaveLength(7);
     expect(overview.plans.every((row) => row.coverage?.required === 3)).toBe(true);
     expect(overview.team.roles).toHaveLength(3);
-    expect(overview.team.eligible?.[keys.teamPositionId ?? '']).toEqual(['musician']);
+    const lineup = overview.team.lineupTeams?.[0];
+    expect(lineup?.roles.find((row) => row.id === keys.teamPositionId)?.eligible).toEqual([
+      'musician',
+    ]);
+    expect(overview.team.customExclusions).toBeUndefined();
     const role = overview.team.roles.find(
       (row) => row.teamPositionId === keys.teamPositionId && row.seat === 1,
     );

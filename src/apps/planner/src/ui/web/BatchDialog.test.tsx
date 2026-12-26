@@ -14,10 +14,18 @@ const plans = [
   { id: 'two', version: 2 },
 ];
 
+const sunday = {
+  id: 'sun',
+  version: 1,
+  name: 'Sunday',
+  venue: 'Hall',
+  timezone: 'UTC',
+  time: '10:00',
+};
 const overview: Overview = {
   period: { from: '2030-03-03', to: '2030-03-31' },
   compare: false,
-  types: [{ id: 'sun', version: 1, name: 'Sunday', venue: 'Hall', timezone: 'UTC', time: '10:00' }],
+  types: [sunday],
   plans: [],
   columns: [],
 };
@@ -169,17 +177,17 @@ describe(BatchDialog, () => {
     expect(canUnload()).toBeTruthy();
   });
 
-  it('offers only qualified volunteers and clears the turn order when switching roles', async () => {
+  it('filters volunteers by position and service type and resets turns on change', async () => {
     const role = {
       name: 'Sound',
       group: 'Production',
       time: null,
-      serviceTypeId: 'sun',
+      serviceTypeId: sunday.id,
       teamId: 'team',
       teamPositionId: 'sound',
       seat: 1,
     };
-    const people = ['Grace', 'Sam'].map((name) => ({
+    const people = ['Grace', 'Sam', 'Jo'].map((name) => ({
       userId: name,
       name,
       dates: [],
@@ -187,27 +195,62 @@ describe(BatchDialog, () => {
       pending: 0,
       accepted: 0,
     }));
+    const midweek = { ...sunday, id: 'wed', name: 'Midweek' };
+    const sound = {
+      id: role.teamPositionId,
+      name: role.name,
+      needed: 1,
+      eligible: ['Grace', 'Jo'],
+    };
+    const slides = { id: 'slides', name: 'Slides', needed: 1, eligible: ['Sam'] };
+    const lineup = { teamId: role.teamId, name: role.group, serviceTypeId: sunday.id };
+    const host = { name: 'Host', time: null, serviceTypeId: midweek.id };
     const team = {
-      roles: [role, { ...role, name: 'Slides', teamPositionId: 'slides' }],
-      eligible: { sound: ['Grace'], slides: ['Sam'] },
+      roles: [
+        role,
+        { ...role, name: slides.name, teamPositionId: slides.id },
+        { ...role, serviceTypeId: midweek.id },
+        host,
+        { ...host, serviceTypeId: sunday.id },
+      ],
+      lineupTeams: [
+        { ...lineup, roles: [sound, slides] },
+        { ...lineup, serviceTypeId: midweek.id, roles: [{ ...sound, eligible: ['Jo'] }] },
+      ],
+      customExclusions: { [midweek.id]: ['Grace'] },
       people,
     };
     await render(
       <IntlProvider locale="en" messages={messages} timeZone="UTC">
         <BatchDialog
           roles={team.roles.map((row) => ({ ...row, plans }))}
-          overview={{ ...overview, team }}
+          overview={{ ...overview, types: [sunday, midweek], team }}
           onBatch={vi.fn<OverviewActions['batch']>()}
         />
       </IntlProvider>,
     );
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
-    await expect.element(page.getByRole('checkbox', { name: 'Sam' })).not.toBeInTheDocument();
-    await page.getByRole('checkbox', { name: 'Grace' }).click();
-    await page.getByRole('combobox', { name: 'Position' }).selectOptions('1');
-    await expect.element(page.getByRole('checkbox', { name: 'Grace' })).not.toBeInTheDocument();
-    await expect.element(page.getByRole('checkbox', { name: 'Sam' })).toBeVisible();
+    const position = page.getByRole('combobox', { name: 'Position' });
+    const grace = page.getByRole('checkbox', { name: 'Grace' });
+    const sam = page.getByRole('checkbox', { name: 'Sam' });
+    const jo = page.getByRole('checkbox', { name: 'Jo' });
+    await expect.element(sam).not.toBeInTheDocument();
+    await expect.element(jo).toBeVisible();
+    await grace.click();
+    await position.selectOptions('1');
+    await expect.element(grace).not.toBeInTheDocument();
+    await expect.element(sam).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Review dates' })).toBeDisabled();
+    await position.selectOptions('2');
+    await expect.element(grace).not.toBeInTheDocument();
+    await expect.element(sam).not.toBeInTheDocument();
+    await expect.element(jo).toBeVisible();
+    await position.selectOptions('3');
+    await expect.element(grace).not.toBeInTheDocument();
+    await expect.element(sam).toBeVisible();
+    await expect.element(jo).toBeVisible();
+    await position.selectOptions('4');
+    await expect.element(grace).toBeVisible();
   });
 
   it('retains the selected team for matching roles through review and assignment', async () => {

@@ -27,6 +27,7 @@ import {
 import { orderedItems } from '../../Order';
 import {
   delegatedLeader,
+  permitsType,
   staffingOnly,
   canAssignPosition,
   canSendForPosition,
@@ -268,11 +269,10 @@ function collectRole(options: {
   rights: PlannerRights;
   record: Records[number];
   row: OverviewRole;
-  eligible: Record<string, string[]>;
   roles: Map<string, { role: RotationRole; index: number }>;
   roleIndexes: Map<string, Set<number>>;
 }) {
-  const { teams, userId, rights, record, row, eligible, roles, roleIndexes } = options;
+  const { teams, userId, rights, record, row, roles, roleIndexes } = options;
   if (!record.upcoming.some((id) => appliesToService(row, id))) {
     return false;
   }
@@ -286,11 +286,6 @@ function collectRole(options: {
     return false;
   }
   const team = row.teamId ? teams.get(row.teamId) : undefined;
-  if (team && row.teamPositionId) {
-    eligible[row.teamPositionId] ??= team.members
-      .filter((person) => access.eligible(person.userId))
-      .map((person) => person.userId);
-  }
   const role = {
     ...teamLink(row),
     serviceTypeId: record.serviceTypeId,
@@ -346,14 +341,16 @@ function recordWorkload(options: {
   }
 }
 
-function lineupOptions(
+function rotationOptions(
   options: Pick<Audience, 'teams' | 'accounts'> & { actor: Account; roles: RotationRole[] },
 ) {
   const { actor, accounts, teams, roles } = options;
   const lineupTeams: LineupTeam[] = [];
+  const customTypes = new Set<string>();
   for (const { teamId, serviceTypeId } of roles) {
-    if (
-      teamId &&
+    if (!teamId) {
+      customTypes.add(serviceTypeId);
+    } else if (
       !lineupTeams.some((entry) => entry.teamId === teamId && entry.serviceTypeId === serviceTypeId)
     ) {
       const team = lineupTeam({ actor, accounts, teams, teamId, serviceTypeId });
@@ -362,7 +359,16 @@ function lineupOptions(
       }
     }
   }
-  return lineupTeams;
+  // Custom roles need no qualification. Send only exceptions to the workload roster.
+  const customExclusions: Record<string, string[]> = {};
+  for (const id of customTypes) {
+    for (const person of accounts.values()) {
+      if (!permitsType(person.rights, id)) {
+        (customExclusions[id] ??= []).push(person.userId);
+      }
+    }
+  }
+  return { lineupTeams, ...(Object.keys(customExclusions).length && { customExclusions }) };
 }
 
 async function teamStats(
@@ -414,7 +420,6 @@ async function teamStats(
       ),
     )
     .map(({ id, name }) => ({ id, name }));
-  const eligible: Record<string, string[]> = {};
   const roles = new Map<string, { role: RotationRole; index: number }>();
   const roleIndexes = new Map<string, Set<number>>();
   const byPlan = new Map<string, OverviewRole[]>();
@@ -453,7 +458,6 @@ async function teamStats(
       rights,
       record,
       row: slot,
-      eligible,
       roles,
       roleIndexes,
     });
@@ -467,9 +471,8 @@ async function teamStats(
     roleIndexes,
     team: {
       messageTeams,
-      lineupTeams: lineupOptions({ actor, accounts, teams, roles: choices }),
+      ...rotationOptions({ actor, accounts, teams, roles: choices }),
       roles: choices,
-      ...(ids.length && { eligible }),
       people: [...people.values()].map((person) => ({ ...person, dates: person.dates.toSorted() })),
     },
   };
