@@ -2,17 +2,20 @@ import { IntlProvider } from 'use-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
-import type { AnnotationEdit } from '../../Annotations';
+import type { Annotation, AnnotationEdit } from '../../Annotations';
 import type {
   CollectionDownloads,
   DownloadHost,
+  Preferences,
   SongAttachment,
   SongsActions,
 } from '../../contracts';
+import { displaySettings } from '../../Downloads';
 import { finishedEdit, newEdit } from '../../Editing';
 import messages from '../../locales/en.json';
 import { defaultPreferences } from '../../Preferences';
 import { createCollection } from '../../Rehearsal';
+import { AnnotationLayer } from './AnnotationLayer';
 import { DownloadControls } from './DownloadControls';
 import {
   clearDownloads,
@@ -167,6 +170,70 @@ describe(saveDownload, () => {
     await saveDownload(options);
     const withdrawn = await current();
     expect(withdrawn.files.size).toBe(0);
+  });
+});
+
+describe(DownloadControls, () => {
+  afterEach(clearDownloads);
+
+  it('clears the stale warning after refresh and detects later settings and mark changes', async () => {
+    const { host, check, manifest, read, snapshot, collection, current } = await setup();
+    const note: Annotation = {
+      revisionId: 'old',
+      id: 'note',
+      token: 'first',
+      mark: { kind: 'note', section: null, color: 'blue', text: 'Count in' },
+    };
+    const controls = (preferences: Preferences, items: Annotation[]) => (
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <AnnotationLayer
+          items={items}
+          onSave={async (edit) => await host.saveAnnotation(host.scope, edit)}
+        >
+          <DownloadControls
+            host={host}
+            collection={collection}
+            snapshot={{ ...snapshot, preferences }}
+            read={read}
+          />
+        </AnnotationLayer>
+      </IntlProvider>
+    );
+    const items: Annotation[] = [];
+    const view = await render(controls(snapshot.preferences, items));
+    const ready = page.getByText(messages.Songs.download_ready);
+    const stale = page.getByText(messages.Songs.download_stale);
+    await expect.element(ready).toBeVisible();
+
+    const latest = {
+      ...collection,
+      version: collection.version + 1,
+      entries: collection.entries.toReversed(),
+    };
+    const preferences = displaySettings(latest, snapshot.preferences);
+    read.mockResolvedValue({
+      status: 'ok',
+      canEdit: false,
+      snapshot: { ...snapshot, collections: [latest], preferences, annotations: [note] },
+    });
+    check.mockResolvedValue({
+      ...manifest,
+      version: latest.version,
+      preferences,
+      annotationTokens: [note.token],
+    });
+    syncOnce(host);
+    await expect.element(stale).toBeVisible();
+    await page.getByRole('button', { name: 'Refresh download' }).click();
+    await expect.poll(current).toMatchObject({ collection: latest, stale: false });
+    await expect.element(ready).toBeVisible();
+
+    await view.rerender(controls({ ...snapshot.preferences, large: true }, items));
+    await expect.element(stale).toBeVisible();
+    await view.rerender(controls(preferences, [note]));
+    await expect.element(ready).toBeVisible();
+    await view.rerender(controls(preferences, [{ ...note, token: 'second' }]));
+    await expect.element(stale).toBeVisible();
   });
 });
 
