@@ -16,8 +16,9 @@ import english from '../../locales/en.json';
 import french from '../../locales/fr.json';
 import russian from '../../locales/ru.json';
 import swedish from '../../locales/sv.json';
+import { newItem } from '../../Order';
 import { plannerRights } from '../../permissions';
-import { blankDraft } from './DraftFixture';
+import { blankDraft, newPlan } from './DraftFixture';
 import { PlanList } from './PlanList';
 import { PlannerWorkspace } from './PlannerWorkspace';
 import type { Navigate } from './usePlanNavigation';
@@ -132,7 +133,11 @@ describe(PlanList, () => {
   const featured = {
     ...plan,
     nextService: {
+      serviceId: 'early',
+      start: Date.parse('2027-05-09T13:00:00Z'),
       venue: 'Chapel',
+      timezone: sunday.timezone,
+      otherServices: [{ date: plan.date, time: '11:00' }],
       staffing: {
         vacancies: [{ id: 'speaker', name: 'Sound', services: ['11:00'], serviceId: 'late' }],
         requests: { count: 2, group: 'Worship team' },
@@ -159,13 +164,14 @@ describe(PlanList, () => {
       .element(page.getByRole('tab', { name: 'Agenda' }))
       .toHaveAttribute('aria-selected', 'true');
     await expect.element(page.getByRole('heading', { name: 'Living water' })).toBeVisible();
-    await expect.element(page.getByText('09:00 and 11:00 · Chapel')).toBeVisible();
+    await expect.element(page.getByText('Sunday, May 9, 2027 · 09:00 · Chapel')).toBeVisible();
+    await expect.element(page.getByText('Other times · 11:00')).toBeVisible();
     await expect
       .element(page.getByRole('button', { name: /At the well.*8\/9 confirmed.*Published/u }))
       .toBeVisible();
     const target = { ...agenda, plan: plan.id, focusPlanId: plan.id };
     await page.getByRole('button', { name: 'Open plan' }).click();
-    expect(onNavigate).toHaveBeenLastCalledWith(target);
+    expect(onNavigate).toHaveBeenLastCalledWith({ ...target, serviceId: 'early' });
     page
       .getByRole('button', { name: /Sound.*11:00.*Find a volunteer/u })
       .element()
@@ -181,6 +187,82 @@ describe(PlanList, () => {
     expect(onNavigate).toHaveBeenLastCalledWith({ ...target, panel: 'teams' });
     await page.getByRole('button', { name: /Review changes/u }).click();
     expect(onNavigate).toHaveBeenLastCalledWith({ ...target, panel: 'review' });
+  });
+
+  it('opens the featured Sunday order on a phone after the Friday service ends', async () => {
+    await page.viewport(320, 720);
+    const onNavigate = vi.fn<Navigate>();
+    const date = '2026-12-25';
+    const start = Date.parse('2026-12-27T16:00:00Z');
+    const weekend = {
+      ...plan,
+      date,
+      services: ['09:00', '2026-12-27 · 11:00'],
+      publication: 'published' as const,
+      nextService: {
+        serviceId: late.id,
+        start,
+        timezone: sunday.timezone,
+        venue: sunday.venue,
+        otherServices: [{ date, time: '09:00' }],
+      },
+    };
+    const list = { ...agenda, published: true };
+    const screen = await render(
+      index({
+        view: list,
+        rights: reader,
+        snapshot: { ...snapshot, timezone: 'UTC', plans: [weekend] },
+        onNavigate,
+      }),
+    );
+    await expect
+      .element(page.getByText('Sunday, December 27, 2026 · 11:00 · Main hall'))
+      .toBeVisible();
+    await expect.element(page.getByText('Other times · Dec 25, 2026 · 09:00')).toBeVisible();
+    await page.getByRole('button', { name: 'Open plan' }).click();
+    const detail = onNavigate.mock.calls[0]?.[0];
+    expect(detail).toStrictEqual({
+      ...list,
+      plan: plan.id,
+      focusPlanId: plan.id,
+      serviceId: late.id,
+    });
+
+    const active = {
+      ...newPlan(sunday),
+      id: plan.id,
+      date,
+      title: plan.title,
+      archived: false,
+      cancelled: false,
+      times: [
+        { ...late, id: 'early', time: '09:00', dayOffset: 0 },
+        { ...late, dayOffset: 2 },
+      ],
+      starts: { early: Date.parse('2026-12-25T14:00:00Z'), late: start },
+      order: {
+        targetMinutes: null,
+        items: [{ ...newItem(), title: 'Baptism', duration: 480, serviceIds: [late.id] }],
+      },
+    };
+    await screen.rerender(
+      index({
+        view: detail,
+        rights: reader,
+        snapshot: {
+          ...snapshot,
+          plans: [],
+          active,
+          publication: { serviceName: sunday.name, author: 'Sam', publishedAt: date, changes: [] },
+        },
+      }),
+    );
+    const order = page.getByRole('tabpanel', { name: 'Order' });
+    const picker = order.getByRole('combobox', { name: 'Service time' });
+    await expect.element(picker).toHaveValue(late.id);
+    const baptism = order.getByRole('row', { name: /Baptism/u });
+    await expect.element(baptism.getByRole('cell', { name: /Dec 27.*11:00/u })).toBeVisible();
   });
 
   it('keeps filters and the selected date between Agenda and Calendar', async () => {

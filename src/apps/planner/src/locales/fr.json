@@ -111,6 +111,7 @@
     "calendar": "Calendrier",
     "plan_range": "Dates des plans",
     "next_service": "Prochain culte",
+    "other_service_times": "Autres horaires · {times}",
     "open_plan": "Ouvrir le plan",
     "needs_attention": "À traiter",
     "needs_volunteer": "Il manque un bénévole pour « {name} »",

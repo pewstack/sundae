@@ -111,6 +111,7 @@
     "calendar": "Calendar",
     "plan_range": "Plan dates",
     "next_service": "Next service",
+    "other_service_times": "Other times · {times}",
     "open_plan": "Open plan",
     "needs_attention": "Needs attention",
     "needs_volunteer": "{name} needs a volunteer",

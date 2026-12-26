@@ -14,7 +14,7 @@ import { roleCoverage } from '../../MultiWeek';
 import { delegatedLeader } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { publicationFields } from '../../Publication';
-import { localDate, maxDayOffset, slotClock } from '../../Schedule';
+import { dateAtOffset, localDate, maxDayOffset, slotClock } from '../../Schedule';
 import {
   plannerPlanTable as plan,
   plannerPublicationTable as publication,
@@ -312,7 +312,10 @@ async function nextService(scope: IndexScope) {
   const [next] = await db
     .select({
       id: source.id,
-      services: sql<string[]>`jsonb_agg(scheduled.service_id)`,
+      start: sql<number>`1000 * extract(epoch FROM min(scheduled.starts_at))`.mapWith(Number),
+      services: sql<[string, ...string[]]>`jsonb_agg(
+        scheduled.service_id ORDER BY scheduled.starts_at, scheduled.service_id
+      )`,
     })
     .from(source)
     .innerJoin(
@@ -339,6 +342,7 @@ export async function readPlanIndex(options: IndexScope) {
       title: source.title,
       theme: source.theme,
       venue: source.venue,
+      timezone: source.timezone,
       series: source.series,
       cancelled: source.cancelled,
       times: source.times,
@@ -348,14 +352,27 @@ export async function readPlanIndex(options: IndexScope) {
     .orderBy(listOrder(scope))
     .limit(pageSize + 1)
     .offset(view.page * pageSize);
-  const page = rows.slice(0, pageSize).map(({ times, venue, ...row }): PlanSummary => ({
-    ...(row.id === next?.id && { nextService: { venue } }),
-    ...row,
-    services: times
-      .filter((item) => item.kind === 'service')
-      .map((item) => slotClock(item, row.date)),
-    publication: source === publication ? 'published' : 'draft',
-  }));
+  const page = rows.slice(0, pageSize).map(({ times, venue, timezone, ...row }) => {
+    const slots = times.filter((item) => item.kind === 'service');
+    const summary: PlanSummary = {
+      ...row,
+      services: slots.map((item) => slotClock(item, row.date)),
+      publication: source === publication ? 'published' : 'draft',
+    };
+    if (row.id === next?.id) {
+      const [serviceId] = next.services;
+      summary.nextService = {
+        serviceId,
+        start: next.start,
+        venue,
+        timezone,
+        otherServices: slots
+          .filter((slot) => slot.id !== serviceId)
+          .map((slot) => ({ date: dateAtOffset(row.date, slot.dayOffset), time: slot.time })),
+      };
+    }
+    return summary;
+  });
   const [first] = rows;
   const services =
     next && first?.id === next.id

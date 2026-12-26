@@ -16,6 +16,7 @@ import { useFormatter, useTranslations } from 'use-intl';
 import type { Coverage, PlannerSnapshot, PlannerView, PlanSummary } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { mayAssign } from '../../permissions';
+import { localDate } from '../../Schedule';
 import { PlanStatus } from './PlanGroups';
 import { SeriesArt } from './SeriesArt';
 import type { PlanNavigation } from './usePlanNavigation';
@@ -26,14 +27,13 @@ type Entry = {
   open: (target?: Pick<PlannerView, 'panel' | 'positionId' | 'serviceId'>) => void;
 };
 
-function ServiceDate(props: { date: string; compact?: boolean }) {
+function ServiceDate(props: { date: string }) {
   const format = useFormatter();
-  const length = props.compact ? 'short' : 'long';
   return (
     <time dateTime={props.date}>
       {format.dateTime(new Date(props.date), {
-        weekday: length,
-        month: length,
+        weekday: 'short',
+        month: 'short',
         day: 'numeric',
         year: 'numeric',
         timeZone: 'UTC',
@@ -42,10 +42,28 @@ function ServiceDate(props: { date: string; compact?: boolean }) {
   );
 }
 
-function NextService(props: Entry) {
+function NextService(props: Entry & { timezone: string }) {
   const t = useTranslations('Planner');
   const format = useFormatter();
   const { plan, service } = props;
+  const next = plan.nextService;
+  if (!next) {
+    return null;
+  }
+  const timeZone = next.timezone;
+  const start = new Date(next.start);
+  const day = localDate(timeZone, start);
+  const clock = format.dateTime(start, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  });
+  const others = next.otherServices.map(({ date, time }) =>
+    date === day
+      ? time
+      : `${format.dateTime(new Date(date), { dateStyle: 'medium', timeZone: 'UTC' })} · ${time}`,
+  );
   const title = plan.title || service;
   return (
     <section className="grid gap-3 pb-5">
@@ -62,14 +80,22 @@ function NextService(props: Entry) {
             <h3 className="text-heading-1 text-heading @4xl/plans:text-[1.75rem]">{title}</h3>
             <PlanStatus plan={plan} />
           </div>
-          <p>
-            <ServiceDate date={plan.date} />
-            {plan.title && <> · {service}</>}
-          </p>
           <p data-numeric>
-            {format.list(plan.services)}
-            {plan.nextService?.venue && <> · {plan.nextService.venue}</>}
+            <time className="font-semibold text-heading" dateTime={start.toISOString()}>
+              {format.dateTime(start, { dateStyle: 'full', timeZone })} · {clock}
+            </time>
+            {next.venue && <> · {next.venue}</>}
           </p>
+          <p className="empty:hidden">
+            {[plan.title && service, timeZone !== props.timezone && timeZone.replaceAll('_', ' ')]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          {others.length > 0 && (
+            <p className="text-body-sm text-subtle-foreground" data-numeric>
+              {t('other_service_times', { times: format.list(others) })}
+            </p>
+          )}
         </div>
         <Button
           variant="outline"
@@ -77,7 +103,7 @@ function NextService(props: Entry) {
           className="justify-self-start border-primary text-primary @2xl/plans:mt-1"
           data-preserve-workspace-scroll=""
           onClick={() => {
-            props.open();
+            props.open({ serviceId: next.serviceId });
           }}
         >
           {t('open_plan')}
@@ -233,7 +259,7 @@ function AgendaRow(props: Entry & { staffing: boolean }) {
         <span className="grid gap-0.5">
           <span className="text-heading-3 text-heading">{plan.title || service}</span>
           <span className="text-caption text-subtle-foreground">
-            <ServiceDate date={plan.date} compact />
+            <ServiceDate date={plan.date} />
             {plan.title && <> · {service}</>}
           </span>
         </span>
@@ -293,7 +319,7 @@ export function ServiceAgenda(props: {
     <>
       {next && (
         <div>
-          <NextService {...entry(next)} />
+          <NextService {...entry(next)} timezone={props.snapshot.timezone} />
           {props.canViewDrafts && (
             <Attention key={next.id} {...entry(next)} rights={props.rights} />
           )}

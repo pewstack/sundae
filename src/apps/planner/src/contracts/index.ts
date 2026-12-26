@@ -12,7 +12,7 @@ import type {
   preferenceWarnings,
 } from './Availability';
 import type { MailingActions } from './Communication';
-import type { LiveActions, LiveSlot } from './Live';
+import type { LiveActions, LiveSlot, LiveTime } from './Live';
 import type { LineupTeam, LineupSummary, SavedView, MatrixAction } from './Matrix';
 import type { Attachment, MediaActions, MediaChoice } from './Media';
 import type { NoteInput, NoteOptions, PlanNote, PlannerSettings, SettingsChange } from './Notes';
@@ -165,7 +165,12 @@ export type PlanSummary = Pick<
   services: string[];
   serviceName?: string;
   publication?: PublicationState;
-  nextService?: { venue: string; staffing?: ServiceStaffing };
+  nextService?: LiveTime & {
+    venue: string;
+    timezone: string;
+    otherServices: { date: string; time: string }[];
+    staffing?: ServiceStaffing;
+  };
   coverage?: Coverage;
 };
 

@@ -111,6 +111,7 @@
     "calendar": "Календарь",
     "plan_range": "Даты планов",
     "next_service": "Ближайшее богослужение",
+    "other_service_times": "Другое время · {times}",
     "open_plan": "Открыть план",
     "needs_attention": "Требует внимания",
     "needs_volunteer": "Нужен волонтёр на позицию «{name}»",

@@ -111,6 +111,7 @@
     "calendar": "Kalender",
     "plan_range": "Plandatum",
     "next_service": "Nästa gudstjänst",
+    "other_service_times": "Övriga tider · {times}",
     "open_plan": "Öppna planen",
     "needs_attention": "Att göra",
     "needs_volunteer": "En volontär behövs för {name}",

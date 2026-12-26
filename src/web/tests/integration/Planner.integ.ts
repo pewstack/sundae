@@ -2034,8 +2034,29 @@ test.describe('Planner publication', () => {
   });
 
   test('features only the approved service details for a reader', async () => {
-    const approved = { ...plan, version: 1, date: '2031-02-02' };
+    const timezone = 'Pacific/Kiritimati';
+    const now = Date.now();
+    const day = (offset: number) =>
+      new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(now + offset * 86_400_000);
+    const early = {
+      id: crypto.randomUUID(),
+      kind: 'service' as const,
+      dayOffset: 0,
+      time: '09:00',
+      label: '',
+    };
+    const late = { ...early, id: crypto.randomUUID(), dayOffset: 2, time: '11:00' };
+    const approved = { ...plan, version: 1, date: day(-1), timezone, times: [early, late] };
     expect(await store.save({ type: 'plan', plan: approved })).toBe('ok');
+    const nextService = {
+      serviceId: late.id,
+      start: Date.parse(`${day(1)}T11:00:00+14:00`),
+      timezone,
+      venue: approved.venue,
+      otherServices: [{ date: approved.date, time: early.time }],
+    };
+    const draft = await store.read(upcoming);
+    expect(draft?.plans[0]?.nextService).toEqual(nextService);
     expect(
       await changePlanner({
         ...north,
@@ -2044,11 +2065,17 @@ test.describe('Planner publication', () => {
         change: { ...approve, version: 2 },
       }),
     ).toBe('ok');
-    const edit = { ...approved, version: 3, venue: 'Private venue', title: 'Private title' };
+    const edit = {
+      ...approved,
+      version: 3,
+      venue: 'Private venue',
+      title: 'Private title',
+      times: [early],
+    };
     expect(await store.save({ type: 'plan', plan: edit })).toBe('ok');
     const index = await store.read(upcoming, reader);
     expect(index?.plans).toMatchObject([
-      { title: approved.title, publication: 'published', nextService: { venue: approved.venue } },
+      { title: approved.title, date: approved.date, publication: 'published', nextService },
     ]);
     expect(JSON.stringify(index)).not.toMatch(/Private|staffing|coverage|pendingChanges/u);
     expect(await store.read({ ...upcoming, published: true })).toEqual(index);
@@ -6263,6 +6290,28 @@ test.describe('Volunteer scheduling', () => {
       .map((slot) => ({ ...slot, time: slot.id === serviceId ? '03:00' : '22:00' }));
     return { date, timezone, times };
   }
+
+  test('features an in-progress service before a later start on the same plan', async () => {
+    const { date, timezone, times } = betweenServices();
+    const live = {
+      id: crypto.randomUUID(),
+      kind: 'service' as const,
+      dayOffset: 0,
+      minutes: 780,
+      time: '06:00',
+      label: '',
+    };
+    const draft = { ...plan, date, timezone, times: [...times, live] };
+    expect(await store.save({ type: 'plan', plan: draft })).toBe('ok');
+    const index = await store.read(upcoming);
+    expect(index?.plans[0]?.nextService).toMatchObject({
+      serviceId: live.id,
+      otherServices: [
+        { date, time: '03:00' },
+        { date, time: '22:00' },
+      ],
+    });
+  });
 
   test('keeps coverage and position links consistent after the first service ends', async () => {
     const { db } = store;
