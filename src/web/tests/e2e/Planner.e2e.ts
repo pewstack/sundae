@@ -452,7 +452,9 @@ test.describe('Planner', () => {
     const { link, member, saveRole } = await openPlannerRole({ settings, reader, baseURL });
     await saveRole();
     await page.goto(link);
-    await page.getByRole('button', { name: 'Attach to plan' }).click();
+    await addItem(page, { title: 'Rehearsal', duration: '5' });
+    const information = page.getByRole('complementary', { name: 'Plan information' });
+    await information.getByRole('button', { name: 'Attach to plan' }).click();
     const dialog = page.getByRole('dialog');
     const filename = 'Répétition.wav';
     // Silent mono PCM, larger than both the action and proxy body limits.
@@ -479,7 +481,7 @@ test.describe('Planner', () => {
     await dialog.getByRole('button', { name: 'Search files' }).click();
     await attach.click();
     await expect(dialog).toBeHidden();
-    const download = page.getByRole('link', { name: 'Download' });
+    const download = information.getByRole('link', { name: 'Download' });
     await expect(download).toBeVisible();
     const href = await download.getAttribute('href');
     const path = href?.split('?')[0];
@@ -488,10 +490,27 @@ test.describe('Planner', () => {
     }
     const denied = await reader.request.get(path);
     expect(denied.status()).toBe(404);
+    const options = page.getByRole('button', { name: 'Options for Rehearsal' });
+    await options.press('Enter');
+    await page.getByRole('menuitem', { name: 'Attach to item' }).press('Enter');
+    await attach.click();
+    await expect(options).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Attachments · Rehearsal · 1' })).toBeVisible();
     await page.getByRole('button', { name: 'Member preview' }).click();
     await approve(page, 'Publish plan');
     await reader.goto(page.url());
     await expect(reader.getByRole('button', { name: 'Media library' })).toHaveCount(0);
+    const files = reader.getByRole('button', { name: 'Attachments · Rehearsal · 1' });
+    await files.press('Enter');
+    const itemFiles = reader.getByRole('dialog');
+    await expect(itemFiles.getByRole('link', { name: 'Download' })).toHaveAttribute(
+      'download',
+      filename,
+    );
+    await expect(itemFiles.getByRole('button', { name: 'Detach' })).toHaveCount(0);
+    await reader.keyboard.press('Escape');
+    await expect(files).toBeFocused();
+    await reader.getByRole('button', { name: 'Plan information' }).click();
     await reader.getByRole('button', { name: 'Preview file' }).click();
     await expect
       .poll(
@@ -1780,6 +1799,7 @@ test.describe('Planner', () => {
     await expect(detail.getByText('Baptism')).toBeVisible();
     await expect(order.getByRole('combobox').locator('option:checked')).toHaveText('11:30');
     await expect(order.getByText('11:35:30', { exact: true })).toBeVisible();
+    expect(await song.evaluate((button) => button.clientWidth)).toBeGreaterThan(180);
     expect(
       await order.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBeTruthy();

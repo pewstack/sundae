@@ -28,6 +28,7 @@ import { serviceSummary } from '../../MultiWeek';
 import { newItem } from '../../Order';
 import { plannerRights } from '../../permissions';
 import { blankDraft, newPlan } from './DraftFixture';
+import type { Library } from './MediaLibrary';
 import { OverviewWorkspace } from './OverviewWorkspace';
 import { PlannerWorkspace } from './PlannerWorkspace';
 
@@ -103,6 +104,8 @@ function workspace(
     music?: PlannerActions['music'];
     musicSuspended?: boolean;
     musicians?: PlannerSnapshot['musicians'];
+    library?: Library;
+    attachments?: PlannerSnapshot['attachments'];
     extraNotes?: PlannerSnapshot['extraNotes'];
     noteOptions?: PlannerSnapshot['noteOptions'];
     songLink?: (arrangementId: string) => string;
@@ -137,6 +140,7 @@ function workspace(
     >
       <PlannerWorkspace
         workspaceKey={workspaceKey}
+        library={options.library}
         churchName={workspaceKey}
         rights={
           canEdit
@@ -146,6 +150,7 @@ function workspace(
         view={view}
         snapshot={{
           active: options.plan ?? active,
+          attachments: options.attachments,
           completions: options.completions,
           team: options.team,
           musicians: options.musicians,
@@ -740,7 +745,9 @@ describe(PlannerWorkspace, () => {
     const row = (name: RegExp) => table.getByRole('row', { name });
     await expect.element(row(/Countdown/u)).toHaveTextContent(/08:58:30.*10:58:30/u);
     await expect.element(row(/Welcome/u)).toHaveTextContent(/09:00.*11:00/u);
-    await expect.element(row(/Living hope/u)).toHaveTextContent(/09:08.*11:08.*D.*Maya/u);
+    const song = row(/Living hope/u);
+    await expect.element(song).toHaveTextContent(/09:08.*11:08.*5:00.*Living hope.*Maya.*D/u);
+    await expect.element(song.getByRole('cell', { name: 'D', exact: true })).toBeVisible();
     const baptism = row(/Baptism/u);
     await expect
       .element(baptism.getByRole('cell', { name: 'Not included at 09:00' }))
@@ -762,6 +769,14 @@ describe(PlannerWorkspace, () => {
     await expect.element(baptism).not.toBeInTheDocument();
     await expect.element(finish).toHaveTextContent(/09:50.*11:50/u);
     await expect.element(closing).toHaveTextContent(/09:42.*11:42/u);
+
+    const times = plan.times.map((slot) =>
+      slot.id === late.id ? { ...slot, dayOffset: 1 } : slot,
+    );
+    const starts = { ...plan.starts, late: Date.parse('2027-05-10T15:00:00Z') };
+    await screen.rerender(workspace(verify, { plan: { ...plan, times, starts } }));
+    const nextDay = table.getByRole('button', { name: /2027-05-10 · 11:00 –/u });
+    await expect.element(nextDay).toHaveTextContent('May 10, 11:00');
   });
 
   it('keeps the selected time across keyboard panel changes and exposes cues on demand', async () => {
@@ -1858,6 +1873,47 @@ describe('Order editing', () => {
   const second = page.getByRole('button', { name: /Edit item Light .*Occurrence 2/u });
   const key = page.getByRole('textbox', { name: 'Key' });
   const save = button('Save changes');
+
+  it('returns focus to the row after browsing or detaching its last file', async () => {
+    await page.viewport(320, 720);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const media: Library = {
+      churchId: 'north',
+      userId: 'sam',
+      search: vi.fn<Library['search']>().mockResolvedValue({ results: [], more: false }),
+      change: vi.fn<Library['change']>().mockResolvedValue('ok'),
+      upload: vi.fn<Library['upload']>(),
+    };
+    const file = {
+      id: 'chart',
+      itemId: song.id,
+      filename: 'light.pdf',
+      url: '/chart',
+      contentType: 'application/pdf',
+      revision: 1,
+      size: 1024,
+    };
+    const screen = await render(workspace(verify, { plan, library: media, attachments: [file] }));
+    await expect.element(button('Attach to item')).not.toBeInTheDocument();
+    const menu = page.getByRole('button', { name: /Options for Light .*Occurrence 2/u });
+    menu.element().focus();
+    await userEvent.keyboard('{Enter}');
+    page.getByRole('menuitem', { name: 'Attach to item' }).element().focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByText('No files found.')).toBeVisible();
+    await expect.element(page.getByRole('heading', { name: 'Attach to item' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(menu).toHaveFocus();
+    await page.getByRole('button', { name: /Attachments · Light .*Occurrence 1/u }).click();
+    await button('Detach').click();
+    expect(media.change).toHaveBeenCalledWith({
+      type: 'detach',
+      fileId: file.id,
+      target: { type: 'plan', id: plan.id, version: plan.version, itemId: song.id },
+    });
+    await screen.rerender(workspace(verify, { plan: { ...plan, version: 4 }, library: media }));
+    await expect.element(first).toHaveFocus();
+  });
 
   it('saves one appearance once and waits for a new version before restoring the row', async () => {
     await page.viewport(1440, 960);

@@ -9,6 +9,8 @@ import type { Plan, Team } from '../../contracts';
 import { safeResource } from '../../Order';
 import { chronological, dateAtOffset, slotClock } from '../../Schedule';
 import { attendsTime } from '../../Volunteers';
+import type { AttachmentProps } from './Attachments';
+import { Attachments } from './Attachments';
 import { Resources } from './MusicFields';
 import { staffing, teamGroups } from './TeamControls';
 
@@ -164,6 +166,7 @@ function Coverage(props: { team: Team; onTeams: (group?: string | null) => void 
 
 export function PlanRail(props: {
   plan: Plan;
+  attachments: AttachmentProps;
   expanded: boolean;
   team?: Team;
   onTeams: (group?: string | null, timeId?: string) => void;
@@ -199,6 +202,11 @@ export function PlanRail(props: {
       {plan.notes && (
         <RailSection title={t('plan_notes')}>
           <p className="whitespace-pre-wrap">{plan.notes}</p>
+        </RailSection>
+      )}
+      {(props.attachments.actions || Boolean(props.attachments.files?.length)) && (
+        <RailSection title={t('media_attachments')} screenOnly>
+          <Attachments {...props.attachments} />
         </RailSection>
       )}
       {resources.length > 0 && (

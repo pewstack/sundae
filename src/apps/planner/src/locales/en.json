@@ -79,6 +79,7 @@
     "media_recurring": "From service type",
     "media_plan": "Attach to plan",
     "media_item": "Attach to item",
+    "media_attachments": "Attachments",
     "media_visibility": "Visible after publication to",
     "media_everyone": "All plan readers",
     "media_title": "Library title",

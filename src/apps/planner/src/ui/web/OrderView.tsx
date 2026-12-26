@@ -24,6 +24,7 @@ import {
   EllipsisIcon,
   GripVerticalIcon,
   MusicIcon,
+  PaperclipIcon,
   PencilIcon,
   Repeat2Icon,
   Trash2Icon,
@@ -31,11 +32,14 @@ import {
   Columns3Icon,
   ListIcon,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { OrderItem, PlanTime } from '../../contracts';
 import { durationLabel, maxItems, sections } from '../../Order';
 import { slotClock } from '../../Schedule';
+import type { AttachmentProps } from './Attachments';
+import { ItemAttachments } from './Attachments';
+import { LibraryDialog } from './MediaLibrary';
 import { Resources } from './MusicFields';
 import type { OrderTimes } from './OrderTimes';
 import { ServiceEnd, ServicePicker, StartCells, TimeHeadings } from './OrderTimes';
@@ -50,6 +54,7 @@ type Editing = {
 
 type ItemLabels = {
   title: string;
+  name: string;
   scope?: string;
   action: (key: 'edit_named_item' | 'move_up' | 'move_down' | 'item_options') => string;
 };
@@ -82,6 +87,7 @@ function useItemLabels(items: OrderItem[], services: PlanTime[]) {
         : '';
     return {
       title,
+      name: details ? `${title} · ${details}` : title,
       scope,
       action: (key) => {
         const label = t(key, { name: title });
@@ -98,19 +104,37 @@ function ItemTools(props: {
   next?: OrderItem;
   full: boolean;
   editing: Editing;
+  attachments: AttachmentProps;
 }) {
   const t = useTranslations('Planner');
   const { item, editing } = props;
   const portalKey = useNestedPortalKey();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [attachVersion, setAttachVersion] = useState<number>();
+  const { actions, target, choices = [] } = props.attachments;
+  const attaching = attachVersion === target.version;
   return (
     <div className="print:hidden">
       <DropdownMenu key={portalKey}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={props.labels.action('item_options')}>
+          <Button
+            ref={trigger}
+            variant="ghost"
+            size="icon"
+            aria-label={props.labels.action('item_options')}
+          >
             <EllipsisIcon aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" data-private="">
+        <DropdownMenuContent
+          align="end"
+          data-private=""
+          onCloseAutoFocus={(event) => {
+            if (attaching) {
+              event.preventDefault();
+            }
+          }}
+        >
           <DropdownMenuItem
             onSelect={() => {
               editing.onEdit(item);
@@ -119,6 +143,16 @@ function ItemTools(props: {
             <PencilIcon aria-hidden="true" />
             {t('edit_item')}
           </DropdownMenuItem>
+          {actions && (
+            <DropdownMenuItem
+              onSelect={() => {
+                setAttachVersion(target.version);
+              }}
+            >
+              <PaperclipIcon aria-hidden="true" />
+              {t('media_item')}
+            </DropdownMenuItem>
+          )}
           {(['up', 'down'] as const).map((direction) => {
             const to = direction === 'up' ? props.previous : props.next;
             const Icon = direction === 'up' ? ArrowUpIcon : ArrowDownIcon;
@@ -159,6 +193,19 @@ function ItemTools(props: {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {actions && attaching && (
+        <LibraryDialog
+          actions={actions}
+          destination={{ target, choices }}
+          label={t('media_item')}
+          fromMenu={{
+            trigger,
+            onClose: () => {
+              setAttachVersion(undefined);
+            },
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -167,7 +214,6 @@ function ItemTitle(props: {
   item: OrderItem;
   labels: ItemLabels;
   editing?: Editing;
-  showKey: boolean;
   scopeClass?: string;
   previous?: OrderItem;
   next?: OrderItem;
@@ -185,21 +231,20 @@ function ItemTitle(props: {
   };
   const Icon = item.kind === 'heading' ? undefined : icons[item.kind];
   const content = (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+    <span className="flex min-w-0 items-center gap-2">
       {Icon && <Icon aria-label={t(item.kind)} className="size-4 shrink-0 text-primary" />}
-      <span className={item.kind === 'heading' ? 'text-heading-3 text-heading' : 'text-foreground'}>
-        {props.labels.title}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span
+          className={item.kind === 'heading' ? 'text-heading-3 text-heading' : 'text-foreground'}
+        >
+          {props.labels.title}
+        </span>
+        {props.labels.scope && (
+          <Badge variant="outline" className={cn('print:inline-flex!', props.scopeClass)}>
+            {props.labels.scope}
+          </Badge>
+        )}
       </span>
-      {item.key && (
-        <Badge className={cn('rounded-sm print:inline-flex', !props.showKey && 'hidden')}>
-          {item.key}
-        </Badge>
-      )}
-      {props.labels.scope && (
-        <Badge variant="outline" className={cn('print:inline-flex!', props.scopeClass)}>
-          {props.labels.scope}
-        </Badge>
-      )}
     </span>
   );
   if (!editing) {
@@ -210,7 +255,7 @@ function ItemTitle(props: {
       variant="ghost"
       id={`edit-${item.id}`}
       className={cn(
-        'min-w-0 flex-1 basis-24 scroll-mt-14 justify-start px-0 text-start font-normal print:py-0',
+        'min-w-0 flex-1 scroll-mt-14 justify-start px-0 text-start font-normal print:py-0',
         over && 'bg-accent ring-1 ring-primary',
       )}
       aria-label={props.labels.action('edit_named_item')}
@@ -348,14 +393,15 @@ export function OrderColumns(props: {
 function Leader(props: { name: string }) {
   return (
     <span className="flex items-center gap-2">
-      <UserAvatar user={{ name: props.name }} className="print:hidden" />
+      <UserAvatar user={{ name: props.name }} className="hidden @4xl/order:flex print:hidden!" />
       <span className="min-w-0">{props.name}</span>
     </span>
   );
 }
 
 export function OrderView(props: {
-  files?: (itemId: string) => React.ReactNode;
+  notes: (itemId: string) => React.ReactNode;
+  attachments: (itemId: string) => AttachmentProps;
   times: OrderTimes;
   columns?: typeof defaultColumns;
   editing?: Editing;
@@ -375,8 +421,13 @@ export function OrderView(props: {
     !columns.length && 'hidden',
   );
   const leaderClass = cn(
-    'hidden w-1/5 px-1 print:table-cell',
-    columns.item_leader && '@lg/order:table-cell',
+    'min-w-0 w-1/6 flex-1 px-1 @4xl/order:w-1/5 print:table-cell',
+    !columns.item_leader && 'hidden',
+  );
+  const keyClass = cn(
+    'w-12 px-1 text-center @4xl/order:w-16',
+    !columns.song_key && 'hidden print:table-cell',
+    !items.some((item) => item.key) && 'hidden print:hidden',
   );
   const { colSpan } = times;
   if (!times.current) {
@@ -388,13 +439,19 @@ export function OrderView(props: {
       <ServicePicker times={times} className={times.pickerClass} />
       {!items.length && <p className="py-3 text-subtle-foreground">{t('empty_order')}</p>}
       {(items.length > 0 || times.target !== null || editing) && (
-        <table className="w-full text-start" aria-label={t('order')}>
+        <table
+          className="w-full text-start @max-lg/order:not-print:block @max-lg/order:not-print:*:block @max-lg/order:not-print:[&_tr]:flex @max-lg/order:not-print:[&_tr]:flex-wrap @max-lg/order:not-print:[&_tr]:items-center"
+          aria-label={t('order')}
+        >
           <TableHeader className="sticky top-0 z-10 bg-sheet print:static">
             <TableRow>
               <TimeHeadings times={times} />
               <TableHead className={lengthClass}>{t('length')}</TableHead>
-              <TableHead className="px-1">{t('order_item')}</TableHead>
+              <TableHead className="px-1 @max-lg/order:not-print:sr-only">
+                {t('order_item')}
+              </TableHead>
               <TableHead className={leaderClass}>{t('item_leader')}</TableHead>
+              <TableHead className={keyClass}>{t('song_key')}</TableHead>
             </TableRow>
           </TableHeader>
           {sections.map((section) => {
@@ -418,6 +475,7 @@ export function OrderView(props: {
                 {rows.map((item, index) => {
                   const heading = item.kind === 'heading';
                   const labels = labelsFor(item);
+                  const attachments = props.attachments(item.id);
                   return (
                     <TableRow
                       key={item.id}
@@ -443,11 +501,12 @@ export function OrderView(props: {
                         scope="row"
                         colSpan={heading ? colSpan : 1}
                         className={cn(
-                          'px-1 text-body-sm font-normal',
+                          'min-w-0 px-1 text-body-sm font-normal @max-lg/order:not-print:order-first @max-lg/order:not-print:w-full',
+                          !heading && '@max-lg/order:not-print:py-0.5',
                           heading && 'rounded-sm bg-accent px-3',
                         )}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-x-2">
+                        <div className="flex items-center justify-between gap-1">
                           <ItemTitle
                             item={item}
                             labels={labels}
@@ -455,13 +514,14 @@ export function OrderView(props: {
                             selected={props.selected === item.id}
                             previous={rows[index - 1]}
                             next={rows[index + 1]}
-                            showKey={columns.song_key}
                             scopeClass={heading ? undefined : times.pickerClass}
                           />
+                          <ItemAttachments {...attachments} name={labels.name} />
                           {editing && (
                             <ItemTools
                               item={item}
                               labels={labels}
+                              attachments={attachments}
                               editing={editing}
                               previous={rows[index - 1]}
                               next={rows[index + 1]}
@@ -469,30 +529,28 @@ export function OrderView(props: {
                             />
                           )}
                         </div>
-                        {item.leader && (columns.item_leader || heading) && (
-                          <span
-                            className={cn(
-                              'block text-caption text-subtle-foreground',
-                              !heading && '@lg/order:hidden print:hidden',
-                            )}
-                          >
+                        {item.leader && heading && (
+                          <span className="block text-caption text-subtle-foreground">
                             {item.leader}
                           </span>
                         )}
-                        {props.files?.(item.id)}
+                        {props.notes(item.id)}
                         <ItemNotes item={item} music={props.music} title={labels.title} />
                       </TableHead>
                       {!heading && (
-                        <TableCell className={leaderClass}>
-                          {item.leader && <Leader name={item.leader} />}
-                        </TableCell>
+                        <>
+                          <TableCell className={leaderClass}>
+                            {item.leader && <Leader name={item.leader} />}
+                          </TableCell>
+                          <TableCell className={keyClass}>
+                            {item.key && <Badge className="rounded-sm">{item.key}</Badge>}
+                          </TableCell>
+                        </>
                       )}
                     </TableRow>
                   );
                 })}
-                {section === 'during' && (
-                  <ServiceEnd times={times} lengthClass={lengthClass} leaderClass={leaderClass} />
-                )}
+                {section === 'during' && <ServiceEnd times={times} lengthClass={lengthClass} />}
               </TableBody>
             );
           })}

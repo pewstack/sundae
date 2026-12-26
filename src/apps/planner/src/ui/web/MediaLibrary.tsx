@@ -13,7 +13,7 @@ import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { FolderOpenIcon, PaperclipIcon, UploadIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
   Attachment,
@@ -360,45 +360,55 @@ export function LibraryDialog(props: {
   destination?: Destination;
   label?: string;
   inMenu?: boolean;
+  fromMenu?: { trigger: React.RefObject<HTMLButtonElement | null>; onClose: () => void };
 }) {
   const t = useTranslations('Planner');
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(props.fromMenu));
+  const heading = useRef<HTMLHeadingElement>(null);
   const state = useLibrary(props.actions);
   const title = props.label ?? t('media_library');
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      props.fromMenu?.onClose();
+    }
+  }
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!state.busy) {
-          setOpen(next);
-          if (next) {
-            void state.load({ query: '', page: 0 });
+    <Dialog open={open} onOpenChange={state.busy ? undefined : changeOpen}>
+      {!props.fromMenu && (
+        <DialogTrigger asChild>
+          <Button
+            size={props.destination ? 'sm' : 'default'}
+            variant={props.inMenu ? 'ghost' : 'outline'}
+            className={props.inMenu ? 'justify-start' : undefined}
+          >
+            <FolderOpenIcon aria-hidden="true" />
+            {title}
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent
+        data-private=""
+        className="sm:max-w-2xl"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          heading.current?.focus();
+          void state.load({ query: '', page: 0 });
+        }}
+        onCloseAutoFocus={(event) => {
+          if (props.fromMenu) {
+            event.preventDefault();
+            props.fromMenu.trigger.current?.focus();
           }
-        }
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button
-          size={props.destination ? 'sm' : 'default'}
-          variant={props.inMenu ? 'ghost' : 'outline'}
-          className={props.inMenu ? 'justify-start' : undefined}
-        >
-          <FolderOpenIcon aria-hidden="true" />
-          {title}
-        </Button>
-      </DialogTrigger>
-      <DialogContent data-private="" className="sm:max-w-2xl">
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle ref={heading} tabIndex={-1}>
+            {title}
+          </DialogTitle>
           <DialogDescription>{t('media_hint')}</DialogDescription>
         </DialogHeader>
-        <Browser
-          {...props}
-          state={state}
-          onClose={() => {
-            setOpen(false);
-          }}
-        />
+        <Browser {...props} state={state} onClose={() => changeOpen(false)} />
         <DialogClose asChild>
           <Button disabled={state.busy} variant="outline">
             {t('close')}

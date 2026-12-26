@@ -85,7 +85,7 @@ export function useOrderTimes(plan: Plan, service: ServiceSelection) {
     onSelect: service.onSelect,
     target: plan.order.targetMinutes,
     columns,
-    colSpan: columns.length + 3,
+    colSpan: columns.length + 4,
     pickerClass: layout?.picker,
     actionClass: layout?.action,
     columnClass: (slot: PlanTime) => (slot === current?.slot ? selectedColumn : layout?.column),
@@ -123,7 +123,9 @@ export function TimeHeadings(props: { times: OrderTimes }) {
   const { current, clock, runs, onSelect } = props.times;
   return props.times.columns.map(({ slot, total }) => {
     const selected = slot === current?.slot;
-    const range = `${props.times.label(slot)} – ${clock(slot, total)}`;
+    const start = props.times.label(slot);
+    const heading = slot.dayOffset ? clock(slot, 0) || start : start;
+    const range = `${start} – ${clock(slot, total)}`;
     const label = [range, slot.label].filter(Boolean).join(' · ');
     return (
       <TableHead
@@ -149,17 +151,18 @@ export function TimeHeadings(props: { times: OrderTimes }) {
             }}
           >
             {selected && <CheckIcon aria-hidden="true" />}
-            <time>{props.times.label(slot)}</time>
+            <time>{heading}</time>
           </Button>
         )}
         <time
+          aria-label={start}
           className={cn(
             'print:inline!',
             props.times.pickerClass,
             runs.length > 4 && 'print:hidden!',
           )}
         >
-          {props.times.label(slot)}
+          {heading}
         </time>
         {runs.length > 4 && <span className="hidden print:inline">{t('service')}</span>}
       </TableHead>
@@ -187,7 +190,10 @@ export function StartCells(props: { times: OrderTimes; id?: string }) {
   if (runs.length > 4 && current) {
     return (
       <TableCell
-        className={cn('px-1 text-center print:text-start', props.times.columnClass(current.slot))}
+        className={cn(
+          'px-1 text-center @max-lg/order:w-18 print:text-start',
+          props.times.columnClass(current.slot),
+        )}
       >
         <span className="print:hidden">
           <Start {...props} run={current} />
@@ -203,14 +209,14 @@ export function StartCells(props: { times: OrderTimes; id?: string }) {
   return runs.map((run) => (
     <TableCell
       key={run.slot.id}
-      className={cn('px-1 text-center', props.times.columnClass(run.slot))}
+      className={cn('px-1 text-center @max-lg/order:w-18', props.times.columnClass(run.slot))}
     >
       <Start {...props} run={run} />
     </TableCell>
   ));
 }
 
-export function ServiceEnd(props: { times: OrderTimes; lengthClass: string; leaderClass: string }) {
+export function ServiceEnd(props: { times: OrderTimes; lengthClass: string }) {
   const t = useTranslations('Planner');
   const { runs, target, clock } = props.times;
   return (
@@ -218,10 +224,9 @@ export function ServiceEnd(props: { times: OrderTimes; lengthClass: string; lead
       <TableRow className="bg-accent text-heading-4 text-primary print:break-after-avoid">
         <StartCells times={props.times} />
         <TableCell className={props.lengthClass} />
-        <TableHead scope="row" className="px-1 py-2 text-heading-4 text-primary">
+        <TableHead scope="row" colSpan={3} className="flex-1 px-1 py-2 text-heading-4 text-primary">
           {t('service_end')}
         </TableHead>
-        <TableCell className={props.leaderClass} />
       </TableRow>
       <TableRow>
         <TableCell colSpan={props.times.colSpan} className="px-1">

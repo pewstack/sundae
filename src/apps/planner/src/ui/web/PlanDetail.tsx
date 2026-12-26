@@ -1,6 +1,6 @@
 import { Button } from '@sundae/design-system/components/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
-import { PanelLeftIcon } from 'lucide-react';
+import { PanelLeftIcon, PaperclipIcon } from 'lucide-react';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'use-intl';
 import type {
@@ -17,7 +17,7 @@ import type { PlannerRights } from '../../permissions';
 import { matchesReview, publicationReview } from '../../Publication';
 import { slotClock } from '../../Schedule';
 import { attendsTime } from '../../Volunteers';
-import { Attachments } from './Attachments';
+import type { AttachmentProps } from './Attachments';
 import { AutomaticDialog } from './AutomaticDialog';
 import { CompletionDialog } from './CompletionDialog';
 import { LivePanel } from './LivePanel';
@@ -173,6 +173,7 @@ type Panels = DetailProps &
   ReturnType<typeof teamSelection> & {
     editing: boolean;
     notes: (itemId?: string) => React.ReactNode;
+    attachments: (itemId?: string) => AttachmentProps;
     editor: Editor;
     restore: React.ReactNode;
     expanded: boolean;
@@ -191,26 +192,8 @@ function OrderPanel(
     <TabsContent forceMount value="order" className="data-[state=inactive]:hidden print:block!">
       <OrderStatus editor={editor} onRefresh={props.onRefresh} />
       <OrderView
-        files={(itemId) => (
-          <>
-            {props.notes(itemId)}
-            <Attachments
-              draft={Boolean(props.snapshot.pendingChanges)}
-              actions={
-                props.editing &&
-                !props.plan.archived &&
-                !props.plan.cancelled &&
-                !editor.draft &&
-                !editor.pending
-                  ? props.library
-                  : undefined
-              }
-              target={{ type: 'plan', id: props.plan.id, version: props.plan.version, itemId }}
-              files={props.snapshot.attachments?.filter((file) => file.itemId === itemId)}
-              choices={props.snapshot.mediaChoices}
-            />
-          </>
-        )}
+        notes={props.notes}
+        attachments={props.attachments}
         times={times}
         columns={props.columns}
         music={Boolean(props.music)}
@@ -342,6 +325,7 @@ function PlanPanels(props: Panels) {
     >
       <PlanRail
         plan={plan}
+        attachments={props.attachments()}
         expanded={props.expanded}
         team={team}
         music={Boolean(props.music)}
@@ -516,28 +500,6 @@ function ServiceReports(props: DetailProps) {
   );
 }
 
-function PlanAttachments(props: DetailProps & { editor: Editor; viewingDraft: boolean }) {
-  const { rights, editor, plan } = props;
-  return (
-    <Attachments
-      draft={Boolean(props.snapshot.pendingChanges)}
-      actions={
-        props.viewingDraft &&
-        rights.canEditDetails &&
-        !editor.draft &&
-        !editor.pending &&
-        !plan.archived &&
-        !plan.cancelled
-          ? props.library
-          : undefined
-      }
-      target={{ type: 'plan', id: plan.id, version: plan.version }}
-      choices={props.snapshot.mediaChoices}
-      files={props.snapshot.attachments?.filter((file) => !file.itemId)}
-    />
-  );
-}
-
 export function PlanDetail(props: DetailProps) {
   const t = useTranslations('Planner');
   const { plan, music } = visiblePlan(props);
@@ -576,6 +538,20 @@ export function PlanDetail(props: DetailProps) {
     );
   }
   const expanded = rail.expanded && !selection.entry && !editor.draft;
+  const files = Map.groupBy(props.snapshot.attachments ?? [], (file) => file.itemId);
+  const planCount = files.get(undefined)?.length;
+  const canAttach =
+    viewingDraft && !editor.draft && !editor.pending && !plan.archived && !plan.cancelled;
+  function attachments(itemId?: string): AttachmentProps {
+    const editable = itemId ? rights.canEditOrder : rights.canEditDetails;
+    return {
+      draft,
+      actions: canAttach && editable ? props.library : undefined,
+      target: { type: 'plan', id: plan.id, version: plan.version, itemId },
+      files: files.get(itemId),
+      choices: props.snapshot.mediaChoices,
+    };
+  }
   const detail = (
     <article
       data-order-editor=""
@@ -598,16 +574,24 @@ export function PlanDetail(props: DetailProps) {
         controls={
           <>
             <Button
-              size="icon"
+              size={planCount ? 'default' : 'icon'}
+              className="gap-1 px-1"
               variant="ghost"
               disabled={Boolean(selection.entry ?? editor.draft)}
               aria-expanded={expanded}
               aria-label={t('plan_information')}
+              aria-description={planCount ? `${t('media_attachments')} · ${planCount}` : undefined}
               title={t('plan_information')}
               aria-controls="plan-information"
               onClick={rail.handleToggle}
             >
               <PanelLeftIcon aria-hidden="true" />
+              {planCount && (
+                <>
+                  <PaperclipIcon aria-hidden="true" />
+                  {planCount}
+                </>
+              )}
             </Button>
             <PrintRecipient
               notes={props.snapshot.extraNotes}
@@ -668,11 +652,11 @@ export function PlanDetail(props: DetailProps) {
       )}
       {!draft && rights.canReport && <ServiceReports {...props} />}
       {notes()}
-      <PlanAttachments {...props} editor={editor} viewingDraft={viewingDraft} />
       <PlanPanels
         {...props}
         {...selection}
         notes={notes}
+        attachments={attachments}
         editor={editor}
         restore={canChangeStatus && <ArchivePlan plan={plan} onSave={props.onSave} />}
         plan={plan}
