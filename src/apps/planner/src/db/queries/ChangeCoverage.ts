@@ -4,9 +4,10 @@ import type { LeaderOrder } from '../../Volunteers';
 import { dutyScopeError } from '../../Volunteers';
 import { plannerPositionTable as position } from '../index';
 import type { coverageServices } from './Coverage';
+import { splitPositionFiles } from './MediaPins';
 import type { ChurchScope, PositionRow } from './Volunteers';
 
-type PositionChange = {
+export type PositionChange = {
   id: string;
   values: Partial<PositionRow>;
   insert?: PositionRow;
@@ -57,14 +58,24 @@ export function prepareCoverage(options: {
   return change;
 }
 
-export async function saveCoverage(scope: ChurchScope, change: PositionChange) {
+export async function saveCoverage(scope: ChurchScope, changes: PositionChange[]) {
   const { db, churchId } = scope;
-  await db
-    .update(position)
-    .set(change.values)
-    .where(and(eq(position.churchId, churchId), eq(position.id, change.id)));
-  if (change.insert) {
-    await db.insert(position).values(change.insert);
+  const inserts: PositionRow[] = [];
+  const splits = new Map<string, { remaining: PositionRow; pastId: string }>();
+  for (const { id, values, insert, remaining } of changes) {
+    // oxlint-disable-next-line no-await-in-loop -- Update each locked seat with its own reply identity.
+    await db
+      .update(position)
+      .set(values)
+      .where(and(eq(position.churchId, churchId), eq(position.id, id)));
+    if (insert) {
+      inserts.push(insert);
+      splits.set(id, { remaining, pastId: remaining.id === id ? insert.id : id });
+    }
   }
-  return change.remaining;
+  const [first] = inserts;
+  if (first) {
+    await db.insert(position).values(inserts);
+    await splitPositionFiles(scope, { planId: first.planId, splits });
+  }
 }

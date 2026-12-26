@@ -9,10 +9,11 @@ import {
 } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import type { LeaderOrder } from '../../Volunteers';
-import { dutyTimes, remainingTimes, slotMinutes } from '../../Volunteers';
+import { dutyTimes, remainingTimes, serviceScope, slotMinutes } from '../../Volunteers';
 import { plannerDeliveryTable as delivery, plannerRescheduleTable as history } from '../index';
 import type { plannerPlanTable } from '../index';
 import { legacyArrival } from './Calendar';
+import type { PositionChange } from './ChangeCoverage';
 import { prepareCoverage, saveCoverage } from './ChangeCoverage';
 import { coverageServices } from './Coverage';
 import { digest } from './Digest';
@@ -30,6 +31,10 @@ type Scope = ChurchScope & { userId: string; rights: PlannerRights; locale?: str
 function timetable(plan: Schedule): Schedule {
   const { date, timezone, venue, times } = plan;
   return { date, timezone, venue, times };
+}
+
+function slotIds(times: PlanTime[]) {
+  return times.map((slot) => slot.id);
 }
 
 // Match stable slot IDs, not array order, labels or the legacy omission of default lengths.
@@ -59,15 +64,42 @@ export function changedSchedule(current: Schedule, next: Schedule) {
   );
 }
 
-export function scheduleImpact(current: Draft, next: PlanEdit, positions: PositionRow[]) {
+export function scheduleImpact(options: {
+  current: Draft & { starts: Record<string, number> };
+  next: PlanEdit;
+  positions: PositionRow[];
+}) {
+  const { current, next, positions } = options;
+  const { starts } = current;
+  const now = Date.now();
   const before = timetable(current);
   const after = timetable(next);
+  const callChanges: PositionChange[] = [];
   const duties = positions.map((row) => {
     const rules = { ...row, teamCalls: current.teamCalls };
     const previous = dutyTimes(before.times, rules);
+    // A completed service kept after a split must not inherit new calls or venue changes.
+    const finished =
+      row.status === 'accepted' &&
+      serviceScope(row) !== null &&
+      previous.length > 0 &&
+      !remainingTimes({ times: previous, starts, now }).times.length;
+    if (finished) {
+      const previousIds = new Set(slotIds(previous));
+      const added = dutyTimes(after.times, rules).filter(
+        (slot) => slot.kind !== 'service' && !previousIds.has(slot.id),
+      );
+      if (added.length) {
+        rules.calls = {
+          ...row.calls,
+          ...Object.fromEntries(added.map((slot) => [slot.id, false])),
+        };
+        callChanges.push({ id: row.id, values: { calls: rules.calls }, remaining: rules });
+      }
+    }
     const proposed = dutyTimes(after.times, rules);
     const changed =
-      before.venue !== after.venue ||
+      (!finished && before.venue !== after.venue) ||
       before.timezone !== after.timezone ||
       clocks(before, previous) !== clocks(after, proposed) ||
       // Legacy arrivals without an explicit default are omitted from calendar feeds.
@@ -87,7 +119,7 @@ export function scheduleImpact(current: Draft, next: PlanEdit, positions: Positi
     return { row, previous, proposed, changed, closeOffer };
   });
   const affected = duties.filter(({ row, changed }) => changed && row.status);
-  return { before, after, duties, affected };
+  return { before, after, starts, duties, affected, callChanges };
 }
 
 type Impact = ReturnType<typeof scheduleImpact>;
@@ -96,6 +128,14 @@ type Review = {
   preview: RescheduleReview;
   proposed: Awaited<ReturnType<typeof warnings>>;
 };
+
+async function proposedStarts(scope: Scope, schedule: Schedule) {
+  const result = await scope.db.execute<{ starts: Record<string, number> }>(sql`
+    SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
+        ((${schedule.date}::date + coalesce((slot->>'dayOffset')::int, 0) + (slot->>'time')::time) AT TIME ZONE ${schedule.timezone}))) AS starts
+      FROM jsonb_array_elements(${JSON.stringify(schedule.times)}::jsonb) AS slot`);
+  return result.rows[0]?.starts ?? {};
+}
 
 async function warnings(
   scope: Scope,
@@ -108,11 +148,7 @@ async function warnings(
 ) {
   const { accounts, impact, side, now } = options;
   const schedule = side === 'previous' ? impact.before : impact.after;
-  const result = await scope.db.execute<{ starts: Record<string, number> }>(sql`
-    SELECT jsonb_object_agg(slot->>'id', 1000 * extract(epoch FROM
-        ((${schedule.date}::date + coalesce((slot->>'dayOffset')::int, 0) + (slot->>'time')::time) AT TIME ZONE ${schedule.timezone}))) AS starts
-      FROM jsonb_array_elements(${JSON.stringify(schedule.times)}::jsonb) AS slot`);
-  const starts = result.rows[0]?.starts ?? {};
+  const starts = side === 'previous' ? impact.starts : await proposedStarts(scope, schedule);
   const proposals = impact.duties.flatMap((duty) => {
     const { row } = duty;
     const person = assignee(row, accounts);
@@ -151,10 +187,6 @@ async function warnings(
       },
     ]),
   );
-}
-
-function slotIds(times: PlanTime[]) {
-  return times.map((slot) => slot.id);
 }
 
 export async function reviewImpact(
@@ -331,7 +363,7 @@ export async function applyImpact(
   const { db, churchId, userId } = scope;
   const { edit, impact, order, review, reconfirm } = options;
   const positions = impact.duties.map(({ row }) => row);
-  const changes = [];
+  const changes = [...impact.callChanges];
   const notices: Enqueue[] = [];
   const deliveries: (typeof delivery.$inferInsert)[] = [];
   const assignments: (typeof history.$inferSelect)['assignments'] = [];
@@ -405,10 +437,7 @@ export async function applyImpact(
       },
     });
   }
-  for (const change of changes) {
-    // oxlint-disable-next-line no-await-in-loop -- Update each locked seat with its own reply identity.
-    await saveCoverage(scope, change);
-  }
+  await saveCoverage(scope, changes);
   if (assignments.length) {
     await db.insert(history).values({
       churchId,

@@ -267,7 +267,18 @@ function permittedNotice(options: {
   if (positions?.length) {
     const valid = (ref: Reference) => validSlot({ ...options, ref, actor });
     if (!usesRemainingDates(content.kind, positions.length)) {
-      return positions.every(valid) ? { content, positions } : null;
+      if (!positions.every(valid)) {
+        return null;
+      }
+      if (!content.duties) {
+        return { content, positions };
+      }
+      // Keep the reviewed clocks, but omit duties that ended while the notice was queued.
+      const remaining = new Set(
+        positions.flatMap((ref) => options.slots.get(ref.id)?.times.map((slot) => slot.id) ?? []),
+      );
+      const duties = content.duties.filter((duty) => remaining.has(duty.id));
+      return duties.length ? { content: { ...content, duties }, positions } : null;
     }
     const { current, superseded } = Object.groupBy(positions, (ref) =>
       valid(ref) ? 'current' : 'superseded',

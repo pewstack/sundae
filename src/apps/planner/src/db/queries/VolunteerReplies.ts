@@ -194,7 +194,11 @@ async function saveReply(
         ? { ...values, requestId: crypto.randomUUID() }
         : values,
   });
-  return typeof change === 'string' ? change : await saveCoverage(scope, change);
+  if (typeof change === 'string') {
+    return change;
+  }
+  await saveCoverage(scope, [change]);
+  return change.remaining;
 }
 
 async function reply(

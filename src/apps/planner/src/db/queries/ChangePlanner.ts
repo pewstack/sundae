@@ -1,5 +1,14 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, DrizzleQueryError, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import {
+  and,
+  DrizzleQueryError,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type {
   Position,
   MediaPin,
@@ -37,6 +46,7 @@ import { appendMusic, reusableOrder, validPins } from './Music';
 import { saveNote } from './Notes';
 import { applyImpact, changedSchedule, reviewImpact, scheduleImpact } from './Reschedule';
 import { notifyPlan } from './ScheduleNotices';
+import { scheduleStarts } from './Slots';
 import {
   definition,
   lockPlanAccess,
@@ -183,7 +193,11 @@ async function prepareEdit(scope: Editor, fields: PlanEdit) {
   const { db, churchId } = scope;
   const { id } = fields;
   const target = and(planTarget(churchId, fields), eq(plan.archived, false));
-  const [current] = await db.select().from(plan).where(target).for('update');
+  const [current] = await db
+    .select({ ...getTableColumns(plan), starts: scheduleStarts })
+    .from(plan)
+    .where(target)
+    .for('update');
   if (!current) {
     return 'conflict' as const;
   }
@@ -195,7 +209,9 @@ async function prepareEdit(scope: Editor, fields: PlanEdit) {
     return 'position_in_use' as const;
   }
   const changed = changedSchedule(current, fields);
-  const impact = changed ? scheduleImpact(current, fields, required) : undefined;
+  const impact = changed
+    ? scheduleImpact({ current, next: fields, positions: required })
+    : undefined;
   if (current.serviceTypeId !== fields.serviceTypeId) {
     // Reschedule review checks changed duties. The rest must still qualify at the destination.
     const affected = new Set(impact?.affected.map(({ row }) => row.id));

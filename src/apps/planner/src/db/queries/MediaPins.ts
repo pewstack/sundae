@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type {
   MediaChange,
   MediaChoice,
@@ -8,9 +8,11 @@ import type {
   Position,
 } from '../../contracts';
 import { attachmentLimit } from '../../contracts/Media';
+import { includesService } from '../../Order';
 import { serviceScope } from '../../Volunteers';
 import {
   plannerFileTable as file,
+  plannerPublicationTable as publication,
   plannerServiceTypeTable as service,
   plannerPlanTable as plan,
 } from '../index';
@@ -55,6 +57,44 @@ export function positionChoices(positions: Position[], times?: PlanTime[]): Medi
       .filter(Boolean)
       .join(' · '),
   }));
+}
+
+// Both copies use live position IDs, but their items and attachments can differ.
+export async function splitPositionFiles(
+  scope: ChurchScope,
+  options: { planId: string; splits: Map<string, { remaining: Position; pastId: string }> },
+) {
+  const { db, churchId } = scope;
+  const { planId, splits } = options;
+  async function remap(table: typeof plan | typeof publication) {
+    const target = and(eq(table.churchId, churchId), eq(table.id, planId));
+    const [source] = await db
+      .select({ media: table.media, order: table.order })
+      .from(table)
+      .where(and(target, sql`jsonb_path_exists(${table.media}, '$[*].positionId')`))
+      .for('update');
+    if (!source) {
+      return;
+    }
+    const media = source.media.map((pin) => {
+      const split = pin.positionId && splits.get(pin.positionId);
+      if (!split) {
+        return pin;
+      }
+      // Shared files follow the remaining seat. Past-only items stay with the earlier volunteer.
+      const item = source.order.items.find((row) => row.id === pin.itemId);
+      const remaining = serviceScope(split.remaining)?.some(
+        (id) => !item || includesService(item, id),
+      );
+      const positionId = remaining ? split.remaining.id : split.pastId;
+      return positionId === pin.positionId ? pin : { ...pin, positionId };
+    });
+    if (media.some((pin, index) => pin !== source.media[index])) {
+      await db.update(table).set({ media }).where(target);
+    }
+  }
+  await remap(plan);
+  await remap(publication);
 }
 
 async function newPin(scope: ChurchScope, change: Edit): Promise<MediaPin | null> {

@@ -282,7 +282,7 @@ async function assign(options: {
   if (typeof assignment === 'string') {
     return assignment;
   }
-  await saveCoverage(scope, assignment);
+  await saveCoverage(scope, [assignment]);
   return 'ok';
 }
 
