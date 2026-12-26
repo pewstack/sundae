@@ -86,6 +86,14 @@ export function chartMetadata(chart: string) {
   };
 }
 
+// Older revisions kept CCLI only in the source. An explicit empty field clears that number.
+export function revisionCcli(fields: SongFields) {
+  if (fields.ccli !== undefined || !/\bccli\b/iu.test(fields.chart)) {
+    return fields.ccli;
+  }
+  return chartMetadata(fields.chart).fields.ccli;
+}
+
 export function unknownChords(chart: string) {
   const unknown = new Set<string>();
   for (const line of chart.split(/\r\n?|\n/u)) {

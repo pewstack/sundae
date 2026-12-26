@@ -1240,6 +1240,49 @@ test.describe('Songs store', () => {
     expect(await store.read()).toMatchObject({ collections: [{ version: 2, entries: [] }] });
   });
 
+  test.describe('legacy CCLI numbers', () => {
+    const chart = `{ccli: 000123}\n${song.chart}`;
+    const band = { ...song, chart, id: crypto.randomUUID(), arrangement: 'Band', version: 1 };
+    const query = { ...library, song: band.id };
+
+    test.beforeEach(async () => {
+      expect(await store.save({ type: 'publish', song: { ...song, chart } })).toBe('ok');
+      expect(await store.save({ type: 'publish', song: band })).toBe('ok');
+      await store.seed(`
+        UPDATE song SET ccli = '';
+        UPDATE song_revision SET fields = fields - 'ccli';
+      `);
+    });
+
+    test('clears the number on both arrangements and preserves the original revision', async () => {
+      const {
+        charts: [original],
+      } = await store.read(reader, query);
+      if (!original) {
+        throw new Error('Missing band version');
+      }
+      expect(original.ccli).toBe('000123');
+      expect(await store.save({ type: 'publish', song: { ...song, version: 2, ccli: '' } })).toBe(
+        'ok',
+      );
+      expect(await store.read(reader)).toMatchObject({ charts: [{ id: song.id, ccli: '' }] });
+      expect(await store.read(reader, query)).toMatchObject({
+        charts: [{ id: band.id, revision: 2, ccli: '', chart }],
+      });
+      expect(
+        await store.lookup({ type: 'revision', revisionId: original.revisionId }, reader),
+      ).toMatchObject({ song: { ccli: '000123', chart } });
+    });
+
+    test('keeps the sibling revision when only lyrics change', async () => {
+      const edit = { ...song, version: 2, ccli: '000123', chart: `${chart}[D]Encore` };
+      expect(await store.save({ type: 'publish', song: edit })).toBe('ok');
+      expect(await store.read(reader, query)).toMatchObject({
+        charts: [{ id: band.id, revision: 1, ccli: '000123' }],
+      });
+    });
+  });
+
   test('keeps arrangement history and rolls back duplicate names and incompatible keys', async () => {
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const second = {
