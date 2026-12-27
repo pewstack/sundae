@@ -45,6 +45,7 @@ import {
   readCopyChoices,
   readCopySources,
   automaticSchedule,
+  changePreset,
   staffMatrix,
   planBatch,
   copyItems,
@@ -8464,6 +8465,63 @@ test.describe('Ministry teams', () => {
       expect(all.rows).toEqual([{ unrestricted: true }]);
     });
 
+    test('applies a lineup to the only upcoming start of a split seat', async () => {
+      const { scope, keys, board, manage, member, schedule, target, matrix, detail } =
+        await prepare();
+      const keyboard = keys.teamPositionId;
+      const drums = board.find((row) => row.name === 'Drums')?.teamPositionId;
+      expect(await manage({ ...member('leader', 5), positionIds: [keyboard] })).toBe('ok');
+      expect(await manage({ ...member('editor', 6), positionIds: [drums] })).toBe('ok');
+      const lineup = {
+        type: 'lineup',
+        name: 'Band A',
+        teamId,
+        serviceTypeId: serviceType.id,
+        seats: [
+          { positionId: keyboard, seat: 1, userId: 'musician' },
+          { positionId: keyboard, seat: 2, userId: 'leader' },
+          { positionId: drums, seat: 1, userId: 'editor' },
+        ],
+      };
+      expect(await changePreset({ ...scope, input: lineup })).toBe('ok');
+      const [later, earlier] = draft.times;
+      const duties = { ...target, type: 'duties', serviceId: later?.id, calls: {} };
+      expect(await schedule(duties, 'editor')).toBe('ok');
+      const add = {
+        type: 'ministry',
+        id: draft.id,
+        version: 2,
+        teamId,
+        teamVersion: 7,
+        teamPositionId: keyboard,
+        serviceId: earlier?.id,
+      };
+      expect(await schedule(add, 'editor')).toBe('ok');
+      const overview = await readOverview({
+        ...scope,
+        coordinatorId: scope.userId,
+        rights: admin,
+        view: { from: draft.date, to: draft.date },
+      });
+      const lineupId = overview?.team?.lineups?.[0]?.id;
+      const input = { type: 'lineup', lineupId, plans: [{ id: draft.id, version: 3 }] };
+      const before = await matrix(input);
+      expect(before.seats.some((seat) => seat.gap === 'matrix_missing')).toBe(true);
+
+      mock.timers.enable({ apis: ['Date'], now: Date.parse('2099-03-01T15:15:00Z') });
+      try {
+        const { seats, fingerprint } = await matrix(input);
+        const seat = seats.find((row) => row.candidates[0]?.userId === 'musician');
+        expect(seat?.times).toMatchObject([{ time: '11:00' }]);
+        expect(await staffMatrix({ ...scope, input, approval: { fingerprint } })).toBe('ok');
+        const positions = await detail(draft.id);
+        expect(positions.find((row) => row.id === keys.id)?.volunteer?.userId).toBe('musician');
+        expect(positions.find((row) => row.serviceId === earlier?.id)?.status).toBe('open');
+      } finally {
+        mock.timers.reset();
+      }
+    });
+
     test('rejects a run when two positions narrow to the same ministry seat', async () => {
       const { store, target, keys, schedule, manage, member, detail, review, run } =
         await prepare();
@@ -10269,15 +10327,38 @@ test.describe('Ministry teams', () => {
       expect(await recent()).toMatchObject([{ kind: 'message', body: 'Hello' }]);
     });
 
-    async function deactivateAfterAcceptance() {
+    async function acceptedRequest() {
       const fixture = await arrange();
-      const { schedule, send, person, manage, member, save } = fixture;
+      const { schedule, send, person, save } = fixture;
       expect(await save({ type: 'rule', rule })).toBe('ok');
       expect(await send()).toBe('ok');
       const personal = await readPersonalSchedule(person);
       const requestId = personal?.duties[0]?.requestId;
       const reply = { type: 'respond', id: draft.id, requestId, response: 'accepted' };
       expect(await schedule(reply, 'musician')).toBe('ok');
+      return fixture;
+    }
+
+    test('retires queued reminders and gap alerts after unlinking a service type', async () => {
+      const { db, manage, recent, transport, messages } = await acceptedRequest();
+      await deliverNotifications(transport);
+      await db.$client.query('UPDATE "user" SET email_verified = true');
+      await scheduleNotifications({ db, now: Date.parse('2099-02-26T00:00:00Z') });
+      await scheduleNotifications({ db, now: Date.parse('2099-03-01T13:15:00Z') });
+      const reminders = await recent();
+      const alerts = await recent('editor');
+      expect(reminders.map((entry) => entry.kind).toSorted()).toEqual(['rehearsal', 'service']);
+      expect(alerts.filter((entry) => entry.kind === 'unfilled')).toHaveLength(4);
+      expect(await manage({ ...team, version: 5, serviceTypeIds: [second.id] })).toBe('ok');
+      expect(await recent()).toEqual([]);
+      expect(await recent('editor')).toMatchObject([{ kind: 'accepted' }]);
+      expect(await deliverNotifications(transport)).toEqual({ superseded: 10 });
+      expect(messages).toEqual([]);
+    });
+
+    async function deactivateAfterAcceptance() {
+      const fixture = await acceptedRequest();
+      const { manage, member } = fixture;
       expect(await manage({ ...member('musician', 5), active: false })).toBe('ok');
       return fixture;
     }

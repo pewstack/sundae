@@ -542,6 +542,25 @@ describe(getPlannerAccess, () => {
     expect(sendMailing).not.toHaveBeenCalled();
   });
 
+  it('uses the deployment language for request defaults across coordinator locales', async () => {
+    grant({ ...teamReader, 'planner.requests': ['write'] });
+    vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
+    vi.mocked(changeSchedule).mockResolvedValueOnce('ok');
+    vi.mocked(sendMailing).mockResolvedValueOnce('ok');
+    const { actions } = await getPlannerAccess({ ...params, locale: 'fr' }, teams);
+    await expect(actions.schedule?.(message)).resolves.toBe('ok');
+    const payload = {
+      plans: [source],
+      audience: 'request' as const,
+      nonce: crypto.randomUUID(),
+      fingerprint: 'reviewed',
+      body: '',
+    };
+    await expect(actions.mailing?.send(payload)).resolves.toBe('ok');
+    expect(changeSchedule).toHaveBeenCalledWith(expect.objectContaining({ locale: 'en' }));
+    expect(sendMailing).toHaveBeenCalledWith(expect.objectContaining({ locale: 'en' }));
+  });
+
   it('permits requests independently of assignment and order editing until revoked', async () => {
     grant({ ...teamReader, 'planner.requests': ['write'] });
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
@@ -1063,6 +1082,21 @@ describe(getScheduleAccess, () => {
       expect.objectContaining({ churchId: church.id, userId: 'planner', page: 2 }),
     );
     expect(readOpenings).not.toHaveBeenCalled();
+  });
+
+  it('keeps the notification default on the initial schedule and inbox refresh', async () => {
+    grant(reader);
+    vi.mocked(readPersonalSchedule).mockResolvedValueOnce({
+      page: 0,
+      hasNext: false,
+      duties: [],
+      dates: [],
+      calendarGeneration: null,
+    });
+    const page = await getScheduleAccess({ ...params, locale: 'fr' }, { personalPage: 0 });
+    await page.communication?.load();
+    const locales = vi.mocked(readCommunications).mock.calls.map(([input]) => input.locale);
+    expect(locales).toStrictEqual(['en', 'en']);
   });
 
   it('keeps signup and substitute lookup personal and rechecks the signed-in member', async () => {

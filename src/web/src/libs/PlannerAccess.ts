@@ -437,7 +437,7 @@ function scheduleAction(
       const result = await changeSchedule({
         ...current,
         userId: target.userId,
-        locale: target.locale,
+        locale: routing.defaultLocale,
         reviewedWarnings: draft?.reviewedWarnings,
         change,
         renderEmail: async ({ locale, reminder }) => {
@@ -489,7 +489,7 @@ function communicationActions(target: Target): CommunicationActions {
       return current
         ? await privateRead(
             'inbox',
-            readCommunications({ ...current, teamId, locale: target.locale }),
+            readCommunications({ ...current, teamId, locale: routing.defaultLocale }),
           )
         : null;
     },
@@ -576,7 +576,7 @@ function mailingActions(options: {
       return await writePlanner(sendMailing, {
         ...current,
         input,
-        locale: target.locale,
+        locale: routing.defaultLocale,
         upcomingServicesOnly,
       });
     },
@@ -644,7 +644,7 @@ export async function getScheduleAccess(
     personal,
     communications: await privateRead(
       'inbox',
-      readCommunications({ ...scope, locale: target.locale }),
+      readCommunications({ ...scope, locale: routing.defaultLocale }),
     ),
     communication: communicationActions(target),
     verificationEmail: emailConfigured && !user.emailVerified ? user.email : undefined,
@@ -1089,7 +1089,11 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
       if (change?.type === 'publish' && !matchesReview(review, change)) {
         return 'conflict';
       }
-      return await writePlanner(changePlanner, { ...current, change, locale: target.locale });
+      return await writePlanner(changePlanner, {
+        ...current,
+        change,
+        locale: routing.defaultLocale,
+      });
     },
     verify: async () => {
       'use server';

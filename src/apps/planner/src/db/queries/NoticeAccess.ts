@@ -161,6 +161,10 @@ function validAssignment(options: SlotOptions, slot: Slot) {
     userId: actor?.userId ?? '',
     serviceTypeId,
   });
+  // Only automatic slot notices depend on the team's current service link.
+  if (item.scope.slotId && access.unlinked) {
+    return false;
+  }
   const coverage = coverageNotice(options, row);
   if (coverage !== null) {
     return coverage;

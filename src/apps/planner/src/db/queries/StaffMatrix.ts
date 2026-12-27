@@ -88,21 +88,26 @@ async function lineupTargets(
     positions.filter((row) => row.teamId === team.teamId),
     (row) => row.planId,
   );
+  const now = Date.now();
   const targets: Target[] = [];
   for (const draft of ordered) {
+    // A split seat can keep an earlier position for service history.
+    const upcoming = (byPlan.get(draft.id) ?? []).filter((row) =>
+      coverageDuty({ draft, row, now }),
+    );
     for (const entry of lineup.seats) {
       const role = team.roles.find((item) => item.id === entry.positionId);
       const person = assignee(entry, data.accounts);
       if (!role || entry.seat > role.needed || !person || !role.eligible.includes(person.userId)) {
         return 'conflict';
       }
-      const matches = byPlan
-        .get(draft.id)
-        ?.filter((row) => row.teamPositionId === role.id && row.seat === entry.seat);
+      const matches = upcoming.filter(
+        (row) => row.teamPositionId === role.id && row.seat === entry.seat,
+      );
       targets.push({
         draft,
         role: [team.name, role.name, entry.seat].join(' · '),
-        row: matches?.length === 1 ? matches[0] : undefined,
+        row: matches.length === 1 ? matches[0] : undefined,
         person,
       });
     }
