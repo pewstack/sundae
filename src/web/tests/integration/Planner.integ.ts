@@ -9081,6 +9081,27 @@ test.describe('Ministry teams', () => {
       expect(await events('leader')).toEqual(offer?.times.map((slot) => slot.start));
     });
 
+    test('drops started services from an outstanding substitute invitation', async () => {
+      const { inbox, offer, openings } = await partialCover();
+      const first = offer?.times[0];
+      if (!first) {
+        throw new Error('Missing first service');
+      }
+      const invitation = async () => {
+        const notices = await inbox('leader');
+        return notices?.find((entry) => entry.kind === 'substitute');
+      };
+      expect(await invitation()).toMatchObject({ dates: remainingDates });
+      mock.timers.enable({ apis: ['Date'], now: first.start });
+      try {
+        const [current] = (await openings('leader')) ?? [];
+        expect(current?.times.filter((slot) => slot.kind === 'service')).toEqual([offer.times[2]]);
+        expect(await invitation()).toMatchObject({ dates: remainingDates.slice(1) });
+      } finally {
+        mock.timers.reset();
+      }
+    });
+
     test('shows only offered service dates when a substitute passes', async () => {
       const { inbox, schedule, answer } = await partialCover();
       expect(await inbox('leader')).toContainEqual(
@@ -9512,6 +9533,43 @@ test.describe('Ministry teams', () => {
       expect(await store.save({ type: 'plan', plan: moved, review })).toBe('ok');
       return { ...fixture, serviceIds: services.map((time) => time.id) };
     }
+
+    test('counts workload by selected service dates across plan boundaries', async () => {
+      const { db, schedule, target, serviceIds } = await multiDayPlan();
+      const duties = {
+        type: 'duties',
+        ...target,
+        version: 3,
+        serviceId: null,
+        serviceIds,
+        calls: {},
+      };
+      expect(await schedule(duties, 'editor')).toBe('ok');
+      const overview = async (date: string, compare = false) => {
+        const view = { from: date, to: date, compare };
+        const result = await readOverview({ db, ...north, coordinatorId: 'editor', view });
+        const person = result?.team?.people.find((row) => row.userId === 'musician');
+        return {
+          person,
+          plans: result?.plans.map((row) => row.id),
+          roles: result?.team?.roles,
+          messageTeams: result?.team?.messageTeams,
+        };
+      };
+      expect(await overview('2099-02-28')).toMatchObject({
+        person: { assigned: 1, dates: ['2099-02-28'] },
+        plans: [],
+        roles: [],
+        messageTeams: [],
+      });
+      expect(await overview(draft.date)).toMatchObject({
+        person: { assigned: 0, dates: [] },
+        plans: [draft.id],
+      });
+      const person = { assigned: 1, dates: ['2099-03-02'] };
+      expect(await overview('2099-03-02')).toMatchObject({ person, plans: [], roles: [] });
+      expect(await overview('2099-03-02', true)).toMatchObject({ person, plans: [draft.id] });
+    });
 
     test('keeps a linked signup closed on decline without queuing a notification', async () => {
       const { db, save, store, schedule, target, person, serviceIds, keys, member, manage } =
@@ -10288,6 +10346,52 @@ test.describe('Ministry teams', () => {
       const after = updated.map((item) => item.kind);
       expect(after).toContain('accepted');
       expect(after).not.toContain('unconfirmed');
+    });
+
+    test('keeps a broadcast visible after a full inbox of staffing alerts expires', async () => {
+      const { db, store, save, recent } = await arrange();
+      const post = { type: 'broadcast', teamId, body: 'Bring charts', nonce: crypto.randomUUID() };
+      expect(await save(post, 'editor')).toBe('ok');
+      expect(await save({ type: 'rule', rule })).toBe('ok');
+      // Three vacant positions at each start produce more than one page in a single batch.
+      const times = Array.from({ length: 21 }, (_, index) => ({
+        id: crypto.randomUUID(),
+        kind: 'service' as const,
+        dayOffset: 0,
+        time: `09:${String(index * 2).padStart(2, '0')}`,
+        label: '',
+      }));
+      const next = { ...draft, id: crypto.randomUUID(), date: '2099-03-02', times };
+      expect(await store.save({ type: 'plan', plan: next })).toBe('ok');
+      await scheduleNotifications({ db, now: Date.parse('2099-03-02T13:15:00Z') });
+      const full = await recent('leader');
+      expect(full).toHaveLength(60);
+      expect(full.every((entry) => entry.kind === 'unfilled')).toBe(true);
+      expect(await store.save({ type: 'cancel', id: next.id, version: 1, cancelled: true })).toBe(
+        'ok',
+      );
+      expect(await recent('leader')).toMatchObject([{ kind: 'message', body: post.body }]);
+    });
+
+    test('delivers unsent reminders once after reinstatement under the same rule', async () => {
+      const { db, store, save, send, transport, messages } = await arrange();
+      const settings = { ...rule, service: 4 * 24 * 60, gap: 0 };
+      expect(await save({ type: 'rule', rule: settings })).toBe('ok');
+      expect(await send()).toBe('ok');
+      await deliverNotifications(transport);
+      await db.$client.query(`UPDATE "user" SET email_verified = true WHERE id = 'musician'`);
+      const now = Date.parse('2099-02-26T00:00:00Z');
+      await scheduleNotifications({ db, now });
+      const change = { type: 'cancel' as const, id: draft.id };
+      expect(await store.save({ ...change, version: 3, cancelled: true })).toBe('ok');
+      expect(await deliverNotifications(transport)).toEqual({ superseded: 3 });
+      expect(await store.save({ ...change, version: 4, cancelled: false })).toBe('ok');
+      await scheduleNotifications({ db, now });
+      expect(await deliverNotifications(transport)).toEqual({ sent: 3 });
+      const subjects = messages.map((entry) => entry.email?.subject ?? '').toSorted();
+      expect(subjects).toEqual(['rehearsal', 'service', 'service']);
+      await scheduleNotifications({ db, now });
+      expect(await deliverNotifications(transport)).toEqual({});
     });
 
     test('keeps a due reminder when only the team message template changes', async () => {

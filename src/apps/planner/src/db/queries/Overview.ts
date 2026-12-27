@@ -1,5 +1,5 @@
 import type { Database } from '@sundae/libs/db';
-import { and, between, eq, inArray, sql } from 'drizzle-orm';
+import { and, between, eq, inArray, or, sql } from 'drizzle-orm';
 import type {
   CopyChoice,
   Overview,
@@ -33,7 +33,7 @@ import {
   canSendForPosition,
 } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
-import { dateAtOffset, slotClock } from '../../Schedule';
+import { dateAtOffset, maxDayOffset, slotClock } from '../../Schedule';
 import { copyItemsSchema, overviewSchema } from '../../validations';
 import { appliesToService, teamLink } from '../../Volunteers';
 import {
@@ -79,16 +79,32 @@ function projectedItems(source: Source, mode: 'matrix' | 'copy') {
   )`;
 }
 
+// A service can fall inside the workload period even when its plan is outside the matrix.
+function overlappingServices(source: Source, period: Period) {
+  return and(
+    eq(source.cancelled, false),
+    sql`${source.date} BETWEEN ${period.from}::date - ${maxDayOffset}::int AND ${period.to}::date + ${maxDayOffset}::int`,
+    sql`EXISTS (
+      SELECT FROM jsonb_array_elements(${source.times}) slot
+      WHERE slot->>'kind' = 'service'
+        AND ${source.date} + coalesce((slot->>'dayOffset')::int, 0) BETWEEN ${period.from}::date AND ${period.to}::date
+    )`,
+  );
+}
+
 function inPeriod(
   source: Source,
-  options: { churchId: string; period: Period; rights: PlannerRights },
+  options: { churchId: string; period: Period; rights: PlannerRights; workload?: Period },
 ) {
-  const { churchId, period } = options;
+  const { churchId, period, workload } = options;
   return and(
     eq(source.churchId, churchId),
     planFilter(source, options.rights),
     eq(source.archived, false),
-    between(source.date, period.from, period.to),
+    or(
+      between(source.date, period.from, period.to),
+      workload && overlappingServices(source, workload),
+    ),
     period.serviceTypeId ? eq(source.serviceTypeId, period.serviceTypeId) : undefined,
   );
 }
@@ -96,13 +112,16 @@ function inPeriod(
 async function overviewRows(
   options: ChurchScope & {
     period: Period;
+    range: Period;
+    coordinatorId?: string;
     rights: PlannerRights;
-    canViewDrafts: boolean;
     instant: string;
   },
 ) {
-  const { db, canViewDrafts } = options;
+  const { db, range, period, coordinatorId, rights } = options;
+  const { canViewDrafts } = rights;
   const source = canViewDrafts ? plan : publication;
+  const workload = coordinatorId ? period : undefined;
   return await db
     .select({
       id: source.id,
@@ -121,7 +140,7 @@ async function overviewRows(
       ...(canViewDrafts ? {} : { service: publication.serviceName }),
     })
     .from(source)
-    .where(inPeriod(source, options))
+    .where(inPeriod(source, { ...options, period: range, workload }))
     .orderBy(source.date, source.id);
 }
 
@@ -328,16 +347,26 @@ function recordWorkload(options: {
   person?: Workload;
   row: Pick<PositionRow, 'status' | 'serviceId' | 'serviceIds'>;
   record: Records[number];
+  period: Period;
 }) {
-  const { person, row, record } = options;
-  if (person && row.status && row.status !== 'declined') {
-    person[row.status] += 1;
-    for (const service of record.times) {
-      const date = dateAtOffset(record.date, service.dayOffset);
-      if (appliesToService(row, service.id) && !person.dates.includes(date)) {
+  const { person, row, record, period } = options;
+  if (!person || !row.status || row.status === 'declined') {
+    return;
+  }
+  const inRange = (date: string) => date >= period.from && date <= period.to;
+  // Call-only assignments count on the plan date without adding a service day.
+  let assigned = row.serviceIds?.length === 0 && inRange(record.date);
+  for (const service of record.times) {
+    const date = dateAtOffset(record.date, service.dayOffset);
+    if (inRange(date) && appliesToService(row, service.id)) {
+      assigned = true;
+      if (!person.dates.includes(date)) {
         person.dates.push(date);
       }
     }
+  }
+  if (assigned) {
+    person[row.status] += 1;
   }
 }
 
@@ -372,9 +401,14 @@ function rotationOptions(
 }
 
 async function teamStats(
-  options: ChurchScope & { coordinatorId: string; period: Period; records: Records },
+  options: ChurchScope & {
+    coordinatorId: string;
+    period: Period;
+    records: Records;
+    matrixIds: Set<string>;
+  },
 ) {
-  const { db, churchId, coordinatorId, records, period } = options;
+  const { db, churchId, coordinatorId, records, period, matrixIds } = options;
   const accounts = await roster(options);
   const actor = accounts.get(coordinatorId);
   if (!actor?.rights.canViewTeam) {
@@ -410,7 +444,11 @@ async function teamStats(
   if (delegatedLeader(rights)) {
     restrictPeople(people, teams, coordinatorId);
   }
+  const matrixTeams = new Set(
+    positions.filter((row) => matrixIds.has(row.planId)).map((row) => row.teamId),
+  );
   const messageTeams = [...teams.values()]
+    .filter((team) => matrixTeams.has(team.id))
     .filter((team) =>
       canSendForPosition(
         rights,
@@ -440,6 +478,10 @@ async function teamStats(
       continue;
     }
     const member = assignee(row, accounts);
+    recordWorkload({ person: member && people.get(member.userId), row, record, period });
+    if (!matrixIds.has(record.id)) {
+      continue;
+    }
     const slot = staffingRole(row, member);
     const slots = byPlan.get(record.id) ?? [];
     const cell: OverviewRole = {
@@ -451,7 +493,6 @@ async function teamStats(
     if (record.date < period.from) {
       continue;
     }
-    recordWorkload({ person: member && people.get(member.userId), row, record });
     const editable = collectRole({
       teams,
       userId: coordinatorId,
@@ -492,7 +533,7 @@ export async function readOverview(options: {
   if (!parsed.success || !options.rights.canRead) {
     return null;
   }
-  const { churchId, coordinatorId } = options;
+  const { churchId } = options;
   const { serviceTypeId, compare = false } = parsed.data;
   return await options.db.transaction(
     async (db) => {
@@ -502,6 +543,7 @@ export async function readOverview(options: {
       }
       const rights = await currentRights({ ...options, db }, calendar.restrictions);
       const { canViewDrafts } = rights;
+      const coordinatorId = rights.canViewTeam ? options.coordinatorId : undefined;
       const scope = { db, churchId, rights };
       const from = parsed.data.from ?? calendar.today;
       const period = { from, to: parsed.data.to ?? dateAtOffset(from, 27), serviceTypeId };
@@ -522,18 +564,25 @@ export async function readOverview(options: {
         : null;
       const types = setup?.types ?? (await publishedTypes(db, churchId, rights));
       const names = new Map(types.map((type) => [type.id, type.name]));
-      const records = await overviewRows({
+      const rows = await overviewRows({
         ...scope,
-        period: range,
+        period,
+        range,
+        coordinatorId,
         instant: calendar.instant,
-        canViewDrafts,
       });
-      const stats =
-        rights.canViewTeam && coordinatorId
-          ? await teamStats({ ...scope, records, period, coordinatorId })
-          : undefined;
+      const records = rows.filter((row) => row.date >= range.from && row.date <= range.to);
+      const stats = coordinatorId
+        ? await teamStats({
+            ...scope,
+            records: rows,
+            matrixIds: new Set(records.map((row) => row.id)),
+            period,
+            coordinatorId,
+          })
+        : undefined;
       const { views, lineups } = await savedPresets(scope, {
-        userId: options.userId ?? coordinatorId,
+        userId: options.userId ?? options.coordinatorId,
         teams: stats?.team.lineupTeams,
       });
       const plans = records.map(

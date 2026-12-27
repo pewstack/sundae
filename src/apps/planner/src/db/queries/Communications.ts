@@ -60,6 +60,47 @@ function directory(data: Audience, actor: Account) {
   return teams;
 }
 
+async function readInbox(
+  scope: ChurchScope,
+  options: { data: Audience; person: Account; teamId?: string },
+) {
+  const { data, person, teamId } = options;
+  const limit = 60;
+  const now = Date.now();
+  const inbox: Communications['inbox'] = [];
+  let before: string | undefined;
+  do {
+    // Keep the cursor in PostgreSQL so timestamps retain their full precision.
+    const cursor = before
+      ? sql`(${notice.createdAt}, ${notice.id}) < (
+          SELECT ${notice.createdAt}, ${notice.id} FROM ${notice} WHERE ${notice.id} = ${before}
+        )`
+      : undefined;
+    // oxlint-disable-next-line no-await-in-loop -- Fetch older rows only if notices were hidden.
+    const items = await scope.db
+      .select()
+      .from(notice)
+      .where(
+        and(
+          eq(notice.churchId, scope.churchId),
+          eq(notice.userId, person.userId),
+          eq(notice.membership, person.membership),
+          teamId
+            ? sql`${notice.scope}->>'teamId' = ${teamId} AND ${notice.content}->>'kind' = 'chat'`
+            : undefined,
+          cursor,
+        ),
+      )
+      .orderBy(desc(notice.createdAt), desc(notice.id))
+      .limit(limit);
+    // oxlint-disable-next-line no-await-in-loop -- Visibility determines whether another page is needed.
+    const visible = await visibleNotices(scope, { data, person, items, now });
+    inbox.push(...visible.map(({ entry }) => entry));
+    before = items.length === limit ? items.at(-1)?.id : undefined;
+  } while (before && inbox.length < limit);
+  return inbox.slice(0, limit);
+}
+
 export async function readCommunications(
   options: Options & { locale: string; teamId?: string },
 ): Promise<Communications | null> {
@@ -75,22 +116,7 @@ export async function readCommunications(
       if (!person || (teamId && !member(data, teamId, userId))) {
         return null;
       }
-      const items = await db
-        .select()
-        .from(notice)
-        .where(
-          and(
-            eq(notice.churchId, churchId),
-            eq(notice.userId, userId),
-            eq(notice.membership, person.membership),
-            teamId
-              ? sql`${notice.scope}->>'teamId' = ${teamId} AND ${notice.content}->>'kind' = 'chat'`
-              : undefined,
-          ),
-        )
-        .orderBy(desc(notice.createdAt), desc(notice.id))
-        .limit(60);
-      const visible = await visibleNotices(scope, { data, person, items, now: Date.now() });
+      const inbox = await readInbox(scope, { data, person, teamId });
       const devices = await db
         .select({ id: device.id })
         .from(device)
@@ -102,7 +128,7 @@ export async function readCommunications(
           ),
         );
       return {
-        inbox: visible.map(({ entry }) => entry),
+        inbox,
         deviceCount: devices.length,
         preferences: (await preferences(scope, person)) ?? defaults(locale),
         teams: directory(data, person),

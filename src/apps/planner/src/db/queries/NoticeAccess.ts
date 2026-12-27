@@ -332,10 +332,8 @@ export async function visibleNotices(
     : [];
   const visible: { entry: InboxEntry; superseded?: Reference[] }[] = [];
   for (const item of items) {
-    if (
-      item.scope.offerId &&
-      !current.some((offer) => !offer.blocked && offer.offerId === item.scope.offerId)
-    ) {
+    const offer = item.scope.offerId && current.find((row) => row.offerId === item.scope.offerId);
+    if (item.scope.offerId && (!offer || offer.blocked)) {
       continue;
     }
     const permitted = permittedNotice({ ...options, item, slots });
@@ -371,6 +369,8 @@ export async function visibleNotices(
     }
     const entry = {
       ...content,
+      // A replacement can take only starts that have not yet begun.
+      ...(offer && { dates: mailingDates([{ row: offer, times: offer.times }]) }),
       id: item.id,
       createdAt: item.createdAt.toISOString(),
       teamId,

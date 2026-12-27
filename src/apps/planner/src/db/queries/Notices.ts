@@ -186,7 +186,7 @@ async function storeNotices(scope: ChurchScope, records: (typeof notice.$inferIn
          )))
     from ${outbox} where ${outbox.noticeId} = ${notice.id}
   )`;
-  // A gap can return under the same rule after the original alert was superseded.
+  // A vacancy can reopen or a cancelled service can return under the same rule.
   const currentVersion = sql`(${notice.scope}->>'ruleVersion')::int`;
   const incomingVersion = sql`(excluded.scope->>'ruleVersion')::int`;
   const saved = await insert
@@ -198,8 +198,7 @@ async function storeNotices(scope: ChurchScope, records: (typeof notice.$inferIn
         createdAt: sql`case when ${retired} then excluded.created_at else ${notice.createdAt} end`,
       },
       setWhere: sql`${currentVersion} < ${incomingVersion} or (
-        ${currentVersion} = ${incomingVersion}
-        and excluded.content->>'kind' in ('unfilled', 'unconfirmed') and ${retired}
+        ${currentVersion} = ${incomingVersion} and ${retired}
       )`,
     })
     .returning(fields);
