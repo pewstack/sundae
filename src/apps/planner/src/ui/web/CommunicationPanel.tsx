@@ -241,13 +241,8 @@ function Entries(props: { entries: InboxEntry[]; onPlan: Props['onPlan'] }) {
                 {t(duty.kind)} · {duty.start} · {t('minutes', { count: duty.minutes })}
               </span>
             ))}
-            {entry.changes?.length ? (
-              <span>
-                {entry.changes.map((key) => t(key === 'key' ? 'song_key' : key)).join(' · ')}
-              </span>
-            ) : null}
             {entry.body && <p className="whitespace-pre-wrap">{entry.body}</p>}
-            {planId && (leader || entry.kind === 'publication') && (
+            {planId && leader && (
               <Button
                 className="justify-self-start"
                 variant="link"
@@ -256,11 +251,11 @@ function Entries(props: { entries: InboxEntry[]; onPlan: Props['onPlan'] }) {
                     tab: 'upcoming',
                     page: 0,
                     plan: planId,
-                    ...(leader ? { panel: 'teams' as const } : { published: true }),
+                    panel: 'teams',
                   });
                 }}
               >
-                {t(leader ? 'teams_tab' : 'view_published')}
+                {t('teams_tab')}
               </Button>
             )}
           </li>

@@ -42,9 +42,8 @@ export type LiveBoard = {
     messages: LiveMessage[];
     cues?: string[];
     nextCues?: string[];
-    publishedAt: number;
     startedAt?: number;
-    republished: boolean;
+    orderChanged: boolean;
   };
 };
 

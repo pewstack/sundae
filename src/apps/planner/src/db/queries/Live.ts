@@ -14,9 +14,9 @@ import { applyCommand, endRun, liveBoard, prepareRun } from '../../Live';
 import type { Run } from '../../Live';
 import { permitsType } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
-import { plannerLiveTable as live, plannerPublicationTable as publication } from '../index';
+import { plannerLiveTable as live, plannerPlanTable as plan } from '../index';
 import { currentRights, planFilter } from './Access';
-import { starts } from './Starts';
+import { serviceStarts } from './Slots';
 import type { ChurchScope } from './Volunteers';
 import { roster } from './Volunteers';
 
@@ -51,15 +51,14 @@ const change = request.extend({
 
 const databaseTime =
   sql<number>`floor(1000 * extract(epoch from clock_timestamp()))::bigint`.mapWith(Number);
-const clocks = starts(publication);
 
 function visible(options: Scope) {
   return and(
-    eq(publication.churchId, options.churchId),
-    eq(publication.id, options.planId),
-    planFilter(publication, options.rights),
-    eq(publication.archived, false),
-    eq(publication.cancelled, false),
+    eq(plan.churchId, options.churchId),
+    eq(plan.id, options.planId),
+    planFilter(options.rights),
+    eq(plan.archived, false),
+    eq(plan.cancelled, false),
   );
 }
 
@@ -74,6 +73,9 @@ function runKey(options: Pick<Scope, 'churchId' | 'planId'>, time: LiveTime) {
 
 function visibleRun(rights: PlannerRights) {
   const ids = rights.restriction?.serviceTypeIds;
+  if (ids?.length === 0) {
+    return sql`false`;
+  }
   return ids
     ? sql`(${live.revision} IS NULL OR ${live.run}->>'serviceTypeId' IN ${ids})`
     : undefined;
@@ -81,15 +83,15 @@ function visibleRun(rights: PlannerRights) {
 
 export async function liveSlots(
   scope: ChurchScope & { backstage: boolean; rights: PlannerRights },
-  approved: {
-    record: typeof publication.$inferSelect;
+  input: {
+    record: Pick<typeof plan.$inferSelect, 'id' | 'times' | 'timezone'>;
     starts: Record<string, number>;
   },
 ): Promise<LiveSlot[]> {
-  const { record } = approved;
+  const { record, starts: scheduled } = input;
   const slots = record.times
     .flatMap(({ id, label, kind }) => {
-      const start = approved.starts[id];
+      const start = scheduled[id];
       return kind === 'service' && start !== undefined
         ? [{ serviceId: id, start, label, timezone: record.timezone }]
         : [];
@@ -112,7 +114,7 @@ export async function liveSlots(
   return [
     ...slots,
     ...earlier
-      .filter((row) => row.start !== approved.starts[row.serviceId])
+      .filter((row) => row.start !== scheduled[row.serviceId])
       .map((row) => ({ ...row, label: '', previous: true })),
   ];
 }
@@ -137,20 +139,19 @@ export async function readLive(
   }
   const canDirect = backstage && rights.canDirect && actor.rights.canDirect;
   // Skip both large JSON values on unchanged polls. Resolve access before honoring any stamp.
-  const stamp = sql<string>`${publication.version}::text || '.' || coalesce(${live.revision}, '') || ${`.${serviceId}.${start}.${options.audience}.${canDirect}`}`;
+  const stamp = sql<string>`${plan.version}::text || '.' || coalesce(${live.revision}, '') || ${`.${serviceId}.${start}.${options.audience}.${canDirect}`}`;
   const changed = sql`${stamp} <> ${known ?? ''}`;
   const [row] = await db
     .select({
       now: databaseTime,
       stamp,
-      version: publication.version,
-      timezone: publication.timezone,
-      publishedAt: publication.publishedAt,
-      scheduled: sql<boolean>`coalesce((${clocks}->>${serviceId}::text)::numeric = ${start}, false)`,
+      version: plan.version,
+      timezone: plan.timezone,
+      scheduled: sql<boolean>`coalesce((${serviceStarts}->>${serviceId}::text)::numeric = ${start}, false)`,
       run: sql<Run | null>`case when ${changed} then ${live.run} end`,
-      order: sql<ServiceOrder | null>`case when ${live.revision} is null and ${changed} then ${publication.order} end`,
+      order: sql<ServiceOrder | null>`case when ${changed} and (${live.revision} is null or ${backstage}) then ${plan.order} end`,
     })
-    .from(publication)
+    .from(plan)
     .leftJoin(live, runKey(options, parsed.data))
     .where(and(visible({ ...options, rights: actor.rights }), visibleRun(actor.rights)));
   if (!row || (!row.scheduled && !backstage)) {
@@ -160,14 +161,15 @@ export async function readLive(
   if (row.stamp === known) {
     return sync;
   }
-  const run =
-    row.run ?? (row.scheduled && row.order && prepareRun({ ...row, order: row.order, serviceId }));
+  const planned =
+    row.scheduled && row.order ? prepareRun({ ...row, order: row.order, serviceId }) : undefined;
+  const run = row.run ?? planned;
   if (!run || (!row.scheduled && run.status !== 'ended')) {
     return null;
   }
   return {
     ...sync,
-    board: liveBoard(run, { userId, device, backstage, canDirect, publishedAt: row.publishedAt }),
+    board: liveBoard(run, { userId, device, backstage, canDirect, planned }),
   };
 }
 
@@ -189,25 +191,24 @@ export async function changeLive(
   }
   const { serviceId, start, device, token, command } = parsed.data;
   return await options.db.transaction(async (db) => {
-    // Share the publication lock with completion, cancellation and republishing, even on first start.
-    const [approved] = await db
+    // Serialize even the first start with edits, cancellation and completion.
+    const [record] = await db
       .select({
-        clocks,
-        serviceTypeId: publication.serviceTypeId,
-        order: command.type === 'start' ? publication.order : sql<null>`null`,
-        version: publication.version,
-        timezone: publication.timezone,
-        publishedAt: publication.publishedAt,
+        clocks: serviceStarts,
+        serviceTypeId: plan.serviceTypeId,
+        order: command.type === 'start' ? plan.order : sql<null>`null`,
+        version: plan.version,
+        timezone: plan.timezone,
       })
-      .from(publication)
+      .from(plan)
       .where(visible({ ...options, rights: await currentRights({ ...options, db }) }))
       .for('update');
-    if (!approved || approved.clocks[serviceId] !== start) {
+    if (!record || record.clocks[serviceId] !== start) {
       return 'unavailable';
     }
     const accounts = await roster({ db, churchId, lock: 'assignment' }, [userId]);
     const account = accounts.get(userId);
-    if (!account?.rights.canViewBackstage || !permitsType(account.rights, approved.serviceTypeId)) {
+    if (!account?.rights.canViewBackstage || !permitsType(account.rights, record.serviceTypeId)) {
       return 'unavailable';
     }
     const actor = {
@@ -224,8 +225,7 @@ export async function changeLive(
       return 'unavailable';
     }
     const run =
-      saved?.run ??
-      (approved.order && prepareRun({ ...approved, order: approved.order, serviceId }));
+      saved?.run ?? (record.order && prepareRun({ ...record, order: record.order, serviceId }));
     if (!run || run.token !== token) {
       return 'conflict';
     }
@@ -234,7 +234,7 @@ export async function changeLive(
       return result;
     }
     const values = {
-      run: { ...run, serviceTypeId: run.serviceTypeId ?? approved.serviceTypeId },
+      run: { ...run, serviceTypeId: run.serviceTypeId ?? record.serviceTypeId },
       revision: crypto.randomUUID(),
     };
     await db
@@ -248,7 +248,7 @@ export async function changeLive(
   });
 }
 
-// The caller holds the publication lock. An order-only republish keeps the frozen run intact.
+// The caller holds the plan lock. Order edits leave running services intact.
 export async function closeRemovedRuns(scope: ChurchScope, planId: string) {
   const rows = await scope.db
     .select({
@@ -257,17 +257,14 @@ export async function closeRemovedRuns(scope: ChurchScope, planId: string) {
       serviceId: live.serviceId,
     })
     .from(live)
-    .innerJoin(
-      publication,
-      and(eq(live.planId, publication.id), eq(live.churchId, publication.churchId)),
-    )
+    .innerJoin(plan, and(eq(live.planId, plan.id), eq(live.churchId, plan.churchId)))
     .where(
       and(
         eq(live.churchId, scope.churchId),
         eq(live.planId, planId),
         sql`${live.run}->>'status' <> 'ended'`,
-        sql`(${publication.cancelled} or ${publication.archived} or
-      (${clocks}->>${live.serviceId})::numeric is distinct from ${live.start})`,
+        sql`(${plan.cancelled} or ${plan.archived} or
+      (${serviceStarts}->>${live.serviceId})::numeric is distinct from ${live.start})`,
       ),
     );
   if (rows.length) {

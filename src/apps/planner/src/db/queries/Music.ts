@@ -5,13 +5,8 @@ import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { PlanSource, PlannerChange, ReviewedPosition, ServiceOrder } from '../../contracts';
 import { maxItems, newItem, orderedItems, revisionIds, withoutChartDetails } from '../../Order';
-import { staffingOnly } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
-import {
-  plannerPlanTable as plan,
-  plannerPublicationTable as publication,
-  plannerServiceTypeTable as service,
-} from '../index';
+import { plannerPlanTable as plan, plannerServiceTypeTable as service } from '../index';
 import { currentRights, planFilter } from './Access';
 import { warningsChanged } from './ReadSchedule';
 
@@ -28,40 +23,29 @@ export async function planStatus(
   options: Access & { reviewedWarnings?: ReviewedPosition[]; serviceTypeVersion?: number },
 ) {
   const { db, churchId, rights, target, coordinatorId, reviewedWarnings } = options;
-  const published = target.source === 'published';
-  if (!rights.canRead || (!published && !rights.canViewDrafts)) {
+  if (!rights.canRead) {
     return null;
   }
-  const source = published ? publication : plan;
+  const access = await currentRights(options);
   const [record] = await db
     .select({
-      version: source.version,
-      archived: source.archived,
-      cancelled: source.cancelled,
+      version: plan.version,
+      archived: plan.archived,
+      cancelled: plan.cancelled,
       serviceTypeVersion: service.version,
     })
-    .from(source)
-    .leftJoin(
-      service,
-      and(eq(service.churchId, source.churchId), eq(service.id, source.serviceTypeId)),
-    )
-    .where(
-      and(
-        eq(source.churchId, churchId),
-        planFilter(source, await currentRights(options)),
-        eq(source.id, target.id),
-      ),
-    );
-  if (!record || (published && record.archived)) {
+    .from(plan)
+    .leftJoin(service, and(eq(service.churchId, plan.churchId), eq(service.id, plan.serviceTypeId)))
+    .where(and(eq(plan.churchId, churchId), planFilter(access), eq(plan.id, target.id)));
+  if (!record || (record.archived && !access.canViewArchives)) {
     return null;
   }
-  // Recurring files can change without an edit to this draft.
+  // Recurring files can change without an edit to this plan.
   let changed =
     record.version !== target.version ||
-    (!published &&
-      options.serviceTypeVersion !== undefined &&
+    (options.serviceTypeVersion !== undefined &&
       options.serviceTypeVersion !== record.serviceTypeVersion);
-  if (!changed && !published && coordinatorId && reviewedWarnings) {
+  if (!changed && coordinatorId && reviewedWarnings) {
     changed = await warningsChanged(
       { db, churchId, userId: coordinatorId, planId: target.id },
       reviewedWarnings,
@@ -81,25 +65,20 @@ export async function planStatus(
  */
 export async function readPlannerMusic(options: Access & { previewId?: string }) {
   const { db, churchId, songs, target } = options;
-  const published = target.source === 'published';
-  if (!options.rights.canRead || (!published && !options.rights.canViewDrafts) || !songs) {
+  if (!options.rights.canRead || !songs) {
     return null;
   }
-  if (!published && staffingOnly(options.rights)) {
-    return null;
-  }
-  const source = published ? publication : plan;
   const [record] = await db
-    .select({ order: source.order })
-    .from(source)
+    .select({ order: plan.order })
+    .from(plan)
     .where(
       and(
-        eq(source.churchId, churchId),
-        planFilter(source, await currentRights(options)),
-        eq(source.id, target.id),
-        eq(source.version, target.version),
-        eq(source.archived, false),
-        eq(source.cancelled, false),
+        eq(plan.churchId, churchId),
+        planFilter(await currentRights(options)),
+        eq(plan.id, target.id),
+        eq(plan.version, target.version),
+        eq(plan.archived, false),
+        eq(plan.cancelled, false),
       ),
     );
   if (!record) {
@@ -142,6 +121,17 @@ export async function validPins(
   const library = await libraryPins(scope, candidates);
   const revisions = new Map(library.map((row) => [row.revisionId, row]));
   if (!scope.songs) {
+    // An editor without Songs cannot discard details they could not review.
+    const retained = new Map(orders.next.items.map((item) => [item.id, item.revisionId]));
+    if (
+      orders.current.items.some(
+        (item) =>
+          (item.sequence ?? item.recording ?? item.resource) &&
+          retained.get(item.id) !== item.revisionId,
+      )
+    ) {
+      return false;
+    }
     for (const item of orders.next.items) {
       if (item.sequence || item.recording || item.resource) {
         return false;

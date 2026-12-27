@@ -27,6 +27,7 @@ import french from '../../locales/fr.json';
 import { serviceSummary } from '../../MultiWeek';
 import { newItem } from '../../Order';
 import { plannerRights } from '../../permissions';
+import type { PlannerRights } from '../../permissions';
 import { blankDraft, newPlan } from './DraftFixture';
 import type { Library } from './MediaLibrary';
 import { OverviewWorkspace } from './OverviewWorkspace';
@@ -98,8 +99,7 @@ function workspace(
   options: {
     workspaceKey?: string;
     canEdit?: boolean;
-    canPublish?: boolean;
-    publishedDraft?: boolean;
+    rights?: PlannerRights;
     adjacent?: PlannerSnapshot['adjacent'];
     music?: PlannerActions['music'];
     musicSuspended?: boolean;
@@ -111,9 +111,8 @@ function workspace(
     songLink?: (arrangementId: string) => string;
     leaders?: PlannerSnapshot['leaders'];
     onRefresh?: () => void;
+    subscribeToChanges?: (verify: () => void) => () => void;
     locale?: 'en' | 'fr';
-    requiresSongsToPublish?: boolean;
-    serviceTypeVersion?: number;
     plan?: Plan;
     hasNext?: boolean;
     view?: PlannerView;
@@ -142,11 +141,7 @@ function workspace(
         workspaceKey={workspaceKey}
         library={options.library}
         churchName={workspaceKey}
-        rights={
-          canEdit
-            ? { ...admin, canPublish: options.canPublish ?? true }
-            : plannerRights({ 'planner.plans': ['read'] })
-        }
+        rights={options.rights ?? (canEdit ? admin : plannerRights({ 'planner.plans': ['read'] }))}
         view={view}
         snapshot={{
           active: options.plan ?? active,
@@ -159,21 +154,7 @@ function workspace(
           musicSuspended: options.musicSuspended,
           leaders: options.leaders,
           adjacent: options.adjacent,
-          pendingChanges: view.published ? undefined : [{ kind: 'first' }],
-          publication:
-            view.published || options.publishedDraft
-              ? {
-                  author: 'Sam',
-                  publishedAt: '2026-03-01T10:00:00Z',
-                  serviceName: service.name,
-                  changes: [{ kind: 'first' }],
-                }
-              : undefined,
-          requiresSongsToPublish: options.requiresSongsToPublish,
-          types: [
-            { ...service, version: options.serviceTypeVersion ?? service.version },
-            { ...service, id: 'evening', name: 'Evening' },
-          ],
+          types: [service, { ...service, id: 'evening', name: 'Evening' }],
           timezone: 'UTC',
           plans: !view.plan && options.plan ? [{ ...options.plan, services: [service.time] }] : [],
           hasNext: options.hasNext ?? false,
@@ -189,7 +170,8 @@ function workspace(
           music: options.music,
         }}
         songLink={options.songLink}
-        getMemberLink={() => ''}
+        getMemberLink={({ plan, serviceId }) => ['/planner', plan, serviceId].join('/')}
+        subscribeToChanges={options.subscribeToChanges}
         onNavigate={options.onNavigate ?? vi.fn<(view: PlannerView) => void>()}
         onOverview={handleOverview}
         onRefresh={options.onRefresh ?? vi.fn<() => void>()}
@@ -202,7 +184,6 @@ function workspace(
 async function editSchedule(options: {
   change: PlannerActions['change'];
   previewReschedule: PlannerActions['previewReschedule'];
-  publishedDraft?: boolean;
 }) {
   const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
   const screen = await render(workspace(verify, { plan: sunday, ...options }));
@@ -251,13 +232,13 @@ describe(OverviewWorkspace, () => {
     await button('Review dates').click();
     const theme = page.getByRole('textbox', { name: 'Theme' });
     await theme.fill('Exodus');
-    await button('Create drafts').click();
+    await button('Create plans').click();
     await screen.rerender(overview('2027-05-10', '2027-06-06'));
     await expect.element(theme).toBeDisabled();
     creation.resolve('failed');
     await expect.element(theme).toBeEnabled();
     await expect.element(theme).toHaveValue('Exodus');
-    await button('Create drafts').click();
+    await button('Create plans').click();
     expect(batch.mock.calls[2]).toStrictEqual(batch.mock.calls[1]);
     expect(period).toHaveBeenCalledWith(
       { from: sunday.date, to: sunday.date, serviceTypeId: service.id },
@@ -266,7 +247,7 @@ describe(OverviewWorkspace, () => {
     );
   });
 
-  it('links each published time to its own service', async () => {
+  it('links each time to its own service', async () => {
     const times = [...active.times, late];
     const services = times.map((slot) => serviceSummary({ slot, items: [], music: false }));
     await render(
@@ -283,28 +264,94 @@ describe(OverviewWorkspace, () => {
           }}
           onColumn={vi.fn<() => void>()}
           onPeriod={vi.fn<() => void>()}
-          planLink={(view) =>
-            [view.published ? '/published' : '/draft', view.plan, view.serviceId].join('/')
-          }
+          planLink={(view) => ['/planner', view.plan, view.serviceId].join('/')}
         />
       </IntlProvider>,
     );
     await expect
       .element(page.getByRole('link', { name: /11:30/u }))
-      .toHaveAttribute('href', `/published/${active.id}/late`);
+      .toHaveAttribute('href', `/planner/${active.id}/late`);
   });
 });
 
 describe(PlannerWorkspace, () => {
-  it('opens the publication review from Agenda only for publishers', async () => {
+  it('refreshes a changed plan on focus and preserves unsaved edits', async () => {
+    const verify = vi
+      .fn<PlannerActions['verify']>()
+      .mockResolvedValue({ ...verified, changed: true });
+    const onRefresh = vi.fn<() => void>();
+    const screen = await render(workspace(verify, { onRefresh }));
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => onRefresh.mock.calls.length).toBe(1);
+
+    await screen.rerender(workspace(verify, { onRefresh, plan: { ...active, version: 4 } }));
+    await button('Edit target length').click();
+    const length = page.getByRole('spinbutton', { name: /Target length/u });
+    await length.fill('45');
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(page.getByText(messages.Planner.version_changed)).toBeVisible();
+    await expect.element(length).toHaveValue(45);
+    expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { target: 'list', plan: undefined },
+    { target: 'detail', plan: active.id },
+  ])('refreshes the $target after a verified signal without a version bump', async ({ plan }) => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
-    const view = { tab: 'upcoming', page: 0, plan: active.id, panel: 'review' } as const;
-    const screen = await render(workspace(verify, { view }));
-    await expect.element(page.getByRole('region', { name: 'Review changes' })).toBeVisible();
-    await screen.rerender(workspace(verify, { view, workspaceKey: 'limited', canPublish: false }));
-    await expect
-      .element(page.getByRole('region', { name: 'Review changes' }))
-      .not.toBeInTheDocument();
+    const onRefresh = vi.fn<() => void>();
+    const signals = new EventTarget();
+    const subscribeToChanges = (check: () => void) => {
+      signals.addEventListener('change', check);
+      return () => {
+        signals.removeEventListener('change', check);
+      };
+    };
+    await render(
+      workspace(verify, {
+        view: { tab: 'upcoming', page: 0, plan },
+        subscribeToChanges,
+        onRefresh,
+      }),
+    );
+    signals.dispatchEvent(new Event('change'));
+    await expect.poll(() => onRefresh.mock.calls.length).toBe(1);
+    expect(verify).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Stage open when verification detects a newer order', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const onRefresh = vi.fn<() => void>();
+    await render(workspace(verify, { plan: sunday, onRefresh }));
+    await page.getByRole('tab', { name: 'Music' }).click();
+    await button('Stage mode').click();
+    const stage = page.getByRole('dialog');
+    await expect.element(stage).toBeVisible();
+    verify.mockResolvedValue({ ...verified, changed: true });
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(stage.getByText(messages.Planner.version_changed)).toBeVisible();
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('returns to services after archiving without archive read access', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
+    const onNavigate = vi.fn<(view: PlannerView) => void>();
+    const rights = plannerRights({ 'planner.plans': ['read'], 'planner.status': ['write'] });
+    await render(workspace(verify, { rights, change, onNavigate }));
+    await button('More actions').click();
+    await button('Archive plan').click();
+    await page
+      .getByRole('dialog', { name: 'Archive plan' })
+      .getByRole('button', { name: 'Archive plan' })
+      .click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      type: 'archive',
+      id: active.id,
+      version: active.version,
+      archived: true,
+    });
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith({ tab: 'upcoming', page: 0 });
   });
 
   it('opens only the selected plan and returns keyboard focus to its list row', async () => {
@@ -327,7 +374,6 @@ describe(PlannerWorkspace, () => {
     expect(onNavigate).toHaveBeenLastCalledWith({
       ...list,
       focusPlanId: sunday.id,
-      published: false,
     });
     await screen.rerender(workspace(verify, options));
     await expect.element(row).toHaveFocus();
@@ -345,7 +391,6 @@ describe(PlannerWorkspace, () => {
       page: 1,
       plan: sunday.id,
       serviceId: 'early',
-      published: true,
     } as const;
     const adjacent = {
       previous: { id: 'previous', title: sunday.title, date: '2027-05-02' },
@@ -427,7 +472,7 @@ describe(PlannerWorkspace, () => {
         await button('More actions').click();
         await button('Edit plan').click();
         await page.getByLabelText('Length (min)').fill(String(minutes));
-        await button('Save draft').click();
+        await button('Save changes').click();
         expect(onNavigate.mock.calls[0]?.[0]).toMatchObject({ plan: plan.id, tab });
       } finally {
         vi.useRealTimers();
@@ -464,7 +509,7 @@ describe(PlannerWorkspace, () => {
     await page.getByRole('button', { name: 'Edit plan' }).click();
     const input = page.getByLabelText(label);
     await (field === 'date' ? input.fill(value) : input.selectOptions(value));
-    await page.getByRole('button', { name: 'Save draft' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
     expect(change.mock.calls[0]?.[0]).toMatchObject({ type: 'plan', plan: { [field]: value } });
     const next = onNavigate.mock.calls[0]?.[0];
     expect(next).toMatchObject({ plan: sunday.id, returnTo: view.returnTo });
@@ -516,10 +561,10 @@ describe(PlannerWorkspace, () => {
               ],
             }),
         );
-      await editSchedule({ change, previewReschedule, publishedDraft: true });
+      await editSchedule({ change, previewReschedule });
       const time = page.getByRole('dialog').getByLabelText('Service time', { exact: true }).first();
       await time.fill('11:30');
-      await button('Save draft').click();
+      await button('Save changes').click();
       const review = page.getByRole('dialog', { name: 'Review time change' });
       await expect
         .element(review.getByRole('heading', { name: 'Review time change' }))
@@ -529,9 +574,6 @@ describe(PlannerWorkspace, () => {
       await expect.element(review.getByText('09:00 start stays the same')).toBeVisible();
       await expect.element(review.getByText('09:00 only')).toBeVisible();
       await expect.element(review.getByText('Request a new reply · 1')).toBeVisible();
-      await expect
-        .element(review.getByText(messages.Planner.published_order_unchanged))
-        .toBeVisible();
       const kept = review.getByText('Keep existing replies · 1');
       await expect.element(review.getByText('Jo', { exact: true })).not.toBeVisible();
       kept.element().closest('summary')?.focus();
@@ -544,7 +586,7 @@ describe(PlannerWorkspace, () => {
       await button('Back').click();
       await expect.element(time).toHaveValue('11:30');
       expect(change).toHaveBeenCalledOnce();
-      await button('Save draft').click();
+      await button('Save changes').click();
       expect(previewReschedule).toHaveBeenCalledTimes(2);
       await button('Review 1 request').click();
       expect(change).toHaveBeenCalledTimes(2);
@@ -582,7 +624,7 @@ describe(PlannerWorkspace, () => {
           }),
       });
       await page.getByLabelText('Venue').fill('Chapel');
-      await button('Save draft').click();
+      await button('Save changes').click();
       await expect.element(page.getByText('Chapel')).toBeVisible();
       await expect.element(page.getByText('Availability conflict')).toBeVisible();
       await expect.element(page.getByText('Overlapping assignment')).toBeVisible();
@@ -629,7 +671,7 @@ describe(PlannerWorkspace, () => {
           }),
       });
       await page.getByLabelText('Venue').fill('Chapel');
-      await button('Save draft').click();
+      await button('Save changes').click();
       await button('Review 1 request').click();
       await expect.element(page.getByText('Private volunteer')).toBeVisible();
       const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
@@ -658,8 +700,7 @@ describe(PlannerWorkspace, () => {
           }),
       });
       await page.getByLabelText('Venue').fill('Chapel');
-      await button('Save draft').click();
-      await expect.element(page.getByText(messages.Planner.order_stays_draft)).toBeVisible();
+      await button('Save changes').click();
       await expect.element(page.getByText('No notification · 1')).toBeVisible();
       await button('Save without notifying').click();
       expect(change).toHaveBeenLastCalledWith(
@@ -691,7 +732,7 @@ describe(PlannerWorkspace, () => {
       await page.getByLabelText('Service date').fill('2027-05-16');
       await page.getByLabelText('Service time zone').selectOptions('UTC');
       await page.getByLabelText('Rehearsal', { exact: true }).fill('19:45');
-      await button('Save draft').click();
+      await button('Save changes').click();
       const review = page.getByRole('dialog', { name: 'Review time change' });
       await expect.element(review.getByText('Sunday, May 9, 2027')).toBeVisible();
       await expect.element(review.getByText('Sunday, May 16, 2027')).toBeVisible();
@@ -735,7 +776,7 @@ describe(PlannerWorkspace, () => {
     );
     await screen.rerender(
       workspace(verify, {
-        view: { tab: 'past', page: 1, plan: active.id, panel: 'music', published: true },
+        view: { tab: 'past', page: 1, plan: active.id, panel: 'music' },
         canEdit: false,
       }),
     );
@@ -819,7 +860,7 @@ describe(PlannerWorkspace, () => {
     await expect.element(notes).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('limits staffing and draft controls to authorized panels', async () => {
+  it('limits staffing and editing controls to authorized panels', async () => {
     await page.viewport(1440, 960);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const schedule = vi.fn<ScheduleAction>();
@@ -831,13 +872,13 @@ describe(PlannerWorkspace, () => {
         { ...position, id: 'three', name: 'Bass', status: 'assigned' },
       ],
     };
-    const options = { plan: sunday, canPublish: false, team, publishedDraft: true };
+    const options = { plan: sunday, team };
     const screen = await render(workspace(verify, options));
     const teams = page.getByRole('tab', { name: 'Teams' });
     const coverage = page.getByRole('button', { name: /1 of 3 confirmed/u });
     await expect.element(teams).not.toBeInTheDocument();
     await expect.element(coverage).not.toBeInTheDocument();
-    await expect.element(page.getByText('Unpublished changes')).toBeVisible();
+    await expect.element(button('Share plan')).toBeVisible();
     await screen.rerender(workspace(verify, { ...options, schedule }));
     await expect.element(coverage).toHaveTextContent('1 open');
     await coverage.click();
@@ -845,28 +886,15 @@ describe(PlannerWorkspace, () => {
     await expect
       .element(page.getByRole('button', { name: 'Add position', exact: true }))
       .toBeVisible();
-    const preview = page.getByRole('button', { name: 'Member preview' });
-    await preview.click();
-    await expect.element(page.getByRole('region', { name: 'Review changes' })).toHaveFocus();
-    await expect.element(teams).not.toBeInTheDocument();
-    await expect.element(coverage).not.toBeInTheDocument();
-    await expect.element(page.getByRole('button', { name: 'Add item' })).not.toBeInTheDocument();
-    await expect
-      .element(page.getByRole('button', { name: 'Publish plan' }))
-      .not.toBeInTheDocument();
-    await expect
-      .element(page.getByRole('tab', { name: 'Order' }))
-      .toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('button', { name: 'Back to draft' }).click();
-    await expect.element(preview).toHaveFocus();
-    const view = { tab: 'upcoming', page: 0, published: true, plan: sunday.id } as const;
+    await page.getByRole('tab', { name: 'Order' }).click();
+    const view = { tab: 'upcoming', page: 0, plan: sunday.id } as const;
     await screen.rerender(workspace(verify, { ...options, schedule, view, canEdit: false }));
     await expect.element(teams).not.toBeInTheDocument();
     await expect.element(coverage).not.toBeInTheDocument();
     await expect
       .element(page.getByRole('button', { name: 'More actions' }))
       .not.toBeInTheDocument();
-    await expect.element(page.getByRole('button', { name: 'Open draft' })).not.toBeInTheDocument();
+    await expect.element(button('Add item')).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Share plan' })).toBeVisible();
     await expect.element(page.getByRole('tab', { name: 'Music' })).toBeVisible();
     expect(schedule).not.toHaveBeenCalled();
@@ -945,6 +973,34 @@ describe(PlannerWorkspace, () => {
     await expect.element(columns).toHaveFocus();
   });
 
+  it('shares the saved schedule and service link without private notes or rehearsal calls', async () => {
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const extraNotes: PlannerSnapshot['extraNotes'] = [
+      {
+        category: 'Production',
+        categoryId: 'production',
+        id: '1',
+        audience: 'private',
+        text: 'Coordinator reminder',
+      },
+    ];
+    const view = { tab: 'upcoming', page: 0, plan: sunday.id, serviceId: late.id } as const;
+    await render(workspace(verify, { plan: sunday, view, extraNotes }));
+    await button('Share plan').click();
+    const summary = page.getByRole('textbox', { name: 'Message for members' }).element();
+    expect(summary).toHaveValue(
+      [
+        sunday.title,
+        'May 9, 2027 · 09:00 · 11:00 · America/New York',
+        ['/planner', sunday.id, 'late'].join('/'),
+      ].join('\n'),
+    );
+    verify.mockResolvedValue(null);
+    await button('Copy link').click();
+    await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+    expect(summary).not.toBeInTheDocument();
+  });
+
   it('prints only shared and selected team notes on plans and order items', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const category = { category: 'Production', categoryId: 'production' };
@@ -1012,7 +1068,7 @@ describe(PlannerWorkspace, () => {
       version: active.version,
       order: { ...active.order, targetMinutes: 60 },
     });
-    await button('Review latest draft').click();
+    await button('Review latest plan').click();
     const plan = { ...active, version: active.version + 1 };
     await screen.rerender(workspace(verify, { plan, change, extraNotes: extraNotes.slice(1) }));
     await expect.element(target).toHaveValue(60);
@@ -1055,9 +1111,9 @@ describe(PlannerWorkspace, () => {
     await expect.element(button('Edit target length')).toBeEnabled();
   });
 
-  it('withdraws the published order before printing when verification denies access', async () => {
+  it('withdraws the order before printing when verification denies access', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(null);
-    const view = { tab: 'upcoming', page: 0, published: true, plan: sunday.id } as const;
+    const view = { tab: 'upcoming', page: 0, plan: sunday.id } as const;
     await render(workspace(verify, { view, plan: sunday, canEdit: false }));
     await page.getByRole('button', { name: 'Print full order' }).click();
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
@@ -1072,9 +1128,9 @@ describe(PlannerWorkspace, () => {
     const screen = await render(workspace(verify, { view, plan: active, onNavigate }));
     const filter = page.getByRole('combobox', { name: 'Service type' });
     filter.element().focus();
-    await userEvent.keyboard('{ArrowDown}');
+    await filter.selectOptions(service.id);
     const filtered = { ...view, page: 0, serviceTypeId: service.id };
-    expect(onNavigate).toHaveBeenCalledExactlyOnceWith({ ...filtered, published: undefined });
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith(filtered);
 
     const plan = { ...active, id: 'filtered' };
     await screen.rerender(workspace(verify, { view: filtered, plan, workspaceKey: plan.id }));
@@ -1114,25 +1170,24 @@ describe(PlannerWorkspace, () => {
   });
 
   it.each([
-    { role: 'editors', list: 'draft', canEdit: true, published: false },
-    { role: 'readers', list: 'published', canEdit: false, published: true },
-  ])('returns $role to the $list list on mobile', async ({ canEdit, published }) => {
+    { role: 'editors', canEdit: true },
+    { role: 'readers', canEdit: false },
+  ])('returns $role to the same list on mobile', async ({ canEdit }) => {
     await page.viewport(320, 720);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const onNavigate = vi.fn<(view: PlannerView) => void>();
     const list = { tab: 'past', page: 2, serviceTypeId: service.id } as const;
-    const view = { ...list, plan: active.id, serviceId: active.times[0]?.id, published: true };
+    const view = { ...list, plan: active.id, serviceId: active.times[0]?.id };
     await render(workspace(verify, { canEdit, view, onNavigate }));
     await page.getByRole('button', { name: 'Back to services' }).click();
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith({
       ...list,
       plan: undefined,
       serviceId: undefined,
-      published,
     });
   });
 
-  it('opens the linked service in Order and Music and keeps it on the draft', async () => {
+  it('keeps the linked service when switching from Order to Music', async () => {
     await page.viewport(1440, 960);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const onNavigate = vi.fn<(view: PlannerView) => void>();
@@ -1148,7 +1203,6 @@ describe(PlannerWorkspace, () => {
       page: 0,
       plan: plan.id,
       serviceId: late.id,
-      published: true,
     } as const;
     const screen = await render(workspace(verify, { plan, view, onNavigate }));
     const second = page.getByRole('button', { name: /11:30 – 11:30/u });
@@ -1157,9 +1211,7 @@ describe(PlannerWorkspace, () => {
     await page.getByRole('tab', { name: 'Music' }).click();
     const music = page.getByRole('tabpanel', { name: 'Music' });
     await expect.element(music.getByRole('button', { name: /Light/u })).toHaveTextContent('11:30');
-    await page.getByRole('button', { name: 'Open draft' }).click();
     expect(onNavigate).toHaveBeenNthCalledWith(1, { ...view, panel: 'music' }, { replace: true });
-    expect(onNavigate).toHaveBeenLastCalledWith({ ...view, panel: 'music', published: false });
 
     await screen.rerender(workspace(verify, { plan, view: { ...view, serviceId: 'removed' } }));
     const first = page.getByRole('button', { name: /10:00 –/u });
@@ -1246,7 +1298,7 @@ describe(PlannerWorkspace, () => {
     });
   });
 
-  it('shows refreshed warnings before another send at the same draft version', async () => {
+  it('shows refreshed warnings before another send at the same plan version', async () => {
     const verify = vi
       .fn<PlannerActions['verify']>()
       .mockResolvedValue({ ...verified, changed: true });
@@ -1339,7 +1391,7 @@ describe(PlannerWorkspace, () => {
     });
   });
 
-  it('waits for the saved draft before opening the order editor', async () => {
+  it('waits for the saved plan before opening the order editor', async () => {
     await page.viewport(1024, 800);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
@@ -1351,7 +1403,7 @@ describe(PlannerWorkspace, () => {
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('button', { name: 'Edit plan' }).click();
     await page.getByRole('textbox', { name: 'Notes' }).fill('Updated notes');
-    const save = page.getByRole('button', { name: 'Save draft' });
+    const save = page.getByRole('button', { name: 'Save changes' });
     await save.click();
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith(view);
 
@@ -1372,7 +1424,7 @@ describe(PlannerWorkspace, () => {
     });
   });
 
-  it('waits for the saved order before previewing and publishing it', async () => {
+  it('shows a saved order to readers after a single change', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
     const screen = await render(workspace(verify, { change }));
@@ -1392,59 +1444,11 @@ describe(PlannerWorkspace, () => {
     await expect.element(save).toBeDisabled();
     const plan = { ...active, version: active.version + 1, order };
     await screen.rerender(workspace(verify, { change, plan }));
-    await page.getByRole('button', { name: 'Member preview' }).click();
     await expect.element(page.getByText('Target 45 min')).toBeVisible();
-    await page.getByRole('button', { name: 'Publish plan' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Publish plan' }).click();
-    expect(change).toHaveBeenLastCalledWith({
-      type: 'publish',
-      id: plan.id,
-      version: plan.version,
-      serviceTypeVersion: service.version,
-      reviewedLeaders: [],
-    });
-  });
-
-  it.each([
-    { event: 'draft', version: 4, serviceTypeVersion: 1, leader: 'Jo' },
-    { event: 'service type', version: 3, serviceTypeVersion: 2, leader: 'Jo' },
-    { event: 'linked leader', version: 3, serviceTypeVersion: 1, leader: 'Sam' },
-  ])('requires another preview when the $event changes', async (update) => {
-    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
-    const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
-    const item = { ...newItem(), title: 'Welcome', positionId: 'host', leader: 'Jo' };
-    const order = { ...sunday.order, items: [item] };
-    const plan = { ...sunday, order };
-    const screen = await render(workspace(verify, { plan, change }));
-    const preview = page.getByRole('button', { name: 'Member preview' });
-    const publish = page.getByRole('button', { name: 'Publish plan' });
-    await preview.click();
-    const view = { tab: 'upcoming', page: 0, plan: plan.id, serviceId: late.id } as const;
-    await screen.rerender(workspace(verify, { plan: { ...plan }, change, view }));
-    await publish.click();
-    await expect.element(page.getByRole('dialog')).toBeVisible();
-
-    const refreshed = {
-      ...plan,
-      version: update.version,
-      order: { ...order, items: [{ ...item, leader: update.leader }] },
-    };
-    const { serviceTypeVersion } = update;
-    await screen.rerender(workspace(verify, { plan: refreshed, change, view, serviceTypeVersion }));
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    await expect.element(publish).not.toBeInTheDocument();
-    expect(change).not.toHaveBeenCalled();
-
-    await preview.click();
-    await publish.click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Publish plan' }).click();
-    expect(change).toHaveBeenCalledExactlyOnceWith({
-      type: 'publish',
-      id: plan.id,
-      version: refreshed.version,
-      serviceTypeVersion,
-      reviewedLeaders: [update.leader],
-    });
+    await screen.rerender(workspace(verify, { change, plan, canEdit: false }));
+    await expect.element(page.getByText('Target 45 min')).toBeVisible();
+    await expect.element(button('Edit target length')).not.toBeInTheDocument();
+    expect(change).toHaveBeenCalledOnce();
   });
 
   it('closes the order editor when the refreshed plan arrives before save confirmation', async () => {
@@ -1491,23 +1495,6 @@ describe(PlannerWorkspace, () => {
       version: active.version,
       order: { ...active.order, targetMinutes: 45 },
     });
-  });
-
-  it('guides publishers when the preview hides rehearsal changes', async () => {
-    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue({
-      music: false,
-      changed: false,
-    });
-    const view = await render(workspace(verify, { requiresSongsToPublish: true }));
-    await page.getByRole('button', { name: 'Member preview' }).click();
-    const warning = page.getByText(messages.Planner.songs_review_required);
-    const publish = page.getByRole('button', { name: 'Publish plan' });
-    await expect.element(warning).toBeVisible();
-    await expect.element(publish).not.toBeInTheDocument();
-
-    await view.rerender(workspace(verify, { requiresSongsToPublish: false }));
-    await expect.element(warning).not.toBeInTheDocument();
-    await expect.element(publish).toBeEnabled();
   });
 
   it('distinguishes repeated order controls by service, key and occurrence', async () => {
@@ -1674,7 +1661,7 @@ async function editReport(save: CompletionActions['save']) {
   await render(
     workspace(verify, {
       plan: sunday,
-      view: { tab: 'past', page: 0, plan: sunday.id, published: true },
+      view: { tab: 'past', page: 0, plan: sunday.id },
       completions: [{ serviceId: late.id, completed: true }],
       completion: { load, save },
     }),
@@ -1697,7 +1684,7 @@ describe('Dialog navigation', () => {
     await render(
       workspace(verify, {
         plan: sunday,
-        view: { tab: 'past', page: 0, plan: sunday.id, published: true },
+        view: { tab: 'past', page: 0, plan: sunday.id },
         completions: [{ serviceId: late.id, completed: false }],
         completion: { load, save },
       }),
@@ -1880,6 +1867,29 @@ describe('Order editing', () => {
   const key = page.getByRole('textbox', { name: 'Key' });
   const save = button('Save changes');
 
+  it('removes withdrawn attachment details without losing an edited key', async () => {
+    await page.viewport(1440, 960);
+    const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
+    const file = {
+      id: 'chart',
+      itemId: song.id,
+      filename: 'light.pdf',
+      url: '/chart',
+      contentType: 'application/pdf',
+      revision: 1,
+      size: 1024,
+    };
+    await render(workspace(verify, { plan, attachments: [file] }));
+    await first.click();
+    await key.fill('E');
+    const files = page.getByRole('button', { name: /Attachments · Light .*Occurrence 1/u });
+    await expect.element(files).toBeVisible();
+    verify.mockResolvedValue({ ...verified, changed: true, hiddenAttachmentIds: [file.id] });
+    window.dispatchEvent(new Event('focus'));
+    await expect.element(files).not.toBeInTheDocument();
+    await expect.element(key).toHaveValue('E');
+  });
+
   it('returns focus to the row after browsing or detaching its last file', async () => {
     await page.viewport(320, 720);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
@@ -1925,7 +1935,7 @@ describe('Order editing', () => {
     await page.viewport(1440, 960);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
-    const screen = await render(workspace(verify, { plan, change, publishedDraft: true }));
+    const screen = await render(workspace(verify, { plan, change }));
     const rail = button('Plan information');
     await expect.element(rail).toHaveAttribute('aria-expanded', 'true');
     await first.click();
@@ -1957,14 +1967,10 @@ describe('Order editing', () => {
     });
     await expect.element(save).toBeDisabled();
     await expect.element(button('Add item')).toBeDisabled();
-    await button('Member preview').click();
-    await expect
-      .element(page.getByRole('region', { name: 'Review changes' }))
-      .not.toBeInTheDocument();
     await screen.rerender(workspace(verify, { plan: { ...plan, version: 4, order }, change }));
     await expect.element(first).toHaveFocus();
     await expect.element(rail).toHaveAttribute('aria-expanded', 'true');
-    await expect.element(page.getByText('Changes saved to draft')).toBeVisible();
+    await expect.element(page.getByText('Changes saved')).toBeVisible();
     expect(change).toHaveBeenCalledOnce();
   });
 
@@ -1984,7 +1990,7 @@ describe('Order editing', () => {
     await expect.element(page.getByText(messages.Planner.failed)).toBeVisible();
     await expect.element(key).toHaveValue('E');
     await save.click();
-    await button('Review latest draft').click();
+    await button('Review latest plan').click();
     expect(onRefresh).toHaveBeenCalledOnce();
     const newest = { ...song, key: 'F', leader: 'Jo', cue: 'Wait' };
     const order = { items: [reprise, newest], targetMinutes: 45 };
@@ -2013,12 +2019,12 @@ describe('Order editing', () => {
       .mockResolvedValueOnce('conflict')
       .mockResolvedValue('ok');
     const onRefresh = vi.fn<() => void>();
-    const options = { change, onRefresh, publishedDraft: true, canPublish: false };
+    const options = { change, onRefresh, rights: { ...admin, canChangeStatus: false } };
     const screen = await render(workspace(verify, { ...options, plan }));
     await first.click();
     await key.fill('E');
     await save.click();
-    await button('Review latest draft').click();
+    await button('Review latest plan').click();
     expect(onRefresh).toHaveBeenCalledOnce();
 
     const archived = { ...plan, version: 4, archived: true };
@@ -2068,7 +2074,7 @@ describe('Order editing', () => {
     await expect.element(target).not.toBeInTheDocument();
   });
 
-  it('clears retained edits when access to an archived draft is revoked', async () => {
+  it('clears retained edits when access to an archived plan is revoked', async () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const screen = await render(workspace(verify, { plan }));
     await first.click();
@@ -2095,7 +2101,7 @@ describe('Order editing', () => {
     await page.getByRole('textbox', { name: 'Person or role' }).fill('Sam');
     const order = { ...plan.order, items: [{ ...song, ...link, cue: 'Wait' }, reprise] };
     await screen.rerender(workspace(verify, { plan: { ...plan, version: 4, order }, change }));
-    await button('Review latest draft').click();
+    await button('Review latest plan').click();
     await button('Reapply changes').click();
     await save.click();
     expect(change).toHaveBeenCalledExactlyOnceWith({
@@ -2116,7 +2122,7 @@ describe('Order editing', () => {
     const fresh = { ...plan, version: 4, order: { ...plan.order, items: [reprise] } };
     await screen.rerender(workspace(verify, { plan: fresh, change }));
     await expect.element(save).toBeDisabled();
-    await button('Review latest draft').click();
+    await button('Review latest plan').click();
     await button('Add as a new item').click();
     await expect.element(key).toHaveValue('E');
     expect(change).not.toHaveBeenCalled();
@@ -2130,7 +2136,7 @@ describe('Order editing', () => {
     expect(saved?.type === 'order' && saved.order.items[1]?.id).not.toBe(song.id);
   });
 
-  it('guards another row, tabs, preview, navigation and escape before discarding', async () => {
+  it('guards another row, tabs, navigation and escape before discarding', async () => {
     await page.viewport(1440, 960);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const change = vi.fn<PlannerActions['change']>();
@@ -2151,7 +2157,6 @@ describe('Order editing', () => {
     }
     await keep(second);
     await keep(page.getByRole('tab', { name: 'Music' }));
-    await keep(button('Member preview'));
     await keep(button('Back to services'));
     await keep(button('More actions'));
     await second.click();
@@ -2346,7 +2351,7 @@ describe('Order editing', () => {
     });
   });
 
-  it('opens the exact linked item once and focuses published rows without editing', async () => {
+  it('opens the exact linked item once and focuses rows for readers without editing', async () => {
     await page.viewport(1440, 960);
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     const change = vi.fn<PlannerActions['change']>();
@@ -2365,7 +2370,7 @@ describe('Order editing', () => {
       workspace(verify, {
         plan,
         change,
-        view: { ...linked, published: true },
+        view: linked,
         canEdit: false,
       }),
     );
@@ -2655,7 +2660,7 @@ describe('Order editing', () => {
     await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
     const fresh = { ...plan, version: 4, order: { ...plan.order, items: [reprise] } };
     await screen.rerender(workspace(verify, { ...options, plan: fresh }));
-    await button('Review latest draft').click();
+    await button('Review latest plan').click();
     await button('Add as a new item').click();
     await save.click();
     expect(change).toHaveBeenCalledExactlyOnceWith({
@@ -2775,7 +2780,7 @@ describe('Order editing', () => {
     const latest = { ...song, revisionId: 'second', key: 'Am' };
     const order = { ...plan.order, items: [latest, reprise] };
     await screen.rerender(workspace(verify, { plan: { ...plan, version: 4, order }, change }));
-    await button('Review latest draft').click();
+    await button('Review latest plan').click();
     await expect.element(page.getByText(messages.Planner.reapply_key_hint)).toBeVisible();
     await button('Reapply changes').click();
     await expect.element(performanceKey).toHaveValue('Am');
@@ -2837,7 +2842,7 @@ describe('Order editing', () => {
     await expect.element(link).not.toBeInTheDocument();
     verify.mockResolvedValue(verified);
     await screen.rerender(workspace(verify, { ...options, plan: { ...musicPlan, version: 5 } }));
-    await button('Review latest draft').click();
+    await button('Review latest plan').click();
     await button('Reapply changes').click();
     await save.click();
     expect(change.mock.calls[0]?.[0]).toMatchObject({
@@ -2866,7 +2871,7 @@ describe('Order editing', () => {
     await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
     await screen.rerender(assigned(4, 'Jo'));
     await expect.element(button('Use G')).not.toBeInTheDocument();
-    await button('Review latest draft').click();
+    await button('Review latest plan').click();
     await button('Reapply changes').click();
     await vi.waitFor(() => {
       expect(recall).toHaveBeenCalledTimes(2);

@@ -159,7 +159,7 @@ function Conflict(props: {
       {t('draft_conflict')}
       {review && fresh ? (
         <>
-          <strong>{t('latest_draft', { version: plan.version })}</strong>
+          <strong>{t('latest_plan', { version: plan.version })}</strong>
           {draft.type === 'target' && (
             <p>
               {plan.order.targetMinutes === null

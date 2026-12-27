@@ -92,11 +92,10 @@ function board(
       <PlannerWorkspace
         workspaceKey="north"
         churchName="North"
-        rights={options.rights ?? { ...admin, canPublish: false }}
+        rights={options.rights ?? admin}
         snapshot={{
           active,
           team: options.team ?? { positions: options.positions ?? [slides] },
-          pendingChanges: [{ kind: 'first' }],
           types: [service],
           timezone: 'UTC',
           plans: [],
@@ -362,7 +361,6 @@ describe(ServiceTeam, () => {
   it('limits the volunteer picker to positions on teams the delegate leads', async () => {
     const rights = plannerRights({
       'planner.plans': ['read'],
-      'planner.drafts': ['read'],
       'planner.scheduling': ['read'],
       'planner.teamAssignments': ['write'],
     });
@@ -405,7 +403,6 @@ describe(ServiceTeam, () => {
     const schedule = vi.fn<ScheduleAction>().mockResolvedValue('ok');
     const permissions = {
       'planner.plans': ['read'],
-      'planner.drafts': ['read'],
       'planner.scheduling': ['read'],
     } as const;
     const positions: TeamPosition[] = [{ ...slides, status: 'assigned', volunteer: grace }];

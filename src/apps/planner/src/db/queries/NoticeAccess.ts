@@ -2,12 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { InboxEntry, NoticeKind } from '../../contracts';
 import { permitsType, canSendForPosition } from '../../permissions';
 import { remainingDuty } from '../../Volunteers';
-import {
-  plannerPlanTable as plan,
-  plannerPositionTable as position,
-  plannerPublicationTable as publication,
-} from '../index';
-import { planFilter } from './Access';
+import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { opportunities } from './Coverage';
 import { mailingDates } from './Mailing';
 import { staffingAccess } from './Ministries';
@@ -26,10 +21,7 @@ type PermittedNotice = {
   superseded?: Reference[];
 };
 
-async function noticeSlots(
-  scope: ChurchScope,
-  options: { ids: string[]; now: number; person: Account },
-) {
+async function noticeSlots(scope: ChurchScope, options: { ids: string[]; now: number }) {
   const { ids, now } = options;
   if (!ids.length) {
     return new Map<string, never>();
@@ -44,19 +36,9 @@ async function noticeSlots(
       times: plan.times,
       teamCalls: plan.teamCalls,
       starts: scheduleStarts,
-      published: publication.version,
     })
     .from(position)
     .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
-    .leftJoin(
-      publication,
-      and(
-        eq(publication.churchId, plan.churchId),
-        eq(publication.id, plan.id),
-        eq(publication.archived, false),
-        planFilter(publication, options.person.rights),
-      ),
-    )
     .where(
       and(
         eq(position.churchId, scope.churchId),
@@ -99,20 +81,14 @@ function matchesClock(options: SlotOptions, slot: Slot) {
   );
 }
 
-function isPlanNotice(kind: NoticeKind) {
-  return kind === 'publication' || kind === 'cancellation';
-}
-
 function validRecipient(
   options: Pick<SlotOptions, 'person' | 'actor' | 'item'> & {
     row: typeof position.$inferSelect;
     access: ReturnType<typeof staffingAccess>;
     owner?: Account;
-    published: number | null;
-    publicationVersion?: number;
   },
 ) {
-  const { person, actor, item, row, access, owner, published, publicationVersion } = options;
+  const { person, actor, item, row, access, owner } = options;
   const { kind } = item.content;
   if (actor && !canSendForPosition(actor.rights, access.led)) {
     return false;
@@ -123,11 +99,12 @@ function validRecipient(
   if (!locksSchedule(row) || scheduledVolunteer(options) !== person) {
     return false;
   }
-  if (isPlanNotice(kind)) {
-    return publicationVersion === undefined || publicationVersion === published;
-  }
   return (
-    kind === 'rescheduled' || kind === 'service' || kind === 'rehearsal' || row.status === 'pending'
+    kind === 'cancellation' ||
+    kind === 'rescheduled' ||
+    kind === 'service' ||
+    kind === 'rehearsal' ||
+    row.status === 'pending'
   );
 }
 
@@ -153,7 +130,6 @@ function validAssignment(options: SlotOptions, slot: Slot) {
   const { data, person, actor, item } = options;
   const { row, serviceTypeId } = slot;
   const { kind } = item.content;
-  const { publicationVersion } = item.scope;
   const owner = assignee(row, data.accounts);
   const access = staffingAccess({
     teams: data.teams,
@@ -190,8 +166,6 @@ function validAssignment(options: SlotOptions, slot: Slot) {
     row,
     access,
     owner,
-    published: slot.published,
-    publicationVersion,
   });
 }
 
@@ -202,7 +176,6 @@ function validSlot(options: SlotOptions) {
     !slot ||
     !permitsType(person.rights, slot.serviceTypeId) ||
     (actor && !permitsType(actor.rights, slot.serviceTypeId)) ||
-    (item.content.kind === 'publication' && slot.published === null) ||
     !matchesClock(options, slot)
   ) {
     return false;
@@ -247,7 +220,7 @@ function currentRule(options: Pick<SlotOptions, 'data' | 'item' | 'actor'>) {
 
 function usesRemainingDates(kind: NoticeKind, positionCount: number) {
   return (
-    isPlanNotice(kind) ||
+    kind === 'cancellation' ||
     kind === 'request' ||
     kind === 'message' ||
     (kind === 'reminder' && positionCount === 1)
@@ -325,7 +298,7 @@ export async function visibleNotices(
 ) {
   const { data, items, dispatch } = options;
   const ids = items.flatMap((item) => item.scope.positions?.map((row) => row.id) ?? []);
-  const slots = await noticeSlots(scope, { ids, now: options.now, person: options.person });
+  const slots = await noticeSlots(scope, { ids, now: options.now });
   const offers = items.filter((item) => item.scope.offerId);
   const current = offers.length
     ? await opportunities(scope, {

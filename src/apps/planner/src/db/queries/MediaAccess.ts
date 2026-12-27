@@ -8,7 +8,6 @@ import {
   plannerFileTable as file,
   plannerPlanTable as plan,
   plannerPositionTable as position,
-  plannerPublicationTable as publication,
   plannerServiceTypeTable as service,
 } from '../index';
 import { planFilter } from './Access';
@@ -18,7 +17,7 @@ import { ministries, staffingAccess } from './Ministries';
 import type { ChurchScope } from './Volunteers';
 import { assignee, locksSchedule, positionsFor, roster } from './Volunteers';
 
-type Published = {
+type PlanMedia = {
   id: string;
   serviceTypeId: string;
   media: MediaPin[];
@@ -28,7 +27,7 @@ type Published = {
 
 type Viewer = ChurchScope & { userId: string; accounts: Awaited<ReturnType<typeof roster>> };
 
-async function memberPins(scope: Viewer, record: Published) {
+async function memberPins(scope: Viewer, record: PlanMedia) {
   const { media, times, order, serviceTypeId } = record;
   if (!media.some((pin) => pin.positionId ?? pin.roleId)) {
     return media;
@@ -97,7 +96,7 @@ async function filesFor(scope: ChurchScope, pins: MediaPin[]) {
 function attachments(
   pins: MediaPin[],
   files: Awaited<ReturnType<typeof filesFor>>,
-  draft: boolean,
+  manage: boolean,
 ): Attachment[] {
   return pins.flatMap(({ fileId, itemId, recurring, audience, teamId, positionId, roleId }) => {
     const stored = files.get(fileId);
@@ -107,7 +106,7 @@ function attachments(
             ...stored,
             itemId,
             recurring,
-            ...(draft && { audience, teamId, positionId: positionId ?? roleId }),
+            ...(manage && { audience, teamId, positionId: positionId ?? roleId }),
           },
         ]
       : [];
@@ -134,13 +133,13 @@ export async function recurringMedia(
   );
 }
 
-export async function draftMedia(
+export async function managerMedia(
   scope: ChurchScope & { rights: PlannerRights },
   record: { active: Plan; media: MediaPin[]; choices: Position[] },
 ) {
   const { active, media, choices } = record;
-  const { canManageMedia, canPublish } = scope.rights;
-  if ((!canManageMedia && !canPublish) || active.archived || active.cancelled) {
+  const { canManageMedia } = scope.rights;
+  if (!canManageMedia || active.archived || active.cancelled) {
     return {};
   }
   const files = await filesFor(scope, media);
@@ -156,11 +155,11 @@ export async function draftMedia(
   );
   return {
     attachments: attachments(local, files, true),
-    mediaChoices: canManageMedia ? positions : undefined,
+    mediaChoices: positions,
   };
 }
 
-export async function publishedMedia(scope: ChurchScope & { userId?: string }, record: Published) {
+export async function memberMedia(scope: ChurchScope & { userId?: string }, record: PlanMedia) {
   if (!scope.userId || !record.media.length) {
     return [];
   }
@@ -183,44 +182,25 @@ async function mayRead(scope: Viewer, id: string) {
     return true;
   }
   const pin = JSON.stringify([{ fileId: id }]);
-  if (actor.rights.canPublish) {
-    const [review] = await db
-      .select({ id: plan.id })
-      .from(plan)
-      .innerJoin(
-        service,
-        and(eq(service.churchId, plan.churchId), eq(service.id, plan.serviceTypeId)),
-      )
-      .where(
-        and(
-          eq(plan.churchId, churchId),
-          planFilter(plan, actor.rights),
-          eq(plan.archived, false),
-          eq(plan.cancelled, false),
-          or(sql`${plan.media} @> ${pin}::jsonb`, sql`${service.media} @> ${pin}::jsonb`),
-        ),
-      )
-      .limit(1);
-    if (review) {
-      return true;
-    }
-  }
+  const pins = sql<MediaPin[]>`(${service.media} || ${plan.media})`;
+  const join = and(eq(service.churchId, plan.churchId), eq(service.id, plan.serviceTypeId));
   // A recurring asset can appear in years of large orders. Only load an
   // order for a restricted file when the reader has a matching commitment.
   const shared = and(
-    eq(publication.churchId, churchId),
-    planFilter(publication, actor.rights),
-    eq(publication.archived, false),
-    eq(publication.cancelled, false),
-    sql`${publication.media} @> ${pin}::jsonb`,
+    eq(plan.churchId, churchId),
+    planFilter(actor.rights),
+    eq(plan.archived, false),
+    eq(plan.cancelled, false),
+    or(sql`${plan.media} @> ${pin}::jsonb`, sql`${service.media} @> ${pin}::jsonb`),
   );
   const [unrestricted] = await db
-    .select({ id: publication.id })
-    .from(publication)
+    .select({ id: plan.id })
+    .from(plan)
+    .innerJoin(service, join)
     .where(
       and(
         shared,
-        sql`EXISTS (SELECT 1 FROM jsonb_array_elements(${publication.media}) entry
+        sql`EXISTS (SELECT 1 FROM jsonb_array_elements(${pins}) entry
       WHERE entry->>'fileId' = ${id} AND NOT (entry ?| '{positionId,roleId}'))`,
       ),
     )
@@ -230,25 +210,26 @@ async function mayRead(scope: Viewer, id: string) {
   }
   const rows = await db
     .select({
-      id: publication.id,
-      serviceTypeId: publication.serviceTypeId,
-      media: publication.media,
-      times: publication.times,
-      order: publication.order,
+      id: plan.id,
+      serviceTypeId: plan.serviceTypeId,
+      media: pins,
+      times: plan.times,
+      order: plan.order,
     })
-    .from(publication)
+    .from(plan)
+    .innerJoin(service, join)
     .where(
       and(
         shared,
         sql`EXISTS (SELECT 1 FROM ${position}
-    WHERE ${position.churchId} = ${churchId} AND ${position.planId} = ${publication.id}
+    WHERE ${position.churchId} = ${churchId} AND ${position.planId} = ${plan.id}
       AND ${position.userId} = ${userId} AND ${position.membership} = ${actor.membership}
       AND ${position.status} IN ('pending', 'accepted'))`,
       ),
     );
   for (const row of rows) {
     const media = row.media.filter((entry) => entry.fileId === id);
-    // oxlint-disable-next-line no-await-in-loop -- Stop at the first qualifying publication.
+    // oxlint-disable-next-line no-await-in-loop -- Stop at the first qualifying plan.
     const visible = await memberPins(scope, { ...row, media });
     if (visible.length) {
       return true;

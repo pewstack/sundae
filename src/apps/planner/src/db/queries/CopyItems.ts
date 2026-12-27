@@ -12,12 +12,12 @@ import { currentRights, planFilter } from './Access';
 import type { Scope } from './Music';
 import { reusableOrder } from './Music';
 import { scheduleSlots } from './Slots';
-import { positionsFor } from './Volunteers';
+import { lockPlanAccess, positionsFor } from './Volunteers';
 
 export async function copyItems(options: {
   db: Database;
   churchId: string;
-  userId?: string;
+  userId: string;
   rights: PlannerRights;
   songs?: Scope['songs'];
   input: unknown;
@@ -30,16 +30,15 @@ export async function copyItems(options: {
     return 'invalid';
   }
   const { source, destination, items } = parsed.data;
-  const { churchId, songs } = options;
+  const { churchId, userId, songs } = options;
   return await options.db.transaction(async (db) => {
-    const scope = { db, churchId, songs };
     const rows = await db
       .select()
       .from(plan)
       .where(
         and(
           eq(plan.churchId, churchId),
-          planFilter(plan, await currentRights({ ...options, db })),
+          planFilter(await currentRights({ ...options, db })),
           eq(plan.archived, false),
           eq(plan.cancelled, false),
           or(
@@ -60,6 +59,13 @@ export async function copyItems(options: {
     const to = rows.find((row) => row.id === destination.id && row.version === destination.version);
     if (!from || !to) {
       return 'conflict';
+    }
+    const scope = await lockPlanAccess({ db, churchId, songs, userId });
+    if (
+      !scope?.rights.canEditOrder ||
+      rows.some((row) => !permitsType(scope.rights, row.serviceTypeId))
+    ) {
+      return 'unavailable';
     }
     const selected = {
       ...from.order,

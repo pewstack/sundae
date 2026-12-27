@@ -4,7 +4,7 @@
 
 ## Where we are
 
-The dashboard supports organization creation, church switching, invitations and member removal. Organization invitations use [transactional email](./self-hosting.md#email) or a link the inviter shares directly. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending. [Planner](./apps/planner/index.md) supports dated plans, templates, rehearsal, approved member links, volunteer scheduling and multi-week planning. Its [four-service pilot](./apps/planner/roadmap.md#pilot) is also pending.
+The dashboard supports organization creation, church switching, invitations and member removal. Organization invitations use [transactional email](./self-hosting.md#email) or a link the inviter shares directly. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending. [Planner](./apps/planner/index.md) supports dated plans, templates, rehearsal, shared plan links, volunteer scheduling and multi-week planning. Its [four-service pilot](./apps/planner/roadmap.md#pilot) is also pending.
 
 ## What belongs where
 
@@ -17,7 +17,7 @@ flowchart TB
 
   subgraph apps["Apps with their own pages"]
     songs["Songs:<br>library and chord charts"]
-    planner["Planner:<br>plans and published sets"]
+    planner["Planner:<br>service plans and orders"]
     more["More apps:<br>enabled per deployment"]
     people["People:<br>contacts and membership"]
   end
@@ -88,19 +88,19 @@ Authorized musicians can find the same chart by a lyric and rehearse it on separ
 
 ## Phase 4. Service plans and sets
 
-[Planner](./apps/planner/index.md) supports multiple service times, rehearsals, arrival times and a timed order. Editors can use manual songs or pin charts from Songs. Members can open the approved order on a phone and print it in full. Members see the last approved order until republication.
+[Planner](./apps/planner/index.md) supports multiple service times, rehearsals, arrival times and a timed order. Editors can use manual songs or pin charts from Songs. Readers can open a plan on a phone as soon as it is created. The same link shows the latest saved order and lets readers print it in full.
 
-[Planner 1.3](./apps/planner/index.md#music-history) adds published song history and optional performance reports per service time. Leaders can recall a previous key, repeat chart sections, add transition notes and share rehearsal links. Directors can run each published service in [Live](./apps/planner/index.md#live). [Music and Live field checks](./apps/planner/roadmap.md#music-pilot) remain pending.
+[Planner 1.3](./apps/planner/index.md#music-history) tracks scheduled songs and confirmed performances separately for each service time. Leaders can recall a previous key, repeat chart sections, add transition notes and share rehearsal links. Directors can start each service in [Live](./apps/planner/index.md#live). A running service keeps its order through later edits. [Music and Live field checks](./apps/planner/roadmap.md#music-pilot) remain pending.
 
 ::: tip Ready when
-The band sees a republished key change while last week's set and the library retain their original keys.
+The band can reopen the same plan link to see a saved key change while last week’s set and the library retain their original keys.
 :::
 
 ## Phase 5. People and scheduling
 
-[Planner 1.1](./apps/planner/index.md#scheduling) lets coordinators assign church accounts independently of People, request replies before publishing an order and see open positions across services. Volunteers answer in **My schedule** on a phone, record unavailable dates and see overlapping commitments. Email is optional. Requests keep draft content private. Plans and templates copy required positions without sending requests.
+[Planner 1.1](./apps/planner/index.md#scheduling) lets coordinators assign church accounts independently of People, choose when to send requests and see open positions across services. Volunteers answer in **My schedule** on a phone, open the saved order for their service when permitted, record unavailable dates and see overlapping commitments. Email is optional. Plans and templates copy required positions without sending requests.
 
-[Planner 1.2](./apps/planner/index.md#multi-week) adds **Services → Compare weeks**, recurring drafts, series and seasons, selected item copies, rotations, workload and [personal calendar subscriptions](./apps/planner/index.md#calendar). Coordinators can [staff a month](./apps/planner/index.md#staff-month) with saved views and team lineups. [Field checks](./apps/planner/roadmap.md#multi-week-pilot) remain for calendar updates and multi-week scheduling.
+[Planner 1.2](./apps/planner/index.md#multi-week) adds **Services → Compare weeks**, recurring plans, series and seasons, selected item copies, rotations, workload and [personal calendar subscriptions](./apps/planner/index.md#calendar). Coordinators can [staff a month](./apps/planner/index.md#staff-month) with saved views and team lineups. [Field checks](./apps/planner/roadmap.md#multi-week-pilot) remain for calendar updates and multi-week scheduling.
 
 People is still planned. It will import contacts from CSV, preview duplicates and rejected rows before saving, and limit exports to the active church. When enabled, it will add a picker for contacts without logins.
 
@@ -118,7 +118,7 @@ Pilot for several weeks with two churches on one deployment and a musician servi
 - Document configuration, email, migrations, upgrades, backups and recovery in the [self-hosting guide](./self-hosting.md).
 
 ::: tip Ready for v1 when
-Musicians rehearse in published keys on phones, coordinators fill schedules unaided and another operator can install, upgrade and restore Sundae with charts, collections and assignments intact.
+Musicians rehearse on phones in the keys saved for each service, coordinators fill schedules unaided and another operator can install, upgrade and restore Sundae with charts, collections and assignments intact.
 :::
 
 ## After v1

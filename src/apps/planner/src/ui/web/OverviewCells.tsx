@@ -26,7 +26,6 @@ import { Initials, ResponseBadge } from './TeamControls';
 
 export type MatrixLinks = {
   planLink: (view: PlannerView) => string;
-  published: boolean;
   canEditOrder: boolean;
   returnTo: OverviewReturn;
 };
@@ -112,7 +111,6 @@ export function overviewColumn(
         : 'upcoming',
     page: 0,
     plan: plan.id,
-    published: links.published,
     returnTo: links.returnTo,
   };
   const services = plan.services.toSorted(
@@ -123,6 +121,7 @@ export function overviewColumn(
     services,
     ...songSlots(plan.music, services),
     previous: plan.date < links.returnTo.from,
+    selectable: links.selection.available.has(plan.id),
     checked: links.selection.ids.includes(plan.id),
     showService: !links.returnTo.serviceTypeId,
     showYear: plan.date.slice(0, 4) !== links.returnTo.from.slice(0, 4),
@@ -149,19 +148,14 @@ export function PlanHeading(props: { column: OverviewColumn; selection: ColumnSe
     <TableHead
       data-plan={plan.id}
       className={cn(
-        'border-s border-border pb-0 align-top',
+        'border-s border-border px-2 pb-0 align-top',
         checked ? 'rounded-t-sm bg-accent' : 'bg-sheet',
       )}
     >
-      <SeriesArt
-        fallback
-        series={plan.series}
-        className="mb-1.5 aspect-[16/5] max-h-20 w-full rounded-sm [@media(height<36rem)]:hidden"
-      />
-      <div className="flex items-start gap-3">
-        {selection.available.has(plan.id) && (
+      <div className="@container flex items-start gap-2 pointer-coarse:gap-3">
+        {props.column.selectable && (
           <Checkbox
-            className="mt-2 size-5 rounded-sm border-heading"
+            className="mt-0.5 border-heading pointer-coarse:mt-3 pointer-coarse:size-5"
             checked={checked}
             disabled={!checked && selection.ids.length >= selectionLimit}
             aria-label={t('select_column', {
@@ -177,11 +171,16 @@ export function PlanHeading(props: { column: OverviewColumn; selection: ColumnSe
           aria-label={label}
           className="grid min-h-target min-w-0 rounded-sm hover:text-primary hover:underline"
         >
-          <time className="text-heading-2" dateTime={plan.date}>
+          <time className="text-heading-3" dateTime={plan.date}>
             {date}
           </time>
-          <span className="text-body-md font-normal">{plan.title || plan.service}</span>
+          <span className="text-body-sm font-normal">{plan.title || plan.service}</span>
         </a>
+        <SeriesArt
+          fallback
+          series={plan.series}
+          className="ms-auto hidden aspect-[3/1] w-1/3 max-w-30 shrink-0 rounded-sm @xs:block"
+        />
       </div>
     </TableHead>
   );
@@ -194,12 +193,13 @@ export function PlanTimes(props: { column: OverviewColumn }) {
     <TableCell
       data-plan={plan.id}
       className={cn(
-        'border-s border-border pt-0 align-top',
+        'border-s border-border px-2 pt-0 align-top',
         checked ? 'rounded-b-sm bg-accent' : 'bg-sheet',
+        props.column.selectable && 'pointer-fine:ps-8',
       )}
     >
       <div
-        className="flex flex-wrap items-center gap-x-1.5 text-caption text-subtle-foreground"
+        className="flex flex-wrap items-center gap-x-1 text-caption text-subtle-foreground"
         data-numeric
       >
         {showService && plan.title && <span>{plan.service}</span>}

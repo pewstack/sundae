@@ -3,11 +3,12 @@ import {
   songRevisionTable as revision,
   songTable as song,
 } from '@sundae/app-songs/db';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type {
   Appearance,
   HistoryView,
   MusicHistory,
+  OrderItem,
   PlanSource,
   SongHistory,
   SongHistoryView,
@@ -21,13 +22,14 @@ import {
   plannerMusicAppearanceTable as appearance,
   plannerPlanTable as plan,
   plannerPositionTable as position,
-  plannerPublicationTable as publication,
+  plannerServiceTypeTable as serviceType,
 } from '../index';
 import { currentRights, planFilter } from './Access';
 import { churchCalendar } from './ChurchCalendar';
 import { planStatus } from './Music';
 import type { Scope } from './Music';
-import { assignee, roster } from './Volunteers';
+import { assignee, leaderAccounts, resolveOrder, roster } from './Volunteers';
+import type { ChurchScope } from './Volunteers';
 
 type MusicScope = Scope & { userId?: string; rights: PlannerRights };
 
@@ -43,9 +45,9 @@ type HistoryPeriod = {
 // Lifetime boundaries follow service instants, even when two plans use
 // different zones. The date shown and counted is always the plan's local date.
 function visibleAppearance(rights: PlannerRights) {
-  const filter = planFilter(publication, rights);
+  const filter = planFilter(rights);
   return filter
-    ? sql`AND EXISTS (SELECT FROM ${publication} WHERE ${publication.churchId} = m.church_id AND ${publication.id} = m.plan_id AND ${filter})`
+    ? sql`AND EXISTS (SELECT FROM ${plan} WHERE ${plan.churchId} = m.church_id AND ${plan.id} = m.plan_id AND ${filter})`
     : sql``;
 }
 
@@ -118,7 +120,7 @@ function summaries(period: HistoryPeriod, view?: HistoryView) {
   `;
 }
 
-// A correction can reorder performances. Number repeats in the published service
+// A correction can reorder performances. Number repeats in the planned service
 // before matching by item and revision, independently of the displayed page.
 const occurrence = sql`(
   SELECT jsonb_build_object('itemId', d.item->>'id', 'current', sequence, 'total', total)
@@ -156,10 +158,11 @@ function appearancePage(period: HistoryPeriod, upcoming: boolean) {
           ${upcoming ? sql`` : sql`UNION ALL (SELECT * ${source} AND performed ${stream})`}
           ORDER BY ${order} LIMIT ${appearancePageSize + 1} OFFSET ${offset}
         ), details AS (
-          SELECT w.*, p.archived, p.service_name, p.service_order->'items' AS items, c.songs,
+          SELECT w.*, p.archived, t.name AS service_name, p.service_order->'items' AS items, c.songs,
             CASE WHEN w.performed THEN c.songs->w.ordinal ELSE p.service_order->'items'->w.ordinal END AS item
           FROM paged w
-          JOIN ${publication} p ON p.church_id = w.church_id AND p.id = w.plan_id
+          JOIN ${plan} p ON p.church_id = w.church_id AND p.id = w.plan_id
+          JOIN ${serviceType} t ON t.church_id = p.church_id AND t.id = p.service_type_id
           JOIN ${song} s ON s.church_id = w.church_id AND s.id = w.song_id AND NOT s.archived
           LEFT JOIN ${completion} c ON c.church_id = w.church_id AND c.plan_id = w.plan_id AND c.service_id = w.service_id
         )
@@ -168,6 +171,9 @@ function appearancePage(period: HistoryPeriod, upcoming: boolean) {
             coalesce(item->>'added' = 'true', false) AS added, date::text, clock AS time, service_name AS service,
             d.arrangement_id AS "arrangementId", r.revision, r.fields->>'arrangement' AS arrangement,
             item->>'leader' AS leader, item->>'key' AS key, item->>'placement' AS placement,
+            CASE WHEN NOT performed AND item ?| '{memberId,positionId}' THEN jsonb_build_object(
+              'id', item->>'id', 'memberId', item->>'memberId', 'positionId', item->>'positionId'
+            ) END AS credit,
             CASE WHEN item->>'added' IS DISTINCT FROM 'true' THEN ${occurrence} END AS occurrence,
             CASE WHEN performed THEN 'performed' WHEN ${upcoming} THEN 'upcoming'
               WHEN EXISTS (SELECT FROM jsonb_array_elements(songs) report
@@ -193,9 +199,11 @@ function reports(period: HistoryPeriod, details: SongHistoryView[]) {
   `;
 }
 
-function eventPage(events: Appearance[]) {
+type HistoryEvent = Appearance & { credit?: Pick<OrderItem, 'id' | 'memberId' | 'positionId'> };
+
+function eventPage(events: HistoryEvent[]) {
   return {
-    rows: events.slice(0, appearancePageSize),
+    rows: events.slice(0, appearancePageSize).map(({ credit: _credit, ...event }) => event),
     hasNext: events.length > appearancePageSize,
   };
 }
@@ -204,12 +212,42 @@ type Summary = Omit<
   SongHistory,
   'moreArrangements' | 'lastScheduled' | 'lastPerformed' | 'rotation' | 'past' | 'coming'
 > & {
-  past?: Appearance[] | null;
-  coming?: Appearance[] | null;
+  past?: HistoryEvent[] | null;
+  coming?: HistoryEvent[] | null;
   lastScheduled: string | null;
   lastPerformed: string | null;
   rotation: SongHistory['rotation'] | null;
 };
+
+// Resolve linked names in one batch across the requested pages. Performed credits
+// come from the saved report and never follow changes to the roster.
+async function resolveHistoryLeaders(scope: ChurchScope, rows: Summary[]) {
+  const linked = rows
+    .flatMap(({ past, coming }) => [...(past ?? []), ...(coming ?? [])])
+    .flatMap((event) => (event.credit ? [{ ...event.credit, leader: event.leader, event }] : []));
+  if (!linked.length) {
+    return;
+  }
+  const ids = linked.flatMap((item) => (item.positionId ? [item.positionId] : []));
+  const positions = ids.length
+    ? await scope.db
+        .select()
+        .from(position)
+        .where(and(eq(position.churchId, scope.churchId), inArray(position.id, ids)))
+    : [];
+  const accounts = await leaderAccounts(scope, { positions, orders: [{ items: linked }] });
+  const byPlan = Map.groupBy(positions, (row) => row.planId);
+  for (const [planId, items] of Map.groupBy(linked, (item) => item.event.planId)) {
+    const { order } = resolveOrder({
+      order: { items, targetMinutes: null },
+      positions: byPlan.get(planId) ?? [],
+      accounts,
+    });
+    for (const item of order.items) {
+      item.event.leader = item.leader;
+    }
+  }
+}
 
 export async function readMusicHistory(
   scope: MusicScope & { query?: unknown; now?: Date },
@@ -238,6 +276,7 @@ export async function readMusicHistory(
       ? summaries(period, query)
       : reports(period, 'details' in query ? query.details : [query]),
   );
+  await resolveHistoryLeaders({ db, churchId }, result.rows);
   const songs = result.rows.slice(0, songPageSize).map(({ past, coming, ...row }): SongHistory => ({
     ...row,
     lastScheduled: row.lastScheduled ?? undefined,
@@ -265,7 +304,7 @@ async function selectedLeader(
   if (!input.positionId) {
     return null;
   }
-  // Editors can see a position's assignee only after the draft links that position.
+  // Editors can see a position's assignee only after the plan links that position.
   const [selected] = await scope.db
     .select({ userId: position.userId, membership: position.membership })
     .from(position)
@@ -288,14 +327,15 @@ async function selectedLeader(
   return assignee(selected, await roster(scope, [selected.userId]))?.userId;
 }
 
-export async function recallKey(scope: MusicScope & { target: PlanSource; input: unknown }) {
+export async function recallKey(
+  scope: MusicScope & { target: PlanSource; serviceTypeVersion?: number; input: unknown },
+) {
   const parsed = recallSchema.safeParse(scope.input);
   if (
     !parsed.success ||
     !scope.rights.canEditOrder ||
     !scope.rights.canViewHistory ||
-    !scope.songs ||
-    scope.target.source !== 'draft'
+    !scope.songs
   ) {
     return null;
   }
@@ -326,12 +366,16 @@ export async function recallKey(scope: MusicScope & { target: PlanSource; input:
   if (!chart) {
     return null;
   }
+  const rights = await currentRights(scope);
+  if (!rights.canEditOrder || !rights.canViewHistory) {
+    return null;
+  }
   const result = await scope.db.execute<{ key: string; date: string }>(sql`
     SELECT m.date::text AS date, c.songs->m.ordinal->>'key' AS key
     FROM ${appearance} m
     JOIN ${completion} c ON c.church_id = m.church_id AND c.plan_id = m.plan_id AND c.service_id = m.service_id
     WHERE m.church_id = ${scope.churchId} AND m.song_id = ${chart.songId}
-      AND m.arrangement_id = ${chart.arrangementId} AND m.performed ${visibleAppearance(await currentRights(scope))}
+      AND m.arrangement_id = ${chart.arrangementId} AND m.performed ${visibleAppearance(rights)}
       AND c.songs->m.ordinal->>'memberId' = ${leader}
     ORDER BY m.instant DESC, m.plan_id DESC, m.ordinal DESC, m.service_id DESC LIMIT 1
   `);

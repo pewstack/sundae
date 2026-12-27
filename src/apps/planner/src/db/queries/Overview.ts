@@ -28,7 +28,6 @@ import { orderedItems } from '../../Order';
 import {
   delegatedLeader,
   permitsType,
-  staffingOnly,
   canAssignPosition,
   canSendForPosition,
 } from '../../permissions';
@@ -36,37 +35,32 @@ import type { PlannerRights } from '../../permissions';
 import { dateAtOffset, maxDayOffset, slotClock } from '../../Schedule';
 import { copyItemsSchema, overviewSchema } from '../../validations';
 import { appliesToService, teamLink } from '../../Volunteers';
-import {
-  plannerPlanTable as plan,
-  plannerPublicationTable as publication,
-  plannerPositionTable as position,
-} from '../index';
+import { plannerPlanTable as plan, plannerPositionTable as position } from '../index';
 import { currentRights, planFilter } from './Access';
 import { churchCalendar } from './ChurchCalendar';
 import { ministries, staffingAccess } from './Ministries';
 import type { Scope } from './Music';
 import type { Account, Audience } from './Notices';
 import { lineupTeam, savedPresets } from './Presets';
-import { publishedTypes, readSnapshot } from './ReadPlanner';
+import { visibleTypes, readSnapshot } from './ReadPlanner';
 import { scheduleSlots } from './Slots';
 import type { PositionRow, ChurchScope } from './Volunteers';
 import { assignee, roster, staffingRole } from './Volunteers';
 
-type Source = typeof plan | typeof publication;
 type Clock = Pick<PlanTime, 'id' | 'time' | 'dayOffset'>;
 
-function serviceTimes(source: Source) {
+function serviceTimes() {
   return sql<Clock[]>`(
     SELECT coalesce(jsonb_agg(jsonb_build_object(
       'id', slot->'id', 'time', slot->'time', 'dayOffset', slot->'dayOffset'
     ) ORDER BY n), '[]'::jsonb)
-    FROM jsonb_array_elements(${source.times}) WITH ORDINALITY AS slots(slot, n)
+    FROM jsonb_array_elements(${plan.times}) WITH ORDINALITY AS slots(slot, n)
     WHERE slot->>'kind' = 'service'
   )`;
 }
 
 // Keep notes, cues, leader identities and chart resources out of both reads.
-function projectedItems(source: Source, mode: 'matrix' | 'copy') {
+function projectedItems(mode: 'matrix' | 'copy') {
   return sql<SummaryItem[]>`(
     SELECT coalesce(jsonb_agg(jsonb_build_object(
       'id', item->'id', 'title', item->'title', 'section', item->'section',
@@ -74,38 +68,37 @@ function projectedItems(source: Source, mode: 'matrix' | 'copy') {
       'placement', item->'placement'
       ${mode === 'matrix' ? sql`, 'pinned', item->>'revisionId' IS NOT NULL` : sql``}
     ) ORDER BY n), '[]'::jsonb)
-    FROM jsonb_array_elements(${source.order}->'items') WITH ORDINALITY AS entries(item, n)
+    FROM jsonb_array_elements(${plan.order}->'items') WITH ORDINALITY AS entries(item, n)
     ${mode === 'matrix' ? sql`WHERE item->>'kind' IN ('reading', 'song', 'placeholder')` : sql``}
   )`;
 }
 
 // A service can fall inside the workload period even when its plan is outside the matrix.
-function overlappingServices(source: Source, period: Period) {
+function overlappingServices(period: Period) {
   return and(
-    eq(source.cancelled, false),
-    sql`${source.date} BETWEEN ${period.from}::date - ${maxDayOffset}::int AND ${period.to}::date + ${maxDayOffset}::int`,
+    eq(plan.cancelled, false),
+    sql`${plan.date} BETWEEN ${period.from}::date - ${maxDayOffset}::int AND ${period.to}::date + ${maxDayOffset}::int`,
     sql`EXISTS (
-      SELECT FROM jsonb_array_elements(${source.times}) slot
+      SELECT FROM jsonb_array_elements(${plan.times}) slot
       WHERE slot->>'kind' = 'service'
-        AND ${source.date} + coalesce((slot->>'dayOffset')::int, 0) BETWEEN ${period.from}::date AND ${period.to}::date
+        AND ${plan.date} + coalesce((slot->>'dayOffset')::int, 0) BETWEEN ${period.from}::date AND ${period.to}::date
     )`,
   );
 }
 
-function inPeriod(
-  source: Source,
-  options: { churchId: string; period: Period; rights: PlannerRights; workload?: Period },
-) {
+function inPeriod(options: {
+  churchId: string;
+  period: Period;
+  rights: PlannerRights;
+  workload?: Period;
+}) {
   const { churchId, period, workload } = options;
   return and(
-    eq(source.churchId, churchId),
-    planFilter(source, options.rights),
-    eq(source.archived, false),
-    or(
-      between(source.date, period.from, period.to),
-      workload && overlappingServices(source, workload),
-    ),
-    period.serviceTypeId ? eq(source.serviceTypeId, period.serviceTypeId) : undefined,
+    eq(plan.churchId, churchId),
+    planFilter(options.rights),
+    eq(plan.archived, false),
+    or(between(plan.date, period.from, period.to), workload && overlappingServices(workload)),
+    period.serviceTypeId ? eq(plan.serviceTypeId, period.serviceTypeId) : undefined,
   );
 }
 
@@ -119,35 +112,34 @@ async function overviewRows(
   },
 ) {
   const { db, range, period, coordinatorId, rights } = options;
-  const { canViewDrafts } = rights;
-  const source = canViewDrafts ? plan : publication;
+
   const workload = coordinatorId ? period : undefined;
   return await db
     .select({
-      id: source.id,
-      date: source.date,
-      title: source.title,
-      series: source.series,
-      season: source.season,
-      serviceTypeId: source.serviceTypeId,
-      times: serviceTimes(source),
-      cancelled: source.cancelled,
-      version: source.version,
-      upcoming: canViewDrafts
-        ? sql<string[]>`ARRAY(SELECT service_id FROM (${scheduleSlots}) duties
+      id: plan.id,
+      date: plan.date,
+      title: plan.title,
+      series: plan.series,
+      season: plan.season,
+      serviceTypeId: plan.serviceTypeId,
+      times: serviceTimes(),
+      cancelled: plan.cancelled,
+      version: plan.version,
+      upcoming:
+        rights.canEditOrder || rights.canViewTeam
+          ? sql<string[]>`ARRAY(SELECT service_id FROM (${scheduleSlots}) duties
             WHERE service_id IS NOT NULL AND starts_at > ${options.instant}::timestamptz)`
-        : sql<string[]>`ARRAY[]::text[]`,
-      ...(canViewDrafts ? {} : { service: publication.serviceName }),
+          : sql<string[]>`ARRAY[]::text[]`,
     })
-    .from(source)
-    .where(inPeriod(source, { ...options, period: range, workload }))
-    .orderBy(source.date, source.id);
+    .from(plan)
+    .where(inPeriod({ ...options, period: range, workload }))
+    .orderBy(plan.date, plan.id);
 }
 
 type Records = Awaited<ReturnType<typeof overviewRows>>;
 
 // Checking the array length can decompress a large order. Stop at the first
-// nonempty draft until the editor actually opens the source picker.
+// nonempty plan until the editor actually opens the source picker.
 export async function readCopySources(
   options: ChurchScope & {
     userId?: string;
@@ -165,7 +157,7 @@ export async function readCopySources(
     .from(plan)
     .where(
       and(
-        inPeriod(plan, { ...options, rights: await currentRights(options) }),
+        inPeriod({ ...options, rights: await currentRights(options) }),
         options.ids && inArray(plan.id, options.ids),
         sql`jsonb_array_length(${plan.order}->'items') > 0`,
       ),
@@ -187,11 +179,11 @@ export async function readCopyChoices(
     return null;
   }
   const [record] = await options.db
-    .select({ items: projectedItems(plan, 'copy'), times: serviceTimes(plan) })
+    .select({ items: projectedItems('copy'), times: serviceTimes() })
     .from(plan)
     .where(
       and(
-        inPeriod(plan, { ...options, rights: await currentRights(options) }),
+        inPeriod({ ...options, rights: await currentRights(options) }),
         eq(plan.id, target.data.id),
         eq(plan.version, target.data.version),
       ),
@@ -217,14 +209,12 @@ async function overviewColumns(
   options: ChurchScope & {
     view: OverviewView;
     plans: OverviewSummary[];
-    canViewDrafts: boolean;
-    rights: PlannerRights;
     music: boolean;
     byPlan?: Map<string, OverviewRole[]>;
   },
 ): Promise<OverviewPlan[]> {
-  const { db, churchId, view, plans, canViewDrafts, music, byPlan } = options;
-  const source = canViewDrafts ? plan : publication;
+  const { db, churchId, view, plans, music, byPlan } = options;
+
   const filtered = filteredPlans(plans, view);
   const index = Math.max(
     0,
@@ -236,33 +226,30 @@ async function overviewColumns(
   );
   const rows = await db
     .select({
-      id: source.id,
-      theme: source.theme,
-      speaker: source.speaker,
-      worshipLeader: source.worshipLeader,
-      timezone: source.timezone,
-      scripture: source.scripture,
-      items:
-        canViewDrafts && staffingOnly(options.rights)
-          ? sql<SummaryItem[]>`'[]'::jsonb`
-          : projectedItems(source, 'matrix'),
+      id: plan.id,
+      theme: plan.theme,
+      speaker: plan.speaker,
+      worshipLeader: plan.worshipLeader,
+      timezone: plan.timezone,
+      scripture: plan.scripture,
+      items: projectedItems('matrix'),
     })
-    .from(source)
+    .from(plan)
     .where(
       and(
-        eq(source.churchId, churchId),
-        eq(source.archived, false),
-        inArray(source.id, [...visible.keys()]),
+        eq(plan.churchId, churchId),
+        eq(plan.archived, false),
+        inArray(plan.id, [...visible.keys()]),
       ),
     )
-    .orderBy(source.date, source.id);
+    .orderBy(plan.date, plan.id);
 
   return rows.map(({ items, ...row }) => {
     const summary = visible.get(row.id);
     if (!summary) {
       throw new Error('Missing overview summary');
     }
-    const { services, draft: _draft, ...header } = summary;
+    const { services, selection: _selection, ...header } = summary;
     const positions = !summary.cancelled && byPlan ? (byPlan.get(row.id) ?? []) : undefined;
     const ordered = orderedItems(items);
     return {
@@ -542,7 +529,7 @@ export async function readOverview(options: {
         return null;
       }
       const rights = await currentRights({ ...options, db }, calendar.restrictions);
-      const { canViewDrafts } = rights;
+
       const coordinatorId = rights.canViewTeam ? options.coordinatorId : undefined;
       const scope = { db, churchId, rights };
       const from = parsed.data.from ?? calendar.today;
@@ -555,14 +542,14 @@ export async function readOverview(options: {
       ) {
         return null;
       }
-      const setup = canViewDrafts
+      const setup = rights.canCreate
         ? await readSnapshot({
             ...scope,
             rights,
-            view: rights.canCreate ? 'templates' : undefined,
+            view: 'templates',
           })
         : null;
-      const types = setup?.types ?? (await publishedTypes(db, churchId, rights));
+      const types = setup?.types ?? (await visibleTypes(db, churchId, rights));
       const names = new Map(types.map((type) => [type.id, type.name]));
       const rows = await overviewRows({
         ...scope,
@@ -585,32 +572,30 @@ export async function readOverview(options: {
         userId: options.userId ?? options.coordinatorId,
         teams: stats?.team.lineupTeams,
       });
-      const plans = records.map(
-        ({ times, version, service, upcoming, ...row }): OverviewSummary => {
-          const positions = stats && !row.cancelled ? (stats.byPlan.get(row.id) ?? []) : undefined;
-          return {
-            ...row,
-            ...(positions && { coverage: roleCoverage(positions) }),
-            service: service ?? names.get(row.serviceTypeId) ?? '',
-            services: times.map(({ id, time, dayOffset }) => ({
-              serviceId: id,
-              time: slotClock({ time, dayOffset }, row.date),
-              ...(dayOffset && { dayOffset }),
-              ...(positions && {
-                coverage: roleCoverage(positions.filter((role) => appliesToService(role, id))),
-              }),
-            })),
-            ...(upcoming.length > 0 &&
-              !row.cancelled &&
-              row.date >= period.from && {
-                draft: {
-                  version,
-                  ...(stats && { roleIndexes: [...(stats.roleIndexes.get(row.id) ?? [])] }),
-                },
-              }),
-          };
-        },
-      );
+      const plans = records.map(({ times, version, upcoming, ...row }): OverviewSummary => {
+        const positions = stats && !row.cancelled ? (stats.byPlan.get(row.id) ?? []) : undefined;
+        return {
+          ...row,
+          ...(positions && { coverage: roleCoverage(positions) }),
+          service: names.get(row.serviceTypeId) ?? '',
+          services: times.map(({ id, time, dayOffset }) => ({
+            serviceId: id,
+            time: slotClock({ time, dayOffset }, row.date),
+            ...(dayOffset && { dayOffset }),
+            ...(positions && {
+              coverage: roleCoverage(positions.filter((role) => appliesToService(role, id))),
+            }),
+          })),
+          ...(upcoming.length > 0 &&
+            !row.cancelled &&
+            row.date >= period.from && {
+              selection: {
+                version,
+                ...(stats && { roleIndexes: [...(stats.roleIndexes.get(row.id) ?? [])] }),
+              },
+            }),
+        };
+      });
       const sources = await readCopySources({
         ...scope,
         rights,
@@ -621,7 +606,6 @@ export async function readOverview(options: {
         ...scope,
         plans,
         view: parsed.data,
-        canViewDrafts,
         music: Boolean(options.songs),
         byPlan: stats?.byPlan,
       });
@@ -631,7 +615,8 @@ export async function readOverview(options: {
         types,
         plans,
         columns,
-        ...(setup && { templates: setup.templates, canCopy: sources.length > 0 }),
+        ...(setup && { templates: setup.templates }),
+        ...(rights.canEditOrder && { canCopy: sources.length > 0 }),
         ...(views.length && { views }),
         ...(stats && { team: { ...stats.team, lineups } }),
       };

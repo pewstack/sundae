@@ -20,7 +20,7 @@ export type AttachmentProps = {
   actions?: Library;
   target: MediaTarget;
   choices?: MediaChoice[];
-  draft: boolean;
+  showAudience: boolean;
 };
 
 function AttachedFile(props: AttachmentProps & { file: Attachment }) {
@@ -43,8 +43,8 @@ function AttachedFile(props: AttachmentProps & { file: Attachment }) {
     <li className="grid gap-1 border-s-2 border-border ps-3">
       <span className="text-caption text-subtle-foreground">
         {file.recurring && t('media_recurring')}
-        {props.draft && file.recurring && ' · '}
-        {props.draft && (file.audience ?? t('media_everyone'))}
+        {props.showAudience && file.recurring && ' · '}
+        {props.showAudience && (file.audience ?? t('media_everyone'))}
       </span>
       <MediaFileView file={file} />
       {editable && (

@@ -12,9 +12,8 @@ import type {
   PlannerPanel,
   PlannerSnapshot,
 } from '../../contracts';
-import { canAssignPosition, staffingOnly } from '../../permissions';
+import { canAssignPosition } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
-import { matchesReview, publicationReview } from '../../Publication';
 import { slotClock } from '../../Schedule';
 import { attendsTime } from '../../Volunteers';
 import type { AttachmentProps } from './Attachments';
@@ -34,7 +33,6 @@ import { ArchivePlan, PlanHeader } from './PlanHeader';
 import { OrderGuard } from './PlannerGuard';
 import { PlanNotes, PrintRecipient } from './PlanNotes';
 import { PlanRail } from './PlanRail';
-import { MemberTools, Review } from './PublicationTools';
 import type { TeamFocus } from './Team';
 import { ServiceTeam } from './Team';
 import { TeamTime, useTeamChange } from './TeamControls';
@@ -107,17 +105,16 @@ type DetailProps = {
   changed: boolean;
   getLink: () => string;
   onVerify: () => Promise<boolean>;
-  onSwitch: () => void;
   refresh: React.ReactNode;
   onPlan: (id: string) => void;
   onSave: PlannerActions['change'];
   onBack: () => void;
 };
 
-function teamSelection(props: DetailProps, viewingDraft: boolean) {
+function teamSelection(props: DetailProps) {
   const { plan, service, positionId } = props;
   const team =
-    viewingDraft && props.rights.canViewTeam && props.onSchedule && !plan.archived
+    props.rights.canViewTeam && props.onSchedule && !plan.archived
       ? props.snapshot.team
       : undefined;
   const entry =
@@ -207,9 +204,6 @@ function activePanel(props: Panels) {
   if (props.panel === 'live') {
     return 'live';
   }
-  if (props.snapshot.pendingChanges && staffingOnly(props.rights)) {
-    return props.team ? 'teams' : 'live';
-  }
   if (props.panel === 'teams' && props.team) {
     return 'teams';
   }
@@ -256,16 +250,15 @@ function PlanMailing(props: Panels) {
 }
 
 function PanelTabs(props: {
-  orderVisible: boolean;
   team?: Panels['team'];
   music: boolean;
   teamsTab: React.Ref<HTMLButtonElement>;
 }) {
-  const { orderVisible, team, music, teamsTab } = props;
+  const { team, music, teamsTab } = props;
   const t = useTranslations('Planner');
   return (
     <TabsList aria-label={t('plan_panels')}>
-      {orderVisible && <TabsTrigger value="order">{t('order_tab')}</TabsTrigger>}
+      <TabsTrigger value="order">{t('order_tab')}</TabsTrigger>
       {team && (
         <TabsTrigger ref={teamsTab} value="teams">
           {t('teams_tab')}
@@ -314,7 +307,6 @@ function PlanPanels(props: Panels) {
   const [columns, setColumns] = useState(defaultColumns);
   const teamsTab = useRef<HTMLButtonElement>(null);
   const panel = activePanel(props);
-  const orderVisible = !props.snapshot.pendingChanges || !staffingOnly(props.rights);
   return (
     <div
       ref={props.rail.measure}
@@ -349,7 +341,7 @@ function PlanPanels(props: Panels) {
         activationMode={editor.dirty ? 'manual' : 'automatic'}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 print:hidden">
-          <PanelTabs orderVisible={orderVisible} team={team} music={music} teamsTab={teamsTab} />
+          <PanelTabs team={team} music={music} teamsTab={teamsTab} />
           {panel === 'teams' && (
             <div className="ms-auto min-w-0">
               <TeamTime
@@ -369,9 +361,7 @@ function PlanPanels(props: Panels) {
             </div>
           )}
         </div>
-        {orderVisible && (
-          <OrderPanel {...props} columns={columns} times={times} printing={printing} />
-        )}
+        <OrderPanel {...props} columns={columns} times={times} printing={printing} />
         {staffing && (
           <TabsContent value="teams" className="print:hidden">
             <div className="flex flex-wrap gap-2">
@@ -461,17 +451,6 @@ function visiblePlan(props: DetailProps) {
   return { plan, music };
 }
 
-function usePublicationPreview(props: DetailProps) {
-  const review = publicationReview(props.snapshot);
-  const initial = props.panel === 'review' && props.rights.canPublish;
-  const [preview, setPreview] = useState<typeof review>(initial ? review : null);
-  // A refresh or a service switch can replace the draft while confirmation is open.
-  if (preview && !matchesReview(review, preview)) {
-    setPreview(null);
-  }
-  return { preview, review, setPreview };
-}
-
 function ServiceReports(props: DetailProps) {
   const { completion } = props;
   if (!completion) {
@@ -499,22 +478,15 @@ function ServiceReports(props: DetailProps) {
   );
 }
 
-function planAttachments(
-  props: DetailProps,
-  options: { draft: boolean; viewingDraft: boolean; editor: Editor },
-) {
+function planAttachments(props: DetailProps, editor: Editor) {
   const { plan, rights } = props;
   const files = Map.groupBy(props.snapshot.attachments ?? [], (file) => file.itemId);
   const canAttach =
-    options.viewingDraft &&
-    !options.editor.draft &&
-    !options.editor.pending &&
-    !plan.archived &&
-    !plan.cancelled;
+    rights.canManageMedia && !editor.draft && !editor.pending && !plan.archived && !plan.cancelled;
   function attachments(itemId?: string): AttachmentProps {
     const editable = itemId ? rights.canEditOrder : rights.canEditDetails;
     return {
-      draft: options.draft,
+      showAudience: rights.canManageMedia,
       actions: canAttach && editable ? props.library : undefined,
       target: { type: 'plan', id: plan.id, version: plan.version, itemId },
       files: files.get(itemId),
@@ -557,15 +529,10 @@ function PlanInformationButton(props: {
 
 export function PlanDetail(props: DetailProps) {
   const { plan, music } = visiblePlan(props);
-  const { publication, pendingChanges } = props.snapshot;
-  const draft = Boolean(pendingChanges);
-  const { preview, review, setPreview } = usePublicationPreview(props);
   const rail = useInformationRail();
   const { rights } = props;
-  const viewingDraft = draft && !preview;
-  const editing = viewingDraft && rights.canEditOrder;
-  const canChangeStatus = rights.canChangeStatus && (!publication || rights.canPublish);
-  const selection = teamSelection(props, viewingDraft);
+  const editing = rights.canEditOrder;
+  const selection = teamSelection(props);
   const editor = useOrderEditor({
     plan,
     canEdit: editing,
@@ -586,14 +553,13 @@ export function PlanDetail(props: DetailProps) {
         rights={rights}
         itemId={itemId}
         printFor={printFor}
-        preview={Boolean(preview)}
-        onSave={viewingDraft && !editor.draft && !editor.pending ? props.onSave : undefined}
+        onSave={!editor.draft && !editor.pending ? props.onSave : undefined}
       />
     );
   }
   const railDisabled = Boolean(selection.entry ?? editor.draft);
   const expanded = rail.expanded && !railDisabled;
-  const attachments = planAttachments(props, { draft, viewingDraft, editor });
+  const attachments = planAttachments(props, editor);
   const detail = (
     <article
       data-order-editor=""
@@ -610,9 +576,7 @@ export function PlanDetail(props: DetailProps) {
         previewReschedule={props.previewReschedule}
         plan={plan}
         snapshot={props.snapshot}
-        preview={Boolean(preview)}
         rights={rights}
-        canChangeStatus={canChangeStatus}
         controls={
           <>
             <PlanInformationButton
@@ -640,45 +604,10 @@ export function PlanDetail(props: DetailProps) {
             props.onPlan(id);
           });
         }}
-        onSwitch={props.onSwitch}
+        getLink={props.getLink}
         onVerify={props.onVerify}
-        onPreview={() => {
-          editor.leave(() => {
-            setPreview(review);
-            requestAnimationFrame(() => {
-              document.querySelector<HTMLElement>('#planner-review')?.focus();
-            });
-          });
-        }}
       />
-      {preview && pendingChanges && (
-        <Review
-          review={preview}
-          changes={pendingChanges}
-          canPublish={rights.canPublish}
-          needsSongsAccess={Boolean(props.snapshot.requiresSongsToPublish && !music)}
-          onSave={props.onSave}
-          onClose={() => {
-            setPreview(null);
-            if (props.panel === 'review') {
-              props.onPanel('order');
-            }
-            requestAnimationFrame(() => {
-              document.querySelector<HTMLButtonElement>('#planner-preview')?.focus();
-            });
-          }}
-        />
-      )}
-      {!draft && publication && (
-        <MemberTools
-          plan={plan}
-          publication={publication}
-          getLink={props.getLink}
-          onVerify={props.onVerify}
-          onEdit={rights.canViewDrafts ? props.onSwitch : undefined}
-        />
-      )}
-      {!draft && rights.canReport && <ServiceReports {...props} />}
+      {rights.canReport && <ServiceReports {...props} />}
       {notes()}
       <PlanPanels
         {...props}
@@ -686,7 +615,7 @@ export function PlanDetail(props: DetailProps) {
         notes={notes}
         attachments={attachments}
         editor={editor}
-        restore={canChangeStatus && <ArchivePlan plan={plan} onSave={props.onSave} />}
+        restore={rights.canChangeStatus && <ArchivePlan plan={plan} onSave={props.onSave} />}
         plan={plan}
         music={music}
         rail={rail}

@@ -19,6 +19,8 @@ const fields = plannerViewSchema.shape;
 function listFilters(params: Params) {
   const filterId = reference.safeParse(params.filter).data;
   const layout = fields.layout.safeParse(params.layout).data;
+  const groupBy = fields.groupBy.safeParse(params.groupBy).data;
+  const sort = fields.sort.safeParse(params.sort).data;
   const month = fields.month.safeParse(params.month).data;
   const day = fields.day.safeParse(params.day).data;
   const groupId = fields.groupId.safeParse(params.group).data;
@@ -26,6 +28,8 @@ function listFilters(params: Params) {
   return {
     ...(filterId && { filterId }),
     ...(layout && { layout }),
+    ...(groupBy && { groupBy }),
+    ...(sort && { sort }),
     ...(month && { month }),
     ...(day && { day }),
     ...(groupId && { groupId }),
@@ -34,19 +38,11 @@ function listFilters(params: Params) {
 }
 
 function selection(params: Params) {
-  const requested = fields.panel.safeParse(params.panel).data;
-  const panel =
-    (requested === 'teams' || requested === 'review') && params.published === '1'
-      ? undefined
-      : requested;
+  const panel = fields.panel.safeParse(params.panel).data;
   const serviceId = fields.serviceId.safeParse(params.service).data;
   const scoped = params.service === undefined || serviceId;
   const itemId =
-    scoped &&
-    requested !== 'teams' &&
-    requested !== 'review' &&
-    requested !== 'live' &&
-    fields.itemId.safeParse(params.item).data;
+    scoped && panel !== 'teams' && panel !== 'live' && fields.itemId.safeParse(params.item).data;
   const positionId =
     scoped && panel === 'teams' && fields.positionId.safeParse(params.position).data;
   return {
@@ -79,7 +75,6 @@ export function plannerView(params: Params): PlannerView & FilterReference {
     page: fields.page.safeParse(page).data ?? 0,
     ...(typeof params.type === 'string' && { serviceTypeId: params.type }),
     ...listFilters(params),
-    ...(params.published === '1' ? { published: true } : {}),
     ...(plan !== undefined && { plan }),
     ...(plan && selection(params)),
     ...(returnTo && { returnTo }),
@@ -132,16 +127,16 @@ export function overviewPath(path: string, view: OverviewView & FilterReference 
 
 export function plannerPath(path: string, view: PlannerView & FilterReference) {
   const back = view.plan && fields.returnTo.safeParse(view.returnTo).data;
-  const published = view.published ? '1' : undefined;
   const target = selection({
     panel: view.panel,
     service: view.serviceId,
     item: view.itemId,
     position: view.positionId,
-    published,
   });
   return withParams(path, {
     layout: fields.layout.safeParse(view.layout).data,
+    groupBy: fields.groupBy.safeParse(view.groupBy).data,
+    sort: fields.sort.safeParse(view.sort).data,
     tab: view.tab === 'upcoming' ? undefined : view.tab,
     type: view.serviceTypeId,
     page: view.page ? String(view.page + 1) : undefined,
@@ -157,7 +152,6 @@ export function plannerPath(path: string, view: PlannerView & FilterReference) {
       item: target.itemId,
       position: target.positionId,
     }),
-    published,
     ...(back && {
       returnTo: back.type,
       overviewType: back.serviceTypeId,

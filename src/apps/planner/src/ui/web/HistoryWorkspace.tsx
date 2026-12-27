@@ -73,7 +73,7 @@ function Events(props: { rows: Appearance[]; planLink?: Link }) {
           .join(' · ');
         return (
           <li key={index} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
-            <Badge variant={event.evidence === 'performed' ? 'published' : 'outline'}>
+            <Badge variant={event.evidence === 'performed' ? 'success' : 'outline'}>
               {t(event.added ? 'performed_added' : event.evidence)}
             </Badge>
             {props.planLink && !event.archived ? (
@@ -85,7 +85,6 @@ function Events(props: { rows: Appearance[]; planLink?: Link }) {
                   plan: event.planId,
                   serviceId: event.serviceId,
                   itemId: event.occurrence?.itemId,
-                  published: true,
                 })}
               >
                 {label}

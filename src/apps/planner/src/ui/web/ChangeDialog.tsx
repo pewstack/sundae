@@ -40,7 +40,7 @@ function ChangeFields(props: {
   const { change, error, update } = props;
   return (
     <>
-      {(change.type === 'publish' || (change.type === 'cancel' && change.cancelled)) && (
+      {change.type === 'cancel' && change.cancelled && (
         <Label className="py-1">
           <Checkbox
             checked={change.notify ?? false}
@@ -94,7 +94,7 @@ function planTitle(plan: PlanEdit, types?: ServiceType[]) {
   return plan.title || types?.find((type) => type.id === plan.serviceTypeId)?.name;
 }
 
-// A refresh can remove staffing access or replace the draft during review.
+// A refresh can remove staffing access or replace the plan during review.
 function reviewError(options: {
   change?: PlannerChange;
   planVersion?: number;
@@ -122,7 +122,6 @@ export function ChangeDialog(props: {
   create: () => PlannerChange;
   types?: ServiceType[];
   planVersion?: number;
-  published?: boolean;
   previewReschedule?: PlannerActions['previewReschedule'];
   onSave: PlannerActions['change'];
   onDiscard?: () => void;
@@ -234,7 +233,6 @@ export function ChangeDialog(props: {
           <ReschedulePreview
             review={review}
             title={planTitle(change.plan, props.types) ?? props.title}
-            published={Boolean(props.published)}
             pending={pending}
             onBack={edit}
             onApply={(reconfirm) => {

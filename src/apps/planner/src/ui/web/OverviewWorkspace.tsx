@@ -1,4 +1,3 @@
-import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { WorkspacePageHeader } from '@sundae/design-system/components/workspace';
@@ -60,18 +59,18 @@ function Workloads(props: { people: Workload[]; period: Period }) {
   const active = props.people.filter((person) => person.dates.length > 0);
   const inactive = props.people.filter((person) => !person.dates.length);
   return (
-    <section className="grid min-w-0 gap-1 border-t border-border pt-3">
-      <h2 className="text-heading-3">{t('workload')}</h2>
-      <p className="text-body-sm text-subtle-foreground">
+    <section className="grid min-w-0 gap-1 border-t border-border pt-2">
+      <h2 className="text-heading-4">{t('workload')}</h2>
+      <p className="text-caption text-subtle-foreground">
         {t('workload_hint', { from: props.period.from, to: props.period.to })}
       </p>
       <ul className="divide-y divide-border">
         {active.map((person) => (
           <li
-            className="grid items-baseline gap-1 py-2 @xl:grid-cols-[1fr_2fr_1fr]"
+            className="grid items-baseline gap-x-1 py-1.5 @xl:grid-cols-[1fr_2fr_1fr]"
             key={person.userId}
           >
-            <strong className="text-heading-4">{person.name || t('unnamed')}</strong>
+            <strong className="text-label">{person.name || t('unnamed')}</strong>
             <span>
               {t('duty_counts', {
                 assigned: person.assigned,
@@ -194,7 +193,7 @@ function Comparison(props: Props) {
   const { actions, overview } = props;
   const { plans, types, compare, period } = overview;
   const { series, season, column, layoutId } = props.view ?? {};
-  const { canViewDrafts, canViewTeam } = props.rights;
+  const { canViewTeam } = props.rights;
   const team = canViewTeam && overview.team;
   const filtered = filteredPlans(plans, props.view);
   const { selection, selected, available, clear } = usePlanSelection(props);
@@ -209,17 +208,12 @@ function Comparison(props: Props) {
   const initial = types.find((type) => type.id === period.serviceTypeId) ?? types[0];
   return (
     <div
-      className="@container/overview grid min-w-0 grid-cols-1 gap-2 pb-6 wrap-anywhere"
+      className="@container/overview grid min-w-0 grid-cols-1 gap-1 pb-6 wrap-anywhere"
       data-private=""
     >
       <WorkspacePageHeader
         heading={t('services')}
         className="[&>div:first-child]:flex-auto"
-        badge={
-          <Badge variant={canViewDrafts ? 'secondary' : 'published'}>
-            {t(canViewDrafts ? 'drafts' : 'published')}
-          </Badge>
-        }
         actions={
           initial &&
           props.rights.canCreate &&
@@ -287,7 +281,6 @@ function Comparison(props: Props) {
                 selection={selection}
                 coordinator={Boolean(team)}
                 planLink={props.planLink}
-                published={!canViewDrafts}
                 canEditOrder={props.rights.canEditOrder}
                 returnTo={{
                   type: 'overview',

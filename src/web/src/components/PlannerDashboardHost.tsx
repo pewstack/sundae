@@ -17,6 +17,7 @@ import type { FilterNavigation } from '@/libs/PlannerNavigation';
 import { overviewPath, plannerPath } from '@/libs/PlannerNavigation';
 import { songsPath } from '@/libs/SongsNavigation';
 import { usePlannerNavigation } from './usePlannerNavigation';
+import { subscribeToPlans } from './usePlannerRefresh';
 
 function libraryAccess(actions?: MediaActions) {
   return (
@@ -58,6 +59,7 @@ function libraryAccess(actions?: MediaActions) {
 export function PlannerDashboardHost(
   props: FilterNavigation & {
     churchName: string;
+    hasChanges?: () => Promise<boolean>;
     workspaceKey: string;
     rights: PlannerRights;
     snapshot: PlannerSnapshot;
@@ -83,6 +85,7 @@ export function PlannerDashboardHost(
     <PlannerWorkspace
       {...props}
       {...links}
+      subscribeToChanges={props.hasChanges && subscribeToPlans(props.hasChanges)}
       actions={{ ...props.actions, live: props.live && plannerLiveActions(props.live) }}
       library={libraryAccess(props.actions.media)}
       onNavigate={(view, options?: { replace: boolean }) => {
@@ -103,7 +106,7 @@ export function PlannerDashboardHost(
       }}
       getMemberLink={({ plan, serviceId }) =>
         new URL(
-          plannerPath(root, { tab: 'upcoming', page: 0, plan, serviceId, published: true }),
+          plannerPath(root, { tab: 'upcoming', page: 0, plan, serviceId }),
           window.location.origin,
         ).href
       }

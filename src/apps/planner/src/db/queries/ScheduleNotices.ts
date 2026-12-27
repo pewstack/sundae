@@ -1,6 +1,6 @@
 import type { Database } from '@sundae/libs/db';
 import { and, eq, sql } from 'drizzle-orm';
-import type { NoticeContent, Plan, PlanTime, ServiceOrder } from '../../contracts';
+import type { Plan } from '../../contracts';
 import { dateAtOffset, maxDayOffset } from '../../Schedule';
 import { dutyTimes } from '../../Volunteers';
 import {
@@ -48,57 +48,28 @@ export async function notifyReply(
   );
 }
 
-type Published = { order: ServiceOrder; times: PlanTime[] };
-
-function changes(next: Published, previous?: Published) {
-  const fields: NonNullable<NoticeContent['changes']> = [];
-  if (previous) {
-    const before = new Map(previous.order.items.map((row) => [row.id, row]));
-    const arrival = (value: Published) =>
-      JSON.stringify(value.times.filter((slot) => slot.kind === 'arrival'));
-    if (arrival(next) !== arrival(previous)) {
-      fields.push('arrival');
-    }
-    for (const item of next.order.items) {
-      const old = before.get(item.id);
-      if (old && old.key !== item.key) {
-        fields.push('key');
-      }
-      if (old && (old.cue !== item.cue || old.transition !== item.transition)) {
-        fields.push('cue');
-      }
-    }
-  }
-  return [...new Set(fields)];
-}
-
-export async function notifyPlan(
+export async function notifyCancellation(
   scope: ChurchScope,
-  input: Pick<Plan, 'id' | 'date' | 'times' | 'version'> & {
-    next?: Published;
-    previous?: Published;
-  },
+  input: Pick<Plan, 'id' | 'date' | 'times' | 'version'>,
 ) {
-  const { id, times, version, next, previous } = input;
+  const { id, times, version } = input;
   const data = await audience(scope);
   const positions = await positionsFor(scope, id);
   const rows = positions.filter(locksSchedule);
-  const changedFields = next && changes(next, previous);
   const groups = Map.groupBy(rows, (row) => assignee(row, data.accounts));
   const entries: Enqueue[] = [];
   for (const [person, duties] of groups) {
     if (person) {
       entries.push({
         person,
-        event: JSON.stringify(['publication', id, version]),
+        event: JSON.stringify(['cancellation', id, version]),
         scope: {
           positions: duties.map((row) => ({ id: row.id, requestId: row.requestId })),
-          ...(next ? { publicationVersion: version } : { cancellationVersion: version }),
+          cancellationVersion: version,
         },
         content: {
-          kind: next ? 'publication' : 'cancellation',
+          kind: 'cancellation',
           dates: mailingDates(duties.map((row) => ({ row: input, times: dutyTimes(times, row) }))),
-          changes: changedFields,
         },
       });
     }

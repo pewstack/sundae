@@ -10,19 +10,17 @@ import {
   ClipboardPlusIcon,
   CopyIcon,
   EllipsisIcon,
-  EyeIcon,
   PencilIcon,
   Undo2Icon,
 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Plan, PlannerActions, PlannerSnapshot } from '../../contracts';
-import { staffingOnly } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { dateAtOffset } from '../../Schedule';
 import { ChangeDialog } from './ChangeDialog';
 import { useNewPlan } from './NewPlan';
 import type { LeaveEditor } from './PlannerGuard';
-import { PrintOrder, PublicationInfo } from './PublicationTools';
+import { PrintOrder, SharePlan } from './PlanTools';
 import { SeriesArt } from './SeriesArt';
 import { useChangeDialog } from './useChangeDialog';
 
@@ -59,8 +57,6 @@ function PlanMenu(props: {
   leave: LeaveEditor;
   onSave: PlannerActions['change'];
   rights: PlannerRights;
-  canChangeStatus: boolean;
-  onPublished?: () => void;
   types: PlannerSnapshot['types'];
 }) {
   const t = useTranslations('Planner');
@@ -76,8 +72,7 @@ function PlanMenu(props: {
   if (!(
     props.rights.canCreate ||
     props.rights.canSaveTemplates ||
-    props.canChangeStatus ||
-    props.onPublished ||
+    props.rights.canChangeStatus ||
     (!archived && props.rights.canEditDetails)
   )) {
     return null;
@@ -126,7 +121,6 @@ function PlanMenu(props: {
         {props.rights.canEditDetails && !archived && (
           <ChangeDialog
             previewReschedule={props.previewReschedule}
-            published={Boolean(props.onPublished)}
             title={t('edit_plan')}
             hint={t('plan_hint')}
             submit={t('save_plan')}
@@ -141,12 +135,6 @@ function PlanMenu(props: {
               {t('edit_plan')}
             </Button>
           </ChangeDialog>
-        )}
-        {props.onPublished && (
-          <Button variant="ghost" className="justify-start" onClick={props.onPublished}>
-            <EyeIcon aria-hidden="true" />
-            {t('view_published')}
-          </Button>
         )}
         {props.rights.canCreate && (
           <Button
@@ -180,7 +168,7 @@ function PlanMenu(props: {
             </Button>
           </ChangeDialog>
         )}
-        {props.canChangeStatus && !archived && (
+        {props.rights.canChangeStatus && !archived && (
           <ChangeDialog
             title={cancel}
             hint={t(cancelled ? 'reinstate_hint' : 'cancel_hint')}
@@ -194,7 +182,7 @@ function PlanMenu(props: {
             </Button>
           </ChangeDialog>
         )}
-        {props.canChangeStatus && <ArchivePlan inMenu plan={plan} onSave={save} />}
+        {props.rights.canChangeStatus && <ArchivePlan inMenu plan={plan} onSave={save} />}
       </PopoverContent>
     </Popover>
   );
@@ -246,77 +234,24 @@ function PlanDate(props: {
   );
 }
 
-function PublicationStatus(props: { snapshot: PlannerSnapshot; preview: boolean }) {
-  const t = useTranslations('Planner');
-  const { publication, pendingChanges } = props.snapshot;
-  if (props.preview) {
-    return <Badge variant="secondary">{t('preview')}</Badge>;
-  }
-  if (!publication) {
-    return <Badge variant="secondary">{t('draft')}</Badge>;
-  }
-  if (pendingChanges?.length) {
-    return <Badge variant="warning">{t('unpublished_changes')}</Badge>;
-  }
-  return <Badge variant="published">{t('published')}</Badge>;
-}
-
-function PrintControls(props: {
-  editing: boolean;
-  plan: Plan;
-  rights: PlannerRights;
-  onVerify: () => Promise<boolean>;
-  onPreview: () => void;
-}) {
-  const t = useTranslations('Planner');
-  const { editing, plan } = props;
-  if (editing && staffingOnly(props.rights)) {
-    return null;
-  }
-  return (
-    <>
-      <PrintOrder onVerify={props.onVerify} />
-      {editing && !plan.archived && !plan.cancelled && (
-        <Button
-          id="planner-preview"
-          variant="outline"
-          className="max-w-full @max-sm/plan:size-control @max-sm/plan:px-0"
-          aria-label={t('preview')}
-          title={t('preview')}
-          onClick={props.onPreview}
-        >
-          <EyeIcon aria-hidden="true" />
-          <span className="hidden @sm/plan:inline">{t('preview')}</span>
-        </Button>
-      )}
-    </>
-  );
-}
-
 export function PlanHeader(props: {
   previewReschedule?: PlannerActions['previewReschedule'];
   plan: Plan;
   snapshot: PlannerSnapshot;
-  preview: boolean;
   rights: PlannerRights;
-  canChangeStatus: boolean;
   controls: React.ReactNode;
   leave: LeaveEditor;
   onSave: PlannerActions['change'];
   backToOverview: boolean;
   onBack: () => void;
   onPlan: (id: string) => void;
-  onPreview: () => void;
-  onSwitch: () => void;
+  getLink: () => string;
   onVerify: () => Promise<boolean>;
 }) {
   const t = useTranslations('Planner');
-  const { plan, snapshot, preview } = props;
-  const { types, publication, pendingChanges } = snapshot;
-  const name = pendingChanges
-    ? types.find((entry) => entry.id === plan.serviceTypeId)?.name
-    : publication?.serviceName;
-  const editing = pendingChanges && !preview;
+  const { plan, snapshot } = props;
+  const { types } = snapshot;
+  const name = types.find((entry) => entry.id === plan.serviceTypeId)?.name;
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-3 print:break-after-avoid print:py-1">
       <SeriesArt
@@ -341,7 +276,6 @@ export function PlanHeader(props: {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="min-w-0 text-heading-1 text-heading">{plan.title || name}</h1>
-          <PublicationStatus snapshot={snapshot} preview={preview} />
           {plan.cancelled && (
             <Badge variant="destructive">
               <BanIcon aria-hidden="true" />
@@ -351,31 +285,26 @@ export function PlanHeader(props: {
           {plan.archived && <Badge variant="outline">{t('archived')}</Badge>}
         </div>
         <PlanDate plan={plan} adjacent={snapshot.adjacent} onPlan={props.onPlan} />
-        {publication && !preview && (
-          <PublicationInfo publication={publication} timezone={plan.timezone} />
-        )}
       </div>
       <div className="flex max-w-full flex-wrap items-center gap-2 print:hidden">
         {props.controls}
-        <PrintControls
-          editing={Boolean(editing)}
-          plan={plan}
-          rights={props.rights}
-          onVerify={props.onVerify}
-          onPreview={props.onPreview}
-        />
-        {editing && (
-          <PlanMenu
-            previewReschedule={props.previewReschedule}
-            rights={props.rights}
-            leave={props.leave}
+        <PrintOrder onVerify={props.onVerify} />
+        {!plan.archived && (
+          <SharePlan
             plan={plan}
-            types={types}
-            onSave={props.onSave}
-            canChangeStatus={props.canChangeStatus}
-            onPublished={publication && !plan.archived ? props.onSwitch : undefined}
+            serviceName={name}
+            getLink={props.getLink}
+            onVerify={props.onVerify}
           />
         )}
+        <PlanMenu
+          previewReschedule={props.previewReschedule}
+          rights={props.rights}
+          leave={props.leave}
+          plan={plan}
+          types={types}
+          onSave={props.onSave}
+        />
       </div>
     </header>
   );

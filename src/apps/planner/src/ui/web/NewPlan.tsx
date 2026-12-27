@@ -284,7 +284,7 @@ function DraftFields(props: Fields) {
           ))}
         </NativeSelect>
       </Field>
-      {loading && <output>{t('loading_draft')}</output>}
+      {loading && <output>{t('loading_plan')}</output>}
       {failed && <Alert variant="destructive">{t('failed')}</Alert>}
       {issue && <Alert variant="warning">{t(issue)}</Alert>}
       {plan && rule && options && (
@@ -384,7 +384,7 @@ function SubmitDraft(props: {
         </Button>
       )}
       <Button type="submit" disabled={blocked} loading={props.busy} className="w-full">
-        {multiple ? t(review ? 'create_drafts' : 'review_dates') : t('create_draft')}
+        {multiple ? t(review ? 'create_plans' : 'review_dates') : t('create_plan')}
         <ArrowRightIcon aria-hidden="true" />
       </Button>
     </DraftPreview>

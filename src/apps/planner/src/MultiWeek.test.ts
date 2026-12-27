@@ -50,7 +50,7 @@ describe(musicReadiness, () => {
   it.each([
     { songs: 0, missing: 0, keyed: 0, status: 'incomplete' },
     { songs: 1, missing: 1, keyed: 1, status: 'incomplete' },
-    { songs: 2, missing: 0, keyed: 1, status: 'draft' },
+    { songs: 2, missing: 0, keyed: 1, status: 'missing_keys' },
     { songs: 2, missing: 0, keyed: 2, status: 'ready' },
   ])('reports $status for $songs songs with $keyed keys and $missing gaps', (service) => {
     expect(musicReadiness(service)).toBe(service.status);

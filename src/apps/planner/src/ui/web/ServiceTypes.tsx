@@ -77,7 +77,7 @@ export function ServiceTypes(props: {
           </div>
           {props.canEdit && props.library && (
             <Attachments
-              draft
+              showAudience
               files={props.recurring?.[type.id]?.files}
               actions={props.library}
               choices={props.recurring?.[type.id]?.choices}

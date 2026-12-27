@@ -19,6 +19,7 @@ import { usePlannerRefresh } from './usePlannerRefresh';
 
 export function ScheduleHost(props: {
   churchName: string;
+  hasChanges?: () => Promise<boolean>;
   personal?: PersonalSchedule;
   accountKey?: string;
   verificationEmail?: string;
@@ -34,7 +35,7 @@ export function ScheduleHost(props: {
   const locale = useLocale();
   const { communication } = props;
   const email = props.verificationEmail;
-  usePlannerRefresh();
+  usePlannerRefresh(props.hasChanges);
   return (
     <ScheduleWorkspace
       key={props.accountKey}

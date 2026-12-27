@@ -62,6 +62,10 @@ function focusFilter(from: PlannerView, view: PlannerView) {
       ?.focus();
   } else if (from.serviceTypeId !== view.serviceTypeId) {
     document.querySelector<HTMLElement>('#planner-type')?.focus();
+  } else if (from.groupBy !== view.groupBy) {
+    document.querySelector<HTMLElement>('#planner-group-by')?.focus();
+  } else if (from.sort !== view.sort) {
+    document.querySelector<HTMLElement>('#planner-date-sort')?.focus();
   } else if (from.page !== view.page) {
     focusPagination(from.page, view.page);
   }

@@ -4,9 +4,9 @@ import { applyCommand, liveBoard, liveClock, prepareRun } from './Live';
 import { newItem } from './Order';
 
 const actor = { userId: 'owner', device: 'desk', name: 'Jo', canDirect: true };
-const publishedAt = new Date('2026-03-08T06:59:55Z');
 
 function service() {
+  const start = Date.parse('2026-03-08T06:59:55Z');
   const opening = {
     ...newItem(),
     section: 'before' as const,
@@ -16,9 +16,8 @@ function service() {
   };
   const middle = { ...newItem(), title: 'Reading', duration: 30, technical: 'Spotlight' };
   const last = { ...newItem(), section: 'after' as const, title: 'Goodbye', duration: 0 };
-  const run = prepareRun({
+  const plan: Parameters<typeof prepareRun>[0] = {
     version: 1,
-    publishedAt,
     timezone: 'America/New_York',
     serviceId: 'first',
     order: {
@@ -31,9 +30,10 @@ function service() {
         opening,
       ],
     },
-  });
-  const start = publishedAt.getTime();
+  };
+  const run = prepareRun(plan);
   return {
+    plan,
     run,
     opening,
     middle,
@@ -41,11 +41,34 @@ function service() {
     start,
     send: (command: LiveCommand, seconds: number) =>
       applyCommand(run, { command, actor, now: start + seconds * 1000 }),
-    view: (backstage = true) => liveBoard(run, { ...actor, publishedAt, backstage }),
+    view: (backstage = true) => liveBoard(run, { ...actor, backstage, planned: prepareRun(plan) }),
   };
 }
 
 describe('Planner Live', () => {
+  it('keeps the original cues and flags only changes to this service on stage', () => {
+    const { plan, opening, middle, send, view, start } = service();
+    expect(view().backstage?.startedAt).toBeUndefined();
+    send({ type: 'start' }, 4);
+    send({ type: 'pause' }, 7);
+    plan.version += 1;
+    plan.order.items.push({ ...newItem(), serviceIds: ['second'] });
+    middle.notes = 'Updated notes';
+    expect(view().backstage).toMatchObject({ startedAt: start + 4000, orderChanged: false });
+
+    opening.cue = 'Mic 3';
+    expect(view().backstage).toMatchObject({ cues: ['Mic 2'], orderChanged: true });
+    opening.cue = 'Mic 2';
+    expect(view().backstage?.orderChanged).toBeFalsy();
+    plan.order.items = [middle];
+    expect(view()).toMatchObject({
+      status: 'paused',
+      current: 'Welcome',
+      next: 'Reading',
+      backstage: { orderChanged: true },
+    });
+  });
+
   it('uses the service order through a clock change, excludes pauses and waits for the director in overtime', () => {
     const { send, view, start, middle } = service();
     expect(view()).toMatchObject({ status: 'waiting', current: 'Welcome', next: 'Reading' });

@@ -220,7 +220,6 @@ function ReviewHeader(props: {
 export function ReschedulePreview(props: {
   review: RescheduleReview;
   title: string;
-  published: boolean;
   pending: boolean;
   onBack: () => void;
   onApply: (reconfirm: boolean) => void;
@@ -276,9 +275,6 @@ export function ReschedulePreview(props: {
           </Label>
         )}
       </div>
-      <p className="border-t border-border pt-3">
-        {t(props.published ? 'published_order_unchanged' : 'order_stays_draft')}
-      </p>
       <DialogFooter>
         <Button variant="outline" disabled={props.pending} onClick={back}>
           {t('review_back')}

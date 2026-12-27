@@ -298,7 +298,7 @@ function MoreOptions(props: Fields) {
             </NativeSelect>
           </Field>
         )}
-        <p className="text-caption text-subtle-foreground">{t('published_notes')}</p>
+        <p className="text-caption text-subtle-foreground">{t('shared_notes')}</p>
         {(['notes', 'music', 'technical'] as const).map((field) => (
           <Field key={field} label={t(field)}>
             <Textarea

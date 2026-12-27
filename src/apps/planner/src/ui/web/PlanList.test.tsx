@@ -43,9 +43,9 @@ const plan: PlanSummary = {
   date: '2027-05-09',
   services: ['09:00', '11:00'],
   title: 'Living water',
+  venue: 'Garden',
   series: 'Rivers',
   theme: '',
-  publication: 'unpublished_changes',
   coverage: { accepted: 8, required: 9 },
   cancelled: false,
 };
@@ -56,7 +56,6 @@ const prayer: PlanSummary = {
   title: '',
   series: undefined,
   services: ['18:00'],
-  publication: 'draft',
   cancelled: true,
   coverage: undefined,
 };
@@ -133,8 +132,10 @@ function index(options: {
 
 describe(PlanList, () => {
   const agenda: PlannerView = { tab: 'upcoming', page: 0 };
+  const grouped: PlannerView = { ...agenda, groupBy: 'serviceType' };
   const featured = {
     ...plan,
+    venue: 'Chapel',
     nextService: {
       serviceId: 'early',
       start: Date.parse('2027-05-09T13:00:00Z'),
@@ -152,22 +153,101 @@ describe(PlanList, () => {
     id: 'well',
     title: 'At the well',
     date: '2027-05-16',
-    publication: 'published' as const,
   };
   const services = { ...snapshot, plans: [featured, coming, prayer] };
 
-  it('leads recurring rows with their dates and reserves artwork for named series', async () => {
+  it('shows different months and service types in one date-ordered table by default', async () => {
+    const december = { ...prayer, date: '2027-12-29' };
+    const january = { ...coming, date: '2028-01-02' };
+    await render(
+      index({ view: agenda, snapshot: { ...services, plans: [featured, december, january] } }),
+    );
+    const table = page.getByRole('table', { name: 'Agenda' });
+    await expect.element(page.getByRole('combobox', { name: 'Group by' })).toHaveValue('');
+    await expect.element(page.getByRole('heading', { level: 2 })).not.toBeInTheDocument();
+    await expect.element(table.getByRole('columnheader', { name: 'Date' })).toBeVisible();
+    const rows = table.getByRole('row');
+    expect(rows.all()).toHaveLength(4);
+    await expect.element(rows.nth(1)).toHaveTextContent(/May 9, 2027.*Living water/u);
+    await expect.element(rows.nth(2)).toHaveTextContent(/Dec 29, 2027.*Evening prayer/u);
+    await expect.element(rows.nth(3)).toHaveTextContent(/Jan 2, 2028.*At the well/u);
+  });
+
+  it('groups across months by service type and keeps series details inside rows', async () => {
     await page.viewport(1440, 960);
     const weekly = { ...coming, title: '', series: undefined };
-    const following = { ...weekly, id: 'following', date: '2027-05-23', series: 'Rivers' };
+    const following = { ...weekly, id: 'following', date: '2027-06-06', series: 'Rivers' };
     await render(
-      index({ view: agenda, snapshot: { ...services, plans: [featured, weekly, following] } }),
+      index({ view: grouped, snapshot: { ...services, plans: [featured, weekly, following] } }),
     );
-    const first = page.getByRole('button', { name: /^Sun, May 16, 2027.*Sunday worship/u });
-    const second = page.getByRole('button', { name: /^Sun, May 23, 2027.*Sunday worship/u });
-    const artwork = 'svg[viewBox="0 0 216 120"]';
-    expect(first.element().querySelector(artwork)).toBeNull();
-    expect(second.element().querySelector(artwork)).toBeVisible();
+    const table = page.getByRole('table', { name: 'Agenda' });
+    const group = table.getByRole('button', { name: /Sunday worship.*3 plans/u });
+    const row = table.getByRole('row', { name: /Sun, Jun 6.*Sunday worship/u });
+    await expect.element(row.getByText('Garden')).toBeVisible();
+    await expect.element(row.getByRole('progressbar')).toHaveAccessibleName('8/9 confirmed');
+    await expect.element(table.getByText('Rivers')).not.toBeInTheDocument();
+    await row.getByRole('button', { name: 'Plan details' }).click();
+    await expect.element(table.getByText(/Sunday worship · Rivers/u)).toBeVisible();
+    await group.click();
+    await expect.element(group).toHaveAttribute('aria-expanded', 'false');
+    await expect.element(table.getByText('Living water')).not.toBeVisible();
+    await expect.element(row).not.toBeInTheDocument();
+    await group.click();
+    await expect.element(row).toBeVisible();
+  });
+
+  it('starts a plan for the selected type and returns focus to its group', async () => {
+    await render(index({ view: grouped, snapshot: services }));
+    const create = page.getByRole('button', { name: 'New plan for Sunday worship' });
+    await create.click();
+    const dialog = page.getByRole('form', { name: 'New plan' });
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Service type' }))
+      .toHaveValue(sunday.id);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(create).toHaveFocus();
+  });
+
+  it('keeps the page when switching to a single list and resets it when sorting dates', async () => {
+    const onNavigate = vi.fn<Navigate>();
+    const current = { ...grouped, page: 1 };
+    const screen = await render(index({ view: current, snapshot: services, onNavigate }));
+    const group = page.getByRole('combobox', { name: 'Group by' });
+    await group.selectOptions('');
+    const list = { ...agenda, page: 1 };
+    expect(onNavigate).toHaveBeenLastCalledWith(list);
+    await screen.rerender(index({ view: list, snapshot: services, onNavigate }));
+    await expect.element(group).toHaveFocus();
+    await expect
+      .element(page.getByRole('button', { name: /New plan for/u }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('row', { name: /At the well.*Sunday worship/u }))
+      .toBeVisible();
+    const date = page.getByRole('button', { name: 'Date', exact: true });
+    await date.click();
+    const descending = { ...list, sort: 'desc', page: 0 } as const;
+    expect(onNavigate).toHaveBeenLastCalledWith(descending);
+    await screen.rerender(index({ view: descending, snapshot: services, onNavigate }));
+    await expect.element(date).toHaveFocus();
+    await expect
+      .element(page.getByRole('columnheader', { name: 'Date' }))
+      .toHaveAttribute('aria-sort', 'descending');
+  });
+
+  it('opens the selected service team from the plan menu', async () => {
+    const onNavigate = vi.fn<Navigate>();
+    await render(index({ view: agenda, snapshot: services, onNavigate }));
+    const next = page.getByRole('row', { name: /Next.*Living water/u });
+    await next.getByRole('button', { name: 'Plan actions' }).click();
+    await page.getByRole('menuitem', { name: 'Teams' }).click();
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith({
+      ...agenda,
+      plan: plan.id,
+      focusPlanId: plan.id,
+      serviceId: 'early',
+      panel: 'teams',
+    });
   });
 
   it('opens the media library from the Services actions on a phone', async () => {
@@ -197,15 +277,17 @@ describe(PlanList, () => {
     await expect
       .element(page.getByRole('tab', { name: 'Agenda' }))
       .toHaveAttribute('aria-selected', 'true');
-    await expect.element(page.getByRole('heading', { name: 'Living water' })).toBeVisible();
-    await expect.element(page.getByText('Sunday, May 9, 2027 · 09:00 · Chapel')).toBeVisible();
-    await expect.element(page.getByText('Other times · 11:00')).toBeVisible();
-    await expect
-      .element(page.getByRole('button', { name: /At the well.*8\/9 confirmed.*Published/u }))
-      .toBeVisible();
+    const next = page.getByRole('row', { name: /Next.*Living water/u });
+    await expect.element(next.getByText('Chapel')).toBeVisible();
+    await expect.element(page.getByText('Find a volunteer')).not.toBeInTheDocument();
+    const following = page.getByRole('row', { name: /At the well/u });
+    await expect.element(following.getByRole('progressbar')).toHaveAccessibleName('8/9 confirmed');
     const target = { ...agenda, plan: plan.id, focusPlanId: plan.id };
     await page.getByRole('button', { name: 'Open plan' }).click();
     expect(onNavigate).toHaveBeenLastCalledWith({ ...target, serviceId: 'early' });
+    await next.getByRole('button', { name: 'Plan details' }).click();
+    await expect.element(page.getByText('Sunday, May 9, 2027 · 09:00 · Chapel')).toBeVisible();
+    await expect.element(page.getByText('Other times · 11:00')).toBeVisible();
     page
       .getByRole('button', { name: /Sound.*11:00.*Find a volunteer/u })
       .element()
@@ -219,20 +301,35 @@ describe(PlanList, () => {
     });
     await page.getByRole('button', { name: /2 requests.*Worship team/u }).click();
     expect(onNavigate).toHaveBeenLastCalledWith({ ...target, panel: 'teams' });
-    await page.getByRole('button', { name: /Review changes/u }).click();
-    expect(onNavigate).toHaveBeenLastCalledWith({ ...target, panel: 'review' });
   });
 
-  it('opens the featured Sunday order on a phone after the Friday service ends', async () => {
+  it('shows the local date of the next service for a multi-day plan', async () => {
+    const overnight = {
+      ...featured,
+      date: '2027-04-30',
+      services: ['09:00', '2027-05-01 · 23:30'],
+      nextService: {
+        ...featured.nextService,
+        start: Date.parse('2027-05-02T03:30:00Z'),
+        otherServices: [{ date: '2027-04-30', time: '09:00' }],
+      },
+    };
+    await render(index({ view: agenda, snapshot: { ...services, plans: [overnight, coming] } }));
+    await expect
+      .element(page.getByRole('row', { name: /Sat, May 1, 2027.*Next.*23:30/u }))
+      .toBeVisible();
+  });
+
+  it('opens the Sunday order on a phone after the Friday service ends', async () => {
     await page.viewport(320, 720);
     const onNavigate = vi.fn<Navigate>();
     const date = '2026-12-25';
     const start = Date.parse('2026-12-27T16:00:00Z');
     const weekend = {
       ...plan,
+      venue: sunday.venue,
       date,
       services: ['09:00', '2026-12-27 · 11:00'],
-      publication: 'published' as const,
       nextService: {
         serviceId: late.id,
         start,
@@ -241,7 +338,7 @@ describe(PlanList, () => {
         otherServices: [{ date, time: '09:00' }],
       },
     };
-    const list = { ...agenda, published: true };
+    const list = agenda;
     const screen = await render(
       index({
         view: list,
@@ -250,11 +347,12 @@ describe(PlanList, () => {
         onNavigate,
       }),
     );
+    await page.getByRole('button', { name: 'Plan details' }).click();
     await expect
       .element(page.getByText('Sunday, December 27, 2026 · 11:00 · Main hall'))
       .toBeVisible();
     await expect.element(page.getByText('Other times · Dec 25, 2026 · 09:00')).toBeVisible();
-    await page.getByRole('button', { name: 'Open plan' }).click();
+    await page.getByRole('button', { name: 'Open plan', exact: true }).click();
     const detail = onNavigate.mock.calls[0]?.[0];
     expect(detail).toStrictEqual({
       ...list,
@@ -288,7 +386,6 @@ describe(PlanList, () => {
           ...snapshot,
           plans: [],
           active,
-          publication: { serviceName: sunday.name, author: 'Sam', publishedAt: date, changes: [] },
         },
       }),
     );
@@ -320,25 +417,30 @@ describe(PlanList, () => {
   });
 
   it.each(['en', 'fr', 'sv', 'ru'] as const)(
-    'shows only approved services to %s readers on a phone',
+    'shows services without staffing controls to %s readers on a phone',
     async (locale) => {
       await page.viewport(320, 720);
-      const published = { ...featured, publication: 'published' as const };
       await render(
         index({
           locale,
           rights: reader,
           view: agenda,
-          snapshot: { ...services, plans: [published, coming] },
+          snapshot: { ...services, plans: [featured, coming] },
         }),
       );
       const labels = messages[locale].Planner;
       await expect.element(page.getByRole('button', { name: labels.open_plan })).toBeVisible();
+      await page.getByRole('button', { name: labels.plan_details }).first().click();
       await expect
-        .element(page.getByRole('heading', { name: labels.needs_attention }))
+        .element(page.getByRole('list', { name: labels.needs_attention }))
         .not.toBeInTheDocument();
       await expect
         .element(page.getByRole('option', { name: labels.archived }))
+        .not.toBeInTheDocument();
+      await page.getByRole('button', { name: labels.plan_actions }).first().click();
+      await expect.element(page.getByRole('menuitem', { name: labels.open_plan })).toBeVisible();
+      await expect
+        .element(page.getByRole('menuitem', { name: labels.teams_tab }))
         .not.toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/Sound|Worship team|8\/9/u);
     },
@@ -348,33 +450,27 @@ describe(PlanList, () => {
     await render(
       index({ view: agenda, snapshot: { ...services, plans: [{ ...featured, cancelled: true }] } }),
     );
-    await expect
-      .element(page.getByRole('button', { name: /Living water.*Cancelled/u }))
-      .toBeVisible();
+    await expect.element(page.getByRole('row', { name: /Living water.*Cancelled/u })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Open plan' })).not.toBeInTheDocument();
-    await expect.element(page.getByText('Needs attention')).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Plan details' }).click();
+    await expect
+      .element(page.getByRole('list', { name: 'Needs attention' }))
+      .not.toBeInTheDocument();
   });
 
-  it('separates publication review from volunteer assignments as grants change', async () => {
+  it('shows assignments only when a reader gains scheduling access', async () => {
     const snapshotWithTasks = { view: agenda, snapshot: services };
-    const publisher = plannerRights({
-      'planner.plans': ['read'],
-      'planner.drafts': ['read'],
-      'planner.publication': ['write'],
-    });
-    const screen = await render(index({ ...snapshotWithTasks, rights: publisher }));
-    await expect.element(page.getByText('Review changes')).toBeVisible();
+    const screen = await render(index({ ...snapshotWithTasks, rights: reader }));
+    await page.getByRole('button', { name: 'Plan details' }).first().click();
+    await expect.element(page.getByText('Find a volunteer')).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Sound|Worship team|8\/9/u);
     const scheduler = plannerRights({
       'planner.plans': ['read'],
-      'planner.drafts': ['read'],
       'planner.scheduling': ['read', 'write'],
     });
     await screen.rerender(index({ ...snapshotWithTasks, rights: scheduler }));
     await expect.element(page.getByText('Find a volunteer')).toBeVisible();
     await expect.element(page.getByText('Review requests')).not.toBeInTheDocument();
-    await expect.element(page.getByText('Review changes')).not.toBeInTheDocument();
-    await expect.element(page.getByText('Unpublished changes')).toBeVisible();
   });
 
   it('focuses the Agenda search and resets pagination when filtering', async () => {
@@ -395,15 +491,14 @@ describe(PlanList, () => {
     const screen = await render(index({ view: list, onNavigate }));
     const group = page.getByRole('button', { name: evening.name, exact: true });
     const results = page.getByRole('tabpanel');
-    const row = results.getByRole('button', { name: /Living water.*Unpublished changes/u });
+    const row = results.getByRole('button', { name: /Living water.*8\/9 confirmed/u });
     await expect
-      .element(results.getByRole('button', { name: /Evening prayer.*Draft.*Cancelled/u }))
+      .element(results.getByRole('button', { name: /Evening prayer.*Cancelled/u }))
       .toBeVisible();
     await group.click();
     await expect.element(group).toHaveAttribute('aria-expanded', 'false');
     await expect.element(row).toHaveTextContent('Rivers');
     await expect.element(row).toHaveTextContent('8/9 confirmed');
-    await expect.element(row).toHaveTextContent('Unpublished changes');
     row.element().focus();
     const content = row.element().closest('[data-slot="workspace-content"]');
     const scroll = content?.scrollTop;
@@ -432,14 +527,13 @@ describe(PlanList, () => {
           plans: [],
           hasNext: false,
           active,
-          pendingChanges: [],
         },
         onNavigate,
       }),
     );
     await expect.element(page.getByRole('button', { name: 'Back to services' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
-    const back = { ...list, focusPlanId: plan.id, groupId: sunday.id, published: false };
+    const back = { ...list, focusPlanId: plan.id, groupId: sunday.id };
     expect(onNavigate).toHaveBeenLastCalledWith(back);
     await screen.rerender(index({ view: back, onNavigate }));
     await expect.element(row).toHaveFocus();
@@ -474,9 +568,7 @@ describe(PlanList, () => {
     await screen.rerender(index({ onNavigate }));
     await expect
       .element(
-        page
-          .getByRole('tabpanel')
-          .getByRole('button', { name: /Living water.*Unpublished changes/u }),
+        page.getByRole('tabpanel').getByRole('button', { name: /Living water.*8\/9 confirmed/u }),
       )
       .toHaveFocus();
     await screen.rerender(index({ view: selected, onNavigate }));
@@ -498,7 +590,7 @@ describe(PlanList, () => {
     );
     await expect.element(page.getByText('Nothing scheduled for this day.')).toBeVisible();
     await expect
-      .element(page.getByRole('button', { name: /Living water.*Unpublished changes/u }))
+      .element(page.getByRole('button', { name: /Living water.*8\/9 confirmed/u }))
       .toBeVisible();
     expect(onNavigate).toHaveBeenCalledOnce();
   });
@@ -560,9 +652,7 @@ describe(PlanList, () => {
     await page.getByRole('button', { name: 'Show plans' }).click();
     await expect
       .element(
-        page
-          .getByRole('tabpanel')
-          .getByRole('button', { name: /Living water.*Unpublished changes/u }),
+        page.getByRole('tabpanel').getByRole('button', { name: /Living water.*8\/9 confirmed/u }),
       )
       .toHaveFocus();
   });
@@ -613,29 +703,28 @@ describe(PlanList, () => {
     expect(onNavigate).toHaveBeenLastCalledWith({ ...view, page: 0 });
   });
 
-  it('distinguishes service setup from the reader publication explanation', async () => {
+  it('distinguishes service setup from the empty reader list', async () => {
     const empty = { ...snapshot, plans: [], types: [], hasNext: false };
     const screen = await render(index({ snapshot: empty }));
     await expect.element(page.getByText('No service types yet')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'New service type' })).toBeVisible();
     await screen.rerender(index({ snapshot: empty, rights: reader }));
-    await expect.element(page.getByText('No published plans yet')).toBeVisible();
-    await expect.element(page.getByText(english.Planner.no_published_hint)).toBeVisible();
+    await expect.element(page.getByText(english.Planner.no_plans)).toBeVisible();
+    await expect.element(page.getByText(english.Planner.no_plans_hint)).toBeVisible();
     await expect
       .element(page.getByRole('button', { name: 'New service type' }))
       .not.toBeInTheDocument();
   });
 
-  it('omits coordinator and editing controls on a published list', async () => {
-    const published = { ...plan, publication: 'published' as const, coverage: undefined };
+  it('omits coordinator and editing controls on a reader’s list', async () => {
     await render(
       index({
         rights: reader,
-        view: { ...view, published: true },
-        snapshot: { ...snapshot, plans: [published] },
+        view,
+        snapshot: { ...snapshot, plans: [plan] },
       }),
     );
-    await expect.element(page.getByText('Published')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: /Living water/u }).last()).toBeVisible();
     await expect.element(page.getByText('Volunteers')).not.toBeInTheDocument();
     await expect.element(page.getByRole('option', { name: 'Archived' })).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: /New plan/u })).not.toBeInTheDocument();

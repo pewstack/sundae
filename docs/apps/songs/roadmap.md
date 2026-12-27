@@ -112,7 +112,7 @@ If musicians lose their place, test [live sessions](./features.md#s137), leader 
 
 ### Planner integration
 
-[Planner](../planner/index.md) can [pin a title, chart revision and performance key](./features.md#s082) to each appearance. Songs checks access. Planners choose when to adopt revisions and republish. Disabling Songs leaves titles, order and keys intact. The [Planner pilot](../planner/roadmap.md#pilot) covers this workflow separately from the Songs rehearsal pilot.
+[Planner](../planner/index.md) can [pin a title, chart revision and performance key](./features.md#s082) to each appearance. Songs checks access. Publishing a chart in Songs leaves the plan on its chosen revision. When a planner adopts a revision and saves the item, musicians with access see it on the same plan link. Disabling Songs leaves titles, order and keys intact. The [Planner pilot](../planner/roadmap.md#pilot) covers this workflow separately from the Songs rehearsal pilot.
 
 ## Explore
 

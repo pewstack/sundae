@@ -25,8 +25,8 @@ const board: LiveBoard = {
     controlling: true,
     canDirect: true,
     index: 0,
-    publishedAt: 1000,
-    republished: false,
+    startedAt: 1000,
+    orderChanged: false,
     cues: ['Open mic'],
     nextCues: ['Spotlight'],
     activeCue: 'Stand by',
@@ -59,6 +59,32 @@ function panel(actions: LiveActions, selected: string) {
 describe(LivePanel, () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('shows the run start and the frozen order warning after a service edit', async () => {
+    const startedAt = Date.parse('2026-03-08T06:59:55Z');
+    const backstage = board.backstage && { ...board.backstage, startedAt, orderChanged: true };
+    const load = vi.fn<LiveActions['load']>().mockResolvedValue({
+      ...sample,
+      board: { ...board, backstage },
+    });
+    await render(panel({ load }, early.serviceId));
+    const date = new Intl.DateTimeFormat('en', {
+      timeZone: board.timezone,
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(startedAt);
+    const started = messages.Planner.live_started_at.replace('{date}', date);
+    await expect.element(page.getByText(started)).toHaveTextContent(messages.Planner.live_frozen);
+  });
+
+  it('explains when Live has no active service', async () => {
+    await render(
+      <IntlProvider messages={messages} locale="en" timeZone="UTC">
+        <LivePanel onSelect={vi.fn<(id: string) => void>()} />
+      </IntlProvider>,
+    );
+    await expect.element(page.getByText(messages.Planner.live_inactive)).toBeVisible();
   });
 
   it('ignores a delayed response for another service and refuses to substitute a removed time', async () => {

@@ -24,7 +24,6 @@ import { attachmentLimit } from '../../contracts/Media';
 import { copySchedule, reconcileOrder, validOrderScope } from '../../Order';
 import { canChangePlan, permitsType } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
-import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { chronological } from '../../Schedule';
 import { plannerChangeSchema } from '../../validations';
 import { serviceScope, validLeaders, slotMinutes } from '../../Volunteers';
@@ -32,11 +31,10 @@ import {
   plannerCompletionTable as completion,
   plannerPositionTable as position,
   plannerPlanTable as plan,
-  plannerPublicationTable as publication,
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
-import { currentRights, planFilter, typeFilter } from './Access';
+import { currentRights, typeFilter } from './Access';
 import { calendarRevision } from './Calendar';
 import { prepareDraft } from './Draft';
 import { closeRemovedRuns } from './Live';
@@ -45,16 +43,9 @@ import type { Scope } from './Music';
 import { appendMusic, reusableOrder, validPins } from './Music';
 import { saveNote } from './Notes';
 import { applyImpact, changedSchedule, reviewImpact, scheduleImpact } from './Reschedule';
-import { notifyPlan } from './ScheduleNotices';
+import { notifyCancellation } from './ScheduleNotices';
 import { scheduleStarts } from './Slots';
-import {
-  definition,
-  lockPlanAccess,
-  locksSchedule,
-  positionsFor,
-  resolveLeaders,
-  roster,
-} from './Volunteers';
+import { definition, lockPlanAccess, locksSchedule, positionsFor, roster } from './Volunteers';
 
 async function saveType(scope: Scope, edit: ServiceType): Promise<PlannerResult> {
   const { db, churchId } = scope;
@@ -234,16 +225,9 @@ async function prepareEdit(scope: Editor, fields: PlanEdit) {
   if (!validOrderScope(order, fields.times)) {
     return 'invalid_order' as const;
   }
-  if (changed) {
-    // Completion writers serialize on the published row, independently of draft versions.
-    const [approved] = await db
-      .select()
-      .from(publication)
-      .where(and(eq(publication.churchId, churchId), eq(publication.id, id)))
-      .for('share');
-    if (approved && (await movesCompletedService(scope, approved, fields))) {
-      return 'completed_time' as const;
-    }
+  // Completion writes acquire the same plan lock before recording a service.
+  if (changed && (await movesCompletedService(scope, current, fields))) {
+    return 'completed_time' as const;
   }
   const review = impact?.affected.some(
     ({ row }) => locksSchedule(row) || row.status === 'assigned',
@@ -251,58 +235,74 @@ async function prepareEdit(scope: Editor, fields: PlanEdit) {
   return { target, current, order, impact, review };
 }
 
-async function permitsChange(scope: Editor, change: PlannerChange) {
+// A queued edit must see access changes committed while it waited for the plan.
+async function existingEditor(
+  scope: Editor,
+  input: { id: string; change: PlannerChange },
+): Promise<Editor | 'conflict' | null> {
+  const { db, churchId, rights } = scope;
+  const { id, change } = input;
+  const [row] = await db
+    .select({ archived: plan.archived, serviceTypeId: plan.serviceTypeId })
+    .from(plan)
+    .where(and(eq(plan.churchId, churchId), eq(plan.id, id)))
+    .for('update');
+  if (!row) {
+    return rights.restriction ? null : 'conflict';
+  }
+  const access = await lockPlanAccess(scope);
+  if (!access || !canChangePlan(access.rights, change)) {
+    return null;
+  }
+  for (const grant of [rights, access.rights]) {
+    if (
+      (row.archived && !grant.canViewArchives) ||
+      !permitsType(grant, row.serviceTypeId) ||
+      (change.type === 'plan' && !permitsType(grant, change.plan.serviceTypeId))
+    ) {
+      return null;
+    }
+  }
+  return { ...scope, songs: access.songs, coordinatorId: access.coordinatorId };
+}
+
+async function editorFor(
+  scope: Editor,
+  change: PlannerChange,
+): Promise<Editor | 'conflict' | null> {
   const { db, churchId } = scope;
-  const existing =
-    change.type === 'plan'
-      ? change.plan.version && change.plan.id
-      : change.type !== 'serviceType' && change.type !== 'useTemplate' && change.id;
-  // A queued edit must see access changes committed while it waited for the plan.
-  if (existing) {
-    await db
-      .select({ id: plan.id })
-      .from(plan)
-      .where(and(eq(plan.churchId, churchId), eq(plan.id, existing)))
-      .for('update');
+  if (change.type === 'plan' && change.plan.version) {
+    return await existingEditor(scope, { id: change.plan.id, change });
+  }
+  if (change.type !== 'serviceType' && change.type !== 'useTemplate' && change.type !== 'plan') {
+    return await existingEditor(scope, { id: change.id, change });
   }
   const rights = await currentRights(scope);
   if (!canChangePlan(rights, change)) {
-    return false;
+    return null;
   }
   if (!rights.restriction) {
-    return true;
+    return scope;
   }
   if (change.type === 'serviceType') {
-    return change.serviceType.version > 0 && permitsType(rights, change.serviceType.id);
-  }
-  if (change.type === 'useTemplate') {
-    const [row] = await db
-      .select({ id: template.id })
-      .from(template)
-      .where(
-        and(
-          eq(template.churchId, churchId),
-          eq(template.id, change.id),
-          typeFilter(template.serviceTypeId, rights),
-        ),
-      );
-    return Boolean(row);
+    return change.serviceType.version > 0 && permitsType(rights, change.serviceType.id)
+      ? scope
+      : null;
   }
   if (change.type === 'plan') {
-    if (!permitsType(rights, change.plan.serviceTypeId)) {
-      return false;
-    }
-    if (!change.plan.version) {
-      return true;
-    }
+    return permitsType(rights, change.plan.serviceTypeId) ? scope : null;
   }
-  const id = change.type === 'plan' ? change.plan.id : change.id;
-  const [allowed] = await db
-    .select({ id: plan.id })
-    .from(plan)
-    .where(and(eq(plan.churchId, churchId), eq(plan.id, id), planFilter(plan, rights)))
-    .for('update');
-  return Boolean(allowed);
+  const [row] = await db
+    .select({ id: template.id })
+    .from(template)
+    .where(
+      and(
+        eq(template.churchId, churchId),
+        eq(template.id, change.id),
+        typeFilter(template.serviceTypeId, rights),
+      ),
+    );
+  return row ? scope : null;
 }
 
 export async function previewReschedule(options: {
@@ -325,9 +325,9 @@ export async function previewReschedule(options: {
     if (!(await validClocks(db, edit))) {
       return 'invalid_time';
     }
-    const scope = { ...options, db };
-    if (!(await permitsChange(scope, parsed.data))) {
-      return 'unavailable';
+    const scope = await editorFor({ ...options, db }, parsed.data);
+    if (!scope || scope === 'conflict') {
+      return scope ?? 'unavailable';
     }
     const prepared = await prepareEdit(scope, edit);
     if (typeof prepared === 'string') {
@@ -422,6 +422,9 @@ async function savePlan(
       ...(calendarChanged && calendarRevision(current)),
     })
     .where(target);
+  if (impact) {
+    await closeRemovedRuns(scope, id);
+  }
   if (current.serviceTypeId !== fields.serviceTypeId) {
     await retireOffers(scope, { id });
   } else if (impact) {
@@ -520,7 +523,7 @@ async function saveOrder(
       : scope;
   let order: ServiceOrder;
   if (change.type === 'order') {
-    // Songs access can change without advancing the draft version.
+    // Songs access can change without advancing the plan version.
     const { chartDetailsHidden: _hidden, ...submitted } = change.order;
     if (!(await validPins(access, { current: current.order, next: submitted }))) {
       return 'invalid_chart';
@@ -627,121 +630,18 @@ async function reusePlan(
   });
 }
 
-type ChangeScope = Scope & { userId: string; publisher?: { id: string; name: string } };
-
-export async function publishPlan(
-  scope: ChangeScope,
-  change: Extract<PlannerChange, { type: 'publish' }>,
-): Promise<PlannerResult> {
-  const { db, churchId, publisher } = scope;
-  if (!publisher) {
-    return 'unavailable';
-  }
-  // Serialize publication, edits and withdrawals on the same draft row.
-  const target = planTarget(churchId, change);
-  const [draft] = await db.select().from(plan).where(target).for('update');
-  if (!draft || draft.archived || draft.cancelled) {
-    return 'conflict';
-  }
-  const [type] = await db
-    .select({ name: serviceType.name, media: serviceType.media })
-    .from(serviceType)
-    .where(
-      and(
-        eq(serviceType.churchId, churchId),
-        eq(serviceType.id, draft.serviceTypeId),
-        eq(serviceType.version, change.serviceTypeVersion),
-      ),
-    )
-    .for('share');
-  if (!type) {
-    return 'conflict';
-  }
-  const [previous] = await db
-    .select()
-    .from(publication)
-    .where(and(eq(publication.churchId, churchId), eq(publication.id, change.id)))
-    .for('update');
-  const access = await lockPlanAccess(scope);
-  if (!access?.canPublish) {
-    return 'unavailable';
-  }
-  if (!access.songs && requiresSongsToPublish(draft.order, previous?.order)) {
-    return 'songs_review_required';
-  }
-  if (previous && (await movesCompletedService(scope, previous, draft))) {
-    return 'completed_time';
-  }
-  const { order, leaders } = await resolveLeaders(access, draft);
-  if (!validOrderScope(order, draft.times)) {
-    return 'invalid_order';
-  }
-  // Account names and church access can change outside the draft version.
-  const linked = order.items.filter((item) => item.positionId ?? item.memberId);
-  if (linked.some((item, index) => item.leader !== change.reviewedLeaders?.[index])) {
-    return 'conflict';
-  }
-  const {
-    teamCalls: _teamCalls,
-    cancellationVersion: _cancellationVersion,
-    calendarVersion: _calendarVersion,
-    calendarUpdatedAt: _calendarUpdatedAt,
-    ...fields
-  } = draft;
-  const next = {
-    ...fields,
-    extraNotes: draft.extraNotes.filter((note) => note.audience !== 'private'),
-    order,
-    leaders,
-    serviceName: type.name,
-    media: [...type.media, ...draft.media],
-    version: change.version + 1,
-  };
-  const changes = planChanges(next, previous);
-  if (!changes.length) {
-    return 'conflict';
-  }
-  const approved = {
-    ...next,
-    changes,
-    author: publisher.name,
-    authorId: publisher.id,
-    publishedAt: new Date(),
-  };
-  await db
-    .insert(publication)
-    .values(approved)
-    .onConflictDoUpdate({
-      target: [publication.churchId, publication.id],
-      set: approved,
-    });
-  if (previous) {
-    await closeRemovedRuns(scope, change.id);
-  }
-  await db.update(plan).set({ version: next.version }).where(target);
-  if (change.notify) {
-    await notifyPlan(scope, {
-      id: next.id,
-      date: next.date,
-      times: next.times,
-      version: next.version,
-      next,
-      previous,
-    });
-  }
-  return 'ok';
-}
+type ChangeScope = Scope & { userId: string };
 
 async function changeStatus(
   scope: ChangeScope,
   change: Extract<PlannerChange, { type: 'cancel' | 'archive' }>,
 ): Promise<PlannerResult> {
-  const { db, churchId, userId, publisher } = scope;
+  const { db, churchId } = scope;
   const target = and(
     planTarget(churchId, change),
     change.type === 'cancel' ? eq(plan.archived, false) : undefined,
   );
-  const [draft] = await db
+  const [current] = await db
     .select({
       version: plan.version,
       date: plan.date,
@@ -753,33 +653,22 @@ async function changeStatus(
     .from(plan)
     .where(target)
     .for('update');
-  if (!draft) {
+  if (!current) {
     return 'conflict';
   }
-  const approved = and(eq(publication.churchId, churchId), eq(publication.id, change.id));
-  const [published] = await db
-    .select({ id: publication.id })
-    .from(publication)
-    .where(approved)
-    .for('update');
-  const access = await lockPlanAccess({ db, churchId, userId, publisher });
-  if (!access?.canChangeStatus || (published && !access.canPublish)) {
-    return 'unavailable';
-  }
-  // Apply only the explicit status change to members, never pending edits.
   const flags =
     change.type === 'cancel' ? { cancelled: change.cancelled } : { archived: change.archived };
   const status = { ...flags, version: change.version + 1 };
   const visibilityChanged =
     change.type === 'cancel'
-      ? draft.cancelled !== change.cancelled
-      : draft.archived !== change.archived;
+      ? current.cancelled !== change.cancelled
+      : current.archived !== change.archived;
   const cancellationChanged = change.type === 'cancel' && visibilityChanged;
   await db
     .update(plan)
     .set({
       ...status,
-      ...(visibilityChanged && calendarRevision(draft)),
+      ...(visibilityChanged && calendarRevision(current)),
       ...(cancellationChanged && {
         cancellationVersion: change.cancelled ? status.version : null,
       }),
@@ -787,25 +676,23 @@ async function changeStatus(
     .where(target);
   if (visibilityChanged) {
     await retireOffers(scope, { id: change.id });
-  }
-  if (published) {
-    await db.update(publication).set(status).where(approved);
     await closeRemovedRuns(scope, change.id);
   }
   if (cancellationChanged && change.cancelled && change.notify) {
-    await notifyPlan(scope, {
+    await notifyCancellation(scope, {
       id: change.id,
-      date: draft.date,
-      times: draft.times,
+      date: current.date,
+      times: current.times,
       version: status.version,
     });
   }
   return 'ok';
 }
 
-async function applyChange(scope: Editor, change: PlannerChange): Promise<PlannerResult> {
-  if (!(await permitsChange(scope, change))) {
-    return 'unavailable';
+async function applyChange(editor: Editor, change: PlannerChange): Promise<PlannerResult> {
+  const scope = await editorFor(editor, change);
+  if (!scope || scope === 'conflict') {
+    return scope ?? 'unavailable';
   }
   if (change.type === 'note') {
     return await saveNote(scope, change);
@@ -881,9 +768,7 @@ async function applyChange(scope: Editor, change: PlannerChange): Promise<Planne
       }),
     });
   }
-  return change.type === 'publish'
-    ? await publishPlan(scope, change)
-    : await changeStatus(scope, change);
+  return await changeStatus(scope, change);
 }
 
 /**
@@ -899,10 +784,9 @@ export async function changePlanner(options: {
   locale?: string;
   coordinatorId?: string;
   songs?: Scope['songs'];
-  publisher?: ChangeScope['publisher'];
   change: unknown;
 }): Promise<PlannerResult> {
-  if (!options.rights.canViewDrafts) {
+  if (!options.rights.canRead) {
     return 'unavailable';
   }
   const parsed = plannerChangeSchema.safeParse(options.change);
@@ -924,7 +808,6 @@ export async function changePlanner(options: {
             locale: options.locale,
             songs: options.songs,
             coordinatorId: options.coordinatorId,
-            publisher: options.publisher,
           },
           parsed.data,
         ),

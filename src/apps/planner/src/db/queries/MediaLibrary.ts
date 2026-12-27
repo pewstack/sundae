@@ -12,7 +12,6 @@ import {
   plannerFileTable as file,
   plannerAssetTable as asset,
   plannerPlanTable as plan,
-  plannerPublicationTable as publication,
   plannerTemplateTable as template,
   plannerServiceTypeTable as service,
 } from '../index';
@@ -194,7 +193,7 @@ export async function uploadMedia(
   }
 }
 
-// Every new attachment takes a share lock on its file. Copies and publications
+// Every new attachment takes a share lock on its file. Copies
 // retain a locked source pin until the destination commits.
 async function retireFile(scope: ChurchScope, id: string): Promise<MediaResult> {
   const { db, churchId } = scope;
@@ -203,7 +202,7 @@ async function retireFile(scope: ChurchScope, id: string): Promise<MediaResult> 
   if (!row) {
     return 'conflict';
   }
-  const sources = [plan, service, template, publication].map(
+  const sources = [plan, service, template].map(
     (table) =>
       sql`EXISTS (SELECT 1 FROM ${table} WHERE ${table.churchId} = ${churchId}
       AND ${table.media} @> ${JSON.stringify([{ fileId: id }])}::jsonb)`,

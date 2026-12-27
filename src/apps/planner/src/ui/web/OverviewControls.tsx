@@ -204,7 +204,7 @@ export function OverviewControls(
   const { overview, view } = props;
   const { period, compare } = overview;
   return (
-    <div className="grid min-w-0 gap-2 pb-1">
+    <div className="grid min-w-0 gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Button
           aria-pressed={compare}

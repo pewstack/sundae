@@ -41,7 +41,8 @@ async function readSource(
         and(
           eq(plan.churchId, churchId),
           eq(plan.serviceTypeId, type.id),
-          planFilter(plan, scope.rights),
+          planFilter(scope.rights),
+          scope.rights.canViewArchives ? undefined : eq(plan.archived, false),
           eq(plan.id, source.id),
           eq(plan.version, source.version),
         ),
@@ -218,7 +219,7 @@ export async function readDraft(options: {
   request: unknown;
 }): Promise<DraftOptions | null> {
   const parsed = draftRequestSchema.safeParse(options.request);
-  if (!options.rights.canViewDrafts || !options.rights.canCreate || !parsed.success) {
+  if (!options.rights.canCreate || !parsed.success) {
     return null;
   }
   const { churchId } = options;
@@ -248,7 +249,7 @@ export async function readDraft(options: {
         and(
           eq(plan.churchId, churchId),
           eq(plan.serviceTypeId, serviceTypeId),
-          planFilter(plan, rights),
+          planFilter(rights),
           eq(plan.archived, false),
           eq(plan.cancelled, false),
         ),
@@ -265,7 +266,7 @@ export async function readDraft(options: {
       return { plans, templates, source, preview: base };
     }
     const { times, order, positions } = base.schedule;
-    // Explicit duplication also supports archived and cancelled drafts.
+    // Explicit duplication also supports archived and cancelled plans.
     if (source.kind === 'previous' && base.date && !plans.some((row) => row.id === source.id)) {
       plans.unshift({
         id: source.id,

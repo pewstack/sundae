@@ -1,7 +1,7 @@
 # Self-hosting
 
 ::: warning
-Sundae is pre-v1. Compatibility between prereleases is not guaranteed. [Back up the database and uploaded files](#restore) before upgrading. With Compose, do this before starting the new web image because it applies migrations on startup.
+Sundae is pre-v1. Compatibility between prereleases is not guaranteed. [Back up the database and uploaded files](#restore) and review the [Planner migration](#planner-migration) before upgrading. With Compose, do this before starting the new web image because it applies migrations on startup.
 :::
 
 [`docker-compose.prod-full.yml`](https://github.com/pewstack/sundae/blob/main/docker-compose.prod-full.yml) runs the three pieces a deployment needs — the web app, PostgreSQL and an S3-compatible object store — on a single host. It builds the image locally, so the machine needs Docker and a checkout of the repository.
@@ -77,7 +77,7 @@ For the [media library](./apps/planner/index.md#media), set `NEXT_PUBLIC_APP_URL
 
 Keep the bucket private. Forward cookies, query strings and byte ranges to `/api/storage/` and preserve response status, content disposition and cache headers. Bypass caching for `planner-media` objects. Test seeking and downloading with a volunteer account, then remove its access and confirm a fresh request returns 404. Exclude upload headers and file paths from analytics.
 
-Allow space for each uploaded version. Protect uploaded documents like other private files and scan them according to your deployment policy. The format checks do not scan for malware. Back up the database and storage together. After a restore, verify a published file and its position restrictions. If an object deletion fails, restore storage connectivity and repeat **Delete version** in the library. Reconcile abandoned uploads and deleted church prefixes against the database before removing orphaned objects.
+Allow space for each uploaded version. Protect uploaded documents like other private files and scan them according to your deployment policy. The format checks do not scan for malware. Back up the database and storage together. After a restore, verify the attached version and its position restrictions. If an object deletion fails, restore storage connectivity and repeat **Delete version** in the library. Reconcile abandoned uploads and deleted church prefixes against the database before removing orphaned objects.
 
 ## Restricting a tenant to its own files
 
@@ -111,15 +111,24 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae. The l
 
 4. Before enabling Planner, configure the [private calendar endpoint](#planner-calendar).
 
-5. Serve the app over HTTPS at the configured origin. Protect access to server logs and [configure email](#email) before inviting participants. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and publishers. Confirm that readers can open a member link but cannot see drafts. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
+5. Serve the app over HTTPS at the configured origin. Protect access to server logs and [configure email](#email) before inviting participants. In **Organization → Churches**, enable the selected apps for each pilot church. If using Planner, set the [Planner permissions](./apps/planner/index.md#set-up-your-church) for readers, editors and coordinators. Confirm that a reader sees a saved edit on the same plan link and cannot see private coordinator notes. If using [Songs](./apps/songs/index.md), grant **Song library** read or read and write separately and confirm a reader can open a chart but cannot change the library.
 
 ### Planner migration
 
-Fresh databases run `0000`–`0003`. If your database is at `0002_parallel_kate_bishop`, apply `0003_planner` even if Planner is disabled. It creates the church team and Planner tables, indexes and music history triggers. Existing church permissions stay unchanged.
+Fresh databases run `0000`–`0005`. Apply all pending migrations even if Planner is disabled. `0003_planner` creates the church team and Planner tables, indexes and music history triggers.
 
-[Rehearse the upgrade](#rehearse-a-restore) on a restored copy. If you tested an unpublished Planner migration sequence, keep that database intact and start with a fresh database or a backup from before Planner. Do not edit the migration journal manually.
+Some databases that ran `0003_planner` lack the `cancellation_version` column that **My schedule** uses to filter cancellation notices. `0004_planner_cancellation_version` adds it only if missing and preserves existing plans and notices.
 
-Live uses authenticated web requests about every two seconds per visible display and the PostgreSQL clock. Keep database time synchronized and allow these requests through the proxy. Unchanged polls return a clock sample and a revision marker. No additional worker, push provider or persistent connection is needed. Treat backups as private. Each run stores its frozen order, director and up to 30 recent messages. Deleting the parent publication removes the run.
+**Before upgrading to `0005_planner_one_plan`, review what readers will see.** Existing links now open the latest saved `planner_plan` under the reader’s current permissions. Previously unshared plans and changes become visible to eligible readers. The migration drops `planner_publication`, including publisher details and change summaries. It removes publication notices and their queued deliveries while keeping cancellation notices. It sends no announcements.
+
+1. [Rehearse the upgrade](#rehearse-a-restore) on an isolated restore with outbound delivery disabled. Before applying `0005`, run `psql -X -v ON_ERROR_STOP=1 -f scripts/planner-upgrade-review.sql` against the restored `0003` or `0004` database. This read-only report lists active plan IDs with no publication, visible differences or linked leaders to verify. It omits note text and file locations. Compare the flagged records in the old build. Version numbers alone can miss differences. Have coordinators review times, service types, leaders, ordinary notes, cues, chart links and attachments. Restrict sensitive material before rollout. Check commitments before archiving a plan.
+2. Apply the migration to the restored copy. If a completed service’s ID, start instant or duration differs from the schedule used for its report, the migration stops and identifies the service, church and plan. Reconcile the schedule with the report before rerunning. The migration keeps matching Live runs and ends active runs for moved or missing starts and for cancelled or archived plans. It rebuilds scheduled music history from saved plans and performed history from completion reports.
+3. Compare effective [role permissions](./apps/planner/index.md#set-up-your-church) before and after migration. Roles with both plan read and draft read gain `planner.archives` read. Those that also had draft write gain `planner.plans` write for details and times. The migration retires `planner.drafts` and `planner.publication`. Publishing alone confers no editing or file access. Review creators, editors and anyone with `planner.status` write, since their changes now affect shared plans directly.
+4. For the production upgrade, pause the [notification job](#planner-notifications), stop writes and take a final [backup](#restore) with the matching uploads. Stop all old web instances before applying migrations. Start the new build, [verify the result](#rehearse-a-restore), then resume traffic and the job. Keep the pre-upgrade backup and old build together for rollback. The old build requires the old schema.
+
+If you tested a migration sequence from before Planner was consolidated into `0003_planner`, keep that database intact and start with a fresh database or a backup from before Planner. Do not edit the migration journal manually.
+
+Services, Compare weeks and My schedule check for changes about every three seconds while visible. These checks use the current account and church permissions. Live uses authenticated web requests about every two seconds per visible display and the PostgreSQL clock. Keep database time synchronized and allow these requests through the proxy. Unchanged polls return a clock sample and a revision marker. No additional worker, push provider or persistent connection is needed. Treat backups as private. Each run stores its frozen order, director and up to 30 recent messages. Deleting the parent plan removes the run.
 
 ## Planner calendar subscriptions {#planner-calendar}
 
@@ -133,7 +142,7 @@ Organization invitations, account verification emails, Planner scheduling reques
 
 1. [Verify the sending domain](https://resend.com/docs/dashboard/domains/introduction) and configure its DNS records. Use a sending-only API key restricted to that domain.
 2. Set `RESEND_API_KEY` in the deployment’s secret store and `EMAIL_FROM` to a single address on that domain, such as `planning@example.org`. Restart the web server. Never expose the key in client code or a public environment variable.
-3. Before rollout, invite a consenting test account. Confirm that the link opens the correct organization. Have the volunteer verify their account email from **My schedule** before testing delivery. Request a position on an unpublished service, send a reminder and verify that the recipient can respond on a phone. Check provider delivery and bounce records. Provider acceptance alone cannot confirm inbox delivery.
+3. Before rollout, invite a consenting test account. Confirm that the link opens the correct organization. Have the volunteer verify their account email from **My schedule** before testing delivery. Send a request for a position on a test plan, send a reminder and verify that the recipient can respond on a phone. Check provider delivery and bounce records. Provider acceptance alone cannot confirm inbox delivery.
 
 Both production Compose files read the mail settings at runtime. Supply them through the shell or `.env.production`. To apply changes, run `docker compose up -d` with your usual `--env-file` and `-f` options. Compose recreates the web container without rebuilding the image.
 
@@ -177,7 +186,7 @@ pg_dump --format=custom --file=sundae.dump "$PGDATABASE"
 pg_restore --list sundae.dump
 ```
 
-Treat dumps as sensitive. They include account data, draft notes, song charts and authentication records. Encrypt and restrict backups, store a copy separately and test restores regularly. Keep database roles, database grants, deployment configuration and secrets separately. Unsaved tab recovery data and files on musicians’ devices are outside the database.
+Treat dumps as sensitive. They include account data, private coordinator notes, song charts and authentication records. Encrypt and restrict backups, store a copy separately and test restores regularly. Keep database roles, database grants, deployment configuration and secrets separately. Unsaved tab recovery data and files on musicians’ devices are outside the database.
 
 ### Rehearse a restore
 
@@ -193,12 +202,13 @@ Apply the target server’s database grants and restore the corresponding upload
 
 Check the apps you run.
 
-- In Planner, compare the service types, templates, schedules, time zones and order with the originals. Check a service-specific item and chart pins. Open a plan with pending edits as an editor and its member link as a reader. Verify the approved key, publisher and time, and confirm the draft changes stay hidden. Check that archived member links remain unavailable.
-- For a completed service, compare scheduled and performed songs in Planner’s music history with the published order and completion report.
+- In Planner, compare plan IDs, service types, templates, schedules, time zones, a service-specific item and chart pins with the originals. Verify that an editor and a reader see the same saved key on the same link. A reader without extra grants must see neither private notes nor archived plans. Test an assigned volunteer’s access to the order and the exact attached file version.
+- Check that cancellation still blocks replies and that restoring an archived, cancelled plan preserves cancellation. Verify pending requests, cancellation notices and queued deliveries. After `0005`, no publication notices or deliveries should remain.
+- For a completed service, compare scheduled songs in Planner’s music history with the saved order and performed songs with the completion report. Check the frozen order and timing of a restored Live run.
 - In Songs, read the same arrangement as an editor and a reader. Check original line endings and accented lyrics, credits, author, dates and earlier revisions.
 - Open a saved collection with a repeat. Compare order, revision IDs and each sounding key. Check that the library can be newer than the collection.
 - Sign in as two different members and verify that each sees only their own capo and display settings.
-- Verify the enabled apps, memberships and role grants in two churches. Confirm the reader still cannot publish or open another church’s restricted chart.
+- Verify the enabled apps, memberships and role grants in two churches. Confirm that a Songs reader still cannot publish a chart or open another church’s restricted chart.
 
 ### Return to service
 

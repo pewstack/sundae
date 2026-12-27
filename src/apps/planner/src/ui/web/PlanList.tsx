@@ -106,8 +106,6 @@ function Pagination(props: {
 type ListProps = {
   snapshot: PlannerSnapshot;
   rights: PlannerRights;
-  canViewDrafts: boolean;
-  canCreate: boolean;
   view: PlannerView;
   scheduleLink?: string;
   onOverview?: (view?: OverviewView) => void;
@@ -119,20 +117,14 @@ function PlanResults(props: ListProps) {
   const t = useTranslations('Planner');
   const { snapshot, navigation, view } = props;
   if (!snapshot.types.length) {
-    if (props.canViewDrafts) {
-      return (
-        <ServiceTypes
-          types={snapshot.types}
-          canEdit={props.rights.canManageTypes}
-          onSave={props.onSave}
-        />
-      );
+    if (props.rights.canManageTypes) {
+      return <ServiceTypes types={snapshot.types} canEdit onSave={props.onSave} />;
     }
     return (
       <Empty className="py-12">
         <CalendarDaysIcon aria-hidden="true" />
-        <h2 className="text-heading-3 text-heading">{t('no_published')}</h2>
-        <p>{t('no_published_hint')}</p>
+        <h2 className="text-heading-3 text-heading">{t('no_plans')}</h2>
+        <p>{t('no_plans_hint')}</p>
       </Empty>
     );
   }
@@ -168,7 +160,7 @@ export function PlanList(props: ListProps) {
   const t = useTranslations('Planner');
   const { view, snapshot, navigation } = props;
   const layout = servicesLayout(view);
-  const tabs: PlannerView['tab'][] = props.canViewDrafts
+  const tabs: PlannerView['tab'][] = props.rights.canViewArchives
     ? ['upcoming', 'past', 'archived']
     : ['upcoming', 'past'];
   const calendar = layout === 'calendar' &&
@@ -206,7 +198,7 @@ export function PlanList(props: ListProps) {
               onChange={(event) => {
                 const tab = tabs.find((entry) => entry === event.target.value);
                 if (tab) {
-                  filter({ tab });
+                  filter({ tab, sort: undefined });
                 }
               }}
             >
@@ -218,12 +210,35 @@ export function PlanList(props: ListProps) {
             </NativeSelect>
           </div>
         }
+        grouping={
+          layout === 'agenda' && (
+            <div className="@max-xl/plans:order-last @max-xl/plans:w-full">
+              <NativeSelect
+                id="planner-group-by"
+                aria-label={t('group_by')}
+                value={view.groupBy ?? ''}
+                onChange={(event) => {
+                  filter({
+                    groupBy: event.target.value === 'serviceType' ? 'serviceType' : undefined,
+                    page: view.page,
+                  });
+                }}
+              >
+                <NativeSelectOption value="">{t('single_list')}</NativeSelectOption>
+                <NativeSelectOption value="serviceType">
+                  {t('group_service_type')}
+                </NativeSelectOption>
+              </NativeSelect>
+            </div>
+          )
+        }
         search={
           layout === 'agenda' &&
           !view.search && (
             <Button
               size="icon"
               variant="outline"
+              className="ms-auto"
               aria-expanded={expanded}
               id="planner-search-toggle"
               aria-label={t(expanded ? 'close' : 'search')}

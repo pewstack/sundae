@@ -103,7 +103,7 @@ const plan = {
   services: [summary(late), summary(early)],
   cancelled: false,
   coverage: roleCoverage(roles),
-  draft: { version: 1, roleIndexes: [0] },
+  selection: { version: 1, roleIndexes: [0] },
 };
 const prior = {
   ...plan,
@@ -329,7 +329,6 @@ describe(OverviewWorkspace, () => {
       expect.objectContaining({
         plan: prior.id,
         serviceId: late.id,
-        published: false,
         returnTo: { type: 'overview', ...period, compare: true, ...filters },
       }),
     );
@@ -746,7 +745,7 @@ describe(OverviewWorkspace, () => {
       ...plan,
       id: String(index),
       date: dateAtOffset(period.from, index),
-      draft: { version: index + 1, roleIndexes: [0] },
+      selection: { version: index + 1, roleIndexes: [0] },
     }));
     const options = { overview: { ...overview, plans }, actions };
     const screen = await render(matrix({ ...options, columns: plans.slice(0, 12) }));
@@ -802,17 +801,15 @@ describe(OverviewWorkspace, () => {
     });
   });
 
-  it('shows draft workloads without editing controls to a team reader', async () => {
+  it('shows workloads without editing controls to a team reader', async () => {
     await render(
       matrix({
         rights: plannerRights({
           'planner.plans': ['read'],
-          'planner.drafts': ['read'],
           'planner.scheduling': ['read'],
         }),
       }),
     );
-    await expect.element(page.getByText('Drafts', { exact: true })).toBeVisible();
     await expect.element(page.getByRole('checkbox')).not.toBeInTheDocument();
     await expect.element(page.getByText('Volunteer workload', { exact: true })).toBeVisible();
     await expect
@@ -820,10 +817,9 @@ describe(OverviewWorkspace, () => {
       .not.toBeInTheDocument();
   });
 
-  it('omits staffing and write actions from published links and labels empty slots for readers', async () => {
+  it('omits staffing and write actions from plan links and labels empty slots for readers', async () => {
     const planLink = vi.fn<typeof link>(link);
     await render(matrix({ rights: plannerRights({ 'planner.plans': ['read'] }), planLink }));
-    await expect.element(page.getByText('Published')).toBeVisible();
     await expect.element(page.getByText('Unfilled song slot', { exact: true })).toBeVisible();
     await expect.element(page.getByText('Add song')).not.toBeInTheDocument();
     await expect
@@ -835,7 +831,7 @@ describe(OverviewWorkspace, () => {
       .not.toBeInTheDocument();
     expect(
       planLink.mock.calls.every(
-        ([view]) => view.published && !view.positionId && view.panel !== 'teams',
+        ([view]) => view.plan && !view.positionId && view.panel !== 'teams',
       ),
     ).toBeTruthy();
     await page.getByRole('button', { name: 'Rows', exact: true }).click();

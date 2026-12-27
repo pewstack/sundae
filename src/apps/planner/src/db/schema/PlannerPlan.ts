@@ -13,8 +13,9 @@ import {
 import type { PlanNote, MediaPin, PlanTime, ServiceOrder, TeamCalls } from '../../contracts';
 import { plannerServiceTypeTable } from './PlannerServiceType';
 
-export function planColumns() {
-  return {
+export const plannerPlanTable = pgTable(
+  'planner_plan',
+  {
     churchId: text('church_id').notNull(),
     id: text('id').notNull(),
     media: jsonb('media').$type<MediaPin[]>().default([]).notNull(),
@@ -40,13 +41,6 @@ export function planColumns() {
     cancelled: boolean('cancelled').default(false).notNull(),
     archived: boolean('archived').default(false).notNull(),
     version: integer('version').default(1).notNull(),
-  };
-}
-
-export const plannerPlanTable = pgTable(
-  'planner_plan',
-  {
-    ...planColumns(),
     teamCalls: jsonb('team_calls').$type<TeamCalls>().default({}).notNull(),
     cancellationVersion: integer('cancellation_version'),
     calendarVersion: integer('calendar_version'),

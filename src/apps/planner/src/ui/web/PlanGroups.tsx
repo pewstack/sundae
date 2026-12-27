@@ -4,29 +4,18 @@ import { cn } from '@sundae/design-system/lib/utils';
 import { BanIcon, ChevronDownIcon, ChevronRightIcon, UsersIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { PlannerSnapshot, PlannerView, PlanSummary } from '../../contracts';
+import type { PlannerRights } from '../../permissions';
 import { initialPlanDay, NewPlan } from './NewPlan';
 import { SeriesArt } from './SeriesArt';
 import type { PlanNavigation } from './usePlanNavigation';
 
-const variants = {
-  draft: 'secondary',
-  published: 'published',
-  unpublished_changes: 'warning',
-} as const;
-
-export function PlanStatus(props: { plan: PlanSummary }) {
+export function CancelledBadge() {
   const t = useTranslations('Planner');
-  const { publication, cancelled } = props.plan;
   return (
-    <span className="flex flex-wrap gap-1">
-      {publication && <Badge variant={variants[publication]}>{t(publication)}</Badge>}
-      {cancelled && (
-        <Badge variant="destructive">
-          <BanIcon aria-hidden="true" />
-          {t('cancelled')}
-        </Badge>
-      )}
-    </span>
+    <Badge variant="destructive">
+      <BanIcon aria-hidden="true" />
+      {t('cancelled')}
+    </Badge>
   );
 }
 
@@ -86,7 +75,10 @@ function PlanRow(props: {
           </span>
         </span>
         <span className="col-start-1 grid min-w-0 gap-0.5 @xl/results:col-auto">
-          <span className="font-medium">{plan.title || name}</span>
+          <span className="flex flex-wrap items-center gap-1 font-medium">
+            {plan.title || name}
+            {plan.cancelled && <CancelledBadge />}
+          </span>
           {plan.title && name !== props.name && (
             <span className="text-caption text-subtle-foreground">{name}</span>
           )}
@@ -107,9 +99,6 @@ function PlanRow(props: {
             )}
           </span>
         )}
-        <span className="col-start-1 @xl/results:col-auto">
-          <PlanStatus plan={plan} />
-        </span>
         <ChevronRightIcon
           className="col-start-2 row-start-1 text-subtle-foreground @xl/results:col-auto @xl/results:row-auto"
           aria-hidden="true"
@@ -122,21 +111,20 @@ function PlanRow(props: {
 export function PlanGroups(props: {
   snapshot: PlannerSnapshot;
   view: PlannerView;
-  canViewDrafts: boolean;
-  canCreate: boolean;
+  rights: PlannerRights;
   navigation: PlanNavigation;
 }) {
   const t = useTranslations('Planner');
   const { plans, types, calendar } = props.snapshot;
   const groups = Map.groupBy(plans, (plan) => plan.serviceTypeId);
-  const showCoverage = props.canViewDrafts && plans.some((plan) => plan.coverage);
+  const showCoverage = props.rights.canViewTeam && plans.some((plan) => plan.coverage);
   const showSeries = plans.some((plan) => plan.series?.trim());
   const withSeries = showCoverage
-    ? '@xl/results:grid-cols-[1.4fr_1.2fr_1.3fr_0.9fr_1fr_1rem]'
-    : '@xl/results:grid-cols-[1.4fr_1.2fr_1.5fr_1fr_1rem]';
+    ? '@xl/results:grid-cols-[1.4fr_1.2fr_1.3fr_0.9fr_1rem]'
+    : '@xl/results:grid-cols-[1.4fr_1.2fr_1.5fr_1rem]';
   const withoutSeries = showCoverage
-    ? '@xl/results:grid-cols-[1.2fr_1.5fr_1fr_1fr_1rem]'
-    : '@xl/results:grid-cols-[1.2fr_1.5fr_1fr_1rem]';
+    ? '@xl/results:grid-cols-[1.2fr_1.5fr_1fr_1rem]'
+    : '@xl/results:grid-cols-[1.2fr_1.5fr_1rem]';
   const columns = showSeries ? withSeries : withoutSeries;
   return (
     <div className="@container/results grid gap-5">
@@ -165,7 +153,7 @@ export function PlanGroups(props: {
                   {name}
                 </Button>
               </h2>
-              {props.canCreate && type && (
+              {props.rights.canCreate && type && (
                 <NewPlan compact initial={type} day={initialPlanDay(props.view, props.snapshot)} />
               )}
             </div>
@@ -181,7 +169,6 @@ export function PlanGroups(props: {
                 <span>{t('date')}</span>
                 <span>{t('plan_column')}</span>
                 {showCoverage && <span>{t('team')}</span>}
-                <span>{t('status_column')}</span>
               </div>
               <ul className="divide-y divide-border border-y border-border">
                 {entries.map((plan) => (

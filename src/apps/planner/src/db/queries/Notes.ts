@@ -35,21 +35,18 @@ async function noteOptions(
   };
 }
 
-// Project the audience before constructing any client model. Team access is
-// live even though the text and labels belong to a specific approved version.
+// Resolve current membership before sending any protected notes to the client.
 export async function visibleNotes(
   scope: Viewer,
   source: {
     serviceTypeId: string;
     extraNotes: PlanNote[];
-    published: boolean;
     cancelled: boolean;
   },
 ) {
   const { rights, userId } = scope;
-  const { published, extraNotes, serviceTypeId } = source;
-  const editing =
-    !published && (rights.canEditDetails || rights.canEditOrder || rights.canUsePrivateNotes);
+  const { extraNotes, serviceTypeId } = source;
+  const editing = rights.canEditDetails || rights.canEditOrder || rights.canUsePrivateNotes;
   if ((!editing || !scope.config?.categories.length) && !extraNotes.length) {
     return {};
   }
@@ -61,12 +58,9 @@ export async function visibleNotes(
   );
   const visible = extraNotes.filter((note) => {
     if (note.audience === 'private') {
-      return !published && rights.canUsePrivateNotes;
+      return rights.canUsePrivateNotes;
     }
-    if (
-      note.audience === 'everyone' ||
-      (!published && (rights.canPublish || mayEditNote(rights, note)))
-    ) {
+    if (note.audience === 'everyone' || mayEditNote(rights, note)) {
       return true;
     }
     return !source.cancelled && note.teamId && joined.has(note.teamId);
@@ -88,7 +82,7 @@ export async function saveNote(
     eq(plan.id, id),
     eq(plan.version, version),
     eq(plan.archived, false),
-    planFilter(plan, rights),
+    planFilter(rights),
   );
   const [draft] = await db.select().from(plan).where(target).for('update');
   if (!draft) {

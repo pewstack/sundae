@@ -63,7 +63,7 @@ export function musicReadiness(service: Pick<OverviewService, 'songs' | 'missing
   if (!service.songs || service.missing) {
     return 'incomplete';
   }
-  return service.keyed === service.songs ? 'ready' : 'draft';
+  return service.keyed === service.songs ? 'ready' : 'missing_keys';
 }
 
 // Each defined position counts once, even after its duty ends.

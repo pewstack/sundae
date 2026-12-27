@@ -15,26 +15,24 @@ describe(plannerRights, () => {
     expect(Object.values(plannerRights({})).some(Boolean)).toBeFalsy();
   });
 
-  it('allows reporting and music history without giving access to drafts', () => {
-    const rights = plannerRights({ ...all, 'planner.drafts': ['write'] });
-    expect(rights).toStrictEqual({
-      ...plannerRights({}),
-      canRead: true,
-      canViewHistory: true,
-      canReport: true,
-      canDirect: true,
-      canViewBackstage: true,
-    });
+  it('separates plan details from archive access and other edits', () => {
+    const reader = plannerRights({ 'planner.plans': ['read'] });
+    const details = plannerRights({ 'planner.plans': ['read', 'write'] });
+    expect(details).toStrictEqual({ ...reader, canEditDetails: true });
+    expect(
+      plannerRights({ 'planner.plans': ['read'], 'planner.archives': ['read'] }),
+    ).toStrictEqual({ ...reader, canViewArchives: true });
   });
 
-  it('separates backstage access and control from a publishing grant', () => {
-    const publisher = { 'planner.plans': ['read'], 'planner.publication': ['write'] } as const;
-    expect(plannerRights(publisher).canViewBackstage).toBeFalsy();
-    expect(plannerRights({ ...publisher, 'planner.live': ['write'] }).canDirect).toBeFalsy();
-    expect(plannerRights({ ...publisher, 'planner.live': ['read'] })).toMatchObject({
+  it('allows reporting and backstage access independently of editing', () => {
+    const reader = { 'planner.plans': ['read'] } as const;
+    expect(plannerRights({ ...reader, 'planner.live': ['write'] }).canDirect).toBeFalsy();
+    expect(
+      plannerRights({ ...reader, 'planner.live': ['read'], 'planner.reports': ['write'] }),
+    ).toStrictEqual({
+      ...plannerRights(reader),
+      canReport: true,
       canViewBackstage: true,
-      canDirect: false,
-      canViewDrafts: false,
     });
   });
 

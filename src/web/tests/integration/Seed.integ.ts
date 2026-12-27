@@ -31,7 +31,7 @@ const noopStorage: ObjectStorage = {
 };
 
 const admin = plannerRights(fullPermissionSet([plannerApp]));
-const publishedOnly = plannerRights({ 'planner.plans': ['read'] });
+const readerRights = plannerRights({ 'planner.plans': ['read'] });
 const upcoming = { tab: 'upcoming', page: 0 } as const;
 
 async function openScenario() {
@@ -88,12 +88,12 @@ test.describe('seed scenario', () => {
         const memberGrant = await findChurchRole({ db: store.db, churchId, name: 'member' });
         expect(memberGrant?.['songs.library']).toEqual(['read']);
         expect(memberGrant?.['planner.plans']).toEqual(['read']);
-        expect(memberGrant?.['planner.publication']).toBeUndefined();
+        expect(memberGrant?.['planner.archives']).toBeUndefined();
         expect(memberGrant?.['planner.scheduling']).toBeUndefined();
       }),
     );
 
-    // The editor published through the real Songs seeder; the reader cannot change it.
+    // Readers cannot edit the seeded Songs library.
     const blocked = await changeSongs({
       db: store.db,
       churchId: east.churchId,
@@ -122,38 +122,37 @@ test.describe('seed scenario', () => {
           .where(eq(songTable.churchId, churchId));
         expect(songRows).toHaveLength(1);
 
-        const scope = { db: store.db, churchId, view: upcoming };
+        const scope = { db: store.db, churchId };
         const editor = await readPlanner({
           ...scope,
+          view: upcoming,
           rights: admin,
           coordinatorId: church.editorId,
         });
         expect(editor?.types).toHaveLength(1);
-        expect(editor?.plans.map((plan) => plan.publication)).toEqual(['published', 'draft']);
+        expect(editor?.plans.map((plan) => plan.title)).toEqual([
+          'Who is my neighbor?',
+          'A place at the table',
+        ]);
         expect(editor?.plans[0]?.coverage).toEqual({ accepted: 0, required: 1 });
 
-        const reader = await readPlanner({ ...scope, rights: publishedOnly });
-        expect(reader?.plans).toHaveLength(1);
-        const published = reader?.plans[0];
-        if (!published) {
-          throw new Error('Missing published plan');
-        }
+        const member = { ...scope, userId: church.readerId, rights: readerRights };
+        const reader = await readPlanner({ ...member, view: upcoming });
+        expect(reader?.plans.map((plan) => plan.id)).toEqual(editor?.plans.map((plan) => plan.id));
         const songs = { userId: church.readerId, canEdit: false };
         const detail = await readPlanner({
-          ...scope,
-          rights: publishedOnly,
+          ...member,
           songs,
-          view: { ...upcoming, plan: published.id },
+          view: { ...upcoming, plan: reader?.plans[0]?.id },
         });
         if (!detail?.active) {
           throw new Error('Missing service order');
         }
+        expect(detail.active.version).toBe(1);
         const music = await readPlannerMusic({
-          db: store.db,
-          churchId,
-          rights: publishedOnly,
+          ...member,
           songs,
-          target: { source: 'published', id: published.id, version: detail.active.version },
+          target: { id: detail.active.id, version: detail.active.version },
         });
         expect(music?.charts.map((chart) => chart.songId)).toEqual([songRows[0]?.id]);
       }),
@@ -170,24 +169,19 @@ test.describe('seed scenario', () => {
     expect(roleRows).toHaveLength(2);
   });
 
-  test('preserves local edits and the published order when seeding without Songs', async () => {
+  test('preserves the shared order when reseeding without Songs', async () => {
     const church = requireSeed<ChurchesSeed>(await store.seed(['planner']), 'churches');
     const scope = { db: store.db, churchId: church.churches.east.churchId };
-    const reader = await readPlanner({
-      ...scope,
-      rights: publishedOnly,
-      view: upcoming,
-    });
+    const member = { ...scope, userId: church.readerId, rights: readerRights };
+    const reader = await readPlanner({ ...member, view: upcoming });
+    expect(reader?.plans).toHaveLength(2);
     const view = { ...upcoming, plan: reader?.plans[0]?.id };
-    const original = await readPlanner({
-      ...scope,
-      rights: publishedOnly,
-      view,
-    });
+    const original = await readPlanner({ ...member, view });
     const active = original?.active;
     if (!active) {
-      throw new Error('Missing published plan');
+      throw new Error('Missing sample plan');
     }
+    expect(active.version).toBe(1);
     expect(active.order.items.some((item) => item.kind === 'reading')).toBe(true);
     expect(active.order.items.some((item) => item.revisionId)).toBe(false);
     const edit = await changePlanner({
@@ -202,15 +196,17 @@ test.describe('seed scenario', () => {
       },
     });
     expect(edit).toBe('ok');
-    await store.seed(['planner']);
-    const draft = await readPlanner({ ...scope, rights: admin, view });
-    expect(draft?.active?.order.targetMinutes).toBe(55);
-    const published = await readPlanner({
-      ...scope,
-      rights: publishedOnly,
-      view,
+    const saved = await readPlanner({ ...member, view });
+    expect(saved?.active).toMatchObject({
+      id: active.id,
+      version: active.version + 1,
+      order: { ...active.order, targetMinutes: 55 },
     });
-    expect(published?.active).toEqual(active);
+    await store.seed(['planner']);
+    const reseeded = await readPlanner({ ...member, view });
+    expect(reseeded?.active).toEqual(saved?.active);
+    const index = await readPlanner({ ...member, view: upcoming });
+    expect(index?.plans.map((plan) => plan.id)).toEqual(reader?.plans.map((plan) => plan.id));
   });
 
   test('skips plans and permissions when Planner is unavailable', async () => {

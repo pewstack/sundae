@@ -176,7 +176,7 @@ describe(ScheduleWorkspace, () => {
     });
   });
 
-  it('opens only assigned published starts and restores keyboard focus on return', async () => {
+  it('opens only assigned service starts and restores keyboard focus on return', async () => {
     const onPlan = vi.fn<(view: PlannerView) => void>();
     const evening = {
       ...service,
@@ -189,19 +189,7 @@ describe(ScheduleWorkspace, () => {
       status: 'accepted',
       serviceId: null,
       times: [rehearsal, setup, service, evening],
-      publication: {
-        serviceIds: ['late', 'evening'],
-        changes: [
-          {
-            kind: 'key_changed',
-            position: 2,
-            title: 'Light',
-            from: 'D',
-            to: 'E',
-          },
-          { kind: 'added', title: 'Welcome', position: 1 },
-        ],
-      },
+      orderServiceIds: ['late', 'evening'],
     };
     await render(schedule({ duties: [confirmed], onPlan }));
     const row = page.getByRole('button', {
@@ -214,18 +202,13 @@ describe(ScheduleWorkspace, () => {
     await expect.element(detail.getByText('Arrive at 10:15')).toBeVisible();
     await expect.element(detail.getByText('Friday, May 7, 2027')).toBeVisible();
     await expect.element(detail.getByText('18:00', { exact: true })).toBeVisible();
-    await expect.element(detail.getByText(/Light · Key changed from D to E/u)).toBeVisible();
-    await expect.element(detail.getByText(/Welcome/u)).not.toBeVisible();
-    await detail.getByText('1 more change').click();
-    await expect.element(detail.getByText(/Welcome/u)).toBeVisible();
-    await detail.getByRole('button', { name: /Open published order · 11:00/u }).click();
-    await detail.getByRole('button', { name: /Open published order · 17:00/u }).click();
+    await detail.getByRole('button', { name: /Open order · 11:00/u }).click();
+    await detail.getByRole('button', { name: /Open order · 17:00/u }).click();
     const target = {
       plan: 'sun',
       panel: 'order',
       tab: 'upcoming',
       page: 0,
-      published: true,
     };
     expect(onPlan.mock.calls).toStrictEqual([
       [{ ...target, serviceId: 'late' }],
@@ -264,7 +247,7 @@ describe(ScheduleWorkspace, () => {
     await expect.element(detail.getByText('12:00', { exact: true })).toBeVisible();
     await expect.element(detail.getByText(/Arrive at/u)).not.toBeInTheDocument();
     await expect
-      .element(detail.getByRole('button', { name: /published/u }))
+      .element(detail.getByRole('button', { name: /Open order/u }))
       .not.toBeInTheDocument();
   });
 

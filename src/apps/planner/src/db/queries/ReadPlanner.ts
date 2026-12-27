@@ -1,29 +1,30 @@
-import { churchTable } from '@sundae/app-churches/db';
+import {
+  churchTable,
+  churchTeamMemberTable as membership,
+  churchTeamTable as churchTeam,
+} from '@sundae/app-churches/db';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { Plan, PlannerSnapshot, PlannerView, ServiceOrder } from '../../contracts';
 import { maxItems, withoutChartDetails } from '../../Order';
-import { staffingOnly } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
-import { planChanges, requiresSongsToPublish } from '../../Publication';
 import { slotClock } from '../../Schedule';
 import { plannerViewSchema } from '../../validations';
 import {
   plannerSettingsTable as settings,
   plannerPlanTable as plan,
-  plannerPublicationTable as publication,
   plannerServiceTypeTable as serviceType,
   plannerTemplateTable as template,
 } from '../index';
 import { currentRights, planFilter, readSettings, typeFilter } from './Access';
 import { completionStatuses } from './Completion';
 import { liveSlots } from './Live';
-import { draftMedia, publishedMedia, recurringMedia } from './MediaAccess';
+import { managerMedia, memberMedia, recurringMedia } from './MediaAccess';
 import type { Scope } from './Music';
 import { visibleNotes } from './Notes';
 import { adjacentPlans, dateFilter, firstService, pageSize, readPlanIndex } from './PlanIndex';
-import { readTeam, scheduleStarts } from './ReadSchedule';
-import { starts } from './Starts';
+import { readTeam } from './ReadSchedule';
+import { scheduleStarts, serviceStarts } from './Slots';
 import { resolveLeaders, roster } from './Volunteers';
 
 const { churchId: _church, media: _media, ...typeFields } = getTableColumns(serviceType);
@@ -46,137 +47,99 @@ async function detail(
   options: {
     churchId: string;
     id: string;
-    published: boolean;
     userId?: string;
     rights: PlannerRights;
     coordinatorId?: string;
     songs?: Scope['songs'];
-    types: PlannerSnapshot['types'];
     config: typeof settings.$inferSelect | null;
   },
 ) {
-  const { churchId, id, published, types, coordinatorId } = options;
-  const [approved] = await db
-    .select({ record: publication, starts: starts(publication) })
-    .from(publication)
-    .where(
-      and(
-        eq(publication.churchId, churchId),
-        eq(publication.id, id),
-        planFilter(publication, options.rights),
-        published ? eq(publication.archived, false) : undefined,
-      ),
-    );
-  const metadata = approved && {
-    author: approved.record.author,
-    publishedAt: approved.record.publishedAt.toISOString(),
-    serviceName: approved.record.serviceName,
-    changes: approved.record.changes,
-  };
-  const liveTimes =
-    approved && !approved.record.archived && !approved.record.cancelled
-      ? await liveSlots(
-          { db, churchId, rights: options.rights, backstage: options.rights.canViewBackstage },
-          approved,
-        )
-      : undefined;
-  if (published) {
-    if (!approved) {
-      return null;
-    }
-    const {
-      churchId: _churchId,
-      authorId: _id,
-      leaders: _leaders,
-      author: _author,
-      publishedAt: _at,
-      changes: _changes,
-      serviceName: _name,
-      media: _pins,
-      extraNotes,
-      ...fields
-    } = approved.record;
-    const completions =
-      options.rights.canReport && !fields.cancelled
-        ? await completionStatuses(
-            { db, churchId, songs: options.songs },
-            approved.record,
-            approved.starts,
-          )
-        : undefined;
-    return {
-      ...(await visibleNotes({ ...options, db }, { ...fields, extraNotes, published })),
-      active: {
-        ...fields,
-        order: withoutLeaderLinks(fields.order),
-        starts: approved.starts,
-      },
-      pendingChanges: undefined,
-      attachments: fields.cancelled
-        ? []
-        : await publishedMedia({ db, churchId, userId: options.userId }, approved.record),
-      publication: metadata,
-      liveTimes,
-      completions,
-    };
-  }
+  const { churchId, id, coordinatorId, rights, userId } = options;
   const [row] = await db
-    .select({ ...planFields, recurring: serviceType.media, starts: scheduleStarts })
+    .select({
+      ...planFields,
+      recurring: serviceType.media,
+      starts: scheduleStarts,
+      clocks: serviceStarts,
+    })
     .from(plan)
     .innerJoin(
       serviceType,
       and(eq(serviceType.churchId, plan.churchId), eq(serviceType.id, plan.serviceTypeId)),
     )
-    .where(and(eq(plan.churchId, churchId), eq(plan.id, id), planFilter(plan, options.rights)));
-  const type = types.find((entry) => entry.id === row?.serviceTypeId);
-  if (!row || !type) {
+    .where(
+      and(
+        eq(plan.churchId, churchId),
+        eq(plan.id, id),
+        planFilter(rights),
+        rights.canViewArchives ? undefined : eq(plan.archived, false),
+      ),
+    );
+  if (!row) {
     return null;
   }
-  const { media: local, recurring, extraNotes, ...active } = row;
+  const { media: local, recurring, extraNotes, clocks, ...active } = row;
   const media = [...recurring, ...local];
-  const { order, choices, leaders } = await resolveLeaders({ db, churchId, coordinatorId }, active);
+  const { order, choices } = await resolveLeaders({ db, churchId, coordinatorId }, active);
+  const available = !active.archived && !active.cancelled;
+  const liveTimes = available
+    ? await liveSlots(
+        { db, churchId, rights, backstage: rights.canViewBackstage },
+        { record: active, starts: clocks },
+      )
+    : undefined;
+  const completions =
+    available && rights.canReport
+      ? await completionStatuses({ db, churchId, songs: options.songs }, active, clocks)
+      : undefined;
+  const files = rights.canManageMedia
+    ? await managerMedia({ db, churchId, rights }, { active, media, choices })
+    : {
+        attachments: available
+          ? await memberMedia({ db, churchId, userId }, { ...active, media })
+          : [],
+      };
   return {
-    ...(await visibleNotes({ ...options, db }, { ...active, extraNotes, published })),
-    active: {
-      ...active,
-      order:
-        options.rights.canEditOrder || options.rights.canPublish
-          ? order
-          : withoutLeaderLinks(order),
-    },
-    ...(await draftMedia({ db, churchId, rights: options.rights }, { active, media, choices })),
-    leaders: options.rights.canEditOrder ? choices : undefined,
-    publication: metadata,
+    ...(await visibleNotes({ ...options, db }, { ...active, extraNotes })),
+    active: { ...active, order: rights.canEditOrder ? order : withoutLeaderLinks(order) },
+    ...files,
+    leaders: rights.canEditOrder ? choices : undefined,
     liveTimes,
-    requiresSongsToPublish:
-      options.rights.canPublish && requiresSongsToPublish(order, approved?.record.order),
-    pendingChanges: planChanges(
-      { ...active, extraNotes, order, leaders, media, serviceName: type.name },
-      approved?.record,
-    ),
+    completions,
   };
 }
 
-// Build the filter from approved names, even when a service type has since been renamed.
-export async function publishedTypes(db: DbExecutor, churchId: string, rights: PlannerRights) {
+// Readers only need filter choices and defaults from plans they can open.
+export async function visibleTypes(db: DbExecutor, churchId: string, rights: PlannerRights) {
+  if (
+    rights.canViewTemplates ||
+    rights.canManageTypes ||
+    rights.canEditDetails ||
+    rights.canViewArchives ||
+    rights.canViewTeam
+  ) {
+    return await db
+      .select(typeFields)
+      .from(serviceType)
+      .where(and(eq(serviceType.churchId, churchId), typeFilter(serviceType.id, rights)))
+      .orderBy(serviceType.name);
+  }
   return await db
-    .selectDistinctOn([publication.serviceTypeId], {
-      id: publication.serviceTypeId,
-      name: publication.serviceName,
-      venue: publication.venue,
-      timezone: publication.timezone,
-      version: publication.version,
-      time: firstService(publication),
+    .selectDistinctOn([plan.serviceTypeId], {
+      id: plan.serviceTypeId,
+      name: serviceType.name,
+      venue: plan.venue,
+      timezone: plan.timezone,
+      version: serviceType.version,
+      time: firstService,
     })
-    .from(publication)
-    .where(
-      and(
-        eq(publication.churchId, churchId),
-        eq(publication.archived, false),
-        planFilter(publication, rights),
-      ),
+    .from(plan)
+    .innerJoin(
+      serviceType,
+      and(eq(serviceType.churchId, plan.churchId), eq(serviceType.id, plan.serviceTypeId)),
     )
-    .orderBy(publication.serviceTypeId, desc(publication.publishedAt), publication.id);
+    .where(and(eq(plan.churchId, churchId), eq(plan.archived, false), planFilter(rights)))
+    .orderBy(plan.serviceTypeId, desc(plan.date), plan.id);
 }
 
 async function prepareMusic(
@@ -190,7 +153,7 @@ async function prepareMusic(
   const active: Plan = selected.active;
   if (!scope.songs || active.cancelled || active.archived) {
     active.order = { ...active.order, items: active.order.items.map(withoutChartDetails) };
-    if (selected.pendingChanges && active.order.items.some((item) => item.revisionId)) {
+    if (scope.rights.canEditOrder && active.order.items.some((item) => item.revisionId)) {
       active.order.chartDetailsHidden = true;
     }
   }
@@ -198,9 +161,7 @@ async function prepareMusic(
     !scope.coordinatorId ||
     active.cancelled ||
     active.archived ||
-    !(selected.pendingChanges
-      ? scope.songs && scope.rights.canEditOrder
-      : selected.completions?.length)
+    (!(scope.songs && scope.rights.canEditOrder) && !selected.completions?.length)
   ) {
     return undefined;
   }
@@ -212,16 +173,9 @@ async function prepareMusic(
 
 type ReadScope = Scope & { rights: PlannerRights; userId?: string };
 
-async function verifiedCoordinator(
-  scope: ReadScope,
-  view: PlannerView,
-): Promise<string | undefined> {
+async function verifiedCoordinator(scope: ReadScope): Promise<string | undefined> {
   const { rights, coordinatorId } = scope;
-  if (
-    !rights.canViewTeam ||
-    !coordinatorId ||
-    (view.published && !(view.plan && rights.canReport))
-  ) {
+  if (!rights.canViewTeam || !coordinatorId) {
     return undefined;
   }
   const accounts = await roster(scope, [coordinatorId]);
@@ -241,21 +195,19 @@ async function typeAttachments(options: ReadScope) {
 }
 
 async function planDetail(options: Parameters<typeof detail>[1] & { db: DbExecutor }) {
-  const { db, churchId, published, rights, coordinatorId } = options;
-  const source = published ? publication : plan;
+  const { db, churchId, rights, coordinatorId } = options;
   const selected = await detail(db, options);
   if (!selected) {
     return null;
   }
-  if (!published && staffingOnly(rights)) {
-    selected.active.order = { items: [], targetMinutes: null };
-    selected.pendingChanges = [];
-    // Published metadata remains available to open the existing member copy.
-    selected.extraNotes = selected.extraNotes?.filter((note) => !note.itemId);
-  }
-  const adjacent = await adjacentPlans({ db, churchId, rights, source, active: selected.active });
+  const adjacent = await adjacentPlans({
+    db,
+    churchId,
+    rights,
+    active: selected.active,
+  });
   const staffing =
-    coordinatorId && !published && !selected.active.archived
+    coordinatorId && !selected.active.archived
       ? await readTeam({ db, churchId, userId: coordinatorId, active: selected.active })
       : undefined;
   const { team, accounts } = staffing ?? {};
@@ -287,14 +239,7 @@ export async function readSnapshot(
   if (templates && !rights.canViewTemplates) {
     return null;
   }
-  const published = !rights.canViewDrafts || Boolean(view?.published);
-  const types = published
-    ? await publishedTypes(db, churchId, rights)
-    : await db
-        .select(typeFields)
-        .from(serviceType)
-        .where(and(eq(serviceType.churchId, churchId), typeFilter(serviceType.id, rights)))
-        .orderBy(serviceType.name);
+  const types = await visibleTypes(db, churchId, rights);
   const base = { ...church, types, plans: [], hasNext: false };
   if (templates) {
     const rows = await db
@@ -329,9 +274,8 @@ export async function readSnapshot(
       ...(rights.canManageTypes && { settings: await readSettings(options) }),
     };
   }
-  const source = published ? publication : plan;
-  const coordinatorId = await verifiedCoordinator({ ...options, rights }, view);
-  const scope = { db, churchId, source, coordinatorId, rights };
+  const coordinatorId = await verifiedCoordinator({ ...options, rights });
+  const scope = { db, churchId, coordinatorId, rights };
   if (!view.plan) {
     const index = await readPlanIndex({
       ...scope,
@@ -348,13 +292,48 @@ export async function readSnapshot(
     churchId,
     id: view.plan,
     userId: options.userId,
-    published,
-    types,
     coordinatorId,
     songs: options.songs,
     rights,
   });
   return result && { ...base, ...result };
+}
+
+// Compare only visible records. A recurring file, a changed team or a new plan
+// can affect a viewer without advancing the version of their open plan.
+export async function readPlannerRevision(scope: ReadScope & { userId: string; planId?: string }) {
+  const { churchId, db, rights, planId, userId } = scope;
+  if (!rights.canRead) {
+    return null;
+  }
+  const [stamp] = await db
+    .select({
+      plans: sql<string>`md5(coalesce(string_agg(
+        concat_ws(':', ${plan.id}, ${plan.version}, ${serviceType.version}), ',' ORDER BY ${plan.id}
+      ), ''))`,
+      teams: sql<string | null>`(
+        SELECT md5(string_agg(concat_ws(':', ${churchTeam.id}, ${churchTeam.version}, ${membership.active}, ${membership.leader}),
+          ',' ORDER BY ${churchTeam.id}))
+        FROM ${churchTeam}
+        INNER JOIN ${membership}
+          ON ${membership.churchId} = ${churchTeam.churchId} AND ${membership.teamId} = ${churchTeam.id}
+        WHERE ${churchTeam.churchId} = ${churchId} AND ${membership.userId} = ${userId}
+      )`,
+    })
+    .from(plan)
+    .innerJoin(
+      serviceType,
+      and(eq(serviceType.churchId, plan.churchId), eq(serviceType.id, plan.serviceTypeId)),
+    )
+    .where(
+      and(
+        eq(plan.churchId, churchId),
+        planId ? eq(plan.id, planId) : undefined,
+        rights.canViewArchives ? undefined : eq(plan.archived, false),
+        planFilter(rights),
+      ),
+    );
+  return JSON.stringify([stamp, rights, scope.songs]);
 }
 
 /**
@@ -378,7 +357,7 @@ export async function readPlanner(options: {
 }
 
 /**
- * Lists upcoming destinations without disclosing draft notes or orders to Songs.
+ * Lists upcoming destinations without disclosing plan notes or orders to Songs.
  * @param options Verified Planner and Songs access for this church.
  * @returns Up to twenty upcoming plans with room for a song, including their versions.
  */
@@ -392,7 +371,7 @@ export async function readSongDestinations(options: {
   if (!rights.canEditOrder) {
     return [];
   }
-  const time = firstService(plan);
+  const time = firstService;
   return await options.db
     .select({
       id: plan.id,
@@ -410,8 +389,8 @@ export async function readSongDestinations(options: {
     .where(
       and(
         eq(plan.churchId, options.churchId),
-        planFilter(plan, rights),
-        dateFilter('upcoming', plan),
+        planFilter(rights),
+        dateFilter('upcoming'),
         eq(plan.cancelled, false),
         sql`jsonb_array_length(${plan.order}->'items') < ${maxItems}`,
       ),

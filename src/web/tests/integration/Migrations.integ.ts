@@ -1,4 +1,4 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mock } from 'node:test';
 import { expect, test } from '@playwright/test';
@@ -12,9 +12,9 @@ import { withPostgres } from './PostgresFixture';
 
 const migrationsFolder = path.resolve(import.meta.dirname, '../../../../migrations');
 
-async function migrateThrough0002(db: Database) {
+async function migrateThrough(db: Database, last: 2 | 3 | 4) {
   // Drizzle skips migrations at or before the last deployed timestamp.
-  const entries = journal.entries.slice(0, 3);
+  const entries = journal.entries.slice(0, last + 1);
   expect(entries[2]).toMatchObject({ tag: '0002_parallel_kate_bishop', when: 1_797_938_834_610 });
 
   const folder = test.info().outputPath('main');
@@ -51,6 +51,32 @@ async function migrateTwice(db: Database) {
     { table_name: 'church', column_name: 'logo' },
     { table_name: 'planner_position', column_name: 'group_label' },
   ]);
+  const publication = await db.$client.query("SELECT to_regclass('planner_publication') AS name");
+  expect(publication.rows).toEqual([{ name: null }]);
+}
+
+async function seedPublishedPlan(db: Database) {
+  await db.$client.query(`
+    INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
+    INSERT INTO church (id, name, slug, organization_id) VALUES ('north', 'North', 'north', 'org');
+    INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
+      VALUES ('north', 'sunday', 'Sunday', '', 'Europe/Stockholm', '09:00');
+    INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme,
+      scripture, venue, notes, times, version, media, extra_notes)
+    VALUES ('north', 'plan', 'sunday', '2026-03-29', 'Europe/Stockholm', 'Saved', '', '', '', '',
+      '[{"kind":"service","id":"early","time":"09:00"},
+        {"kind":"service","id":"late","time":"12:00","dayOffset":1}]',
+      7, '[{"fileId":"pin"}]', '[{"audience":"private","text":"Keep"}]');
+    INSERT INTO planner_publication (church_id, id, service_type_id, date, timezone, title, theme,
+      scripture, venue, notes, times, service_name, author_id, author, published_at, changes)
+    SELECT church_id, id, service_type_id, date, timezone, 'Old', theme, scripture, venue, notes,
+      '[{"kind":"service","id":"early","time":"09:00","minutes":60},
+        {"kind":"service","id":"late","time":"11:00","dayOffset":1},
+        {"kind":"service","id":"removed","time":"13:00"}]',
+      'Sunday', 'editor', 'Editor', now(), '[]' FROM planner_plan;
+    INSERT INTO planner_completion (church_id, plan_id, service_id, token, songs, author_id, updated_at)
+      VALUES ('north', 'plan', 'early', 'token', '[]', 'editor', now());
+  `);
 }
 
 test.describe('Drizzle migrations', () => {
@@ -64,6 +90,312 @@ test.describe('Drizzle migrations', () => {
 
   test('installs Planner on a fresh database', async () => {
     await withPostgres(migrateTwice);
+  });
+
+  test('restores cancellation tracking for databases that ran the original 0003', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 3);
+      // The first version of 0003 had the same journal timestamp but omitted this column.
+      await db.$client.query('ALTER TABLE planner_plan DROP COLUMN cancellation_version');
+
+      await migrateTwice(db);
+      const column = await db.$client.query(`
+        SELECT data_type, is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'planner_plan'
+          AND column_name = 'cancellation_version'
+      `);
+      expect(column.rows).toEqual([{ data_type: 'integer', is_nullable: 'YES' }]);
+    });
+  });
+
+  test('flags unshared plans and shared differences without disclosing note text', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 4);
+      await seedPublishedPlan(db);
+      const review = await readFile(
+        new URL('../../../../scripts/planner-upgrade-review.sql', import.meta.url),
+        'utf-8',
+      );
+      await db.$client.query(`
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme,
+          scripture, venue, notes, times)
+        SELECT church_id, 'new', service_type_id, date, timezone, title, theme, scripture, venue,
+          'Unshared note', times FROM planner_plan;`);
+      const result = await db.$client.query(review);
+      expect(result.rows).toMatchObject([
+        { plan_id: 'new', reasons: ['previously unshared'] },
+        { plan_id: 'plan', reasons: ['schedule', 'details', 'attachments'] },
+      ]);
+      expect(JSON.stringify(result.rows)).not.toMatch(/Keep|Unshared note/u);
+      await db.$client.query(`
+        UPDATE planner_publication AS pub SET title = p.title, times = p.times, media = p.media
+          FROM planner_plan p WHERE pub.id = p.id AND pub.church_id = p.church_id;
+        UPDATE planner_plan SET archived = true WHERE id = 'new';`);
+      const matched = await db.$client.query(review);
+      expect(matched.rows).toEqual([]);
+    });
+  });
+
+  test('preserves completed starts and closes only obsolete Live runs from 0003', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 3);
+      await seedPublishedPlan(db);
+      await db.$client.query(`
+        INSERT INTO planner_live (church_id, plan_id, service_id, start, revision, run)
+        SELECT 'north', 'plan', service, 1000 * extract(epoch FROM instant), 'original',
+          jsonb_build_object('status', status, 'index', 0, 'since', 1000, 'token', 'old',
+            'publishedAt', 500, 'items', '[{"title":"Frozen","elapsed":100}]'::jsonb)
+        FROM (VALUES
+          ('early', timestamptz '2026-03-29 07:00Z', 'running'),
+          ('late', timestamptz '2026-03-30 09:00Z', 'running'),
+          ('removed', timestamptz '2026-03-29 11:00Z', 'paused'),
+          ('early', timestamptz '2026-03-28 07:00Z', 'ended')
+        ) runs(service, instant, status);
+      `);
+      const readPlan = async () => {
+        const { rows } = await db.$client.query<{ plan: unknown; completion: unknown }>(`
+          SELECT to_jsonb(p) AS plan, to_jsonb(c) AS completion FROM planner_plan p
+          JOIN planner_completion c ON (p.church_id, p.id) = (c.church_id, c.plan_id)
+        `);
+        return rows;
+      };
+      const readRuns = async () => {
+        const { rows } = await db.$client.query<{
+          service_id: string;
+          revision: string;
+          run: { since: number; items: { elapsed: number }[] };
+        }>('SELECT * FROM planner_live ORDER BY start');
+        return rows;
+      };
+      const originalPlan = await readPlan();
+      const originalRuns = await readRuns();
+      await migrateTwice(db);
+      expect(await readPlan()).toEqual(originalPlan);
+      const runs = await readRuns();
+      expect(runs.slice(0, 2)).toEqual(originalRuns.slice(0, 2));
+      expect(runs.slice(2)).toMatchObject([
+        {
+          service_id: 'removed',
+          revision: expect.not.stringMatching(/^original$/u),
+          run: { status: 'ended', items: [{ elapsed: 100 }] },
+        },
+        {
+          service_id: 'late',
+          revision: expect.not.stringMatching(/^original$/u),
+          run: {
+            status: 'ended',
+            token: expect.not.stringMatching(/^old$/u),
+            items: [{ title: 'Frozen' }],
+          },
+        },
+      ]);
+      const moved = runs.at(-1)?.run;
+      expect(moved?.items[0]?.elapsed).toBe((moved?.since ?? 0) - 1000 + 100);
+      await db.$client.query('DELETE FROM planner_plan');
+      const orphans = await db.$client.query(`
+        SELECT plan_id FROM planner_live UNION ALL SELECT plan_id FROM planner_completion
+      `);
+      expect(orphans.rows).toEqual([]);
+    });
+  });
+
+  test('rolls back an upgrade that would move or orphan a completed service', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 4);
+      await seedPublishedPlan(db);
+      const conflict = {
+        cause: {
+          message:
+            'Cannot match completed service early to its saved start and duration (church north, plan plan)',
+        },
+      };
+      await db.$client.query("UPDATE planner_plan SET timezone = 'UTC'");
+      await expect(migrate(db, { migrationsFolder })).rejects.toMatchObject(conflict);
+      await db.$client.query(`
+        UPDATE planner_plan SET timezone = 'Europe/Stockholm',
+          times = jsonb_set(times, '{0,minutes}', '90')
+      `);
+      await expect(migrate(db, { migrationsFolder })).rejects.toMatchObject(conflict);
+      await db.$client.query('UPDATE planner_plan SET times = times - 0');
+      await expect(migrate(db, { migrationsFolder })).rejects.toMatchObject(conflict);
+      await db.$client.query(`
+        UPDATE planner_plan SET times = (SELECT times FROM planner_publication)
+      `);
+      await migrateTwice(db);
+      const reports = await db.$client.query('SELECT token FROM planner_completion');
+      expect(reports.rows).toEqual([{ token: 'token' }]);
+    });
+  });
+
+  test('migrates effective Planner grants without activating dormant permissions', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 4);
+      await seedPublishedPlan(db);
+      const unrelated = { 'songs.library': ['read', 'write'], 'counter.value': ['read'] };
+      const reader = { 'planner.plans': ['read'], ...unrelated };
+      const reporting = {
+        'planner.reports': ['write'],
+        'planner.history': ['read'],
+        'planner.live': ['read', 'write'],
+      };
+      const management = {
+        'planner.creation': ['write'],
+        'planner.order': ['write'],
+        'planner.privateNotes': ['write'],
+        'planner.media': ['write'],
+        'planner.templates': ['write'],
+        'planner.serviceTypes': ['write'],
+        'planner.status': ['write'],
+        'planner.scheduling': ['read', 'write'],
+        'planner.teams': ['write'],
+        'planner.teamAssignments': ['write'],
+        'planner.teamRequests': ['write'],
+        'planner.positions': ['write'],
+        'planner.requests': ['write'],
+      };
+      const publisher = { ...reader, 'planner.drafts': ['read'], 'planner.publication': ['write'] };
+      const editor = { ...publisher, ...management, 'planner.drafts': ['read', 'write'] };
+      const roles = {
+        reader,
+        publisher,
+        editor,
+        dormant: {
+          ...editor,
+          ...reporting,
+          'planner.drafts': ['write'],
+          'planner.plans': ['read', 'write'],
+        },
+        denied: { ...editor, ...reporting, 'planner.plans': ['write'] },
+        malformed: { ...reader, 'planner.drafts': 'read' },
+        member: {
+          ...publisher,
+          'planner.scheduling': ['write'],
+          'planner.teams': ['write'],
+          'planner.live': ['write'],
+        },
+      };
+      await db.$client.query(
+        `INSERT INTO church_role (id, church_id, name, permission)
+         SELECT key, 'north', key, value::text FROM jsonb_each($1::jsonb)`,
+        [roles],
+      );
+      await migrateTwice(db);
+      const result = await db.$client.query<{ roles: unknown }>(
+        'SELECT jsonb_object_agg(name, permission::jsonb) AS roles FROM church_role',
+      );
+      const archiveReader = { ...reader, 'planner.archives': ['read'] };
+      expect(result.rows[0]?.roles).toEqual({
+        reader,
+        publisher: archiveReader,
+        editor: { ...archiveReader, ...management, 'planner.plans': ['read', 'write'] },
+        dormant: { ...reader, ...reporting },
+        denied: unrelated,
+        malformed: roles.malformed,
+        member: archiveReader,
+      });
+    });
+  });
+
+  test('retires publication deliveries and keeps cancellation jobs and event keys', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 4);
+      await seedPublishedPlan(db);
+      await db.$client.query(`
+        INSERT INTO "user" (id, name, email) VALUES ('sam', 'Sam', 'sam@example.com');
+        UPDATE planner_plan SET cancelled = true, cancellation_version = 7;
+        INSERT INTO planner_notice (id, church_id, user_id, membership, event, scope, content) VALUES
+          ('old', 'north', 'sam', 'current', 'first', '{"publicationVersion":6}', '{"kind":"publication"}'),
+          ('cancel', 'north', 'sam', 'current', 'second', '{"cancellationVersion":7}', '{"kind":"cancellation"}'),
+          ('move', 'north', 'sam', 'current', 'third', '{}', '{"kind":"rescheduled"}');
+        INSERT INTO planner_outbox (id, notice_id, channel)
+          SELECT id, id, 'email' FROM planner_notice;
+      `);
+      await migrateTwice(db);
+      const notices = await db.$client.query(`
+        SELECT n.id, n.event, n.scope, o.outcome FROM planner_notice n
+        FULL JOIN planner_outbox o ON n.id = o.notice_id ORDER BY n.id
+      `);
+      expect(notices.rows).toEqual([
+        { id: 'cancel', event: 'second', scope: { cancellationVersion: 7 }, outcome: 'queued' },
+        { id: 'move', event: 'third', scope: {}, outcome: 'queued' },
+      ]);
+      const plans = await db.$client.query(
+        'SELECT cancelled, cancellation_version FROM planner_plan',
+      );
+      expect(plans.rows).toEqual([{ cancelled: true, cancellation_version: 7 }]);
+    });
+  });
+
+  test('backfills saved orders and archived performances and skips staffing updates', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 4);
+      await seedPublishedPlan(db);
+      await db.$client.query(`
+        INSERT INTO song (church_id, id, title, writer, artist, language, credits, source)
+          VALUES ('north', 'song', 'Daybreak', '', '', '', '', '');
+        INSERT INTO song_arrangement VALUES ('north', 'band', 'song', 'Band', 2);
+        INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, search, published_by)
+          VALUES ('north', 'old', 'band', 1, '{}', '', 'Editor'),
+                 ('north', 'saved', 'band', 2, '{}', '', 'Editor');
+        UPDATE planner_publication SET service_order = '{"items":[{"revisionId":"old"}]}';
+        UPDATE planner_completion SET songs = '[
+          {"revisionId":"old","skipped":true}, {"revisionId":"old","skipped":false}
+        ]';
+        UPDATE planner_plan SET archived = true, service_order = '{"items":[
+          {"revisionId":"saved"}, {"revisionId":"saved","serviceIds":["early"]}
+        ]}';
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme,
+          scripture, venue, notes, times, service_order)
+        SELECT church_id, 'new', service_type_id, date, timezone, title, theme, scripture, venue, notes,
+          times, '{"items":[{"revisionId":"saved","serviceIds":["late"]}]}' FROM planner_plan;
+      `);
+      await migrateTwice(db);
+      const readIndex = async () => {
+        const { rows } = await db.$client.query<Record<string, unknown>>(`
+          SELECT plan_id, service_id, performed, ordinal, revision_id, instant, xmin::text
+          FROM planner_music_appearance ORDER BY plan_id, service_id, performed, ordinal
+        `);
+        return rows;
+      };
+      const backfill = await readIndex();
+      const planned = {
+        plan_id: 'plan',
+        service_id: 'early',
+        performed: false,
+        revision_id: 'saved',
+      };
+      expect(backfill).toMatchObject([
+        {
+          plan_id: 'new',
+          service_id: 'late',
+          instant: new Date('2026-03-30T10:00:00Z'),
+          performed: false,
+          revision_id: 'saved',
+        },
+        { ...planned, ordinal: 0 },
+        { ...planned, ordinal: 1 },
+        { ...planned, performed: true, ordinal: 1, revision_id: 'old' },
+      ]);
+      await db.$client.query(`
+        UPDATE planner_plan SET version = version + 1, team_calls = '{"team":{}}', times = times
+      `);
+      expect(await readIndex()).toEqual(backfill);
+      await db.$client.query(`
+        UPDATE planner_plan SET archived = false, timezone = 'UTC', date = date + 1 WHERE id = 'plan';
+        UPDATE planner_plan SET cancelled = true WHERE id = 'new';
+      `);
+      const restored = await readIndex();
+      expect(restored).toHaveLength(4);
+      expect(restored.at(-1)).toMatchObject({
+        plan_id: 'plan',
+        service_id: 'late',
+        instant: new Date('2026-03-31T12:00:00Z'),
+      });
+      await db.$client.query(`UPDATE planner_plan SET service_order = '{"items":[]}'`);
+      expect(await readIndex()).toMatchObject([
+        { plan_id: 'plan', performed: true, revision_id: 'old' },
+      ]);
+    });
   });
 
   test('isolates saved comparisons by church and account', async () => {
@@ -99,7 +431,7 @@ test.describe('Drizzle migrations', () => {
 
   test('preserves church logos and role grants when upgrading from 0002', async () => {
     await withPostgres(async (db) => {
-      await migrateThrough0002(db);
+      await migrateThrough(db, 2);
       const logo = buildObjectKey({
         owners: [
           { type: 'org', id: 'org' },
@@ -152,10 +484,6 @@ test.describe('Drizzle migrations', () => {
             '[{"kind":"service","id":"early","time":"09:00"}]',
             jsonb_build_object('items', jsonb_build_array(jsonb_build_object('revisionId', id, 'skipped', false)))
           FROM song_revision;
-        INSERT INTO planner_publication (church_id, id, service_type_id, date, timezone, title, theme,
-          scripture, venue, notes, times, service_order, service_name, author_id, author, published_at, changes)
-          SELECT church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes,
-            times, service_order, 'Sunday', 'editor', 'Editor', now(), '[]' FROM planner_plan;
         INSERT INTO planner_completion (church_id, plan_id, service_id, token, songs, author_id, updated_at)
           SELECT church_id, id, 'early', gen_random_uuid(), service_order->'items', 'editor', now()
           FROM planner_plan;
@@ -203,7 +531,7 @@ test.describe('Drizzle migrations', () => {
 
   test('indexes and pages five years of music using song revisions from 0002', async () => {
     await withPostgres(async (db) => {
-      await migrateThrough0002(db);
+      await migrateThrough(db, 2);
       const songId = crypto.randomUUID();
       await db.$client.query(`
         INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
@@ -224,9 +552,6 @@ test.describe('Drizzle migrations', () => {
             '[{"kind":"service","id":"early","time":"09:00"}]',
             '{"items":[{"id":"item","revisionId":"revision","key":"G","leader":"Jo"}]}'
           FROM generate_series(-260, 14) n;
-        INSERT INTO planner_publication (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times, service_order, service_name, author_id, author, published_at, changes)
-          SELECT church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times, service_order, 'Sunday', 'editor', 'Editor', now(), '[]'
-          FROM planner_plan;
         INSERT INTO planner_completion (church_id, plan_id, service_id, token, songs, author_id, updated_at)
           SELECT church_id, id, 'early', 'token', '[{"id":"item","revisionId":"revision","key":"E","leader":"Jo","skipped":false}]', 'editor', now()
           FROM planner_plan WHERE date <= date '2026-03-29';
@@ -301,7 +626,7 @@ test.describe('Drizzle migrations', () => {
 
       // A correction must leave the other service's physical index rows in place.
       await db.$client.query(`
-        UPDATE planner_publication SET times = times ||
+        UPDATE planner_plan SET times = times ||
           '[{"kind":"service","id":"late","time":"11:00","dayOffset":1}]'::jsonb WHERE id = '0';
       `);
       const readLate = async () => {

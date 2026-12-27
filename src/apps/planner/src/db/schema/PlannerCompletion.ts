@@ -1,8 +1,8 @@
 import { foreignKey, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import type { Performance } from '../../contracts';
-import { plannerPublicationTable } from './PlannerPublication';
+import { plannerPlanTable } from './PlannerPlan';
 
-// One independent, replaceable report per published service time.
+// One independent, replaceable report per service time.
 export const plannerCompletionTable = pgTable(
   'planner_completion',
   {
@@ -17,9 +17,9 @@ export const plannerCompletionTable = pgTable(
   (table) => [
     primaryKey({ columns: [table.churchId, table.planId, table.serviceId] }),
     foreignKey({
-      name: 'planner_completion_publication_fk',
+      name: 'planner_completion_plan_fk',
       columns: [table.churchId, table.planId],
-      foreignColumns: [plannerPublicationTable.churchId, plannerPublicationTable.id],
+      foreignColumns: [plannerPlanTable.churchId, plannerPlanTable.id],
     }).onDelete('cascade'),
   ],
 );

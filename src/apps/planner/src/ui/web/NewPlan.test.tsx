@@ -116,7 +116,7 @@ function workspace(
 }
 
 const button = (name: string) => page.getByRole('button', { name, exact: true });
-const preview = page.getByRole('complementary', { name: 'Draft preview' });
+const preview = page.getByRole('complementary', { name: 'Plan preview' });
 const disclosure = 'More details and schedule';
 
 describe(NewPlan, () => {
@@ -127,7 +127,7 @@ describe(NewPlan, () => {
     await expect.element(page.getByRole('radio', { name: 'Template' })).toBeDisabled();
     await expect.element(page.getByRole('radio', { name: 'Blank plan' })).toBeChecked();
     await expect.element(preview).toHaveTextContent('09:00');
-    await expect.element(button('Create draft')).toBeEnabled();
+    await expect.element(button('Create plan')).toBeEnabled();
   });
 
   it('preserves the edited title when reloading a changed source', async () => {
@@ -136,7 +136,7 @@ describe(NewPlan, () => {
     await render(workspace({ change, load }));
     await button('New plan').click();
     await page.getByLabelText('Plan title').fill('Edited');
-    await button('Create draft').click();
+    await button('Create plan').click();
     await button('Reload source').click();
     expect(load.mock.lastCall?.[0]).toMatchObject({
       refresh: true,
@@ -168,7 +168,7 @@ describe(NewPlan, () => {
     await expect.element(preview).toHaveTextContent('Fri, May 21 · 18:30');
     await expect.element(preview).toHaveTextContent('Mon, May 24 · 11:00');
     await expect.element(preview).toHaveTextContent('Chapel');
-    await button('Create draft').click();
+    await button('Create plan').click();
     const saved = change.mock.calls[0]?.[0];
     expect(saved).toMatchObject({
       type: 'plan',
@@ -193,7 +193,7 @@ describe(NewPlan, () => {
     await button('New plan').click();
     await page.getByLabelText('Plan title').fill('An evening service');
     await page.getByRole('radio', { name: 'Template' }).click();
-    await expect.element(button('Create draft')).not.toBeInTheDocument();
+    await expect.element(button('Create plan')).not.toBeInTheDocument();
     await page.getByRole('combobox', { name: 'Service type' }).selectOptions(evening.id);
     await expect.element(preview).toHaveTextContent('18:00');
     pending.resolve(
@@ -227,7 +227,7 @@ describe(NewPlan, () => {
     await expect.element(page.getByText('Already planned')).toBeVisible();
     await expect.element(preview).toHaveTextContent('Fri, May 21 · 19:00');
     await page.getByLabelText('Theme').fill('Grace');
-    await button('Create drafts').click();
+    await button('Create plans').click();
     expect(repeat.mock.lastCall).toMatchObject([
       {
         first: '2027-05-16',

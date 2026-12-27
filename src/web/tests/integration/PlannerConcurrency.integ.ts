@@ -15,6 +15,7 @@ import {
   changePlanner,
   changeMedia,
   changeLive,
+  copyItems,
   readLive,
   previewMailing,
   previewReschedule,
@@ -42,7 +43,7 @@ import { waitForBlockedQueries, withPostgres } from './PostgresFixture';
 import { initializeSongs } from './SongsFixture';
 
 const admin = plannerRights(fullPermissionSet([plannerApp]));
-const publishedOnly = plannerRights({ 'planner.plans': ['read'] });
+const readerRights = plannerRights({ 'planner.plans': ['read'] });
 
 async function createPlan(db: Database) {
   await initializeSongs(async (sql) => await db.$client.query(sql));
@@ -137,7 +138,7 @@ async function rotationOpenings(db: Database) {
     INSERT INTO church_member (id, church_id, user_id, role)
       VALUES ('north-coordinator', 'north', 'editor', 'coordinator');
     INSERT INTO church_role (id, church_id, name, permission)
-      VALUES ('north-coordinator', 'north', 'coordinator', '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"]}');
+      VALUES ('north-coordinator', 'north', 'coordinator', '{"planner.plans":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"]}');
     UPDATE church_role SET permission = '{"planner.plans":["read"]}' WHERE id = 'north-editor';
     INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
       VALUES ('north', '${other}', 'Chapel', '', 'UTC', '09:00');
@@ -199,12 +200,26 @@ function manualSong(): OrderItem {
   };
 }
 
-async function publisherPlan(db: Database) {
-  const { id, serviceId } = await createPlan(db);
+async function pinSong(db: Database) {
+  const item = { ...manualSong(), revisionId: crypto.randomUUID(), sequence: [0] };
+  await db.$client.query(`
+    INSERT INTO song (church_id, id, title, writer, artist, credits, language, source)
+      VALUES ('north', 'song', 'Living hope', '', '', '', '', '');
+    INSERT INTO song_arrangement VALUES ('north', 'band', 'song', 'Band', 1);
+    INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, search, published_by)
+      VALUES ('north', '${item.revisionId}', 'band', 1, '{"title":"Living hope","key":"D","chart":"[D]"}', '', 'Jo');
+  `);
+  const order = { targetMinutes: null, items: [item] };
+  await db.$client.query('UPDATE planner_plan SET service_order = $1', [JSON.stringify(order)]);
+  return order;
+}
+
+async function pastPlan(db: Database) {
+  const { id, serviceId, serviceTypeId } = await createPlan(db);
   await db.$client.query(`
     UPDATE planner_plan SET date = CURRENT_DATE - 1;
     UPDATE church_role SET permission =
-      '{"planner.plans":["read"],"planner.drafts":["read"],"planner.publication":["write"],"planner.status":["write"],"planner.reports":["write"],"songs.library":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"]}'
+      '{"planner.plans":["read"],"planner.order":["write"],"planner.status":["write"],"planner.reports":["write"],"songs.library":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"]}'
       WHERE id = 'north-member';
   `);
   const scope = {
@@ -212,28 +227,23 @@ async function publisherPlan(db: Database) {
     churchId: 'north',
     userId: 'reader',
     rights: admin,
-    publisher: { id: 'reader', name: 'Jo' },
     songs: { userId: 'reader', canEdit: false },
     coordinatorId: 'reader',
   };
-  const publish = async () =>
-    await changePlanner({
-      ...scope,
-      change: { type: 'publish', id, version: 1, serviceTypeVersion: 1 },
-    });
-  return { id, serviceId, publish, scope };
+  const saveOrder = async (order: ServiceOrder) =>
+    await changePlanner({ ...scope, change: { type: 'order', id, version: 1, order } });
+  return { id, serviceId, serviceTypeId, saveOrder, scope };
 }
 
 async function revokeWhileQueued(
   db: Database,
   options: {
-    lock: 'planner_plan' | 'planner_publication';
     write: () => Promise<PlannerResult | MediaResult>;
     revoke: string;
   },
 ) {
   const pending = await db.transaction(async (tx) => {
-    await tx.execute(`SELECT id FROM ${options.lock} FOR UPDATE`);
+    await tx.execute('SELECT id FROM planner_plan FOR UPDATE');
     const write = options.write();
     await waitForBlockedQueries(db, 1);
     await db.transaction(async (access) => {
@@ -245,18 +255,9 @@ async function revokeWhileQueued(
   return await pending.write;
 }
 
-async function invitation(db: Database) {
-  const { id, serviceId, serviceTypeId } = await createPlan(db);
-  const requestId = crypto.randomUUID();
-  await db.$client.query(`
-    UPDATE church_role SET permission =
-      '{"planner.plans":["read"],"planner.drafts":["read","write"],"planner.scheduling":["read","write"],"planner.requests":["write"]}'
-      WHERE id = 'north-member';
-    INSERT INTO planner_position (church_id,plan_id,id,name,user_id,membership,status,request_id)
-      VALUES ('north','${id}',gen_random_uuid(),'Piano','reader','["two","north-reader"]','pending','${requestId}');
-  `);
-  const scope = { db, churchId: 'north', userId: 'reader', rights: admin };
-  const plan = {
+function movedPlan(target: Awaited<ReturnType<typeof createPlan>>) {
+  const { id, serviceTypeId, serviceId } = target;
+  return {
     id,
     serviceTypeId,
     version: 1,
@@ -269,19 +270,33 @@ async function invitation(db: Database) {
     notes: '',
     times: [{ id: serviceId, kind: 'service' as const, time: '09:00', dayOffset: 0, label: '' }],
   };
+}
+
+async function invitation(db: Database) {
+  const { id, serviceId, serviceTypeId } = await createPlan(db);
+  const requestId = crypto.randomUUID();
+  await db.$client.query(`
+    UPDATE church_role SET permission =
+      '{"planner.plans":["read","write"],"planner.scheduling":["read","write"],"planner.requests":["write"]}'
+      WHERE id = 'north-member';
+    INSERT INTO planner_position (church_id,plan_id,id,name,user_id,membership,status,request_id)
+      VALUES ('north','${id}',gen_random_uuid(),'Piano','reader','["two","north-reader"]','pending','${requestId}');
+  `);
+  const scope = { db, churchId: 'north', userId: 'reader', rights: admin };
+  const plan = movedPlan({ id, serviceId, serviceTypeId });
   const result = await previewReschedule({ ...scope, plan });
   if (typeof result === 'string') {
     throw new TypeError(result);
   }
   const change = { type: 'plan', plan, review: { token: result.token, reconfirm: true } };
   const write = async () => await changePlanner({ ...scope, change });
-  return { write, id, requestId, scope };
+  return { write, id, serviceId, requestId, scope };
 }
 
 test.describe('Planner rescheduling', () => {
   test('commits either a reply or the reviewed move and never loses a concurrent response', async () => {
     await withPostgres(async (db) => {
-      const { write, id, requestId, scope } = await invitation(db);
+      const { write, id, serviceId, requestId, scope } = await invitation(db);
       const reply = async () =>
         await changeSchedule({
           ...scope,
@@ -295,24 +310,24 @@ test.describe('Planner rescheduling', () => {
       const [duty] = schedule?.duties ?? [];
       expect(duty?.status).toBe(moved === 'ok' ? 'pending' : 'accepted');
       expect(duty?.requestId === requestId).toBe(answered === 'ok');
+      expect(duty?.orderServiceIds).toEqual([serviceId]);
       const history = await db.$client.query('SELECT version FROM planner_reschedule');
       expect(history.rows).toEqual(moved === 'ok' ? [{ version: 2 }] : []);
     });
   });
 
-  test('rejects a move when request permission is revoked behind the draft lock', async () => {
+  test('rejects a move when request permission is revoked behind the plan lock', async () => {
     await withPostgres(async (db) => {
       const { write } = await invitation(db);
       expect(
         await revokeWhileQueued(db, {
-          lock: 'planner_plan',
           write,
           revoke: `UPDATE church_role SET permission = (permission::jsonb - 'planner.requests')::text
           WHERE id = 'north-member'`,
         }),
       ).toBe('reschedule_access');
-      const draft = await db.$client.query('SELECT version FROM planner_plan');
-      expect(draft.rows).toEqual([{ version: 1 }]);
+      const plan = await db.$client.query('SELECT version FROM planner_plan');
+      expect(plan.rows).toEqual([{ version: 1 }]);
       const notices = await db.$client.query('SELECT id FROM planner_notice');
       expect(notices.rows).toEqual([]);
     });
@@ -344,9 +359,8 @@ test.describe('Planner access limits', () => {
     await withPostgres(async (db) => {
       const { id } = await createPlan(db);
       await db.$client.query(`UPDATE church_role SET permission =
-        '{"planner.plans":["read"],"planner.drafts":["read"],"planner.order":["write"]}' WHERE id='north-member'`);
+        '{"planner.plans":["read"],"planner.order":["write"]}' WHERE id='north-member'`);
       const result = await revokeWhileQueued(db, {
-        lock: 'planner_plan',
         write: async () =>
           await changePlanner({
             db,
@@ -366,13 +380,13 @@ test.describe('Planner access limits', () => {
 });
 
 test.describe('Planner media access', () => {
-  test('rechecks library access after a concurrent draft edit releases its lock', async () => {
+  test('rechecks library access after a concurrent plan edit releases its lock', async () => {
     await withPostgres(async (db) => {
       const { id } = await createPlan(db);
       const fileId = crypto.randomUUID();
       await db.$client.query(`
         UPDATE church_role SET permission =
-          '{"planner.plans":["read"],"planner.drafts":["read","write"],"planner.media":["write"]}'
+          '{"planner.plans":["read","write"],"planner.media":["write"]}'
           WHERE id = 'north-member';
         INSERT INTO planner_asset (church_id,id,title,latest) VALUES ('north','asset','Stage',1);
         INSERT INTO planner_file (church_id,id,asset_id,revision,filename,content_type,size)
@@ -383,14 +397,13 @@ test.describe('Planner media access', () => {
       const target = { type: 'plan', id, version: 1 };
       const change = { type: 'attach', target, fileId };
       const result = await revokeWhileQueued(db, {
-        lock: 'planner_plan',
         write: async () => await changeMedia({ ...actor, change }),
         revoke:
           "UPDATE church_role SET permission = (permission::jsonb - 'planner.media')::text WHERE id = 'north-member'",
       });
       expect(result).toBe('unavailable');
-      const draft = await db.$client.query('SELECT media, version FROM planner_plan');
-      expect(draft.rows).toEqual([{ media: [], version: 1 }]);
+      const plan = await db.$client.query('SELECT media, version FROM planner_plan');
+      expect(plan.rows).toEqual([{ media: [], version: 1 }]);
 
       const owner = { ...actor, userId: 'editor' };
       // While the file is locked, deletion must never pass a just-committed reference.
@@ -406,10 +419,10 @@ test.describe('Planner media access', () => {
   });
 });
 
-test.describe('Planner publication access', () => {
-  const revokePublication = `UPDATE church_role SET permission = (permission::jsonb - 'planner.publication')::text
+test.describe('Planner write access', () => {
+  const revokeOrder = `UPDATE church_role SET permission = (permission::jsonb - 'planner.order')::text
     WHERE id = 'north-member'`;
-  const revokeDrafts = `UPDATE church_role SET permission = (permission::jsonb - 'planner.drafts')::text
+  const revokePlans = `UPDATE church_role SET permission = (permission::jsonb - 'planner.plans')::text
     WHERE id = 'north-member'`;
   const revokeStatus = `UPDATE church_role SET permission = (permission::jsonb - 'planner.status')::text
     WHERE id = 'north-member'`;
@@ -418,35 +431,68 @@ test.describe('Planner publication access', () => {
   const disablePlanner = "UPDATE church_app SET enabled = false WHERE id = 'planner-north'";
   const removeMember = "DELETE FROM church_member WHERE id = 'north-reader'";
 
+  test('rejects a queued item copy after losing order access', async () => {
+    await withPostgres(async (db) => {
+      const { id, scope } = await pastPlan(db);
+      const song = manualSong();
+      const destination = crypto.randomUUID();
+      await db.$client.query('UPDATE planner_plan SET service_order = $1', [
+        JSON.stringify({ targetMinutes: null, items: [song] }),
+      ]);
+      await db.$client.query(
+        `INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme, scripture, venue, notes, times)
+         SELECT church_id, $1, service_type_id, CURRENT_DATE + 7, timezone, title, theme, scripture, venue, notes, times
+         FROM planner_plan WHERE id = $2`,
+        [destination, id],
+      );
+      const input = {
+        source: { id, version: 1 },
+        destination: { id: destination, version: 1 },
+        items: [song.id],
+      };
+      const result = await revokeWhileQueued(db, {
+        write: async () => await copyItems({ ...scope, input }),
+        revoke: revokeOrder,
+      });
+      expect(result).toBe('unavailable');
+      const plan = await db.$client.query(
+        'SELECT version, service_order FROM planner_plan WHERE id = $1',
+        [destination],
+      );
+      expect(plan.rows).toEqual([
+        { version: 1, service_order: { targetMinutes: null, items: [] } },
+      ]);
+    });
+  });
+
   for (const { event, revoke } of [
-    { event: 'publication is revoked', revoke: revokePublication },
-    { event: 'draft access is revoked', revoke: revokeDrafts },
+    { event: 'order access is revoked', revoke: revokeOrder },
+    { event: 'plan access is revoked', revoke: revokePlans },
     { event: 'church membership ends', revoke: removeMember },
     { event: 'Planner is disabled', revoke: disablePlanner },
   ]) {
-    test(`rejects a queued publication when ${event}`, async () => {
+    test(`rejects a queued order save when ${event}`, async () => {
       await withPostgres(async (db) => {
-        const { publish } = await publisherPlan(db);
+        const { saveOrder } = await pastPlan(db);
         const result = await revokeWhileQueued(db, {
-          lock: 'planner_plan',
-          write: publish,
+          write: async () => await saveOrder({ targetMinutes: 45, items: [manualSong()] }),
           revoke,
         });
         expect(result).toBe('unavailable');
-        const plans = await db.$client.query('SELECT version FROM planner_plan');
-        const published = await db.$client.query('SELECT id FROM planner_publication');
-        expect(plans.rows).toEqual([{ version: 1 }]);
-        expect(published.rows).toEqual([]);
+        const plans = await db.$client.query('SELECT version, service_order FROM planner_plan');
+        expect(plans.rows).toEqual([
+          { version: 1, service_order: { targetMinutes: null, items: [] } },
+        ]);
       });
     });
   }
 
-  test('waits for an uncommitted role change before publishing', async () => {
+  test('waits for an uncommitted role change before saving an order', async () => {
     await withPostgres(async (db) => {
-      const { publish } = await publisherPlan(db);
+      const { saveOrder } = await pastPlan(db);
       const pending = await db.transaction(async (tx) => {
-        await tx.execute(revokePublication);
-        const write = publish();
+        await tx.execute(revokeOrder);
+        const write = saveOrder({ targetMinutes: 45, items: [manualSong()] });
         await waitForBlockedQueries(db, 1);
         return { write };
       });
@@ -454,65 +500,34 @@ test.describe('Planner publication access', () => {
     });
   });
 
-  test('requires current Songs access for queued rehearsal changes', async () => {
+  test('requires current Songs access to remove a pinned rehearsal sequence', async () => {
     await withPostgres(async (db) => {
-      const { publish } = await publisherPlan(db);
-      const item = { ...manualSong(), revisionId: crypto.randomUUID(), sequence: [0] };
-      await db.$client.query('UPDATE planner_plan SET service_order = $1', [
-        JSON.stringify({ targetMinutes: null, items: [item] }),
-      ]);
+      const { saveOrder } = await pastPlan(db);
+      const order = await pinSong(db);
       const result = await revokeWhileQueued(db, {
-        lock: 'planner_plan',
-        write: publish,
+        write: async () => await saveOrder({ targetMinutes: null, items: [] }),
         revoke: "UPDATE church_app SET enabled = false WHERE id = 'songs-north'",
       });
-      expect(result).toBe('songs_review_required');
-      const published = await db.$client.query('SELECT id FROM planner_publication');
-      expect(published.rows).toEqual([]);
+      expect(result).toBe('invalid_chart');
+      const plans = await db.$client.query('SELECT version, service_order FROM planner_plan');
+      expect(plans.rows).toEqual([{ version: 1, service_order: order }]);
     });
   });
 
-  for (const { type, lock, published, revoke } of [
-    {
-      type: 'cancel',
-      lock: 'planner_plan',
-      published: true,
-      revoke: revokePublication,
-    },
-    {
-      type: 'archive',
-      lock: 'planner_publication',
-      published: true,
-      revoke: revokePublication,
-    },
-    {
-      type: 'cancel',
-      lock: 'planner_plan',
-      published: false,
-      revoke: revokeStatus,
-    },
-  ] as const) {
-    const grant = published ? 'publication' : 'status';
-    test(`rejects a queued ${type} after losing ${grant} access`, async () => {
+  for (const type of ['cancel', 'archive'] as const) {
+    test(`rejects a queued ${type} after losing status access`, async () => {
       await withPostgres(async (db) => {
-        const { id, scope, publish } = await publisherPlan(db);
-        if (published) {
-          expect(await publish()).toBe('ok');
-        }
-        const version = published ? 2 : 1;
+        const { id, scope } = await pastPlan(db);
         const change =
           type === 'cancel'
-            ? { type, id, version, cancelled: true }
-            : { type, id, version, archived: true };
-        const publisher = published ? scope.publisher : undefined;
-        const write = async () => await changePlanner({ ...scope, publisher, change });
-        expect(await revokeWhileQueued(db, { lock, revoke, write })).toBe('unavailable');
-        const plans = await db.$client.query(`
-          SELECT version, archived, cancelled FROM planner_plan
-          UNION ALL SELECT version, archived, cancelled FROM planner_publication
-        `);
-        const original = { version, archived: false, cancelled: false };
-        expect(plans.rows).toEqual(published ? [original, original] : [original]);
+            ? { type, id, version: 1, cancelled: true }
+            : { type, id, version: 1, archived: true };
+        const write = async () => await changePlanner({ ...scope, change });
+        expect(await revokeWhileQueued(db, { revoke: revokeStatus, write })).toBe('unavailable');
+        const plans = await db.$client.query(
+          'SELECT version, archived, cancelled FROM planner_plan',
+        );
+        expect(plans.rows).toEqual([{ version: 1, archived: false, cancelled: false }]);
       });
     });
   }
@@ -524,9 +539,8 @@ test.describe('Planner publication access', () => {
   ]) {
     test(`protects a queued completion ${operation} after revocation`, async () => {
       await withPostgres(async (db) => {
-        const { id, serviceId, publish, scope } = await publisherPlan(db);
-        expect(await publish()).toBe('ok');
-        const target = { source: 'published', id, version: 2 } as const;
+        const { id, serviceId, scope } = await pastPlan(db);
+        const target = { id, version: 1 };
         const report = { serviceId, songs: [], token: null };
         if (operation !== 'confirmation') {
           expect(await saveCompletion({ ...scope, target, input: report })).toBe('ok');
@@ -540,7 +554,6 @@ test.describe('Planner publication access', () => {
         const before = await saved();
         const input = { ...report, token: before[0]?.token ?? null, undo: operation === 'undo' };
         const result = await revokeWhileQueued(db, {
-          lock: 'planner_publication',
           write: async () => await saveCompletion({ ...scope, target, input }),
           revoke,
         });
@@ -552,25 +565,14 @@ test.describe('Planner publication access', () => {
 });
 
 async function completedPlan(db: Database) {
-  const { id, serviceId, publish, scope } = await publisherPlan(db);
-  const item = { ...manualSong(), revisionId: crypto.randomUUID(), sequence: [0] };
-  await db.$client.query(`
-    INSERT INTO song (church_id, id, title, writer, artist, credits, language, source)
-      VALUES ('north', 'song', 'Living hope', '', '', '', '', '');
-    INSERT INTO song_arrangement VALUES ('north', 'band', 'song', 'Band', 1);
-    INSERT INTO song_revision (church_id, id, arrangement_id, revision, fields, search, published_by)
-      VALUES ('north', '${item.revisionId}', 'band', 1, '{"title":"Living hope","key":"D"}', '', 'Jo');
-  `);
-  await db.$client.query('UPDATE planner_plan SET service_order = $1', [
-    JSON.stringify({ targetMinutes: null, items: [item] }),
-  ]);
-  expect(await publish()).toBe('ok');
-  const target = { source: 'published', id, version: 2 } as const;
-  const read = async (version: number) =>
-    await readCompletion({ ...scope, target: { ...target, version }, serviceId });
-  const input = await read(2);
+  const { id, serviceId, saveOrder, scope } = await pastPlan(db);
+  await pinSong(db);
+  const target = { id, version: 1 };
+  const read = async (version = target.version) =>
+    await readCompletion({ ...scope, target: { id, version }, serviceId });
+  const input = await read();
   expect(await saveCompletion({ ...scope, target, input })).toBe('ok');
-  const saved = await read(2);
+  const saved = await read();
   const song = saved?.songs[0];
   if (!saved?.token || !song) {
     throw new Error('Missing completed song');
@@ -587,41 +589,55 @@ async function completedPlan(db: Database) {
     );
     return result.rows;
   };
-  return { scope, id, saved, correct, read, history };
+  return { scope, id, saved, correct, read, history, saveOrder };
+}
+
+async function livePlan(db: Database) {
+  const plan = await completedPlan(db);
+  const { id, scope } = plan;
+  const snapshot = await readPlanner({
+    ...scope,
+    view: { plan: id, tab: 'past', page: 0 },
+  });
+  const slot = snapshot?.liveTimes?.[0];
+  if (!slot) {
+    throw new Error('Missing service start');
+  }
+  const input = { serviceId: slot.serviceId, start: slot.start, device: crypto.randomUUID() };
+  const crew = { ...scope, planId: id, audience: 'backstage' as const };
+  const director = { ...crew, userId: 'editor' };
+  const load = async (request = input) => {
+    const sample = await readLive({ ...director, input: request });
+    const backstage = sample?.board?.backstage;
+    if (!backstage) {
+      throw new Error('Missing Live state');
+    }
+    return backstage;
+  };
+  const waiting = await load();
+  return { ...plan, input, crew, director, load, waiting };
 }
 
 test.describe('Planner Live', () => {
   test('serializes competing devices, rejects stale commands and keeps completion evidence intact', async () => {
     await withPostgres(async (db) => {
-      const { id, scope, read, saved } = await completedPlan(db);
-      const actor = { ...scope, planId: id, userId: 'editor', audience: 'backstage' as const };
-      const snapshot = await readPlanner({
-        ...scope,
-        view: { plan: id, published: true, tab: 'past', page: 0 },
-      });
-      const slot = snapshot?.liveTimes?.[0];
-      if (!slot) {
-        throw new Error('Missing published service');
-      }
-      const time = { start: slot.start, serviceId: slot.serviceId };
-      const one = { ...time, device: crypto.randomUUID() };
-      const two = { ...time, device: crypto.randomUUID() };
-      const load = async (input = one) => {
-        const sample = await readLive({ ...actor, input });
-        const board = sample?.board;
-        if (!board?.backstage) {
-          throw new Error('Missing Live state');
-        }
-        return board.backstage;
-      };
-      const waiting = await load();
+      const {
+        input: one,
+        director: actor,
+        load,
+        waiting,
+        saved,
+        read,
+        saveOrder,
+      } = await livePlan(db);
+      const two = { ...one, device: crypto.randomUUID() };
       const start = async (input: typeof one) =>
         await changeLive({
           ...actor,
           input: { ...input, command: { type: 'start' }, token: waiting.token },
         });
       const pending = await db.transaction(async (tx) => {
-        await tx.execute('SELECT id FROM planner_publication FOR UPDATE');
+        await tx.execute('SELECT id FROM planner_plan FOR UPDATE');
         const writes = [start(one), start(two)];
         await waitForBlockedQueries(db, 2);
         return writes;
@@ -629,6 +645,15 @@ test.describe('Planner Live', () => {
       const results = await Promise.all(pending);
       expect(results.toSorted()).toEqual(['conflict', 'ok']);
       const running = await load();
+      expect(running.startedAt).toBeGreaterThan(0);
+      expect(running.orderChanged).toBe(false);
+      expect(await saveOrder({ targetMinutes: null, items: [] })).toBe('ok');
+      expect(await load()).toMatchObject({
+        startedAt: running.startedAt,
+        token: running.token,
+        orderChanged: true,
+        items: running.items,
+      });
       const [owner, other] = running.controlling ? [one, two] : [two, one];
       const pause = { token: running.token, command: { type: 'pause' } };
       expect(await changeLive({ ...actor, input: { ...other, ...pause } })).toBe('conflict');
@@ -655,19 +680,8 @@ test.describe('Planner Live', () => {
 
   test('limits backstage replies to the active start and hides the channel from plan readers', async () => {
     await withPostgres(async (db) => {
-      const { id, scope } = await completedPlan(db);
-      const plan = await readPlanner({
-        ...scope,
-        view: { plan: id, published: true, tab: 'past', page: 0 },
-      });
-      const slot = plan?.liveTimes?.[0];
-      if (!slot) {
-        throw new Error('Missing published service');
-      }
-      const input = { serviceId: slot.serviceId, start: slot.start, device: crypto.randomUUID() };
-      const crew = { ...scope, planId: id, audience: 'backstage' as const };
-      const director = { ...crew, userId: 'editor' };
-      const start = { ...input, token: '2', command: { type: 'start' } };
+      const { input, crew, director, waiting } = await livePlan(db);
+      const start = { ...input, token: waiting.token, command: { type: 'start' } };
       expect(await changeLive({ ...director, input: start })).toBe('ok');
       const running = await readLive({ ...director, input });
       const token = running?.board?.backstage?.token;
@@ -700,26 +714,20 @@ test.describe('Planner Live', () => {
     });
   });
 
-  test('rechecks the director grant after waiting for the publication lock', async () => {
+  test('rechecks the director grant after waiting for the plan lock', async () => {
     await withPostgres(async (db) => {
-      const { id, scope } = await completedPlan(db);
+      const { crew, input } = await livePlan(db);
       await db.$client.query(`UPDATE church_role SET permission =
         (permission::jsonb || '{"planner.live":["read","write"]}')::text WHERE id = 'north-member'`);
-      const snapshot = await readPlanner({
-        ...scope,
-        view: { plan: id, tab: 'past', page: 0, published: true },
-      });
-      const slot = snapshot?.liveTimes?.[0];
-      const input = {
-        device: crypto.randomUUID(),
-        serviceId: slot?.serviceId,
-        start: slot?.start,
-        token: '2',
+      const waiting = await readLive({ ...crew, input });
+      expect(waiting?.board?.backstage?.canDirect).toBe(true);
+      const start = {
+        ...input,
+        token: waiting?.board?.backstage?.token,
         command: { type: 'start' },
       };
       const result = await revokeWhileQueued(db, {
-        lock: 'planner_publication',
-        write: async () => await changeLive({ ...scope, planId: id, input }),
+        write: async () => await changeLive({ ...crew, input: start }),
         revoke: `UPDATE church_role SET permission = (permission::jsonb - 'planner.live')::text WHERE id = 'north-member'`,
       });
       expect(result).toBe('unavailable');
@@ -729,12 +737,56 @@ test.describe('Planner Live', () => {
   });
 });
 
+type PlanWrite = () => Promise<PlannerResult>;
+
+async function queuePlanWrites(db: Database, writes: [PlanWrite, PlanWrite]) {
+  const pending = await db.transaction(async (tx) => {
+    await tx.execute('SELECT id FROM planner_plan FOR UPDATE');
+    const one = writes[0]();
+    await waitForBlockedQueries(db, 1);
+    const two = writes[1]();
+    await waitForBlockedQueries(db, 2);
+    return [one, two];
+  });
+  return await Promise.all(pending);
+}
+
 test.describe('Planner completion', () => {
+  for (const first of ['report', 'move']) {
+    test(`protects the service start with the ${first} queued first`, async () => {
+      await withPostgres(async (db) => {
+        const original = await pastPlan(db);
+        const { id, serviceId, scope } = original;
+        const report = async () =>
+          await saveCompletion({
+            ...scope,
+            target: { id, version: 1 },
+            input: { serviceId, songs: [], token: null },
+          });
+        const move = async () =>
+          await changePlanner({
+            db,
+            churchId: scope.churchId,
+            userId: 'editor',
+            rights: admin,
+            change: { type: 'plan', plan: movedPlan(original) },
+          });
+        const reportFirst = first === 'report';
+        const results = await queuePlanWrites(db, reportFirst ? [report, move] : [move, report]);
+        expect(results).toEqual(['ok', reportFirst ? 'completed_time' : 'conflict']);
+        const plans = await db.$client.query('SELECT version FROM planner_plan');
+        expect(plans.rows).toEqual([{ version: reportFirst ? 1 : 2 }]);
+        const reports = await db.$client.query('SELECT service_id FROM planner_completion');
+        expect(reports.rows).toEqual(reportFirst ? [{ service_id: serviceId }] : []);
+      });
+    });
+  }
+
   test('commits only one correction to the same completion token', async () => {
     await withPostgres(async (db) => {
       const { saved, correct, read, history } = await completedPlan(db);
       const pending = await db.transaction(async (tx) => {
-        await tx.execute('SELECT id FROM planner_publication FOR UPDATE');
+        await tx.execute('SELECT id FROM planner_plan FOR UPDATE');
         const writes = [correct(true), correct(false)];
         await waitForBlockedQueries(db, 2);
         return writes;
@@ -742,7 +794,7 @@ test.describe('Planner completion', () => {
       const results = await Promise.all(pending);
       expect(results.toSorted()).toEqual(['conflict', 'ok']);
       const skipped = results[0] === 'ok';
-      const latest = await read(2);
+      const latest = await read();
       expect(latest?.token).not.toBe(saved.token);
       expect(latest?.songs).toMatchObject([{ skipped, key: skipped ? 'D' : 'G' }]);
       expect(await history()).toEqual(
@@ -751,29 +803,20 @@ test.describe('Planner completion', () => {
     });
   });
 
-  for (const first of ['correction', 'republication']) {
-    test(`serializes a correction and republication with ${first} queued first`, async () => {
+  for (const first of ['correction', 'order edit']) {
+    test(`serializes a correction and song removal with ${first} queued first`, async () => {
       await withPostgres(async (db) => {
-        const { scope, id, saved, correct, read, history } = await completedPlan(db);
-        // Remove the planned song. Only a performance that was not skipped can remain.
-        await db.$client.query('UPDATE planner_plan SET version = 3, service_order = DEFAULT');
-        const republish = async () =>
-          await changePlanner({
-            ...scope,
-            change: { type: 'publish', id, version: 3, serviceTypeVersion: 1 },
-          });
+        const { saved, correct, read, history, saveOrder } = await completedPlan(db);
+        const removeSong = async () => await saveOrder({ targetMinutes: null, items: [] });
         const correctionFirst = first === 'correction';
-        const pending = await db.transaction(async (tx) => {
-          await tx.execute('SELECT id FROM planner_publication FOR UPDATE');
-          const one = correctionFirst ? correct(true) : republish();
-          await waitForBlockedQueries(db, 1);
-          const two = correctionFirst ? republish() : correct(true);
-          await waitForBlockedQueries(db, 2);
-          return [one, two];
-        });
-        expect(await Promise.all(pending)).toEqual(['ok', correctionFirst ? 'ok' : 'conflict']);
-        expect(await read(2)).toBeNull();
-        const latest = await read(4);
+        const skip = async () => await correct(true);
+        const results = await queuePlanWrites(
+          db,
+          correctionFirst ? [skip, removeSong] : [removeSong, skip],
+        );
+        expect(results).toEqual(['ok', correctionFirst ? 'ok' : 'conflict']);
+        expect(await read()).toBeNull();
+        const latest = await read(2);
         expect(latest?.songs).toMatchObject([{ skipped: correctionFirst }]);
         expect(latest?.token === saved.token).toBe(!correctionFirst);
         expect(await history()).toEqual(correctionFirst ? [] : [{ performed: true }]);
@@ -839,7 +882,7 @@ test.describe('Planner order', () => {
       const { id } = await createPlan(db);
       await db.$client.query(`
         UPDATE church_role SET permission =
-          '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"],"songs.library":["read"]}'
+          '{"planner.plans":["read"],"planner.order":["write"],"planner.scheduling":["read","write"],"planner.requests":["write"],"songs.library":["read"]}'
         WHERE id = 'north-member'
       `);
       const song = { ...manualSong(), memberId: 'editor' };
@@ -858,7 +901,7 @@ test.describe('Planner order', () => {
       const change = { type: 'order', id, version: 1, order };
       const role = await db.transaction(async (tx) => {
         await tx.execute(`
-          UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read","write"],"planner.requests":["write"]}'
+          UPDATE church_role SET permission = (permission::jsonb - 'songs.library')::text
           WHERE id = 'north-member'
         `);
         const save = changePlanner({ ...scope, change });
@@ -888,44 +931,36 @@ test.describe('Planner order', () => {
     });
   });
 
-  test('recovers competing key edits before republishing to the same member link', async () => {
+  test('shows the winning key edit and the recovered edit on the same member link', async () => {
     await withPostgres(async (db) => {
       const { id, serviceId } = await createPlan(db);
       const scope = { db, churchId: 'north', userId: 'editor', rights: admin };
       const view = { tab: 'upcoming', page: 0, plan: id, serviceId } as const;
-      const memberLink = { ...view, published: true };
       const readMember = async () => {
         const snapshot = await readPlanner({
           ...scope,
-          rights: publishedOnly,
-          view: memberLink,
+          userId: 'reader',
+          rights: readerRights,
+          view,
         });
-        return { active: snapshot?.active, publication: snapshot?.publication };
+        return snapshot?.active;
       };
-      const readDraft = async () => {
-        const draft = await readPlanner({ ...scope, view });
-        if (!draft?.active) {
-          throw new Error('Missing draft');
+      const readEditor = async () => {
+        const snapshot = await readPlanner({ ...scope, view });
+        if (!snapshot?.active) {
+          throw new Error('Missing plan');
         }
-        return draft.active;
+        return snapshot.active;
       };
       const save = async (version: number, order: ServiceOrder) =>
         await changePlanner({ ...scope, change: { type: 'order', id, version, order } });
-      const publish = async (version: number) =>
-        await changePlanner({
-          ...scope,
-          publisher: { id: 'editor', name: 'Sam' },
-          change: { type: 'publish', id, version, serviceTypeVersion: 1 },
-        });
       const song = manualSong();
       const repeat = { ...song, id: crypto.randomUUID(), key: 'G' };
       const order = { targetMinutes: 50, items: [song, repeat] };
       expect(await save(1, order)).toBe('ok');
-      expect(await publish(2)).toBe('ok');
-      const approved = await readMember();
-      expect(approved.active).toMatchObject({ version: 3, order });
+      expect(await readMember()).toMatchObject({ version: 2, order });
 
-      const original = await readDraft();
+      const original = await readEditor();
       const firstEdit = { ...song, key: 'E' };
       const secondEdit = { ...repeat, key: 'A' };
       const proposals = [
@@ -940,25 +975,16 @@ test.describe('Planner order', () => {
       });
       const results = await Promise.all(pending);
       expect(results.toSorted()).toEqual(['conflict', 'ok']);
-      const latest = await readDraft();
+      const latest = await readEditor();
       expect(latest.version).toBe(original.version + 1);
       expect(latest.order).toEqual(proposals[results.indexOf('ok')]);
-      expect(await readMember()).toEqual(approved);
+      expect(await readMember()).toMatchObject({ version: latest.version, order: latest.order });
 
       const unsaved = results[0] === 'conflict' ? firstEdit : secondEdit;
       const items = latest.order.items.map((item) => (item.id === unsaved.id ? unsaved : item));
       expect(await save(latest.version, { ...latest.order, items })).toBe('ok');
-      const reviewed = await readDraft();
       const merged = { ...order, items: [firstEdit, secondEdit] };
-      expect(reviewed.order).toEqual(merged);
-      expect(await readMember()).toEqual(approved);
-      expect(await publish(reviewed.version)).toBe('ok');
-      const updated = await readMember();
-      expect(updated.active?.order).toEqual(merged);
-      expect(updated.publication?.changes).toEqual([
-        { kind: 'key_changed', position: 1, title: song.title, from: 'D', to: 'E' },
-        { kind: 'key_changed', position: 2, title: song.title, from: 'G', to: 'A' },
-      ]);
+      expect(await readMember()).toMatchObject({ version: latest.version + 1, order: merged });
     });
   });
 });
@@ -1024,14 +1050,14 @@ test.describe('Planner candidate review', () => {
         UPDATE planner_position SET status='accepted', request_id=gen_random_uuid();
         UPDATE church_role SET permission='{}' WHERE id='north-member';
       `);
-      const draft = await readPlanner({
+      const snapshot = await readPlanner({
         db,
         churchId: 'north',
         rights: admin,
         coordinatorId: 'editor',
         view: { tab: 'upcoming', page: 0, plan: id },
       });
-      const reviewedWarnings = draft?.team?.positions;
+      const reviewedWarnings = snapshot?.team?.positions;
       expect(reviewedWarnings).toMatchObject([{ id: positionId, status: 'revoked' }]);
       const pending = await db.transaction(async (tx) => {
         await tx.execute(
@@ -1233,7 +1259,7 @@ test.describe('Planner candidate review', () => {
 });
 
 test.describe('Planner recurrence', () => {
-  test('creates one draft per date when two coordinators submit the same preview', async () => {
+  test('creates one plan per date when two coordinators submit the same preview', async () => {
     await withPostgres(async (db) => {
       const { id, serviceTypeId } = await createPlan(db);
       const first = await db.$client.query<{ date: string }>(
@@ -1265,12 +1291,12 @@ test.describe('Planner recurrence', () => {
       const results = await Promise.all([pending.one, pending.two]);
       expect(results).toContain('ok');
       expect(results).toContain('conflict');
-      const drafts = await db.$client.query(
+      const plans = await db.$client.query(
         'SELECT date::text AS date FROM planner_plan WHERE service_type_id = $1 AND id <> $2 ORDER BY date',
         [serviceTypeId, id],
       );
-      expect(drafts.rows).toHaveLength(3);
-      expect(drafts.rows).toEqual(review.dates.map(({ date }) => ({ date })));
+      expect(plans.rows).toHaveLength(3);
+      expect(plans.rows).toEqual(review.dates.map(({ date }) => ({ date })));
     });
   });
 });
@@ -1452,14 +1478,14 @@ test.describe('Planner dispatch', () => {
         reviewedWarnings: [{ id: positionId, overlap: false, unavailable: false }],
       };
       const refresh = async () => {
-        const draft = await readPlanner({
+        const snapshot = await readPlanner({
           db,
           churchId: 'north',
           rights: admin,
           coordinatorId: 'editor',
           view: { tab: 'upcoming', page: 0, plan: id },
         });
-        return draft?.team?.positions[0];
+        return snapshot?.team?.positions[0];
       };
       const retry = async () =>
         await changeSchedule({ ...scope, change: { type: 'retry', id, positionId, version: 2 } });
@@ -1864,7 +1890,7 @@ test.describe('Ministry scheduling', () => {
     await withPostgres(async (db) => {
       const { id, positionId } = await assignReader(db);
       await db.$client.query(`
-        UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read"],"planner.teamRequests":["write"]}'
+        UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.scheduling":["read"],"planner.teamRequests":["write"]}'
           WHERE id = 'north-editor';
         INSERT INTO church_team (church_id, id, name) VALUES ('north', 'band', 'Band');
         INSERT INTO church_team_member (church_id, team_id, user_id, organization_member_id, church_member_id, active, leader) VALUES
@@ -1911,7 +1937,7 @@ async function matrixPlans(db: Database) {
   await db.$client.query(`
     INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time)
       VALUES ('north','86c15163-58a7-45b5-9545-ef6ef68b0657','Youth','','UTC','11:00');
-    UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.drafts":["read"],"planner.scheduling":["read"],"planner.teamAssignments":["write"],"planner.teamRequests":["write"]}'
+    UPDATE church_role SET permission = '{"planner.plans":["read"],"planner.scheduling":["read"],"planner.teamAssignments":["write"],"planner.teamRequests":["write"]}'
       WHERE id='north-editor';
     INSERT INTO church_team (church_id, id, name) VALUES ('north','${teamId}','Band');
     INSERT INTO church_team_member (church_id,team_id,user_id,organization_member_id,church_member_id,active,leader) VALUES
@@ -2139,29 +2165,29 @@ test.describe('Compare weeks staffing', () => {
 });
 
 test.describe('Compare weeks access and review', () => {
-  test('blocks stale staffing and recipient reviews when a publication belongs to a restricted service', async () => {
+  test('blocks staffing and recipient reviews when a plan moves to a restricted service', async () => {
     await withPostgres(async (db) => {
       const { scope, move, review, other, rows, second } = await matrixPlans(db);
       const input = move(other);
       const before = await rows();
       const { fingerprint } = await review(input);
+      const mailing = { audience: 'request', plans: input.plans };
+      const automatic = { type: 'review', plans: input.plans, choices: [] };
+      expect(await previewMailing({ ...scope, input: mailing })).toMatchObject({
+        recipients: [{ name: 'Jo' }],
+      });
+      expect(await automaticSchedule({ ...scope, input: automatic })).toMatchObject({
+        seats: [{ positionId: other }],
+      });
       await db.$client.query(`
-        INSERT INTO planner_publication(church_id,id,service_type_id,date,timezone,title,theme,scripture,venue,notes,times,service_name,author_id,author,published_at,changes)
-          SELECT church_id,id,'86c15163-58a7-45b5-9545-ef6ef68b0657',date,timezone,title,theme,scripture,venue,notes,times,'Youth','editor','Sam',now(),'[]'
-          FROM planner_plan WHERE id='${second}';
         INSERT INTO planner_settings(church_id,version,restrictions)
           SELECT 'north',1,jsonb_build_array(jsonb_build_object('userId','musician','serviceTypeIds',jsonb_build_array(service_type_id),'assignedOnly',false))
-          FROM planner_plan WHERE id='${second}'`);
+          FROM planner_plan WHERE id='${second}';
+        UPDATE planner_plan SET service_type_id='86c15163-58a7-45b5-9545-ef6ef68b0657'
+          WHERE id='${second}'`);
       expect(await staffMatrix({ ...scope, input, approval: { fingerprint } })).toBe('unavailable');
-      expect(
-        await previewMailing({ ...scope, input: { audience: 'request', plans: input.plans } }),
-      ).toBeNull();
-      expect(
-        await automaticSchedule({
-          ...scope,
-          input: { type: 'review', plans: input.plans, choices: [] },
-        }),
-      ).toBe('unavailable');
+      expect(await previewMailing({ ...scope, input: mailing })).toBeNull();
+      expect(await automaticSchedule({ ...scope, input: automatic })).toBe('unavailable');
       expect(await rows()).toEqual(before);
     });
   });

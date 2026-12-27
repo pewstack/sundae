@@ -222,10 +222,8 @@ export async function roster(
 }
 
 // After locking the target, keep only the caller's grants that still hold through commit.
-export async function lockPlanAccess(
-  scope: Scope & { userId: string; publisher?: { id: string } },
-) {
-  const { db, churchId, userId, publisher, songs, coordinatorId } = scope;
+export async function lockPlanAccess(scope: Scope & { userId: string }) {
+  const { db, churchId, userId, songs, coordinatorId } = scope;
   const lock = songs ? 'credit' : 'assignment';
   const accounts = await roster({ db, churchId, lock }, [userId]);
   const actor = accounts.get(userId);
@@ -236,9 +234,6 @@ export async function lockPlanAccess(
     db,
     churchId,
     rights: actor.rights,
-    canPublish: publisher?.id === userId && actor.rights.canPublish,
-    canReport: actor.rights.canReport,
-    canChangeStatus: actor.rights.canChangeStatus,
     coordinatorId: coordinatorId === userId && actor.rights.canViewTeam ? userId : undefined,
     songs:
       songs?.userId === userId && actor.canReadSongs

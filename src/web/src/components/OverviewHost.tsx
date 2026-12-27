@@ -18,6 +18,7 @@ import { usePlannerRefresh } from './usePlannerRefresh';
 export function OverviewHost(
   props: FilterNavigation & {
     churchName: string;
+    hasChanges?: () => Promise<boolean>;
     workspaceKey: string;
     rights: PlannerRights;
     overview: Overview;
@@ -28,7 +29,7 @@ export function OverviewHost(
 ) {
   const router = useRouter();
   const root = usePathname().replace(/\/overview$/u, '');
-  usePlannerRefresh();
+  usePlannerRefresh(props.hasChanges);
   const navigate = usePlannerNavigation(props, props.view);
   const { planLink, columnPath } = overviewLinks(root, props);
   const { actions } = props;

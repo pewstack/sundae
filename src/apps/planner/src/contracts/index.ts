@@ -22,7 +22,6 @@ export * from './Matrix';
 export type * from './Availability';
 export type * from './Live';
 export type * from './Communication';
-export { matchesReview, publicationReview } from '../Publication';
 
 export type ServiceType = {
   id: string;
@@ -99,46 +98,6 @@ export type Plan = PlanEdit & {
   starts: Record<string, number>;
 };
 
-export type PlanDifference =
-  | { kind: 'media_changed' | 'first' | 'reordered' | 'target_changed' }
-  | {
-      kind: 'details';
-      fields: (
-        | 'service_type'
-        | 'date'
-        | 'timezone'
-        | 'title'
-        | 'theme'
-        | 'series'
-        | 'season'
-        | 'speaker'
-        | 'worshipLeader'
-        | 'venue'
-        | 'scripture'
-        | 'notes'
-        | 'schedule'
-      )[];
-    }
-  | {
-      kind: 'added' | 'removed' | 'revised' | 'updated';
-      position: number;
-      title: string;
-    }
-  | {
-      kind: 'key_changed';
-      position: number;
-      title: string;
-      from: string;
-      to: string;
-    };
-
-export type Publication = {
-  author: string;
-  publishedAt: string;
-  serviceName: string;
-  changes: PlanDifference[];
-};
-
 export type TemplateSummary = {
   lastDayOffset?: number;
   id: string;
@@ -151,8 +110,6 @@ export type TemplateSummary = {
 };
 
 export type Coverage = { accepted: number; required: number };
-export type PublicationState = 'draft' | 'published' | 'unpublished_changes';
-
 export type ServiceStaffing = {
   vacancies: { id: string; name: string; group?: string; services: string[]; serviceId?: string }[];
   requests?: { count: number; group?: string; positionId?: string };
@@ -160,11 +117,10 @@ export type ServiceStaffing = {
 
 export type PlanSummary = Pick<
   Plan,
-  'id' | 'date' | 'serviceTypeId' | 'title' | 'theme' | 'series' | 'cancelled'
+  'id' | 'date' | 'serviceTypeId' | 'title' | 'venue' | 'theme' | 'series' | 'cancelled'
 > & {
   services: string[];
   serviceName?: string;
-  publication?: PublicationState;
   nextService?: LiveTime & {
     venue: string;
     timezone: string;
@@ -192,11 +148,13 @@ export type PlanCalendar = {
 };
 
 export type AdjacentPlan = Pick<Plan, 'id' | 'date' | 'title'>;
-export type PlannerPanel = 'order' | 'teams' | 'music' | 'live' | 'review';
+export type PlannerPanel = 'order' | 'teams' | 'music' | 'live';
 
 export type PlannerView = {
   tab: 'upcoming' | 'past' | 'archived';
   layout?: 'agenda' | 'calendar';
+  groupBy?: 'serviceType';
+  sort?: 'asc' | 'desc';
   serviceTypeId?: string;
   search?: string;
   month?: string;
@@ -210,13 +168,19 @@ export type PlannerView = {
   itemId?: string;
   positionId?: string;
   returnTo?: OverviewReturn;
-  published?: boolean;
   page: number;
 };
 
 // Links created before Services opened a calendar beside the grouped list.
 export function servicesLayout(view: PlannerView) {
   return view.layout ?? (view.month || view.day || view.groupId ? 'calendar' : 'agenda');
+}
+
+export function planDateOrder(view: PlannerView) {
+  if (servicesLayout(view) === 'agenda' && view.sort) {
+    return view.sort;
+  }
+  return view.tab === 'upcoming' ? 'asc' : 'desc';
 }
 
 export type * from './Notes';
@@ -238,10 +202,7 @@ export type PlannerSnapshot = {
   team?: Team;
   completions?: { serviceId: string; completed: boolean }[];
   musicians?: Volunteer[];
-  publication?: Publication;
   liveTimes?: LiveSlot[];
-  pendingChanges?: PlanDifference[];
-  requiresSongsToPublish?: boolean;
   musicSuspended?: boolean;
   templates?: TemplateSummary[];
   hasNext: boolean;
@@ -249,7 +210,7 @@ export type PlannerSnapshot = {
 
 type Target = Pick<Plan, 'id' | 'version'>;
 
-export type PlanSource = Target & { source: 'draft' | 'published' };
+export type PlanSource = Target;
 
 export type ReschedulePosition = {
   id: string;
@@ -306,12 +267,6 @@ export type DraftAction = (request: DraftRequest) => Promise<DraftOptions | null
 
 export type PlannerChange =
   | (Target & { type: 'note'; settingsVersion: number; note: NoteInput; remove?: boolean })
-  | (Target & {
-      type: 'publish';
-      notify?: boolean;
-      serviceTypeVersion: number;
-      reviewedLeaders?: string[];
-    })
   | { type: 'serviceType'; serviceType: ServiceType }
   | {
       type: 'plan';
@@ -351,7 +306,6 @@ export type PlannerResult =
   | 'reschedule_access'
   | 'reschedule_blocked'
   | 'completed_time'
-  | 'songs_review_required'
   | 'invalid_order'
   | 'invalid_chart'
   | 'collection_unavailable'
@@ -404,6 +358,7 @@ export type PlannerActions = {
     changed: boolean;
     musicSuspended?: boolean;
     hiddenNoteIds?: string[];
+    hiddenAttachmentIds?: string[];
   } | null>;
 };
 
@@ -569,7 +524,6 @@ export type ScheduleChange =
     });
 
 export type ScheduleAction = (change: ScheduleChange) => Promise<PlannerResult>;
-export type DutyPublication = { serviceIds: string[]; changes: PlanDifference[] };
 export type Duty = Warnings & {
   canFindSubstitute?: boolean;
   pendingSubstitute?: string;
@@ -587,7 +541,7 @@ export type Duty = Warnings & {
   times: (Pick<PlanTime, 'id' | 'dayOffset' | 'kind' | 'time' | 'minutes'> & { start: number })[];
   cancelled: boolean;
   remindedAt?: string;
-  publication?: DutyPublication;
+  orderServiceIds?: string[];
 };
 
 export type Opportunity = CandidateRequest &
@@ -673,10 +627,10 @@ export type OverviewSummary = Pick<
   service: string;
   coverage?: Coverage;
   services: Pick<OverviewService, 'serviceId' | 'time' | 'dayOffset' | 'coverage'>[];
-  draft?: { version: number; roleIndexes?: number[] };
+  selection?: { version: number; roleIndexes?: number[] };
 };
 
-export type OverviewPlan = Omit<OverviewSummary, 'services' | 'draft'> &
+export type OverviewPlan = Omit<OverviewSummary, 'services' | 'selection'> &
   Pick<Plan, 'theme' | 'speaker' | 'worshipLeader' | 'timezone' | 'scripture'> & {
     music: OverviewSong[];
     services: OverviewService[];
@@ -723,7 +677,7 @@ export type Overview = {
   };
 };
 
-export type SelectablePlan = OverviewSummary & Required<Pick<OverviewSummary, 'draft'>>;
+export type SelectablePlan = OverviewSummary & Required<Pick<OverviewSummary, 'selection'>>;
 
 export const selectionLimit = 24;
 
@@ -731,7 +685,7 @@ export function selectablePlans(overview: Overview, view?: OverviewView) {
   const { period } = overview;
   return overview.plans.filter(
     (plan): plan is SelectablePlan =>
-      Boolean(plan.draft) &&
+      Boolean(plan.selection) &&
       !plan.cancelled &&
       plan.date >= period.from &&
       plan.date <= period.to &&
@@ -742,7 +696,7 @@ export function selectablePlans(overview: Overview, view?: OverviewView) {
 }
 
 export function planTarget(plan: SelectablePlan): Target {
-  return { id: plan.id, version: plan.draft.version };
+  return { id: plan.id, version: plan.selection.version };
 }
 
 export type Recurrence = {

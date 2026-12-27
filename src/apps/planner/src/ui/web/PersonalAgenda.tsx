@@ -21,7 +21,7 @@ import type {
   ScheduleAction,
 } from '../../contracts';
 import { dateAtOffset } from '../../Schedule';
-import { DutyStatus, PublishedOrders } from './AssignmentDetail';
+import { DutyStatus, OrderLinks } from './AssignmentDetail';
 import { DutyContext, DutyDate, dutyDate, dutyName, DutyTimeline } from './DutyTimes';
 import { Pages } from './Pagination';
 import { useScheduleChange, WarningLabels } from './TeamControls';
@@ -154,7 +154,7 @@ function Invitation(props: {
             </Button>
           )}
         </div>
-        {!offer && <PublishedOrders compact duty={entry} onPlan={props.onPlan} />}
+        {!offer && <OrderLinks compact duty={entry} onPlan={props.onPlan} />}
       </div>
       {error && <Alert variant="destructive">{t(error)}</Alert>}
     </li>

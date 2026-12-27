@@ -1,6 +1,6 @@
 import { bigint, foreignKey, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import type { Run } from '../../Live';
-import { plannerPublicationTable } from './PlannerPublication';
+import { plannerPlanTable } from './PlannerPlan';
 
 export const plannerLiveTable = pgTable(
   'planner_live',
@@ -15,9 +15,9 @@ export const plannerLiveTable = pgTable(
   (table) => [
     primaryKey({ columns: [table.churchId, table.planId, table.serviceId, table.start] }),
     foreignKey({
-      name: 'planner_live_publication_fk',
+      name: 'planner_live_plan_fk',
       columns: [table.churchId, table.planId],
-      foreignColumns: [plannerPublicationTable.churchId, plannerPublicationTable.id],
+      foreignColumns: [plannerPlanTable.churchId, plannerPlanTable.id],
     }).onDelete('cascade'),
   ],
 );

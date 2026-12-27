@@ -10,7 +10,6 @@ import { restrictRights } from '../../permissions';
 import { settingsSchema } from '../../validations';
 import {
   plannerPlanTable as plan,
-  plannerPublicationTable as publication,
   plannerQualificationTable as qualification,
   plannerServiceTeamTable as serviceTeam,
   plannerServiceTypeTable as serviceType,
@@ -59,23 +58,19 @@ export function typeFilter(column: PgColumn, rights: PlannerRights) {
   return ids ? inArray(column, ids) : undefined;
 }
 
-// Match both the current membership generation and an actual service in the
-// approved timetable. A draft-only service and an unsent booking grant nothing.
+// Only a current invitation or confirmation for a service in this plan grants access.
 function assigned(userId: string) {
   return sql`EXISTS (
     SELECT FROM ${position} p
-    JOIN ${plan} d ON d.church_id = p.church_id AND d.id = p.plan_id
     JOIN ${churchTable} c ON c.id = p.church_id
     JOIN ${organizationMemberTable} o ON o.organization_id = c.organization_id AND o.user_id = p.user_id
     LEFT JOIN ${churchMemberTable} m ON m.church_id = c.id AND m.user_id = p.user_id
-    WHERE p.church_id = ${publication.churchId} AND p.plan_id = ${publication.id}
-      AND d.service_type_id = ${publication.serviceTypeId}
+    WHERE p.church_id = ${plan.churchId} AND p.plan_id = ${plan.id}
       AND p.user_id = ${userId} AND p.membership = concat('[',to_json(o.id)::text,',',coalesce(to_json(m.id)::text,'null'),']')
       AND p.status IN ('pending', 'accepted') AND p.request_id IS NOT NULL
-      AND NOT d.archived AND NOT d.cancelled
-      AND EXISTS (SELECT FROM jsonb_array_elements(${publication.times}) t
+      AND NOT ${plan.archived} AND NOT ${plan.cancelled}
+      AND EXISTS (SELECT FROM jsonb_array_elements(${plan.times}) t
         WHERE t->>'kind' = 'service'
-        AND EXISTS (SELECT FROM jsonb_array_elements(d.times) s WHERE s->>'kind'='service' AND s->>'id'=t->>'id')
         AND (CASE WHEN p.service_ids IS NOT NULL THEN p.service_ids ? (t->>'id')
           ELSE p.service_id IS NULL OR p.service_id = t->>'id' END))
       AND (p.team_id IS NULL OR EXISTS (
@@ -84,40 +79,19 @@ function assigned(userId: string) {
         JOIN ${serviceTeam} st USING (church_id, team_id)
         WHERE tm.church_id = c.id AND tm.user_id = p.user_id AND tm.team_id = p.team_id
         AND tm.active AND tm.organization_member_id = o.id AND tm.church_member_id IS NOT DISTINCT FROM m.id
-        AND q.position_id = p.team_position_id AND st.service_type_id = d.service_type_id))
+        AND q.position_id = p.team_position_id AND st.service_type_id = ${plan.serviceTypeId}))
   )`;
 }
 
-export function planFilter(
-  source: typeof plan | typeof publication,
-  rights: PlannerRights,
-): SQL | undefined {
+export function planFilter(rights: PlannerRights): SQL | undefined {
   const rule = rights.restriction;
-  if (!rule) {
-    return undefined;
-  }
-  if (rule.assignedOnly && source === plan) {
-    return sql`false`;
-  }
-  // During a service-type move neither side may disclose or overwrite the
-  // other type's approved order until an authorized publisher reconciles them.
-  const other = source === publication ? plan : publication;
-  const ids = rule.serviceTypeIds;
-  if (ids?.length === 0) {
-    return sql`false`;
-  }
   return and(
-    typeFilter(source.serviceTypeId, rights),
-    ids
-      ? sql`NOT EXISTS (SELECT FROM ${other} counterpart
-      WHERE counterpart.church_id = ${source.churchId} AND counterpart.id = ${source.id}
-      AND NOT (counterpart.service_type_id IN ${ids}))`
-      : undefined,
-    rule.assignedOnly ? assigned(rule.userId) : undefined,
+    typeFilter(plan.serviceTypeId, rights),
+    rule?.assignedOnly ? assigned(rule.userId) : undefined,
   );
 }
 
-// Recheck both the draft and publication type after locking the selected plans.
+// Recheck the service types after locking the selected plans.
 export async function permitsPlans(
   scope: ChurchScope,
   options: { rights: PlannerRights; ids: string[] },
@@ -129,7 +103,7 @@ export async function permitsPlans(
   const visible = await scope.db
     .select({ id: plan.id })
     .from(plan)
-    .where(and(eq(plan.churchId, scope.churchId), inArray(plan.id, ids), planFilter(plan, rights)));
+    .where(and(eq(plan.churchId, scope.churchId), inArray(plan.id, ids), planFilter(rights)));
   return visible.length === ids.length;
 }
 

@@ -232,7 +232,6 @@ export function PlanNotes(props: {
   rights: PlannerRights;
   itemId?: string;
   printFor: string;
-  preview: boolean;
   onSave?: PlannerActions['change'];
 }) {
   const t = useTranslations('Planner');
@@ -247,9 +246,7 @@ export function PlanNotes(props: {
       itemId: props.itemId,
       onSave: props.onSave,
     };
-  const notes = extraNotes?.filter(
-    (note) => note.itemId === props.itemId && !(props.preview && note.audience === 'private'),
-  );
+  const notes = extraNotes?.filter((note) => note.itemId === props.itemId);
   return (
     <>
       {notes?.map((note) => {

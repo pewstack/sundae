@@ -39,7 +39,6 @@ export type NoticeKind =
   | 'declined'
   | 'unfilled'
   | 'unconfirmed'
-  | 'publication'
   | 'cancellation'
   | 'message'
   | 'chat';
@@ -52,7 +51,6 @@ export type NoticeContent = {
   name?: string;
   team?: string;
   body?: string;
-  changes?: ('key' | 'arrival' | 'cue')[];
 };
 
 export type InboxEntry = NoticeContent & {

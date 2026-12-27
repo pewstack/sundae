@@ -66,7 +66,7 @@ export async function lastScheduled(scope: ChurchScope, accounts: Accounts, righ
     .where(
       and(
         eq(plan.churchId, scope.churchId),
-        planFilter(plan, rights),
+        planFilter(rights),
         eq(plan.archived, false),
         sql`${localDay} < (CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date`,
         eq(plan.cancelled, false),
@@ -133,7 +133,7 @@ export async function readCandidates(options: {
         .where(
           and(
             eq(plan.churchId, churchId),
-            planFilter(plan, rights),
+            planFilter(rights),
             eq(plan.id, id),
             eq(plan.version, version),
             eq(plan.cancelled, false),

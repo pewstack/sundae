@@ -6,7 +6,6 @@ import type { DbExecutor } from '@sundae/libs/db';
 import type { Seeder } from '@sundae/libs/registry';
 import { requireSeed } from '@sundae/libs/registry';
 import { plannerPlanTable, plannerPositionTable, plannerServiceTypeTable } from '../db';
-import { publishPlan } from '../db/queries/ChangePlanner';
 import { newItem } from '../Order';
 import { plannerResources } from '../permissions';
 import { dateAtOffset, localDate } from '../Schedule';
@@ -85,17 +84,17 @@ function sundayPlan(options: {
 async function seedChurch(options: {
   db: DbExecutor;
   churchId: string;
-  editor: UsersSeed['accounts']['editor'];
+  speaker: string;
   sunday: string;
   chart?: SeededChart;
 }) {
-  const { db, churchId, editor, sunday, chart } = options;
-  // Create the series in one transaction. Reseeding must never republish an edited draft.
+  const { db, churchId, speaker, sunday, chart } = options;
+  // Create the series once so reseeding preserves local edits.
   const [created] = await db
     .insert(plannerServiceTypeTable)
     .values({ ...service, churchId })
     .onConflictDoNothing()
-    .returning();
+    .returning({ id: plannerServiceTypeTable.id });
   if (!created) {
     return;
   }
@@ -110,7 +109,7 @@ async function seedChurch(options: {
   await db.insert(plannerPlanTable).values([
     sundayPlan({
       churchId,
-      speaker: editor.name,
+      speaker,
       id: planId,
       date: sunday,
       title: 'Who is my neighbor?',
@@ -120,7 +119,7 @@ async function seedChurch(options: {
     }),
     sundayPlan({
       churchId,
-      speaker: editor.name,
+      speaker,
       id: 'b6bf1dd0-9952-4338-aea5-33a0a9de9003',
       date: dateAtOffset(sunday, 7),
       title: 'A place at the table',
@@ -135,16 +134,9 @@ async function seedChurch(options: {
     name: 'Sound engineer',
     group: 'Production',
   });
-  const result = await publishPlan(
-    { db, churchId, userId: editor.id, publisher: editor },
-    { type: 'publish', id: planId, version: 1, serviceTypeVersion: created.version },
-  );
-  if (result !== 'ok') {
-    throw new Error(`Could not publish sample plan for ${churchId}: ${result}`);
-  }
 }
 
-/** Publishes next Sunday and leaves the following week in draft for the editor. */
+/** Creates two consecutive Sunday plans for editors and readers. */
 export const seeder: Seeder = {
   appId: 'planner',
   run: async ({ runtime, ids }) => {
@@ -162,7 +154,13 @@ export const seeder: Seeder = {
     await Promise.all(
       Object.values(churches).map(async ({ churchId }) => {
         await runtime.db.transaction(async (db) => {
-          await seedChurch({ db, churchId, editor, sunday, chart: charts?.get(churchId) });
+          await seedChurch({
+            db,
+            churchId,
+            speaker: editor.name,
+            sunday,
+            chart: charts?.get(churchId),
+          });
         });
       }),
     );

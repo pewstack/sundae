@@ -3,13 +3,12 @@ import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
-import { ArrowRightIcon, ChevronLeftIcon, CircleXIcon, MusicIcon, ListIcon } from 'lucide-react';
+import { ArrowRightIcon, ChevronLeftIcon, CircleXIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { Duty, PlannerView, ScheduleAction, SubstituteAction } from '../../contracts';
 import { slotClock } from '../../Schedule';
 import { Arrival, DutyContext, DutyDate, dutyDate, dutyName, DutyTimeline } from './DutyTimes';
-import { useSummary } from './PublicationTools';
 import { Substitutes } from './Substitutes';
 import { PositionStatus, useScheduleChange } from './TeamControls';
 
@@ -25,7 +24,7 @@ export function DutyStatus(props: { duty: Duty }) {
   );
 }
 
-export function PublishedOrders(props: {
+export function OrderLinks(props: {
   duty: Duty;
   onPlan: (view: PlannerView) => void;
   compact?: boolean;
@@ -33,8 +32,8 @@ export function PublishedOrders(props: {
   const t = useTranslations('Planner');
   const { duty } = props;
   const services = duty.times.filter((slot) => slot.kind === 'service');
-  const published = services.filter((slot) => duty.publication?.serviceIds.includes(slot.id));
-  return published.map((service) => (
+  const orders = services.filter((slot) => duty.orderServiceIds?.includes(slot.id));
+  return orders.map((service) => (
     <Button
       key={service.id}
       variant={props.compact ? 'link' : 'default'}
@@ -43,49 +42,17 @@ export function PublishedOrders(props: {
         props.onPlan({
           plan: duty.id,
           serviceId: service.id,
-          published: true,
           panel: 'order',
           tab: 'upcoming',
           page: 0,
         });
       }}
     >
-      {t('open_published_order')}
+      {t('open_order')}
       {services.length > 1 && ` · ${slotClock(service, duty.date)}`}
       <ArrowRightIcon aria-hidden="true" />
     </Button>
   ));
-}
-
-function LatestChanges(props: { duty: Duty }) {
-  const t = useTranslations('Planner');
-  const changes = props.duty.publication?.changes ?? [];
-  const lines = useSummary(changes);
-  if (!lines.length) {
-    return null;
-  }
-  const Icon = changes.some((change) => change.kind === 'key_changed') ? MusicIcon : ListIcon;
-  return (
-    <section className="flex items-center gap-3 rounded-lg bg-warning-soft p-3 text-warning">
-      <Icon aria-hidden="true" className="size-5 shrink-0" />
-      <div className="min-w-0 border-s border-current/30 ps-3">
-        <h2 className="text-heading-3">{t('latest_changes')}</h2>
-        <p className="text-body-sm text-foreground">{lines[0]}</p>
-        {lines.length > 1 && (
-          <details>
-            <summary className="min-h-control cursor-pointer content-center text-label">
-              {t('more_changes', { count: lines.length - 1 })}
-            </summary>
-            <ul className="grid gap-1 text-body-sm text-foreground">
-              {lines.slice(1).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </div>
-    </section>
-  );
 }
 
 function ManageAssignment(props: {
@@ -192,8 +159,7 @@ export function AssignmentDetail(props: {
       ) : (
         <Arrival duty={duty} />
       )}
-      <PublishedOrders duty={duty} onPlan={props.onPlan} />
-      <LatestChanges duty={duty} />
+      <OrderLinks duty={duty} onPlan={props.onPlan} />
       {!duty.cancelled && duty.status === 'accepted' && (
         <ManageAssignment
           duty={duty}

@@ -185,7 +185,8 @@ export function MatrixEditor(props: {
   const source =
     picked &&
     plans.some(
-      (plan) => plan.id === picked.plan.id && plan.draft.version === picked.plan.draft.version,
+      (plan) =>
+        plan.id === picked.plan.id && plan.selection.version === picked.plan.selection.version,
     )
       ? picked
       : undefined;
@@ -330,7 +331,7 @@ export function StaffingCell(props: {
       <Button
         size="icon"
         variant={destination ? 'default' : 'ghost'}
-        className={cn('size-11 shrink-0', movable && 'cursor-grab')}
+        className={movable ? 'cursor-grab' : undefined}
         aria-label={`${t(action)} · ${label}`}
         aria-pressed={movable ? source?.role.id === role.id : undefined}
         title={t(action)}

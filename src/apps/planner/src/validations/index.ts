@@ -211,13 +211,6 @@ export const plannerChangeSchema = z.discriminatedUnion('type', [
       })
       .refine((value) => (value.audience === 'team') === Boolean(value.teamId)),
   }),
-  z.strictObject({
-    type: z.literal('publish'),
-    notify: z.boolean().optional(),
-    ...target,
-    serviceTypeVersion: version.positive(),
-    reviewedLeaders: z.array(text(160)).max(maxItems).optional(),
-  }),
   z.strictObject({ type: z.literal('serviceType'), serviceType }),
   z.strictObject({
     type: z.literal('plan'),

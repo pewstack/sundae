@@ -142,7 +142,6 @@ export function subscribed(kind: NoticeKind, prefs: NotificationPreferences) {
     case 'passed':
     case 'covered':
     case 'rescheduled':
-    case 'publication':
     case 'cancellation': {
       return prefs.changes;
     }

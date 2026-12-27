@@ -73,7 +73,7 @@ export function OverviewSelection(props: {
   const { batch: handleBatch } = actions;
   const roles = team?.roles.flatMap((role, index) => {
     const plans = selected
-      .filter((plan) => plan.draft.roleIndexes?.includes(index))
+      .filter((plan) => plan.selection.roleIndexes?.includes(index))
       .map(planTarget);
     return plans.length ? [{ ...role, plans }] : [];
   });

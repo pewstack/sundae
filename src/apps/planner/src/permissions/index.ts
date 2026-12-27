@@ -11,12 +11,11 @@ export const plannerResources = {
   plans: 'planner.plans',
   privateNotes: 'planner.privateNotes',
   media: 'planner.media',
-  drafts: 'planner.drafts',
+  archives: 'planner.archives',
   creation: 'planner.creation',
   order: 'planner.order',
   templates: 'planner.templates',
   serviceTypes: 'planner.serviceTypes',
-  publication: 'planner.publication',
   status: 'planner.status',
   scheduling: 'planner.scheduling',
   positions: 'planner.positions',
@@ -47,15 +46,14 @@ function liveRights(canRead: boolean, grants: PermissionSet) {
 }
 
 export const plannerPermissions = [
-  resource('plans', ['read']),
+  resource('plans', ['read', 'write']),
   resource('privateNotes', ['write']),
   resource('media', ['write']),
-  resource('drafts', ['read', 'write']),
+  resource('archives', ['read']),
   resource('creation', ['write']),
   resource('order', ['write']),
   resource('templates', ['write']),
   resource('serviceTypes', ['write']),
-  resource('publication', ['write']),
   resource('status', ['write']),
   resource('scheduling', ['read', 'write']),
   resource('positions', ['write']),
@@ -88,23 +86,21 @@ function baseRights(grant: PermissionSet) {
   const read = (key: Resource) => grant[plannerResources[key]]?.includes('read') ?? false;
   const write = (key: Resource) => grant[plannerResources[key]]?.includes('write') ?? false;
   const canRead = read('plans');
-  const canViewDrafts = canRead && read('drafts');
-  const canCreate = canViewDrafts && write('creation');
-  const canSaveTemplates = canViewDrafts && write('templates');
-  const canViewTeam = canViewDrafts && read('scheduling');
+  const canCreate = canRead && write('creation');
+  const canSaveTemplates = canRead && write('templates');
+  const canViewTeam = canRead && read('scheduling');
   return {
     canRead,
-    canViewDrafts,
-    canUsePrivateNotes: canViewDrafts && write('privateNotes'),
-    canManageMedia: canViewDrafts && write('media'),
-    canEditDetails: canViewDrafts && write('drafts'),
+    canViewArchives: canRead && read('archives'),
+    canUsePrivateNotes: canRead && write('privateNotes'),
+    canManageMedia: canRead && write('media'),
+    canEditDetails: canRead && write('plans'),
     canCreate,
-    canEditOrder: canViewDrafts && write('order'),
+    canEditOrder: canRead && write('order'),
     canSaveTemplates,
     canViewTemplates: canCreate || canSaveTemplates,
-    canManageTypes: canViewDrafts && write('serviceTypes'),
-    canPublish: canViewDrafts && write('publication'),
-    canChangeStatus: canViewDrafts && write('status'),
+    canManageTypes: canRead && write('serviceTypes'),
+    canChangeStatus: canRead && write('status'),
     canViewTeam,
     ...teamRights(canViewTeam, write),
     ...liveRights(canRead, grant),
@@ -143,20 +139,9 @@ export function delegatedLeader(rights: PlannerRights) {
   );
 }
 
-export function staffingOnly(rights: PlannerRights) {
-  return (
-    delegatedLeader(rights) &&
-    !rights.canEditOrder &&
-    !rights.canPublish &&
-    !rights.canEditDetails &&
-    !rights.canCreate &&
-    !rights.canSaveTemplates
-  );
-}
-
 export function mayEditNote(rights: PlannerRights, note: { itemId?: string; audience: string }) {
   if (note.audience === 'private') {
-    return rights.canUsePrivateNotes && !(note.itemId && staffingOnly(rights));
+    return rights.canUsePrivateNotes;
   }
   return note.itemId ? rights.canEditOrder : rights.canEditDetails;
 }
@@ -184,12 +169,8 @@ export function canChangePlan(rights: PlannerRights, change: PlannerChange) {
     case 'saveTemplate': {
       return rights.canSaveTemplates;
     }
-    case 'publish': {
-      return rights.canPublish;
-    }
     case 'cancel':
     case 'archive': {
-      // Published status changes additionally require publishing access under the row lock.
       return rights.canChangeStatus;
     }
     default: {

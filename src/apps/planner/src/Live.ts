@@ -10,7 +10,6 @@ export type Run = {
   index: number;
   since: number;
   startedAt?: number;
-  publishedAt: number;
   timezone: string;
   director?: { userId: string; device: string; name: string };
   token: string;
@@ -20,7 +19,6 @@ export function prepareRun(input: {
   order: ServiceOrder;
   serviceId: string;
   version: number;
-  publishedAt: Date;
   timezone: string;
 }): Run {
   const items = orderedItems(input.order.items)
@@ -41,7 +39,6 @@ export function prepareRun(input: {
     status: 'waiting',
     messages: [],
     token: String(input.version),
-    publishedAt: input.publishedAt.getTime(),
     timezone: input.timezone,
   };
 }
@@ -160,6 +157,25 @@ export function applyCommand(run: Run, input: { command: LiveCommand; actor: Act
   return 'ok';
 }
 
+// Compare only the fields used on stage, ignoring elapsed time and director actions.
+function orderChanged(frozen: Run['items'], current: Run['items']) {
+  return (
+    frozen.length !== current.length ||
+    frozen.some((item, index) => {
+      const next = current[index];
+      return (
+        !next ||
+        item.id !== next.id ||
+        item.title !== next.title ||
+        item.section !== next.section ||
+        item.duration !== next.duration ||
+        item.cues.length !== next.cues.length ||
+        item.cues.some((cue, i) => cue !== next.cues[i])
+      );
+    })
+  );
+}
+
 export function liveBoard(
   run: Run,
   viewer: {
@@ -167,7 +183,7 @@ export function liveBoard(
     canDirect: boolean;
     userId: string;
     device: string;
-    publishedAt: Date;
+    planned?: Run;
   },
 ): LiveBoard {
   const { status, index, items, since, timezone } = run;
@@ -199,9 +215,9 @@ export function liveBoard(
       items: items.map(({ cues: _cues, ...item }) => item),
       cues: current?.cues,
       nextCues: next?.cues,
-      publishedAt: run.publishedAt,
       startedAt: run.startedAt,
-      republished: viewer.publishedAt.getTime() !== run.publishedAt,
+      orderChanged:
+        viewer.planned && status !== 'waiting' ? orderChanged(items, viewer.planned.items) : false,
     };
   }
   return board;

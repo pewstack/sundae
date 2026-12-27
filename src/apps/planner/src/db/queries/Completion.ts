@@ -1,21 +1,23 @@
 import { readLibraryPins } from '@sundae/app-songs/queries';
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, eq, sql } from 'drizzle-orm';
-import type { Completion, Performance, PlannerResult, PlanSource } from '../../contracts';
+import type {
+  Completion,
+  Performance,
+  PlannerResult,
+  PlanSource,
+  ServiceOrder,
+} from '../../contracts';
 import { includesService, orderedItems } from '../../Order';
 import { permitsType } from '../../permissions';
 import type { PlannerRights } from '../../permissions';
 import { completionSchema } from '../../validations';
-import {
-  plannerCompletionTable as completion,
-  plannerPublicationTable as publication,
-} from '../index';
+import { plannerCompletionTable as completion, plannerPlanTable as plan } from '../index';
 import { currentRights, planFilter } from './Access';
 import type { Scope } from './Music';
-import { starts } from './Starts';
-import { lockPlanAccess, roster } from './Volunteers';
+import { serviceStarts } from './Slots';
+import { lockPlanAccess, resolveLeaders, roster } from './Volunteers';
 
-type Source = Pick<typeof publication.$inferSelect, 'order' | 'leaders'>;
 type CompletionScope = Scope & {
   db: Database;
   userId: string;
@@ -23,8 +25,11 @@ type CompletionScope = Scope & {
   target: PlanSource;
 };
 
-function plannedSongs(plan: Source, serviceId: string): Performance[] {
-  return orderedItems(plan.order.items)
+function plannedSongs(
+  resolved: { order: ServiceOrder; leaders: Record<string, string> },
+  serviceId: string,
+): Performance[] {
+  return orderedItems(resolved.order.items)
     .filter((item) => item.kind === 'song' && includesService(item, serviceId))
     .map(({ id, title, revisionId, key, leader }) => ({
       id,
@@ -32,19 +37,19 @@ function plannedSongs(plan: Source, serviceId: string): Performance[] {
       revisionId,
       key,
       leader,
-      memberId: plan.leaders[id],
+      memberId: resolved.leaders[id],
       added: false,
       skipped: false,
     }));
 }
 
-function hasLibrarySong(plan: Source, serviceId: string) {
-  return plan.order.items.some((item) => item.revisionId && includesService(item, serviceId));
+function hasLibrarySong(order: ServiceOrder, serviceId: string) {
+  return order.items.some((item) => item.revisionId && includesService(item, serviceId));
 }
 
 export async function completionStatuses(
   scope: Scope,
-  plan: typeof publication.$inferSelect,
+  record: Pick<typeof plan.$inferSelect, 'id' | 'order'>,
   clocks: Record<string, number>,
 ) {
   const now = Date.now();
@@ -60,11 +65,12 @@ export async function completionStatuses(
         : sql<boolean>`jsonb_path_exists(${completion.songs}, '$[*].revisionId')`,
     })
     .from(completion)
-    .where(and(eq(completion.churchId, scope.churchId), eq(completion.planId, plan.id)));
+    .where(and(eq(completion.churchId, scope.churchId), eq(completion.planId, record.id)));
   const saved = new Map(rows.map((row) => [row.serviceId, row]));
   return elapsed
     .filter(
-      ([id]) => Boolean(scope.songs) || (!saved.get(id)?.restricted && !hasLibrarySong(plan, id)),
+      ([id]) =>
+        Boolean(scope.songs) || (!saved.get(id)?.restricted && !hasLibrarySong(record.order, id)),
     )
     .map(([serviceId]) => ({ serviceId, completed: saved.has(serviceId) }));
 }
@@ -74,38 +80,38 @@ async function loadReport(
   options: CompletionScope & { serviceId: string; lock: 'share' | 'update' },
 ) {
   const { churchId, target, serviceId } = options;
-  // Serialize corrections and first inserts on the same approved version.
-  const [approved] = await db
+  // Serialize initial reports and corrections with edits to the service times and order.
+  const [record] = await db
     .select({
-      serviceTypeId: publication.serviceTypeId,
-      order: publication.order,
-      leaders: publication.leaders,
-      clocks: starts(publication),
+      serviceTypeId: plan.serviceTypeId,
+      order: plan.order,
+      id: plan.id,
+      clocks: serviceStarts,
     })
-    .from(publication)
+    .from(plan)
     .where(
       and(
-        eq(publication.churchId, churchId),
-        eq(publication.id, target.id),
-        planFilter(publication, await currentRights({ ...options, db })),
-        eq(publication.version, target.version),
-        eq(publication.archived, false),
-        eq(publication.cancelled, false),
+        eq(plan.churchId, churchId),
+        eq(plan.id, target.id),
+        planFilter(await currentRights({ ...options, db })),
+        eq(plan.version, target.version),
+        eq(plan.archived, false),
+        eq(plan.cancelled, false),
       ),
     )
     .for(options.lock);
-  if (!approved) {
+  if (!record) {
     return 'conflict';
   }
-  const start = approved.clocks[serviceId];
+  const start = record.clocks[serviceId];
   if (start === undefined || start > Date.now()) {
     return 'unavailable';
   }
   const scope = await lockPlanAccess({ ...options, db });
   if (
-    !scope?.canReport ||
-    !permitsType(scope.rights, approved.serviceTypeId) ||
-    (!scope.songs && hasLibrarySong(approved, serviceId))
+    !scope?.rights.canReport ||
+    !permitsType(scope.rights, record.serviceTypeId) ||
+    (!scope.songs && hasLibrarySong(record.order, serviceId))
   ) {
     return 'unavailable';
   }
@@ -122,7 +128,7 @@ async function loadReport(
   if (!scope.songs && saved?.songs.some((item) => item.revisionId)) {
     return 'unavailable';
   }
-  const songs = saved?.songs ?? plannedSongs(approved, serviceId);
+  const songs = saved?.songs ?? plannedSongs(await resolveLeaders(scope, record), serviceId);
   return { scope, report: { serviceId, songs, token: saved?.token ?? null } };
 }
 
@@ -130,7 +136,7 @@ export async function readCompletion(
   options: CompletionScope & { serviceId: unknown },
 ): Promise<Completion | null> {
   const parsed = completionSchema.shape.serviceId.safeParse(options.serviceId);
-  if (!options.rights.canReport || options.target.source !== 'published' || !parsed.success) {
+  if (!options.rights.canReport || !parsed.success) {
     return null;
   }
   return await options.db.transaction(async (db) => {
@@ -205,7 +211,7 @@ export async function saveCompletion(
   options: CompletionScope & { input: unknown },
 ): Promise<PlannerResult> {
   const { churchId, userId, target } = options;
-  if (!options.rights.canReport || target.source !== 'published') {
+  if (!options.rights.canReport) {
     return 'unavailable';
   }
   const parsed = completionSchema.safeParse(options.input);

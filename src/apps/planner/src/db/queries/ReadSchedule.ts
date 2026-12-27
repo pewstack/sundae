@@ -15,7 +15,6 @@ import type {
 } from '../../contracts';
 import type { PlannerRights } from '../../permissions';
 import { delegatedLeader, canAssignPosition, canSendForPosition } from '../../permissions';
-import { assignmentPublication } from '../../Publication';
 import { maxDayOffset } from '../../Schedule';
 import { plannerViewSchema } from '../../validations/View';
 import {
@@ -28,7 +27,6 @@ import {
 import {
   plannerPlanTable as plan,
   plannerCalendarTable as calendar,
-  plannerPublicationTable as publication,
   plannerPositionTable as position,
   plannerUnavailableTable as unavailable,
   plannerDeliveryTable as delivery,
@@ -141,19 +139,13 @@ async function dutyRows(
       timezone: plan.timezone,
       venue: plan.venue,
       cancelled: plan.cancelled,
-      published: publication.id,
+      canOpenOrder: personal
+        ? sql<boolean>`NOT ${plan.cancelled} AND (${planFilter(options.rights) ?? sql`true`})`
+        : sql<boolean>`false`,
       starts: scheduleStarts,
     })
     .from(position)
     .innerJoin(plan, and(eq(position.churchId, plan.churchId), eq(position.planId, plan.id)))
-    .leftJoin(
-      publication,
-      and(
-        eq(publication.churchId, plan.churchId),
-        eq(publication.id, plan.id),
-        eq(publication.archived, false),
-      ),
-    )
     .where(
       and(
         eq(plan.churchId, churchId),
@@ -586,30 +578,6 @@ async function personalDuties(
     entry.teamId && entry.status !== 'declined' ? [entry.teamId] : [],
   );
   const teams = await ministries({ ...scope, accounts: data.accounts, ids });
-  const rights = data.accounts.get(userId)?.rights;
-  const published = data.result.flatMap(({ row }) =>
-    row.published && !row.cancelled ? [row.published] : [],
-  );
-  const approved = published.length
-    ? await scope.db
-        .select({
-          id: publication.id,
-          times: publication.times,
-          order: publication.order,
-          changes: publication.changes,
-        })
-        .from(publication)
-        .where(
-          and(
-            eq(publication.churchId, scope.churchId),
-            rights ? planFilter(publication, rights) : sql`false`,
-            inArray(publication.id, published),
-            eq(publication.archived, false),
-            eq(publication.cancelled, false),
-          ),
-        )
-    : [];
-  const publications = new Map(approved.map((record) => [record.id, record]));
   const duties: Duty[] = [];
   for (const { row, entry, warnings, times, canCover } of data.result) {
     const { status, requestId, name, planId } = row.position;
@@ -640,7 +608,9 @@ async function personalDuties(
         timezone: row.timezone,
         venue: row.venue,
         cancelled: row.cancelled,
-        publication: assignmentPublication(times, publications.get(planId)),
+        orderServiceIds: row.canOpenOrder
+          ? times.filter((slot) => slot.kind === 'service').map((slot) => slot.id)
+          : undefined,
         remindedAt: entry.reminder ? entry.lastSent : undefined,
         times: personalTimes(times, row.starts),
       });

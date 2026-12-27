@@ -44,13 +44,7 @@ export async function noticeText(input: { entry: InboxEntry; locale: string; lin
   const messages = await loadMessages(locale);
   const t = createTranslator({ locale, messages, namespace: 'Planner' });
   const subject = t(`notice_${entry.kind}`);
-  const details = [
-    entry.name,
-    entry.team,
-    entry.venue,
-    entry.dates?.join(', '),
-    entry.changes?.map((field) => t(field === 'key' ? 'song_key' : field)).join(', '),
-  ]
+  const details = [entry.name, entry.team, entry.venue, entry.dates?.join(', ')]
     .filter(Boolean)
     .join(' · ');
   const duties = entry.duties

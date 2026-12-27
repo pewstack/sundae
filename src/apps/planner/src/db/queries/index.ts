@@ -1,6 +1,6 @@
 export { readDraft } from './Draft';
 export { changePlanner, previewReschedule } from './ChangePlanner';
-export { readPlanner, readSongDestinations } from './ReadPlanner';
+export { readPlanner, readPlannerRevision, readSongDestinations } from './ReadPlanner';
 export { readPlannerMusic, planStatus } from './Music';
 export { changeSchedule } from './ChangeSchedule';
 export { readCandidates } from './ReadCandidates';

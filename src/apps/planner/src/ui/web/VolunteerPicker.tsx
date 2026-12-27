@@ -63,7 +63,7 @@ type CandidateOptions = {
 };
 
 // The picker is keyed by position and version. Discard out-of-order replies
-// and recheck while open because availability can change without a draft save.
+// and recheck while open because availability can change without a plan save.
 function useCandidates(props: CandidateOptions) {
   const { lookup, team } = props;
   const { id, version, positionId } = props.target;

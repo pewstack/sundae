@@ -338,12 +338,31 @@ function RunReview(props: { backstage: Backstage; board: LiveBoard }) {
   );
 }
 
+function RunStart(props: { backstage: Backstage; timezone: string }) {
+  const t = useTranslations('Planner');
+  const format = useFormatter();
+  const { startedAt, orderChanged } = props.backstage;
+  if (startedAt === undefined) {
+    return null;
+  }
+  const date = format.dateTime(startedAt, {
+    timeZone: props.timezone,
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  return (
+    <p className="text-caption text-subtle-foreground">
+      {t('live_started_at', { date })}
+      {orderChanged && <> · {t('live_frozen')}</>}
+    </p>
+  );
+}
+
 type MonitorLink = (time: LiveTime, display: LiveAudience) => string;
 
 function LiveRoom(props: { actions: LiveActions; time: LiveSlot; monitorLink?: MonitorLink }) {
   const session = useLive(props.actions, props.time);
   const t = useTranslations('Planner');
-  const format = useFormatter();
   const { board, error } = session;
   if (!board) {
     return <LiveStatus session={session} />;
@@ -353,18 +372,7 @@ function LiveRoom(props: { actions: LiveActions; time: LiveSlot; monitorLink?: M
   const ended = status === 'ended';
   return (
     <div className="@container/live grid min-w-0 gap-4">
-      {backstage && (
-        <p className="text-caption text-subtle-foreground">
-          {t('live_snapshot', {
-            date: format.dateTime(backstage.publishedAt, {
-              timeZone: board.timezone,
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            }),
-          })}
-          {backstage.republished && <> · {t('live_frozen')}</>}
-        </p>
-      )}
+      {backstage && <RunStart backstage={backstage} timezone={board.timezone} />}
       {!ended && props.monitorLink && (
         <div className="flex flex-wrap gap-2">
           {backstage && (
@@ -442,7 +450,7 @@ export function LivePanel(props: {
   const [prior, setPrior] = useState<string>();
   const { times, actions, selected } = props;
   if (!actions || !times?.length) {
-    return <Alert>{t('live_publish')}</Alert>;
+    return <Alert>{t('live_inactive')}</Alert>;
   }
   const current = selected
     ? times.find((slot) => !slot.previous && slot.serviceId === selected)

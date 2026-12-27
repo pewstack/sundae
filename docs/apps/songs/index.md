@@ -72,7 +72,7 @@ Private collections stay private. If you rejoin with the same account and regain
 
 With Planner enabled and read access to **Service plans** and **Music history**, choose **Music history** on a chart. See the [history guide](../planner/index.md#music-history) for scheduled and performed dates, keys, leaders, rotation and the 90-day counts. A confirmation in Planner never edits the library. Songs also runs on its own.
 
-If you have **Order of service → Write** and draft read access, choose **Add to plan** on a chart or **Import collection** in Planner. The plan keeps the chosen revisions and keys. Read [Rehearse with or without Songs](../planner/index.md#rehearse-with-or-without-songs) before changing a plan after rehearsal.
+With **Service plans → Read** and **Order of service → Write**, choose **Add to plan** on a chart or **Import collection** in Planner. Readers can see the added songs immediately. The plan keeps the chosen revisions and keys even when someone publishes a new chart. Read [Rehearse with or without Songs](../planner/index.md#rehearse-with-or-without-songs) before changing a plan after rehearsal.
 
 ## Read or print your part
 

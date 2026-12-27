@@ -99,9 +99,6 @@ function afterChange(
   if (['serviceType', 'order', 'note', 'importCollection'].includes(change.type)) {
     return undefined;
   }
-  if (change.type === 'publish') {
-    return { ...view, plan: change.id, published: true };
-  }
   if (change.type === 'archive' && change.archived) {
     return { ...view, tab: 'archived', plan: change.id, page: 0 };
   }
@@ -127,6 +124,8 @@ function afterChange(
   return {
     tab,
     layout: view.layout,
+    groupBy: view.groupBy,
+    sort: view.sort,
     month: view.month,
     day: view.day,
     serviceTypeId: view.serviceTypeId && plan.serviceTypeId,
@@ -136,14 +135,17 @@ function afterChange(
   };
 }
 
-function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
+function useAccess(props: WorkspaceProps) {
+  const { actions, snapshot, onRefresh, subscribeToChanges } = props;
   const [restriction, setRestriction] = useState<'revoked' | PlannerSnapshot>();
   const [status, setStatus] = useState<'verified' | 'disconnected' | 'unavailable'>('verified');
   const requests = useRef(0);
-  // A refresh can replace notes and team warnings without changing the draft version.
+  const refreshRequested = useRef(false);
+  // A refresh can replace notes and team warnings without changing the plan version.
   const [outdated, setOutdated] = useState<{
     snapshot: PlannerSnapshot;
     hiddenNoteIds?: string[];
+    hiddenAttachmentIds?: string[];
   }>();
   const changed = outdated?.snapshot === snapshot;
 
@@ -152,7 +154,7 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
     setStatus('unavailable');
   }
 
-  async function verify() {
+  async function verify(options?: { refresh: boolean }) {
     requests.current += 1;
     const { current } = requests;
     try {
@@ -168,8 +170,27 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
       // Only a temporary archive can keep unsaved chart edits across a refresh.
       const nextRestriction = access.musicSuspended ? snapshot : 'revoked';
       setRestriction(access.music ? undefined : nextRestriction);
-      setOutdated(access.changed ? { snapshot, hiddenNoteIds: access.hiddenNoteIds } : undefined);
+      setOutdated(
+        access.changed
+          ? {
+              snapshot,
+              hiddenNoteIds: access.hiddenNoteIds,
+              hiddenAttachmentIds: access.hiddenAttachmentIds,
+            }
+          : undefined,
+      );
       setStatus('verified');
+      // Keep local edits, team pickers and Stage open until the user can safely refresh.
+      if (
+        options?.refresh &&
+        (access.changed || refreshRequested.current) &&
+        !document.querySelector(
+          '[data-unsaved="true"], [data-picker="true"], [role="dialog"], [role="alertdialog"]',
+        )
+      ) {
+        refreshRequested.current = false;
+        onRefresh();
+      }
       return !access.changed;
     } catch {
       if (current === requests.current) {
@@ -181,7 +202,7 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
 
   const checkVisible = useEffectEvent(() => {
     if (status !== 'unavailable' && document.visibilityState === 'visible') {
-      void verify();
+      void verify({ refresh: true });
     }
   });
 
@@ -190,31 +211,46 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
     function checkAccess() {
       checkVisible();
     }
+    const unsubscribe = subscribeToChanges?.(() => {
+      // A linked name, service type or recurring file can change without a new plan version.
+      refreshRequested.current = true;
+      checkVisible();
+    });
     const timer = window.setInterval(checkAccess, 30_000);
+    document.addEventListener('visibilitychange', checkAccess);
     window.addEventListener('focus', checkAccess);
     window.addEventListener('online', checkAccess);
     window.addEventListener('pageshow', checkAccess);
     return () => {
       requests.current += 1;
+      unsubscribe?.();
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkAccess);
       window.removeEventListener('focus', checkAccess);
       window.removeEventListener('online', checkAccess);
       window.removeEventListener('pageshow', checkAccess);
     };
-  }, []);
+  }, [subscribeToChanges]);
 
   const suspended = restriction === snapshot || snapshot.musicSuspended;
   const musicRevoked = restriction === 'revoked';
-  const hidden = changed && outdated.hiddenNoteIds;
+  const hiddenNotes = changed && outdated.hiddenNoteIds;
+  const hiddenFiles = changed && outdated.hiddenAttachmentIds;
   return {
     verify,
     changed,
-    snapshot: hidden
-      ? {
-          ...snapshot,
-          extraNotes: snapshot.extraNotes?.filter((note) => !hidden.includes(note.id)),
-        }
-      : snapshot,
+    snapshot:
+      hiddenNotes || hiddenFiles
+        ? {
+            ...snapshot,
+            extraNotes: hiddenNotes
+              ? snapshot.extraNotes?.filter((note) => !hiddenNotes.includes(note.id))
+              : snapshot.extraNotes,
+            attachments: hiddenFiles
+              ? snapshot.attachments?.filter((file) => !hiddenFiles.includes(file.id))
+              : snapshot.attachments,
+          }
+        : snapshot,
     music: musicRevoked || suspended ? undefined : actions.music,
     musicSuspended: !musicRevoked && suspended,
     completion: musicRevoked && actions.music ? undefined : actions.completion,
@@ -223,12 +259,7 @@ function useAccess(actions: PlannerActions, snapshot: PlannerSnapshot) {
   };
 }
 
-function workspaceSection(options: {
-  snapshot: PlannerSnapshot;
-  view?: PlannerView;
-  canViewDrafts: boolean;
-}) {
-  const { snapshot, view, canViewDrafts } = options;
+function workspaceSection(snapshot: PlannerSnapshot, view?: PlannerView) {
   if (snapshot.templates) {
     return 'templates';
   }
@@ -236,8 +267,7 @@ function workspaceSection(options: {
     return 'service_types';
   }
   if (view.plan) {
-    const allowed = snapshot.pendingChanges ? canViewDrafts : Boolean(snapshot.publication);
-    return allowed && snapshot.active?.id === view.plan ? 'detail' : 'unavailable';
+    return snapshot.active?.id === view.plan ? 'detail' : 'unavailable';
   }
   return 'plans';
 }
@@ -256,6 +286,7 @@ type WorkspaceProps = {
   scheduleLink?: string;
   songLink?: (arrangementId: string) => string;
   onRefresh: () => void;
+  subscribeToChanges?: (verify: () => void) => () => void;
   onTemplates: () => void;
 };
 
@@ -267,8 +298,7 @@ function sameSelection(source?: PlannerView, view?: PlannerView) {
     source?.panel === view?.panel &&
     source?.serviceId === view?.serviceId &&
     source?.positionId === view?.positionId &&
-    source?.itemId === view?.itemId &&
-    source?.published === view?.published
+    source?.itemId === view?.itemId
   );
 }
 
@@ -316,7 +346,7 @@ function useDetailSelection(props: WorkspaceProps) {
   };
 }
 
-function listView(view: PlannerView, canViewDrafts: boolean): PlannerView {
+function listView(view: PlannerView): PlannerView {
   const {
     plan: _plan,
     serviceId: _service,
@@ -326,19 +356,19 @@ function listView(view: PlannerView, canViewDrafts: boolean): PlannerView {
     returnTo: _return,
     ...list
   } = view;
-  return { ...list, published: canViewDrafts ? false : view.published };
+  return list;
 }
 
 type ContentProps = WorkspaceProps & { navigation: PlanNavigation };
 
 type Refresh = { pending: boolean; onRefresh: () => void };
 
-function RefreshButton(props: Refresh) {
+function RefreshButton(props: Refresh & { outlined?: boolean }) {
   const t = useTranslations('Planner');
   return (
     <Button
       size="icon"
-      variant="ghost"
+      variant={props.outlined ? 'outline' : 'ghost'}
       aria-label={t('refresh')}
       title={t('refresh')}
       loading={props.pending}
@@ -353,12 +383,12 @@ function IndexTools(props: { refresh: Refresh; library?: Library; plans: boolean
   const t = useTranslations('Planner');
   const { onRefresh: handleRefresh } = props.refresh;
   if (!props.library) {
-    return <RefreshButton {...props.refresh} />;
+    return <RefreshButton {...props.refresh} outlined={props.plans} />;
   }
   return (
     <>
       <div className={cn('flex flex-wrap items-center gap-2', props.plans && 'max-md:hidden')}>
-        <RefreshButton {...props.refresh} />
+        <RefreshButton {...props.refresh} outlined={props.plans} />
         <LibraryDialog actions={props.library} />
       </div>
       {props.plans && (
@@ -421,11 +451,11 @@ function IndexHeader(props: IndexProps) {
   const { templates } = snapshot;
   const heading = view ? 'services' : 'service_types';
   const plans = view && !templates;
-  const setup = !templates && !view?.published;
   return (
     <WorkspacePageHeader
       className={cn(
-        plans && '[&>div:first-child]:flex-initial',
+        plans &&
+          'border-b-0 @4xl:pt-5 [&>div:first-child]:flex-initial @4xl:[&_h1]:text-[2.125rem]',
         !templates && !view && '@container @max-2xl:*:order-none @max-2xl:*:basis-full',
       )}
       heading={t(templates ? 'templates' : heading)}
@@ -434,10 +464,10 @@ function IndexHeader(props: IndexProps) {
         <div className="flex flex-wrap items-center justify-end gap-2">
           <IndexTools
             refresh={props.refresh}
-            library={setup ? props.library : undefined}
+            library={templates ? undefined : props.library}
             plans={Boolean(plans)}
           />
-          {setup && <CreateAction {...props} />}
+          {!templates && <CreateAction {...props} />}
         </div>
       }
     />
@@ -463,11 +493,9 @@ function guardStaffing<Input, Result>(
 function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useAccess> }) {
   const t = useTranslations('Planner');
   const { view, snapshot, rights } = props;
-  const canViewDrafts = rights.canViewDrafts && !view?.published;
   const { types, active, templates } = snapshot;
   const selection = useDetailSelection(props);
-  const { service } = selection;
-  const panel = selection.panel === 'review' ? 'order' : selection.panel;
+  const { service, panel } = selection;
   const returnTo = view?.returnTo;
 
   function back() {
@@ -475,7 +503,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       const { type: _type, ...overview } = returnTo;
       props.onOverview(overview);
     } else if (view) {
-      props.onNavigate(listView(view, rights.canViewDrafts));
+      props.onNavigate(listView(view));
     }
   }
   const [pending, startTransition] = useTransition();
@@ -492,6 +520,8 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
       }
       if (change.type === 'saveTemplate') {
         props.onTemplates();
+      } else if (change.type === 'archive' && change.archived && !rights.canViewArchives) {
+        back();
       } else if (view) {
         const next = afterChange(change, view, snapshot);
         if (next) {
@@ -499,10 +529,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
             ...next,
             itemId: undefined,
             positionId: undefined,
-            panel:
-              next.plan === active?.id && !(next.published && panel === 'teams')
-                ? panel
-                : undefined,
+            panel: next.plan === active?.id ? panel : undefined,
             serviceId: next.plan === active?.id ? service.selected : undefined,
           });
         }
@@ -513,7 +540,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
     }
   }
 
-  const section = workspaceSection({ snapshot, view, canViewDrafts });
+  const section = workspaceSection(snapshot, view);
   const disconnected = props.access.status === 'disconnected';
   const refresh = {
     pending,
@@ -570,16 +597,6 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
           refresh={<RefreshButton {...refresh} />}
           onVerify={verify}
           getLink={() => props.getMemberLink({ plan: active.id, serviceId: service.startId })}
-          onSwitch={() => {
-            props.onNavigate({
-              ...view,
-              serviceId: service.startId,
-              published: canViewDrafts,
-              panel: panel === 'teams' ? undefined : panel,
-              itemId: undefined,
-              positionId: undefined,
-            });
-          }}
           onPlan={(plan) => {
             props.onNavigate({
               ...view,
@@ -613,8 +630,6 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
         <PlanList
           rights={rights}
           onOverview={props.onOverview}
-          canViewDrafts={canViewDrafts}
-          canCreate={canViewDrafts && rights.canCreate}
           view={view}
           snapshot={snapshot}
           onSave={save}
@@ -642,7 +657,7 @@ function WorkspaceContent(props: ContentProps & { access: ReturnType<typeof useA
 
 function Workspace(props: ContentProps) {
   const t = useTranslations('Planner');
-  const access = useAccess(props.actions, props.snapshot);
+  const access = useAccess(props);
   const handleRepeat = props.actions.repeat;
   if (access.status === 'unavailable') {
     return <PlannerUnavailable />;
@@ -657,7 +672,7 @@ function Workspace(props: ContentProps) {
             variant="outline"
             className="justify-self-start"
             onClick={() => {
-              void access.verify();
+              void access.verify({ refresh: true });
             }}
           >
             {t('refresh')}
@@ -667,7 +682,7 @@ function Workspace(props: ContentProps) {
       <CreationWorkspace
         types={props.snapshot.types}
         disconnected={disconnected}
-        draft={props.rights.canCreate && !props.view?.published ? props.actions.draft : undefined}
+        draft={props.rights.canCreate ? props.actions.draft : undefined}
         onRevoke={() => {
           access.revoke();
         }}

@@ -72,7 +72,6 @@ async function editPlan() {
             churchName="North"
             rights={plannerRights({
               'planner.plans': ['read'],
-              'planner.drafts': ['read'],
               'planner.creation': ['write'],
             })}
             view={{ tab: 'upcoming', page: 0 }}
@@ -129,7 +128,7 @@ async function editPlan() {
   await button('New plan').click();
   await page.getByText('More details and schedule').click();
   const notes = page.getByRole('textbox', { name: 'Notes' });
-  await notes.fill('Private draft');
+  await notes.fill('Unsaved note');
   return { notes, verify };
 }
 
@@ -165,7 +164,7 @@ describe('Dashboard navigation', () => {
         await page.getByRole('menuitemradio', { name: 'Second' }).click();
       },
     },
-  ])('guards $destination switching while verification hides a draft', async ({ select, path }) => {
+  ])('guards $destination switching while a form is hidden', async ({ select, path }) => {
     const { notes, verify } = await editPlan();
     const input = notes.element();
     verify.mockRejectedValue(new Error('Offline'));
@@ -216,7 +215,7 @@ describe('Dashboard navigation', () => {
     history.forward();
     await button('Keep editing').click();
     await expect.poll(() => window.location.hash).toBe('#edit');
-    await expect.element(notes).toHaveValue('Private draft');
+    await expect.element(notes).toHaveValue('Unsaved note');
     expect(route).not.toHaveBeenCalled();
     history.forward();
     await button('Discard changes').click();

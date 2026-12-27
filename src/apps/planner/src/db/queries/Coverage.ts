@@ -257,7 +257,7 @@ async function offeredPositions(scope: ChurchScope, options: OfferFilter) {
     .where(
       and(
         eq(position.churchId, scope.churchId),
-        planFilter(plan, actor.rights),
+        planFilter(actor.rights),
         eq(plan.archived, false),
         eq(plan.cancelled, false),
         ids && inArray(position.id, ids),
@@ -275,6 +275,9 @@ export async function opportunities(
   options: OfferFilter & { forReply?: boolean },
 ): Promise<Opportunity[]> {
   const { actor, now } = options;
+  if (actor.rights.restriction?.assignedOnly) {
+    return [];
+  }
   const rows = await offeredPositions(scope, options);
   if (!rows.length) {
     return [];

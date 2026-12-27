@@ -31,7 +31,7 @@ const overview: Overview = {
   period: { from: plan.date, to: '2030-03-31' },
   compare: false,
   types: [{ id: 'sun', version: 1, name: 'Sunday', venue: 'Hall', timezone: 'UTC', time: '10:00' }],
-  plans: [{ ...plan, draft: { version: 1, roleIndexes: [0] } }],
+  plans: [{ ...plan, selection: { version: 1, roleIndexes: [0] } }],
   columns: [plan],
   team: {
     roles: [{ name: 'Sound', time: '10:00', serviceTypeId: 'sun' }],
@@ -54,7 +54,6 @@ async function reviewRotation(batch: OverviewActions['batch']) {
       <OverviewHost
         rights={plannerRights({
           'planner.plans': ['read'],
-          'planner.drafts': ['read'],
           'planner.scheduling': ['read', 'write'],
         })}
         churchName="North"

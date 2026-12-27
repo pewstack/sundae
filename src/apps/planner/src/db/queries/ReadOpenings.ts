@@ -122,7 +122,7 @@ export async function readOpenings(options: {
         led &&
         sql`EXISTS (SELECT FROM jsonb_to_recordset(${JSON.stringify(led.map((team) => ({ id: team.id, types: team.serviceTypeIds })))}::jsonb) permitted(id text,types jsonb)
         WHERE permitted.id = ${position.teamId} AND permitted.types ? ${plan.serviceTypeId})`;
-      const opening = sql`${planFilter(plan, rights) ?? sql`true`} AND ${allowed ?? sql`true`} AND
+      const opening = sql`${planFilter(rights) ?? sql`true`} AND ${allowed ?? sql`true`} AND
         (${position.status} = 'accepted' AND
           ${position.membership} = ${JSON.stringify(memberships)}::jsonb ->> ${position.userId}) IS NOT TRUE
         AND EXISTS (SELECT FROM (${slots}) duty WHERE duty.ends_at > ${now}::timestamptz)`;

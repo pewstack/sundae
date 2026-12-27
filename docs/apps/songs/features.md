@@ -232,7 +232,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | Feature | Target | Status |
 | --- | --- | --- |
 | <a id="s082"></a>**S082. Planner connection** *(organization)*<br>Let planners search Songs and save the title, revision and key. Preserve titles and order if access ends. | [Planner](./roadmap.md#planner-integration) | Implemented |
-| <a id="s083"></a>**S083. Review updates** *(organization)*<br>Preview a revision, adopt it for one appearance, republish and copy a change summary for performers. Automatic notifications remain [proposed](#s112). | [Planner](./roadmap.md#planner-integration) | Implemented |
+| <a id="s083"></a>**S083. Review updates** *(organization)*<br>Preview a chart revision and save it for one appearance. Performers with access can open the same plan link to see the update. Automatic notifications remain [proposed](#s112). | [Planner](./roadmap.md#planner-integration) | Implemented |
 | <a id="s018"></a>**S018. Catalog discovery**<br>Separate connected and public-domain catalogs from local results. Preview sources, arrangements and permissions. | Unscheduled | Research |
 | <a id="s122"></a>**S122. Licensed catalog connections** *(organization)*<br>Check SongSelect, PraiseCharts and MultiTracks terms, plan, file permissions, quotas and disconnection effects before import. | Unscheduled | Research |
 | <a id="s123"></a>**S123. Reporting integration** *(organization)*<br>Preview authorized CCLI submissions, prevent duplicate counts and flag rejections for correction. | Unscheduled | Research |

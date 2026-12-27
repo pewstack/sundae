@@ -124,7 +124,7 @@ describe(BatchDialog, () => {
     await review.click();
     expect(batch.mock.lastCall?.[0]).not.toHaveProperty('lessons');
     await expect.element(themes.last()).toHaveValue('Week 53');
-    await page.getByRole('button', { name: 'Create drafts' }).click();
+    await page.getByRole('button', { name: 'Create plans' }).click();
     const lessons = Object.fromEntries(
       dates.slice(2).map(({ date }, i) => [date, { theme: `Week ${i + 3}`, scripture: '' }]),
     );
@@ -155,7 +155,7 @@ describe(BatchDialog, () => {
     await themes.first().fill('First week');
     await themes.last().fill('Second week');
     const input = themes.first().element();
-    const create = page.getByRole('button', { name: 'Create drafts' });
+    const create = page.getByRole('button', { name: 'Create plans' });
     await create.click();
     await view.rerender(dialog(true));
     await expect.element(input).not.toBeVisible();
@@ -325,7 +325,7 @@ describe(BatchDialog, () => {
     ]);
   });
 
-  it('disables reviewed theme and scripture while creating drafts', async () => {
+  it('disables reviewed theme and scripture while creating plans', async () => {
     const creation = Promise.withResolvers<PlannerResult>();
     const batch = vi
       .fn<OverviewActions['batch']>()
@@ -343,7 +343,7 @@ describe(BatchDialog, () => {
     expect(canUnload()).toBeTruthy();
     await theme.fill('Freedom');
     await scripture.fill('Exodus 12');
-    await page.getByRole('button', { name: 'Create drafts' }).click();
+    await page.getByRole('button', { name: 'Create plans' }).click();
     await expect.element(theme).toBeDisabled();
     await expect.element(scripture).toBeDisabled();
     expect(canUnload()).toBeFalsy();

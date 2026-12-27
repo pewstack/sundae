@@ -289,7 +289,7 @@ export function TeamLineups(props: {
     (row) =>
       row.serviceTypeId === type &&
       selected.some((plan) =>
-        plan.draft.roleIndexes?.some((index) => team.roles[index]?.teamId === row.teamId),
+        plan.selection.roleIndexes?.some((index) => team.roles[index]?.teamId === row.teamId),
       ),
   );
   if (!editor || !teams?.length || selected.some((plan) => plan.serviceTypeId !== type)) {

@@ -61,6 +61,11 @@ describe('Volunteer responses', () => {
 });
 
 describe('Planner change validation', () => {
+  it('rejects publication requests from an older client', () => {
+    const change = { type: 'publish', id: plan.id, version: 1, notify: true };
+    expect(plannerChangeSchema.safeParse(change).success).toBeFalsy();
+  });
+
   it('accepts equal starts on different days and defaults new setup calls to opt in', () => {
     const next = { ...service, id: crypto.randomUUID(), dayOffset: 1 };
     const setup = { ...service, id: crypto.randomUUID(), kind: 'setup' };

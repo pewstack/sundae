@@ -34,12 +34,31 @@ describe(plannerPath, () => {
     focusPlanId: plan,
   } as const;
 
-  it('preserves explicit Services views and limits review links to drafts', () => {
-    const review = { ...index, layout: 'agenda', plan, panel: 'review' } as const;
-    expect(plannerView(params(plannerPath(path, review)))).toStrictEqual(review);
-    expect(plannerPath(path, { ...review, published: true })).not.toContain('review');
+  it('restores legacy review links on the saved order with the original targets', () => {
+    const view = { ...index, layout: 'agenda', plan, serviceId, itemId } as const;
+    const legacy = { ...params(plannerPath(path, view)), panel: 'review', published: '1' };
+    const restored = plannerView(legacy);
+    expect(plannerViewSchema.parse(restored)).toStrictEqual(view);
+    expect(plannerPath(path, restored)).not.toMatch(/review|published/u);
     expect(plannerView({ layout: 'calendar' }).layout).toBe('calendar');
     expect(plannerView({ layout: 'other' })).not.toHaveProperty('layout');
+  });
+
+  it('keeps agenda grouping and date order through plan links', () => {
+    const view = {
+      ...index,
+      layout: 'agenda',
+      groupBy: 'serviceType',
+      sort: 'desc',
+      plan,
+    } as const;
+    expect(plannerViewSchema.parse(plannerView(params(plannerPath(path, view))))).toStrictEqual(
+      view,
+    );
+    expect(plannerView({ groupBy: 'month', sort: 'other' })).toStrictEqual({
+      tab: 'upcoming',
+      page: 0,
+    });
   });
 
   it('restores a filtered index without selecting the focused plan', () => {
@@ -53,7 +72,7 @@ describe(plannerPath, () => {
     expect(plannerViewSchema.parse(selected)).toStrictEqual(detail);
   });
 
-  it('preserves the published Live time and comparison return without draft targets', () => {
+  it('preserves the Live time and comparison return without item or position targets', () => {
     const returnTo = {
       type: 'overview',
       from: '2027-05-01',
@@ -61,26 +80,21 @@ describe(plannerPath, () => {
       compare: true,
       column: plan,
     } as const;
-    const view = { ...index, plan, panel: 'live', serviceId, published: true, returnTo } as const;
+    const view = { ...index, plan, panel: 'live', serviceId, returnTo } as const;
     const url = plannerPath(path, { ...view, itemId, positionId });
     expect(plannerViewSchema.parse(plannerView(params(url)))).toStrictEqual(view);
     expect(plannerView({ plan, panel: 'live', service: 'bad' }).panel).toBe('order');
   });
 
-  it('retains the approved Music panel and service without staffing targets', () => {
-    const view = { ...index, plan, serviceId, panel: 'music', itemId, published: true } as const;
+  it('retains the Music panel and service without staffing targets', () => {
+    const view = { ...index, plan, serviceId, panel: 'music', itemId } as const;
     const url = plannerPath(path, { ...view, positionId });
     expect(plannerViewSchema.parse(plannerView(params(url)))).toStrictEqual(view);
-    expect(plannerPath(path, { ...view, panel: 'teams', positionId })).not.toMatch(
-      /teams|position|item/u,
+    const teams = plannerView({ plan, panel: 'teams', position: positionId, published: '1' });
+    expect(teams).toStrictEqual({ tab: 'upcoming', page: 0, plan, panel: 'teams', positionId });
+    expect(plannerPath(path, { ...teams, itemId })).toBe(
+      `${path}?plan=${plan}&panel=teams&position=${positionId}`,
     );
-    const published = plannerView({ plan, panel: 'teams', position: positionId, published: '1' });
-    expect(published).toStrictEqual({
-      tab: 'upcoming',
-      page: 0,
-      plan,
-      published: true,
-    });
   });
 
   it('keeps only the filter reference on a link to a specific position', () => {
@@ -141,6 +155,7 @@ describe(plannerPath, () => {
   it.each([
     { panel: 'order', itemId },
     { plan, panel: 'teams', positionId, published: true },
+    { plan, panel: 'review' },
     { plan, panel: 'music', positionId },
     { plan, panel: 'teams', itemId },
     { plan, returnTo: 'https://example.test' },
@@ -190,18 +205,18 @@ describe(plannerPath, () => {
     });
   });
 
-  it('keeps the approved source on a localized member link', () => {
+  it('drops obsolete source and version parameters from member links', () => {
     const view = plannerView({ plan: 'sunday', published: '1', version: '3' });
-    expect(view.published).toBeTruthy();
-    expect(plannerPath(path, view)).toBe(`${path}?plan=sunday&published=1`);
+    expect(view).toStrictEqual({ tab: 'upcoming', page: 0, plan: 'sunday' });
+    expect(plannerPath(path, view)).toBe(`${path}?plan=sunday`);
   });
 
-  it('scopes a published service selection to its plan', () => {
+  it('scopes a service selection to its plan', () => {
     const service = crypto.randomUUID();
     const view = plannerView({ plan: 'sunday', service, published: '1' });
     expect(view.serviceId).toBe(service);
-    expect(plannerPath(path, view)).toBe(`${path}?plan=sunday&service=${service}&published=1`);
-    expect(plannerPath(path, { ...view, plan: undefined })).toBe(`${path}?published=1`);
+    expect(plannerPath(path, view)).toBe(`${path}?plan=sunday&service=${service}`);
+    expect(plannerPath(path, { ...view, plan: undefined })).toBe(path);
     expect(plannerView({ service }).serviceId).toBeUndefined();
     expect(plannerView({ plan: 'sunday', service: [service, service] }).serviceId).toBeUndefined();
   });
@@ -279,7 +294,6 @@ const menu = (options: {
   offered: string[];
   enabledIds: string[];
   read: boolean;
-  drafts?: boolean;
   create?: boolean;
   history?: boolean;
   schedule?: boolean;
@@ -295,7 +309,6 @@ const menu = (options: {
     permissions: options.read
       ? {
           'planner.plans': ['read'],
-          ...(options.drafts ? { 'planner.drafts': ['read'] } : {}),
           ...(options.create ? { 'planner.creation': ['write'] } : {}),
           ...(options.history ? { 'planner.history': ['read'] } : {}),
           ...(options.songs ? { 'songs.library': ['read'] } : {}),
@@ -315,15 +328,15 @@ describe('Planner navigation', () => {
       '/planner/my-schedule',
       '/planner/service-types',
     ]);
-    expect(
-      menu({ ...active, drafts: true, create: true })[0]?.sections.map((entry) => entry.path),
-    ).toStrictEqual([
-      '/planner',
-      '/planner/overview',
-      '/planner/my-schedule',
-      '/planner/templates',
-      '/planner/service-types',
-    ]);
+    expect(menu({ ...active, create: true })[0]?.sections.map((entry) => entry.path)).toStrictEqual(
+      [
+        '/planner',
+        '/planner/overview',
+        '/planner/my-schedule',
+        '/planner/templates',
+        '/planner/service-types',
+      ],
+    );
     expect(menu({ ...active, offered: [] })).toStrictEqual([]);
     expect(menu({ ...active, enabledIds: [] })).toStrictEqual([]);
     expect(menu({ ...active, read: false })).toStrictEqual([]);
@@ -334,7 +347,6 @@ describe('Planner navigation', () => {
       offered: ['planner'],
       enabledIds: ['planner'],
       read: true,
-      drafts: true,
       schedule: true,
       teams: true,
     };
@@ -363,13 +375,11 @@ describe('Planner navigation', () => {
     expect(sections({ enabledIds: ['planner'] })).not.toContain('/planner/music-history');
   });
 
-  it('limits unfilled positions to coordinators with draft access', () => {
+  it('requires scheduling access for unfilled positions', () => {
     const active = { offered: ['planner'], enabledIds: ['planner'], read: true };
-    expect(
-      menu({ ...active, drafts: true, schedule: true })[0]?.sections.map((entry) => entry.path),
-    ).toContain('/planner/openings');
-    expect(
-      menu({ ...active, schedule: true })[0]?.sections.map((entry) => entry.path),
-    ).not.toContain('/planner/openings');
+    expect(menu({ ...active, schedule: true })[0]?.sections.map((entry) => entry.path)).toContain(
+      '/planner/openings',
+    );
+    expect(menu(active)[0]?.sections.map((entry) => entry.path)).not.toContain('/planner/openings');
   });
 });

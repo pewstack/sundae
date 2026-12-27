@@ -44,7 +44,7 @@ async function clockError(
   return result.rows[0]?.past ? 'invalid_range' : null;
 }
 
-async function insertDrafts(
+async function insertPlans(
   scope: Scope,
   options: {
     input: Recurrence;
@@ -62,7 +62,7 @@ async function insertDrafts(
   const bytes = new TextEncoder().encode(JSON.stringify(schedule)).byteLength;
   const size = Math.max(1, Math.floor((1024 * 1024) / bytes));
   for (let offset = 0; offset < pending.length; offset += size) {
-    const drafts = pending.slice(offset, offset + size).map((date) => ({
+    const plans = pending.slice(offset, offset + size).map((date) => ({
       id: crypto.randomUUID(),
       churchId,
       date,
@@ -81,9 +81,9 @@ async function insertDrafts(
       ...copySchedule(schedule),
     }));
     // oxlint-disable-next-line no-await-in-loop -- Keep only one group of serialized orders in flight.
-    await db.insert(plan).values(drafts.map(({ positions: _positions, ...row }) => row));
-    const slots = drafts.flatMap((draft) =>
-      draft.positions.map((row) => ({ ...row, churchId, planId: draft.id })),
+    await db.insert(plan).values(plans.map(({ positions: _positions, ...row }) => row));
+    const slots = plans.flatMap((entry) =>
+      entry.positions.map((row) => ({ ...row, churchId, planId: entry.id })),
     );
     if (slots.length) {
       // oxlint-disable-next-line no-await-in-loop -- Positions reference the plans just inserted.
@@ -159,7 +159,7 @@ async function repeat(
   if (Object.keys(lessons ?? {}).some((day) => !pending.includes(day))) {
     return 'invalid';
   }
-  await insertDrafts(scope, {
+  await insertPlans(scope, {
     input,
     pending,
     timezone,
@@ -180,7 +180,7 @@ export async function planBatch(options: {
   input: unknown;
   fingerprint?: string;
 }): Promise<BatchReview | PlannerResult> {
-  if (!options.rights.canViewDrafts) {
+  if (!options.rights.canRead) {
     return 'unavailable';
   }
   const parsed = batchSchema.safeParse(options.input);
@@ -189,7 +189,7 @@ export async function planBatch(options: {
   }
   const { data } = parsed;
   const rights = await currentRights(options);
-  if (!rights.canViewDrafts || !permitsType(rights, data.serviceTypeId)) {
+  if (!rights.canRead || !permitsType(rights, data.serviceTypeId)) {
     return 'unavailable';
   }
   if (data.type === 'repeat' ? !rights.canCreate : !mayAssign(rights)) {

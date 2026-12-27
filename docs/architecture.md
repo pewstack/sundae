@@ -170,7 +170,7 @@ Environment variables are validated in `src/web/src/libs/Env.ts`, with local def
 
 ## Database
 
-`DATABASE_POOL_MAX` optionally limits the number of database connections per web server process. Playwright sets it to `1` because PGlite shares one PostgreSQL session across clients. This lets browser tests run in parallel while the pool queues their queries.
+`DATABASE_POOL_MAX` optionally limits the number of database connections per web server process. In development, connections to localhost or a loopback address default to `1`. Playwright sets the same limit explicitly. PGlite shares one PostgreSQL session across clients, so the pool queues concurrent queries. If you run PostgreSQL on localhost, set `DATABASE_POOL_MAX` to override this default.
 
 Every table belongs to an app package, one file per table under `src/apps/<name>/src/db/schema/`. The repository-level `drizzle.config.ts` globs them all and writes one migration history in `migrations/`: edit a schema file, then run `mise run db:generate` and `mise run db:migrate`.
 
@@ -220,7 +220,7 @@ A logo’s file name is a digest of the contents. Saving the same picture twice 
 
 ### Who may read an object
 
-Planner uses a fresh ID for every file version. The storage route sends `planner-media` reads to `servePlannerMedia`, which checks the ownership chain and session against current Planner membership and permissions, the exact version and any applicable published assignment. Full reads and single byte ranges use private, no-store responses. The file and S3 drivers support streamed uploads and bounded reads.
+Planner uses a fresh ID for every file version. The storage route sends `planner-media` reads to `servePlannerMedia`, which checks the ownership chain, session, current membership and permissions on every request. For plan readers, the exact version must be attached to the current service type, plan or order item. Position restrictions also require a pending or accepted request, current eligibility and a matching service time. Keeping the URL grants no extra access. Full reads and single byte ranges use private, no-store responses. The file and S3 drivers support streamed uploads and bounded reads.
 
 For logos, `canReadObject` in `src/web/src/libs/StorageAccess.ts` answers in two halves.
 

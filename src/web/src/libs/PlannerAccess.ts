@@ -28,18 +28,13 @@ import type {
   PlannerView,
   SongPlanActions,
 } from '@sundae/app-planner/contracts';
-import {
-  matchesReview,
-  planTarget,
-  publicationReview,
-  selectablePlans,
-  selectionLimit,
-} from '@sundae/app-planner/contracts';
+import { planTarget, selectablePlans, selectionLimit } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import type { PlannerRights } from '@sundae/app-planner/permissions';
 import {
   canChangePlan,
   canChangeSchedule,
+  delegatedLeader,
   personalScheduleChange,
   mayAssign,
   plannerRights,
@@ -80,6 +75,7 @@ import {
   readPersonalSchedule,
   planStatus,
   readPlanner,
+  readPlannerRevision,
   readPlannerMusic,
   readSongDestinations,
 } from '@sundae/app-planner/queries';
@@ -163,7 +159,6 @@ async function resolveAccess(target: Target) {
     coordinatorId: rights.canViewTeam ? target.userId : undefined,
     db: appRuntime.db,
     churchId: settings.church.id,
-    publisher: rights.canPublish ? { id: session.user.id, name: session.user.name } : undefined,
     rights,
   };
 }
@@ -207,31 +202,30 @@ function musicActions(options: {
   plan?: PlanSource;
   hasLibrary: boolean;
   hasHistory: boolean;
+  canEditOrder: boolean;
+  serviceTypeVersion?: number;
   active?: { cancelled: boolean; archived: boolean };
 }): MusicActions | undefined {
-  const { target, plan, active } = options;
+  const { target, plan, active, serviceTypeVersion } = options;
   if (!options.hasLibrary || !plan || !active || active.cancelled || active.archived) {
     return undefined;
   }
   return {
-    history: options.hasHistory && plan.source === 'draft' ? historyAction(target) : undefined,
+    history: options.hasHistory ? historyAction(target) : undefined,
     recall:
-      options.hasHistory && plan.source === 'draft'
+      options.hasHistory && options.canEditOrder
         ? async (input) => {
             'use server';
             const current = await resolveAccess(target);
             return current?.rights.canViewHistory && current.rights.canEditOrder
-              ? await recallKey({ ...current, target: plan, input })
+              ? await recallKey({ ...current, target: plan, serviceTypeVersion, input })
               : null;
           }
         : undefined,
     lookup: async (query) => {
       'use server';
       const current = await resolveAccess(target);
-      if (
-        !current?.songs ||
-        (plan.source === 'draft' ? !current.rights.canEditOrder : !current.rights.canReport)
-      ) {
+      if (!current?.songs || !(current.rights.canEditOrder || current.rights.canReport)) {
         return null;
       }
       const result = await lookupSong({
@@ -241,7 +235,7 @@ function musicActions(options: {
         query,
       });
       // Archival removes the song from library lookup. Only the exact pin in
-      // the server-bound draft can still be previewed by a library reader.
+      // the server-bound plan can still be previewed by a library reader.
       if (query.type === 'revision' && result.type === 'revision' && !result.song) {
         const music = await readPlannerMusic({
           ...current,
@@ -254,7 +248,7 @@ function musicActions(options: {
     },
     collections: async () => {
       'use server';
-      const library = plan.source === 'draft' ? await resolveLibrary(target) : null;
+      const library = await resolveLibrary(target);
       return library ? await readCollectionChoices(library) : null;
     },
     rehearse: async () => {
@@ -268,7 +262,7 @@ function musicActions(options: {
       if (!current?.songs) {
         return null;
       }
-      const status = await planStatus({ ...current, target: plan });
+      const status = await planStatus({ ...current, target: plan, serviceTypeVersion });
       if (!status?.music) {
         return null;
       }
@@ -290,28 +284,8 @@ function revalidatePlanner() {
   revalidatePath('/[locale]/(auth)/(dashboard)/[organizationSlug]/[churchSlug]/planner', 'layout');
 }
 
-function mediaReview(options: {
-  media?: MediaActions;
-  published: boolean;
-  snapshot: PlannerSnapshot;
-}) {
-  const { media, published, snapshot } = options;
-  const { active, types, attachments } = snapshot;
-  const serviceTypeVersion =
-    !published && active
-      ? types.find((type) => type.id === active.serviceTypeId)?.version
-      : undefined;
-  const publisherFiles = !published && Boolean(attachments?.length);
-  const mediaGrant = media ? 'canManageMedia' : publisherFiles && 'canPublish';
-  return { mediaGrant, serviceTypeVersion } as const;
-}
-
-function libraryActions(
-  target: Target,
-  published: boolean,
-  rights: ReturnType<typeof plannerRights>,
-): MediaActions | undefined {
-  if (published || !rights.canManageMedia) {
+function libraryActions(target: Target, rights: PlannerRights): MediaActions | undefined {
+  if (!rights.canManageMedia) {
     return undefined;
   }
   return {
@@ -409,9 +383,24 @@ async function workspace(params: DashboardParams) {
   return { churchName: church.name, target, access, user: session.user };
 }
 
+// Capture the stamp before loading the page so a concurrent commit cannot
+// slip between the snapshot and the first check. Only a boolean leaves the server.
+async function watchPlans(
+  target: Target,
+  access: NonNullable<Awaited<ReturnType<typeof resolveAccess>>>,
+  planId?: string,
+) {
+  const initial = await readPlannerRevision({ ...access, planId });
+  return async () => {
+    'use server';
+    const current = await resolveAccess(target);
+    return !current || initial !== (await readPlannerRevision({ ...current, planId }));
+  };
+}
+
 function scheduleAction(
   target: Target,
-  draft?: { id: string; reviewedWarnings: ReviewedPosition[]; ledPositions: string[] },
+  plan?: { id: string; reviewedWarnings: ReviewedPosition[]; ledPositions: string[] },
 ): ScheduleAction {
   return async (change) => {
     'use server';
@@ -419,16 +408,16 @@ function scheduleAction(
     const personal = personalScheduleChange(change);
     // Restrict scoped actions to the rendered positions. The transaction rechecks leadership.
     const led =
-      draft &&
+      plan &&
       change &&
       typeof change === 'object' &&
       'positionId' in change &&
-      draft.ledPositions.includes(change.positionId);
+      plan.ledPositions.includes(change.positionId);
     if (
       !current ||
       !canChangeSchedule(current.rights, change, led) ||
-      (draft
-        ? personal || !current.coordinatorId || !('id' in change) || change.id !== draft.id
+      (plan
+        ? personal || !current.coordinatorId || !('id' in change) || change.id !== plan.id
         : !personal)
     ) {
       return 'unavailable';
@@ -438,7 +427,7 @@ function scheduleAction(
         ...current,
         userId: target.userId,
         locale: routing.defaultLocale,
-        reviewedWarnings: draft?.reviewedWarnings,
+        reviewedWarnings: plan?.reviewedWarnings,
         change,
         renderEmail: async ({ locale, reminder }) => {
           if (
@@ -588,6 +577,7 @@ export async function getScheduleAccess(
   view: { personalPage: number; combined?: boolean } | OpeningsView,
 ) {
   const { churchName, target, access, user } = await workspace(params);
+  const hasChanges = await watchPlans(target, access);
   const scope = { ...access, userId: target.userId };
   if (!('personalPage' in view)) {
     const openings =
@@ -595,7 +585,7 @@ export async function getScheduleAccess(
     if (!openings) {
       notFound();
     }
-    return { churchName, openings };
+    return { churchName, openings, hasChanges };
   }
   const personal = await privateRead(
     'personal schedule',
@@ -641,6 +631,7 @@ export async function getScheduleAccess(
   };
   return {
     churchName,
+    hasChanges,
     personal,
     communications: await privateRead(
       'inbox',
@@ -781,7 +772,11 @@ function completionActions(target: Target, source: PlanSource): CompletionAction
   };
 }
 
-function candidateAction(target: Target, draft: PlanSource): CandidateAction {
+function matchesPlan(source: PlanSource | undefined, edit: PlanSource) {
+  return Boolean(source && source.id === edit?.id && source.version === edit.version);
+}
+
+function candidateAction(target: Target, plan: PlanSource): CandidateAction {
   return async (request) => {
     'use server';
     const current = await resolveAccess(target);
@@ -789,8 +784,7 @@ function candidateAction(target: Target, draft: PlanSource): CandidateAction {
       !current ||
       !mayAssign(current.rights) ||
       !current.coordinatorId ||
-      request?.id !== draft.id ||
-      request.version !== draft.version
+      !matchesPlan(plan, request)
     ) {
       return null;
     }
@@ -840,15 +834,6 @@ function showsStaffing(snapshot: PlannerSnapshot) {
   );
 }
 
-function publisherReview(
-  snapshot: PlannerSnapshot,
-  access: Awaited<ReturnType<typeof workspace>>['access'],
-) {
-  return access.publisher && (!snapshot.requiresSongsToPublish || access.songs)
-    ? publicationReview(snapshot)
-    : null;
-}
-
 type PlannerRoute = (PlannerView & FilterReference) | 'templates';
 
 async function restorePlanFilters(target: Target, route?: PlannerRoute) {
@@ -873,7 +858,7 @@ function teamActions(options: {
   canAssign: boolean;
 }) {
   const { team, source, target } = options;
-  if (!team || !source || source.source !== 'draft') {
+  if (!team || !source) {
     return {};
   }
   const reviewedWarnings = team.positions
@@ -894,31 +879,19 @@ function teamActions(options: {
       ledPositions: team.positions.filter((entry) => entry.led).map((entry) => entry.id),
     }),
     automatic:
-      options.canAssign && !team.withdrawOnly
-        ? automaticAction(target, [{ id: source.id, version: source.version }])
-        : undefined,
+      options.canAssign && !team.withdrawOnly ? automaticAction(target, [source]) : undefined,
     candidates:
       options.canAssign && !team.withdrawOnly ? candidateAction(target, source) : undefined,
   };
 }
 
-function planSource(active: PlannerSnapshot['active'], published: boolean): PlanSource | undefined {
-  return (
-    active && { id: active.id, version: active.version, source: published ? 'published' : 'draft' }
-  );
-}
-
-function matchesDraft(source: PlanSource | undefined, edit: Pick<PlanSource, 'id' | 'version'>) {
-  return source?.source === 'draft' && source.id === edit?.id && source.version === edit.version;
-}
-
 function rescheduleAction(options: {
   target: Target;
   source?: PlanSource;
-  rights: ReturnType<typeof plannerRights>;
+  rights: PlannerRights;
 }): PlannerActions['previewReschedule'] {
   const { target, source, rights } = options;
-  if (source?.source !== 'draft' || !rights.canEditDetails || !rights.canViewTeam) {
+  if (!source || !rights.canEditDetails || !rights.canViewTeam) {
     return undefined;
   }
   return async (plan) => {
@@ -927,7 +900,7 @@ function rescheduleAction(options: {
     if (
       !current?.rights.canEditDetails ||
       !current.rights.canViewTeam ||
-      !matchesDraft(source, plan)
+      !matchesPlan(source, plan)
     ) {
       return 'unavailable';
     }
@@ -977,13 +950,67 @@ function configureAction(target: Target, configured: boolean): PlannerActions['c
     : undefined;
 }
 
-function snapshotAccess(snapshot: PlannerSnapshot, rights: PlannerRights) {
+// Membership can change without a plan edit. Keep only the IDs needed for a shared recheck.
+function protectedContent(snapshot: PlannerSnapshot, rights: PlannerRights) {
+  const notes = snapshot.extraNotes?.filter((note) => note.audience !== 'everyone') ?? [];
+  // Readers never receive audience information, so every displayed file can be restricted.
+  const files = rights.canManageMedia ? [] : (snapshot.attachments ?? []);
+  const positions = delegatedLeader(rights) ? (snapshot.team?.positions ?? []) : [];
+  if (!notes.length && !files.length && !positions.length) {
+    return null;
+  }
   return {
+    noteIds: notes.map((note) => note.id),
+    fileIds: [...new Set(files.map((file) => file.id))],
+    positionIds: positions.map((position) => position.id),
+  };
+}
+
+function withdrawnIds(ids: string[], visible?: { id: string }[]) {
+  const remaining = new Set(visible?.map((entry) => entry.id));
+  return ids.filter((id) => !remaining.has(id));
+}
+
+// Recheck only grants used by this page. Losing scheduling must not hide a plain calendar.
+function snapshotAccess(options: {
+  snapshot: PlannerSnapshot;
+  rights: PlannerRights;
+  view?: PlannerView | 'templates';
+}) {
+  const { snapshot, rights, view } = options;
+  const grants: (keyof PlannerRights)[] = ['canCreate', 'canManageMedia'];
+  if (view === 'templates') {
+    grants.push('canViewTemplates');
+  } else if (view?.tab === 'archived' || snapshot.active?.archived) {
+    grants.push('canViewArchives');
+  } else if (!view) {
+    grants.push('canManageTypes');
+  }
+  if (snapshot.active) {
+    grants.push('canEditDetails', 'canEditOrder', 'canSaveTemplates', 'canViewHistory');
+  }
+  if (snapshot.completions?.length) {
+    grants.push('canReport');
+  }
+  const staffing = showsStaffing(snapshot);
+  if (staffing) {
+    grants.push('canViewTeam');
+  }
+  if (snapshot.team) {
+    grants.push(
+      'canAssign',
+      'canAssignLed',
+      'canManagePositions',
+      'canSendRequests',
+      'canRequestLed',
+    );
+  }
+  return {
+    required: grants.filter((grant) => rights[grant]),
+    fullStaffing: staffing && !delegatedLeader(rights),
     configured: Boolean(snapshot.settings),
     scopeKey: JSON.stringify(rights.restriction),
-    protectedNoteIds: snapshot.extraNotes
-      ?.filter((note) => note.audience !== 'everyone')
-      .map((note) => note.id),
+    content: protectedContent(snapshot, rights),
   };
 }
 
@@ -999,6 +1026,8 @@ async function verifySnapshot(
   const { original, source, reviewedWarnings, serviceTypeVersion } = options;
   if (
     original.scopeKey !== JSON.stringify(current.rights.restriction) ||
+    original.required.some((grant) => !current.rights[grant]) ||
+    (original.fullStaffing && delegatedLeader(current.rights)) ||
     (original.configured && !current.admin)
   ) {
     return null;
@@ -1012,60 +1041,67 @@ async function verifySnapshot(
     reviewedWarnings,
     serviceTypeVersion,
   });
-  if (!status || !original.protectedNoteIds?.length) {
+  if (!status || !original.content) {
     return status;
   }
-  const published = source.source === 'published';
   const updated = await privateRead(
-    'note access',
-    readPlanner({ ...current, view: { tab: 'upcoming', page: 0, published, plan: source.id } }),
+    'plan access',
+    readPlanner({ ...current, view: { tab: 'upcoming', page: 0, plan: source.id } }),
   );
   if (updated?.active?.id !== source.id) {
     return null;
   }
-  const visible = new Set(updated.extraNotes?.map((note) => note.id));
-  const hiddenNoteIds = original.protectedNoteIds.filter((id) => !visible.has(id));
-  // Team membership can change without a new plan version. Block stale prints as well.
-  return hiddenNoteIds.length ? { ...status, changed: true, hiddenNoteIds } : status;
+  const { positionIds, noteIds, fileIds } = original.content;
+  // A delegated roster includes personal details in open dialogs as well as the board.
+  if (withdrawnIds(positionIds, updated.team?.positions).length) {
+    return null;
+  }
+  const hiddenNoteIds = withdrawnIds(noteIds, updated.extraNotes);
+  const hiddenAttachmentIds = withdrawnIds(fileIds, updated.attachments);
+  if (!hiddenNoteIds.length && !hiddenAttachmentIds.length) {
+    return status;
+  }
+  return {
+    ...status,
+    changed: true,
+    ...(hiddenNoteIds.length && { hiddenNoteIds }),
+    ...(hiddenAttachmentIds.length && { hiddenAttachmentIds }),
+  };
 }
 
 export async function getPlannerAccess(params: DashboardParams, route?: PlannerRoute) {
   const { churchName, target, access } = await workspace(params);
   const { view, filterId } = await restorePlanFilters(target, route);
+  const hasChanges =
+    view && view !== 'templates' ? await watchPlans(target, access, view.plan) : undefined;
   const snapshot = await privateRead('plan lookup', readPlanner({ ...access, view }));
   if (!snapshot) {
     notFound();
   }
   const { rights } = access;
   const selected = workspaceView(view, snapshot);
-  const published = !rights.canViewDrafts || Boolean(selected?.published);
   const { active } = snapshot;
-  const source = planSource(active, published);
+  const source = active && { id: active.id, version: active.version };
+  const serviceTypeVersion = active
+    ? snapshot.types.find((type) => type.id === active.serviceTypeId)?.version
+    : undefined;
   const { reviewedWarnings, candidates, schedule, automatic } = teamActions({
     target,
     source,
     team: rights.canViewTeam ? snapshot.team : undefined,
     canAssign: mayAssign(rights),
   });
-  const coordinator = showsStaffing(snapshot);
-  const editingOrder = source?.source === 'draft' && rights.canEditOrder;
-  const assigning = mayAssign(rights) && Boolean(snapshot.team);
   const reporting = rights.canReport && Boolean(snapshot.completions?.length);
-  const review = publisherReview(snapshot, access);
-  const templates = view === 'templates';
-  const creating = !published && rights.canCreate;
-  const media = libraryActions(target, published, rights);
-  const { mediaGrant, serviceTypeVersion } = mediaReview({ media, published, snapshot });
-  const original = snapshotAccess(snapshot, rights);
+  const original = snapshotAccess({ snapshot, rights, view });
   const actions: PlannerActions = {
     configure: configureAction(target, original.configured),
-    media,
-    ...creationActions(target, creating),
+    media: libraryActions(target, rights),
+    ...creationActions(target, rights.canCreate),
     previewReschedule: rescheduleAction({ target, source, rights }),
     automatic,
     mailing:
       source && schedule && (rights.canSendRequests || rights.canRequestLed)
-        ? mailingActions({ target, plans: [{ id: source.id, version: source.version }] })
+        ? mailingActions({ target, plans: [source] })
         : undefined,
     candidates,
     schedule,
@@ -1075,18 +1111,17 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
       plan: source,
       hasLibrary: Boolean(access.songs),
       hasHistory: rights.canViewHistory,
+      canEditOrder: rights.canEditOrder,
+      serviceTypeVersion,
       active,
     }),
     change: async (change) => {
       'use server';
       const current = await resolveAccess(target);
-      if (published || !current || !canChangePlan(current.rights, change)) {
+      if (!current || !canChangePlan(current.rights, change)) {
         return 'unavailable';
       }
-      if (change?.type === 'plan' && change.review && !matchesDraft(source, change.plan)) {
-        return 'conflict';
-      }
-      if (change?.type === 'publish' && !matchesReview(review, change)) {
+      if (change?.type === 'plan' && change.review && !matchesPlan(source, change.plan)) {
         return 'conflict';
       }
       return await writePlanner(changePlanner, {
@@ -1098,17 +1133,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
     verify: async () => {
       'use server';
       const current = await resolveAccess(target);
-      if (
-        !current ||
-        (!published && !current.rights.canViewDrafts) ||
-        (mediaGrant && !current.rights[mediaGrant]) ||
-        (templates && !current.rights.canViewTemplates) ||
-        (creating && !current.rights.canCreate) ||
-        (coordinator && !current.coordinatorId) ||
-        (editingOrder && !current.rights.canEditOrder) ||
-        (assigning && !mayAssign(current.rights)) ||
-        (reporting && !current.rights.canReport)
-      ) {
+      if (!current) {
         return null;
       }
       return await verifySnapshot(current, {
@@ -1121,6 +1146,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
   };
   return {
     actions,
+    hasChanges,
     live: await planLiveAccess({ target, snapshot, backstage: rights.canViewBackstage }),
     filterId,
     saveFilters: filterAction(target),
@@ -1128,7 +1154,7 @@ export async function getPlannerAccess(params: DashboardParams, route?: PlannerR
     view: selected,
     snapshot,
     churchName,
-    workspaceKey: `${target.userId}.${target.churchId}.${active?.id ?? ''}.${published ? 'published' : 'draft'}`,
+    workspaceKey: `${target.userId}.${target.churchId}.${active?.id ?? ''}`,
   };
 }
 
@@ -1141,6 +1167,7 @@ export async function getOverviewAccess(
   const filters = await readPlannerFilters(target, filterId);
   const filtered = filters && !filters.search;
   const view = filtered ? { ...periodView, ...filters } : periodView;
+  const hasChanges = await watchPlans(target, access);
   const overview = await privateRead('overview', readOverview({ ...access, view }));
   if (!overview) {
     notFound();
@@ -1236,6 +1263,7 @@ export async function getOverviewAccess(
   };
   return {
     churchName,
+    hasChanges,
     overview,
     onPreset,
     view,
@@ -1254,7 +1282,6 @@ export async function getOverviewAccess(
       view.to,
       view.serviceTypeId,
       overview.compare,
-      access.rights.canViewDrafts,
       access.rights.canEditOrder,
       access.rights.canCreate,
       mayAssign(access.rights),

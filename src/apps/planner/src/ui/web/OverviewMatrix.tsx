@@ -53,7 +53,8 @@ function Section(props: {
         >
           <Button
             variant="ghost"
-            className="sticky start-0 gap-2 px-2 text-heading-3 text-accent-foreground outline-offset-[-2px]"
+            size="sm"
+            className="sticky start-0 px-2 text-heading-4 text-accent-foreground outline-offset-[-2px]"
             aria-expanded={expanded}
             onClick={() => {
               navigation.handleToggle(section);
@@ -79,14 +80,14 @@ function Row(
 ) {
   return (
     <TableRow data-row={props.name} className="[&>*]:border-b [&>*]:border-border">
-      <TableHead scope="row" className="sticky start-0 z-10 bg-sheet font-semibold">
+      <TableHead scope="row" className="sticky start-0 z-10 bg-sheet px-2 py-1 font-semibold">
         {props.label}
       </TableHead>
       {props.columns.map((column) => (
         <TableCell
           key={column.plan.id}
           data-plan={column.plan.id}
-          className={cn('border-s', column.checked && 'bg-accent/25')}
+          className={cn('border-s px-2 py-1', column.checked && 'bg-accent/25')}
         >
           {props.children(column)}
         </TableCell>
@@ -193,7 +194,7 @@ function PlanNavigation(props: { navigation: OverviewNavigation; count: number }
     return <span className="sr-only">{t('rows')}</span>;
   }
   return (
-    <div className="grid justify-items-center gap-1">
+    <div className="grid justify-items-center gap-0.5">
       <output className="text-caption text-subtle-foreground" data-numeric>
         {compact ? start + 1 : `${start + 1}–${start + visible.length}`} / {props.count}
         <span className="sr-only">
@@ -264,7 +265,7 @@ export function OverviewMatrix(
         <TableHeader className="sticky top-0 z-20 bg-sheet data-[pin-dates]:static">
           <TableRow className="data-[sticky]:sticky data-[sticky]:top-0 data-[sticky]:z-20">
             <TableHead
-              className={cn('sticky start-0 z-10 bg-sheet px-1', compact ? 'w-[36%]' : 'w-36')}
+              className={cn('sticky start-0 z-10 bg-sheet px-1 py-0', compact ? 'w-[36%]' : 'w-36')}
             >
               <PlanNavigation navigation={navigation} count={props.count} />
             </TableHead>

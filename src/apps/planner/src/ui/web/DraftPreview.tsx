@@ -52,7 +52,7 @@ export function DraftPreview(props: {
   return (
     <aside
       className="@container grid min-w-0 gap-4 rounded-lg bg-accent p-4 @2xl/draft:sticky @2xl/draft:top-3 @4xl/draft:p-5"
-      aria-label={t('draft_preview')}
+      aria-label={t('plan_preview')}
     >
       <SeriesArt series={plan.series} fallback className="aspect-[3.6/1] w-full rounded-md" />
       <div aria-live="polite" className="grid min-w-0 gap-3">

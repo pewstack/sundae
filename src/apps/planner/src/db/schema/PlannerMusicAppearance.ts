@@ -10,9 +10,9 @@ import {
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
-import { plannerPublicationTable } from './PlannerPublication';
+import { plannerPlanTable } from './PlannerPlan';
 
-// A locator into an approved order or a completion, refreshed by the database
+// A locator into a saved order or a completion, refreshed by the database
 // when either changes. Keep private details in the original documents.
 export const plannerMusicAppearanceTable = pgTable(
   'planner_music_appearance',
@@ -35,9 +35,9 @@ export const plannerMusicAppearanceTable = pgTable(
       columns: [table.churchId, table.planId, table.serviceId, table.performed, table.ordinal],
     }),
     foreignKey({
-      name: 'planner_music_publication_fk',
+      name: 'planner_music_plan_fk',
       columns: [table.churchId, table.planId],
-      foreignColumns: [plannerPublicationTable.churchId, plannerPublicationTable.id],
+      foreignColumns: [plannerPlanTable.churchId, plannerPlanTable.id],
     }).onDelete('cascade'),
     foreignKey({
       name: 'planner_music_revision_fk',
