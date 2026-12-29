@@ -124,6 +124,8 @@ run = "ultracite fix --type-aware --type-check"
 
 [tasks."check:types"]
 description = "Type-check every workspace plus the repository-level tooling config"
+# The web client's generated route and image types are not in the checkout.
+depends = ["typegen"]
 run = [
   "tsc -p tsconfig.json --pretty",
   "tsc -p src/web --pretty",
