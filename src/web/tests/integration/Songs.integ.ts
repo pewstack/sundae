@@ -216,7 +216,10 @@ test.describe('Songs store', () => {
     expect(await store.save({ type: 'usage', entry })).toBe('ok');
     expect(await match(filters.criteria)).toBe(0);
     expect(await match({ tags: 'calm', from: entry.date, to: entry.date })).toBe(1);
+    expect(await match({ from: entry.date })).toBe(1);
+    expect(await match({ to: entry.date })).toBe(1);
     expect(await match({ to: '2025-01-01' })).toBe(0);
+    expect(await match({ from: '2025-01-01', to: '2025-01-02' })).toBe(0);
     const linked = await store.read(reader, { ...query, song: song.id });
     expect(linked.page?.active?.id).toBe(song.id);
     expect(linked.page?.filters.criteria).toBeUndefined();

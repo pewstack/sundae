@@ -101,8 +101,11 @@ function matchesCriteria(criteria: LibraryCriteria = {}) {
     criteria.minTempo ? sql`${tempo} >= ${criteria.minTempo}` : undefined,
     criteria.maxTempo ? sql`${tempo} <= ${criteria.maxTempo}` : undefined,
     criteria.never ? sql`${lastUse} is null` : undefined,
-    criteria.from ? sql`${lastUse} >= ${criteria.from}::date` : undefined,
-    criteria.to ? sql`${lastUse} <= ${criteria.to}::date` : undefined,
+    // One inclusive range rather than a bound per end, so a date filter reads the
+    // rotation of each song once instead of running the same aggregate twice.
+    criteria.from || criteria.to
+      ? sql`${lastUse} <@ daterange(${criteria.from ?? null}::date, ${criteria.to ?? null}::date, '[]')`
+      : undefined,
   );
 }
 
