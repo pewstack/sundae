@@ -12,6 +12,7 @@ import {
   maxCreditsLength,
   maxDetailLength,
   maxMeterLength,
+  maxPdfPages,
   maxSequenceLength,
   maxTempo,
   minTempo,
@@ -60,7 +61,7 @@ export const pendingRevisionsSchema = z.array(id).max(maxCollectionEntries);
 const coordinate = z.int().min(0).max(10_000);
 const point = z.tuple([coordinate, coordinate]);
 const color = z.enum(colors);
-const pageMark = { attachmentId: id, page: z.int32().positive(), color };
+const pageMark = { attachmentId: id, page: z.int().positive().max(maxPdfPages), color };
 
 export const annotationEditSchema = z
   .strictObject({

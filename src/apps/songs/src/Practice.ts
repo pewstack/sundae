@@ -1,9 +1,49 @@
 import type { DownloadScope } from './contracts';
+import { maxSavedPassages } from './Limits';
 
 export type Passage = { start: number; end: number };
 
+const passagePrefix = 'sundae.songs.loop.';
+
 export function passageKey(scope: DownloadScope, recording: string) {
-  return `sundae.songs.loop.${JSON.stringify([scope.userId, scope.organizationId, scope.churchId, recording])}`;
+  return `${passagePrefix}${JSON.stringify([scope.userId, scope.organizationId, scope.churchId, recording])}`;
+}
+
+function passageAge(read: (key: string) => string | null, key: string) {
+  try {
+    const saved: unknown = JSON.parse(read(key) ?? 'null');
+    const savedAt = saved && typeof saved === 'object' && 'savedAt' in saved ? saved.savedAt : 0;
+    return typeof savedAt === 'number' ? savedAt : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Names the loop points to drop once a musician has saved too many.
+ *
+ * Points saved before this limit existed carry no date and go first.
+ * @param options - Where to look.
+ * @param options.keys - Every key the browser holds, loop points or not.
+ * @param options.read - Reads one key back.
+ * @param options.limit - How many points to keep.
+ * @returns The keys to remove, oldest first.
+ */
+export function stalePassageKeys(options: {
+  keys: string[];
+  read: (key: string) => string | null;
+  limit?: number;
+}) {
+  const { read, limit = maxSavedPassages } = options;
+  const saved = options.keys.filter((key) => key.startsWith(passagePrefix));
+  if (saved.length <= limit) {
+    return [];
+  }
+  return saved
+    .map((key) => ({ key, savedAt: passageAge(read, key) }))
+    .toSorted((one, other) => one.savedAt - other.savedAt)
+    .slice(0, saved.length - limit)
+    .map(({ key }) => key);
 }
 
 export function validPassage(points: unknown, duration: number): points is Passage {

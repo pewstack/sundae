@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { validPassage } from '../../Practice';
+import { stalePassageKeys, validPassage } from '../../Practice';
 import type { Passage } from '../../Practice';
 
 function savedPassage(key: string, duration: number) {
@@ -184,7 +184,14 @@ export function useRecording(options: {
     }
     try {
       if (passage) {
-        localStorage.setItem(storageKey, JSON.stringify(passage));
+        localStorage.setItem(storageKey, JSON.stringify({ ...passage, savedAt: Date.now() }));
+        const stale = stalePassageKeys({
+          keys: Object.keys(localStorage),
+          read: (key) => localStorage.getItem(key),
+        });
+        for (const key of stale) {
+          localStorage.removeItem(key);
+        }
       } else {
         localStorage.removeItem(storageKey);
       }

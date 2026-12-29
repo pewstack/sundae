@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { passageKey, practiceMeter, recordingTime, validPassage } from './Practice';
+import {
+  passageKey,
+  practiceMeter,
+  recordingTime,
+  stalePassageKeys,
+  validPassage,
+} from './Practice';
 
 describe(passageKey, () => {
   it('isolates the same recording by account and church', () => {
@@ -9,6 +15,34 @@ describe(passageKey, () => {
     expect(passageKey({ ...scope, userId: 'another' }, 'take')).not.toBe(key);
     expect(passageKey({ ...scope, churchId: 'another' }, 'take')).not.toBe(key);
     expect(passageKey(scope, 'another')).not.toBe(key);
+  });
+});
+
+describe(stalePassageKeys, () => {
+  const scope = { userId: 'player', organizationId: 'org', churchId: 'church' };
+  const entries = new Map([
+    [passageKey(scope, 'newest'), JSON.stringify({ start: 1, end: 2, savedAt: 300 })],
+    [passageKey(scope, 'older'), JSON.stringify({ start: 1, end: 2, savedAt: 100 })],
+    [passageKey(scope, 'undated'), JSON.stringify({ start: 1, end: 2 })],
+    ['sundae.songs.recovery.player.church', 'draft'],
+  ]);
+  const options = {
+    keys: [...entries.keys()],
+    read: (key: string) => entries.get(key) ?? null,
+  };
+
+  it('keeps everything while the musician stays under the limit', () => {
+    expect(stalePassageKeys({ ...options, limit: 3 })).toStrictEqual([]);
+  });
+
+  it('drops the undated and oldest points first and never another record', () => {
+    expect(stalePassageKeys({ ...options, limit: 2 })).toStrictEqual([
+      passageKey(scope, 'undated'),
+    ]);
+    expect(stalePassageKeys({ ...options, limit: 1 })).toStrictEqual([
+      passageKey(scope, 'undated'),
+      passageKey(scope, 'older'),
+    ]);
   });
 });
 

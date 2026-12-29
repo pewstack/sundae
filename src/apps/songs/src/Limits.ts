@@ -11,6 +11,11 @@ export const minTempo = 30;
 export const maxTempo = 300;
 export const maxAttachmentBytes = 25 * 1024 * 1024;
 export const maxAttachments = 30;
+// The server cannot count the pages of a stored PDF, so bound the page a mark names.
+export const maxPdfPages = 5000;
+// Nothing tells the browser that a recording was deleted, so loop points would
+// otherwise accumulate for every recording a musician has ever practised.
+export const maxSavedPassages = 100;
 export const maxSavedSearches = 30;
 export const maxCcliLength = 20;
 export const maxUsageCount = 1_000_000;
