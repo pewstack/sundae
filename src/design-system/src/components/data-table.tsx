@@ -8,19 +8,27 @@ import type {
   Header,
   OnChangeFn,
   PaginationState,
+  RowData,
   RowSelectionState,
   SortingState,
   Table as TableInstance,
   TableOptions,
 } from '@tanstack/react-table';
 import {
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  filterFn_equalsString,
   flexRender,
   functionalUpdate,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
-  useReactTable,
+  globalFilteringFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  tableFeatures,
+  useTable,
 } from '@tanstack/react-table';
 import {
   ArrowDownIcon,
@@ -43,6 +51,21 @@ import { NativeSelect, NativeSelectOption } from './native-select';
 import { SearchField } from './search-field';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table';
 
+const features = tableFeatures({
+  columnVisibilityFeature,
+  globalFilteringFeature,
+  columnFilteringFeature,
+  filteredRowModel: createFilteredRowModel(),
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  rowPaginationFeature,
+  paginatedRowModel: createPaginatedRowModel(),
+  rowSelectionFeature,
+  filterFns: { equalsString: filterFn_equalsString },
+});
+
+type Features = typeof features;
+
 export type DataTableQuery = {
   globalFilter: string;
   columnFilters: ColumnFiltersState;
@@ -63,7 +86,7 @@ type Pagination = {
   label: (page: number, pages: number) => string;
 };
 
-type Selection<T> = {
+type Selection<T extends RowData> = {
   value: RowSelectionState;
   onChange: OnChangeFn<RowSelectionState>;
   selectPage: string;
@@ -112,16 +135,18 @@ function serverOptions(server: ServerData) {
         pagination: functionalUpdate(update, query.pagination),
       });
     },
-  } satisfies Partial<TableOptions<unknown>>;
+  } satisfies Partial<TableOptions<Features, Record<string, unknown>>>;
 }
 
-function DataTableToolbar<T>(props: Toolbar & { table: TableInstance<T> }) {
+function DataTableToolbar<T extends RowData>(
+  props: Toolbar & { table: TableInstance<Features, T> },
+) {
   const columns = props.table.getAllLeafColumns().flatMap((column) => {
     const label = column.columnDef.header;
     return column.getCanHide() && typeof label === 'string' ? [{ column, label }] : [];
   });
   const visible = props.table.getVisibleLeafColumns().length;
-  const search: unknown = props.table.getState().globalFilter;
+  const search: unknown = props.table.store.state.globalFilter;
 
   return (
     <div
@@ -196,7 +221,7 @@ function DataTableToolbar<T>(props: Toolbar & { table: TableInstance<T> }) {
 const sortIcons = { asc: ArrowUpIcon, desc: ArrowDownIcon };
 const sortDirections = { asc: 'ascending', desc: 'descending' } as const;
 
-function ColumnHeader<T>(props: { header: Header<T, unknown> }) {
+function ColumnHeader<T extends RowData>(props: { header: Header<Features, T> }) {
   const { column, colSpan, isPlaceholder } = props.header;
   if (isPlaceholder) {
     return <TableHead colSpan={colSpan} />;
@@ -226,7 +251,10 @@ function ColumnHeader<T>(props: { header: Header<T, unknown> }) {
   );
 }
 
-function DataTableHeader<T>(props: { table: TableInstance<T>; selection?: Selection<T> }) {
+function DataTableHeader<T extends RowData>(props: {
+  table: TableInstance<Features, T>;
+  selection?: Selection<T>;
+}) {
   const groups = props.table.getHeaderGroups();
   return (
     <TableHeader>
@@ -257,8 +285,8 @@ function DataTableHeader<T>(props: { table: TableInstance<T>; selection?: Select
   );
 }
 
-function DataTableBody<T>(props: {
-  table: TableInstance<T>;
+function DataTableBody<T extends RowData>(props: {
+  table: TableInstance<Features, T>;
   selection?: Selection<T>;
   empty: React.ReactNode;
 }) {
@@ -300,8 +328,11 @@ function DataTableBody<T>(props: {
   );
 }
 
-function DataTablePagination<T>(props: { table: TableInstance<T>; labels: Pagination }) {
-  const page = props.table.getState().pagination.pageIndex + 1;
+function DataTablePagination<T extends RowData>(props: {
+  table: TableInstance<Features, T>;
+  labels: Pagination;
+}) {
+  const page = props.table.store.state.pagination.pageIndex + 1;
   const pages = props.table.getPageCount();
   return (
     <div className="ms-auto flex items-center gap-2">
@@ -334,12 +365,12 @@ function DataTablePagination<T>(props: { table: TableInstance<T>; labels: Pagina
   );
 }
 
-export function DataTable<T>(
+export function DataTable<T extends RowData>(
   props: Toolbar & {
     'aria-label': string;
     className?: string;
     data: T[];
-    columns: TableOptions<T>['columns'];
+    columns: TableOptions<Features, T>['columns'];
     getRowId: (row: T) => string;
     empty: React.ReactNode;
     selection?: Selection<T>;
@@ -347,20 +378,16 @@ export function DataTable<T>(
     server?: ServerData;
   },
 ) {
-  // oxlint-disable-next-line react/incompatible-library -- This module opts out of memoization for TanStack's mutable instance.
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: props.data,
     columns: props.columns,
     getRowId: props.getRowId,
     enableMultiSort: false,
     sortDescFirst: false,
     defaultColumn: { filterFn: 'equalsString' },
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     initialState: {
-      pagination: { pageSize: Math.max(1, props.pagination?.pageSize ?? 10) },
+      pagination: { pageIndex: 0, pageSize: Math.max(1, props.pagination?.pageSize ?? 10) },
     },
     manualPagination: !!props.server || !props.pagination,
     ...(props.server && serverOptions(props.server)),
