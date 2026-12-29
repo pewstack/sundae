@@ -1,3 +1,4 @@
+import type { RowSelectionState } from '@tanstack/react-table';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -38,7 +39,7 @@ const directory = {
 };
 
 function SelectableDirectory() {
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [selected, setSelected] = useState<RowSelectionState>({});
   return (
     <DataTable
       {...directory}

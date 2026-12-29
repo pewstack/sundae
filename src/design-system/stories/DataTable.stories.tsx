@@ -4,6 +4,7 @@ import type { DataTableQuery } from '@sundae/design-system/components/data-table
 import { DataTable } from '@sundae/design-system/components/data-table';
 import { Status } from '@sundae/design-system/components/status';
 import preview from '@sundae/storybook/preview';
+import type { RowSelectionState } from '@tanstack/react-table';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { expect, within } from 'storybook/test';
@@ -26,7 +27,7 @@ function usePagination() {
 function MemberDirectory() {
   const t = useTranslations('Stories');
   const pagination = usePagination();
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [selected, setSelected] = useState<RowSelectionState>({});
 
   return (
     <Card>
