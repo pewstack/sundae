@@ -56,11 +56,13 @@ export async function saveAnnotation(
       return 'unavailable';
     }
     // Serialize the per-reader limit and the compare-and-swap, including first writes.
+    // A personal mark leaves the revision's key alone, so take the weaker lock and
+    // let attachments and usage keep referencing it while one reader saves.
     const [row] = await db
       .select({ source: sql<string>`${revision.fields}->>'chart'` })
       .from(revision)
       .where(and(eq(revision.churchId, churchId), eq(revision.id, revisionId)))
-      .for('update');
+      .for('no key update');
     if (!row) {
       return 'unavailable';
     }
