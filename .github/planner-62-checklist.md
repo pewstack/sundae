@@ -6,11 +6,11 @@ Keep #62 in draft as the [reference implementation](https://github.com/pewstack/
 
 Start each independent change from the latest `main`. Land the privacy filters before enabling email verification.
 
-- [ ] **01 · Storage** — `feat/storage-streaming`\
+- [ ] **01 · Storage** — `feat/storage-streaming` [#105](https://github.com/pewstack/sundae/pull/105)\
   Stream uploads and support byte ranges in both file and S3 storage. Verify that whole-file reads still work.
-- [ ] **02 · Telemetry** — `fix/telemetry-privacy`\
+- [ ] **02 · Telemetry** — `fix/telemetry-privacy` [#104](https://github.com/pewstack/sundae/pull/104)\
   Exclude verification, calendar and private media URLs from request logs, traces and browser replay. Keep ordinary requests visible.
-- [ ] **03 · Email** — `feat/email-infrastructure`\
+- [ ] **03 · Email** — `feat/email-infrastructure` [#106](https://github.com/pewstack/sundae/pull/106)\
   Add optional delivery, account verification and organization invitations. Check the invitation link fallback when email is unavailable.
 
 ## Services and orders
