@@ -80,7 +80,7 @@ export async function savedCollections(host: DownloadHost): Promise<Download[]> 
     return [];
   }
   const downloads: Download[] = await transaction('readonly', (store) =>
-    store.index('path').getAll([user, window.location.pathname]),
+    store.index('path').getAll([user, host.workspace()]),
   );
   return host.account() === user ? downloads : [];
 }
@@ -338,7 +338,7 @@ export async function saveDownload(options: {
   id: string;
 }) {
   const { host, id } = options;
-  const path = window.location.pathname;
+  const path = host.workspace();
   const { scope } = host;
   const result = await options.read({ section: 'collections', collection: id });
   if (result.status !== 'ok') {
@@ -349,7 +349,7 @@ export async function saveDownload(options: {
     throw new Error('Collection removed');
   }
 
-  if (window.location.pathname !== path) {
+  if (host.workspace() !== path) {
     throw new Error('Workspace changed');
   }
   const hasPdf = downloadFiles(content.charts).some((item) => item.source.kind === 'pdf');

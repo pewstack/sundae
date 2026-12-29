@@ -72,6 +72,7 @@ async function setup() {
     check,
     saveAnnotation,
     account: () => scope.userId,
+    workspace: () => '/org/north/songs/collections',
     prepare: async () => {
       await Promise.resolve();
     },
@@ -139,6 +140,23 @@ function syncOnce(host: DownloadHost) {
 
 describe(saveDownload, () => {
   afterEach(clearDownloads);
+
+  it('finds and removes a download after the address gains a locale segment', async () => {
+    const { host, current, collection } = await setup();
+    const original = window.location.href;
+    window.history.pushState(null, '', '/sv/org/north/songs/collections');
+    try {
+      const download = await current();
+
+      expect(download.collection.id).toBe(collection.id);
+
+      await removeDownload(download);
+
+      await expect(savedCollections(host)).resolves.toStrictEqual([]);
+    } finally {
+      window.history.replaceState(null, '', original);
+    }
+  });
 
   it('keeps a recording after a failed request until it is withdrawn', async () => {
     const { host, check, manifest, read, snapshot, collection, current } = await setup();

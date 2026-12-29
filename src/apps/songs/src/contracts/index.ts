@@ -331,6 +331,8 @@ export type DownloadHost = {
     edit: AnnotationEdit,
   ) => Promise<'ok' | 'conflict' | 'unavailable' | 'invalid'>;
   account: () => string | undefined;
+  /** The collections route a download belongs to, without the locale the reader happens to use. */
+  workspace: () => string;
   check: (options: {
     scope: DownloadScope;
     collection: string;

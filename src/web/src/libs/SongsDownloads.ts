@@ -1,6 +1,24 @@
 import type { DownloadHost, DownloadManifest } from '@sundae/app-songs/contracts';
+import { routing } from '@/libs/I18nRouting';
+
+const locales: readonly string[] = routing.locales;
+
+/**
+ * Names the workspace a saved download belongs to.
+ *
+ * `localePrefix` is `as-needed`, so the same page is reached with and without a
+ * locale segment. Drop it: otherwise changing language hides every download
+ * saved under the other address, leaving it unreadable and impossible to remove.
+ * @param pathname - Path of the page holding the download.
+ * @returns The path without its locale segment.
+ */
+export function workspacePath(pathname: string) {
+  const [, first, ...rest] = pathname.split('/');
+  return first !== undefined && locales.includes(first) ? `/${rest.join('/')}` : pathname;
+}
 
 export const downloadHost: DownloadHost = {
+  workspace: () => workspacePath(window.location.pathname),
   account: () =>
     document.cookie
       .split('; ')
