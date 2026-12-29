@@ -38,7 +38,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | <a id="s012"></a>**S012. Tags for songs and collections**<br>Organize songs and collections by style, mood, theme, occasion or project. | [M5](./roadmap.md#m5) | Proposed |
 | <a id="s013"></a>**S013. Archive and recover**<br>Hide retired songs from search, allow restoration and flag active collections before deletion. | [M1](./roadmap.md#m1) | Implemented |
 | <a id="s014"></a>**S014. Clean up duplicates**<br>Compare titles, writers, lyrics, source IDs and transposed charts. Distinguish arrangements from duplicates. Confirm merges and retain files, history and collection references. | Unscheduled | Proposed |
-| <a id="s015"></a>**S015. Bulk management**<br>Preview bulk changes to tags, folders, ownership, archive status and metadata. Support undo where possible. | Unscheduled | Proposed |
+| <a id="s015"></a>**S015. Bulk management**<br>Preview bulk changes to tags, folders, ownership, archive status and metadata. Undo where possible. | Unscheduled | Proposed |
 | <a id="s016"></a>**S016. Worship details** *(organization)*<br>Offer optional scripture, season, hymnal number, ministry, theme and CCLI fields in church libraries. | Unscheduled | Proposed |
 | <a id="s115"></a>**S115. Credits and usage rights**<br>Record writers, publishers, translators, sources, notices and IDs. Mark original, public-domain, licensed or unverified material. | [M1](./roadmap.md#m1)<br>Credits and source | Implemented |
 | <a id="s119"></a>**S119. Usage history** *(organization)*<br>Record date, venue, frequency and key per arrangement. Reconcile plans, cancellations and actual performances. | Unscheduled | Proposed |
@@ -146,7 +146,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s079"></a>**S079. Standalone collections**<br>Group songs for practice or a gig independently of Services. Keep a collection private or make it public within the church. Add, reorder, repeat or remove songs. Show keys and duration. | [M3](./roadmap.md#m3)<br>Order and keys | Implemented |
+| <a id="s079"></a>**S079. Standalone collections**<br>Group songs for practice or a gig independently of Services. Keep a collection private or publish it within the church. Add, reorder, repeat or remove songs. Show keys and duration. | [M3](./roadmap.md#m3)<br>Order and keys | Implemented |
 | <a id="s080"></a>**S080. Collection overrides**<br>Choose arrangement, revision, concert key, sequence and cues for each occurrence without changing other collections. | [M3](./roadmap.md#m3)<br>Revision and key | Implemented |
 | <a id="s081"></a>**S081. Collection readiness**<br>Flag missing charts or recordings, inaccessible items and wrong-key PDFs. Distinguish required parts from extras. | Unscheduled | Proposed |
 | <a id="s084"></a>**S084. Templates and timing**<br>Reuse partial or complete collections. Include breaks and optional songs in estimates of duration, time remaining and finish. | [M3](./roadmap.md#m3)<br>Duplicate a collection | Implemented |
@@ -179,7 +179,7 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 | <a id="s137"></a>**S137. Start or join a session** *(organization)*<br>Start from a collection. Join through the team, a link or a QR code. See who’s connected, who’s following and who leads. Pass the lead or end the session. | [M7](./roadmap.md#m7) | Proposed |
 | <a id="s095"></a>**S095. Follow a leader** *(organization)*<br>Follow the leader to the same song and section, including the correct repeat. Keep personal chord shapes, capo, text size and notes. Look ahead independently, catch up or leave. | [M7](./roadmap.md#m7) | Proposed |
 | <a id="s138"></a>**S138. Live cues** *(organization)*<br>Signal “Repeat chorus”, “Bridge next”, “Hold” or “End quietly” to the band. Keep the current section visible until the leader moves on. | [M7](./roadmap.md#m7) | Proposed |
-| <a id="s139"></a>**S139. Edit a collection together** *(organization)*<br>See who’s editing and drag songs into order. Show changes to the running order, keys and arrangements as they happen. Flag conflicting edits and keep the current chart in place during a performance. | [M7](./roadmap.md#m7) | Proposed |
+| <a id="s139"></a>**S139. Edit a collection together** *(organization)*<br>See who’s editing and drag songs into order. Show order, key and arrangement changes as they happen. Flag conflicting edits and keep the current chart in place during a performance. | [M7](./roadmap.md#m7) | Proposed |
 | <a id="s143"></a>**S143. Rehearsal queue** *(organization)*<br>Flag a section for another run and vote on passages to revisit while the band plays. Let the leader jump to a queued passage and mark it done. | Unscheduled | Proposed |
 | <a id="s144"></a>**S144. Shared passage loops** *(organization)*<br>Select a passage for everyone to see and repeat. Let each player start or stop playback on their device without losing their own saved loop. | Unscheduled | Proposed |
 | <a id="s145"></a>**S145. Try a key together** *(organization)*<br>Request a new concert key and preview it on everyone’s chart with their own capo and chord shapes. Revert or save it to this collection only. | Unscheduled | Proposed |

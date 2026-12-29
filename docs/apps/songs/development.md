@@ -30,7 +30,33 @@ The [web client](../../architecture.md#what-a-client-lends-an-app) supplies acti
 
 ## Four-rehearsal pilot {#pilot}
 
-Use the [setup guide](../../self-hosting.md) and agree on an observer and a leader at each participating church. Gather music the church may use, a five-song rehearsal collection, an editor, two readers, their normal devices and a permitted paper fallback. Ask the leader to show their previous preparation process. Observe each rehearsal before offering help.
+### Set up the deployment
+
+Use a persistent PostgreSQL database and a dedicated deployment of Sundae, kept apart from the disposable databases the local build and browser tests start. The [self-hosting guide](../../self-hosting.md) covers the bundled compose stack; the steps below run the app from a checkout instead. The Songs configuration in steps 1 and 4 applies either way.
+
+1. Install Node.js 24 and pnpm as configured in the repository. Include `'songs'` in `settings.apps` in `sundae.config.ts` before building, and review `settings.allowSignup` for the deployment.
+2. Set the environment, during the build and at runtime:
+
+   - `DATABASE_URL` for your PostgreSQL database.
+   - `BETTER_AUTH_SECRET`, private and random, at least 32 characters.
+   - `NEXT_PUBLIC_APP_URL`, the public HTTPS origin.
+   - Either the `S3_STORAGE_*` values for an object store, or `STORAGE_DRIVER=file` with a `FILE_STORAGE_DIRECTORY` that survives a restart.
+
+   Keep rate limiting enabled. Check that the migration runs against the intended database: the repository’s local mise environment points at localhost.
+3. Back up an existing database first. From the repository root, install the locked dependencies, apply all migrations, then build and start the web client.
+
+   ```sh
+   pnpm install --frozen-lockfile
+   pnpm exec drizzle-kit migrate
+   pnpm --dir src/web exec next build
+   pnpm --dir src/web exec next start
+   ```
+
+4. Serve the app over HTTPS at the configured origin. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable Songs for the pilot church and assign **Song library** read or read and write to the appropriate roles. Confirm a reader can open a published chart and cannot change the library.
+
+### Run the rehearsals
+
+Agree on an observer and a leader at each participating church. Gather music the church may use, a five-song rehearsal collection, an editor, two readers, their normal devices and a permitted paper fallback. Ask the leader to show their previous preparation process. Observe each rehearsal before offering help.
 
 | Rehearsal | In addition to preparing, sharing and playing the whole collection |
 | --- | --- |
