@@ -29,6 +29,15 @@ export default defineConfig({
 
     'unicorn/filename-case': 'off', // Impossible to enforce consistent filename case due to multiple conventions
 
+    'jsx-a11y/label-has-associated-control': [
+      'error',
+      {
+        controlComponents: ['Input', 'Select', 'Textarea', 'Checkbox', 'Radio', 'RadioGroupItem'],
+        depth: 3,
+        labelComponents: ['Label'],
+      },
+    ], // RadioGroupItem is this design system's control for Radio
+
     // --- JSDoc Rules ---
     'jsdoc/require-param': 'error',
     'jsdoc/require-param-description': 'error',
