@@ -1,6 +1,8 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import type { ReadStream } from 'node:fs';
+import { mkdir, mkdtempDisposable, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isObjectKeySegment } from './ObjectKey';
+import { prepareUpload, validateRange } from './ObjectStorage';
 import type { ObjectStorage, StoredObject } from './ObjectStorage';
 
 const toPath = (options: { directory: string; folder: string; key: string }) => {
@@ -22,17 +24,29 @@ const toPath = (options: { directory: string; folder: string; key: string }) => 
   return file;
 };
 
-const writeThrough = async (file: string, body: Uint8Array | string) => {
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, body);
-};
-
 const readContentType = (metadata: unknown) => {
   const value =
     typeof metadata === 'object' && metadata !== null && 'contentType' in metadata
       ? metadata.contentType
       : undefined;
   return typeof value === 'string' ? value : undefined;
+};
+
+const readBody = (stream: ReadStream) => {
+  const iterator: AsyncIterator<Uint8Array> = stream.iterator();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = await iterator.next();
+      if (next.done) {
+        controller.close();
+      } else {
+        controller.enqueue(next.value);
+      }
+    },
+    cancel() {
+      stream.destroy();
+    },
+  });
 };
 
 /**
@@ -56,33 +70,51 @@ export const createFileStorage = (options: { directory: string }): ObjectStorage
 
   return {
     put: async (write) => {
-      await writeThrough(objectPath(write.key), write.body);
-      await writeThrough(
-        metadataPath(write.key),
-        JSON.stringify({ contentType: write.contentType }),
-      );
+      const file = objectPath(write.key);
+      const metadata = metadataPath(write.key);
+      const { body } = await prepareUpload(write.body);
+      await mkdir(path.dirname(file), { recursive: true });
+      await mkdir(path.dirname(metadata), { recursive: true });
+
+      // Only publish complete uploads. A leading dot keeps temporary files outside the key space.
+      await using upload = await mkdtempDisposable(path.join(path.dirname(file), '.upload-'));
+      const data = path.join(upload.path, 'data');
+      const info = path.join(upload.path, 'metadata');
+      await writeFile(data, body);
+      await writeFile(info, JSON.stringify({ contentType: write.contentType }));
+      await rename(data, file);
+      await rename(info, metadata);
     },
 
-    get: async (key): Promise<StoredObject | undefined> => {
-      const bytes = await readFile(objectPath(key)).catch(() => null);
-      if (!bytes) {
+    get: async (key, range): Promise<StoredObject | undefined> => {
+      const bounds = validateRange(range);
+      const file = await open(objectPath(key), 'r').catch(() => null);
+      if (!file) {
         return undefined;
       }
 
-      const metadata: unknown = await readFile(metadataPath(key), 'utf-8')
-        .then((value) => JSON.parse(value) as unknown)
-        .catch(() => null);
+      try {
+        const stat = await file.stat();
+        if (!stat.isFile()) {
+          await file.close();
+          return undefined;
+        }
+        if (bounds && bounds.start >= stat.size) {
+          throw new RangeError('Range starts beyond the last byte');
+        }
+        const metadata: unknown = await readFile(metadataPath(key), 'utf-8')
+          .then((value) => JSON.parse(value) as unknown)
+          .catch(() => null);
 
-      return {
-        body: new ReadableStream<Uint8Array>({
-          start: (controller) => {
-            controller.enqueue(new Uint8Array(bytes));
-            controller.close();
-          },
-        }),
-        contentType: readContentType(metadata),
-        size: bytes.byteLength,
-      };
+        return {
+          body: readBody(file.createReadStream(bounds)),
+          contentType: readContentType(metadata),
+          size: bounds ? Math.min(stat.size - 1, bounds.end) - bounds.start + 1 : stat.size,
+        };
+      } catch (error) {
+        await file.close();
+        throw error;
+      }
     },
 
     remove: async (key) => {
