@@ -232,11 +232,11 @@ jobs:
         env:
           BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
 
-      - name: Save the service type screenshot
+      - name: Save Planner screenshots
         uses: actions/upload-artifact@v7
         with:
-          name: planner-service-types
-          path: src/web/test-results/**/planner-service-types.png
+          name: planner-screenshots
+          path: src/web/test-results/**/planner-*.png
           if-no-files-found: error
           retention-days: 7
 

@@ -62,6 +62,10 @@ export function plannerRights(grant: PermissionSet) {
   return {
     canRead,
     canManageTypes,
+    canCreate: canRead && write('creation'),
+    canEditDetails: canRead && write('plans'),
+    canChangeStatus: canRead && write('status'),
+    canViewArchives: canRead && read('archives'),
     canViewDefaults:
       canRead &&
       (canManageTypes ||

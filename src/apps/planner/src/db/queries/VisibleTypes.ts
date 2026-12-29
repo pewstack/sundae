@@ -35,6 +35,16 @@ function assigned(userId: string) {
   )`;
 }
 
+export function planFilter(
+  access: { allowedIds?: string[] | null; assignedOnly: boolean },
+  userId: string,
+) {
+  return and(
+    access.allowedIds ? inArray(plan.serviceTypeId, access.allowedIds) : undefined,
+    access.assignedOnly ? assigned(userId) : undefined,
+  );
+}
+
 // Readers see times and venues from accessible services, never unpublished defaults.
 export async function visibleTypes(
   scope: { db: Database; churchId: string; userId: string },
@@ -68,8 +78,7 @@ export async function visibleTypes(
       and(
         eq(plan.churchId, scope.churchId),
         eq(plan.archived, false),
-        filter,
-        access.assignedOnly ? assigned(scope.userId) : undefined,
+        planFilter(access, scope.userId),
       ),
     )
     .orderBy(plan.serviceTypeId, desc(plan.date), plan.id);

@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
+import type { PlanTime } from '../../contracts';
 import { plannerServiceTypeTable } from './PlannerServiceType';
 
 export const plannerPlanTable = pgTable(
@@ -32,7 +33,7 @@ export const plannerPlanTable = pgTable(
     notes: text('notes').notNull(),
     extraNotes: jsonb('extra_notes').default([]).notNull(),
     // Store local clocks and relative calendar days together under the plan version.
-    times: jsonb('times').notNull(),
+    times: jsonb('times').$type<PlanTime[]>().notNull(),
     order: jsonb('service_order').default({ targetMinutes: null, items: [] }).notNull(),
     cancelled: boolean('cancelled').default(false).notNull(),
     archived: boolean('archived').default(false).notNull(),

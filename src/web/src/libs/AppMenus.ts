@@ -6,6 +6,8 @@ import type { AppMenuManifest } from '@sundae/libs/registry';
 
 export const accountPath = '/account';
 
+const plannerPath = '/planner';
+const plannerSection = { appId: plannerApp.id, permission: plannerApp.permissions[0].key } as const;
 const songsPath = '/songs';
 const songSection = { appId: songsApp.id, permission: songsApp.permissions[0].key } as const;
 export const songsCollectionsSection = {
@@ -65,15 +67,21 @@ export const appMenus = {
   },
   counter: { path: '/counter' },
   planner: {
-    path: '/planner',
+    path: plannerPath,
     sections: [
       {
-        id: 'service-types',
-        appId: plannerApp.id,
-        labelTransKey: 'Planner.service_types',
-        path: '/planner/service-types',
+        ...plannerSection,
+        id: 'services',
+        labelTransKey: 'Planner.services',
+        path: plannerPath,
         icon: plannerApp.appearance.icon,
-        permission: plannerApp.permissions[0].key,
+      },
+      {
+        ...plannerSection,
+        id: 'service-types',
+        labelTransKey: 'Planner.service_types',
+        path: `${plannerPath}/service-types`,
+        icon: 'grid',
       },
     ],
   },

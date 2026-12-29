@@ -24,7 +24,9 @@ describe('Deployment without Songs', () => {
   });
 
   it('keeps unavailable member links separate from public and organization pages', () => {
-    expect(churchAppPaths).toContain('/planner/service-types');
+    expect(churchAppPaths).toStrictEqual(
+      expect.arrayContaining(['/planner', '/planner/service-types']),
+    );
     expect(churchAppPaths).toContain('/songs');
     expect(churchAppPaths).toContain('/songs/collections');
     expect(churchAppPaths).not.toContain('/counter');
