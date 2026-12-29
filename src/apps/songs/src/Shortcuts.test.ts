@@ -20,10 +20,13 @@ describe(stageKey, () => {
 describe(bindKey, () => {
   it('moves a pedal between actions and persists an empty binding', () => {
     const next = bindKey(defaultShortcuts, { action: 'next_section', key: 'PageDown' });
+
     expect(next.scroll_down).toBe('');
     expect(actionFor(next, 'PageDown')).toBe('next_section');
     expect(actionFor(next, 'ArrowDown')).toBeUndefined();
+
     const cleared = bindKey(next, { action: 'next_section', key: '' });
+
     expect(actionFor(cleared, '')).toBeUndefined();
     expect(readShortcuts(cleared)).toStrictEqual(cleared);
   });

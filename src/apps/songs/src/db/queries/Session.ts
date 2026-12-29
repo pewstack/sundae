@@ -162,7 +162,7 @@ async function writeSession(
 
 /**
  * Resolves a stage request after the host verifies Songs access for this account and church.
- * @param options Database, verified membership, enabled apps, write permission and untrusted request.
+ * @param options - Database, verified membership, enabled apps, write permission and untrusted request.
  * @returns The current position or the reason the device cannot synchronize.
  */
 export async function syncSession(options: {

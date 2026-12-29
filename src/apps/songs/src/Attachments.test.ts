@@ -44,6 +44,7 @@ describe(referenceUrl, () => {
 describe('Attachment changes', () => {
   it('requires a display name, valid key and revision without a client-supplied object key', () => {
     expect(attachmentChangeSchema.parse(reference)).toMatchObject({ name: 'Choir rehearsal' });
+
     for (const fields of [
       { name: '   ' },
       { name: 'Intro\nEnding' },
@@ -84,8 +85,11 @@ describe(matchesFileContent, () => {
   it('distinguishes an MP3 frame from a tag alone and other audio containers', () => {
     const bytes = new Uint8Array(64);
     bytes.set(encode('ID3'));
+
     expect(matchesFileContent(bytes, 'mp3')).toBeFalsy();
+
     bytes.set([255, 251, 144, 0], 10);
+
     expect(matchesFileContent(bytes, 'mp3')).toBeTruthy();
     expect(matchesFileContent(bytes, 'wav')).toBeFalsy();
     expect(matchesFileContent(bytes, 'm4a')).toBeFalsy();
@@ -94,8 +98,11 @@ describe(matchesFileContent, () => {
   it('recognizes M4A and WAV signatures', () => {
     const bytes = new Uint8Array(64);
     bytes.set(encode('ftypM4A '), 4);
+
     expect(matchesFileContent(bytes, 'm4a')).toBeTruthy();
+
     bytes.set(encode('RIFF0000WAVEfmt '));
+
     expect(matchesFileContent(bytes, 'wav')).toBeTruthy();
   });
 });
@@ -111,6 +118,7 @@ describe(matchingAttachments, () => {
     };
     const lyrics = { ...guide, key: null, name: 'Lyrics' };
     const items = [guide, lyrics];
+
     expect(matchingAttachments(items, 'D')).toStrictEqual({ matching: items, other: [] });
     expect(matchingAttachments(items, 'A')).toStrictEqual({ matching: [lyrics], other: [guide] });
   });

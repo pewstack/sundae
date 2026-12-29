@@ -32,6 +32,7 @@ const entry: UsageEntry = {
 describe(usageCsv, () => {
   it('quotes multiline credits and protects formula-like cells in a spreadsheet', () => {
     const csv = usageCsv([entry]);
+
     expect(csv).toContain('date,title,arrangement,revision,key,writer,artist,ccli');
     expect(csv).toContain('"Light, ""dawn""","Choir","3","G","Jo","Été","00222"');
     expect(csv).toContain('"Line one\nLine two","\'  =1+1","10","0","2","1"');
@@ -67,7 +68,9 @@ describe('Usage validation', () => {
 
   it('rejects inverted dates, inverted tempo and contradictory rotation criteria', () => {
     const inverted = { from: '2025-01-01', to: '2024-01-01' };
+
     expect(usageQuerySchema.safeParse(inverted).success).toBeFalsy();
+
     for (const criteria of [
       inverted,
       { minTempo: 120, maxTempo: 90 },

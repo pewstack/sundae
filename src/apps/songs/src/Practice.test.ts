@@ -5,6 +5,7 @@ describe(passageKey, () => {
   it('isolates the same recording by account and church', () => {
     const scope = { userId: 'player', organizationId: 'org', churchId: 'church' };
     const key = passageKey(scope, 'take');
+
     expect(passageKey({ ...scope, userId: 'another' }, 'take')).not.toBe(key);
     expect(passageKey({ ...scope, churchId: 'another' }, 'take')).not.toBe(key);
     expect(passageKey(scope, 'another')).not.toBe(key);

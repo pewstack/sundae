@@ -182,6 +182,7 @@ describe(recoverEdit, () => {
 
   it('restores an unfinished CCLI number but requires digits to publish', () => {
     const draft = { ...base, title: 'Dawn', chart: '[G]Hello', ccli: '123-45' };
+
     expect(recoverEdit(JSON.stringify(draft), base)).toStrictEqual(draft);
     expect(songEditSchema.safeParse(finishedEdit(draft)).success).toBeFalsy();
     expect(
@@ -191,11 +192,13 @@ describe(recoverEdit, () => {
 
   it('restores older drafts without a CCLI field', () => {
     const { ccli: _ccli, ...draft } = base;
+
     expect(recoverEdit(JSON.stringify(draft), base)).toStrictEqual(draft);
   });
 
   it('rejects drafts with an oversized CCLI number', () => {
     const draft = { ...base, ccli: '1'.repeat(maxCcliLength + 1) };
+
     expect(recoverEdit(JSON.stringify(draft), base)).toBeUndefined();
   });
 

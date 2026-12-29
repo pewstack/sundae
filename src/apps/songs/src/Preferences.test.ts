@@ -27,6 +27,7 @@ describe(applyPreference, () => {
     const saved = applyPreference(current, { setting: 'search', value });
     const updated = { ...value, search: 'changed' };
     const next = applyPreference(saved, { setting: 'search', value: updated });
+
     expect(next.searches).toStrictEqual([updated]);
     expect(applyPreference(next, { setting: 'removeSearch', name: value.name })).toStrictEqual({
       ...current,

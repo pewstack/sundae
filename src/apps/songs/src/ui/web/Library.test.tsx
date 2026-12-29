@@ -76,17 +76,21 @@ describe(UsageDialog, () => {
     );
     await button('Usage history').click();
     await button('Next page').click();
+
     await expect.element(page.getByText('90', { exact: true })).toBeVisible();
     expect(lookup.mock.lastCall?.[0]).toMatchObject({ type: 'usage', page: 1 });
     expect(page.getByRole('listitem').all()).toHaveLength(18);
     await expect.element(button('Previous page')).not.toBeInTheDocument();
     await expect.element(button('Next page')).not.toBeInTheDocument();
     await expect.element(page.getByText(messages.Songs.no_usage)).not.toBeInTheDocument();
+
     await button('Download CSV').click();
+
     expect(exportUsage).toHaveBeenCalledWith(expect.objectContaining({ songId: song.songId }));
     expect(download).toHaveBeenCalledOnce();
 
     await page.getByLabelText('From').fill('2025-02-21');
+
     await expect.element(page.getByText(messages.Songs.no_usage)).toBeVisible();
     await expect.element(button('Download CSV')).not.toBeInTheDocument();
   });

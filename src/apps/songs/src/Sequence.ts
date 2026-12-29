@@ -5,8 +5,8 @@ type Sections = ReturnType<typeof chartSections>;
 
 /**
  * Resolves the order after parsing linked choruses.
- * @param sections Published sections in source order.
- * @param sequence Source indexes for this entry.
+ * @param sections - Published sections in source order.
+ * @param sequence - Source indexes for this entry.
  * @returns Occurrences in performance order, each retaining its source position.
  */
 export function orderedSections(sections: Sections, sequence?: readonly number[]) {
@@ -26,8 +26,8 @@ export function orderedSections(sections: Sections, sequence?: readonly number[]
 
 /**
  * Limits extra text from repeats and requires a playable part of the pinned chart.
- * @param sections Published sections in source order.
- * @param sequence Proposed source indexes.
+ * @param sections - Published sections in source order.
+ * @param sequence - Proposed source indexes.
  * @returns Whether this order can be saved for this chart.
  */
 export function validSequence(sections: Sections, sequence: readonly number[]) {

@@ -124,8 +124,10 @@ async function queuedEdits() {
     mark: { kind: 'note', section: null, color: 'blue', text: 'Count four' },
   };
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
   await expect(queueAnnotation(host, await current(), edit)).resolves.toBe('ok');
   await expect(queueAnnotation(host, await current(), second)).resolves.toBe('ok');
+
   online.mockRestore();
   return { ...fixture, second };
 }
@@ -158,17 +160,22 @@ describe(saveDownload, () => {
     const options = { host, id: collection.id, read };
     await saveDownload(options);
     const saved = await current();
+
     expect(saved.files.has(recording.id)).toBeTruthy();
 
     await saveDownload(options);
+
     expect(file).toHaveBeenCalledTimes(2);
+
     const refreshed = await current();
+
     await expect(refreshed.files.get(recording.id)?.text()).resolves.toBe('MP3');
 
     read.mockResolvedValue({ status: 'ok', canEdit: false, snapshot });
     check.mockResolvedValue(manifest);
     await saveDownload(options);
     const withdrawn = await current();
+
     expect(withdrawn.files.size).toBe(0);
   });
 });
@@ -203,6 +210,7 @@ describe(DownloadControls, () => {
     const view = await render(controls(snapshot.preferences, items));
     const ready = page.getByText(messages.Songs.download_ready);
     const stale = page.getByText(messages.Songs.download_stale);
+
     await expect.element(ready).toBeVisible();
 
     const latest = {
@@ -223,16 +231,24 @@ describe(DownloadControls, () => {
       annotationTokens: [note.token],
     });
     syncOnce(host);
+
     await expect.element(stale).toBeVisible();
+
     await page.getByRole('button', { name: 'Refresh download' }).click();
+
     await expect.poll(current).toMatchObject({ collection: latest, stale: false });
     await expect.element(ready).toBeVisible();
 
     await view.rerender(controls({ ...snapshot.preferences, large: true }, items));
+
     await expect.element(stale).toBeVisible();
+
     await view.rerender(controls(preferences, [note]));
+
     await expect.element(ready).toBeVisible();
+
     await view.rerender(controls(preferences, [{ ...note, token: 'second' }]));
+
     await expect.element(stale).toBeVisible();
   });
 });
@@ -255,10 +271,12 @@ describe(queueAnnotation, () => {
     offline.mockRestore();
     saveAnnotation.mockResolvedValueOnce('conflict');
     syncOnce(host);
+
     await expect.poll(current).toMatchObject({ pending: [{ ...edit, conflict: true }, second] });
 
     const later = { ...edit, id: 'later', token: 'later' };
     await queueAnnotation(host, await current(), later);
+
     await expect.poll(current).toMatchObject({ pending: [{ ...edit, conflict: true }, second] });
     expect(saveAnnotation.mock.calls.map(([, item]) => item)).toStrictEqual([
       edit,
@@ -273,9 +291,11 @@ describe(queueAnnotation, () => {
     const { host, current, edit, saveAnnotation, snapshot, read, collection } = await queuedEdits();
     saveAnnotation.mockResolvedValueOnce('conflict');
     syncOnce(host);
+
     await expect
       .poll(current)
       .toMatchObject({ pending: [{ conflict: true }, { token: 'second' }] });
+
     const online = { ...edit, id: 'online', token: 'online' };
     await updateDownloadedAnnotations(host, online);
     const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -287,10 +307,13 @@ describe(queueAnnotation, () => {
       </IntlProvider>,
     );
     const text = page.getByRole('textbox', { name: 'Performance note' });
+
     await expect.element(page.getByText('Song 1 of 2 · Daybreak · v1')).toBeVisible();
     await expect.element(text).toHaveValue('Count four');
     await expect.element(text).toHaveAttribute('readonly');
+
     await page.getByRole('button', { name: 'Discard local edits to this mark' }).click();
+
     await expect.poll(current).toMatchObject({
       pending: [other],
       annotations: [{ token: online.token }, { token: other.token }],
@@ -300,10 +323,14 @@ describe(queueAnnotation, () => {
     await expect
       .element(page.getByText(messages.Songs.annotation_sync_conflict))
       .not.toBeInTheDocument();
+
     const refresh = page.getByRole('button', { name: 'Refresh download' });
+
     await expect.element(refresh).toBeDisabled();
+
     offline.mockRestore();
     syncOnce(host);
+
     await expect.element(refresh).toBeEnabled();
     expect(saveAnnotation.mock.calls.map(([, item]) => item)).toStrictEqual([edit, other]);
   });
@@ -312,10 +339,13 @@ describe(queueAnnotation, () => {
     const { host, current, saveAnnotation, second } = await queuedEdits();
     saveAnnotation.mockResolvedValueOnce('conflict');
     syncOnce(host);
+
     await expect.poll(current).toMatchObject({ pending: [{ conflict: true }, second] });
+
     const download = await current();
     const third = { ...second, token: 'third', previous: second.token };
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
     await expect(queueAnnotation(host, download, third)).resolves.toBe('ok');
     await expect(discardAnnotation({ host, download, edit: second })).resolves.toBeFalsy();
     await expect(current()).resolves.toMatchObject({
@@ -335,16 +365,21 @@ describe(queueAnnotation, () => {
     const stop = watchDownloads(host);
     try {
       await expect.poll(() => saveAnnotation.mock.calls.length).toBe(2);
+
       check.mockResolvedValue({ ...manifest, annotationTokens: [second.token] });
       window.dispatchEvent(new Event('focus'));
+
       await expect.poll(async () => await hasLock('pending')).toBeTruthy();
       await expect(current()).resolves.toMatchObject({ pending: [second] });
     } finally {
       stop();
       response.resolve('ok');
     }
+
     await expect.poll(() => check.mock.lastCall?.[0].pendingRevisions).toStrictEqual([]);
+
     const saved = await current();
+
     expect(saved.pending).toStrictEqual([]);
     expect(saved.conflict).toBeFalsy();
     expect(saveAnnotation.mock.calls).toStrictEqual([
@@ -359,9 +394,12 @@ describe(queueAnnotation, () => {
       throw new Error('Interrupted');
     });
     syncOnce(host);
+
     await expect.poll(() => saveAnnotation.mock.calls.length).toBe(2);
     await expect(current()).resolves.toMatchObject({ pending: [second] });
+
     syncOnce(host);
+
     await expect.poll(current).toMatchObject({ pending: [] });
     expect(saveAnnotation.mock.calls).toStrictEqual([
       [host.scope, edit],
@@ -382,6 +420,7 @@ describe(queueAnnotation, () => {
     } finally {
       response.resolve('ok');
     }
+
     await expect
       .poll(current)
       .toMatchObject({ pending: [], annotations: [{ token: third.token }] });
@@ -399,10 +438,12 @@ describe(queueAnnotation, () => {
     syncOnce(host);
     try {
       await expect.poll(() => saveAnnotation.mock.calls.length).toBe(1);
+
       await removeDownload(await current());
     } finally {
       response.resolve('ok');
     }
+
     await expect.poll(async () => await hasLock('held')).toBeFalsy();
     await expect(savedCollections(host)).resolves.toStrictEqual([]);
     expect(saveAnnotation).toHaveBeenCalledOnce();
@@ -419,8 +460,11 @@ describe(queueAnnotation, () => {
       annotationTargets: [{ chart: { revisionId: 'old' }, pdfs: [] }],
     });
     saveAnnotation.mockRejectedValueOnce(new Error('Offline'));
+
     await expect(queueAnnotation(host, download, edit)).resolves.toBe('ok');
+
     const original = { ...edit, chart: { revisionId: 'old' } };
+
     await expect.poll(current).toMatchObject({
       stale: true,
       charts: [],
@@ -432,7 +476,9 @@ describe(queueAnnotation, () => {
       collection: collection.id,
       pendingRevisions: ['old'],
     });
+
     syncOnce(host);
+
     await expect.poll(current).toMatchObject({
       stale: true,
       charts: [],

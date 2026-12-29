@@ -79,6 +79,7 @@ describe(downloadContent, () => {
       pinnedIds: [],
       arrangements: [],
     };
+
     expect(downloadContent(snapshot, collection.id)).toStrictEqual({
       charts: [song],
       collection,
@@ -89,6 +90,7 @@ describe(downloadContent, () => {
 
   it('matches the complete account and church scope', () => {
     expect(belongsTo(download, download.scope)).toBeTruthy();
+
     for (const field of Object.keys(download.scope)) {
       expect(belongsTo(download, { ...download.scope, [field]: 'other' })).toBeFalsy();
     }
@@ -107,6 +109,7 @@ describe(collectFiles, () => {
         );
       },
     });
+
     expect(requests).toStrictEqual(['first/pdf', 'first/mp3']);
     expect([...files.keys()]).toStrictEqual(['pdf', 'mp3']);
     expect(missingItems({ ...download, files })).toStrictEqual({
@@ -126,6 +129,7 @@ describe(collectFiles, () => {
         return await Promise.resolve(pdf.slice(0, 2, pdf.type));
       },
     });
+
     expect(missingItems({ ...download, files }).files).toStrictEqual([part, recording]);
     expect(missingItems({ ...download, charts: [] }).entries).toStrictEqual([1, 2]);
   });
@@ -136,11 +140,15 @@ describe(withSavedFiles, () => {
 
   it('fills only missing files with verified copies of the same upload', () => {
     expect(withSavedFiles(refresh, download).files.get(part.id)).toBe(pdf);
+
     const fresh = new Blob(['%PDF-'], { type: pdf.type });
     const next = { ...refresh, files: new Map([[part.id, fresh]]) };
+
     expect(withSavedFiles(next, download).files.get(part.id)).toBe(fresh);
+
     for (const blob of [pdf.slice(0, 2, pdf.type), pdf.slice(0, pdf.size, 'audio/mpeg')]) {
       const damaged = { ...download, files: new Map([[part.id, blob]]) };
+
       expect(withSavedFiles(refresh, damaged).files.size).toBe(0);
     }
   });
@@ -156,6 +164,7 @@ describe(withSavedFiles, () => {
     ];
     for (const item of mismatches) {
       const charts = [{ ...song, attachments: [item] }];
+
       expect(withSavedFiles(refresh, { ...download, charts }).files.size).toBe(0);
       expect(withSavedFiles({ ...refresh, charts }, download).files.size).toBe(0);
     }
@@ -163,8 +172,11 @@ describe(withSavedFiles, () => {
 
   it('excludes files from other churches and collections', () => {
     const scope = { ...download.scope, churchId: 'south' };
+
     expect(withSavedFiles(refresh, { ...download, scope }).files.size).toBe(0);
+
     const other = { ...collection, id: 'other' };
+
     expect(withSavedFiles(refresh, { ...download, collection: other }).files.size).toBe(0);
   });
 });
@@ -193,16 +205,19 @@ describe(reconcile, () => {
   it('flags new settings and versions without adopting them', () => {
     expect(changed(download, manifest)).toBeFalsy();
     expect(changed(download, { ...manifest, version: 3 })).toBeTruthy();
+
     const next = reconcile(download, {
       ...manifest,
       preferences: { ...preferences, large: false },
     });
+
     expect(next).toMatchObject({ stale: true, collection, preferences });
   });
 
   it('flags remote edits and removes private marks and queued changes with withdrawn pages', () => {
     expect(changed(annotated, { ...manifest, annotationTokens: ['first'] })).toBeFalsy();
     expect(changed(annotated, { ...manifest, annotationTokens: ['second'] })).toBeTruthy();
+
     const next = reconcile(
       { ...annotated, pending },
       {
@@ -211,6 +226,7 @@ describe(reconcile, () => {
         annotationTargets: [{ chart, pdfs: [] }],
       },
     );
+
     expect(next.annotations).toStrictEqual([]);
     expect(next.pending).toStrictEqual([]);
   });
@@ -220,6 +236,7 @@ describe(reconcile, () => {
       { ...annotated, conflict: true, pending },
       { ...manifest, annotationTargets: [{ chart, pdfs: [part.id] }] },
     );
+
     expect(saved).not.toHaveProperty('conflict');
     expect(saved.pending).toStrictEqual(pending);
   });
@@ -230,6 +247,7 @@ describe(reconcile, () => {
       { ...annotated, pending: [{ ...item, chart, previous: null, conflict: true }, note] },
       { ...manifest, attachments: [], annotationTargets: [{ chart, pdfs: [] }] },
     );
+
     expect(saved.annotations).toStrictEqual([]);
     expect(saved.pending).toStrictEqual([note]);
   });
@@ -244,9 +262,12 @@ describe(reconcile, () => {
         annotationTargets: [{ chart: original, pdfs: [part.id] }],
       },
     );
+
     expect(saved.pending).toStrictEqual([{ ...item, previous: null, chart: original }]);
     expect(saved).toMatchObject({ annotations: [item], charts: [], files: new Map() });
+
     const revoked = reconcile(saved, { ...moved, annotationTargets: [] });
+
     expect(revoked).toMatchObject({ pending: [], annotations: [] });
   });
 
@@ -261,12 +282,14 @@ describe(reconcile, () => {
         annotationTargets: [{ chart: replacement, pdfs: [] }],
       },
     );
+
     expect(next.pending).toStrictEqual([{ ...edit, chart: replacement }]);
     expect(next.collection).toStrictEqual(collection);
   });
 
   it('discards withdrawn files and revisions', () => {
     const next = reconcile(download, { ...manifest, attachments: ['link'] });
+
     expect(next.stale).toBeTruthy();
     expect(next.files.size).toBe(0);
     expect(next.charts[0]?.attachments).toStrictEqual([link]);

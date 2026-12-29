@@ -12,7 +12,7 @@ export const songsPermissions = [
 
 /**
  * Resolves library access for readers and editors.
- * @param permissions Effective permissions in the church's enabled apps.
+ * @param permissions - Effective permissions in the church's enabled apps.
  * @returns Editing rights, or null without library access.
  */
 export function songsLibraryAccess(permissions: PermissionSet) {

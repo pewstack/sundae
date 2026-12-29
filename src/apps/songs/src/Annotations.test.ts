@@ -16,10 +16,13 @@ describe(applyAnnotation, () => {
   it('distinguishes a repeated chorus across transposition and isolates other revisions', () => {
     const chart = '# Intro\n[G]Intro\n{soc}\n[C]Sing\n{eoc}\n{chorus}';
     const sections = chartSections(transposeChart(chart, { from: 'G', to: 'A' }));
+
     expect(sections[2]).toMatchObject({ position: 2, lines: ['[D]Sing'] });
+
     const first = applyAnnotation([], edit);
     const copy = applyAnnotation(first, { ...edit, chart: { revisionId: 'other' } });
     const updated = applyAnnotation(copy, { ...edit, token: 'new' });
+
     expect(updated.map((item) => item.token)).toStrictEqual(['new', edit.token]);
     expect(applyAnnotation(updated, { ...edit, mark: null })).toStrictEqual([copy[1]]);
     expect(first[0]?.token).toBe(edit.token);
@@ -57,6 +60,7 @@ describe('Annotation edits', () => {
 
   it('accepts page strokes and rejects out-of-range points, invalid pages and oversized paths', () => {
     expect(annotationEditSchema.safeParse({ ...edit, mark: stroke }).success).toBeTruthy();
+
     for (const change of [
       { page: 0 },
       {
@@ -75,11 +79,13 @@ describe('Annotation edits', () => {
 
   it('rejects empty notes, malformed text and injected ownership', () => {
     expect(annotationEditSchema.safeParse(edit).success).toBeTruthy();
+
     for (const text of [' ', '\0', '\uD800', 'a'.repeat(501)]) {
       expect(
         annotationEditSchema.safeParse({ ...edit, mark: { ...edit.mark, text } }).success,
       ).toBeFalsy();
     }
+
     expect(annotationEditSchema.safeParse({ ...edit, userId: 'other' }).success).toBeFalsy();
   });
 });

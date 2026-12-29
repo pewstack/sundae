@@ -54,10 +54,13 @@ describe(changeEntry, () => {
   it('keeps section order independent across entries, repeats and collection copies', () => {
     const sequence = [1, 0, 1];
     const edited = changeEntry(friday, { id: 'first', type: 'sequence', sequence });
+
     expect(edited.entries[1]).toBe(friday.entries[1]);
+
     const copy = createCollection({ title: 'Saturday', original: edited });
     const repeated = changeEntry(edited, { id: 'first', type: 'repeat' });
     const reset = changeEntry(repeated, { id: 'first', type: 'sequence' });
+
     expect(reset.entries[0]).toStrictEqual(friday.entries[0]);
     expect(reset.entries[1]?.sequence).toStrictEqual(sequence);
     expect(copy.entries[0]?.sequence).toStrictEqual(sequence);
@@ -75,6 +78,7 @@ describe(changeEntry, () => {
         originalChart,
         revision: { revisionId: 'updated', key: 'G', chart },
       });
+
     expect(adopt(originalChart).entries[0]?.sequence).toStrictEqual(sequence);
     expect(adopt('# Chorus\nLight\n# Verse\nMorning').entries[0]).not.toHaveProperty('sequence');
     expect(adopt('Morning').entries[0]).not.toHaveProperty('sequence');
