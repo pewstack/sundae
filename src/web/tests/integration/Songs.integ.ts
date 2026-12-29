@@ -284,6 +284,7 @@ test.describe('Songs store', () => {
       expect(csv).toContain('"2025-02-02","Light","Acoustic","1","A","Jo"');
       expect(csv).toContain('"54321","Original","Notebook","10","1","0","1"');
       expect(csv).not.toContain(entry.date);
+      expect(await exportUsage(options)).toBe(key);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

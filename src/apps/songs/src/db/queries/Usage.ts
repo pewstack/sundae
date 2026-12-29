@@ -38,8 +38,14 @@ export async function changeUsage(
     if (!chart) {
       return 'invalid';
     }
-    await db.insert(usage).values({ ...change.entry, churchId, version: 1 });
-    return 'ok';
+    // The reader names the row, so a replayed first save must report the clash
+    // rather than raise a unique violation.
+    const [created] = await db
+      .insert(usage)
+      .values({ ...change.entry, churchId, version: 1 })
+      .onConflictDoNothing()
+      .returning({ id: usage.id });
+    return created ? 'ok' : 'conflict';
   }
   const [updated] = await db
     .update(usage)
@@ -133,22 +139,26 @@ export async function exportUsage(options: {
   runtime: AppRuntime;
   organizationId: string;
   churchId: string;
+  userId: string;
   canEdit: boolean;
   query: unknown;
 }) {
-  const { runtime, churchId, organizationId, canEdit } = options;
+  const { runtime, churchId, organizationId, userId, canEdit } = options;
   const parsed = usageQuerySchema.safeParse(options.query);
   if (!canEdit || !parsed.success) {
     return null;
   }
   const rows = await usageRows({ db: runtime.db, churchId, canEdit, query: parsed.data });
+  // Name the report after the editor who asked for it, so each export replaces
+  // that editor's last one. A fresh name every time would leave the church's
+  // prefix growing for as long as anyone runs reports, with no one to clear it.
   const key = buildObjectKey({
     owners: [
       { type: organizationOwnerType, id: organizationId },
       { type: churchOwnerType, id: churchId },
     ],
     resource: songReportResource,
-    name: `${crypto.randomUUID()}.csv`,
+    name: `${userId}.csv`,
   });
   await runtime.storage.put({
     key,
