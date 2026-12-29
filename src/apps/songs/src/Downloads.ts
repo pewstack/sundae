@@ -1,5 +1,6 @@
 import type { Annotation, AnnotationEdit } from './Annotations';
 import type {
+  ChartTarget,
   Collection,
   DownloadManifest,
   DownloadScope,
@@ -87,6 +88,40 @@ export function changed(download: Download, current: DownloadManifest) {
   );
 }
 
+function samePin(chart: ChartTarget, target: ChartTarget) {
+  return (
+    chart.revisionId === target.revisionId &&
+    chart.pin?.collectionId === target.pin?.collectionId &&
+    chart.pin?.entryId === target.pin?.entryId
+  );
+}
+
+function sameItems<T>(previous: T[] | undefined, next: T[] | undefined) {
+  return (
+    previous?.length === next?.length && !next?.some((item, index) => item !== previous?.[index])
+  );
+}
+
+/**
+ * Decides whether reconciling actually moved a download on.
+ *
+ * Everything `reconcile` can withdraw either shortens a list, replaces one of its
+ * members or flips a flag, so a caller never has to name the fields it checks.
+ * @param previous - The download as it was saved.
+ * @param next - The reconciled download.
+ * @returns Whether the reconciled value must replace the saved one.
+ */
+function withdrew(previous: Download, next: Download) {
+  return (
+    previous.conflict !== undefined ||
+    previous.stale !== next.stale ||
+    previous.files.size !== next.files.size ||
+    !sameItems(previous.charts, next.charts) ||
+    !sameItems(previous.annotations, next.annotations) ||
+    !sameItems(previous.pending, next.pending)
+  );
+}
+
 // A download never adopts new content in the background. Drop withdrawn material
 // from storage even when the musician has not requested the new version yet.
 export function reconcile(download: Download, manifest: DownloadManifest): Download {
@@ -95,12 +130,14 @@ export function reconcile(download: Download, manifest: DownloadManifest): Downl
   }
   const revisions = new Set(manifest.revisions);
   const attachments = new Set(manifest.attachments);
+  // Keep each untouched song, edit and mark as it was. Identity is what tells the
+  // caller that nothing here moved on, so a field added below cannot slip past it.
   const charts = download.charts
     .filter((song) => revisions.has(song.revisionId))
-    .map((song) => ({
-      ...song,
-      attachments: song.attachments?.filter((item) => attachments.has(item.id)),
-    }));
+    .map((song) => {
+      const kept = song.attachments?.filter((item) => attachments.has(item.id));
+      return kept?.length === song.attachments?.length ? song : { ...song, attachments: kept };
+    });
   const files = new Map([...download.files].filter(([id]) => attachments.has(id)));
   // Authorize each queued edit against its original publication. A replacement
   // entry can prove access to that revision, but never changes the revision.
@@ -111,7 +148,7 @@ export function reconcile(download: Download, manifest: DownloadManifest): Downl
     if (!target || (mark && mark.kind !== 'note' && !target.pdfs.includes(mark.attachmentId))) {
       return [];
     }
-    return [{ ...edit, chart: target.chart }];
+    return [samePin(edit.chart, target.chart) ? edit : { ...edit, chart: target.chart }];
   });
   const unsynced = new Map(pending?.map((edit) => [edit.token, edit.chart.revisionId]));
   const annotations = download.annotations?.filter(
@@ -122,7 +159,15 @@ export function reconcile(download: Download, manifest: DownloadManifest): Downl
   // The rejected edit may already have been pruned from an older download.
   // Replay surviving edits with their original tokens to identify actual conflicts.
   const { conflict: _legacyConflict, ...saved } = download;
-  return { ...saved, charts, files, annotations, pending, stale: changed(download, manifest) };
+  const next = {
+    ...saved,
+    charts,
+    files,
+    annotations,
+    pending,
+    stale: changed(download, manifest),
+  };
+  return withdrew(download, next) ? next : download;
 }
 
 export function belongsTo(download: Download, scope: DownloadScope) {

@@ -287,6 +287,26 @@ describe(reconcile, () => {
     expect(next.collection).toStrictEqual(collection);
   });
 
+  it('returns the saved download when nothing is withdrawn', () => {
+    const queued = { ...annotated, pending };
+    const targets = { ...manifest, annotationTargets: [{ chart, pdfs: [part.id] }] };
+
+    expect(reconcile(download, manifest)).toBe(download);
+    expect(reconcile(queued, targets)).toBe(queued);
+  });
+
+  it('reports a re-pinned edit even when every list keeps its length', () => {
+    const edit = { ...item, chart, previous: null };
+    const replacement = { ...chart, pin: { ...chart.pin, entryId: 'replacement' } };
+    const next = reconcile(
+      { ...annotated, pending: [edit] },
+      { ...manifest, annotationTargets: [{ chart: replacement, pdfs: [part.id] }] },
+    );
+
+    expect(next.pending).toStrictEqual([{ ...edit, chart: replacement }]);
+    expect(next.annotations).toHaveLength(1);
+  });
+
   it('discards withdrawn files and revisions', () => {
     const next = reconcile(download, { ...manifest, attachments: ['link'] });
 

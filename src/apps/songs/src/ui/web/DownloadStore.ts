@@ -245,15 +245,9 @@ async function recheck(host: DownloadHost, previous: Download) {
     await updateSaved(previous);
     return;
   }
+  // `reconcile` hands back the saved download untouched when nothing was withdrawn.
   const next = reconcile(previous, access);
-  const needsUpdate =
-    previous.conflict !== undefined ||
-    previous.stale !== next.stale ||
-    previous.charts.length !== next.charts.length ||
-    previous.files.size !== next.files.size ||
-    previous.pending?.length !== next.pending?.length ||
-    downloadFiles(previous.charts).length !== downloadFiles(next.charts).length;
-  if (needsUpdate && !(await updateSaved(previous, next))) {
+  if (next !== previous && !(await updateSaved(previous, next))) {
     return;
   }
   await replay(host, next);
@@ -371,21 +365,29 @@ export async function saveDownload(options: {
   if (typeof access === 'string' || changed(download, access)) {
     throw new Error('Collection changed');
   }
-  await transaction('readwrite', (store) => {
-    if (host.account() !== scope.userId) {
-      throw new Error('Account changed');
-    }
-    const existing = store.get(key(scope, id));
-    existing.onsuccess = () => {
-      const current: Download | undefined = existing.result;
-      if (current?.pending?.length) {
-        store.transaction.abort();
-      } else {
-        store.put(current ? withSavedFiles(download, current) : download);
+  // Aborting is how an open transaction refuses the write, and it surfaces as a
+  // generic storage failure. Keep the reason so the caller is not left guessing.
+  let unsynced = false;
+  try {
+    await transaction('readwrite', (store) => {
+      if (host.account() !== scope.userId) {
+        throw new Error('Account changed');
       }
-    };
-    return existing;
-  });
+      const existing = store.get(key(scope, id));
+      existing.onsuccess = () => {
+        const current: Download | undefined = existing.result;
+        if (current?.pending?.length) {
+          unsynced = true;
+          store.transaction.abort();
+        } else {
+          store.put(current ? withSavedFiles(download, current) : download);
+        }
+      };
+      return existing;
+    });
+  } catch (error) {
+    throw unsynced ? new Error('Unsynced edits') : error;
+  }
   notify();
   return { savedAt: download.savedAt, manifest: access };
 }
