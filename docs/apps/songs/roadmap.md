@@ -37,7 +37,7 @@ For the [pilot](./development.md#pilot), use a real church workspace and authori
 
 ### M1. Shared song library {#m1}
 
-Readers can search the church’s library. Editors can publish songs, manage song details, credits and [named arrangements](./features.md#s048), and archive or restore songs. Use [existing church permissions](../../architecture.md#roles-and-permissions) to grant access.
+Readers can search the church’s library. Editors can publish songs, manage song details, credits and [named arrangements](./features.md#s048), and archive or restore songs. Use [existing church permissions](../../architecture/tenancy.md#roles-and-permissions) to grant access.
 
 **Ready when**
 

@@ -41,6 +41,8 @@ export default withMermaid(
           activeMatch: '^/(contributing/|architecture)',
           items: [
             { text: 'Architecture', link: '/architecture' },
+            { text: 'Tenancy', link: '/architecture/tenancy' },
+            { text: 'Object storage', link: '/architecture/storage' },
             { text: 'Design guidelines', link: '/contributing/design-guidelines' },
             { text: 'Adding a product app', link: '/contributing/adding-an-app' },
             { text: 'Adding a client', link: '/contributing/adding-a-client' },
@@ -74,7 +76,16 @@ export default withMermaid(
           text: 'Contributing',
           collapsed: false,
           items: [
-            { text: 'Architecture', link: '/architecture' },
+            {
+              text: 'Architecture',
+              collapsed: false,
+              items: [
+                { text: 'Overview', link: '/architecture' },
+                { text: 'Tenancy', link: '/architecture/tenancy' },
+                { text: 'Object storage', link: '/architecture/storage' },
+                { text: 'Choosing a backend', link: '/architecture/choosing-a-backend' },
+              ],
+            },
             { text: 'Design guidelines', link: '/contributing/design-guidelines' },
             { text: 'Adding a product app', link: '/contributing/adding-an-app' },
             { text: 'Adding a client', link: '/contributing/adding-a-client' },
