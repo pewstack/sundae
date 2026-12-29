@@ -17,7 +17,7 @@ Start each independent change from the latest `main`. Land the privacy filters b
 
 - [ ] **04 · 1.0 Foundation** — `feat/planner-1.0-foundation` [#108](https://github.com/pewstack/sundae/pull/108)\
   Register Planner, add church time zones, service types and permissions, and verify tenant isolation. Include the [migration sequence](../docs/self-hosting.md#planner-migration), fresh installs and upgrade tests. Check which previously unshared edits become visible to readers after `0005`.
-- [ ] **05 · 1.1 Services** — `feat/planner-1.1-services`\
+- [ ] **05 · 1.1 Services** — `feat/planner-1.1-services` [#109](https://github.com/pewstack/sundae/pull/109)\
   Create, edit, browse and archive dated services in list and calendar views. Verify that the same link shows the latest saved plan and stale edits cannot overwrite it.
 - [ ] **06 · 1.2 Orders** — `feat/planner-1.2-orders`\
   Edit, reorder, time and print service items. Protect unsaved edits when navigation or a failed save interrupts the editor.
