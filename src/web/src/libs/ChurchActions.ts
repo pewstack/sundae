@@ -6,6 +6,7 @@ import {
   findChurchAccess,
   getChurchPreferences,
   setChurchApp,
+  setChurchTimezone,
   updateChurch,
 } from '@sundae/app-churches/queries';
 import { churchLogoKey } from '@sundae/app-churches/storage';
@@ -153,6 +154,17 @@ export async function updateChurchAction(
   await discardLogo(replaced);
   revalidateDashboard();
   return {};
+}
+
+export async function setChurchTimezoneAction(target: ChurchTarget, timezone: string) {
+  const church = await requireChurchWrite(target, 'churches.settings');
+  await setChurchTimezone({
+    db,
+    organizationId: church.organizationId,
+    churchId: church.id,
+    timezone,
+  });
+  revalidateDashboard();
 }
 
 export async function setChurchAppAction(

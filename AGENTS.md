@@ -19,7 +19,7 @@ pnpm workspaces monorepo. All source lives under `src/`; the root holds configur
 - `settings.apps` lists optional apps only: a `required` app is offered whether or not it is named.
 
 ## Apps
-An app is a package that owns one domain. Platform apps (users, organizations, churches) set `required` and always run; product apps (counter, People, Services, …) a deployment can run or leave out.
+An app is a package that owns one domain. Platform apps (users, organizations, churches) set `required` and always run; product apps (counter, Songs, Planner, …) a deployment can run or leave out.
 - An app owns its tables (`src/db/schema/<Table>.ts`, one per file, re-exported from `src/db/index.ts`), its queries (`src/db/queries/`, exported as `./queries`), contracts (`src/contracts/`, exported as `./contracts`), validations, translations and UI. It never imports from `src/web/`.
 - An app depends on neither `next` nor `next-intl`; `src/apps/**` is linted against both. Translate with `use-intl`, and return a `PageMetadata` from `@sundae/libs/registry` instead of Next's `Metadata`.
 - Name table exports `<thing>Table`. No schema is bound to the connection: query with `db.select()`, never `db.query.<table>`.

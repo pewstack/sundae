@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isObjectKeySegment } from './ObjectKey';
 import type { ObjectStorage, StoredObject } from './ObjectStorage';
@@ -22,7 +22,10 @@ const toPath = (options: { directory: string; folder: string; key: string }) => 
   return file;
 };
 
-const writeThrough = async (file: string, body: Uint8Array | string) => {
+const writeThrough = async (
+  file: string,
+  body: Uint8Array | string | AsyncIterable<Uint8Array>,
+) => {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, body);
 };
@@ -56,16 +59,20 @@ export const createFileStorage = (options: { directory: string }): ObjectStorage
 
   return {
     put: async (write) => {
-      await writeThrough(objectPath(write.key), write.body);
+      const { body } = write;
+      await writeThrough(
+        objectPath(write.key),
+        typeof body === 'object' && 'chunks' in body ? body.chunks : body,
+      );
       await writeThrough(
         metadataPath(write.key),
         JSON.stringify({ contentType: write.contentType }),
       );
     },
 
-    get: async (key): Promise<StoredObject | undefined> => {
-      const bytes = await readFile(objectPath(key)).catch(() => null);
-      if (!bytes) {
+    get: async (key, range): Promise<StoredObject | undefined> => {
+      const file = await open(objectPath(key), 'r').catch(() => null);
+      if (!file) {
         return undefined;
       }
 
@@ -73,15 +80,25 @@ export const createFileStorage = (options: { directory: string }): ObjectStorage
         .then((value) => JSON.parse(value) as unknown)
         .catch(() => null);
 
+      const { size } = await file.stat();
+      const stream = file.createReadStream(range);
+      const iterator: AsyncIterator<Uint8Array> = stream.iterator();
       return {
         body: new ReadableStream<Uint8Array>({
-          start: (controller) => {
-            controller.enqueue(new Uint8Array(bytes));
-            controller.close();
+          async pull(controller) {
+            const next = await iterator.next();
+            if (next.done) {
+              controller.close();
+            } else {
+              controller.enqueue(next.value);
+            }
+          },
+          cancel() {
+            stream.destroy();
           },
         }),
         contentType: readContentType(metadata),
-        size: bytes.byteLength,
+        size: range ? Math.min(size, range.end + 1) - range.start : size,
       };
     },
 

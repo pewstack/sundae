@@ -29,6 +29,7 @@ jobs:
               - 'src/**'
               - '.storybook/**'
               - 'docs/brand/first-light/**'
+              - 'migrations/**'
               - 'scripts/**'
               - '*.config.ts'
               - 'tsconfig*.json'
@@ -102,6 +103,28 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check optional email settings in production Compose files
+        env:
+          NEXT_PUBLIC_APP_URL: https://app.example.org
+          BETTER_AUTH_SECRET: compose-config-only-0123456789abcdef
+          POSTGRES_USER: example
+          POSTGRES_PASSWORD: example
+          POSTGRES_DB: example
+          POSTGRES_HOST: postgres
+          S3_STORAGE_ENDPOINT: http://storage:8333
+          S3_STORAGE_ACCESS_KEY_ID: example
+          S3_STORAGE_SECRET_ACCESS_KEY: example
+        run: |
+          for file in docker-compose.prod-{full,slim}.yml; do
+            docker compose -f "$file" config --format json |
+              jq -e '.services.web.environment | (.RESEND_API_KEY // "") == "" and (.EMAIL_FROM // "") == ""'
+            RESEND_API_KEY=sample-mail-key EMAIL_FROM=planner@example.org \
+              docker compose -f "$file" --profile '*' config --format json |
+              jq -e '.services.web.environment.RESEND_API_KEY == "sample-mail-key" and
+                     .services.web.environment.EMAIL_FROM == "planner@example.org" and
+                     (del(.services.web.environment.RESEND_API_KEY) | tostring | contains("sample-mail-key") | not)'
+          done
 
       - if: needs.changes.outputs.code == 'true'
         name: Linter
@@ -184,6 +207,35 @@ jobs:
           git commit --message "chore: coverage badge for ${GITHUB_SHA}"
           git push --force origin badges
 
+  postgres:
+    name: Database integrations, migrations and concurrency
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up project
+        uses: ./.github/actions/setup-project
+
+      # Only installation needs sudo. The runner user owns the temporary database servers.
+      - name: Install PostgreSQL server tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+
+      - name: Run database tests and reject skips
+        working-directory: src/web
+        run: |
+          pnpm exec playwright test -c playwright.postgres.config.ts
+          jq -e '.stats | if .expected > 0 and .skipped == 0 then .
+            else error("Database tests must all run: \(.)") end' test-results/postgres.json
+
   e2e:
     name: E2E shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
@@ -215,7 +267,7 @@ jobs:
           args: sh -c "cd src/web && HOME=/root ../../node_modules/.bin/playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}" # Set HOME to /root to avoid Playwright error with Firebox
         env:
           BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
-          # Adds the firefox project on top of chromium, halving the work a pull
+          # Adds the firefox project on top of chromium, halving the browser work a pull
           # request does while still covering both browsers on the merge commit.
           E2E_ALL_BROWSERS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
@@ -227,21 +279,22 @@ jobs:
           path: src/web/test-results/
           retention-days: 7
 
-  # Single status check standing in for the whole sharded matrix. "Protect main"
+  # Single status check covering the browser shards and PostgreSQL. "Protect main"
   # requires the "Run E2E tests" context, which the shards cannot carry now that
   # the shard number is part of their name.
   e2e-result:
     name: Run E2E tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [e2e]
+    needs: [changes, e2e, postgres]
     if: always()
     permissions:
       contents: read
 
     steps:
-      - name: Fail when a shard failed
-        # A skipped matrix reports "skipped", leaving this check green the same
-        # way the unsharded job was skipped when the build found no code changes.
-        if: needs.e2e.result == 'failure' || needs.e2e.result == 'cancelled'
+      - name: Require both test jobs for code changes
+        if: >-
+          needs.changes.result != 'success' ||
+          (needs.changes.outputs.code == 'true' &&
+          (needs.e2e.result != 'success' || needs.postgres.result != 'success'))
         run: exit 1

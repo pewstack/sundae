@@ -1,14 +1,6 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { migrateStore } from './StoreFixture';
 
-export async function initializeSongs(execute: (sql: string) => Promise<unknown>) {
-  const folder = new URL('../../../../migrations/', import.meta.url);
-  const contents = await readdir(folder);
-  const files = contents.filter((file) => file.endsWith('.sql')).toSorted();
-  const sources = await Promise.all(
-    files.map(async (file) => await readFile(new URL(file, folder), 'utf-8')),
-  );
-  await execute(sources.join('\n'));
-  await execute(`
+export const songsSeed = `
     INSERT INTO "user" (id, name, email) VALUES
       ('editor', 'Sam', 'sam@example.com'), ('reader', 'Jo', 'jo@example.com'),
       ('musician', 'Alex', 'alex@example.com');
@@ -27,5 +19,9 @@ export async function initializeSongs(execute: (sql: string) => Promise<unknown>
       ('north-editor', 'north', 'editor', '{"songs.library":["read","write"]}');
     INSERT INTO church_app (id, church_id, app_id, enabled) VALUES
       ('songs-north', 'north', 'songs', true), ('songs-south', 'south', 'songs', true);
-  `);
+  `;
+
+export async function initializeSongs(execute: (sql: string) => Promise<unknown>) {
+  await migrateStore(execute);
+  await execute(songsSeed);
 }

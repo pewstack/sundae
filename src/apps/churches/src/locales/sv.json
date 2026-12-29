@@ -11,6 +11,8 @@
     "name_label": "Namn",
     "error_name_required": "Ange ett namn",
     "create_button": "Lägg till församling",
+    "timezone": "Församlingens tidszon",
+    "save_timezone": "Spara tidszon",
     "apps_heading": "Appar",
     "apps_description": "Varje församling kör sina egna appar.",
     "enable_button": "Aktivera",

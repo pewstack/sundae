@@ -6,6 +6,7 @@ import { cn } from '@sundae/design-system/lib/utils';
 import { CaseSensitiveIcon, MinusIcon, PlusIcon } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { Key } from '../../Chart';
+import { shapesFor } from '../../Chart';
 import type { PreferenceEdit, Preferences } from '../../contracts';
 import { KeySelect } from './Chart';
 
@@ -126,5 +127,15 @@ export function PersonalControls(
       )}
       {props.children}
     </div>
+  );
+}
+
+export function PerformancePart(props: { performanceKey: Key; capo: number }) {
+  const t = useTranslations('Songs');
+  const { performanceKey: key, capo } = props;
+  return (
+    <p className="text-label text-primary">
+      {t('part', { shapes: shapesFor(key, capo), capo, key })}
+    </p>
   );
 }

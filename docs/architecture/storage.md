@@ -20,17 +20,20 @@ Every object is filed under what owns it, outermost owner first:
 ```
 org/<organizationId>/logo/<digest>.webp
 org/<organizationId>/church/<churchId>/logo/<digest>.webp
+org/<organizationId>/church/<churchId>/planner-media/<fileId>
 ```
 
 `buildObjectKey` and `parseObjectKey` in `@sundae/libs/storage/keys` are the only way keys are written and read. That subpath carries no driver, so a browser bundle can import it; `@sundae/libs/storage` reaches for the filesystem and is server-only.
 
-Putting the ownership chain in front does three things. A bucket policy can grant a tenant `org/<id>/*` and nothing beside it, which is why the organization comes first and never anywhere else. A reader can authorize an object from its key alone, without knowing which app wrote it. And a chain the parser does not recognise is refused, so a new kind of owner opts in rather than leaking by default.
+A bucket policy can grant a tenant access to `org/<id>/*` alone. The application uses the ownership chain to identify the tenant and the resource segment to choose the access rules. It refuses unknown ownership chains.
 
-The file name is a digest of the contents. Saving the same picture twice reuses one object, a replacement never lands on the key the old one held, and the object can be cached indefinitely because it can never change.
+A logo’s file name is a digest of the contents. Saving the same picture twice reuses one object, a replacement never lands on the key the old one held, and the object can be cached indefinitely because it can never change.
 
 ## Who may read an object
 
-`canReadObject` in `src/web/src/libs/StorageAccess.ts` answers in two halves.
+Planner uses a fresh ID for every file version. The storage route sends `planner-media` reads to `servePlannerMedia`, which checks the ownership chain, session, current membership and permissions on every request. For plan readers, the exact version must be attached to the current service type, plan or order item. Position restrictions also require a pending or accepted request, current eligibility and a matching service time. Keeping the URL grants no extra access. Full reads and single byte ranges use private, no-store responses. The file and S3 drivers support streamed uploads and bounded reads.
+
+For logos, `canReadObject` in `src/web/src/libs/StorageAccess.ts` answers in two halves.
 
 The ownership chain comes first and is the same for every object: the reader must be a member of the organization the key names, and must be able to reach the church when the chain names one. That half needs no knowledge of what the object is.
 

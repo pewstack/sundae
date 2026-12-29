@@ -3,12 +3,13 @@ import { getSessionCookie } from 'better-auth/cookies';
 import createMiddleware from 'next-intl/middleware';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { exceedsActionLimit } from './libs/ActionBody';
 import { isDashboardPath } from './libs/DashboardPaths';
 import { routing } from './libs/I18nRouting';
 
 const handleI18nRouting = createMiddleware(routing);
 
-export default function proxy(request: NextRequest) {
+export default async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const locale = routing.locales.find(
     (item) => pathname === `/${item}` || pathname.startsWith(`/${item}/`),
@@ -26,6 +27,15 @@ export default function proxy(request: NextRequest) {
     }
     // Preserve the link even when the session cookie has expired on the server.
     request.headers.set('x-dashboard-path', path + search);
+  }
+
+  // Next configures one limit for all actions. Only the plan editor needs more than 1 MiB.
+  if (request.method === 'POST') {
+    const planner =
+      sundaeConfig.settings.apps.includes('planner') && /^\/[^/]+\/[^/]+\/planner\/?$/u.test(path);
+    if (await exceedsActionLimit(request, { planner })) {
+      return new NextResponse(null, { status: 413 });
+    }
   }
 
   // The sign-up page verifies the invitation against the database.

@@ -49,6 +49,26 @@ export async function getDashboardMenu(context: DashboardContext) {
     throw new Error('The required Organization workspace is missing');
   }
 
+  // Compare weeks is a Services tab. Its existing destination remains searchable and pinnable.
+  function plannerGroup(id: string) {
+    switch (id) {
+      case 'overview': {
+        return null;
+      }
+      case 'my-schedule': {
+        return t('DashboardLayout.personal_group');
+      }
+      case 'teams':
+      case 'templates':
+      case 'service-types': {
+        return t('DashboardLayout.setup_group');
+      }
+      default: {
+        return t('DashboardLayout.planning_group');
+      }
+    }
+  }
+
   const apps: WorkspaceApp[] = products.map((app) => ({
     id: app.id,
     path: churchPath(churchRoot, app.path),
@@ -58,6 +78,7 @@ export async function getDashboardMenu(context: DashboardContext) {
     sections: app.sections.map((section) => ({
       // Pins use the stable manifest path, even when a workspace slug changes.
       pinId: section.path,
+      sidebarGroup: app.id === 'planner' ? plannerGroup(section.id) : undefined,
       path: churchPath(churchRoot, section.path),
       name: t(section.labelTransKey),
       icon: section.icon ?? app.appearance?.icon,

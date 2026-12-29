@@ -11,7 +11,7 @@ import {
 import { useId, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import type { Key } from '../../Chart';
-import { shapesFor, transposeChart } from '../../Chart';
+import { shapesFor } from '../../Chart';
 import type {
   ChartTarget,
   Collection,
@@ -23,7 +23,7 @@ import type {
   SongsChange,
   SongsNavigation,
 } from '../../contracts';
-import { Chart, Cover } from './Chart';
+import { Cover, PerformanceChart } from './Chart';
 import { PersonalControls } from './PersonalControls';
 import { ExportChart, PrintChart } from './PrintChart';
 import { ArchiveSong, CopyLink, Credits } from './SongActions';
@@ -347,7 +347,6 @@ export function SongDetail(props: DetailProps) {
   const extras = song && props.renderExtras?.(song, key);
   const { chords, large, capos } = props.preferences;
   const capo = capos[id] ?? 0;
-  const shapes = shapesFor(key, capo);
 
   async function saveKey() {
     setSaving(true);
@@ -451,8 +450,10 @@ export function SongDetail(props: DetailProps) {
                 />
               )}
             </DisplaySettings>
-            <Chart
-              chart={transposeChart(song.chart, { from: song.key, to: shapes })}
+            <PerformanceChart
+              song={song}
+              performanceKey={key}
+              capo={capo}
               chords={chords}
               large={large}
               library={inLibrary}

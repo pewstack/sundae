@@ -20,12 +20,12 @@ export type ObjectStorage = {
   /** Writes an object, replacing whatever the key held before. */
   put: (options: {
     key: string;
-    body: Uint8Array | string;
+    body: Uint8Array | string | { chunks: AsyncIterable<Uint8Array>; size: number };
     contentType?: string;
     cacheControl?: string;
   }) => Promise<void>;
   /** Reads an object, or resolves `undefined` when the key holds nothing. */
-  get: (key: string) => Promise<StoredObject | undefined>;
+  get: (key: string, range?: { start: number; end: number }) => Promise<StoredObject | undefined>;
   /** Deletes an object; deleting a key that holds nothing is not an error. */
   remove: (key: string) => Promise<void>;
 };

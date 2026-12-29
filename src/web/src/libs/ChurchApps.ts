@@ -1,11 +1,13 @@
 import { readChurchApps } from '@sundae/app-churches/queries';
 import { permissionsForChurchRole } from '@sundae/app-churches/roles';
+import { readRestriction } from '@sundae/app-planner/queries';
 import { allows, resolveEnabledApps } from '@sundae/libs/registry';
 import { cache } from 'react';
 import { getChurchInOrganization } from '@/libs/ActiveChurch';
 import { appCatalog, canAccessPublicApp, navigationFor } from '@/libs/Apps';
 import { resolveDashboardApps } from '@/libs/DashboardNavigation';
 import { db } from '@/libs/DB';
+import { getSession } from './Auth';
 
 const getChurchApps = cache(async (churchId: string) => {
   const enabledIds = await readChurchApps({ db, churchId });
@@ -46,7 +48,20 @@ export async function getDashboardApps(church: Church | null) {
     return [];
   }
   const { apps, permissions } = await churchContext(church);
-  return resolveDashboardApps({ apps, permissions, navigationFor, canAccessPublicApp });
+  const session =
+    church.role !== 'admin' && permissions['planner.plans']?.includes('read')
+      ? await getSession()
+      : null;
+  const restriction = session
+    ? await readRestriction({ db, churchId: church.id, userId: session.user.id })
+    : undefined;
+  return resolveDashboardApps({
+    apps,
+    permissions,
+    navigationFor,
+    canAccessPublicApp,
+    restriction,
+  });
 }
 
 /**

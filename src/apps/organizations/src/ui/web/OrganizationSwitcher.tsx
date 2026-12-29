@@ -32,8 +32,7 @@ type Choice = { create: true } | { id: string };
 export function OrganizationSwitcher(props: {
   organizations: OrganizationSummary[];
   active?: OrganizationSummary;
-  /** Checked when a switch is requested, not at render time. */
-  dirty: () => boolean;
+  requestSwitch: (proceed: () => Promise<void>, confirm: () => void) => Promise<void>;
   disabled: boolean;
   setActive: OrganizationActions['setActive'];
   onCreate: () => void;
@@ -60,11 +59,14 @@ export function OrganizationSwitcher(props: {
   }
 
   async function request(next: Choice) {
-    if (props.dirty()) {
-      setChoice(next);
-      return;
-    }
-    await select(next);
+    await props.requestSwitch(
+      async () => {
+        await select(next);
+      },
+      () => {
+        setChoice(next);
+      },
+    );
   }
 
   return (

@@ -133,7 +133,12 @@ export function useDashboardHistory() {
   useLayoutEffect(() => {
     const visit = restored?.route === route ? restored : undefined;
     const element = content.current;
-    if (element) {
+    // A child layout effect may already have scrolled its focused row into view.
+    // Only an explicit history position takes precedence over that scroll.
+    if (
+      element &&
+      (visit?.top !== undefined || !element.querySelector('[data-preserve-workspace-scroll]:focus'))
+    ) {
       element.scrollTop = visit?.top ?? 0;
     }
     const stop =

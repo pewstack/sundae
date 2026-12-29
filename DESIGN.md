@@ -41,6 +41,7 @@ Choose a palette in the [app definition](src/libs/src/registry/AppDefinition.ts)
 | Churches | Amber |
 | Counter | Pine |
 | Songs | Rose |
+| Planner | Pine |
 
 - Use the host workspace’s palette throughout its sections. Churches and Users inside Organization stay blue. Account settings use the Users palette.
 - Use [semantic tokens](src/design-system/src/theme.css) for the frame, wordmark, headings, actions, selection, fields and focus rings. Keep the content sheet white in day mode. Preserve status colors and the gold cherry.

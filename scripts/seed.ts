@@ -1,11 +1,9 @@
 /**
- * Populates a migrated database with a repeatable scenario: a sample editor
- * and a sample read-only account, their organization and church, and a bit of
- * data in whichever optional apps this deployment offers.
+ * Populates a migrated database with two sample accounts, their organization,
+ * two churches and data in the optional apps this deployment offers.
  *
- * Never wired into `db:migrate`, `build` or either Docker entrypoint, so
- * nothing runs this on its own — the `NODE_ENV` check below is a second guard
- * against pointing it at a production database by hand.
+ * The development Docker entrypoint runs this when DEMO_MODE is true.
+ * Public demos use scripts/demo-reset.ts to rebuild the same scenario.
  */
 import process from 'node:process';
 import { sampleAccountPassword } from '@sundae/app-users/seed';

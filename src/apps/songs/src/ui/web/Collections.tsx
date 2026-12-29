@@ -224,8 +224,8 @@ export function CollectionPicker(props: {
   );
 }
 
-function SongPicker(props: {
-  collection: Collection;
+export function SongPicker(props: {
+  hint: string;
   pending?: string;
   onAdd: (song: SongSummary) => void;
 }) {
@@ -238,10 +238,9 @@ function SongPicker(props: {
     <>
       <DialogHeader>
         <DialogTitle>{t('add_song')}</DialogTitle>
-        <DialogDescription>
-          {t('add_song_hint', { title: props.collection.title })}
-        </DialogDescription>
+        <DialogDescription>{props.hint}</DialogDescription>
       </DialogHeader>
+      {response === null && <p role="alert">{t('unavailable')}</p>}
       {results?.empty ? (
         <p>{t('collection_library_empty')}</p>
       ) : (
@@ -255,37 +254,35 @@ function SongPicker(props: {
             }}
           />
           <div className="grid max-h-[45dvh] min-w-0 content-start gap-1 overflow-y-auto p-1">
-            {results?.items.length ? (
-              results.items.map(({ song, snippet }) => (
-                <Button
-                  key={song.id}
-                  variant="ghost"
-                  className="min-w-0 justify-start gap-3 p-3 text-start"
-                  loading={props.pending === song.id}
-                  disabled={Boolean(props.pending)}
-                  onClick={() => {
-                    props.onAdd(song);
-                  }}
-                >
-                  <span className="grid min-w-0 flex-1 gap-1">
-                    <span className="text-heading-4 text-foreground">{song.title}</span>
-                    <span className="text-body-sm font-normal">
-                      {t('arrangement_revision', {
-                        name: song.arrangement,
-                        revision: song.revision,
-                      })}
+            {results?.items.length
+              ? results.items.map(({ song, snippet }) => (
+                  <Button
+                    key={song.id}
+                    variant="ghost"
+                    className="min-w-0 justify-start gap-3 p-3 text-start"
+                    loading={props.pending === song.id}
+                    disabled={Boolean(props.pending)}
+                    onClick={() => {
+                      props.onAdd(song);
+                    }}
+                  >
+                    <span className="grid min-w-0 flex-1 gap-1">
+                      <span className="text-heading-4 text-foreground">{song.title}</span>
+                      <span className="text-body-sm font-normal">
+                        {t('arrangement_revision', {
+                          name: song.arrangement,
+                          revision: song.revision,
+                        })}
+                      </span>
+                      {snippet && <span className="line-clamp-2 text-caption">{snippet}</span>}
                     </span>
-                    {snippet && <span className="line-clamp-2 text-caption">{snippet}</span>}
-                  </span>
-                  <Badge variant="outline" className="shrink-0">
-                    {song.key}
-                  </Badge>
-                  <PlusIcon aria-hidden="true" />
-                </Button>
-              ))
-            ) : (
-              <output>{t(results ? 'no_results' : 'loading')}</output>
-            )}
+                    <Badge variant="outline" className="shrink-0">
+                      {song.key}
+                    </Badge>
+                    <PlusIcon aria-hidden="true" />
+                  </Button>
+                ))
+              : response !== null && <output>{t(results ? 'no_results' : 'loading')}</output>}
           </div>
           {(page > 0 || results?.hasNext) && (
             <div className="flex justify-between gap-2">
@@ -347,7 +344,11 @@ export function AddSong(props: { collection: Collection; onSave: SaveCollection 
         </Button>
       </DialogTrigger>
       <DialogContent data-private="">
-        <SongPicker collection={props.collection} pending={pending} onAdd={add} />
+        <SongPicker
+          hint={t('add_song_hint', { title: props.collection.title })}
+          pending={pending}
+          onAdd={add}
+        />
       </DialogContent>
     </Dialog>
   );

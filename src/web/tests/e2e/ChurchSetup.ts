@@ -1,7 +1,6 @@
-import { faker } from '@faker-js/faker';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { createFirstOrganization, signUp } from './Onboarding';
+import { createFirstOrganization, exampleEmail, signUp } from './Onboarding';
 
 // Creating another organization while already signed in goes through the
 // avatar menu and the onboarding flow, not an inline dialog.
@@ -15,7 +14,7 @@ export const createOrganization = async (page: Page, name?: string) => {
   return await createFirstOrganization(page, name);
 };
 
-export const signUpAndCreateOrganization = async (page: Page, email = faker.internet.email()) => {
+export const signUpAndCreateOrganization = async (page: Page, email = exampleEmail()) => {
   await signUp(page, { name: 'Owner', email });
   return await createFirstOrganization(page);
 };
@@ -24,6 +23,22 @@ export const signUpAndCreateOrganization = async (page: Page, email = faker.inte
 export const openChurches = async (page: Page) => {
   await page.getByRole('link', { name: 'Churches' }).click();
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+\/churches$/u);
+};
+
+// A church is managed from its organization, so its URL names no other church.
+export const openDetails = async (page: Page, name: string) => {
+  await page.getByRole('link', { name, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/acme-[a-z0-9]+\/churches\/[^/]+$/u);
+};
+
+export const openChurchMemberRole = async (page: Page, name: string) => {
+  await openDetails(page, name);
+  const permissions = page.getByRole('link', { name: 'Roles & permissions' });
+  await expect(permissions).toHaveAttribute('href', `${new URL(page.url()).pathname}/permissions`);
+  await permissions.click();
+  await page.getByRole('tab', { name: 'Member', exact: true }).click();
+  return page.getByRole('tabpanel', { name: 'member' });
 };
 
 export const addChurch = async (page: Page, name: string) => {
@@ -44,8 +59,7 @@ export const joinOrganization = async (options: {
   role: string;
 }) => {
   const origin = { Origin: options.baseURL ?? '' };
-  // `faker` draws addresses from a small pool, and these tests run in parallel
-  const email = `${faker.string.alphanumeric(16).toLowerCase()}@example.com`;
+  const email = exampleEmail();
 
   await signUp(options.page, { name: 'Guest', email });
 

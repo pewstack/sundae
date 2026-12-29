@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -29,6 +30,8 @@ export const createS3Storage = (options: {
 }): ObjectStorage => {
   const client = new S3Client({
     endpoint: options.endpoint,
+    // Preserve the known content length for streaming uploads on compatible gateways.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
     region: options.region,
     credentials: {
       accessKeyId: options.accessKeyId,
@@ -39,20 +42,31 @@ export const createS3Storage = (options: {
 
   return {
     async put(putOptions) {
+      const { body } = putOptions;
+      const content =
+        typeof body === 'object' && 'chunks' in body
+          ? { Body: Readable.from(body.chunks, { objectMode: false }), ContentLength: body.size }
+          : { Body: body };
       await client.send(
         new PutObjectCommand({
           Bucket: options.bucket,
           Key: putOptions.key,
-          Body: putOptions.body,
+          ...content,
           ContentType: putOptions.contentType,
           CacheControl: putOptions.cacheControl,
         }),
       );
     },
 
-    async get(key) {
+    async get(key, range) {
       const response = await client
-        .send(new GetObjectCommand({ Bucket: options.bucket, Key: key }))
+        .send(
+          new GetObjectCommand({
+            Bucket: options.bucket,
+            Key: key,
+            Range: range && `bytes=${range.start}-${range.end}`,
+          }),
+        )
         .catch((error: unknown) => {
           if (error instanceof NoSuchKey) {
             return null;

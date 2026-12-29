@@ -13,6 +13,20 @@ export const Env = createEnv({
     BETTER_AUTH_SECRET: isProduction ? z.string().min(32) : z.string().min(32).optional(),
     DATABASE_URL: z.string().min(1),
     DATABASE_POOL_MAX: z.coerce.number().int().positive().optional(),
+    RESEND_API_KEY: z.string().trim().optional(),
+    PLANNER_JOB_SECRET: z.string().min(32).or(z.literal('')).optional(),
+    PLANNER_PUSH_PUBLIC_KEY: z
+      .string()
+      .regex(/^[\w-]{87}$/u)
+      .or(z.literal(''))
+      .optional(),
+    PLANNER_PUSH_PRIVATE_KEY: z
+      .string()
+      .regex(/^[\w-]{43}$/u)
+      .or(z.literal(''))
+      .optional(),
+    PLANNER_PUSH_CONTACT: z.email().or(z.literal('')).optional(),
+    EMAIL_FROM: z.email().or(z.literal('')).optional(),
     // Lets the end-to-end suite sign up many users in quick succession
     AUTH_RATE_LIMIT_DISABLED: z.stringbool().default(false),
     // Where uploaded files go: a bucket, or a directory on this machine
@@ -51,6 +65,12 @@ export const Env = createEnv({
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
     DATABASE_URL: process.env.DATABASE_URL,
     DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX,
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    PLANNER_JOB_SECRET: process.env.PLANNER_JOB_SECRET,
+    PLANNER_PUSH_PUBLIC_KEY: process.env.PLANNER_PUSH_PUBLIC_KEY,
+    PLANNER_PUSH_PRIVATE_KEY: process.env.PLANNER_PUSH_PRIVATE_KEY,
+    PLANNER_PUSH_CONTACT: process.env.PLANNER_PUSH_CONTACT,
+    EMAIL_FROM: process.env.EMAIL_FROM,
     AUTH_RATE_LIMIT_DISABLED: process.env.AUTH_RATE_LIMIT_DISABLED,
     STORAGE_DRIVER: process.env.STORAGE_DRIVER,
     FILE_STORAGE_DIRECTORY: process.env.FILE_STORAGE_DIRECTORY,

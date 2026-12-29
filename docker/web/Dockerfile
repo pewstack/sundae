@@ -24,6 +24,7 @@ COPY src/design-system/package.json ./src/design-system/
 COPY src/apps/churches/package.json ./src/apps/churches/
 COPY src/apps/counter/package.json ./src/apps/counter/
 COPY src/apps/organizations/package.json ./src/apps/organizations/
+COPY src/apps/planner/package.json ./src/apps/planner/
 COPY src/apps/songs/package.json ./src/apps/songs/
 COPY src/apps/users/package.json ./src/apps/users/
 
@@ -35,8 +36,7 @@ FROM base AS development
 # so a store in the image layer would make pnpm rebuild `node_modules` on every
 # start; this way the first install primes the volume and later ones are a no-op.
 ENV npm_config_store_dir=/app/node_modules/.pnpm-store
-COPY docker/web/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY --chmod=755 docker/web/entrypoint.sh /usr/local/bin/entrypoint.sh
 EXPOSE 3000
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
@@ -90,8 +90,7 @@ RUN npm install --prefix /app/.migrate drizzle-kit@0.31.11 drizzle-orm@0.45.4 pg
 COPY --from=builder --chown=node:node /app/migrations ./.migrate/migrations
 COPY --from=builder --chown=node:node /app/drizzle.config.ts ./.migrate/drizzle.config.ts
 COPY --chown=node:node docker/web/migrate.mjs ./.migrate/migrate.mjs
-COPY docker/web/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
-RUN chmod +x /usr/local/bin/entrypoint.prod.sh
+COPY --chmod=755 docker/web/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
 # Where `STORAGE_DRIVER=file` writes. Created here and owned by the user the
 # server runs as, so a named volume mounted over it inherits that ownership
 # instead of arriving as root's.

@@ -2,6 +2,7 @@
 
 import { OrganizationSwitcher } from '@sundae/app-organizations/ui/web';
 import { authClient } from '@/libs/AuthClient';
+import { requestWorkspaceSwitch } from '@/libs/GuardedNavigation';
 import { useRouter } from '@/libs/I18nNavigation';
 import { selectOrganizationAction } from '@/libs/OrganizationActions';
 
@@ -19,9 +20,7 @@ export function OrganizationSwitch(props: { organizationId: string | null }) {
     <OrganizationSwitcher
       organizations={organizations ?? []}
       active={active}
-      dirty={() =>
-        Boolean(document.querySelector('[data-slot="workspace-content"] [data-unsaved="true"]'))
-      }
+      requestSwitch={requestWorkspaceSwitch}
       disabled={isPending}
       setActive={setActive}
       onCreate={() => {

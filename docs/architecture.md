@@ -14,6 +14,8 @@ src/
     organizations/   # platform app: @sundae/app-organizations
     churches/        # platform app: @sundae/app-churches
     counter/         # product app:  @sundae/app-counter
+    songs/           # product app:  @sundae/app-songs
+    planner/         # product app:  @sundae/app-planner
   libs/              # framework: app registry, db, logger and storage factories, navigation and config contracts
   design-system/     # First Light theme, web components and Storybook examples
 ```
@@ -119,7 +121,7 @@ A second client adds `src/ui/native/` beside the web renderer rather than bendin
 export const sundaeConfig: SundaeConfig = {
   name: 'Sundae',
   i18n: { locales: ['en', 'fr', 'sv', 'ru'], defaultLocale: 'en' },
-  settings: { allowSignup: true, apps: ['counter'] },
+  settings: { allowSignup: true, apps: ['counter', 'songs', 'planner'] },
 };
 ```
 
@@ -127,7 +129,7 @@ It is read at **build time**, so changing it takes a rebuild. Clients import it 
 
 The web server builds its catalog in `instrumentation.ts`, so it refuses to boot when `settings.apps` names an app no installed package provides.
 
-`allowSignup: false` closes self-service registration in three places at once: the sign-in page drops its sign-up button, the proxy sends `/sign-up` back to `/sign-in`, and the `guardSignUp` hook in `src/web/src/libs/Auth.ts` refuses the Better Auth endpoint.
+`allowSignup: false` closes self-service registration in three places at once: the sign-in page drops its sign-up button, the proxy sends `/sign-up` back to `/sign-in`, and the `guardAuthRequest` hook in `src/web/src/libs/Auth.ts` refuses the Better Auth endpoint.
 
 An invitation is the exception, since accepting one needs an account. Whatever the setting says, `/accept-invitation/<id>` sends a visitor without a session to `/sign-up?invitation=<id>` when the invited address has no account yet, and to `/sign-in?invitation=<id>` when it has one. The sign-up endpoint admits the request while that invitation is still open and was sent to the address being registered. That address is the only one the form will create; everything else stays closed.
 
@@ -139,4 +141,4 @@ Every table belongs to an app package, one file per table under `src/apps/<name>
 
 No schema is bound to the connection, so the relational query API (`db.query.<table>`) is unavailable everywhere. Stores pass the tables they own to `db.select()` and the rest of the query builder.
 
-`DATABASE_POOL_MAX` optionally limits the number of database connections per web server process. Playwright sets it to `1` because PGlite shares one PostgreSQL session across clients, which lets browser tests run in parallel while the pool queues their queries.
+`DATABASE_POOL_MAX` optionally limits the number of database connections per web server process. In development, connections to localhost or a loopback address default to `1`. Playwright sets the same limit explicitly. PGlite shares one PostgreSQL session across clients, so the pool queues concurrent queries. If you run PostgreSQL on localhost, set `DATABASE_POOL_MAX` to override this default.

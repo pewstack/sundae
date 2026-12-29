@@ -2,6 +2,7 @@
 
 import { Select, SelectOption } from '@sundae/design-system/components/select';
 import { useLocale, useTranslations } from 'next-intl';
+import { requestNavigation } from '@/libs/GuardedNavigation';
 import { usePathname, useRouter } from '@/libs/I18nNavigation';
 import { routing } from '@/libs/I18nRouting';
 
@@ -17,7 +18,9 @@ export const LocaleSwitcher = () => {
     }
 
     const { search } = window.location;
-    router.push(`${pathname}${search}`, { locale: newLocale, scroll: false });
+    requestNavigation(() => {
+      router.push(`${pathname}${search}`, { locale: newLocale, scroll: false });
+    });
   };
 
   return (

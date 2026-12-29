@@ -22,6 +22,7 @@ import { getChurchSettings } from '@/libs/ChurchApps';
 import type { DashboardParams } from '@/libs/DashboardContext';
 import { getDashboardSession, getWorkspace } from '@/libs/DashboardContext';
 import { churchPath, churchSegment } from '@/libs/DashboardPaths';
+import { getSongPlanActions } from '@/libs/PlannerAccess';
 import { getOrganizations } from '@/libs/WorkspaceSelection';
 
 type Target = DashboardParams & { organizationId: string; churchId: string; userId: string };
@@ -175,6 +176,7 @@ export async function getSongsAccess(params: DashboardParams) {
   return {
     actions,
     collectionsPath: churchPath(churchRoot, songsCollectionsSection.path),
+    planner: await getSongPlanActions(target),
     churchName: church.name,
     storageKey: `sundae.songs.recovery.${session.user.id}.${church.id}`,
   };

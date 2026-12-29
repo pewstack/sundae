@@ -9,30 +9,36 @@ import { accountTable, sessionTable, userTable, verificationTable } from '@sunda
 import { sundaeConfig } from '@sundae/config';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { organization } from 'better-auth/plugins';
 import { headers } from 'next/headers';
 import { cache } from 'react';
 import * as z from 'zod';
 import { isReservedOrganizationSlug } from '@/libs/DashboardPaths';
 import { db } from '@/libs/DB';
+import { emailConfigured } from '@/libs/Email';
 import { Env } from '@/libs/Env';
+import { sendInvitationEmail } from '@/libs/InvitationEmail';
 import { findAuthInvitation, invitationAdmitsSignUp } from '@/libs/Invitations';
-import { logger } from '@/libs/Logger';
 import { organizationAccessControl, organizationAccessRoles } from '@/libs/OrganizationAccess';
+import { sendVerificationEmail } from '@/libs/VerificationEmail';
 import { getBaseUrl } from '@/utils/Helpers';
 
 const signUpRequest = z.object({ email: z.string(), invitationId: z.string().optional() });
 
 /**
- * Keeps a closed deployment closed, except to the invitations it sent itself.
+ * Restricts verification to signed-in accounts and guards invitation-only sign-up.
  *
  * The pages that lead here are gated too, but the endpoint answers on its own,
  * so the policy has to hold at this end. `disableSignUp` would refuse an
  * invited account along with everything else, which is why this stands in its
  * place.
  */
-const guardSignUp = createAuthMiddleware(async (ctx) => {
+const guardAuthRequest = createAuthMiddleware(async (ctx) => {
+  // Better Auth checks the address against the session but also allows anonymous requests.
+  if (ctx.path === '/send-verification-email' && !(await getSessionFromCtx(ctx))) {
+    throw new APIError('UNAUTHORIZED');
+  }
   if (ctx.path !== '/sign-up/email' || sundaeConfig.settings.allowSignup) {
     return;
   }
@@ -87,8 +93,13 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
+  emailVerification: {
+    sendOnSignUp: false,
+    sendOnSignIn: false,
+    sendVerificationEmail: emailConfigured ? sendVerificationEmail : undefined,
+  },
   hooks: {
-    before: guardSignUp,
+    before: guardAuthRequest,
   },
   rateLimit: {
     // Better Auth throttles sign-up and sign-in to 3 requests per 10 seconds in
@@ -110,19 +121,7 @@ export const auth = betterAuth({
         enabled: true,
         maximumRolesPerOrganization: 50,
       },
-      async sendInvitationEmail(data) {
-        const inviteLink = `${getBaseUrl()}/accept-invitation/${data.id}`;
-        logger.info(
-          'Organization invitation created: {inviteeEmail} invited to {organizationName} by {inviterEmail}',
-          {
-            inviteeEmail: data.email,
-            organizationName: data.organization.name,
-            inviterEmail: data.inviter.user.email,
-            inviteLink,
-          },
-        );
-        await Promise.resolve();
-      },
+      sendInvitationEmail,
     }),
   ],
 });

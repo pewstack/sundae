@@ -1,6 +1,3 @@
-import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
-import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { expect, test } from '@playwright/test';
 import {
   findChurchAccess,
@@ -22,8 +19,8 @@ import {
   readPublicCollectionIds,
   readSongs,
 } from '@sundae/app-songs/queries';
-import { createDbConnection } from '@sundae/libs/db';
-import { initializeSongs } from './SongsFixture';
+import { songsSeed } from './SongsFixture';
+import { openStore } from './StoreFixture';
 
 const library = {
   section: 'library',
@@ -52,31 +49,15 @@ const song: SongEdit = {
 
 // The dashboard server has its own single-connection test database. Use an isolated
 // PostgreSQL socket so these tests can reset and restore the whole deployment safely.
-async function openStore(backup?: Blob) {
-  // The songs migration creates pg_trgm, which PGlite only offers when it is loaded here.
-  const data = await PGlite.create({ loadDataDir: backup, extensions: { pg_trgm } });
-  if (!backup) {
-    await initializeSongs(async (sql) => await data.exec(sql));
-  }
-  const server = new PGLiteSocketServer({ db: data, port: 0 });
-  await server.start();
-  const db = createDbConnection({
-    connectionString: `postgresql://postgres:postgres@${server.getServerConn()}/postgres`,
-    maxConnections: 1,
-  });
+async function openSongs(backup?: Blob) {
+  const store = await openStore(songsSeed, backup);
+  const { db } = store;
   return {
-    db,
+    ...store,
     read: async (scope = north, query?: SongsQuery) => await readSongs({ db, ...scope, query }),
     lookup: async (query: SongLookup, scope = north) => await lookupSong({ db, ...scope, query }),
-    seed: async (statement: string) => await data.exec(statement),
     verify: async (chart: unknown, scope = reader) => await canReadChart({ db, ...scope, chart }),
     save: async (change: SongsChange, scope = north) => await changeSongs({ db, ...scope, change }),
-    dump: async () => await data.dumpDataDir(),
-    close: async () => {
-      await db.$client.end();
-      await server.stop();
-      await data.close();
-    },
   };
 }
 
@@ -94,11 +75,14 @@ function rehearsal(revisionId: string): CollectionEdit {
 }
 
 test.describe('Songs store', () => {
-  let store: Awaited<ReturnType<typeof openStore>>;
-  test.beforeEach(async () => {
-    store = await openStore();
+  let store: Awaited<ReturnType<typeof openSongs>>;
+  test.beforeAll(async () => {
+    store = await openSongs();
   });
-  test.afterEach(async () => {
+  test.beforeEach(async () => {
+    await store.reset();
+  });
+  test.afterAll(async () => {
     await store.close();
   });
 
@@ -808,7 +792,7 @@ test.describe('Songs store', () => {
       'ok',
     );
     const backup = await store.dump();
-    const restored = await openStore(backup);
+    const restored = await openSongs(backup);
     try {
       expect(await restored.read(reader)).toEqual(await store.read(reader));
       expect(await restored.read(north)).toMatchObject({
