@@ -228,7 +228,7 @@ jobs:
       - name: Exercise the enabled workspace
         uses: docker://mcr.microsoft.com/playwright:v1.66.1
         with:
-          args: sh -c "cd src/web && HOME=/root ../../node_modules/.bin/playwright test --project chromium Planner.e2e.ts"
+          args: sh -c "cd src/web && HOME=/root ../../node_modules/.bin/playwright test Planner.e2e.ts --project chromium"
         env:
           BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
 
