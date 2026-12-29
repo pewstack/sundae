@@ -217,16 +217,21 @@ async function replay(host: DownloadHost, download: Download) {
         return 'skip';
       }
       if (result !== 'ok') {
-        head.conflict = true;
-        return current;
+        return {
+          ...current,
+          pending: pending.with(index, { ...head, conflict: true }),
+        };
       }
-      pending.splice(index, 1);
-      if (!edit.chart.pin) {
-        current.annotations = current.annotations?.filter(
-          (item) => item.revisionId !== edit.chart.revisionId || item.token !== edit.token,
-        );
-      }
-      return current;
+      return {
+        ...current,
+        pending: pending.toSpliced(index, 1),
+        // An unpinned chart has no local copy to keep the mark against.
+        annotations: edit.chart.pin
+          ? current.annotations
+          : current.annotations?.filter(
+              (item) => item.revisionId !== edit.chart.revisionId || item.token !== edit.token,
+            ),
+      };
     });
     if (!saved) {
       return;
