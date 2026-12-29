@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { defineConfig, devices } from '@playwright/test';
+import postgres from './playwright.postgres.config';
 
 // Ask the OS for a free ephemeral port, then release it immediately so the
 // web server below can bind it.
@@ -31,6 +32,10 @@ const PORT = process.env.PORT ?? (process.env.CI ? '3008' : String(await getFree
 // allocate a second, different port and point `baseURL` at nothing. Pin the
 // choice so the workers inherit it and resolve the same URL as the web server.
 process.env.PORT = PORT;
+const port = Number(PORT);
+if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+  throw new Error('PORT must be an integer between 1 and 65535');
+}
 
 // pglite-server spawns its command without a shell, so node_modules/.bin
 // must be put on PATH explicitly here rather than relying on mise or npm.
@@ -51,6 +56,8 @@ const storageDirectory =
  */
 export default defineConfig({
   testDir: './tests',
+  // Run PostgreSQL fixtures once as an unprivileged user outside the CI browser containers.
+  testIgnore: process.env.CI ? postgres.testMatch : [],
   // Look for files with the .integ.js or .e2e.js extension
   testMatch: '*.@(integ|e2e).?(c|m)[jt]s?(x)',
   // Timeout per test, test running locally are slower due to database connections with PGLite
@@ -74,10 +81,10 @@ export default defineConfig({
   // Run your local dev server before starting the tests:
   // https://playwright.dev/docs/test-advanced#launching-a-development-web-server-during-the-tests
   webServer: {
-    command: `pglite-server -m 1 -e pg_trgm --run 'bash ../../scripts/e2e-server.sh ${process.env.CI ? 'start' : 'dev'}'`,
-    url: baseURL,
+    command: `pglite-server -p 0 -m 1 -e pg_trgm --include-database-url --run 'bash ../../scripts/e2e-server.sh ${process.env.CI ? 'start' : 'dev'}'`,
+    port,
     timeout: 60 * 1000,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 2 * 1000 },
     // Surface migration and server boot output instead of discarding it
     stdout: 'pipe',

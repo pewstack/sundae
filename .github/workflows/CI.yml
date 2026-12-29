@@ -29,6 +29,7 @@ jobs:
               - 'src/**'
               - '.storybook/**'
               - 'docs/brand/first-light/**'
+              - 'migrations/**'
               - 'scripts/**'
               - '*.config.ts'
               - 'tsconfig*.json'
@@ -184,6 +185,61 @@ jobs:
           git commit --message "chore: coverage badge for ${GITHUB_SHA}"
           git push --force origin badges
 
+  planner:
+    name: Planner migrations, tenant isolation and enabled build
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up project
+        uses: ./.github/actions/setup-project
+
+      # Only installation needs sudo. The runner user owns the temporary database servers.
+      - name: Install PostgreSQL server tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+
+      - name: Run database tests and reject skips
+        working-directory: src/web
+        run: |
+          pnpm exec playwright test -c playwright.postgres.config.ts
+          jq -e '.stats | if .expected > 0 and .skipped == 0 then .
+            else error("Database tests must all run: \(.)") end' test-results/postgres.json
+
+      # The ordinary build and browser shards use the deployment defaults.
+      - name: Build with Planner enabled
+        env:
+          NEXT_PUBLIC_APP_URL: http://localhost:3008
+          BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
+          NEXT_PUBLIC_SENTRY_DISABLED: 'true'
+          STORAGE_DRIVER: file
+        run: |
+          sed -i "s/apps: \[/apps: ['planner', /" sundae.config.ts
+          pnpm exec pglite-server -p 0 -m 1 -e pg_trgm --include-database-url --exit-after-run --run 'bash scripts/e2e-server.sh build'
+
+      - name: Exercise the enabled workspace
+        uses: docker://mcr.microsoft.com/playwright:v1.66.1
+        with:
+          args: sh -c "cd src/web && HOME=/root ../../node_modules/.bin/playwright test --project chromium Planner.e2e.ts"
+        env:
+          BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0123456789
+
+      - name: Save the service type screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: planner-service-types
+          path: src/web/test-results/**/planner-service-types.png
+          if-no-files-found: error
+          retention-days: 7
+
   e2e:
     name: E2E shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
@@ -227,21 +283,22 @@ jobs:
           path: src/web/test-results/
           retention-days: 7
 
-  # Single status check standing in for the whole sharded matrix. "Protect main"
+  # Single status check covering the browser shards and PostgreSQL. "Protect main"
   # requires the "Run E2E tests" context, which the shards cannot carry now that
   # the shard number is part of their name.
   e2e-result:
     name: Run E2E tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [e2e]
+    needs: [changes, e2e, planner]
     if: always()
     permissions:
       contents: read
 
     steps:
-      - name: Fail when a shard failed
-        # A skipped matrix reports "skipped", leaving this check green the same
-        # way the unsharded job was skipped when the build found no code changes.
-        if: needs.e2e.result == 'failure' || needs.e2e.result == 'cancelled'
+      - name: Require both test jobs for code changes
+        if: >-
+          needs.changes.result != 'success' ||
+          (needs.changes.outputs.code == 'true' &&
+          (needs.e2e.result != 'success' || needs.planner.result != 'success'))
         run: exit 1

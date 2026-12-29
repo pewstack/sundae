@@ -1,3 +1,4 @@
+import { plannerApp } from '@sundae/app-planner/definition';
 import { songsApp } from '@sundae/app-songs/definition';
 import { resolveEnabledApps } from '@sundae/libs/registry';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,9 +24,21 @@ describe('Deployment without Songs', () => {
   });
 
   it('keeps unavailable member links separate from public and organization pages', () => {
+    expect(churchAppPaths).toContain('/planner/service-types');
     expect(churchAppPaths).toContain('/songs');
     expect(churchAppPaths).toContain('/songs/collections');
     expect(churchAppPaths).not.toContain('/counter');
     expect(churchAppPaths).not.toContain('/churches');
+  });
+});
+
+describe('Deployment without Planner', () => {
+  it('ignores a saved church grant and hides Planner permissions and navigation', () => {
+    const apps = resolveEnabledApps({ catalog: appCatalog, enabledIds: [plannerApp.id] });
+
+    expect(apps).not.toContain(plannerApp);
+    expect(appCatalog.offers(plannerApp.id)).toBeFalsy();
+    expect(appCatalog.fullPermissions).not.toHaveProperty(['planner.plans']);
+    expect(navigationFor({ appId: plannerApp.id, canAccessApp: appCatalog.offers })).toBeNull();
   });
 });

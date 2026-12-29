@@ -24,6 +24,7 @@ COPY src/design-system/package.json ./src/design-system/
 COPY src/apps/churches/package.json ./src/apps/churches/
 COPY src/apps/counter/package.json ./src/apps/counter/
 COPY src/apps/organizations/package.json ./src/apps/organizations/
+COPY src/apps/planner/package.json ./src/apps/planner/
 COPY src/apps/songs/package.json ./src/apps/songs/
 COPY src/apps/users/package.json ./src/apps/users/
 

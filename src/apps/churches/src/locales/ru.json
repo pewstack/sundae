@@ -11,6 +11,8 @@
     "name_label": "Название",
     "error_name_required": "Введите название",
     "create_button": "Добавить церковь",
+    "timezone": "Часовой пояс церкви",
+    "save_timezone": "Сохранить часовой пояс",
     "apps_heading": "Приложения",
     "apps_description": "Каждая церковь использует свой набор приложений.",
     "enable_button": "Включить",

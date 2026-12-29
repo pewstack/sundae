@@ -63,6 +63,9 @@ importers:
       '@sundae/app-organizations':
         specifier: workspace:*
         version: link:src/apps/organizations
+      '@sundae/app-planner':
+        specifier: workspace:*
+        version: link:src/apps/planner
       '@sundae/app-songs':
         specifier: workspace:*
         version: link:src/apps/songs
@@ -274,6 +277,46 @@ importers:
         specifier: 19.3.4
         version: 19.3.4
 
+  src/apps/planner:
+    dependencies:
+      '@sundae/app-churches':
+        specifier: workspace:*
+        version: link:../churches
+      '@sundae/app-organizations':
+        specifier: workspace:*
+        version: link:../organizations
+      '@sundae/app-songs':
+        specifier: workspace:*
+        version: link:../songs
+      '@sundae/app-users':
+        specifier: workspace:*
+        version: link:../users
+      '@sundae/design-system':
+        specifier: workspace:*
+        version: link:../../design-system
+      '@sundae/libs':
+        specifier: workspace:*
+        version: link:../../libs
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.4)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
+      lucide-react:
+        specifier: 1.95.0
+        version: 1.95.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      use-intl:
+        specifier: 4.16.2
+        version: 4.16.2(@types/react@19.3.4)(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+
   src/apps/songs:
     dependencies:
       '@sundae/app-churches':
@@ -424,6 +467,9 @@ importers:
       '@sundae/app-organizations':
         specifier: workspace:*
         version: link:../apps/organizations
+      '@sundae/app-planner':
+        specifier: workspace:*
+        version: link:../apps/planner
       '@sundae/app-songs':
         specifier: workspace:*
         version: link:../apps/songs
