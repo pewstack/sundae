@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserPrivacy } from './BrowserPrivacy';
+import { browserPrivacy, privateSelector, replayPrivacy } from './BrowserPrivacy';
 
 describe('Browser privacy', () => {
   const selector = 'button[aria-label="Options for Unreleased hymn"]';
@@ -30,6 +30,55 @@ describe('Browser privacy', () => {
 
     expect(browserPrivacy.beforeBreadcrumb(click, { event: button })).toBe(click);
     expect(browserPrivacy.beforeBreadcrumb(navigation)).toBe(navigation);
+  });
+
+  describe.each([
+    '/api/auth/verify-email',
+    '/api/planner/calendar.ics',
+    '/api/planner/media',
+    '/api/storage/org/one/church/north/planner-media/file',
+  ])('%s', (path) => {
+    const url = `${path}?token=private-test-token`;
+
+    it('excludes private URLs from browser breadcrumbs and page measurements', () => {
+      expect(browserPrivacy.beforeBreadcrumb({ category: 'fetch', data: { url } })).toBeNull();
+
+      const result = browserPrivacy.beforeSendSpan({
+        ...span,
+        name: '/dashboard',
+        attributes: { 'sentry.op': 'pageload', 'http.target': { value: url } },
+      });
+
+      expect(JSON.stringify(result)).not.toContain('private-test-token');
+    });
+
+    it('blocks private links and media sources in replay snapshots', () => {
+      const link = document.createElement('a');
+      link.href = url;
+      const source = document.createElement('source');
+      source.src = `/_next/image?url=${encodeURIComponent(url)}`;
+      const image = document.createElement('source');
+      image.srcset = `/_next/image?url=${encodeURIComponent(encodeURIComponent(url))} 2x`;
+
+      expect(link.matches(privateSelector)).toBeTruthy();
+      expect(source.matches(privateSelector)).toBeTruthy();
+      expect(image.matches(privateSelector)).toBeTruthy();
+    });
+
+    it('drops replay segments with private navigation history', () => {
+      const replay = { type: 'replay_event' as const, urls: ['/songs', encodeURIComponent(url)] };
+
+      expect(replayPrivacy.processEvent(replay)).toBeNull();
+    });
+  });
+
+  it('keeps ordinary links and navigation history in replay', () => {
+    const link = document.createElement('a');
+    link.href = '/api/storage/org/one/church/north/logo/image.webp';
+    const replay = { type: 'replay_event' as const, urls: ['/songs', '/settings'] };
+
+    expect(link.matches(privateSelector)).toBeFalsy();
+    expect(replayPrivacy.processEvent(replay)).toBe(replay);
   });
 
   it.each(['ui.interaction.click', 'ui.interaction.press', 'ui.webvital.lcp', 'ui.webvital.cls'])(

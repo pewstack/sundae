@@ -40,6 +40,15 @@ docker compose --env-file .env.production -f docker-compose.prod-full.yml up -d 
 
 Only the web app publishes a port, and by default only on `127.0.0.1:3000`. Put a reverse proxy such as Caddy, nginx or Traefik in front of it to terminate TLS and forward to that address. The database and the object store are reachable on the compose network alone. Keep rate limiting enabled, and protect access to server logs, which can include invitation links.
 
+### Keep private URLs out of logs
+
+Sundae filters private URLs from Next.js request logs and Sentry telemetry, including browser replay. Configure your reverse proxy, CDN and analytics tools separately. Exclude these paths and their query strings from access logs, request recording and caches, even when a URL is encoded.
+
+- `/api/auth/verify-email` and `/api/planner/calendar.ics` can carry access tokens.
+- `/api/planner/media` and `/api/storage/org/<id>/church/<id>/planner-media/*` can expose upload details or private file identifiers.
+
+Forward the original URL to Sundae so it can verify the token or authorize the file request.
+
 ## Demo mode
 
 Setting `DEMO_MODE=true` and restarting does two things: the sign-in screen shows the two sample accounts and their password, and `scripts/demo-reset.ts` is allowed to run. That script wipes every table and reseeds the same scenario `mise run db:seed` creates, so only turn this on for a public demo deployment, never one with real data.
