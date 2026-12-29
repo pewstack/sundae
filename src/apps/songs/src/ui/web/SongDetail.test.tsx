@@ -89,52 +89,68 @@ describe(SongDetail, () => {
       printed.push(document.querySelector('article')?.textContent ?? '');
     });
     const { actions, pending, versions } = await selectPrevious();
+
     await expect.element(versions).toHaveValue(previous.revisionId);
     await expect.element(button('Print chart')).not.toBeInTheDocument();
     await expect.element(button('Stage mode')).not.toBeInTheDocument();
     await expect.element(button('Edit song')).not.toBeInTheDocument();
     await expect.element(button('Share link')).not.toBeInTheDocument();
     await expect.element(button('Options for Dawn')).not.toBeInTheDocument();
+
     const download = page.getByRole('button', { name: /Export ChordPro/u });
+
     await expect.element(download).not.toBeInTheDocument();
     expect(actions.verifyChart).not.toHaveBeenCalled();
 
     pending.resolve({ type: 'revision', song: previous });
+
     await expect.element(download).toBeEnabled();
     await expect.element(button('Stage mode')).toBeEnabled();
+
     const verification = Promise.withResolvers<'ok'>();
     actions.verifyChart.mockReturnValueOnce(verification.promise);
     await button('Print chart').click();
     await button('Open print preview').click();
+
     expect(actions.verifyChart).toHaveBeenCalledWith({ revisionId: previous.revisionId });
     expect(printed).toHaveLength(0);
+
     verification.resolve('ok');
+
     await expect.poll(() => printed).toEqual([expect.stringContaining(previous.chart)]);
   });
 
   it('rejects a mismatched revision and lets the musician switch back', async () => {
     const { pending, versions } = await selectPrevious();
     pending.resolve({ type: 'revision', song: current });
+
     await expect.element(page.getByText(messages.Songs.missing_record)).toBeVisible();
     await expect.element(button('Print chart')).not.toBeInTheDocument();
+
     await versions.selectOptions(current.revisionId);
+
     await expect.element(button('Print chart')).toBeEnabled();
     await expect.element(button('Edit song')).toBeEnabled();
   });
 
   it('keeps the picker available after a failed lookup', async () => {
     const { actions, pending, versions } = await selectPrevious();
+
     await expect
       .poll(() => actions.lookup.mock.lastCall?.[0])
       .toEqual({
         type: 'revision',
         revisionId: previous.revisionId,
       });
+
     pending.reject(new Error('Offline'));
+
     await expect.element(page.getByText(messages.Songs.failed)).toBeVisible();
     await expect.element(versions).toHaveValue(previous.revisionId);
     await expect.element(button('Print chart')).not.toBeInTheDocument();
+
     await versions.selectOptions(current.revisionId);
+
     await expect.element(page.getByRole('article')).toHaveTextContent(current.chart);
   });
 });
@@ -165,6 +181,7 @@ describe(PrintChart, () => {
     await button('Open print preview').click();
     await view.rerender(preview(previous));
     verification.resolve(true);
+
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
     await expect.element(button('Print chart')).toHaveFocus();
     expect(print).not.toHaveBeenCalled();

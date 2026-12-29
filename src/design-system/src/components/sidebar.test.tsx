@@ -73,19 +73,30 @@ describe(Sidebar, () => {
     await render(<Workspace />);
     const trigger = page.getByRole('button', { name: 'Toggle navigation' });
     const people = page.getByRole('link', { name: 'People' });
+
     await expect.element(people).toHaveAttribute('aria-current', 'page');
+
     await trigger.click();
+
     await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
+
     await userEvent.tab({ shift: true });
+
     await expect.element(people).toHaveFocus();
+
     const tooltip = page.getByRole('tooltip');
+
     await expect.element(tooltip).toHaveTextContent('People');
+
     await userEvent.keyboard('{Control>}b{/Control}');
+
     await expect.element(trigger).toHaveAttribute('aria-expanded', 'true');
     await expect.element(people).toHaveFocus();
     await expect.element(people).not.toHaveAttribute('aria-describedby');
+
     await page.getByRole('textbox').click();
     await userEvent.keyboard('{Control>}b{/Control}');
+
     await expect.element(trigger).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -102,9 +113,12 @@ describe(Sidebar, () => {
     );
     const nav = page.getByRole('navigation');
     await page.getByRole('button', { name: 'Toggle navigation' }).click();
+
     expect(changes).toStrictEqual([false]);
     await expect.element(nav).toHaveAttribute('data-state', 'expanded');
+
     await view.rerender(<Workspace open={false} />);
+
     await expect.element(nav).toHaveAttribute('data-state', 'collapsed');
   });
 
@@ -114,18 +128,27 @@ describe(Sidebar, () => {
     const trigger = page.getByRole('button', { name: 'Toggle navigation' });
     await trigger.click();
     const drawer = page.getByRole('dialog', { name: 'Workspace' });
+
     await expect.element(drawer).toHaveAttribute('data-theme', 'stage');
     await expect.element(drawer).toHaveAttribute('data-palette', 'orange');
+
     const close = page.getByRole('button', { name: 'Close navigation' });
+
     await expect.element(close).toHaveFocus();
+
     await userEvent.tab({ shift: true });
     const people = page.getByRole('link', { name: 'People' });
+
     await expect.element(people).toHaveFocus();
     await expect.element(people).not.toHaveAttribute('aria-describedby');
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(trigger).toHaveFocus();
+
     await trigger.click();
     await people.click();
+
     await expect.element(trigger).toHaveFocus();
     await expect.element(drawer).not.toBeInTheDocument();
   });
@@ -134,15 +157,24 @@ describe(Sidebar, () => {
     await page.viewport(768, 720);
     await render(<Workspace defaultOpen={false} />);
     const nav = page.getByRole('navigation');
+
     await expect.element(nav).toHaveAttribute('data-state', 'collapsed');
+
     await page.viewport(767, 720);
     const trigger = page.getByRole('button', { name: 'Toggle navigation' });
+
     await expect.element(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+
     await trigger.click();
+
     await expect.element(nav).toHaveAttribute('data-state', 'expanded');
+
     await page.viewport(768, 720);
+
     await expect.element(nav).toHaveAttribute('data-state', 'collapsed');
+
     await page.viewport(320, 640);
+
     await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
   });
@@ -158,15 +190,22 @@ describe(SidebarMenuSub, () => {
     );
     const people = page.getByRole('button', { name: 'People' });
     const directory = page.getByRole('link', { name: 'Directory' });
+
     await expect.element(people).toHaveAttribute('aria-expanded', 'true');
     await expect.element(people).not.toHaveAttribute('aria-current');
     await expect.element(directory).toHaveAttribute('aria-current', 'page');
+
     await people.click();
+
     await expect.element(directory).not.toBeInTheDocument();
+
     await userEvent.keyboard('{Enter}');
     await userEvent.tab();
+
     await expect.element(directory).toHaveFocus();
+
     await userEvent.keyboard('{Control>}b{/Control}');
+
     await expect.element(page.getByRole('button', { name: 'Toggle navigation' })).toHaveFocus();
   });
 
@@ -179,22 +218,33 @@ describe(SidebarMenuSub, () => {
     );
     const people = page.getByRole('button', { name: 'People' });
     await userEvent.tab();
+
     await expect.element(people).toHaveFocus();
+
     await userEvent.keyboard('{ArrowDown}');
     const menu = page.getByRole('menu', { name: 'People' });
+
     await expect.element(menu).toHaveAttribute('data-theme', 'stage');
+
     const directory = menu.getByRole('menuitem', { name: 'Directory' });
+
     await expect.element(directory).toHaveAttribute('aria-current', 'page');
     await expect.element(directory).toHaveFocus();
+
     await userEvent.keyboard('{ArrowDown}');
     const checkIns = menu.getByRole('menuitem', { name: 'Check-ins' });
+
     await expect.element(checkIns).toHaveFocus();
     await expect.element(checkIns).toHaveAttribute('href', '#check-ins');
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(menu).not.toBeInTheDocument();
     await expect.element(people).toHaveFocus();
+
     await people.click();
     await checkIns.click();
+
     await expect.element(menu).not.toBeInTheDocument();
     await expect.element(page.getByRole('navigation')).toHaveAttribute('data-state', 'collapsed');
   });
@@ -210,9 +260,12 @@ describe(SidebarMenuSub, () => {
     await trigger.click();
     const people = page.getByRole('button', { name: 'People' });
     await people.click();
+
     await expect.element(people).toHaveAttribute('aria-expanded', 'false');
+
     await people.click();
     await page.getByRole('link', { name: 'Check-ins' }).click();
+
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();
   });

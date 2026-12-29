@@ -12,9 +12,9 @@ export const organizationOwnerType = 'org';
  *
  * The file name carries a digest of the image, so a new logo never lands on
  * the key the old one used and a browser can cache either one forever.
- * @param options Key settings.
- * @param options.organizationId Organization the logo belongs to.
- * @param options.name File name, digest and extension.
+ * @param options - Key settings.
+ * @param options.organizationId - Organization the logo belongs to.
+ * @param options.name - File name, digest and extension.
  * @returns The storage key.
  * @throws {Error} When the identifier or the name is unsafe to use in a key.
  */

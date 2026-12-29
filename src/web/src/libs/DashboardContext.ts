@@ -122,8 +122,8 @@ const resolveWorkspace = cache(
 
 /**
  * Shares the same verified URL context between a page and its layout.
- * @param params Locale and workspace slugs supplied by the route.
- * @param setupSection Menu destination when the user enters from setup or account settings.
+ * @param params - Locale and workspace slugs supplied by the route.
+ * @param setupSection - Menu destination when the user enters from setup or account settings.
  * @returns The verified organization, church and path prefix for this request.
  */
 export async function getWorkspace(params: DashboardParams, setupSection?: string) {

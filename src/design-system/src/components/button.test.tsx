@@ -14,7 +14,9 @@ describe(Button, () => {
 
     await expect.element(button).toBeDisabled();
     await expect.element(button).toHaveAttribute('aria-busy', 'true');
+
     await view.rerender(<Button type="submit">Save</Button>);
+
     await expect.element(button).toBeEnabled();
     await expect.element(button).not.toHaveAttribute('aria-busy');
   });
@@ -27,6 +29,7 @@ describe(Button, () => {
     );
 
     const link = page.getByRole('link', { name: 'Team' });
+
     await expect.element(link).toHaveAttribute('href', '#team');
     await expect.element(link).not.toHaveAttribute('type');
   });

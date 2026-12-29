@@ -46,11 +46,15 @@ describe('Song structure', () => {
     await color.fill('#123456');
     await button('Apply').click();
     await button('Undo').click();
+
     await expect.element(button('Verse 1')).toBeVisible();
+
     await button('Redo').click();
     await button('Save song').click();
     const saved = onSave.mock.calls[0]?.[0];
+
     expect(saved?.chart).toContain('{start_of_verse: First light}\nDawn\n{end_of_verse}');
+
     await unmount();
 
     await openEditor(saved);
@@ -61,11 +65,14 @@ describe('Song structure', () => {
       });
     }
     await button('Edit section First light').click();
+
     await expect.element(name).toHaveValue('First light');
     await expect.element(color).toHaveValue('#123456');
+
     await button('Cancel').click();
     await button('Preview').click();
     const heading = page.getByRole('heading', { name: 'First light' });
+
     expect(heading.element().querySelector(marker)).toHaveStyle({
       backgroundColor: 'rgb(18, 52, 86)',
     });
@@ -75,11 +82,15 @@ describe('Song structure', () => {
     await openEditor();
     await button('Edit section Verse 1').click();
     await name.fill('   ');
+
     await expect.element(button('Apply')).toBeDisabled();
+
     await name.fill('New name');
     await button('Cancel').click();
     await button('Edit section Verse 1').click();
+
     await expect.element(name).toHaveValue('Verse 1');
+
     await color.fill('#123456');
     await name.click();
     await userEvent.keyboard('{Enter}');
@@ -87,6 +98,7 @@ describe('Song structure', () => {
     await button('Reset').click();
     await button('Apply').click();
     await button('ChordPro source editor').click();
+
     await expect
       .element(page.getByLabelText('Lyrics and chords'))
       .toHaveValue('{start_of_verse: Verse 1}\n\n{end_of_verse}');

@@ -15,7 +15,7 @@ export function useSongsActivity(): SongsActivity {
 
 /**
  * Reports whether the member is in the middle of an edit or an open overlay.
- * @param activity The workspace activity, when the host tracks one.
+ * @param activity - The workspace activity, when the host tracks one.
  * @returns Whether a background refresh would interrupt the member.
  */
 export function busy(activity?: SongsActivity) {

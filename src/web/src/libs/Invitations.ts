@@ -9,7 +9,7 @@ import { db } from '@/libs/DB';
  * Sign-in and sign-up run before the visitor has a session, so the identifier
  * in the link is all there is to go on. An invitation that is unknown, already
  * answered or expired reads as none at all.
- * @param invitationId Identifier the link carries, if it carries one.
+ * @param invitationId - Identifier the link carries, if it carries one.
  * @returns The open invitation, or `null`.
  */
 export const findAuthInvitation = async (invitationId: string | undefined) => {
@@ -27,7 +27,7 @@ export const findAuthInvitation = async (invitationId: string | undefined) => {
  * accept it. Someone invited for the first time has no password to sign in
  * with, so the link has to open sign-up for them and sign-in for the people
  * who already have an account.
- * @param invitation Open invitation the visitor arrived with.
+ * @param invitation - Open invitation the visitor arrived with.
  * @returns Whether the invited address still has to register.
  */
 export const invitationNeedsSignUp = async (invitation: AuthInvitation) =>
@@ -38,9 +38,9 @@ export const invitationNeedsSignUp = async (invitation: AuthInvitation) =>
  *
  * Only the invited address can accept an invitation, so an account created for
  * any other address answers no invitation at all.
- * @param options Sign-up to judge.
- * @param options.invitation The invitation the request carries, if any.
- * @param options.email Address the account is being created for.
+ * @param options - Sign-up to judge.
+ * @param options.invitation - The invitation the request carries, if any.
+ * @param options.email - Address the account is being created for.
  * @returns Whether the invitation admits this sign-up.
  */
 export const invitationAdmitsSignUp = (options: {

@@ -350,7 +350,7 @@ async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds
 
 /**
  * Rechecks sharing without replacing a musician's open chart or rehearsal order.
- * @param options Database and verified church.
+ * @param options - Database and verified church.
  * @returns IDs of collections still shared with the church.
  */
 export async function readPublicCollectionIds(options: { db: DbExecutor; churchId: string }) {
@@ -373,7 +373,7 @@ async function readPreferences(options: { db: DbExecutor; churchId: string; user
 
 /**
  * Reads one consistent snapshot so a concurrent collection edit cannot reference a missing revision.
- * @param options Database, verified church, signed-in musician and edit permission.
+ * @param options - Database, verified church, signed-in musician and edit permission.
  * @returns The church's arrangements, visible collections and the musician's preferences.
  */
 export async function readSongs(

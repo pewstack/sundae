@@ -8,7 +8,7 @@ export type OrganizationPreferences = { timeZone: string; weekStart: 'sunday' | 
 /**
  * Reads an organization's metadata, which Better Auth hands back as an object
  * in the browser and stores as JSON text in the row.
- * @param value Metadata as it arrived.
+ * @param value - Metadata as it arrived.
  * @returns The metadata, or an empty object when there is none to read.
  */
 export const readOrganizationMetadata = (value: unknown): Record<string, unknown> => {
@@ -19,7 +19,7 @@ export const readOrganizationMetadata = (value: unknown): Record<string, unknown
 /**
  * Picks the regional settings out of an organization's metadata, falling back
  * to what an organization that has never saved them behaves like.
- * @param metadata Metadata to read.
+ * @param metadata - Metadata to read.
  * @returns The zone and the first day of the week.
  */
 export const readOrganizationPreferences = (

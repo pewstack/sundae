@@ -1,6 +1,6 @@
 /**
  * Turns a display name into a URL-safe slug: lowercase letters, numbers and hyphens.
- * @param value Name to derive the slug from.
+ * @param value - Name to derive the slug from.
  * @returns The slug, or "organization" when the name has no sluggable characters.
  */
 export const slugify = (value: string) => {

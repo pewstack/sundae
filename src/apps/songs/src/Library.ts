@@ -98,7 +98,7 @@ export const initialFilters: LibraryFilters = { tab: 'all_songs', descending: fa
 
 /**
  * Groups matching arrangements under one song and keeps a linked arrangement on its page.
- * @param options Search results, filters, favorites and the chart to keep active on return.
+ * @param options - Search results, filters, favorites and the chart to keep active on return.
  * @returns One row per song, its matching arrangements, selection and pagination bounds.
  */
 export function libraryPage(options: {
@@ -167,7 +167,7 @@ export function libraryPage(options: {
 
 /**
  * Finds collection appearances across all arrangements, including superseded revisions.
- * @param snapshot Visible collections and pins for the active song.
+ * @param snapshot - Visible collections and pins for the active song.
  * @returns Each matching collection and entry in rehearsal order.
  */
 export function songAppearances(snapshot: Pick<SongsSnapshot, 'pinnedIds' | 'collections'>) {

@@ -6,8 +6,8 @@ import type { AppDefinition, PermissionAction, PermissionSet } from './AppDefini
  * Containment is the only rule: a resource missing from the grant, or an
  * action the grant omits, denies. Both levels evaluate by this, so a church
  * role and an organization role never disagree about what a set means.
- * @param granted Permissions the role holds.
- * @param required Permissions the action asks for.
+ * @param granted - Permissions the role holds.
+ * @param required - Permissions the action asks for.
  * @returns Whether every required action is granted.
  */
 export const allows = (granted: PermissionSet, required: PermissionSet) =>
@@ -23,7 +23,7 @@ export const allows = (granted: PermissionSet, required: PermissionSet) =>
  * The result is the full vocabulary a deployment can grant: role editors list
  * it, and access control is declared from it, so a new app resource takes
  * effect the moment the app declares it.
- * @param apps Apps whose resources to collect.
+ * @param apps - Apps whose resources to collect.
  * @returns Each resource key with the actions it offers.
  */
 export const permissionStatements = <TransKey extends string>(
@@ -45,7 +45,7 @@ export const permissionStatements = <TransKey extends string>(
  *
  * This is what an owner and an admin hold. It is derived rather than written
  * out, so neither can fall behind a newly declared resource.
- * @param apps Apps whose resources to grant.
+ * @param apps - Apps whose resources to grant.
  * @returns A permission set covering every declared resource and action.
  */
 export const fullPermissionSet = <TransKey extends string>(
@@ -58,8 +58,8 @@ export const fullPermissionSet = <TransKey extends string>(
  * A church runs its own apps, so a role may name a resource that is switched
  * off there. Narrowing on read keeps a stored grant intact for when the app
  * comes back.
- * @param granted Permissions the role holds.
- * @param apps Apps that currently run.
+ * @param granted - Permissions the role holds.
+ * @param apps - Apps that currently run.
  * @returns The grant limited to resources those apps declare.
  */
 export const limitToApps = <TransKey extends string>(

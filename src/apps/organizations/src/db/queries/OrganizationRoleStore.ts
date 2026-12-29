@@ -13,9 +13,9 @@ import { organizationRoleTable } from '../schema/OrganizationRole';
  * which refuse any name a built-in role already uses. Reading is unaffected:
  * dynamic access control merges each row into the role of the same name, so
  * configuring `member` is what gives the default role its permissions.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema, or an open transaction.
- * @param options.organizationId Organization to read.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema, or an open transaction.
+ * @param options.organizationId - Organization to read.
  * @returns Each role with the permissions it grants, by name.
  */
 export const listOrganizationRoles = async (options: {
@@ -36,11 +36,11 @@ export const listOrganizationRoles = async (options: {
  *
  * `owner` and `admin` are refused: a stored row merges into the built-in of
  * the same name, so writing one could only widen what is meant to be fixed.
- * @param options Write settings.
- * @param options.db Connection to the platform schema.
- * @param options.organizationId Organization to change.
- * @param options.name Role to write.
- * @param options.permissions What the role grants.
+ * @param options - Write settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.organizationId - Organization to change.
+ * @param options.name - Role to write.
+ * @param options.permissions - What the role grants.
  * @throws {Error} When the name belongs to a fixed built-in role.
  */
 export const upsertOrganizationRole = async (options: {
@@ -72,10 +72,10 @@ export const upsertOrganizationRole = async (options: {
  *
  * Both happen in one transaction, so no membership is left naming a role the
  * organization no longer defines.
- * @param options Write settings.
- * @param options.db Connection to the platform schema.
- * @param options.organizationId Organization to change.
- * @param options.name Role to delete.
+ * @param options - Write settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.organizationId - Organization to change.
+ * @param options.name - Role to delete.
  * @throws {Error} When the name belongs to a built-in role.
  */
 export const deleteOrganizationRole = async (options: {

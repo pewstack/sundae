@@ -38,7 +38,7 @@ export async function requireChurchWrite(target: ChurchTarget, resource: string)
 
 /**
  * Uses the same rules for the menu and the destination of a church switch.
- * @param church Verified church membership, or null on organization pages.
+ * @param church - Verified church membership, or null on organization pages.
  * @returns The user's permitted product apps in catalog order.
  */
 export async function getDashboardApps(church: Church | null) {
@@ -51,7 +51,7 @@ export async function getDashboardApps(church: Church | null) {
 
 /**
  * Decides whether the active church offers its own settings screen.
- * @param church Verified church membership, or null outside a church.
+ * @param church - Verified church membership, or null outside a church.
  * @returns Whether the member may read the church's configuration.
  */
 export async function canReadChurchSettings(church: Church | null) {

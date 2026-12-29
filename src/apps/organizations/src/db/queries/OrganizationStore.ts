@@ -5,10 +5,10 @@ import { organizationMemberTable } from '../schema/OrganizationMember';
 
 /**
  * Reads a user's membership of one organization.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
- * @param options.organizationId Organization to check.
- * @param options.userId User asking for it.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.organizationId - Organization to check.
+ * @param options.userId - User asking for it.
  * @returns The membership, or `null` when the user does not belong to it.
  */
 export const findOrganizationMembership = async (options: {
@@ -34,9 +34,9 @@ export const findOrganizationMembership = async (options: {
  * Reads what a settings save needs to know about the stored organization: the
  * logo it is about to replace, and the metadata it must merge into rather than
  * overwrite.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
- * @param options.organizationId Organization being saved.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.organizationId - Organization being saved.
  * @returns The stored logo and metadata, or `null` when no such organization exists.
  */
 export const findOrganizationSettings = async (options: {
@@ -58,11 +58,11 @@ export const findOrganizationSettings = async (options: {
  * An organization has exactly one owner, enforced by the database, so the
  * outgoing and incoming owner change in one transaction: updating either
  * alone would collide with that constraint rather than report a conflict.
- * @param options Write settings.
- * @param options.db Connection to the platform schema.
- * @param options.organizationId Organization to hand on.
- * @param options.toUserId Member who becomes the owner.
- * @param options.demotedRole Role the outgoing owner keeps.
+ * @param options - Write settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.organizationId - Organization to hand on.
+ * @param options.toUserId - Member who becomes the owner.
+ * @param options.demotedRole - Role the outgoing owner keeps.
  * @throws {Error} When the organization has no owner, or the new owner is not a member of it.
  */
 export const transferOrganizationOwnership = async (options: {
@@ -118,9 +118,9 @@ export const transferOrganizationOwnership = async (options: {
 
 /**
  * Lists the user's route slugs without loading organization logos or member directories.
- * @param options Membership lookup.
- * @param options.db Database connection.
- * @param options.userId User requesting a workspace.
+ * @param options - Membership lookup.
+ * @param options.db - Database connection.
+ * @param options.userId - User requesting a workspace.
  * @returns Identifiers, names and current slugs of the user's organizations.
  */
 export async function listOrganizationSlugs(options: { db: Database; userId: string }) {

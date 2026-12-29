@@ -89,8 +89,8 @@ function appendLine(structure: Structure, line: string, first: string) {
 
 /**
  * Keeps original section delimiters and incidental lines intact across visual edits.
- * @param chart ChordPro source or a chart with legacy hash headings.
- * @param labels Localized defaults for sections without labels.
+ * @param chart - ChordPro source or a chart with legacy hash headings.
+ * @param labels - Localized defaults for sections without labels.
  * @returns The editable chart, or undefined if a block requires the source editor.
  */
 export function readStructure(chart: string, labels: Labels): Structure | undefined {
@@ -184,7 +184,7 @@ export function writeStructure(structure: Structure) {
 
 /**
  * Maps editable lyrics to source lines without exposing directives as editable text.
- * @param lines Raw body of a single ChordPro section.
+ * @param lines - Raw body of a single ChordPro section.
  * @returns Editable rows and any performance cues after the final lyric.
  */
 export function lyricRows(lines: string[]) {

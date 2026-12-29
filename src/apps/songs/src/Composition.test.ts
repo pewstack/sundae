@@ -23,6 +23,7 @@ describe(setTags, () => {
   it('updates the chart tags without changing unrelated directives', () => {
     const source = '{artist: Jo}\r\n{keywords: Morning, Song}\r\n[G]Sing';
     const updated = setTags(source, ['Morning', 'Light']);
+
     expect(updated).toBe('{tags: Morning, Light}\r\n{artist: Jo}\r\n[G]Sing');
     expect(setTags(updated, [])).toBe('{artist: Jo}\r\n[G]Sing');
   });
@@ -30,6 +31,7 @@ describe(setTags, () => {
   it('keeps every tag across repeated tags and keywords when adding another', () => {
     const source = '{tags: Morning}\r{meta: keywords Faith, Morning}\r{tags: Night}\r[G]Sing';
     const { tags } = chartMetadata(source);
+
     expect(setTags(source, [...tags, 'Joy'])).toBe('{tags: Morning, Faith, Night, Joy}\r[G]Sing');
   });
 });
@@ -37,6 +39,7 @@ describe(setTags, () => {
 describe(placeChord, () => {
   it('inserts, replaces and removes chords at a syllable', () => {
     const line = placeChord({ line: '[Em7]Sunlight', at: 3, symbol: 'D/F♯' });
+
     expect(line).toBe('[Em7]Sun[D/F♯]light');
     expect(placeChord({ line, at: 3, symbol: 'A' })).toBe('[Em7]Sun[A]light');
     expect(placeChord({ line, at: 3, symbol: '' })).toBe('[Em7]Sunlight');
@@ -45,6 +48,7 @@ describe(placeChord, () => {
   it('retains literal bracketed words and adjacent chords', () => {
     const source = '[D][A]Sing [Again] [G]';
     const { text, notes } = readLine(source);
+
     expect(text).toBe('Sing [Again] ');
     expect(writeLine(text, notes)).toBe(source);
     expect(placeChord({ line: source, at: 0, index: 0, symbol: 'Em' })).toBe(
@@ -56,6 +60,7 @@ describe(placeChord, () => {
 describe(changeLyric, () => {
   it('keeps chords on their syllables when lyrics change before them', () => {
     const line = '[G]Morning [D]comes';
+
     expect(changeLyric({ line, value: 'Morning soon comes', caret: 13 })).toBe(
       '[G]Morning soon [D]comes',
     );
@@ -93,11 +98,13 @@ describe(pasteLines, () => {
 describe(replaceLyrics, () => {
   it('clears the words and empty rows without deleting chords or performance cues', () => {
     const lines = ['[G]First', '', '{ci: Pause}', '[D]Last [A]word', '{c: End}'];
+
     expect(replaceLyrics(lines, [''])).toStrictEqual(['[G]', '{ci: Pause}', '[D][A]', '{c: End}']);
   });
 
   it('uses pasted chords and places additional rows before trailing directives', () => {
     const lines = ['[G]First', '{x_note: 1}', '[D]Last', '{c: End}'];
+
     expect(replaceLyrics(lines, ['[C]One', '{c: Soft}', 'Two', 'Three'])).toStrictEqual([
       '[C]One',
       '{x_note: 1}',

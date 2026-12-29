@@ -7,6 +7,7 @@ const labels = { first: 'Verse 1', verse: 'Verse', chorus: 'Chorus', bridge: 'Br
 describe(readStructure, () => {
   it('starts a new score with a ChordPro verse', () => {
     const score = readStructure('', labels);
+
     expect(score && writeStructure(score)).toBe('{start_of_verse: Verse 1}\n\n{end_of_verse}');
   });
 
@@ -14,6 +15,7 @@ describe(readStructure, () => {
     const source =
       '{title: Dawn}\r\n{custom: 2}\r\n# Intro\r\n[F#]  [G]\r\n\r\n# Verse 1\r\n[Bm]Morning';
     const score = readStructure(source, labels);
+
     expect(score && writeStructure(score)).toBe(source);
     expect(score && writeStructure({ ...score, sections: score.sections.toReversed() })).toBe(
       '{title: Dawn}\r\n{custom: 2}\r\n# Verse 1\r\n[Bm]Morning\r\n# Intro\r\n[F#]  [G]\r\n',
@@ -42,6 +44,7 @@ describe(readStructure, () => {
       '',
     ].join('\r\n');
     const score = readStructure(source, labels);
+
     expect(score?.sections.map((section) => section.title)).toStrictEqual([
       'Verse A',
       'Chorus',
@@ -50,19 +53,24 @@ describe(readStructure, () => {
     ]);
     expect(score?.sections[3]?.repeatOf).toBe(1);
     expect(score && writeStructure(score)).toBe(source);
+
     const verse = score?.sections[0];
     if (!score || !verse) {
       throw new Error('Missing verse');
     }
     const { rows } = lyricRows(verse.lines);
+
     expect(rows).toStrictEqual([{ line: '[D/F#]Light', index: 2, cues: ['Softly'] }]);
+
     verse.lines[2] = '[D/F#]Daylight';
+
     expect(writeStructure(score)).toBe(source.replace('Light', 'Daylight'));
   });
 
   it('keeps plain lyrics unwrapped and permits new labeled sections', () => {
     const score = readStructure('[G]Sing', labels);
     score?.sections.push(createSection('pre_chorus', 'Pre-chorus'));
+
     expect(score && writeStructure(score)).toBe(
       '[G]Sing\n{start_of_pre_chorus: Pre-chorus}\n\n{end_of_pre_chorus}',
     );
@@ -72,6 +80,7 @@ describe(readStructure, () => {
     const source = '{soc}\r\n[G]Rise\r\n{eoc}\r\n{chorus: Final}\r\n';
     const score = readStructure(source, labels);
     score?.sections.push({ title: 'Chorus', start: '{chorus}', lines: [] });
+
     expect(score && writeStructure(score)).toBe(`${source}\r\n{chorus}`);
   });
 
@@ -84,6 +93,7 @@ describe(readStructure, () => {
       ...score,
       sections: [...score.sections, ...score.sections],
     });
+
     expect(
       readStructure(duplicate, labels)?.sections.map((section) => section.lines),
     ).toStrictEqual([['[G]Sing'], ['[G]Sing']]);
@@ -92,6 +102,7 @@ describe(readStructure, () => {
   it('links a chorus recall to the last preceding definition', () => {
     const chart = '{soc}\nOne\n{eoc}\n{chorus}\n{soc}\nTwo\n{eoc}\n{chorus}';
     const score = readStructure(chart, labels);
+
     expect(score?.sections.map((section) => section.repeatOf)).toStrictEqual([
       undefined,
       0,

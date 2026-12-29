@@ -10,9 +10,9 @@ import { churchAppTable } from '../schema/ChurchApp';
  *
  * The result is what the church asked for, not what runs: pass it through
  * `resolveEnabledApps` to drop apps whose dependencies are off.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema, or an open transaction.
- * @param options.churchId Church to read.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema, or an open transaction.
+ * @param options.churchId - Church to read.
  * @returns Identifiers the church enabled, including any no package provides.
  */
 export const readChurchApps = async (options: { db: DbExecutor; churchId: string }) => {
@@ -33,13 +33,13 @@ export const readChurchApps = async (options: { db: DbExecutor; churchId: string
  * together, since toggling just one would leave the group impossible to
  * change afterward. `enabledAt` and `enabledBy` record the last time an app
  * was switched on and survive switching it off.
- * @param options Write settings.
- * @param options.db Connection to the platform schema.
- * @param options.catalog Apps this deployment offers.
- * @param options.churchId Church to change.
- * @param options.appId App to switch.
- * @param options.enabled Whether the church runs the app.
- * @param options.actorId User making the change, recorded when switching on.
+ * @param options - Write settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.catalog - Apps this deployment offers.
+ * @param options.churchId - Church to change.
+ * @param options.appId - App to switch.
+ * @param options.enabled - Whether the church runs the app.
+ * @param options.actorId - User making the change, recorded when switching on.
  * @throws {Error} When the deployment offers no such app, the app is required, a dependency outside the group is off, or another enabled app outside the group depends on it.
  */
 export const setChurchApp = async (options: {

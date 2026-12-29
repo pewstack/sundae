@@ -10,10 +10,10 @@ import { Pool } from 'pg';
  * Every table belongs to an app package, so no schema is bound here and the
  * relational query API (`db.query.<table>`) is unavailable: stores pass the
  * tables they own to `db.select()` and the rest of the query builder.
- * @param options Connection settings.
- * @param options.connectionString The PostgreSQL connection string to connect with.
- * @param options.maxConnections Maximum concurrent connections in the pool.
- * @param options.onError Called when the underlying pool reports an error.
+ * @param options - Connection settings.
+ * @param options.connectionString - The PostgreSQL connection string to connect with.
+ * @param options.maxConnections - Maximum concurrent connections in the pool.
+ * @param options.onError - Called when the underlying pool reports an error.
  * @returns A Drizzle client over the deployment's database.
  */
 export const createDbConnection = (options: {

@@ -10,16 +10,20 @@ describe(songsPath, () => {
     const filters = { key: 'F♯', tab: 'recent', descending: true, page: 2 } as const;
     const view = { filters, archived: true, song: 'chart', search: 'unreleased verse' };
     const path = songsPath(library, view);
+
     expect(path).toBe(
       `${library}?song=chart&archived=1&key=F%E2%99%AF&tab=recent&order=desc&page=3`,
     );
+
     const restored = songsView(new URL(path, 'https://example.test').searchParams);
+
     expect(restored).toMatchObject({ filters, song: 'chart', archived: true });
     expect(restored.search).toBeUndefined();
   });
 
   it('keeps a collection entry in the registered section of the current church', () => {
     const path = churchPath('/acme/~users', songsCollectionsSection.path);
+
     expect(songsPath(path, { collection: 'friday', song: 'repeat' })).toBe(
       '/acme/~users/songs/collections?song=repeat&collection=friday',
     );
@@ -27,6 +31,7 @@ describe(songsPath, () => {
 
   it('omits default filters and keeps share links specific to their target', () => {
     const defaults = songsView(new URLSearchParams());
+
     expect(songsPath(library, defaults)).toBe(library);
     expect(songsPath(library, { song: 'chart', search: 'lyrics' })).toBe(`${library}?song=chart`);
   });
@@ -38,6 +43,7 @@ describe(songsView, () => {
     (page) => {
       const params = new URLSearchParams({ page, tab: 'other', key: 'H', order: 'other', q: 'a' });
       const view = songsView(params);
+
       expect(view.filters).toStrictEqual({
         tab: 'all_songs',
         key: undefined,

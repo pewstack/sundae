@@ -16,6 +16,7 @@ describe(Field, () => {
 
     const input = page.getByRole('textbox', { name: 'Name' });
     await page.getByText('Name', { exact: true }).click();
+
     await expect.element(input).toHaveFocus();
     await expect.element(input).toHaveAttribute('aria-invalid', 'true');
     await expect.element(input).toHaveAccessibleDescription('Shown on the plan. Enter a name.');
@@ -25,6 +26,7 @@ describe(Field, () => {
         <Input />
       </Field>,
     );
+
     await expect.element(input).toHaveAccessibleDescription('Shown on the plan.');
     await expect.element(input).toHaveAttribute('aria-invalid', 'false');
   });
@@ -39,6 +41,7 @@ describe(Field, () => {
       </>,
     );
     const input = page.getByRole('textbox', { name: 'Title' });
+
     await expect.element(input).toHaveAttribute('id', 'title');
     await expect.element(input).toHaveAccessibleDescription('Use letters. Enter a title.');
   });
@@ -53,6 +56,7 @@ describe(Field, () => {
       </>,
     );
     const input = page.getByRole('textbox', { name: 'Title' });
+
     await expect.element(input).toHaveAccessibleDescription('Use letters. Enter a title.');
     await expect.element(input).toHaveAttribute('aria-invalid', 'true');
   });

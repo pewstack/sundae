@@ -10,8 +10,8 @@ import { db } from '@/libs/DB';
 
 /**
  * Adds to the counter the current request is scoped to.
- * @param input How much to add.
- * @param input.increment How much to add.
+ * @param input - How much to add.
+ * @param input.increment - How much to add.
  * @throws {Error} When this deployment does not offer the counter app.
  */
 export const incrementCounterAction = async (input: { increment: number }) => {

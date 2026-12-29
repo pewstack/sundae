@@ -15,7 +15,7 @@ import { usePaletteReveal } from './use-palette-reveal';
 /**
  * Wraps destinations that cross app palettes, so the next palette is revealed
  * from the click instead of replacing the old one all at once.
- * @param props Container attributes; each destination inside names where it
+ * @param props - Container attributes; each destination inside names where it
  * leads with `data-app-palette`.
  * @returns The destinations, listening for the click that starts the reveal.
  */

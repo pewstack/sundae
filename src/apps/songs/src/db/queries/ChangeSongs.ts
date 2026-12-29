@@ -178,7 +178,7 @@ async function applyChange(scope: Scope, change: SongsChange) {
 
 /**
  * Validates and commits one change in the workspace verified by the client.
- * @param options Database, verified access and untrusted change.
+ * @param options - Database, verified access and untrusted change.
  * @returns The outcome after all dependent changes commit or roll back.
  */
 export async function changeSongs(options: {

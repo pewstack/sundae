@@ -76,8 +76,8 @@ function proposeEdit(sections: SongSection[], edit: SectionEdit) {
 
 /**
  * Keeps each repeat bound to the same chorus when ChordPro resolves the new order.
- * @param sections Parsed sections before the edit.
- * @param edit A visual change to the arrangement.
+ * @param sections - Parsed sections before the edit.
+ * @param edit - A visual change to the arrangement.
  * @returns The updated selection and sections, the first affected repeat, or nothing for a no-op.
  */
 export function editSections(sections: SongSection[], edit: SectionEdit) {

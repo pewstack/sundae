@@ -15,8 +15,8 @@ const actions: UsersAuthActions = {
 /**
  * Lends this client's Better Auth calls to the users app, so its forms stay
  * free of the auth library the client happens to run.
- * @param props Component props.
- * @param props.children The tree that may authenticate.
+ * @param props - Component props.
+ * @param props.children - The tree that may authenticate.
  * @returns The children, with this client's authentication available to them.
  */
 export const ShellAuth = (props: { children: React.ReactNode }) => (

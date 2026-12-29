@@ -44,7 +44,7 @@ const toggle = (
  * The built-in `member` role is edited here like any other, which is how a
  * default member gains permissions; administrators have read-only controls since they
  * hold everything by definition.
- * @param props Role, resources and the calls behind the buttons.
+ * @param props - Role, resources and the calls behind the buttons.
  * @returns A row for the role with a control per action.
  */
 const RoleRow = (props: {
@@ -279,7 +279,7 @@ function AddRoleForm(props: {
  *
  * Both levels hold a grant in the same shape, so one editor serves either:
  * the host passes the resources its apps declare and the calls that save them.
- * @param props Roles, resources and the calls behind the buttons.
+ * @param props - Roles, resources and the calls behind the buttons.
  * @returns The roles section.
  */
 export const RoleEditor = (props: {

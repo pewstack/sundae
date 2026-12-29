@@ -8,9 +8,9 @@ import { Link, usePathname, useRouter } from '@/libs/I18nNavigation';
 /**
  * Lends this client's localized navigation to the app packages it renders, so
  * an app can link and redirect without knowing which router the client runs.
- * @param props Component props.
- * @param props.publicRoutes App palettes for pages outside the dashboard.
- * @param props.children The tree that may navigate.
+ * @param props - Component props.
+ * @param props.publicRoutes - App palettes for pages outside the dashboard.
+ * @param props.children - The tree that may navigate.
  * @returns The children, with this client's navigation available to them.
  */
 export const ShellNavigation = (props: {
