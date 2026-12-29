@@ -135,7 +135,8 @@ export function PlannerConfirmation(props: {
         }
       }}
     >
-      <AlertDialogContent data-private="">
+      {/* The editor's modal resumes on reconnect while this prompt is still open. */}
+      <AlertDialogContent data-private="" data-radix-aria-hidden-exclude="">
         <AlertDialogHeader>
           <AlertDialogTitle>
             {props.removal ? t('remove_item') : t('discard_title')}
