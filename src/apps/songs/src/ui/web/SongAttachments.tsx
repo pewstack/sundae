@@ -171,9 +171,17 @@ function AttachmentDialog(props: FilesProps & { files: SongFiles; remove?: SongA
 
 const icons = { pdf: FileTextIcon, audio: FileAudioIcon, link: ExternalLinkIcon };
 
-function fileLink(file: Blob) {
-  return (element: HTMLAnchorElement | null) => {
-    const url = element && URL.createObjectURL(file);
+// A downloaded file is reached through an object URL rather than the network.
+// Keep the anchor in its own component: a ref callback rebuilt on every render
+// would revoke and remint that URL each time the surrounding list re-renders.
+function AttachmentLink(props: {
+  file?: Blob;
+  href?: string;
+  className: string;
+  children: React.ReactNode;
+}) {
+  const link = (element: HTMLAnchorElement | null) => {
+    const url = element && props.file ? URL.createObjectURL(props.file) : undefined;
     if (element && url) {
       element.href = url;
     }
@@ -183,6 +191,17 @@ function fileLink(file: Blob) {
       }
     };
   };
+  return (
+    <a
+      className={props.className}
+      href={props.href}
+      ref={link}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {props.children}
+    </a>
+  );
 }
 
 function AttachmentList(props: FilesProps & { items: SongAttachment[] }) {
@@ -208,12 +227,10 @@ function AttachmentList(props: FilesProps & { items: SongAttachment[] }) {
         };
         return (
           <li key={item.id} className="flex min-w-0 items-center gap-1">
-            <a
+            <AttachmentLink
               className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-sm py-1 hover:bg-accent"
               href={href ?? undefined}
-              ref={local && fileLink(local)}
-              target="_blank"
-              rel="noopener noreferrer"
+              file={local}
             >
               <Icon
                 aria-hidden="true"
@@ -227,7 +244,7 @@ function AttachmentList(props: FilesProps & { items: SongAttachment[] }) {
                 </span>
                 <span className="sr-only">{t('attachment_new_tab')}</span>
               </span>
-            </a>
+            </AttachmentLink>
             {pdf && (
               <PdfMarkup
                 item={item}
