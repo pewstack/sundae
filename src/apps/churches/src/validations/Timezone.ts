@@ -7,7 +7,7 @@ const preferences = z.object({ timeZone: TimezoneValidation });
 
 /**
  * Uses the organization's saved preference when a church is first created.
- * @param metadata Saved organization preferences.
+ * @param metadata - Saved organization preferences.
  * @returns A supported time zone or UTC.
  */
 export function defaultChurchTimezone(metadata: string | null) {

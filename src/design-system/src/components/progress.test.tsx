@@ -8,6 +8,7 @@ describe(Progress, () => {
     await render(<Progress variant="ring" value={3} max={6} aria-label="Accepted" />);
 
     const ring = page.getByRole('progressbar', { name: 'Accepted' });
+
     await expect.element(ring).toHaveAttribute('aria-valuenow', '3');
     await expect.element(ring).toHaveAttribute('aria-valuemax', '6');
     await expect.element(ring).toHaveAttribute('aria-valuetext', '50%');
@@ -18,7 +19,9 @@ describe(Progress, () => {
     const bar = page.getByRole('progressbar', { name: 'Upload' });
 
     await expect.element(bar).toHaveAttribute('aria-valuenow', '0');
+
     await view.rerender(<Progress value={9} max={8} aria-label="Upload" />);
+
     await expect.element(bar).toHaveAttribute('aria-valuenow', '8');
   });
 });

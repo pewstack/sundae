@@ -25,6 +25,7 @@ describe('Telemetry privacy', () => {
 
     it('excludes incoming request logs and traces across runtimes', () => {
       expect(privateUrlPattern.test(target)).toBeTruthy();
+
       for (const source of [
         { normalizedRequest: { url } },
         { location: new URL(url) },
@@ -37,9 +38,11 @@ describe('Telemetry privacy', () => {
 
     it('ignores spans by name and HTTP attributes at creation', () => {
       const { ignoreSpans } = telemetryPrivacy;
+
       expect(
         ignoreSpans.some((rule) => rule instanceof RegExp && rule.test(`GET ${target}`)),
       ).toBeTruthy();
+
       for (const key of ['url.path', 'url.full', 'http.url', 'http.target', 'http.route']) {
         expect(
           ignoreSpans.some((rule) => 'attributes' in rule && rule.attributes[key]?.test(url)),
@@ -56,6 +59,7 @@ describe('Telemetry privacy', () => {
         { links: [{ span_id: 'child', trace_id: 'trace', attributes: { url } }] },
       ]) {
         const result = telemetryPrivacy.beforeSendSpan({ ...span, ...data });
+
         expect(result.span_id).toBe(span.span_id);
         expect(JSON.stringify(result)).not.toContain(marker);
       }
@@ -71,6 +75,7 @@ describe('Telemetry privacy', () => {
       ]) {
         expect(telemetryPrivacy.beforeSend({ type: undefined, ...data })).toBeNull();
       }
+
       expect(telemetryPrivacy.beforeBreadcrumb(breadcrumb)).toBeNull();
       expect(excludePrivateUrls({ data: { payload: breadcrumb } })).toBeNull();
       expect(telemetryPrivacy.beforeSendLog({ level: 'warn', message: `GET ${url}` })).toBeNull();
@@ -96,6 +101,7 @@ describe('Telemetry privacy', () => {
     const request = { ...span, attributes };
     const log = { level: 'info', message: 'GET', attributes };
     const breadcrumb = { category: 'fetch', data: { url } };
+
     expect(telemetryPrivacy.tracesSampler({ ...context, attributes })).toBe(1);
     expect(telemetryPrivacy.beforeSendSpan(request)).toBe(request);
     expect(telemetryPrivacy.beforeSend(event)).toBe(event);

@@ -16,8 +16,8 @@ import { assignee } from './Volunteers';
 
 /**
  * Loads conflicts once for candidates, rotations or a page of personal duties.
- * @param scope Church and current transaction.
- * @param options Eligible members, active intervals and any concurrent proposals to compare.
+ * @param scope - Church and current transaction.
+ * @param options - Eligible members, active intervals and any concurrent proposals to compare.
  * @returns A warning lookup for a prospective duty.
  */
 export async function dutyWarnings(

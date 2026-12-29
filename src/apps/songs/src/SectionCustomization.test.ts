@@ -21,6 +21,7 @@ describe(customizeSection, () => {
   it('adds a label without replacing attributes on an imported chorus', () => {
     const source = '{soc id="A" align="left"}\n[G]Sing\n{eoc}\n{chorus}';
     const chart = customize(source, { title: 'Refrain' });
+
     expect(chart).toBe('{soc id="A" align="left" label="Refrain"}\n[G]Sing\n{eoc}\n{chorus}');
     expect(chartSections(chart).map((part) => part.title)).toStrictEqual(['Refrain', 'Refrain']);
   });
@@ -31,6 +32,7 @@ describe(customizeSection, () => {
       const source = `{soc:label=${label}}\n[G]Sing\n{eoc}\n{chorus}`;
       const title = 'Sing "again"';
       const chart = customize(source, { title });
+
       expect(chartSections(chart).map((part) => part.title)).toStrictEqual([title, title]);
       expect(chart).toBe(source.replace(label, '"Sing \\"again\\""'));
     },
@@ -49,6 +51,7 @@ describe(customizeSection, () => {
       '{chorus: Final}',
     ].join('\r\n');
     const chart = customize(source, { title: "  Sing 'again'  ", color: '#47a3c2' });
+
     expect(chart).toBe(
       source.replace('  {soc', '#sundae-color: #47a3c2\r\n  {soc').replace('Old', "Sing 'again'"),
     );
@@ -72,6 +75,7 @@ describe(customizeSection, () => {
     const source = '{soc}\n[C]Sing\n{eoc}\n{chorus}';
     const original = customize(source, { title: 'Refrain', color: '#112233' });
     const chart = customize(original, { index: 1, title: 'Coda', color: '#445566' });
+
     expect(readStructure(chart, labels)?.sections[1]).toMatchObject({
       start: '{chorus: Coda}',
       repeatOf: 0,
@@ -81,7 +85,9 @@ describe(customizeSection, () => {
       { title: 'Refrain', color: '#112233', lines: ['[D]Sing'] },
       { title: 'Coda', color: '#445566', lines: ['[D]Sing'] },
     ]);
+
     const reset = customize(chart, { index: 1, title: 'Coda' });
+
     expect(chartSections(reset)[1]?.color).toBe('#112233');
   });
 
@@ -93,6 +99,7 @@ describe(customizeSection, () => {
     if (!score || !moved || 'blocked' in moved) {
       throw new Error('Expected a movable section');
     }
+
     expect(writeStructure({ ...score, sections: moved.sections })).toBe(
       '{key: D}\n#sundae-color: #ff00dd\n# Turn\n[D]Rise\n{sov}\n[C]Light\n{eov}',
     );
@@ -100,6 +107,7 @@ describe(customizeSection, () => {
 
   it('keeps plain lyrics intact when naming an unmarked section', () => {
     const chart = customize('[G]Sing', { title: 'Response', color: '#876abc' });
+
     expect(chartSections(chart)).toMatchObject([
       { title: 'Response', color: '#876abc', lines: ['[G]Sing'] },
     ]);
@@ -115,6 +123,7 @@ describe(customizeSection, () => {
   it('ignores malformed and unrelated color comments without discarding them', () => {
     const chart = '#sundae-color: red\n# Intro\n#sundae-color: #102030\n[G]Light';
     const score = readStructure(chart, labels);
+
     expect(score && writeStructure(score)).toBe(chart);
     expect(chartSections(chart)).toStrictEqual([
       { title: 'Intro', lines: ['[G]Light'], position: 0 },

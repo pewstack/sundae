@@ -7,7 +7,7 @@ export type Messages = typeof enMessages;
 
 /**
  * Loads this app's translation catalogue for a locale.
- * @param locale The locale identifier to load messages for.
+ * @param locale - The locale identifier to load messages for.
  * @returns The messages belonging to the locale.
  * @throws {Error} When no catalogue is bundled for the locale.
  */

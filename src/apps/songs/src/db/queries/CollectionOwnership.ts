@@ -7,7 +7,7 @@ type Scope = { db: DbExecutor; churchId: string; userId: string };
 
 /**
  * Limits recovery to public collections whose owner no longer belongs to the church.
- * @param scope Database, verified church and signed-in editor.
+ * @param scope - Database, verified church and signed-in editor.
  * @returns A predicate requiring an administrator and an absent owner.
  */
 export function canClaimCollection(scope: Scope) {
@@ -18,8 +18,8 @@ export function canClaimCollection(scope: Scope) {
 
 /**
  * Rechecks both memberships at the write and leaves the shared rehearsal intact.
- * @param scope Database, verified church and signed-in editor.
- * @param change Collection and version the editor requested.
+ * @param scope - Database, verified church and signed-in editor.
+ * @param change - Collection and version the editor requested.
  * @returns A conflict if the collection changed or cannot be claimed.
  */
 export async function claimCollection(

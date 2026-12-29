@@ -10,8 +10,8 @@ function newest<T>(entries: T[], limit: number) {
 
 /**
  * Applies one musician's choice without replacing unrelated settings from another device.
- * @param current Latest settings for the musician in this church.
- * @param edit Individual setting to change.
+ * @param current - Latest settings for the musician in this church.
+ * @param edit - Individual setting to change.
  * @returns The updated settings.
  */
 export function applyPreference(current: Preferences, edit: PreferenceEdit): Preferences {

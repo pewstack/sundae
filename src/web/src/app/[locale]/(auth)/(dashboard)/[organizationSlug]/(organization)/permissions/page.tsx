@@ -1,5 +1,4 @@
 import { RoleEditor } from '@sundae/app-organizations/ui/web';
-import { setRequestLocale } from 'next-intl/server';
 import { appMenus, organizationRolesSection } from '@/libs/AppMenus';
 import { appCatalog } from '@/libs/Apps';
 import type { DashboardParams } from '@/libs/DashboardContext';
@@ -17,8 +16,6 @@ import { roleResourcesFor } from '@/libs/RoleResources';
 export default async function PermissionsPage(props: { params: Promise<DashboardParams> }) {
   const params = await props.params;
   const { locale } = params;
-  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
-  setRequestLocale(locale);
   const { organizationRoot, organizationId } = await getWorkspace(params);
   if (
     !organizationId ||

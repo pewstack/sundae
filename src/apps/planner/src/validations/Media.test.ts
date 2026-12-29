@@ -45,6 +45,7 @@ describe(mediaFormat, () => {
     ['track.wav', 'RIFF0000WAVE', 'audio/wav'],
   ])('requires matching header bytes for inline %s', (name, header, mime) => {
     const format = mediaFormat(name);
+
     expect(format?.contentType).toBe(mime);
     expect(format?.matches(header)).toBeTruthy();
     expect(format?.matches('<html>')).toBeFalsy();

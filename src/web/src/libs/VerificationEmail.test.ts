@@ -49,6 +49,7 @@ async function account() {
 describe('Account email verification', () => {
   it('keeps password sign-up and sign-in independent of verification', async () => {
     const { signup, cookie } = await account();
+
     expect(signup.token).toBeTruthy();
     expect(signup.user.emailVerified).toBeFalsy();
     expect(cookie).toBeTruthy();
@@ -59,6 +60,7 @@ describe('Account email verification', () => {
     const { request } = await account();
     const anonymous = await request(credentials.email, '');
     const other = await request('other@example.org');
+
     expect(anonymous.status).toBe(401);
     expect(other.status).toBe(400);
     expect(sendEmail).not.toHaveBeenCalled();
@@ -68,10 +70,15 @@ describe('Account email verification', () => {
     const { request } = await account();
     vi.mocked(sendEmail).mockResolvedValueOnce('failed');
     const failed = await request();
+
     expect(failed.ok).toBeFalsy();
+
     const sent = await request();
+
     expect(sent.ok).toBeTruthy();
+
     const message = vi.mocked(sendEmail).mock.calls[1]?.[0];
+
     expect(message?.to).toBe(credentials.email);
     expect(message?.subject).toBe('Vérifiez votre adresse e-mail');
     expect(message?.text).not.toMatch(/private|north|planner/iu);
@@ -83,11 +90,16 @@ describe('Account email verification', () => {
     const message = vi.mocked(sendEmail).mock.calls[0]?.[0];
     const link = new URL(message?.text.split('\n').at(-1) ?? '');
     const verified = await server.handler(new Request(link));
+
     expect(verified.headers.get('location')).toBe('/');
     expect(verified.headers.has('set-cookie')).toBeFalsy();
+
     const current = await server.api.getSession({ headers: new Headers({ cookie }) });
+
     expect(current?.user.emailVerified).toBeTruthy();
+
     const duplicate = await request();
+
     expect(duplicate.status).toBe(400);
     expect(sendEmail).toHaveBeenCalledOnce();
   });

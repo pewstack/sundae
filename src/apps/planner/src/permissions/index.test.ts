@@ -18,6 +18,7 @@ describe(plannerRights, () => {
   it('separates plan details from archive access and other edits', () => {
     const reader = plannerRights({ 'planner.plans': ['read'] });
     const details = plannerRights({ 'planner.plans': ['read', 'write'] });
+
     expect(details).toStrictEqual({ ...reader, canEditDetails: true });
     expect(
       plannerRights({ 'planner.plans': ['read'], 'planner.archives': ['read'] }),
@@ -26,6 +27,7 @@ describe(plannerRights, () => {
 
   it('allows reporting and backstage access independently of editing', () => {
     const reader = { 'planner.plans': ['read'] } as const;
+
     expect(plannerRights({ ...reader, 'planner.live': ['write'] }).canDirect).toBeFalsy();
     expect(
       plannerRights({ ...reader, 'planner.live': ['read'], 'planner.reports': ['write'] }),

@@ -86,7 +86,7 @@ export async function lastScheduled(scope: ChurchScope, accounts: Accounts, righ
 
 /**
  * Lists eligible volunteers and their warnings for one versioned draft position.
- * @param options Authenticated user, current church and untrusted position request.
+ * @param options - Authenticated user, current church and untrusted position request.
  * @returns Available candidates first, or null when the user or position is ineligible.
  */
 export async function readCandidates(options: {

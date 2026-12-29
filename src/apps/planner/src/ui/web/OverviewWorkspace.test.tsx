@@ -216,9 +216,12 @@ describe(OverviewWorkspace, () => {
       await page.getByRole('table').getByRole('button', { name: labels.assign }).click();
       const dialog = page.getByRole('dialog');
       const confirm = dialog.getByRole('button', { name: labels.assign, exact: true });
+
       await expect.element(confirm).toBeDisabled();
+
       await dialog.getByLabelText(labels.find_volunteer).selectOptions('eli');
       await confirm.click();
+
       expect(staff).toHaveBeenLastCalledWith(
         {
           type: 'cell',
@@ -269,7 +272,9 @@ describe(OverviewWorkspace, () => {
       }),
     );
     const boxes = page.getByRole('table').getByRole('checkbox');
+
     expect(boxes.elements()).toHaveLength(3);
+
     await boxes.first().click();
     await boxes.nth(1).click();
     await boxes.last().click();
@@ -277,6 +282,7 @@ describe(OverviewWorkspace, () => {
     const gap = page.getByRole('dialog').getByRole('checkbox', { name: /2027-05-12/u });
     await gap.click();
     await page.getByRole('button', { name: 'Suggest volunteers' }).click();
+
     expect(automatic).toHaveBeenCalledExactlyOnceWith({
       type: 'review',
       plans: [
@@ -285,9 +291,13 @@ describe(OverviewWorkspace, () => {
       ],
       choices: [],
     });
+
     await page.getByRole('button', { name: 'Back', exact: true }).click();
+
     await expect.element(gap).not.toBeChecked();
+
     await page.getByRole('button', { name: 'Suggest volunteers' }).click();
+
     await expect.element(page.getByText(english.Planner.schedule_changed)).toBeVisible();
     await expect
       .element(page.getByRole('button', { name: 'Assign volunteers' }))
@@ -314,6 +324,7 @@ describe(OverviewWorkspace, () => {
     );
     const table = page.getByRole('table', { name: 'Compare weeks' });
     const dates = table.getByRole('columnheader');
+
     await expect.element(dates.nth(1)).toHaveTextContent('May 2');
     await expect.element(dates.nth(2)).toHaveTextContent('May 9');
     await expect.element(dates.nth(3)).toHaveTextContent('May 9');
@@ -336,15 +347,20 @@ describe(OverviewWorkspace, () => {
 
   it('merges shared songs and preserves a later response, extra song and an earlier placeholder', async () => {
     await render(matrix({}));
+
     await expect
       .element(page.getByRole('link', { name: /Light/u }))
       .toHaveAttribute('href', '#water/order/early/shared');
+
     const response = page.getByRole('row', { name: /^Response/u });
+
     await expect.element(response).toHaveTextContent(/09:00.*—.*11:00.*Living hope.*D/u);
     await expect
       .element(response.getByRole('link'))
       .toHaveAttribute('href', '#water/order/late/response');
+
     const closing = page.getByRole('row', { name: /^Closing/u });
+
     await expect.element(closing).toHaveTextContent(/09:00.*Add song.*Final hymn.*11:00.*—/u);
     await expect
       .element(closing.getByRole('link'))
@@ -375,12 +391,15 @@ describe(OverviewWorkspace, () => {
     await render(matrix({ columns: [{ ...plan, services, music: overviewMusic(items) }] }));
     const table = page.getByRole('table', { name: 'Compare weeks' });
     const songs = table.getByRole('link', { name: /^Song \d+/u });
+
     expect(songs.elements()).toHaveLength(200);
     await expect.element(songs.first()).toHaveAttribute('href', '#water/order/0/item-0');
     await expect.element(songs.nth(1)).toHaveAccessibleDescription('All service times');
     await expect.element(songs.last()).toHaveAttribute('href', '#water/order/47/item-199');
     await expect.element(songs.last()).toHaveAccessibleDescription('23:30');
+
     const readiness = table.getByRole('row', { name: /^Music readiness/u }).getByRole('link');
+
     expect(readiness.elements()).toHaveLength(48);
     await expect.element(readiness.last()).toHaveAttribute('href', '#water/music/47');
   });
@@ -397,12 +416,17 @@ describe(OverviewWorkspace, () => {
     await render(matrix({ columns: [{ ...plan, services, music: overviewMusic(items) }] }));
     const opening = page.getByRole('row', { name: /^Opening song/u });
     const shared = opening.getByRole('link', { name: 'Light' });
+
     await expect.element(shared).toHaveAttribute('href', '#water/order/early/shared');
     await expect.element(shared).toHaveAccessibleDescription('09:00');
+
     const gap = opening.getByRole('link', { name: 'Add song' });
+
     await expect.element(gap).toHaveAttribute('href', '#water/order/middle/gap');
     await expect.element(gap).toHaveAccessibleDescription('10:00 · 11:00');
+
     const extra = page.getByRole('row', { name: /^Additional songs/u }).getByRole('link');
+
     await expect.element(extra).toHaveAttribute('href', '#water/order/middle/shared');
     await expect.element(extra).toHaveAccessibleDescription('10:00 · 11:00');
   });
@@ -419,8 +443,11 @@ describe(OverviewWorkspace, () => {
     );
     await render(matrix({ columns: [{ ...plan, services, music: [] }] }));
     const scripture = page.getByRole('row', { name: /^Scripture John/u });
+
     await expect.element(scripture.getByRole('link')).toHaveAttribute('href', '#water');
+
     const row = page.getByRole('row', { name: /^Scripture reading/u });
+
     await expect.element(row).toHaveTextContent(/09:00.*—.*11:00.*John 4/u);
     await expect.element(row.getByRole('link')).toHaveAttribute('href', '#water/order/late');
   });
@@ -437,6 +464,7 @@ describe(OverviewWorkspace, () => {
     const services = [early, late].map((slot) => serviceSummary({ slot, items, music: true }));
     await render(matrix({ columns: [{ ...plan, services, music: overviewMusic(items) }] }));
     const links = page.getByRole('row', { name: /^Music readiness/u }).getByRole('link');
+
     await expect.element(links.first()).toHaveAttribute('href', '#water/music/early');
     await expect.element(links.last()).toHaveAttribute('href', '#water/music/late');
     await expect.element(links.last()).toHaveAccessibleDescription(late.time);
@@ -450,11 +478,14 @@ describe(OverviewWorkspace, () => {
     };
     await render(matrix({ overview: { ...overview, plans: [plan, vacant] } }));
     const production = page.getByRole('row', { name: /Sound.*Production/u });
+
     await expect.element(production.getByRole('cell').last()).toHaveTextContent('—');
     await expect
       .element(production.getByRole('link', { name: /Eli.*Confirmed/u }))
       .toHaveAttribute('href', '#water/teams/early/first');
+
     const open = production.getByRole('link', { name: 'Open' });
+
     await expect.element(open.first()).toHaveAttribute('href', '#water/teams/early/second');
     await expect.element(open.last()).toHaveAttribute('href', '#water/teams/late/third');
     await expect
@@ -468,8 +499,10 @@ describe(OverviewWorkspace, () => {
     await expect.element(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '4');
     await expect.element(page.getByText('1 of 4 confirmed')).toBeVisible();
     await expect.element(page.getByText('No positions required')).toBeVisible();
+
     await page.getByRole('button', { name: 'Rows', exact: true }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Positions' }).click();
+
     await expect.element(production).not.toBeInTheDocument();
     await expect.element(page.getByText('1 of 4 confirmed')).toBeVisible();
   });
@@ -485,13 +518,19 @@ describe(OverviewWorkspace, () => {
     const options = { overview: { ...overview, plans: [plan, next] }, actions };
     const screen = await render(matrix(options));
     const forward = page.getByRole('button', { name: 'Next plan', exact: true });
+
     await expect.element(forward).toBeVisible();
     await expect.element(page.getByText(next.title)).not.toBeInTheDocument();
+
     await forward.click();
+
     await expect.element(page.getByText(plan.title)).not.toBeInTheDocument();
+
     const section = page.getByRole('button', { name: 'Music', exact: true });
     await section.click();
+
     await expect.element(page.getByRole('rowheader', { name: 'Response' })).not.toBeInTheDocument();
+
     const position = page.getByRole('link', { name: /Ben.*Assigned/u });
     position.element().addEventListener(
       'click',
@@ -502,18 +541,25 @@ describe(OverviewWorkspace, () => {
     );
     position.element().focus();
     await userEvent.keyboard('{Enter}');
+
     expect(actions.batch).not.toHaveBeenCalled();
     expect(actions.copy).not.toHaveBeenCalled();
+
     const saved = sessionStorage.getItem('planner.overviewPosition');
+
     expect(saved).toBeTruthy();
     expect(saved).not.toMatch(/Ben|Worship|fourth|Sound|private-id|Good soil|Harvest/u);
+
     await screen.rerender(<div />);
     await screen.rerender(matrix(options));
+
     await expect.element(position).toHaveFocus();
     await expect.element(position).toHaveAttribute('href', '#next/teams/early/fourth');
     await expect.element(section).toHaveAttribute('aria-expanded', 'false');
     await expect.element(page.getByText('Good soil', { exact: true })).toBeVisible();
+
     await page.getByRole('button', { name: 'Previous plan', exact: true }).click();
+
     await expect.element(page.getByText('Living water', { exact: true })).toBeVisible();
   });
 
@@ -548,12 +594,15 @@ describe(OverviewWorkspace, () => {
     );
     anchor.scrollIntoView({ block: 'center', inline: 'center' });
     const { scrollLeft, scrollTop } = region.element();
+
     expect(scrollLeft).toBeGreaterThan(0);
     expect(scrollTop).toBeGreaterThan(0);
+
     anchor.focus({ preventScroll: true });
     await userEvent.keyboard('{Enter}');
     await screen.rerender(<div />);
     await screen.rerender(content);
+
     await expect.element(target).toHaveFocus();
     expect(region.element().scrollLeft).toBe(scrollLeft);
     expect(region.element().scrollTop).toBe(scrollTop);
@@ -567,26 +616,41 @@ describe(OverviewWorkspace, () => {
       people: [person, { ...person, name: 'Kai', userId: 'kai', dates: [], accepted: 0 }],
     };
     await render(matrix({ overview: { ...overview, team } }));
+
     await expect.element(page.getByText('4 days · 1 per week')).toBeVisible();
+
     const schedule = page.getByText(dates.join(' · '));
+
     await expect.element(schedule).not.toBeInTheDocument();
+
     const datesToggle = page.getByText('Service dates for Jo');
     datesToggle.element().focus();
     await userEvent.keyboard('{Enter}');
+
     await expect.element(schedule).toBeVisible();
     await expect.element(datesToggle).toHaveFocus();
+
     const unassigned = page.getByText('Volunteers without assignments · 1');
     const name = page.getByText('Kai', { exact: true });
+
     await expect.element(name).not.toBeInTheDocument();
+
     await userEvent.keyboard('{Tab}');
+
     await expect.element(unassigned).toHaveFocus();
+
     await userEvent.keyboard(' ');
+
     await expect.element(name).toBeVisible();
+
     await unassigned.click();
+
     await expect.element(name).not.toBeInTheDocument();
+
     await page.getByRole('table').getByRole('checkbox').click();
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
     await page.getByRole('checkbox', { name: 'Kai' }).click();
+
     await expect.element(page.getByRole('button', { name: 'Review dates' })).toBeEnabled();
   });
 
@@ -613,9 +677,12 @@ describe(OverviewWorkspace, () => {
       choices: vi.fn<OverviewActions['choices']>(),
     };
     await render(matrix({ actions, locale }));
+
     await expect.element(page.getByText(frequency)).toBeVisible();
+
     await page.getByRole('button', { name: labels.repeat_plans }).click();
     await page.getByRole('button', { name: labels.review_dates }).click();
+
     await expect.element(page.getByText(offset)).toBeVisible();
   });
 
@@ -627,10 +694,13 @@ describe(OverviewWorkspace, () => {
     await boxes.last().click();
     const region = page.getByRole('region', { name: 'Compare weeks' });
     const bar = page.getByRole('region', { name: '2 plans selected' });
+
     expect(bar.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
       region.element().getBoundingClientRect().top,
     );
+
     await page.getByRole('button', { name: 'Clear selection' }).click();
+
     await expect.element(bar).not.toBeInTheDocument();
     await expect.element(region).toHaveFocus();
   });
@@ -665,46 +735,65 @@ describe(OverviewWorkspace, () => {
     const screen = await render(matrix({ overview: options, actions }));
     const boxes = page.getByRole('table').getByRole('checkbox');
     const review = page.getByRole('button', { name: 'Review requests' });
+
     await expect.element(review).not.toBeInTheDocument();
+
     await boxes.last().click();
     boxes.first().element().focus();
     await userEvent.keyboard(' ');
+
     await expect.element(boxes.first()).toHaveFocus();
     await expect.element(boxes.first()).toBeChecked();
     await expect.element(boxes.nth(1)).not.toBeChecked();
+
     const bar = page.getByRole('region', { name: '2 plans selected' });
+
     await expect.element(bar).toHaveTextContent('May 9 and May 23 · All service times');
     await expect.element(page.getByText(/Accepted 1/u)).toBeVisible();
+
     await page.getByRole('button', { name: 'Copy selected items' }).click();
+
     expect(actions.sources).toHaveBeenCalledExactlyOnceWith(targets);
+
     const from = page.getByRole('combobox', { name: 'Copy from' });
+
     await expect.element(from).not.toHaveTextContent(prior.title);
     await expect.element(from).not.toHaveTextContent(next.title);
+
     await from.selectOptions(plan.id);
     const to = page.getByRole('combobox', { name: 'Append to' });
+
     await expect.element(to).not.toHaveTextContent(next.title);
     await expect.element(to).toHaveTextContent(last.title);
+
     await page.getByRole('button', { name: 'Close', exact: true }).first().click();
     await review.click();
     await page.getByRole('button', { name: 'Review recipients' }).click();
+
     expect(preview).toHaveBeenCalledExactlyOnceWith({ audience: 'request', plans: targets });
     expect(send).not.toHaveBeenCalled();
+
     await page.getByRole('button', { name: 'Send message' }).click();
+
     expect(send).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ audience: 'request', plans: targets, fingerprint: 'review' }),
     );
+
     await userEvent.keyboard('{Escape}');
     await page.getByRole('button', { name: 'Clear selection' }).click();
     await boxes.nth(1).click();
     const view = { series: plan.series };
     await screen.rerender(matrix({ overview: options, view, actions }));
+
     await expect.element(review).not.toBeInTheDocument();
     await expect.element(page.getByText(next.title)).not.toBeInTheDocument();
+
     await boxes.first().click();
     await boxes.last().click();
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
     await page.getByRole('checkbox', { name: 'Eli' }).click();
     await page.getByRole('button', { name: 'Review dates' }).click();
+
     expect(actions.batch.mock.calls).toStrictEqual([
       [expect.objectContaining({ type: 'rotate', ...period, plans: targets }), undefined],
     ]);
@@ -720,6 +809,7 @@ describe(OverviewWorkspace, () => {
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
     const moved = { ...next, date: '2027-05-17' };
     await screen.rerender(matrix({ overview: { ...options, plans: [plan, moved] } }));
+
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
     await expect.element(checks.first()).not.toBeChecked();
     await expect.element(checks.last()).not.toBeChecked();
@@ -753,23 +843,34 @@ describe(OverviewWorkspace, () => {
     await screen.rerender(matrix({ ...options, columns: plans.slice(12), view: { column: '12' } }));
     await page.getByRole('table').getByRole('checkbox').click();
     await page.getByRole('button', { name: 'Copy selected items' }).click();
+
     expect(actions.choices).not.toHaveBeenCalled();
+
     const from = page.getByRole('combobox', { name: 'Copy from' });
     await from.selectOptions('12');
+
     await expect.element(page.getByText('Loading items…')).toBeVisible();
+
     await from.selectOptions('0');
+
     expect(actions.choices).toHaveBeenLastCalledWith({ id: '0', version: 1 });
+
     await act(async () => {
       pending.resolve(music);
       await pending.promise;
     });
+
     await expect.element(page.getByRole('checkbox', { name: /Light/u })).not.toBeInTheDocument();
+
     await page.getByRole('combobox', { name: 'Append to' }).selectOptions('12');
+
     await expect
       .element(page.getByRole('checkbox', { name: /Hymn.*Response.*09:00/u }))
       .toBeVisible();
+
     await page.getByRole('checkbox', { name: /Hymn.*Closing.*09:00/u }).click();
     await page.getByRole('button', { name: 'Append items · 1' }).click();
+
     expect(actions.copy).toHaveBeenCalledWith({
       source: { id: '0', version: 1 },
       destination: { id: '12', version: 13 },
@@ -780,21 +881,30 @@ describe(OverviewWorkspace, () => {
   it('preserves filters on period changes and clears a series-only empty result once', async () => {
     const onPeriod = vi.fn<OverviewFilters['onPeriod']>();
     await render(matrix({ view: { series: 'Unknown' }, onPeriod }));
+
     await expect.element(page.getByText('No matching plans')).toBeVisible();
+
     await page.getByRole('button', { name: 'Next period' }).click();
+
     expect(onPeriod).toHaveBeenLastCalledWith(
       { ...period, from: '2027-06-06', to: '2027-07-03' },
       false,
     );
+
     await page.getByRole('button', { name: 'Compare with previous period' }).click();
+
     expect(onPeriod).toHaveBeenLastCalledWith(period, true);
+
     await page.getByRole('button', { name: 'Clear filters' }).click();
+
     expect(onPeriod).toHaveBeenLastCalledWith(period, false, {});
+
     await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await page.getByLabelText('Sermon series').selectOptions('Living  rivers');
     await page.getByLabelText('Season', { exact: true }).selectOptions('Early  spring');
     await page.getByLabelText('Through').fill('2027-06-01');
     await page.getByRole('button', { name: 'Apply filters' }).click();
+
     expect(onPeriod).toHaveBeenLastCalledWith({ ...period, to: '2027-06-01' }, false, {
       series: 'Living  rivers',
       season: 'Early  spring',
@@ -810,6 +920,7 @@ describe(OverviewWorkspace, () => {
         }),
       }),
     );
+
     await expect.element(page.getByRole('checkbox')).not.toBeInTheDocument();
     await expect.element(page.getByText('Volunteer workload', { exact: true })).toBeVisible();
     await expect
@@ -820,6 +931,7 @@ describe(OverviewWorkspace, () => {
   it('omits staffing and write actions from plan links and labels empty slots for readers', async () => {
     const planLink = vi.fn<typeof link>(link);
     await render(matrix({ rights: plannerRights({ 'planner.plans': ['read'] }), planLink }));
+
     await expect.element(page.getByText('Unfilled song slot', { exact: true })).toBeVisible();
     await expect.element(page.getByText('Add song')).not.toBeInTheDocument();
     await expect
@@ -834,12 +946,16 @@ describe(OverviewWorkspace, () => {
         ([view]) => view.plan && !view.positionId && view.panel !== 'teams',
       ),
     ).toBeTruthy();
+
     await page.getByRole('button', { name: 'Rows', exact: true }).click();
+
     await expect
       .element(page.getByRole('menuitemcheckbox', { name: 'Positions' }))
       .not.toBeInTheDocument();
+
     await page.getByRole('menuitemcheckbox', { name: 'Theme' }).click();
     await userEvent.keyboard('{Escape}');
+
     await expect.element(page.getByRole('link', { name: 'Water', exact: true })).toBeVisible();
   });
 
@@ -854,15 +970,24 @@ describe(OverviewWorkspace, () => {
     const onColumn = vi.fn<(id: string) => void>();
     const options = { overview: { ...overview, plans }, onColumn };
     const screen = await render(matrix({ ...options, columns: plans.slice(0, 12) }));
+
     await expect.element(page.getByText('Plan 12', { exact: true })).not.toBeInTheDocument();
+
     await page.getByRole('button', { name: 'Next page' }).click();
+
     expect(onColumn).toHaveBeenLastCalledWith('12');
+
     await screen.rerender(matrix({ ...options, columns: plans.slice(12), view: { column: '12' } }));
+
     await expect.element(page.getByText('Plan 12', { exact: true })).toBeVisible();
+
     await page.getByRole('button', { name: 'Previous page' }).click();
+
     expect(onColumn).toHaveBeenLastCalledWith('0');
+
     await page.viewport(320, 740);
     await page.getByRole('button', { name: 'Previous plan', exact: true }).click();
+
     expect(onColumn).toHaveBeenLastCalledWith('11');
   });
 
@@ -879,15 +1004,20 @@ describe(OverviewWorkspace, () => {
       await render(
         matrix({ locale, overview: { ...overview, plans: [{ ...plan, title, services }] } }),
       );
+
       await expect.element(page.getByText(title)).toBeVisible();
+
       const region = page.getByRole('region', { name: locales[locale].Planner.overview });
       region.element().style.maxHeight = '250px';
+
       await expect.element(page.getByRole('rowgroup').first()).toHaveAttribute('data-pin-dates');
       await expect
         .element(page.getByRole('link', { name: '23:30', exact: true }))
         .toHaveAttribute('href', '#water/47');
+
       const labels = locales[locale].Planner;
       await page.getByRole('button', { name: labels.plan_column, exact: true }).click();
+
       await expect.element(page.getByText('Anna')).not.toBeInTheDocument();
       await expect
         .element(page.getByRole('button', { name: labels.teams_tab }))

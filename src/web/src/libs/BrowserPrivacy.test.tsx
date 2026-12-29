@@ -27,6 +27,7 @@ describe('Browser privacy', () => {
   it('keeps public interactions and non-DOM breadcrumbs', () => {
     const button = document.createElement('button');
     const navigation = { category: 'navigation' };
+
     expect(browserPrivacy.beforeBreadcrumb(click, { event: button })).toBe(click);
     expect(browserPrivacy.beforeBreadcrumb(navigation)).toBe(navigation);
   });
@@ -35,12 +36,15 @@ describe('Browser privacy', () => {
     'excludes %s from browser breadcrumbs and page measurements',
     (path) => {
       const url = `${path}?token=private-test-token`;
+
       expect(browserPrivacy.beforeBreadcrumb({ category: 'fetch', data: { url } })).toBeNull();
+
       const result = browserPrivacy.beforeSendSpan({
         ...span,
         name: '/dashboard',
         attributes: { 'sentry.op': 'pageload', 'http.target': { value: url } },
       });
+
       expect(JSON.stringify(result)).not.toContain('private-test-token');
     },
   );
@@ -53,6 +57,7 @@ describe('Browser privacy', () => {
         name: selector,
         attributes: { 'sentry.op': op },
       });
+
       expect(result.name).toBe(op);
     },
   );
@@ -70,6 +75,7 @@ describe('Browser privacy', () => {
         'cls.source.2': 'p[title="Written by Alex"]',
       },
     });
+
     expect(result.name).toBe('/songs');
     expect(result.attributes).toStrictEqual({ 'sentry.op': 'pageload', 'lcp.size': 100 });
   });

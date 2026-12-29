@@ -32,7 +32,7 @@ async function getOrganizationNavigation(organizationId: string | null) {
 
 /**
  * Composes the church workspace and the settings area it sits inside.
- * @param context Verified organization and church from the route.
+ * @param context - Verified organization and church from the route.
  * @returns Translated destinations and the active church for the signed-in workspace.
  * @throws {Error} When the required Organization menu is missing.
  */

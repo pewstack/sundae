@@ -13,6 +13,7 @@ describe(requestNavigation, () => {
   it('navigates immediately without a pending edit', () => {
     const navigate = vi.fn<() => void>();
     requestNavigation(navigate);
+
     expect(navigate).toHaveBeenCalledOnce();
   });
 
@@ -26,8 +27,11 @@ describe(requestNavigation, () => {
       }
     });
     requestNavigation(navigate);
+
     expect(navigate).not.toHaveBeenCalled();
+
     confirm?.();
+
     expect(navigate).toHaveBeenCalledOnce();
   });
 });

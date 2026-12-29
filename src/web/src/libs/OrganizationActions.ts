@@ -28,8 +28,8 @@ import { rememberWorkspace } from '@/libs/WorkspaceSelection';
 
 /**
  * Creates an organization with an available URL, skipping reserved routes.
- * @param input New organization details.
- * @param input.name Organization display name.
+ * @param input - New organization details.
+ * @param input.name - Organization display name.
  * @returns The new organization, or the error code the UI reacts to.
  * @throws {Error} When nobody is signed in.
  */
@@ -72,13 +72,13 @@ export async function createOrganizationAction(input: {
  * object can only land under the organization it belongs to. The object the
  * save replaces is dropped once the row no longer points at it, and a newly
  * written one is dropped again if the save itself fails.
- * @param organizationId Organization being edited.
- * @param input The settings as the form holds them.
- * @param input.name Organization display name.
- * @param input.slug Organization URL slug.
- * @param input.timeZone Zone the organization's dates are read in.
- * @param input.weekStart Day its weeks begin on.
- * @param input.logo A newly chosen image as a data URL, the key of the one already stored, or `null`.
+ * @param organizationId - Organization being edited.
+ * @param input - The settings as the form holds them.
+ * @param input.name - Organization display name.
+ * @param input.slug - Organization URL slug.
+ * @param input.timeZone - Zone the organization's dates are read in.
+ * @param input.weekStart - Day its weeks begin on.
+ * @param input.logo - A newly chosen image as a data URL, the key of the one already stored, or `null`.
  * @returns Nothing on success, or the error code the UI reacts to.
  * @throws {Error} When nobody is signed in or the caller may not update this organization.
  */
@@ -162,8 +162,8 @@ export async function selectOrganizationAction(organizationId: string) {
  * This runs on the server because the role may be a custom one the tenant
  * created, which only the server knows about. Better Auth decides whether the
  * inviter may hand that role out.
- * @param target Organization and locale shown in the directory.
- * @param input Email address to invite and the role to grant.
+ * @param target - Organization and locale shown in the directory.
+ * @param input - Email address to invite and the role to grant.
  * @returns The email status for a saved invitation or an invitation error.
  */
 export const inviteMemberAction = async (
@@ -198,8 +198,8 @@ export const inviteMemberAction = async (
 
 /**
  * Removes a member from the active organization after Better Auth verifies access.
- * @param organizationId Organization shown in the directory.
- * @param memberId Identifier of the membership to remove.
+ * @param organizationId - Organization shown in the directory.
+ * @param memberId - Identifier of the membership to remove.
  */
 export const removeMemberAction = async (organizationId: string, memberId: string) => {
   await auth.api.removeMember({

@@ -271,7 +271,7 @@ async function processNext(options: Options) {
 
 /**
  * Claims one channel at a time and releases database locks before network I/O.
- * @param options Database, clock and channel transports.
+ * @param options - Database, clock and channel transports.
  * @returns Counts by outcome without identifiers or message content.
  */
 export async function deliverNotifications(options: Options) {

@@ -2,7 +2,6 @@ import { churchesApp } from '@sundae/app-churches/definition';
 import { listChurchRoles } from '@sundae/app-churches/queries';
 import { RoleEditor } from '@sundae/app-organizations/ui/web';
 import { allows } from '@sundae/libs/registry';
-import { setRequestLocale } from 'next-intl/server';
 import { churchesSection } from '@/libs/AppMenus';
 import { getChurchSettings } from '@/libs/ChurchApps';
 import { deleteChurchRoleAction, saveChurchRoleAction } from '@/libs/ChurchRoleActions';
@@ -18,8 +17,6 @@ export default async function ChurchPermissionsPage(props: {
 }) {
   const params = await props.params;
   const { locale, churchId } = params;
-  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
-  setRequestLocale(locale);
   const { organizationRoot, organizationId } = await getWorkspace(params);
   const listPath = organizationPath(organizationRoot, churchesSection.path);
   if (!organizationId) {

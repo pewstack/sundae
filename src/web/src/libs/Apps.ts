@@ -50,7 +50,7 @@ export const churchAppPaths = Object.entries(appMenus).flatMap(([id, menu]) => {
 
 /**
  * Decides access on public pages, which carry no church context.
- * @param id App identifier to check.
+ * @param id - App identifier to check.
  * @returns Whether this build offers the app and lists it publicly.
  */
 export const canAccessPublicApp = (id: string) => appCatalog.offers(id) && publicAppById.has(id);

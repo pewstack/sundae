@@ -234,11 +234,16 @@ describe(OverviewWorkspace, () => {
     await theme.fill('Exodus');
     await button('Create plans').click();
     await screen.rerender(overview('2027-05-10', '2027-06-06'));
+
     await expect.element(theme).toBeDisabled();
+
     creation.resolve('failed');
+
     await expect.element(theme).toBeEnabled();
     await expect.element(theme).toHaveValue('Exodus');
+
     await button('Create plans').click();
+
     expect(batch.mock.calls[2]).toStrictEqual(batch.mock.calls[1]);
     expect(period).toHaveBeenCalledWith(
       { from: sunday.date, to: sunday.date, serviceTypeId: service.id },
@@ -268,6 +273,7 @@ describe(OverviewWorkspace, () => {
         />
       </IntlProvider>,
     );
+
     await expect
       .element(page.getByRole('link', { name: /11:30/u }))
       .toHaveAttribute('href', `/planner/${active.id}/late`);
@@ -282,6 +288,7 @@ describe(PlannerWorkspace, () => {
     const onRefresh = vi.fn<() => void>();
     const screen = await render(workspace(verify, { onRefresh }));
     window.dispatchEvent(new Event('focus'));
+
     await expect.poll(() => onRefresh.mock.calls.length).toBe(1);
 
     await screen.rerender(workspace(verify, { onRefresh, plan: { ...active, version: 4 } }));
@@ -289,6 +296,7 @@ describe(PlannerWorkspace, () => {
     const length = page.getByRole('spinbutton', { name: /Target length/u });
     await length.fill('45');
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText(messages.Planner.version_changed)).toBeVisible();
     await expect.element(length).toHaveValue(45);
     expect(onRefresh).toHaveBeenCalledOnce();
@@ -315,6 +323,7 @@ describe(PlannerWorkspace, () => {
       }),
     );
     signals.dispatchEvent(new Event('change'));
+
     await expect.poll(() => onRefresh.mock.calls.length).toBe(1);
     expect(verify).toHaveBeenCalledOnce();
   });
@@ -326,9 +335,12 @@ describe(PlannerWorkspace, () => {
     await page.getByRole('tab', { name: 'Music' }).click();
     await button('Stage mode').click();
     const stage = page.getByRole('dialog');
+
     await expect.element(stage).toBeVisible();
+
     verify.mockResolvedValue({ ...verified, changed: true });
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(stage.getByText(messages.Planner.version_changed)).toBeVisible();
     expect(onRefresh).not.toHaveBeenCalled();
   });
@@ -345,6 +357,7 @@ describe(PlannerWorkspace, () => {
       .getByRole('dialog', { name: 'Archive plan' })
       .getByRole('button', { name: 'Archive plan' })
       .click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'archive',
       id: active.id,
@@ -360,25 +373,34 @@ describe(PlannerWorkspace, () => {
     const list = { tab: 'upcoming', page: 2, serviceTypeId: service.id } as const;
     const options = { view: list, plan: sunday, onNavigate };
     const screen = await render(workspace(verify, options));
+
     await expect.element(page.getByRole('article')).not.toBeInTheDocument();
+
     const row = page.getByRole('button', { name: /Living water/u });
     row.element().focus();
     await userEvent.keyboard('{Enter}');
     const view = { ...list, plan: sunday.id, focusPlanId: sunday.id };
+
     expect(onNavigate).toHaveBeenCalledWith(view);
 
     await screen.rerender(workspace(verify, { ...options, view }));
+
     await expect.element(row).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Back to services' })).toHaveFocus();
+
     await userEvent.keyboard('{Enter}');
+
     expect(onNavigate).toHaveBeenLastCalledWith({
       ...list,
       focusPlanId: sunday.id,
     });
+
     await screen.rerender(workspace(verify, options));
+
     await expect.element(row).toHaveFocus();
 
     await screen.rerender(workspace(verify, { ...options, view: { ...list, plan: 'missing' } }));
+
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
     await expect.element(page.getByText(sunday.title)).not.toBeInTheDocument();
   });
@@ -398,8 +420,11 @@ describe(PlannerWorkspace, () => {
     };
     await render(workspace(verify, { view, plan: sunday, adjacent, onNavigate }));
     await page.getByRole('button', { name: /Previous plan/u }).click();
+
     expect(onNavigate).toHaveBeenCalledWith({ ...view, plan: 'previous', serviceId: undefined });
+
     await page.getByRole('button', { name: /Next plan/u }).click();
+
     expect(onNavigate).toHaveBeenLastCalledWith({ ...view, plan: 'next', serviceId: undefined });
   });
 
@@ -429,17 +454,28 @@ describe(PlannerWorkspace, () => {
     const picker = page
       .getByRole('tabpanel', { name: 'Music' })
       .getByRole('combobox', { name: 'Service time' });
+
     await expect.element(picker).toHaveValue('late');
+
     await picker.selectOptions('early');
     const early = { ...view, serviceId: 'early', itemId: undefined };
+
     expect(onNavigate).toHaveBeenLastCalledWith(early, { replace: true });
+
     await screen.rerender(workspace(verify, { ...options, view: early }));
+
     await expect.element(picker).toHaveValue('early');
+
     await page.getByRole('button', { name: /Next plan/u }).click();
+
     expect(onNavigate).toHaveBeenLastCalledWith({ ...early, plan: 'later', serviceId: undefined });
+
     await page.getByRole('tab', { name: 'Order' }).click();
+
     expect(onNavigate).toHaveBeenLastCalledWith({ ...early, panel: 'order' }, { replace: true });
+
     await page.getByRole('button', { name: 'Back to week comparison' }).click();
+
     expect(onOverview).toHaveBeenCalledExactlyOnceWith(period);
   });
 
@@ -473,6 +509,7 @@ describe(PlannerWorkspace, () => {
         await button('Edit plan').click();
         await page.getByLabelText('Length (min)').fill(String(minutes));
         await button('Save changes').click();
+
         expect(onNavigate.mock.calls[0]?.[0]).toMatchObject({ plan: plan.id, tab });
       } finally {
         vi.useRealTimers();
@@ -510,13 +547,17 @@ describe(PlannerWorkspace, () => {
     const input = page.getByLabelText(label);
     await (field === 'date' ? input.fill(value) : input.selectOptions(value));
     await page.getByRole('button', { name: 'Save changes' }).click();
+
     expect(change.mock.calls[0]?.[0]).toMatchObject({ type: 'plan', plan: { [field]: value } });
+
     const next = onNavigate.mock.calls[0]?.[0];
+
     expect(next).toMatchObject({ plan: sunday.id, returnTo: view.returnTo });
 
     const plan = { ...sunday, [field]: value, version: sunday.version + 1 };
     await screen.rerender(workspace(verify, { ...options, plan, view: next }));
     await page.getByRole('button', { name: 'Back to week comparison' }).click();
+
     expect(onOverview).toHaveBeenCalledExactlyOnceWith(period);
   });
 
@@ -566,6 +607,7 @@ describe(PlannerWorkspace, () => {
       await time.fill('11:30');
       await button('Save changes').click();
       const review = page.getByRole('dialog', { name: 'Review time change' });
+
       await expect
         .element(review.getByRole('heading', { name: 'Review time change' }))
         .toHaveFocus();
@@ -574,23 +616,37 @@ describe(PlannerWorkspace, () => {
       await expect.element(review.getByText('09:00 start stays the same')).toBeVisible();
       await expect.element(review.getByText('09:00 only')).toBeVisible();
       await expect.element(review.getByText('Request a new reply · 1')).toBeVisible();
+
       const kept = review.getByText('Keep existing replies · 1');
+
       await expect.element(review.getByText('Jo', { exact: true })).not.toBeVisible();
+
       kept.element().closest('summary')?.focus();
       await userEvent.keyboard('{Enter}');
+
       await expect.element(review.getByText('Jo', { exact: true })).toBeVisible();
       await expect.element(review.getByText('Sound', { exact: true })).toBeVisible();
+
       await button('Review 1 request').click();
+
       await expect.element(page.getByText('1 inbox notification')).toBeVisible();
+
       await button('Back').click();
       await button('Back').click();
+
       await expect.element(time).toHaveValue('11:30');
       expect(change).toHaveBeenCalledOnce();
+
       await button('Save changes').click();
+
       expect(previewReschedule).toHaveBeenCalledTimes(2);
+
       await button('Review 1 request').click();
+
       expect(change).toHaveBeenCalledTimes(2);
+
       await button('Save and send 1 request').click();
+
       expect(change).toHaveBeenLastCalledWith({
         ...change.mock.calls[1]?.[0],
         review: { token: 'reviewed', reconfirm: true },
@@ -625,6 +681,7 @@ describe(PlannerWorkspace, () => {
       });
       await page.getByLabelText('Venue').fill('Chapel');
       await button('Save changes').click();
+
       await expect.element(page.getByText('Chapel')).toBeVisible();
       await expect.element(page.getByText('Availability conflict')).toBeVisible();
       await expect.element(page.getByText('Overlapping assignment')).toBeVisible();
@@ -633,19 +690,27 @@ describe(PlannerWorkspace, () => {
       await expect.element(page.getByText('Stays private')).toBeVisible();
       await expect.element(page.getByText('Position reopens')).toBeVisible();
       await expect.element(button('Review 2 requests')).toBeVisible();
+
       const reconfirm = page.getByRole('checkbox', {
         name: /Ask affected confirmed/u,
       });
+
       await expect.element(reconfirm).toBeChecked();
+
       await reconfirm.click();
+
       await expect.element(page.getByText('Request a new reply · 1')).toBeVisible();
       await expect.element(page.getByText('Notify without asking for a reply · 1')).toBeVisible();
+
       await button('Review 2 notifications').click();
+
       await expect.element(page.getByText('2 inbox notifications')).toBeVisible();
       await expect.element(page.getByText(messages.Planner.notice_reconfirm)).toBeVisible();
       await expect.element(page.getByText(messages.Planner.notice_rescheduled)).toBeVisible();
       expect(change).toHaveBeenCalledOnce();
+
       await button('Save and send 2 notifications').click();
+
       expect(change).toHaveBeenLastCalledWith(
         expect.objectContaining({
           review: { token: 'reviewed', reconfirm: false },
@@ -673,9 +738,12 @@ describe(PlannerWorkspace, () => {
       await page.getByLabelText('Venue').fill('Chapel');
       await button('Save changes').click();
       await button('Review 1 request').click();
+
       await expect.element(page.getByText('Private volunteer')).toBeVisible();
+
       const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
       await screen.rerender(workspace(verify, { plan: sunday, change }));
+
       await expect.element(page.getByText('Private volunteer')).not.toBeInTheDocument();
       await expect.element(page.getByText(messages.Planner.reschedule_access)).toBeVisible();
       await expect.element(page.getByLabelText('Venue')).toHaveValue('Chapel');
@@ -701,8 +769,11 @@ describe(PlannerWorkspace, () => {
       });
       await page.getByLabelText('Venue').fill('Chapel');
       await button('Save changes').click();
+
       await expect.element(page.getByText('No notification · 1')).toBeVisible();
+
       await button('Save without notifying').click();
+
       expect(change).toHaveBeenLastCalledWith(
         expect.objectContaining({ review: expect.objectContaining({ token: 'private' }) }),
       );
@@ -734,6 +805,7 @@ describe(PlannerWorkspace, () => {
       await page.getByLabelText('Rehearsal', { exact: true }).fill('19:45');
       await button('Save changes').click();
       const review = page.getByRole('dialog', { name: 'Review time change' });
+
       await expect.element(review.getByText('Sunday, May 9, 2027')).toBeVisible();
       await expect.element(review.getByText('Sunday, May 16, 2027')).toBeVisible();
       await expect.element(review.getByText('America/New_York')).toBeVisible();
@@ -762,9 +834,12 @@ describe(PlannerWorkspace, () => {
     };
     const screen = await render(workspace(verify, { view, plan: sunday, onNavigate }));
     const order = page.getByRole('tab', { name: 'Order' });
+
     await expect.element(order).toHaveAttribute('aria-selected', 'true');
     await expect.element(page.getByRole('tab', { name: 'Teams' })).not.toBeInTheDocument();
+
     await page.getByRole('tab', { name: 'Music' }).click();
+
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith(
       {
         tab: 'past',
@@ -774,12 +849,14 @@ describe(PlannerWorkspace, () => {
       },
       { replace: true },
     );
+
     await screen.rerender(
       workspace(verify, {
         view: { tab: 'past', page: 1, plan: active.id, panel: 'music' },
         canEdit: false,
       }),
     );
+
     await expect.element(order).toHaveAttribute('aria-selected', 'true');
     await expect.element(page.getByRole('tab', { name: 'Music' })).not.toBeInTheDocument();
   });
@@ -790,19 +867,28 @@ describe(PlannerWorkspace, () => {
     const screen = await render(workspace(verify, { plan: sunday }));
     const table = page.getByRole('table', { name: 'Order of service' });
     const row = (name: RegExp) => table.getByRole('row', { name });
+
     await expect.element(row(/Countdown/u)).toHaveTextContent(/08:58:30.*10:58:30/u);
     await expect.element(row(/Welcome/u)).toHaveTextContent(/09:00.*11:00/u);
+
     const song = row(/Living hope/u);
+
     await expect.element(song).toHaveTextContent(/09:08.*11:08.*5:00.*Living hope.*Maya.*D/u);
     await expect.element(song.getByRole('cell', { name: 'D', exact: true })).toBeVisible();
+
     const baptism = row(/Baptism/u);
+
     await expect
       .element(baptism.getByRole('cell', { name: 'Not included at 09:00' }))
       .toHaveTextContent('—');
     await expect.element(baptism.getByRole('cell', { name: '11:42' })).toBeVisible();
+
     const closing = row(/Be thou my vision/u);
+
     await expect.element(closing).toHaveTextContent(/09:42.*11:50/u);
+
     const finish = row(/End of service/u);
+
     await expect.element(finish).toHaveTextContent(/09:50.*11:58/u);
     await expect.element(row(/Walkout/u)).toHaveTextContent(/09:50.*11:58/u);
     await expect.element(table.getByText('Total 50:00')).toBeVisible();
@@ -813,6 +899,7 @@ describe(PlannerWorkspace, () => {
     const items = sunday.order.items.filter((item) => item.title !== 'Baptism');
     const plan = { ...sunday, version: 4, order: { ...sunday.order, items } };
     await screen.rerender(workspace(verify, { plan }));
+
     await expect.element(baptism).not.toBeInTheDocument();
     await expect.element(finish).toHaveTextContent(/09:50.*11:50/u);
     await expect.element(closing).toHaveTextContent(/09:42.*11:42/u);
@@ -823,6 +910,7 @@ describe(PlannerWorkspace, () => {
     const starts = { ...plan.starts, late: Date.parse('2027-05-10T15:00:00Z') };
     await screen.rerender(workspace(verify, { plan: { ...plan, times, starts } }));
     const nextDay = table.getByRole('button', { name: /2027-05-10 · 11:00 –/u });
+
     await expect.element(nextDay).toHaveTextContent('May 10, 11:00');
   });
 
@@ -831,31 +919,46 @@ describe(PlannerWorkspace, () => {
     const verify = vi.fn<PlannerActions['verify']>().mockResolvedValue(verified);
     await render(workspace(verify, { plan: sunday }));
     const information = page.getByRole('button', { name: 'Plan information' });
+
     await expect.element(information).toHaveAttribute('aria-expanded', 'false');
+
     await information.click();
+
     await expect.element(information).toHaveAttribute('aria-expanded', 'true');
+
     const rail = page.getByRole('complementary');
+
     await expect.element(rail.getByText('May 8, 2027')).toBeVisible();
+
     const order = page.getByRole('tabpanel', { name: 'Order' });
     const notes = order.getByRole('button', { name: 'Notes for Be thou my vision' });
+
     await expect.element(notes).toHaveAttribute('aria-expanded', 'false');
+
     notes.element().focus();
     await userEvent.keyboard('{Enter}');
+
     await expect.element(notes).toHaveAttribute('aria-expanded', 'true');
     await expect.element(order.getByText('Start softly')).toBeVisible();
+
     const picker = order.getByRole('combobox', { name: 'Service time' });
     await picker.selectOptions('late');
     page.getByRole('tab', { name: 'Order' }).element().focus();
     await userEvent.keyboard('{ArrowRight}');
     const music = page.getByRole('tabpanel', { name: 'Music' });
     const serviceTime = music.getByRole('combobox', { name: 'Service time' });
+
     await expect.element(serviceTime).toHaveValue('late');
     await expect
       .element(music.getByRole('button', { name: /Baptism/u }))
       .toHaveTextContent('11:42');
+
     await serviceTime.selectOptions('early');
+
     await expect.element(music.getByRole('button', { name: /Baptism/u })).not.toBeInTheDocument();
+
     await page.getByRole('tab', { name: 'Order' }).click();
+
     await expect.element(picker).toHaveValue('early');
     await expect.element(notes).toHaveAttribute('aria-expanded', 'true');
   });
@@ -876,19 +979,26 @@ describe(PlannerWorkspace, () => {
     const screen = await render(workspace(verify, options));
     const teams = page.getByRole('tab', { name: 'Teams' });
     const coverage = page.getByRole('button', { name: /1 of 3 confirmed/u });
+
     await expect.element(teams).not.toBeInTheDocument();
     await expect.element(coverage).not.toBeInTheDocument();
     await expect.element(button('Share plan')).toBeVisible();
+
     await screen.rerender(workspace(verify, { ...options, schedule }));
+
     await expect.element(coverage).toHaveTextContent('1 open');
+
     await coverage.click();
+
     await expect.element(teams).toHaveFocus();
     await expect
       .element(page.getByRole('button', { name: 'Add position', exact: true }))
       .toBeVisible();
+
     await page.getByRole('tab', { name: 'Order' }).click();
     const view = { tab: 'upcoming', page: 0, plan: sunday.id } as const;
     await screen.rerender(workspace(verify, { ...options, schedule, view, canEdit: false }));
+
     await expect.element(teams).not.toBeInTheDocument();
     await expect.element(coverage).not.toBeInTheDocument();
     await expect
@@ -925,11 +1035,16 @@ describe(PlannerWorkspace, () => {
     await render(workspace(verify, { plan, music }));
     const rail = page.getByRole('complementary');
     await rail.getByRole('button', { name: 'Resources' }).click();
+
     await expect.element(rail.getByRole('link')).toHaveAttribute('href', song.resource);
+
     await page.getByRole('button', { name: 'Notes for Light' }).click();
     const sequence = page.getByText('Section order · 1 → 2');
+
     await expect.element(sequence).toBeVisible();
+
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(sequence).not.toBeInTheDocument();
     await expect.element(rail.getByText('Resources')).not.toBeInTheDocument();
     await expect.element(page.getByRole('link')).not.toBeInTheDocument();
@@ -960,16 +1075,25 @@ describe(PlannerWorkspace, () => {
     await render(workspace(verify, { plan, locale: 'fr' }));
     const select = page.getByRole('combobox', { name: french.Planner.service });
     await select.selectOptions('47');
+
     await expect.element(select).toHaveValue('47');
+
     const end = page.getByRole('row', { name: /Fin du culte/u });
+
     await expect.element(end).toHaveTextContent(/10 mai.*00:00:05/u);
+
     const columns = page.getByRole('button', { name: french.Planner.columns });
     await columns.click();
     const length = page.getByRole('menuitemcheckbox', { name: french.Planner.length });
+
     await expect.element(length).toHaveAttribute('aria-checked', 'true');
+
     await length.click();
+
     await expect.element(length).toHaveAttribute('aria-checked', 'false');
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(columns).toHaveFocus();
   });
 
@@ -988,6 +1112,7 @@ describe(PlannerWorkspace, () => {
     await render(workspace(verify, { plan: sunday, view, extraNotes }));
     await button('Share plan').click();
     const summary = page.getByRole('textbox', { name: 'Message for members' }).element();
+
     expect(summary).toHaveValue(
       [
         sunday.title,
@@ -995,8 +1120,10 @@ describe(PlannerWorkspace, () => {
         ['/planner', sunday.id, 'late'].join('/'),
       ].join('\n'),
     );
+
     verify.mockResolvedValue(null);
     await button('Copy link').click();
+
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
     expect(summary).not.toBeInTheDocument();
   });
@@ -1032,12 +1159,19 @@ describe(PlannerWorkspace, () => {
       extraNotes
         .filter((note) => !page.getByText(note.text).element().closest('[class~="print:hidden"]'))
         .map((note) => note.id);
+
     expect(printed()).toStrictEqual(['1']);
+
     await choice.selectOptions('band');
+
     expect(printed()).toStrictEqual(['1', '2']);
+
     await choice.selectOptions('hosts');
+
     expect(printed()).toStrictEqual(['1', '3']);
+
     await choice.selectOptions('mine');
+
     expect(printed()).toStrictEqual(['1', '2', '3']);
   });
 
@@ -1054,25 +1188,34 @@ describe(PlannerWorkspace, () => {
     await button('Edit target length').click();
     const target = page.getByRole('spinbutton', { name: /Target length/u });
     await target.fill('60');
+
     await expect.element(page.getByText('Private reminder')).toBeVisible();
+
     verify.mockResolvedValue({ ...verified, changed: true, hiddenNoteIds: ['removed'] });
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText('Private reminder')).not.toBeInTheDocument();
     await expect.element(page.getByText('Another reminder')).toBeVisible();
     await expect.element(page.getByText(messages.Planner.version_changed)).toBeVisible();
     await expect.element(target).toHaveValue(60);
+
     await button('Save changes').click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: active.id,
       version: active.version,
       order: { ...active.order, targetMinutes: 60 },
     });
+
     await button('Review latest plan').click();
     const plan = { ...active, version: active.version + 1 };
     await screen.rerender(workspace(verify, { plan, change, extraNotes: extraNotes.slice(1) }));
+
     await expect.element(target).toHaveValue(60);
+
     await button('Reapply changes').click();
+
     await expect.element(target).toHaveValue(60);
     await expect.element(button('Save changes')).toBeEnabled();
   });
@@ -1102,9 +1245,12 @@ describe(PlannerWorkspace, () => {
     );
     await button('Edit note').click();
     const input = page.getByRole('textbox', { name: 'Note text' });
+
     await expect.element(input).toHaveValue(note.text);
+
     verify.mockResolvedValue({ ...verified, changed: true, hiddenNoteIds: [note.id] });
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
     await expect.element(page.getByText(note.text)).not.toBeInTheDocument();
     await expect.element(page.getByRole('combobox', { name: 'Print for' })).not.toBeInTheDocument();
@@ -1116,6 +1262,7 @@ describe(PlannerWorkspace, () => {
     const view = { tab: 'upcoming', page: 0, plan: sunday.id } as const;
     await render(workspace(verify, { view, plan: sunday, canEdit: false }));
     await page.getByRole('button', { name: 'Print full order' }).click();
+
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
     await expect.element(page.getByRole('article')).not.toBeInTheDocument();
     expect(verify).toHaveBeenCalledOnce();
@@ -1130,10 +1277,12 @@ describe(PlannerWorkspace, () => {
     filter.element().focus();
     await filter.selectOptions(service.id);
     const filtered = { ...view, page: 0, serviceTypeId: service.id };
+
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith(filtered);
 
     const plan = { ...active, id: 'filtered' };
     await screen.rerender(workspace(verify, { view: filtered, plan, workspaceKey: plan.id }));
+
     await expect.element(filter).toHaveFocus();
   });
 
@@ -1159,6 +1308,7 @@ describe(PlannerWorkspace, () => {
     const trigger = page.getByRole('button', { name: action });
     trigger.element().focus();
     await userEvent.keyboard('{Enter}');
+
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith({
       tab: 'upcoming',
       page: to,
@@ -1166,6 +1316,7 @@ describe(PlannerWorkspace, () => {
     });
 
     await screen.rerender(list(to));
+
     await expect.element(page.getByRole('button', { name: focus })).toHaveFocus();
   });
 
@@ -1180,6 +1331,7 @@ describe(PlannerWorkspace, () => {
     const view = { ...list, plan: active.id, serviceId: active.times[0]?.id };
     await render(workspace(verify, { canEdit, view, onNavigate }));
     await page.getByRole('button', { name: 'Back to services' }).click();
+
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith({
       ...list,
       plan: undefined,
@@ -1206,20 +1358,26 @@ describe(PlannerWorkspace, () => {
     } as const;
     const screen = await render(workspace(verify, { plan, view, onNavigate }));
     const second = page.getByRole('button', { name: /11:30 – 11:30/u });
+
     await expect.element(second).toHaveAttribute('aria-pressed', 'true');
     await expect.element(page.getByText(song.title)).toBeVisible();
+
     await page.getByRole('tab', { name: 'Music' }).click();
     const music = page.getByRole('tabpanel', { name: 'Music' });
+
     await expect.element(music.getByRole('button', { name: /Light/u })).toHaveTextContent('11:30');
     expect(onNavigate).toHaveBeenNthCalledWith(1, { ...view, panel: 'music' }, { replace: true });
 
     await screen.rerender(workspace(verify, { plan, view: { ...view, serviceId: 'removed' } }));
     const first = page.getByRole('button', { name: /10:00 –/u });
+
     await expect.element(second).toHaveAttribute('aria-pressed', 'false');
     await expect.element(first).toHaveAttribute('aria-pressed', 'true');
     expect(first.element().querySelector('svg[aria-hidden="true"]')).toBeVisible();
+
     second.element().focus();
     await userEvent.keyboard('{Enter}');
+
     await expect.element(second).toHaveFocus();
     await expect.element(second).toHaveAttribute('aria-pressed', 'true');
     expect(second.element().querySelector('svg[aria-hidden="true"]')).toBeVisible();
@@ -1253,17 +1411,24 @@ describe(PlannerWorkspace, () => {
     const select = page
       .getByRole('dialog', { name: 'Add position' })
       .getByRole('combobox', { name: 'Service time', exact: true });
+
     await expect.element(select).toHaveTextContent('10:00');
     await expect.element(select).not.toHaveTextContent('08:00');
+
     await userEvent.keyboard('{Escape}');
     await page.getByRole('button', { name: /Piano/u }).click();
     const volunteer = page.getByRole('searchbox', { name: 'Find a volunteer' });
     const remove = page.getByRole('button', { name: 'Remove Piano' });
+
     await expect.element(volunteer).not.toBeInTheDocument();
     await expect.element(remove).not.toBeInTheDocument();
+
     const send = page.getByRole('button', { name: 'Send request' });
+
     await expect.element(send).not.toBeInTheDocument();
+
     await page.getByRole('button', { name: 'Clear assignment' }).click();
+
     expect(schedule).toHaveBeenCalledExactlyOnceWith({
       type: 'assign',
       id: plan.id,
@@ -1287,9 +1452,12 @@ describe(PlannerWorkspace, () => {
         schedule,
       }),
     );
+
     await expect.element(volunteer).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Change team' })).not.toBeInTheDocument();
+
     await remove.click();
+
     expect(schedule).toHaveBeenLastCalledWith({
       type: 'remove',
       id: plan.id,
@@ -1326,17 +1494,23 @@ describe(PlannerWorkspace, () => {
     const send = page.getByRole('button', { name: 'Send request' });
     await send.click();
     const warning = page.getByText(messages.Planner.schedule_changed);
+
     await expect.element(warning).toBeVisible();
+
     window.dispatchEvent(new Event('focus'));
     const changed = page.getByText(messages.Planner.version_changed);
+
     await expect.element(changed).toBeVisible();
 
     await view.rerender(workspace(verify, { team: team(true), schedule }));
+
     await expect.element(changed).not.toBeInTheDocument();
     await expect.element(warning).not.toBeInTheDocument();
     await expect.element(page.getByText(messages.Planner.date_conflict).first()).toBeVisible();
     expect(schedule).toHaveBeenCalledOnce();
+
     await send.click();
+
     expect(schedule).toHaveBeenCalledTimes(2);
   });
 
@@ -1365,6 +1539,7 @@ describe(PlannerWorkspace, () => {
     await page.getByRole('button', { name: /Piano/u }).click();
     const retry = page.getByRole('button', { name: 'Retry email' });
     const select = page.getByRole('searchbox', { name: 'Find a volunteer' });
+
     await expect.element(retry).toBeVisible();
     await expect.element(select).toBeVisible();
     await expect.element(page.getByText('Max').first()).toBeVisible();
@@ -1376,12 +1551,17 @@ describe(PlannerWorkspace, () => {
         schedule,
       }),
     );
+
     await expect.element(select).not.toBeInTheDocument();
     await expect.element(page.getByText(messages.Planner.loading_people)).not.toBeInTheDocument();
     await expect.element(retry).not.toBeInTheDocument();
+
     const add = page.getByRole('button', { name: 'Add position', exact: true });
+
     await expect.element(add).not.toBeInTheDocument();
+
     await page.getByRole('button', { name: 'Clear assignment' }).click();
+
     expect(schedule).toHaveBeenCalledExactlyOnceWith({
       type: 'assign',
       id: active.id,
@@ -1405,17 +1585,25 @@ describe(PlannerWorkspace, () => {
     await page.getByRole('textbox', { name: 'Notes' }).fill('Updated notes');
     const save = page.getByRole('button', { name: 'Save changes' });
     await save.click();
+
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith(view);
 
     await screen.rerender(workspace(verify, { ...options, plan: { ...plan } }));
+
     await expect.element(save).toBeDisabled();
+
     const saved = { ...plan, version: plan.version + 1, notes: 'Updated notes' };
     await screen.rerender(workspace(verify, { ...options, plan: saved }));
+
     await expect.element(page.getByRole('button', { name: 'Edit plan' })).not.toBeInTheDocument();
+
     await page.getByRole('button', { name: 'Edit target length' }).click();
     const second = page.getByRole('button', { name: /11:30 –/u });
+
     await expect.element(second).toHaveAttribute('aria-pressed', 'true');
+
     await page.getByRole('button', { name: 'Save changes' }).click();
+
     expect(change).toHaveBeenLastCalledWith({
       type: 'order',
       id: saved.id,
@@ -1433,6 +1621,7 @@ describe(PlannerWorkspace, () => {
     const save = page.getByRole('button', { name: 'Save changes' });
     await save.click();
     const order = { ...active.order, targetMinutes: 45 };
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: active.id,
@@ -1441,11 +1630,16 @@ describe(PlannerWorkspace, () => {
     });
 
     await screen.rerender(workspace(verify, { change, plan: { ...active } }));
+
     await expect.element(save).toBeDisabled();
+
     const plan = { ...active, version: active.version + 1, order };
     await screen.rerender(workspace(verify, { change, plan }));
+
     await expect.element(page.getByText('Target 45 min')).toBeVisible();
+
     await screen.rerender(workspace(verify, { change, plan, canEdit: false }));
+
     await expect.element(page.getByText('Target 45 min')).toBeVisible();
     await expect.element(button('Edit target length')).not.toBeInTheDocument();
     expect(change).toHaveBeenCalledOnce();
@@ -1462,8 +1656,11 @@ describe(PlannerWorkspace, () => {
 
     const plan = { ...active, version: active.version + 1 };
     await screen.rerender(workspace(verify, { change, plan }));
+
     await expect.element(save).toBeDisabled();
+
     confirmation.resolve('ok');
+
     await expect.element(save).not.toBeInTheDocument();
   });
 
@@ -1479,14 +1676,18 @@ describe(PlannerWorkspace, () => {
     await target.fill('45');
     const save = page.getByRole('button', { name: 'Save changes' });
     await save.click();
+
     await expect.element(page.getByText(messages.Planner.failed)).toBeVisible();
 
     await save.click();
+
     await expect.element(page.getByText(messages.Planner.draft_conflict)).toBeVisible();
     await expect.element(target).toHaveValue(45);
     await expect.element(save).toBeDisabled();
+
     const plan = { ...active, version: active.version + 1 };
     await screen.rerender(workspace(verify, { change, plan }));
+
     await expect.element(target).toHaveValue(45);
     expect(change).toHaveBeenCalledTimes(2);
     expect(change).toHaveBeenLastCalledWith({
@@ -1517,26 +1718,33 @@ describe(PlannerWorkspace, () => {
     const first = 'All service times · Key G · Sam · Occurrence 1 of 3';
     const second = 'Only 11:30 · Key D · Occurrence 2 of 3';
     const third = 'Only 11:30 · Key D · Occurrence 3 of 3';
+
     await expect.element(itemButton(`Edit item Light · ${first}`)).toBeVisible();
+
     await itemButton(`Options for Light · ${first}`).click();
     const move = page.getByRole('menuitem', { name: `Move Light down · ${first}` });
+
     await expect.element(move).toBeVisible();
     expect(move.element().closest('[data-private]')).not.toBeNull();
+
     await userEvent.keyboard('{Escape}');
 
     await expect.element(itemButton(`Options for Light · ${third}`)).toBeVisible();
     await expect
       .element(itemButton('Edit item Unfilled song slot · All service times · Occurrence 2 of 2'))
       .toBeVisible();
+
     await itemButton(`Options for Light · ${second}`).click();
     await page.getByRole('menuitem', { name: `Move Light up · ${second}` }).click();
     const order = { ...plan.order, items: [items[0], items[2], items[1], items[3], items[4]] };
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,
       version: plan.version,
       order,
     });
+
     const saved = change.mock.calls[0]?.[0];
     if (saved?.type !== 'order') {
       throw new Error('Expected order change');
@@ -1544,6 +1752,7 @@ describe(PlannerWorkspace, () => {
     await screen.rerender(
       workspace(verify, { change, plan: { ...plan, version: 4, order: saved.order } }),
     );
+
     await expect
       .element(itemButton('Edit item Light · Only 11:30 · Key D · Occurrence 1 of 3'))
       .toHaveFocus();
@@ -1564,17 +1773,23 @@ describe(PlannerWorkspace, () => {
       .mockReturnValueOnce(retry.promise);
 
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
     await expect.element(page.getByText(active.title)).not.toBeVisible();
     await expect.element(item).not.toBeVisible();
+
     window.dispatchEvent(new Event('pageshow'));
+
     expect(verify).toHaveBeenCalledTimes(2);
     await expect.element(item).not.toBeVisible();
 
     retry.resolve({ music: false, changed: true });
+
     await expect.element(title).toHaveValue('Unsaved welcome');
+
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.getByRole('button', { name: 'Discard changes' }).click();
+
     await expect.element(page.getByText(messages.Planner.version_changed)).toBeVisible();
   });
 
@@ -1587,12 +1802,15 @@ describe(PlannerWorkspace, () => {
     const retry = Promise.withResolvers<typeof verified>();
     verify.mockRejectedValueOnce(new Error('Offline')).mockReturnValueOnce(retry.promise);
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
+
     await page.getByRole('button', { name: 'Refresh' }).click();
     await view.rerender(workspace(verify, { workspaceKey: 'south' }));
     retry.resolve(verified);
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('button', { name: 'Edit plan' }).click();
+
     await expect.element(page.getByRole('textbox', { name: 'Notes' })).toHaveValue('');
   });
 
@@ -1606,11 +1824,14 @@ describe(PlannerWorkspace, () => {
     verify.mockClear().mockReturnValueOnce(delayed.promise).mockResolvedValueOnce(null);
     window.dispatchEvent(new Event('focus'));
     window.dispatchEvent(new Event('pageshow'));
+
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
     await expect.element(dialog).not.toBeInTheDocument();
+
     delayed.resolve(verified);
     await delayed.promise;
     window.dispatchEvent(new Event('focus'));
+
     expect(verify).toHaveBeenCalledTimes(2);
     await expect.element(page.getByText(active.title)).not.toBeInTheDocument();
   });
@@ -1666,9 +1887,13 @@ async function editReport(save: CompletionActions['save']) {
       completion: { load, save },
     }),
   );
+
   expect(load).not.toHaveBeenCalled();
+
   await button('Correct completed service · 11:00').click();
+
   expect(load).toHaveBeenCalledExactlyOnceWith(late.id);
+
   return page.getByRole('dialog');
 }
 
@@ -1692,14 +1917,19 @@ describe('Dialog navigation', () => {
     const trigger = button('Mark service completed · 11:00');
     await trigger.click();
     const dialog = page.getByRole('dialog');
+
     await expect.element(dialog.getByText(messages.Planner.loading)).toBeVisible();
+
     await userEvent.keyboard('{Escape}');
     await trigger.click();
+
     await expect.element(dialog.getByText(messages.Planner.unavailable)).toBeVisible();
+
     await act(async () => {
       pending.resolve({ serviceId: late.id, token: null, songs: [] });
       await pending.promise;
     });
+
     await expect.element(dialog.getByText(messages.Planner.unavailable)).toBeVisible();
     await expect.element(button('Confirm performances')).not.toBeInTheDocument();
     expect(load).toHaveBeenCalledTimes(2);
@@ -1716,29 +1946,41 @@ describe('Dialog navigation', () => {
     const dialog = await editReport(save);
     const key = dialog.getByRole('textbox', { name: 'Key' });
     await key.fill('E');
+
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeFalsy();
+
     window.history.back();
     await button('Keep editing').click();
+
     expect(window.location.hash).toBe('#report');
     await expect.element(key).toHaveValue('E');
 
     await button('Confirm performances').click();
+
     await expect.element(key).toBeDisabled();
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(dialog).toBeVisible();
     await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
     await expect.element(button('Close')).toBeDisabled();
+
     pending.reject(new Error('Offline'));
+
     await expect.element(dialog.getByText(messages.Planner.failed)).toBeVisible();
     await expect.element(key).toHaveValue('E');
+
     await userEvent.keyboard('{Escape}');
     await button('Keep editing').click();
     await button('Confirm performances').click();
+
     await expect.element(dialog).not.toBeInTheDocument();
     expect(save).toHaveBeenCalledTimes(2);
     expect(save.mock.calls[1]).toStrictEqual(save.mock.calls[0]);
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+
     window.history.back();
+
     await expect.poll(() => window.location.href).toBe(original);
   });
 
@@ -1748,14 +1990,19 @@ describe('Dialog navigation', () => {
     const dialog = await editReport(save);
     await button('Confirm performances').click();
     await userEvent.keyboard('{Escape}');
+
     await expect.element(dialog).toBeVisible();
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeFalsy();
+
     pending.resolve('conflict');
+
     await expect.element(dialog.getByText(messages.Planner.conflict)).toBeVisible();
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+
     await button('Undo completion').click();
     await button('Close').click();
     await button('Discard changes').click();
+
     await expect.element(dialog).not.toBeInTheDocument();
     expect(save).toHaveBeenCalledOnce();
   });
@@ -1763,11 +2010,16 @@ describe('Dialog navigation', () => {
   it('keeps edited plan notes on Escape until dismissal is confirmed', async () => {
     const { notes } = await editNotes();
     await userEvent.keyboard('{Escape}');
+
     await expect.element(button('Keep editing')).toHaveFocus();
+
     await button('Keep editing').click();
+
     await expect.element(notes).toHaveValue('Private notes');
+
     await button('Close').click();
     await button('Discard changes').click();
+
     await expect.element(notes).not.toBeInTheDocument();
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
   });
@@ -1779,22 +2031,30 @@ describe('Dialog navigation', () => {
     verify.mockRejectedValueOnce(new Error('Offline'));
     window.dispatchEvent(new Event('focus'));
     const warning = page.getByText(messages.Planner.disconnected);
+
     await expect.element(warning).toBeVisible();
     await expect.element(input).not.toBeVisible();
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeFalsy();
 
     window.history.back();
+
     await expect.element(button('Keep editing')).toHaveFocus();
     await expect.element(input).not.toBeVisible();
     expect(window.location.hash).toBe('#offline-plan');
+
     window.dispatchEvent(new Event('online'));
+
     await expect.element(warning).not.toBeInTheDocument();
     await expect.element(button('Keep editing')).toHaveFocus();
+
     await button('Keep editing').click();
+
     await expect.element(notes).toHaveValue('Private notes');
+
     await notes.fill('More notes');
     window.history.back();
     await button('Discard changes').click();
+
     await expect.poll(() => window.location.href).toBe(original);
     await expect.element(notes).not.toBeInTheDocument();
   });
@@ -1814,20 +2074,29 @@ describe('Dialog navigation', () => {
     const input = notes.element();
     verify.mockRejectedValueOnce(new Error('Offline'));
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
     expect(navigate()).toBeFalsy();
+
     await button('Keep editing').click();
+
     await expect.element(input).not.toBeVisible();
     expect(proceed).not.toHaveBeenCalled();
     expect(navigate()).toBeFalsy();
+
     await button('Discard changes').click();
+
     await expect.poll(() => proceed.mock.calls.length).toBe(1);
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+
     await button('Refresh').click();
+
     await expect.element(button('New plan')).toBeVisible();
     await expect.element(notes).not.toBeInTheDocument();
+
     await button('New plan').click();
     await page.getByText('More details and schedule').click();
+
     await expect.element(notes).toHaveValue('');
   });
 
@@ -1835,13 +2104,18 @@ describe('Dialog navigation', () => {
     const { verify, input } = await editNotes();
     verify.mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(null);
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
+
     const proceed = vi.fn<() => void>();
     document.dispatchEvent(
       new CustomEvent('sundae:before-navigate', { cancelable: true, detail: { proceed } }),
     );
+
     await expect.element(button('Keep editing')).toHaveFocus();
+
     window.dispatchEvent(new Event('online'));
+
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
     await expect.element(input).not.toBeInTheDocument();
     await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
@@ -1852,6 +2126,7 @@ describe('Dialog navigation', () => {
   it('releases the guard when a refreshed plan removes the edit dialog', async () => {
     const { view, verify, notes } = await editNotes();
     await view.rerender(workspace(verify, { plan: { ...active, archived: true } }));
+
     await expect.element(notes).not.toBeInTheDocument();
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
   });
@@ -1883,9 +2158,12 @@ describe('Order editing', () => {
     await first.click();
     await key.fill('E');
     const files = page.getByRole('button', { name: /Attachments · Light .*Occurrence 1/u });
+
     await expect.element(files).toBeVisible();
+
     verify.mockResolvedValue({ ...verified, changed: true, hiddenAttachmentIds: [file.id] });
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(files).not.toBeInTheDocument();
     await expect.element(key).toHaveValue('E');
   });
@@ -1910,24 +2188,33 @@ describe('Order editing', () => {
       size: 1024,
     };
     const screen = await render(workspace(verify, { plan, library: media, attachments: [file] }));
+
     await expect.element(button('Attach to item')).not.toBeInTheDocument();
+
     const menu = page.getByRole('button', { name: /Options for Light .*Occurrence 2/u });
     menu.element().focus();
     await userEvent.keyboard('{Enter}');
     page.getByRole('menuitem', { name: 'Attach to item' }).element().focus();
     await userEvent.keyboard('{Enter}');
+
     await expect.element(page.getByText('No files found.')).toBeVisible();
     await expect.element(page.getByRole('heading', { name: 'Attach to item' })).toHaveFocus();
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(menu).toHaveFocus();
+
     await page.getByRole('button', { name: /Attachments · Light .*Occurrence 1/u }).click();
     await button('Detach').click();
+
     expect(media.change).toHaveBeenCalledWith({
       type: 'detach',
       fileId: file.id,
       target: { type: 'plan', id: plan.id, version: plan.version, itemId: song.id },
     });
+
     await screen.rerender(workspace(verify, { plan: { ...plan, version: 4 }, library: media }));
+
     await expect.element(first).toHaveFocus();
   });
 
@@ -1937,28 +2224,39 @@ describe('Order editing', () => {
     const change = vi.fn<PlannerActions['change']>().mockResolvedValue('ok');
     const screen = await render(workspace(verify, { plan, change }));
     const rail = button('Plan information');
+
     await expect.element(rail).toHaveAttribute('aria-expanded', 'true');
+
     await first.click();
+
     await expect.element(rail).toHaveAttribute('aria-expanded', 'false');
     await expect.element(first).toHaveAttribute('aria-expanded', 'true');
     await expect.element(page.getByRole('heading', { name: 'Edit song' })).toHaveFocus();
+
     await key.fill('E');
     const dialog = page.getByRole('dialog', { name: 'Edit song' });
     await page.viewport(1200, 380);
+
     await expect.element(dialog).toBeVisible();
     await expect.element(key).toHaveFocus();
     await expect.element(key).toHaveValue('E');
+
     await page.viewport(1440, 960);
+
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.element(key).toHaveFocus();
+
     await page.getByRole('textbox', { name: /Duration/u }).fill('6:30');
+
     await expect
       .element(page.getByRole('row', { name: /End of service/u }).first())
       .toHaveTextContent(/09:06:30.*11:11:30/u);
     expect(plan.order.items[0]?.key).toBe('D');
     expect(change).not.toHaveBeenCalled();
+
     await save.click();
     const order = { ...plan.order, items: [{ ...song, key: 'E', duration: 390 }, reprise] };
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,
@@ -1967,7 +2265,9 @@ describe('Order editing', () => {
     });
     await expect.element(save).toBeDisabled();
     await expect.element(button('Add item')).toBeDisabled();
+
     await screen.rerender(workspace(verify, { plan: { ...plan, version: 4, order }, change }));
+
     await expect.element(first).toHaveFocus();
     await expect.element(rail).toHaveAttribute('aria-expanded', 'true');
     await expect.element(page.getByText('Changes saved')).toBeVisible();
@@ -1987,22 +2287,31 @@ describe('Order editing', () => {
     await first.click();
     await key.fill('E');
     await save.click();
+
     await expect.element(page.getByText(messages.Planner.failed)).toBeVisible();
     await expect.element(key).toHaveValue('E');
+
     await save.click();
     await button('Review latest plan').click();
+
     expect(onRefresh).toHaveBeenCalledOnce();
+
     const newest = { ...song, key: 'F', leader: 'Jo', cue: 'Wait' };
     const order = { items: [reprise, newest], targetMinutes: 45 };
     await screen.rerender(workspace(verify, { plan: { ...plan, version: 5, order }, change }));
+
     await expect.element(key).toHaveValue('E');
     await expect.element(save).toBeDisabled();
     await expect.element(page.getByText(/F · Jo/u)).toBeVisible();
+
     await button('Reapply changes').click();
+
     await expect.element(page.getByRole('textbox', { name: 'Entrance cue' })).toHaveValue('Wait');
     await expect.element(key).toHaveValue('E');
     expect(change).toHaveBeenCalledTimes(2);
+
     await save.click();
+
     expect(change).toHaveBeenLastCalledWith({
       type: 'order',
       id: plan.id,
@@ -2025,28 +2334,37 @@ describe('Order editing', () => {
     await key.fill('E');
     await save.click();
     await button('Review latest plan').click();
+
     expect(onRefresh).toHaveBeenCalledOnce();
 
     const archived = { ...plan, version: 4, archived: true };
     await screen.rerender(workspace(verify, { ...options, plan: archived }));
+
     await expect.element(key).toHaveValue('E');
     await expect.element(key).toBeDisabled();
     await expect.element(save).toBeDisabled();
     await expect.element(button('Reapply changes')).not.toBeInTheDocument();
     await expect.element(button('Restore plan')).not.toBeInTheDocument();
+
     await button('Cancel').click();
     await button('Keep editing').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Refresh' }).click();
+
     expect(onRefresh).toHaveBeenCalledTimes(2);
 
     const latest = { ...song, cue: 'Wait' };
     const order = { ...plan.order, items: [latest, reprise] };
     await screen.rerender(workspace(verify, { ...options, plan: { ...plan, version: 5, order } }));
+
     await expect.element(save).toBeDisabled();
+
     await button('Reapply changes').click();
+
     await expect.element(key).toHaveValue('E');
     expect(change).toHaveBeenCalledOnce();
+
     await save.click();
+
     expect(change).toHaveBeenLastCalledWith({
       type: 'order',
       id: plan.id,
@@ -2064,13 +2382,18 @@ describe('Order editing', () => {
     await target.fill('45');
     const archived = { ...plan, version: 4, archived: true };
     await screen.rerender(workspace(verify, { plan: archived }));
+
     await expect.element(target).toBeDisabled();
     await expect.element(page.getByRole('article')).toHaveAttribute('data-unsaved', 'true');
+
     await button('Cancel').click();
     await button('Discard changes').click();
+
     await expect.element(target).not.toBeInTheDocument();
     await expect.element(page.getByRole('article')).toHaveAttribute('data-unsaved', 'false');
+
     await screen.rerender(workspace(verify, { plan: { ...plan, version: 5 } }));
+
     await expect.element(target).not.toBeInTheDocument();
   });
 
@@ -2081,9 +2404,12 @@ describe('Order editing', () => {
     await key.fill('E');
     const archived = { ...plan, version: 4, archived: true };
     await screen.rerender(workspace(verify, { plan: archived }));
+
     await expect.element(key).toHaveValue('E');
+
     verify.mockResolvedValue(null);
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
     await expect.element(key).not.toBeInTheDocument();
     await expect.element(page.getByText(plan.title)).not.toBeInTheDocument();
@@ -2104,6 +2430,7 @@ describe('Order editing', () => {
     await button('Review latest plan').click();
     await button('Reapply changes').click();
     await save.click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,
@@ -2121,13 +2448,18 @@ describe('Order editing', () => {
     await key.fill('E');
     const fresh = { ...plan, version: 4, order: { ...plan.order, items: [reprise] } };
     await screen.rerender(workspace(verify, { plan: fresh, change }));
+
     await expect.element(save).toBeDisabled();
+
     await button('Review latest plan').click();
     await button('Add as a new item').click();
+
     await expect.element(key).toHaveValue('E');
     expect(change).not.toHaveBeenCalled();
+
     await save.click();
     const saved = change.mock.calls[0]?.[0];
+
     expect(saved).toMatchObject({
       type: 'order',
       version: 4,
@@ -2144,15 +2476,22 @@ describe('Order editing', () => {
     await render(workspace(verify, { plan, change, onNavigate }));
     await first.click();
     await key.fill('E');
+
     await expect.element(page.getByRole('article')).toHaveAttribute('data-unsaved', 'true');
+
     const unload = new Event('beforeunload', { cancelable: true });
+
     expect(window.dispatchEvent(unload)).toBeFalsy();
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(button('Keep editing')).toHaveFocus();
+
     await button('Keep editing').click();
     async function keep(action: typeof second) {
       await action.click();
       await button('Keep editing').click();
+
       await expect.element(key).toHaveValue('E');
     }
     await keep(second);
@@ -2161,9 +2500,12 @@ describe('Order editing', () => {
     await keep(button('More actions'));
     await second.click();
     await button('Discard changes').click();
+
     await expect.element(key).toHaveValue('D');
     await expect.element(second).toHaveAttribute('aria-expanded', 'true');
+
     await button('Cancel').click();
+
     await expect.element(second).toHaveFocus();
     expect(change).not.toHaveBeenCalled();
     expect(onNavigate).not.toHaveBeenCalled();
@@ -2183,6 +2525,7 @@ describe('Order editing', () => {
     const input = title.element();
     verify.mockRejectedValueOnce(new Error('Offline')).mockReturnValue(retry.promise);
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
     await expect.element(input).not.toBeVisible();
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeFalsy();
@@ -2191,21 +2534,32 @@ describe('Order editing', () => {
       cancelable: true,
       detail: { proceed },
     });
+
     expect(document.dispatchEvent(navigate)).toBeFalsy();
     await expect.element(button('Keep editing')).toHaveFocus();
     await expect.element(input).not.toBeVisible();
+
     await button('Keep editing').click();
+
     expect(proceed).not.toHaveBeenCalled();
+
     window.history.back();
     await button('Keep editing').click();
+
     expect(window.location.hash).toBe('#offline-order');
+
     await button('Refresh').click();
+
     await expect.element(input).not.toBeVisible();
+
     retry.resolve(verified);
+
     await expect.element(title).toBeVisible();
     await expect.element(title).toHaveValue('Unsaved welcome');
+
     window.history.back();
     await button('Discard changes').click();
+
     await expect.poll(() => window.location.href).toBe(original);
   });
 
@@ -2220,11 +2574,16 @@ describe('Order editing', () => {
     await render(workspace(verify, { plan }));
     await first.click();
     await key.fill('E');
+
     expect(navigate()).toBeFalsy();
+
     await button('Keep editing').click();
+
     expect(proceed).not.toHaveBeenCalled();
     expect(navigate()).toBeFalsy();
+
     await button('Discard changes').click();
+
     await expect.poll(() => proceed.mock.calls.length).toBe(1);
     expect(navigate()).toBeTruthy();
     await expect.element(key).not.toBeInTheDocument();
@@ -2240,10 +2599,13 @@ describe('Order editing', () => {
     await key.fill('E');
     window.history.back();
     await button('Keep editing').click();
+
     await expect.element(key).toHaveValue('E');
     expect(window.location.hash).toBe('#planner-order');
+
     window.history.back();
     await button('Discard changes').click();
+
     await expect.poll(() => window.location.href).toBe(original);
     await expect.element(key).not.toBeInTheDocument();
   });
@@ -2259,18 +2621,25 @@ describe('Order editing', () => {
     const title = dialog.getByRole('textbox', { name: french.Planner.item_title });
     const submit = dialog.getByRole('button', { name: french.Planner.save_changes });
     await submit.click();
+
     await expect.element(title).toHaveFocus();
+
     await title.fill('Accueil');
     const duration = dialog.getByRole('textbox', { name: french.Planner.duration });
     await duration.fill('1:90');
     await submit.click();
+
     await expect.element(duration).toHaveFocus();
     await expect.element(duration).toHaveAttribute('aria-invalid', 'true');
+
     await userEvent.keyboard('{Escape}');
     await button(french.Planner.keep_editing).click();
+
     await expect.element(title).toHaveValue('Accueil');
+
     await button(french.Planner.close).click();
     await button(french.Planner.discard_changes).click();
+
     await expect.element(add).toHaveFocus();
     expect(change).not.toHaveBeenCalled();
   });
@@ -2297,19 +2666,28 @@ describe('Order editing', () => {
     await page.getByRole('combobox', { name: 'Item type' }).selectOptions('song');
     await page.getByRole('textbox', { name: 'Title' }).fill('Morning');
     await page.getByRole('checkbox', { name: '11:00' }).click();
+
     await expect
       .element(page.getByRole('checkbox', { name: /including future/u }))
       .not.toBeChecked();
+
     await page.getByText('More options', { exact: true }).click();
     const placement = page.getByRole('combobox', { name: 'Placement in week comparison' });
+
     await expect.element(placement).toHaveValue('response');
+
     await placement.selectOptions('closing');
+
     await expect.element(page.getByText('Another item uses Closing at 11:00.')).toBeVisible();
+
     await save.click();
+
     await expect.element(placement).toHaveFocus();
     expect(change).not.toHaveBeenCalled();
+
     await placement.selectOptions('response');
     await save.click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       version: 3,
@@ -2335,14 +2713,21 @@ describe('Order editing', () => {
     await render(workspace(verify, { plan, change, leaders }));
     await first.click();
     const position = page.getByRole('combobox', { name: 'Leader position' });
+
     await expect.element(position).toHaveTextContent('Production · Sound · 11:00 · Jo');
     await expect.element(position).toHaveTextContent('Welcome · Sound · Eli');
+
     await position.selectOptions('one');
+
     await expect.element(page.getByRole('checkbox', { name: '09:00' })).not.toBeChecked();
+
     await page.getByRole('checkbox', { name: /including future/u }).click();
+
     await expect.element(position).toHaveValue('');
+
     await position.selectOptions('two');
     await save.click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,
@@ -2357,15 +2742,21 @@ describe('Order editing', () => {
     const change = vi.fn<PlannerActions['change']>();
     const linked = { ...view, itemId: reprise.id, serviceId: 'late' };
     const screen = await render(workspace(verify, { plan, change, view: linked }));
+
     await expect.element(second).toHaveAttribute('aria-expanded', 'true');
+
     await button('Close').click();
     await screen.rerender(
       workspace(verify, { plan: { ...plan, version: 4 }, change, view: { ...linked } }),
     );
+
     await expect.element(save).not.toBeInTheDocument();
+
     await screen.rerender(workspace(verify, { plan, change, view: { ...linked, itemId: 'gone' } }));
+
     await expect.element(page.getByText(messages.Planner.missing_item)).toBeVisible();
     await expect.element(save).not.toBeInTheDocument();
+
     await screen.rerender(
       workspace(verify, {
         plan,
@@ -2374,6 +2765,7 @@ describe('Order editing', () => {
         canEdit: false,
       }),
     );
+
     await expect.element(page.getByRole('row', { name: /Not included at 09:00/u })).toHaveFocus();
     await expect.element(button('Add item')).not.toBeInTheDocument();
     await expect.element(save).not.toBeInTheDocument();
@@ -2388,8 +2780,11 @@ describe('Order editing', () => {
     await first.click();
     await key.fill('E');
     await userEvent.dragAndDrop(second, first);
+
     expect(change).not.toHaveBeenCalled();
+
     await button('Discard changes').click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,
@@ -2409,11 +2804,14 @@ describe('Order editing', () => {
     await page.getByRole('checkbox', { name: '09:00' }).click();
     await page.getByRole('checkbox', { name: '11:00' }).click();
     await save.click();
+
     await expect.element(page.getByText(messages.Planner.select_service)).toBeVisible();
     expect(change).not.toHaveBeenCalled();
+
     await page.getByRole('checkbox', { name: /including future/u }).click();
     await save.click();
     const saved = change.mock.calls[0]?.[0];
+
     expect(saved).toMatchObject({
       type: 'order',
       id: plan.id,
@@ -2449,19 +2847,26 @@ describe('Order editing', () => {
     verify.mockRejectedValueOnce(new Error('Offline'));
     window.dispatchEvent(new Event('focus'));
     const warning = page.getByText(messages.Planner.disconnected);
+
     await expect.element(warning).toBeVisible();
+
     await link.click();
+
     await expect.element(button('Keep editing')).toHaveFocus();
     expect(visit).not.toHaveBeenCalled();
+
     return { visit, warning, dialog, title };
   }
 
   it('resumes a link once after discarding a hidden phone edit', async () => {
     const { visit, dialog } = await openHiddenPhonePrompt();
     await button('Discard changes').click();
+
     await expect.poll(() => visit.mock.calls.length).toBe(1);
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
+
     await button('Refresh').click();
+
     await expect.element(button('Add item')).toBeVisible();
     await expect.element(dialog).not.toBeInTheDocument();
   });
@@ -2469,9 +2874,12 @@ describe('Order editing', () => {
   it('keeps the navigation prompt accessible when the phone editor reconnects', async () => {
     const { visit, warning, title } = await openHiddenPhonePrompt();
     window.dispatchEvent(new Event('online'));
+
     await expect.element(warning).not.toBeInTheDocument();
     await expect.element(button('Keep editing')).toHaveFocus();
+
     await button('Keep editing').click();
+
     await expect.element(title).toHaveValue('Private phone edit');
     expect(visit).not.toHaveBeenCalled();
   });
@@ -2484,9 +2892,12 @@ describe('Order editing', () => {
     await key.fill('E');
     await link.click();
     await button('Keep editing').click();
+
     expect(visit).not.toHaveBeenCalled();
+
     await link.click();
     await button('Discard changes').click();
+
     await expect.poll(() => visit.mock.calls.length).toBe(1);
     await expect.element(save).not.toBeInTheDocument();
   });
@@ -2501,17 +2912,21 @@ describe('Order editing', () => {
     second.element().focus();
     await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
     const moved = { ...plan.order, items: [closing, song] };
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       version: 3,
       id: plan.id,
       order: moved,
     });
+
     await screen.rerender(
       workspace(verify, { plan: { ...plan, version: 4, order: moved }, change }),
     );
+
     await expect.element(first).toHaveFocus();
     await expect.element(page.getByText('Light moved to position 1')).toBeVisible();
+
     const options = page.getByRole('button', { name: /Options for Light .*Occurrence 1/u });
     await options.click();
     await page.getByRole('menuitem', { name: 'Repeat item' }).click();
@@ -2520,20 +2935,25 @@ describe('Order editing', () => {
       throw new Error('Expected repeat');
     }
     const [, copy] = repeated.order.items;
+
     expect(copy?.id).not.toBe(closing.id);
 
     expect(repeated).toMatchObject({
       version: 4,
       order: { items: [closing, { serviceIds: ['late'], placement: undefined }, song] },
     });
+
     await screen.rerender(
       workspace(verify, { plan: { ...plan, version: 5, order: repeated.order }, change }),
     );
     await options.click();
     await page.getByRole('menuitem', { name: 'Remove item' }).click();
+
     await expect.element(page.getByRole('alertdialog')).toBeVisible();
     expect(change).toHaveBeenCalledTimes(2);
+
     await button('Remove item').click();
+
     expect(change).toHaveBeenLastCalledWith({
       type: 'order',
       version: 5,
@@ -2585,8 +3005,10 @@ describe('Order editing', () => {
       const dialog = page.getByRole('dialog');
       const choices = dialog.getByRole('combobox', { name: 'Collection' });
       const submit = dialog.getByRole('button', { name: 'Import collection' });
+
       await expect.element(choices).toHaveTextContent('Friday set · Public · 3 items');
       await expect.element(choices).toHaveValue(shared.id);
+
       return { collections, dialog, choices, submit };
     }
 
@@ -2594,19 +3016,24 @@ describe('Order editing', () => {
       const { collections, choices, submit } = await openImport();
       collections.mockResolvedValueOnce([own]);
       window.dispatchEvent(new Event('focus'));
+
       await expect.element(choices).not.toHaveTextContent(shared.title);
       await expect.element(choices).toHaveTextContent('Choose a collection');
       await expect.element(choices).toHaveValue('');
       await expect.element(submit).toBeDisabled();
 
       window.dispatchEvent(new Event('focus'));
+
       await expect.element(choices).toHaveTextContent(shared.title);
       await expect.element(submit).toBeDisabled();
+
       await choices.selectOptions(own.id);
+
       await expect.element(submit).toBeEnabled();
 
       collections.mockResolvedValue(null);
       window.dispatchEvent(new Event('focus'));
+
       await expect.element(choices).not.toBeInTheDocument();
       await expect.element(submit).toBeDisabled();
     });
@@ -2617,11 +3044,14 @@ describe('Order editing', () => {
       collections.mockReturnValueOnce(delayed.promise);
       window.dispatchEvent(new Event('focus'));
       await submit.click();
+
       await expect.element(dialog.getByText(messages.Planner.collection_unavailable)).toBeVisible();
+
       await act(async () => {
         delayed.resolve([shared]);
         await delayed.promise;
       });
+
       await expect.element(choices).not.toBeInTheDocument();
       await expect.element(submit).toBeDisabled();
     });
@@ -2663,6 +3093,7 @@ describe('Order editing', () => {
     await button('Review latest plan').click();
     await button('Add as a new item').click();
     await save.click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,
@@ -2710,6 +3141,7 @@ describe('Order editing', () => {
     );
     await page.getByRole('button', { name: /Options for Light .*Occurrence 1/u }).click();
     await page.getByRole('menuitem', { name: 'Repeat item' }).click();
+
     expect(change.mock.calls[0]?.[0]).toMatchObject({
       type: 'order',
       order: { items: [original, expected, reprise] },
@@ -2735,6 +3167,7 @@ describe('Order editing', () => {
       .getByRole('combobox', { name: messages.Planner.song_leader })
       .selectOptions('musician');
     await save.click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,
@@ -2750,13 +3183,18 @@ describe('Order editing', () => {
     await render(workspace(verify, { plan: musicPlan, music: library(chart), change, songLink }));
     await first.click();
     const link = page.getByRole('link', { name: 'Open in Songs Opens in a new tab', exact: true });
+
     await expect.element(link).toHaveAttribute('href', '/songs/acoustic');
     await expect.element(link).toHaveAttribute('target', '_blank');
+
     await page.getByText('Review versions and chart').click();
     await page.getByRole('combobox', { name: /Arrangement/u }).selectOptions('second');
+
     await expect.element(button('Use this version')).toBeVisible();
+
     await page.getByRole('combobox', { name: 'Key' }).selectOptions('E');
     await save.click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,
@@ -2781,11 +3219,16 @@ describe('Order editing', () => {
     const order = { ...plan.order, items: [latest, reprise] };
     await screen.rerender(workspace(verify, { plan: { ...plan, version: 4, order }, change }));
     await button('Review latest plan').click();
+
     await expect.element(page.getByText(messages.Planner.reapply_key_hint)).toBeVisible();
+
     await button('Reapply changes').click();
+
     await expect.element(performanceKey).toHaveValue('Am');
+
     await performanceKey.selectOptions('Bm');
     await save.click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,
@@ -2807,12 +3250,17 @@ describe('Order editing', () => {
     await page.getByText('Review versions and chart').click();
     await page.getByRole('combobox', { name: /Arrangement/u }).selectOptions('second');
     await button('Use this version').click();
+
     await expect.element(page.getByText('Pinned · Acoustic · v2')).toBeVisible();
+
     await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
     verify.mockResolvedValue({ music: false, changed: false });
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText('Pinned · Acoustic · v2')).not.toBeInTheDocument();
+
     await save.click();
+
     expect(change.mock.calls[0]?.[0]).toMatchObject({
       type: 'order',
       order: {
@@ -2835,16 +3283,21 @@ describe('Order editing', () => {
     await link.fill(resource);
     verify.mockResolvedValue({ music: false, changed: true, musicSuspended: true });
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(link).not.toBeInTheDocument();
+
     const archived = { ...musicPlan, archived: true, version: 4 };
     await screen.rerender(workspace(verify, { plan: archived, musicSuspended: true }));
+
     await expect.element(page.getByRole('article')).toHaveAttribute('data-unsaved', 'true');
     await expect.element(link).not.toBeInTheDocument();
+
     verify.mockResolvedValue(verified);
     await screen.rerender(workspace(verify, { ...options, plan: { ...musicPlan, version: 5 } }));
     await button('Review latest plan').click();
     await button('Reapply changes').click();
     await save.click();
+
     expect(change.mock.calls[0]?.[0]).toMatchObject({
       type: 'order',
       version: 5,
@@ -2867,15 +3320,20 @@ describe('Order editing', () => {
     };
     const screen = await render(assigned(3, 'Max'));
     await first.click();
+
     await expect.element(button('Use G')).toBeVisible();
+
     await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
     await screen.rerender(assigned(4, 'Jo'));
+
     await expect.element(button('Use G')).not.toBeInTheDocument();
+
     await button('Review latest plan').click();
     await button('Reapply changes').click();
     await vi.waitFor(() => {
       expect(recall).toHaveBeenCalledTimes(2);
     });
+
     await expect.element(button('Use G')).not.toBeInTheDocument();
   });
 
@@ -2895,15 +3353,20 @@ describe('Order editing', () => {
       }),
     );
     await first.click();
+
     await expect.element(page.getByText('Pinned · Acoustic · v1')).toBeVisible();
     expect(archivedLink).not.toHaveBeenCalled();
+
     await page.getByRole('textbox', { name: 'Entrance cue' }).fill('Start now');
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText('Pinned · Acoustic · v1')).not.toBeInTheDocument();
     await expect
       .element(page.getByRole('textbox', { name: 'Entrance cue' }))
       .toHaveValue('Start now');
+
     await save.click();
+
     expect(change).toHaveBeenCalledExactlyOnceWith({
       type: 'order',
       id: plan.id,

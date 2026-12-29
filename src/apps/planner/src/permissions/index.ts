@@ -79,7 +79,7 @@ function teamRights(canViewTeam: boolean, write: (key: Resource) => boolean) {
 
 /**
  * Resolves the same prerequisites for navigation, server actions and locked roster reads.
- * @param grant Current church permissions.
+ * @param grant - Current church permissions.
  * @returns The Planner operations available in this church.
  */
 function baseRights(grant: PermissionSet) {

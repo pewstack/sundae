@@ -75,6 +75,7 @@ describe(LivePanel, () => {
       timeStyle: 'short',
     }).format(startedAt);
     const started = messages.Planner.live_started_at.replace('{date}', date);
+
     await expect.element(page.getByText(started)).toHaveTextContent(messages.Planner.live_frozen);
   });
 
@@ -84,6 +85,7 @@ describe(LivePanel, () => {
         <LivePanel onSelect={vi.fn<(id: string) => void>()} />
       </IntlProvider>,
     );
+
     await expect.element(page.getByText(messages.Planner.live_inactive)).toBeVisible();
   });
 
@@ -98,14 +100,19 @@ describe(LivePanel, () => {
       });
     const view = await render(panel({ load }, early.serviceId));
     await view.rerender(panel({ load }, late.serviceId));
+
     expect(load.mock.calls[0]?.[1].aborted).toBeTruthy();
+
     await act(async () => {
       pending.resolve(sample);
       await pending.promise;
     });
+
     await expect.element(page.getByRole('heading', { name: 'Later service' })).toBeVisible();
     await expect.element(page.getByText('Open mic')).not.toBeInTheDocument();
+
     await view.rerender(panel({ load }, 'removed'));
+
     await expect.element(page.getByText(messages.Planner.live_unavailable)).toBeVisible();
     await expect
       .element(page.getByRole('button', { name: 'Start service' }))
@@ -129,21 +136,28 @@ describe(LivePanel, () => {
     await page.getByRole('button', { name: 'Resume' }).click();
 
     await vi.advanceTimersByTimeAsync(6000);
+
     expect(load).toHaveBeenCalledTimes(2);
     expect(load.mock.calls[1]?.[1].aborted).toBeTruthy();
     await expect.element(page.getByRole('status')).toHaveTextContent(messages.Planner.disconnected);
 
     await vi.advanceTimersByTimeAsync(2000);
+
     expect(load).toHaveBeenCalledTimes(3);
+
     const pause = page.getByRole('button', { name: 'Pause' });
+
     await expect.element(pause).toBeEnabled();
 
     await act(async () => {
       stalled.resolve(sample);
       await stalled.promise;
     });
+
     await expect.element(pause).toBeEnabled();
+
     await vi.advanceTimersByTimeAsync(2000);
+
     expect(load.mock.calls.map(([poll]) => poll.known)).toStrictEqual([
       undefined,
       sample.stamp,
@@ -165,8 +179,11 @@ describe(LivePanel, () => {
     await render(panel({ load, change }, early.serviceId));
     await vi.advanceTimersByTimeAsync(2000);
     const signal = load.mock.calls[1]?.[1];
+
     expect(signal?.aborted).toBeFalsy();
+
     await page.getByRole('button', { name: 'Resume' }).click();
+
     await expect.element(page.getByRole('button', { name: 'Pause' })).toBeEnabled();
     expect(signal?.aborted).toBeTruthy();
     expect(load).toHaveBeenCalledTimes(3);
@@ -191,17 +208,24 @@ describe(LivePanel, () => {
     await render(panel({ load, change }, early.serviceId));
     const resume = page.getByRole('button', { name: 'Resume' });
     await resume.click();
+
     await expect.element(resume).toBeDisabled();
+
     await vi.advanceTimersByTimeAsync(6000);
+
     expect(change.mock.calls[0]?.[1].aborted).toBeTruthy();
     expect(load.mock.calls.at(-1)?.[0].known).toBeUndefined();
+
     const pause = page.getByRole('button', { name: 'Pause' });
+
     await expect.element(pause).toBeEnabled();
+
     await act(async () => {
       stalled.resolve('ok');
       await stalled.promise;
     });
     await vi.advanceTimersByTimeAsync(2000);
+
     await expect.element(pause).toBeEnabled();
     expect(load.mock.calls.at(-1)?.[0].known).toBe('resumed');
     expect(change).toHaveBeenCalledOnce();
@@ -220,9 +244,12 @@ describe(LivePanel, () => {
     await page.getByRole('button', { name: 'Resume' }).click();
     await vi.advanceTimersByTimeAsync(2000);
     await view.rerender(panel({ load, change }, 'removed'));
+
     expect(change.mock.calls[0]?.[1].aborted).toBeTruthy();
     expect(load.mock.calls[1]?.[1].aborted).toBeTruthy();
+
     await vi.advanceTimersByTimeAsync(8000);
+
     expect(load).toHaveBeenCalledTimes(2);
     expect(change).toHaveBeenCalledOnce();
   });
@@ -238,6 +265,7 @@ describe(LivePanel, () => {
     const change = vi.fn<NonNullable<LiveActions['change']>>().mockResolvedValue('conflict');
     await render(panel({ load, change }, early.serviceId));
     await page.getByRole('button', { name: 'Next item', exact: true }).click();
+
     await expect.element(page.getByText(messages.Planner.live_conflict)).toBeVisible();
     await expect.element(page.getByRole('heading', { name: 'Prayers' })).toBeVisible();
     expect(change).toHaveBeenCalledExactlyOnceWith(
@@ -262,23 +290,29 @@ async function displayScreen(display: 'backstage' | 'confidence') {
       />
     </IntlProvider>,
   );
+
   await expect.element(page.getByRole('heading', { name: 'Welcome' })).toBeVisible();
   await expect.element(page.getByText('0:50')).toBeVisible();
   await expect.element(page.getByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+
   return page.getByRole('main');
 }
 
 describe(LiveMonitor, () => {
   it('places the director cue ahead of the next item and scrollable backstage notes', async () => {
     const screen = await displayScreen('backstage');
+
     await expect.element(screen).toHaveTextContent(/Welcome.*0:50.*Stand by.*Reading.*Ready/u);
+
     const notes = screen.getByRole('region', { name: 'Notes' });
+
     await expect.element(notes).toHaveTextContent(/Sam · Ready.*Open mic.*Spotlight/u);
     await expect.element(notes.getByRole('status')).not.toBeInTheDocument();
   });
 
   it('omits cues and responses on the confidence monitor', async () => {
     const screen = await displayScreen('confidence');
+
     await expect.element(screen).not.toHaveTextContent(/Open mic|Spotlight|Stand by|Ready/u);
   });
 });

@@ -40,8 +40,11 @@ describe(MinistryWorkspace, () => {
     const save = vi.fn<MinistryAction>();
     const screen = await render(workspace(save, { ...directory, teams: [] }));
     const hint = page.getByText(messages.Planner.ministry_hint);
+
     await expect.element(hint).toBeVisible();
+
     await screen.rerender(workspace(save));
+
     await expect.element(hint).not.toBeInTheDocument();
   });
 
@@ -51,11 +54,14 @@ describe(MinistryWorkspace, () => {
     await render(workspace(save));
     await page.getByRole('button', { name: 'New team' }).click();
     const dialog = page.getByRole('dialog');
+
     await expect.element(dialog).toHaveAccessibleDescription(messages.Planner.ministry_defaults);
+
     await dialog.getByLabelText('Team name').fill('Hospitality');
     await dialog.getByRole('checkbox', { name: 'Sunday' }).click();
     await dialog.getByRole('checkbox', { name: 'Wednesday' }).click();
     await dialog.getByRole('button', { name: 'Save changes' }).click();
+
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Hospitality',
@@ -63,11 +69,15 @@ describe(MinistryWorkspace, () => {
         serviceTypeIds: ['sun', 'wed'],
       }),
     );
+
     await page.getByRole('button', { name: 'Add position' }).click();
+
     await expect.element(dialog).toHaveAccessibleDescription(messages.Planner.ministry_defaults);
+
     await dialog.getByLabelText('Position', { exact: true }).fill('Drums');
     await dialog.getByLabelText('Default number needed').fill('2');
     await dialog.getByRole('button', { name: 'Save changes' }).click();
+
     expect(save).toHaveBeenLastCalledWith({
       type: 'role',
       id: team.id,
@@ -82,7 +92,9 @@ describe(MinistryWorkspace, () => {
     const screen = await render(workspace(save));
     await page.getByRole('button', { name: 'Add member' }).click();
     const dialog = page.getByRole('dialog');
+
     await expect.element(dialog).toHaveAccessibleDescription(messages.Planner.member_hint);
+
     await dialog.getByRole('combobox').selectOptions(person.userId);
     await dialog.getByRole('checkbox', { name: 'Team leader' }).click();
     await dialog.getByRole('checkbox', { name: 'Keys' }).click();
@@ -101,13 +113,16 @@ describe(MinistryWorkspace, () => {
       generation: person.generation,
       ...member,
     };
+
     expect(save).toHaveBeenCalledWith(edit);
+
     await screen.rerender(
       workspace(save, { ...directory, teams: [{ ...team, version: 4, members: [member] }] }),
     );
     await page.getByRole('button', { name: 'Edit Grace Park' }).click();
     await dialog.getByRole('checkbox', { name: 'Active member' }).click();
     await dialog.getByRole('button', { name: 'Save changes' }).click();
+
     expect(save).toHaveBeenLastCalledWith({ ...edit, version: 4, active: false });
   });
 });

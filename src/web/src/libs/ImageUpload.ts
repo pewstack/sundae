@@ -37,9 +37,9 @@ const formats = [
  * The file is named after a digest of its contents, so saving the same picture
  * twice reuses one object and a new one never lands on the key the old one
  * held — which is what lets the browser cache it indefinitely.
- * @param value The data URL to read.
- * @param options Limits to enforce.
- * @param options.maxBytes Largest image to accept, before decoding.
+ * @param value - The data URL to read.
+ * @param options - Limits to enforce.
+ * @param options.maxBytes - Largest image to accept, before decoding.
  * @returns The image, or `undefined` when it is too large or is not a picture.
  */
 export const readImageDataUrl = (

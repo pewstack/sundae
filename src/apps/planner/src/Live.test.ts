@@ -48,19 +48,27 @@ function service() {
 describe('Planner Live', () => {
   it('keeps the original cues and flags only changes to this service on stage', () => {
     const { plan, opening, middle, send, view, start } = service();
+
     expect(view().backstage?.startedAt).toBeUndefined();
+
     send({ type: 'start' }, 4);
     send({ type: 'pause' }, 7);
     plan.version += 1;
     plan.order.items.push({ ...newItem(), serviceIds: ['second'] });
     middle.notes = 'Updated notes';
+
     expect(view().backstage).toMatchObject({ startedAt: start + 4000, orderChanged: false });
 
     opening.cue = 'Mic 3';
+
     expect(view().backstage).toMatchObject({ cues: ['Mic 2'], orderChanged: true });
+
     opening.cue = 'Mic 2';
+
     expect(view().backstage?.orderChanged).toBeFalsy();
+
     plan.order.items = [middle];
+
     expect(view()).toMatchObject({
       status: 'paused',
       current: 'Welcome',
@@ -71,24 +79,33 @@ describe('Planner Live', () => {
 
   it('uses the service order through a clock change, excludes pauses and waits for the director in overtime', () => {
     const { send, view, start, middle } = service();
+
     expect(view()).toMatchObject({ status: 'waiting', current: 'Welcome', next: 'Reading' });
+
     send({ type: 'start' }, 0);
+
     expect(liveClock(view(), start + 6300)).toStrictEqual({
       elapsed: 6,
       remaining: 4,
       total: 6,
       finish: start + 40_000,
     });
+
     send({ type: 'pause' }, 9.5);
+
     expect(liveClock(view(), start + 29_000)).toMatchObject({ elapsed: 9, remaining: 1, total: 9 });
+
     send({ type: 'resume' }, 29.5);
+
     expect(liveClock(view(), start + 32_000)).toStrictEqual({
       elapsed: 12,
       remaining: -2,
       total: 12,
       finish: start + 62_000,
     });
+
     send({ type: 'go', itemId: middle.id }, 32);
+
     expect(liveClock(view(), start + 37_000)).toMatchObject({
       elapsed: 5,
       remaining: 25,
@@ -100,11 +117,14 @@ describe('Planner Live', () => {
     const { send, view, last, opening } = service();
     send({ type: 'start' }, 0);
     send({ type: 'go', itemId: last.id }, 4);
+
     expect(view().backstage?.items[1]?.result).toBe('skipped');
+
     send({ type: 'go', itemId: opening.id }, 5);
     send({ type: 'pause' }, 8);
     send({ type: 'skip' }, 20);
     send({ type: 'end' }, 30);
+
     expect(view().backstage?.items).toMatchObject([
       { elapsed: 7000, result: 'skipped' },
       { elapsed: 0, result: 'played' },
@@ -112,9 +132,11 @@ describe('Planner Live', () => {
     ]);
     expect(view().total).toBe(8000);
     expect(send({ type: 'resume' }, 35)).toBe('conflict');
+
     const early = service();
     early.send({ type: 'start' }, 0);
     early.send({ type: 'end' }, 3);
+
     expect(early.view().backstage?.items.at(-1)?.result).toBe('pending');
   });
 
@@ -123,14 +145,19 @@ describe('Planner Live', () => {
     send({ type: 'start' }, 0);
     const crew = { ...actor, canDirect: false };
     const { token } = run;
+
     expect(applyCommand(run, { command: { type: 'takeover' }, actor: crew, now: 1 })).toBe(
       'unavailable',
     );
+
     for (let index = 0; index < 31; index += 1) {
       applyCommand(run, { command: { type: 'reply', text: 'Ready' }, actor: crew, now: index });
     }
+
     expect(run.token).toBe(token);
+
     send({ type: 'cue', text: 'Stand by' }, 2);
+
     expect(view().backstage?.messages).toHaveLength(30);
     expect(view().backstage).toMatchObject({ cues: ['Mic 2'], nextCues: ['Spotlight'] });
     expect(JSON.stringify(view(false))).not.toMatch(

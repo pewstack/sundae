@@ -1,3 +1,4 @@
+import type { RowSelectionState } from '@tanstack/react-table';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -38,7 +39,7 @@ const directory = {
 };
 
 function SelectableDirectory() {
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [selected, setSelected] = useState<RowSelectionState>({});
   return (
     <DataTable
       {...directory}
@@ -78,14 +79,20 @@ describe(DataTable, () => {
     const first = table.getByRole('cell').first();
 
     await expect.element(first).toHaveTextContent('Noah');
+
     await table.getByRole('button', { name: 'Name' }).click();
+
     await expect.element(name).toHaveAttribute('aria-sort', 'ascending');
     await expect.element(first).toHaveTextContent('Amelia');
     await expect.element(table.getByText('Daniel')).toBeVisible();
+
     await userEvent.keyboard('{Enter}');
+
     await expect.element(name).toHaveAttribute('aria-sort', 'descending');
     await expect.element(first).toHaveTextContent('Noah');
+
     await userEvent.keyboard(' ');
+
     await expect.element(name).not.toHaveAttribute('aria-sort');
     await expect.element(table.getByText('Amelia')).toBeVisible();
     await expect.element(table.getByRole('button', { name: 'Role' })).not.toBeInTheDocument();
@@ -96,16 +103,25 @@ describe(DataTable, () => {
     const next = page.getByRole('button', { name: 'Next' });
     const search = page.getByRole('searchbox');
     await next.click();
+
     await expect.element(page.getByText('2 of 2')).toBeVisible();
     await expect.element(next).toBeDisabled();
+
     await page.getByRole('combobox').selectOptions('Reader');
+
     await expect.element(page.getByText('1 of 1')).toBeVisible();
     await expect.element(page.getByText('Noah')).toBeVisible();
+
     await search.fill('AMELIA');
+
     await expect.element(page.getByText('No matches')).toBeVisible();
+
     await page.getByRole('combobox').selectOptions('');
+
     await expect.element(page.getByText('Amelia')).toBeVisible();
+
     await search.clear();
+
     await expect.element(page.getByText('1 of 2')).toBeVisible();
   });
 
@@ -113,10 +129,15 @@ describe(DataTable, () => {
     await render(<SelectableDirectory />);
     const selectPage = page.getByRole('checkbox', { name: 'Select page' });
     await selectPage.click();
+
     await expect.element(page.getByText('m1, m2')).toBeVisible();
+
     await page.getByRole('button', { name: 'Next' }).click();
+
     await expect.element(page.getByRole('checkbox', { name: 'Select Daniel' })).not.toBeChecked();
+
     await page.getByRole('button', { name: 'Name' }).click();
+
     await expect.element(selectPage).toHaveAttribute('aria-checked', 'mixed');
     await expect.element(page.getByRole('checkbox', { name: 'Select Amelia' })).toBeChecked();
     await expect
@@ -128,12 +149,17 @@ describe(DataTable, () => {
     await render(<SelectableDirectory />);
     await page.getByRole('button', { name: 'Columns' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Role' }).click();
+
     await expect
       .element(page.getByRole('menuitemcheckbox', { name: 'Name' }))
       .toHaveAttribute('aria-disabled', 'true');
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(page.getByRole('columnheader', { name: 'Role' })).not.toBeInTheDocument();
+
     await page.getByRole('searchbox').fill('Missing');
+
     await expect.element(page.getByRole('cell')).toHaveAttribute('colspan', '2');
     await expect.element(page.getByRole('status')).toHaveTextContent('No matches');
     await expect.element(page.getByRole('checkbox', { name: 'Select page' })).toBeDisabled();
@@ -163,11 +189,13 @@ describe(DataTable, () => {
 
     await expect.element(page.getByText('2 of 3')).toBeVisible();
     await expect.element(page.getByRole('cell').first()).toHaveTextContent('Noah');
+
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByRole('button', { name: 'Name' }).click();
     await page.getByRole('combobox').selectOptions('Reader');
     await page.getByRole('searchbox').fill('Amelia');
     const firstPage = { ...query, pagination: { pageIndex: 0, pageSize: 2 } };
+
     expect(changes).toStrictEqual([
       { ...query, pagination: { pageIndex: 2, pageSize: 2 } },
       { ...firstPage, sorting: [{ id: 'name', desc: true }] },

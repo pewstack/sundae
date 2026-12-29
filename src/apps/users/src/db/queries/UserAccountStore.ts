@@ -7,9 +7,9 @@ import { userTable } from '../schema/User';
  *
  * The authentication pages ask before a session exists, to tell a visitor who
  * signs in from one who still has to register.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
- * @param options.email Address to look for.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.email - Address to look for.
  * @returns Whether an account exists for the address.
  */
 export const hasAccountForEmail = async (options: { db: Database; email: string }) => {

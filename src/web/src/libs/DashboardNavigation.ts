@@ -11,11 +11,11 @@ import {
 
 /**
  * Resolves the dashboard menu before sending destinations to the client.
- * @param options Enabled apps and request-specific access rules.
- * @param options.apps Apps the church runs, in catalog order.
- * @param options.permissions Current church grant.
- * @param options.navigationFor Resolver for the client's mounted routes.
- * @param options.canAccessPublicApp Identifies apps mounted outside the dashboard.
+ * @param options - Enabled apps and request-specific access rules.
+ * @param options.apps - Apps the church runs, in catalog order.
+ * @param options.permissions - Current church grant.
+ * @param options.navigationFor - Resolver for the client's mounted routes.
+ * @param options.canAccessPublicApp - Identifies apps mounted outside the dashboard.
  * @returns Accessible product apps with their own sections first.
  */
 export function resolveDashboardApps<Key extends string>(options: {
@@ -97,8 +97,8 @@ export type SettingsArea = {
 
 /**
  * Resolves a record route to the most specific mounted destination.
- * @param items Destinations visible to the user.
- * @param pathname Current path relative to the locale root.
+ * @param items - Destinations visible to the user.
+ * @param pathname - Current path relative to the locale root.
  * @returns The closest matching destination, if any.
  */
 export function activeDestination<T extends { path: string }>(
@@ -113,8 +113,8 @@ export function activeDestination<T extends { path: string }>(
 
 /**
  * Leaves record IDs and filters in their original church.
- * @param apps Apps accessible in the new church.
- * @param appId App open in the previous church.
+ * @param apps - Apps accessible in the new church.
+ * @param appId - App open in the previous church.
  * @returns The same app's landing page, or nothing when the church does not run it.
  */
 export function churchLanding(apps: readonly { id: string; path: string }[], appId: string) {
@@ -131,9 +131,9 @@ export function settingsSections(settings: SettingsArea) {
  * Every church sits inside its organization's path, so the organization root
  * prefixes each app. The church's own mounts are the more specific match and
  * decide first; everything else belongs to the settings area.
- * @param options Apps the active church runs and where the reader is.
- * @param options.apps Product apps in catalog order.
- * @param options.pathname Current path relative to the locale root.
+ * @param options - Apps the active church runs and where the reader is.
+ * @param options.apps - Product apps in catalog order.
+ * @param options.pathname - Current path relative to the locale root.
  * @returns The active app with the tabs to show beside it, or the settings area.
  */
 export function dashboardView(options: { apps: readonly WorkspaceApp[]; pathname: string }) {

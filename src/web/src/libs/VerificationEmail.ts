@@ -6,8 +6,8 @@ import { routing } from './I18nRouting';
 
 /**
  * Sends an account verification link without disclosing the requesting workspace.
- * @param data Account and verification URL from Better Auth.
- * @param request Verification request carrying the interface language.
+ * @param data - Account and verification URL from Better Auth.
+ * @param request - Verification request carrying the interface language.
  * @throws {APIError} If the email provider does not accept the message.
  */
 export async function sendVerificationEmail(

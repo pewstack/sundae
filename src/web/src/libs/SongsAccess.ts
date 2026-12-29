@@ -33,7 +33,7 @@ function named(value: unknown) {
 
 /**
  * Describes a failure without the chart text Drizzle keeps in its query parameters.
- * @param error The thrown value, usually a Drizzle or Postgres error.
+ * @param error - The thrown value, usually a Drizzle or Postgres error.
  * @returns The error and cause types, the Postgres code and the failing constraint.
  */
 function failureDetails(error: unknown) {

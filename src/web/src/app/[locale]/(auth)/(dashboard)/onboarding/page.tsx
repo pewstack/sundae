@@ -1,4 +1,3 @@
-import { setRequestLocale } from 'next-intl/server';
 import { Onboarding } from '@/components/Onboarding';
 import { getChurches } from '@/libs/ActiveChurch';
 import { getDashboardInvitations, getDashboardSession } from '@/libs/DashboardContext';
@@ -11,8 +10,6 @@ export default async function OnboardingPage(props: {
   searchParams: Promise<{ organizationId?: string; step?: string }>;
 }) {
   const { locale } = await props.params;
-  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
-  setRequestLocale(locale);
   const { user } = await getDashboardSession(locale);
   const { organizationId, step } = await props.searchParams;
   const organizations = await getOrganizations(user.id);

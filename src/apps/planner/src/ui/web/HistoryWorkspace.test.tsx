@@ -69,6 +69,7 @@ describe(HistoryWorkspace, () => {
     await workspace(load);
     const table = page.getByRole('table', { name: 'Music history' });
     const toggle = table.getByRole('button', { name: song.title });
+
     await expect.element(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(
       table
@@ -76,7 +77,9 @@ describe(HistoryWorkspace, () => {
         .elements()
         .map((cell) => cell.textContent),
     ).toStrictEqual(['Song', 'Last performed', 'Last scheduled', 'Last 90 days', 'Upcoming']);
+
     const row = table.getByRole('row').filter({ has: page.getByRole('rowheader') });
+
     expect(
       row
         .getByRole('cell')
@@ -84,12 +87,18 @@ describe(HistoryWorkspace, () => {
         .map((cell) => cell.textContent),
     ).toStrictEqual(['Mar 22, 2026', 'Mar 29, 2026', 'Scheduled 2 · Performed 1', '1']);
     expect(load).toHaveBeenCalledExactlyOnceWith(initialHistory);
+
     toggle.element().focus();
     await userEvent.keyboard('{Enter}');
+
     await expect.element(toggle).toHaveAttribute('aria-expanded', 'true');
+
     const event = table.getByRole('link', { name: /Morning/u });
+
     await expect.element(event).toBeVisible();
+
     await userEvent.keyboard('{Enter}');
+
     await expect.element(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect.element(toggle).toHaveFocus();
     await expect.element(event).not.toBeInTheDocument();
@@ -102,6 +111,7 @@ describe(HistoryWorkspace, () => {
     });
     await workspace(load);
     await page.getByRole('button', { name: song.title }).click();
+
     await expect
       .poll(() => load.mock.lastCall?.[0])
       .toEqual({ songId: song.songId, upcomingPage: 0 });
@@ -123,12 +133,17 @@ describe(HistoryWorkspace, () => {
       }
       const help = page.getByText(messages.Planner.history_help);
       const hint = page.getByText(messages.Planner.history_hint);
+
       await expect.element(help).toBeVisible();
       await expect.element(hint).not.toBeVisible();
+
       help.element().focus();
       await userEvent.keyboard('{Enter}');
+
       await expect.element(hint).toBeVisible();
+
       await userEvent.keyboard('{Enter}');
+
       await expect.element(hint).not.toBeVisible();
     },
   );
@@ -151,6 +166,7 @@ describe(HistoryWorkspace, () => {
     await page.getByText('Past appearances, keys and leaders').click();
     const openings = page.getByRole('link', { name: 'Occurrence 1 of 2' });
     const repeats = page.getByRole('link', { name: 'Occurrence 2 of 2' });
+
     await expect.element(openings.first()).toHaveAttribute('href', '/plans/sunday/early/first');
     await expect.element(openings.nth(1)).toHaveAttribute('href', '/plans/sunday/early/first');
     await expect.element(repeats.first()).toHaveAttribute('href', '/plans/sunday/early/second');
@@ -170,18 +186,25 @@ describe(HistoryWorkspace, () => {
       );
     await workspace(load);
     const next = page.getByRole('button', { name: 'Next page' });
+
     await expect.element(next).toBeVisible();
+
     next.element().focus();
     await userEvent.keyboard('{Enter}');
+
     await expect.element(page.getByRole('heading', { name: 'Evening' })).toBeVisible();
     await expect
       .element(page.getByRole('region', { name: messages.Planner.music_history }))
       .toHaveFocus();
     expect(load).toHaveBeenLastCalledWith({ ...initialHistory, page: 1 });
+
     await page.getByRole('searchbox').fill('dawn');
+
     await expect.element(page.getByRole('heading', { name: song.title })).toBeVisible();
     expect(load).toHaveBeenLastCalledWith({ ...initialHistory, search: 'dawn' });
+
     await page.getByLabelText('Repertoire').selectOptions('introduced');
+
     await expect
       .poll(() => load.mock.lastCall?.[0])
       .toEqual({ page: 0, search: 'dawn', filter: 'introduced' });
@@ -200,9 +223,12 @@ describe(HistoryWorkspace, () => {
         }),
     );
     const next = page.getByRole('button', { name: 'Next page' });
+
     await expect.element(next).toBeVisible();
+
     next.element().focus();
     await userEvent.keyboard('{Enter}');
+
     await expect.element(page.getByRole('option', { name: 'Organ' })).toBeInTheDocument();
     await expect.element(page.getByLabelText('Arrangement')).toHaveFocus();
   });
@@ -229,20 +255,27 @@ describe(HistoryWorkspace, () => {
     const toggles = page.getByText('Past appearances, keys and leaders');
     await toggles.first().click();
     await toggles.last().click();
+
     await expect.element(page.getByText('Scheduled 3 · Performed 2').last()).toBeVisible();
+
     load.mockClear();
     window.dispatchEvent(new Event('focus'));
     window.dispatchEvent(new Event('online'));
+
     await expect.poll(() => load.mock.calls.length).toBe(2);
     expect(load).toHaveBeenLastCalledWith({
       details: songs.map(({ songId }) => ({ songId, pastPage: 0 })),
     });
+
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     try {
       window.dispatchEvent(new Event('focus'));
+
       expect(load).toHaveBeenCalledTimes(2);
+
       visibility.mockReturnValue('visible');
       document.dispatchEvent(new Event('visibilitychange'));
+
       await expect.poll(() => load.mock.calls.length).toBe(4);
     } finally {
       visibility.mockRestore();
@@ -274,24 +307,35 @@ describe(HistoryWorkspace, () => {
       });
     });
     await workspace(load);
+
     await expect.element(page.getByText('Past appearances, keys and leaders')).toBeVisible();
     expect(load).toHaveBeenCalledExactlyOnceWith(initialHistory);
+
     await page.getByText('Past appearances, keys and leaders').click();
+
     await expect
       .element(page.getByRole('link', { name: /Morning/u }))
       .toHaveAttribute('href', '/plans/sunday/early');
     expect(load).toHaveBeenLastCalledWith({ songId: song.songId, pastPage: 0 });
+
     const next = page.getByRole('button', { name: 'Next page' });
+
     await expect.element(next).toBeVisible();
+
     next.element().focus();
     await userEvent.keyboard('{Enter}');
+
     await expect.element(page.getByText(/Evening/u)).toBeVisible();
     await expect.element(page.getByText('Past appearances, keys and leaders')).toHaveFocus();
     await expect.element(page.getByRole('link', { name: /Evening/u })).not.toBeInTheDocument();
+
     await page.getByText('Upcoming · 1').click();
+
     await expect.element(page.getByText(/Next Sunday/u)).toBeVisible();
     expect(load).toHaveBeenLastCalledWith({ songId: song.songId, pastPage: 1, upcomingPage: 0 });
+
     await page.getByLabelText('Arrangement').selectOptions('piano');
+
     await expect.element(page.getByText('Newly introduced').last()).toBeVisible();
     await expect
       .element(page.getByRole('cell', { name: 'Scheduled 1 · Performed 1', exact: true }))
@@ -318,12 +362,18 @@ describe(SongHistoryPanel, () => {
         <SongHistoryPanel songId={song.songId} load={load} />
       </IntlProvider>,
     );
+
     expect(load).not.toHaveBeenCalled();
+
     await page.getByRole('button', { name: 'Music history' }).click();
     await page.getByText('Past appearances, keys and leaders').click();
+
     await expect.poll(() => load.mock.lastCall?.[0]).toEqual({ songId: song.songId, pastPage: 0 });
+
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
+
     await act(async () => {
       delayed.resolve({
         ...history,
@@ -331,6 +381,7 @@ describe(SongHistoryPanel, () => {
       });
       await delayed.promise;
     });
+
     await expect.element(page.getByText(/Morning/u)).not.toBeInTheDocument();
     await expect.element(page.getByText(song.title)).not.toBeInTheDocument();
   });

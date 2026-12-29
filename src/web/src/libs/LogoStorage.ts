@@ -20,9 +20,9 @@ export type StoredLogo =
  * and comparing proves the whole of it — owner chain, resource and name —
  * belongs to what is being saved, so one tenant cannot claim another's object
  * by pasting its key into the form.
- * @param options Upload settings.
- * @param options.buildKey Builds the key for a file name, as the owning app defines it.
- * @param options.value What the form holds: a data URL for a new image, an existing key, or `null`.
+ * @param options - Upload settings.
+ * @param options.buildKey - Builds the key for a file name, as the owning app defines it.
+ * @param options.value - What the form holds: a data URL for a new image, an existing key, or `null`.
  * @returns The key to save, or the code for a picture that cannot be stored.
  * @throws {Error} When the value is a key that belongs somewhere else.
  */
@@ -63,7 +63,7 @@ export const storeLogo = async (options: {
  *
  * A leftover object costs a little space and nothing else, so a failure here
  * is logged rather than allowed to fail the save that caused it.
- * @param key Key to delete, or `null` when there was nothing stored.
+ * @param key - Key to delete, or `null` when there was nothing stored.
  */
 export const discardLogo = async (key: string | null) => {
   if (!key || !parseObjectKey(key)) {

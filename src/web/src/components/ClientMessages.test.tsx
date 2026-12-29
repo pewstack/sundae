@@ -38,6 +38,7 @@ describe('Client messages', () => {
   it('omits Planner from the root provider', async () => {
     vi.mocked(getMessages, { partial: true }).mockResolvedValue(messages);
     await render(await RootMessages({ locale, children: <Labels /> }));
+
     await expect.element(page.getByText(messages.Songs.library)).toBeVisible();
     expect(page.getByText(messages.Planner.unavailable).elements()).toHaveLength(0);
   });
@@ -45,6 +46,7 @@ describe('Client messages', () => {
   it('adds Planner without losing the shell or Songs translations', async () => {
     vi.mocked(getMessages, { partial: true }).mockResolvedValue(messages);
     await render(await workspace());
+
     await expect.element(page.getByText(messages.RootLayout.sign_in_link)).toBeVisible();
     await expect.element(page.getByText(messages.Songs.library)).toBeVisible();
     await expect.element(page.getByText(messages.Planner.unavailable)).toBeVisible();
@@ -56,6 +58,7 @@ describe('Client messages', () => {
     const input = page.getByRole('textbox');
     await input.fill('Gloria');
     await view.rerender(await workspace(false));
+
     expect(page.getByText(messages.Planner.unavailable).elements()).toHaveLength(0);
     await expect.element(input).toHaveValue('Gloria');
   });

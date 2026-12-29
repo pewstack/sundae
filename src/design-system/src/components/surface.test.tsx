@@ -46,10 +46,13 @@ describe(Surface, () => {
     const trigger = page.getByRole('button', { name: 'Remove member', exact: true });
     await trigger.click();
     const dialog = page.getByRole('alertdialog');
+
     await expect.element(dialog).toHaveAttribute('data-theme', 'stage');
     await expect.element(dialog).toHaveAttribute('data-palette', 'rose');
     await expect.element(page.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(trigger).toHaveFocus();
   });
 
@@ -71,9 +74,12 @@ describe(Surface, () => {
     const trigger = page.getByRole('button', { name: 'Actions' });
     await userEvent.tab();
     await userEvent.keyboard('{ArrowDown}');
+
     await expect.element(page.getByRole('menu')).toHaveAttribute('data-theme', 'stage');
     await expect.element(page.getByRole('menuitem', { name: 'Rename' })).toHaveFocus();
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(trigger).toHaveFocus();
   });
 });

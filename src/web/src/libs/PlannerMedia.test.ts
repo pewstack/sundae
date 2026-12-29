@@ -52,6 +52,7 @@ describe(servePlannerMedia, () => {
 
   it('serves an inline PDF without caching', async () => {
     const response = await servePlannerMedia(request(), parts);
+
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('content-disposition')).toContain('inline');
     await expect(response.text()).resolves.toBe('0123456789');
@@ -61,6 +62,7 @@ describe(servePlannerMedia, () => {
     await servePlannerMedia(request(), parts);
     vi.mocked(readMediaObject).mockResolvedValue(null);
     const denied = await servePlannerMedia(request('bytes=0-1'), parts);
+
     expect(denied.status).toBe(404);
     expect(denied.headers.get('cache-control')).toContain('no-store');
     expect(denied.headers.has('content-range')).toBeFalsy();
@@ -73,6 +75,7 @@ describe(servePlannerMedia, () => {
     ['bytes=7-99', '789'],
   ])('streams a bounded read for %s', async (value, expected) => {
     const response = await servePlannerMedia(request(value), parts);
+
     expect(response.status).toBe(206);
     expect(response.headers.get('content-range')).toBe('bytes 7-9/10');
     expect(response.headers.get('content-length')).toBe('3');
@@ -83,6 +86,7 @@ describe(servePlannerMedia, () => {
     'refuses unsatisfiable range %s',
     async (value) => {
       const response = await servePlannerMedia(request(value), parts);
+
       expect(response.status).toBe(416);
       expect(response.headers.get('content-range')).toBe('bytes */10');
       expect(storage.get).not.toHaveBeenCalled();
@@ -96,16 +100,20 @@ describe(servePlannerMedia, () => {
       contentType: 'application/octet-stream',
     });
     const response = await servePlannerMedia(request(), parts);
+
     expect(response.headers.get('content-disposition')).toBe(
       "attachment; filename*=UTF-8''Stage%20%282%29.pptx",
     );
+
     vi.mocked(storage.get).mockReset();
     const missing = await servePlannerMedia(request(), parts);
+
     expect(missing.status).toBe(404);
   });
 
   it('returns the same length and disposition on HEAD without a response body', async () => {
     const response = await servePlannerMedia(new Request(request(), { method: 'HEAD' }), parts);
+
     expect(response.status).toBe(200);
     expect(response.headers.get('content-length')).toBe('10');
     expect(response.headers.get('content-disposition')).toContain('inline');
@@ -114,6 +122,7 @@ describe(servePlannerMedia, () => {
 
   it('rejects incomplete ownership chains before resolving access', async () => {
     const response = await servePlannerMedia(request(), { ...parts, owners: owners.slice(0, 1) });
+
     expect(response.status).toBe(404);
     expect(readMediaObject).not.toHaveBeenCalled();
   });

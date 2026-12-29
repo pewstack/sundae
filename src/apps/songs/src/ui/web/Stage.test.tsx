@@ -46,11 +46,13 @@ describe(Stage, () => {
     function expectLyricInView(text: string) {
       const line = region.getByText(text).element().getBoundingClientRect();
       const bounds = viewport.getBoundingClientRect();
+
       expect(line.top).toBeGreaterThanOrEqual(bounds.top);
       expect(line.bottom).toBeLessThanOrEqual(bounds.bottom);
     }
 
     expect(viewport.scrollTop).toBe(0);
+
     await page.getByRole('button', { name: 'Verse' }).click();
     expectLyricInView('First light');
     await userEvent.keyboard('{ArrowDown}');
@@ -60,13 +62,20 @@ describe(Stage, () => {
     expectLyricInView('First light');
 
     await userEvent.keyboard('{ArrowRight}');
+
     expect(viewport.scrollTop).toBe(0);
+
     await userEvent.keyboard('{PageDown}');
     await page.getByRole('button', { name: 'Chorus' }).click();
+
     expect(viewport.scrollTop).toBe(0);
+
     await userEvent.keyboard('{PageDown}');
+
     expect(viewport.scrollTop).toBeGreaterThan(0);
+
     await userEvent.keyboard('{ArrowLeft}');
+
     expect(viewport.scrollTop).toBe(0);
   });
 });

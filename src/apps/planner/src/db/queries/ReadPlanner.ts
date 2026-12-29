@@ -338,7 +338,7 @@ export async function readPlannerRevision(scope: ReadScope & { userId: string; p
 
 /**
  * Reads the requested Planner view within the verified church.
- * @param options Verified church scope and request data.
+ * @param options - Verified church scope and request data.
  * @returns The visible records, or null for an unavailable target.
  */
 export async function readPlanner(options: {
@@ -358,7 +358,7 @@ export async function readPlanner(options: {
 
 /**
  * Lists upcoming destinations without disclosing plan notes or orders to Songs.
- * @param options Verified Planner and Songs access for this church.
+ * @param options - Verified Planner and Songs access for this church.
  * @returns Up to twenty upcoming plans with room for a song, including their versions.
  */
 export async function readSongDestinations(options: {

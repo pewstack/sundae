@@ -40,17 +40,25 @@ describe(dutyTimes, () => {
 
   it('resolves personal exceptions before position, team and plan defaults', () => {
     const teamCalls = { band: { [setup.id]: true, [rehearsal.id]: false } };
+
     expect(dutyTimes(schedule, role)).toStrictEqual([rehearsal, service, later]);
+
     const team = { ...role, teamCalls };
+
     expect(dutyTimes(schedule, team)).toStrictEqual([setup, service, later]);
+
     const seat = { ...team, calls: { [setup.id]: false } };
+
     expect(dutyTimes(schedule, seat)).toStrictEqual([service, later]);
+
     const assigned = { ...seat, attendance: { [setup.id]: true, [rehearsal.id]: true } };
+
     expect(dutyTimes(schedule, assigned)).toStrictEqual([setup, rehearsal, service, later]);
   });
 
   it('rejects removed times and service IDs in call rules', () => {
     const assigned = { ...role, calls: { [setup.id]: true } };
+
     expect(validDuties(assigned, times)).toBeFalsy();
     expect(validDuties(assigned, schedule)).toBeTruthy();
     expect(validDuties({ ...assigned, calls: { [service.id]: false } }, schedule)).toBeFalsy();
@@ -62,6 +70,7 @@ describe(dutyTimes, () => {
     const order = { items: [item], targetMinutes: null };
     const teamCalls = { band: { [rehearsal.id]: false } };
     const copy = copySchedule({ times: schedule, positions: [seat], order, teamCalls });
+
     expect(validLeaders(copy.order, copy.positions)).toBeTruthy();
     expect(copy.positions[0]).not.toHaveProperty('attendance');
     expect(copy.positions[0]?.serviceIds).toStrictEqual([copy.times[2]?.id, copy.times[4]?.id]);
@@ -78,6 +87,7 @@ describe(remainingDuty, () => {
       serviceId: second.id,
       now: -54_000_000,
     });
+
     expect(slots).toStrictEqual([
       { start: -54_000_000, end: -48_600_000, sharedSlotId: rehearsal.id },
       { start: 3_600_000, end: 7_200_000, sharedSlotId: null },
@@ -86,6 +96,7 @@ describe(remainingDuty, () => {
 
   it('keeps ongoing intervals until their exact end and excludes unrelated services', () => {
     const duty = { times, starts, serviceId: service.id };
+
     expect(remainingDuty({ ...duty, now: -48_600_000 }).times).toStrictEqual([service]);
     expect(remainingDuty({ ...duty, now: 3_599_999 }).times).toStrictEqual([service]);
     expect(remainingDuty({ ...duty, now: 3_600_000 }).times).toStrictEqual([]);
@@ -98,6 +109,7 @@ describe(remainingDuty, () => {
     const start = Date.parse('2030-03-10T04:30:00Z');
     const end = Date.parse('2030-03-10T05:00:00Z');
     const day = { timezone: 'America/New_York', dates: ['2030-03-10'] };
+
     expect(unavailableDuring({ ...day, intervals: [{ start, end }] })).toBeFalsy();
     expect(unavailableDuring({ ...day, intervals: [{ start, end: end + 1 }] })).toBeTruthy();
   });
@@ -118,6 +130,7 @@ describe(overlaps, () => {
     const all = remainingDuty({ ...schedule, serviceId: null });
     const longer = times.map((slot) => (slot.id === service.id ? { ...slot, minutes: 61 } : slot));
     const extended = remainingDuty({ ...schedule, times: longer, serviceId: service.id });
+
     expect(overlaps(early, { planId, ...all })).toBeTruthy();
     expect(overlaps({ planId, ...extended }, late)).toBeTruthy();
   });
@@ -131,6 +144,7 @@ describe(overlaps, () => {
     };
     const first = remainingDuty({ ...both, serviceId: service.id });
     const last = remainingDuty({ ...both, serviceId: second.id });
+
     expect(overlaps({ planId, ...first }, { planId, ...last })).toBeTruthy();
   });
 });
@@ -152,6 +166,7 @@ describe(indexOverlaps, () => {
       };
     });
     const hasOverlap = indexOverlaps(duties);
+
     expect(duties.some(hasOverlap)).toBeFalsy();
     expect(reads).toBeLessThanOrEqual(2 * duties.length);
   });
@@ -167,6 +182,7 @@ describe(indexOverlaps, () => {
         planId: 'second',
         intervals: [{ start, end: start + 60_000, sharedSlotId: null }],
       });
+
     expect(overlapsAt(day)).toBeTruthy();
     expect(overlapsAt(day + 60_000)).toBeFalsy();
   });
@@ -178,6 +194,7 @@ describe(validLeaders, () => {
 
   it('keeps linked positions within their service when copying a plan', () => {
     const copy = copySchedule({ times, order, positions: [position] });
+
     expect(copy.positions[0]?.serviceId).toBe(copy.times[2]?.id);
     expect(copy.positions[0]?.id).not.toBe(position.id);
     expect(copy.order.items[0]?.leader).toBe('');
@@ -197,6 +214,7 @@ describe(validLeaders, () => {
     };
     const legacy = { ...position, id: 'legacy', serviceId: null };
     const copy = copySchedule({ times, order, positions: [assigned, legacy] });
+
     expect(copy.positions).toStrictEqual([
       {
         id: copy.order.items[0]?.positionId,
@@ -219,6 +237,7 @@ describe(validLeaders, () => {
 describe('Schedule changes', () => {
   it('rejects forged identities, transport fields and invalid calendar dates', () => {
     const target = { id: crypto.randomUUID(), version: 1, positionId: position.id };
+
     expect(
       scheduleChangeSchema.safeParse({ ...target, type: 'request', to: 'someone@example.org' })
         .success,

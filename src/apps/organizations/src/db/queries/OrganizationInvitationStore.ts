@@ -9,9 +9,9 @@ import { organizationInvitationTable } from '../schema/OrganizationInvitation';
  * The sign-in and sign-up pages read it before an account exists, which is why
  * it answers without a session and tells the caller nothing beyond what the
  * link already holds.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
- * @param options.invitationId Invitation the link points at.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.invitationId - Invitation the link points at.
  * @returns The invitation, or `null` when it is unknown, already answered or expired.
  */
 export const findPendingInvitation = async (options: { db: Database; invitationId: string }) => {
@@ -50,9 +50,9 @@ export const findPendingInvitation = async (options: { db: Database; invitationI
 
 /**
  * Lists pending invitations independently of the bounded organization join.
- * @param options Organization and database connection.
- * @param options.db Connection to the platform schema.
- * @param options.organizationId Organization shown in the directory.
+ * @param options - Organization and database connection.
+ * @param options.db - Connection to the platform schema.
+ * @param options.organizationId - Organization shown in the directory.
  * @returns Active invitations with the newest first.
  */
 export function listPendingInvitations(options: { db: Database; organizationId: string }) {

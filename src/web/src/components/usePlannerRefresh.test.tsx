@@ -18,14 +18,21 @@ describe(subscribeToPlans, () => {
     const notify = vi.fn<() => void>();
     const unsubscribe = subscribeToPlans(check)(notify);
     await vi.advanceTimersByTimeAsync(6000);
+
     expect(check).not.toHaveBeenCalled();
+
     visibility.mockReturnValue('visible');
     await vi.advanceTimersByTimeAsync(6000);
+
     expect(notify).not.toHaveBeenCalled();
+
     await vi.advanceTimersByTimeAsync(3000);
+
     expect(notify).toHaveBeenCalledOnce();
+
     unsubscribe();
     await vi.advanceTimersByTimeAsync(6000);
+
     expect(check).toHaveBeenCalledTimes(3);
   });
 
@@ -36,10 +43,13 @@ describe(subscribeToPlans, () => {
     const notify = vi.fn<() => void>();
     const unsubscribe = subscribeToPlans(check)(notify);
     await vi.advanceTimersByTimeAsync(9000);
+
     expect(check).toHaveBeenCalledOnce();
+
     unsubscribe();
     response.resolve(true);
     await vi.advanceTimersByTimeAsync(3000);
+
     expect(notify).not.toHaveBeenCalled();
   });
 });

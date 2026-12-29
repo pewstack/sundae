@@ -8,7 +8,7 @@ export type Messages = typeof enMessages;
  *
  * This holds the chrome the client owns. Every app package ships its own
  * catalogue and the request config merges them.
- * @param locale The locale identifier to load messages for.
+ * @param locale - The locale identifier to load messages for.
  * @returns The messages belonging to the locale.
  * @throws {Error} When no catalogue is bundled for the locale.
  */

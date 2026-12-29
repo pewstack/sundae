@@ -103,6 +103,7 @@ describe(resolveDashboardApps, () => {
 
   it('orders host sections before permitted cross-app sections', () => {
     const menu = resolve({ 'songs.charts': ['read'] });
+
     expect(menu.map((app) => app.id)).toStrictEqual(['services', 'songs']);
     expect(menu[0]).toMatchObject({ appearance: services.appearance, path: '/services' });
     expect(menu[0]?.sections.map((section) => section.id)).toStrictEqual([
@@ -119,6 +120,7 @@ describe(resolveDashboardApps, () => {
     for (const menu of [limited, disabled]) {
       expect(menu[0]?.sections.map((section) => section.id)).toStrictEqual(['plans', 'schedule']);
     }
+
     expect(limited[1]?.sections).toHaveLength(1);
     expect(disabled).toHaveLength(1);
   });
@@ -137,6 +139,7 @@ describe(activeDestination, () => {
       { name: 'Root', path: '/acme/north' },
       { name: 'Songs', path: '/acme/north/songs' },
     ];
+
     expect(activeDestination(items, '/acme/north/songs/42/')?.name).toBe('Songs');
     expect(activeDestination(items, '/acme/north/songs-extra')?.name).toBe('Root');
     expect(activeDestination(items, '/other')).toBeUndefined();
@@ -167,6 +170,7 @@ describe(settingsSections, () => {
         },
       ],
     };
+
     expect(settingsSections(settings).map((section) => section.name)).toStrictEqual([
       'Users',
       'Profile',
@@ -210,6 +214,7 @@ describe(dashboardView, () => {
     for (const pathname of ['/acme', '/acme/churches', '/acme/users/42', '/account']) {
       expect(view(pathname).mode).toBe('settings');
     }
+
     expect(dashboardView({ apps: [], pathname: '/acme/north/songs' }).mode).toBe('settings');
     expect(view('/acme/north/songs').mode).toBe('workspace');
   });

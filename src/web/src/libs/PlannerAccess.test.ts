@@ -218,6 +218,7 @@ describe('Live access', () => {
       }),
     );
   });
+
   afterEach(() => vi.unstubAllGlobals());
 
   async function monitorAccess(display: string) {
@@ -234,6 +235,7 @@ describe('Live access', () => {
     async (display) => {
       const monitor = await monitorAccess(display);
       const actions = plannerLiveActions(monitor.live);
+
       await expect(actions.load(poll, signal)).resolves.toStrictEqual(sample);
       await expect(actions.load({ ...poll, start: 2000 }, signal)).resolves.toBeNull();
       await expect(
@@ -254,8 +256,11 @@ describe('Live access', () => {
     'rejects director commands from the %s monitor',
     async (display) => {
       const monitor = await monitorAccess(display);
+
       expect(plannerLiveActions(monitor.live).change).toBeUndefined();
+
       const forged = plannerLiveActions({ ...monitor.live, commands: true });
+
       await expect(forged.change?.(start, signal)).resolves.toBe('unavailable');
       expect(changeLive).not.toHaveBeenCalled();
     },
@@ -263,14 +268,21 @@ describe('Live access', () => {
 
   it('rechecks director and backstage grants on each request', async () => {
     const { live } = await getPlannerAccess(params, planView);
+
     expect.assert(live);
+
     const actions = plannerLiveActions(live);
     grant({ ...reader, 'planner.live': ['read'] });
+
     await expect(actions.change?.(start, signal)).resolves.toBe('unavailable');
     expect(changeLive).not.toHaveBeenCalled();
+
     const reply = { ...start, command: { type: 'reply', text: 'Ready' } } as const;
+
     await expect(actions.change?.(reply, signal)).resolves.toBe('ok');
+
     grant(reader);
+
     await expect(actions.load(poll, signal)).resolves.toBeNull();
     expect(readLive).not.toHaveBeenCalled();
   });
@@ -278,22 +290,30 @@ describe('Live access', () => {
   it('denies access to the confidence display after an account switch', async () => {
     grant(reader);
     const viewer = await getPlannerAccess(params, planView);
+
     expect.assert(viewer.live);
+
     const confidence = plannerLiveActions(viewer.live);
+
     expect(confidence.change).toBeUndefined();
+
     vi.mocked(getSession, partial).mockResolvedValue({ user: { id: 'guest' } });
+
     await expect(confidence.load(poll, signal)).resolves.toBeNull();
     expect(readLive).not.toHaveBeenCalled();
   });
 
   it('sends a command and a fresh poll while the previous fetch is still stalled', async () => {
     const { live } = await getPlannerAccess(params, planView);
+
     expect.assert(live);
+
     const actions = plannerLiveActions(live);
     const stalled = Promise.withResolvers<Response>();
     vi.mocked(fetch).mockReturnValueOnce(stalled.promise);
     const controller = new AbortController();
     const first = actions.load(poll, controller.signal);
+
     await expect(actions.change?.(start, signal)).resolves.toBe('ok');
     await expect(actions.load(poll, signal)).resolves.toStrictEqual(sample);
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -305,6 +325,7 @@ describe('Live access', () => {
     expect(changeLive).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ input: start, churchId: church.id, planId: active.id }),
     );
+
     controller.abort();
     stalled.resolve(Response.json(null));
     await first;
@@ -312,7 +333,9 @@ describe('Live access', () => {
 
   it('rejects cross-origin commands before loading the board', async () => {
     const { live } = await getPlannerAccess(params, planView);
+
     expect.assert(live);
+
     const response = await POST(
       new Request(new URL('/api/planner/live', origin), {
         method: 'POST',
@@ -320,6 +343,7 @@ describe('Live access', () => {
         body: JSON.stringify({ ticket: live.ticket, input: start }),
       }),
     );
+
     expect(response.status).toBe(404);
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(changeLive).not.toHaveBeenCalled();
@@ -327,13 +351,16 @@ describe('Live access', () => {
 
   it('rejects stale church bindings without running a query', async () => {
     const { live } = await getPlannerAccess(params, planView);
+
     expect.assert(live);
+
     vi.mocked(getChurchSettings, partial).mockResolvedValue({
       church: { ...church, id: 'replacement' },
       apps: [plannerApp],
       permissions: { ...reader, 'planner.live': ['read', 'write'] },
     });
     const actions = plannerLiveActions(live);
+
     await expect(actions.load(poll, signal)).resolves.toBeNull();
     await expect(actions.change?.(start, signal)).resolves.toBe('unavailable');
     expect(readLive).not.toHaveBeenCalled();
@@ -348,9 +375,12 @@ describe(getPlannerAccess, () => {
     grant(reader);
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
     const { hasChanges } = await getPlannerAccess(params, planView);
+
     expect(readPlannerRevision).toHaveBeenCalledBefore(vi.mocked(readPlanner));
     await expect(hasChanges?.()).resolves.toBeFalsy();
+
     vi.mocked(readPlannerRevision).mockResolvedValueOnce('after');
+
     await expect(hasChanges?.()).resolves.toBeTruthy();
     expect(readPlannerRevision).toHaveBeenLastCalledWith(
       expect.objectContaining({ churchId: church.id, userId: 'planner', planId: active.id }),
@@ -360,6 +390,7 @@ describe(getPlannerAccess, () => {
   it('stops reading revisions after the original account loses access', async () => {
     const { hasChanges } = await getPlannerAccess(params, list);
     grant({});
+
     await expect(hasChanges?.()).resolves.toBeTruthy();
     expect(readPlannerRevision).toHaveBeenCalledOnce();
   });
@@ -370,6 +401,7 @@ describe(getPlannerAccess, () => {
     const services = await getPlannerAccess(params, list);
     const comparison = await getOverviewAccess(params, period);
     vi.mocked(readPlannerRevision).mockResolvedValue('after');
+
     await expect(services.hasChanges?.()).resolves.toBeTruthy();
     await expect(comparison.hasChanges()).resolves.toBeTruthy();
     expect(
@@ -381,9 +413,12 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
     grant(reader);
     const viewer = await getPlannerAccess(params, planView);
+
     expect(viewer.actions.media).toBeUndefined();
+
     grant({ ...reader, 'planner.media': ['write'] });
     const manager = await getPlannerAccess(params, planView);
+
     expect(manager.actions.media).toBeDefined();
     expect(manager.workspaceKey).toBe(viewer.workspaceKey);
   });
@@ -393,10 +428,13 @@ describe(getPlannerAccess, () => {
     const { actions } = await getPlannerAccess(params, list);
     const input = { query: 'Guide', page: 0 };
     await actions.media?.search(input);
+
     expect(searchMedia).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ churchId: church.id, userId: 'planner', input }),
     );
+
     grant(reader);
+
     await expect(actions.media?.search(input)).resolves.toBeNull();
     await expect(
       actions.media?.change({ type: 'delete', fileId: crypto.randomUUID() }),
@@ -412,6 +450,7 @@ describe(getPlannerAccess, () => {
     const request = { serviceTypeId: active.serviceTypeId };
     await actions.draft?.(request);
     grant(reader);
+
     await expect(actions.draft?.(request)).resolves.toBeNull();
     await expect(comparison.actions?.draft?.(request)).resolves.toBeNull();
     expect(readDraft).toHaveBeenCalledExactlyOnceWith(
@@ -434,6 +473,7 @@ describe(getPlannerAccess, () => {
   it('omits plan creation actions for readers', async () => {
     grant(reader);
     const { actions } = await getPlannerAccess(params, planView);
+
     expect(actions.draft).toBeUndefined();
     expect(actions.repeat).toBeUndefined();
   });
@@ -442,10 +482,13 @@ describe(getPlannerAccess, () => {
     grant({ ...coordinator, 'planner.plans': ['read', 'write'], 'planner.requests': ['write'] });
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
     const { actions } = await getPlannerAccess(params, teams);
+
     await expect(actions.previewReschedule?.({ ...active, version: 4 })).resolves.toBe(
       'unavailable',
     );
+
     vi.mocked(getSession, partial).mockResolvedValueOnce({ user: { id: 'other' } });
+
     await expect(actions.previewReschedule?.(active)).resolves.toBe('unavailable');
     expect(previewReschedule).not.toHaveBeenCalled();
   });
@@ -455,6 +498,7 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
     const { actions } = await getPlannerAccess(params, teams);
     vi.mocked(previewReschedule).mockResolvedValueOnce('conflict');
+
     await expect(actions.previewReschedule?.(active)).resolves.toBe('conflict');
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -464,6 +508,7 @@ describe(getPlannerAccess, () => {
     const { actions } = await getPlannerAccess(params, teams);
     const review = { type: 'review' as const, plans: [source], choices: [] };
     const undo = { type: 'undo' as const, planIds: [source.id], runId: crypto.randomUUID() };
+
     await expect(actions.automatic?.({ ...review, plans: [copy.destination] })).resolves.toBe(
       'conflict',
     );
@@ -479,20 +524,27 @@ describe(getPlannerAccess, () => {
     const review = { type: 'review' as const, plans: [source], choices: [] };
     const undo = { type: 'undo' as const, planIds: [source.id], runId: crypto.randomUUID() };
     vi.mocked(automaticSchedule).mockResolvedValueOnce({ fingerprint: 'review', seats: [] });
+
     await expect(actions.automatic?.(review)).resolves.toStrictEqual({
       fingerprint: 'review',
       seats: [],
     });
     expect(revalidatePath).not.toHaveBeenCalled();
+
     vi.mocked(automaticSchedule).mockResolvedValueOnce({
       runId: undo.runId,
       planIds: undo.planIds,
     });
     await actions.automatic?.({ ...review, type: 'apply', fingerprint: 'review' });
+
     expect(revalidatePath).toHaveBeenCalledOnce();
+
     grant(teamReader);
+
     await expect(actions.automatic?.(undo)).resolves.toBe('unavailable');
+
     const current = await getPlannerAccess(params, teams);
+
     expect(current.actions.automatic).toBeUndefined();
   });
 
@@ -519,8 +571,11 @@ describe(getPlannerAccess, () => {
       serviceTypeIds: [],
     };
     vi.mocked(changeMinistry).mockResolvedValue('ok');
+
     await expect(onSave(change)).resolves.toBe('ok');
+
     grant(coordinator);
+
     await expect(onSave(change)).resolves.toBe('unavailable');
     expect(changeMinistry).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ change, churchId: church.id, userId: 'planner' }),
@@ -544,6 +599,7 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team: { positions: [position] } });
     vi.mocked(changeSchedule).mockResolvedValue('ok');
     const { actions } = await getPlannerAccess(params, teams);
+
     await expect(actions.schedule?.(allowed)).resolves.toBe('ok');
     await expect(actions.schedule?.({ ...allowed, positionId: crypto.randomUUID() })).resolves.toBe(
       'unavailable',
@@ -556,6 +612,7 @@ describe(getPlannerAccess, () => {
     grant(teamReader);
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
     const { actions } = await getPlannerAccess(params, teams);
+
     expect(actions.candidates).toBeUndefined();
     await expect(actions.schedule?.(assign)).resolves.toBe('unavailable');
     await expect(actions.schedule?.(message)).resolves.toBe('unavailable');
@@ -568,15 +625,20 @@ describe(getPlannerAccess, () => {
     const { actions } = await getPlannerAccess(params, teams);
     const input = { plans: [source], audience: 'request' as const };
     const payload = { ...input, nonce: crypto.randomUUID(), fingerprint: 'reviewed', body: '' };
+
     await expect(
       actions.mailing?.preview({ ...input, plans: [{ ...source, version: 4 }] }),
     ).resolves.toBeNull();
     expect(previewMailing).not.toHaveBeenCalled();
+
     await actions.mailing?.preview(input);
+
     expect(previewMailing).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ churchId: church.id, userId: 'planner', input }),
     );
+
     grant(teamReader);
+
     await expect(actions.mailing?.send(payload)).resolves.toBe('unavailable');
     expect(sendMailing).not.toHaveBeenCalled();
   });
@@ -587,7 +649,9 @@ describe(getPlannerAccess, () => {
     vi.mocked(changeSchedule).mockResolvedValueOnce('ok');
     vi.mocked(sendMailing).mockResolvedValueOnce('ok');
     const { actions } = await getPlannerAccess({ ...params, locale: 'fr' }, teams);
+
     await expect(actions.schedule?.(message)).resolves.toBe('ok');
+
     const payload = {
       plans: [source],
       audience: 'request' as const,
@@ -595,6 +659,7 @@ describe(getPlannerAccess, () => {
       fingerprint: 'reviewed',
       body: '',
     };
+
     await expect(actions.mailing?.send(payload)).resolves.toBe('ok');
     expect(changeSchedule).toHaveBeenCalledWith(expect.objectContaining({ locale: 'en' }));
     expect(sendMailing).toHaveBeenCalledWith(expect.objectContaining({ locale: 'en' }));
@@ -605,10 +670,13 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
     const { actions } = await getPlannerAccess(params, teams);
     vi.mocked(changeSchedule).mockResolvedValueOnce('ok');
+
     await expect(actions.schedule?.(message)).resolves.toBe('ok');
     await expect(actions.schedule?.(assign)).resolves.toBe('unavailable');
     await expect(actions.change(order)).resolves.toBe('unavailable');
+
     grant(coordinator);
+
     await expect(actions.schedule?.(message)).resolves.toBe('unavailable');
     expect(changeSchedule).toHaveBeenCalledOnce();
   });
@@ -618,12 +686,15 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
     const { actions } = await getPlannerAccess(params, planView);
     vi.mocked(changePlanner).mockResolvedValueOnce('ok');
+
     await expect(actions.change(order)).resolves.toBe('ok');
     await expect(actions.change({ type: 'plan', plan: active })).resolves.toBe('unavailable');
     await expect(actions.change({ ...source, type: 'saveTemplate', name: 'Sunday' })).resolves.toBe(
       'unavailable',
     );
+
     grant(reader);
+
     await expect(actions.verify()).resolves.toBeNull();
     await expect(actions.change(order)).resolves.toBe('unavailable');
   });
@@ -634,6 +705,7 @@ describe(getPlannerAccess, () => {
     const multi = await getOverviewAccess(params, period);
     grant(reader);
     const refreshed = await getOverviewAccess(params, period);
+
     expect(refreshed.actions).toBeUndefined();
     await expect(multi.actions?.copy(copy)).resolves.toBe('unavailable');
     await expect(multi.actions?.sources([source])).resolves.toBeNull();
@@ -643,9 +715,12 @@ describe(getPlannerAccess, () => {
   it('removes Add to plan in Songs without exposing music history', async () => {
     grant({ ...reader, ...library, 'planner.order': ['write'] });
     const songs = await getSongPlanActions(target);
+
     expect(songs?.add).toBeDefined();
     expect(songs?.history).toBeUndefined();
+
     grant({ ...reader, ...library });
+
     await expect(songs?.add?.plans()).resolves.toBeNull();
     await expect(
       songs?.add?.append({
@@ -661,9 +736,12 @@ describe(getPlannerAccess, () => {
   it('offers history in Songs without exposing order editing', async () => {
     grant({ ...reader, ...library, 'planner.history': ['read'] });
     const history = await getSongPlanActions(target);
+
     expect(history?.add).toBeUndefined();
     expect(history?.history).toBeDefined();
+
     grant({ ...reader, ...library });
+
     await expect(history?.history?.({ page: 0, filter: 'all', search: '' })).resolves.toBeNull();
   });
 
@@ -674,11 +752,14 @@ describe(getPlannerAccess, () => {
       plans: [{ ...summary, venue: 'Main hall', services: ['09:00'], coverage }],
     });
     const { actions, view } = await getPlannerAccess(params, list);
+
     expect(view).toStrictEqual(list);
     expect(actions.schedule).toBeUndefined();
     expect(actions.candidates).toBeUndefined();
     await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+
     grant(editor);
+
     await expect(actions.verify()).resolves.toBeNull();
   });
 
@@ -687,6 +768,7 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
     const { actions } = await getPlannerAccess(params, teams);
     grant({ ...teamReader, 'planner.teamAssignments': ['write'] });
+
     await expect(actions.verify()).resolves.toBeNull();
   });
 
@@ -695,10 +777,15 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, calendar });
     const { actions } = await getPlannerAccess(params, list);
     grant(editor);
+
     await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+
     grant(reader);
+
     await expect(actions.verify()).resolves.toBeNull();
+
     const change = { type: 'cancel', id: active.id, version: 3, cancelled: true } as const;
+
     await expect(actions.change(change)).resolves.toBe('unavailable');
     expect(changePlanner).not.toHaveBeenCalled();
   });
@@ -708,11 +795,16 @@ describe(getPlannerAccess, () => {
     vi.mocked(readCandidates).mockResolvedValue([]);
     const { actions } = await getPlannerAccess(params, teams);
     const request = { id: active.id, version: active.version, positionId };
+
     await expect(actions.candidates?.(request)).resolves.toStrictEqual([]);
+
     const other = { ...request, id: crypto.randomUUID() };
+
     await expect(actions.candidates?.(other)).resolves.toBeNull();
     await expect(actions.candidates?.({ ...request, version: 4 })).resolves.toBeNull();
+
     grant(editor);
+
     await expect(actions.candidates?.(request)).resolves.toBeNull();
     expect(readCandidates).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ userId: 'planner', churchId: church.id, request }),
@@ -722,12 +814,17 @@ describe(getPlannerAccess, () => {
   it('keeps a stale target and preserves workspace identity across panels', async () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
     const first = await getPlannerAccess(params, teams);
+
     expect(first.view).toStrictEqual(teams);
+
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active: { ...active, version: 4 }, team });
     const refreshed = await getPlannerAccess(params, { ...list, plan: active.id, panel: 'order' });
+
     expect(refreshed.workspaceKey).toBe(first.workspaceKey);
     expect(refreshed.actions.candidates).toBeDefined();
+
     grant(editor);
+
     await expect(first.actions.verify()).resolves.toBeNull();
   });
 
@@ -752,9 +849,12 @@ describe(getPlannerAccess, () => {
       target: source,
       serviceTypeVersion: serviceType.version,
     });
+
     expect(planStatus).toHaveBeenLastCalledWith(scope);
+
     vi.mocked(planStatus).mockResolvedValueOnce({ music: true, changed: true });
     const edit = { setting: 'chords', value: true } as const;
+
     await expect(actions.music?.preferences(edit)).resolves.toBe('changed');
     expect(planStatus).toHaveBeenLastCalledWith(scope);
   });
@@ -770,6 +870,7 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValueOnce({ ...base, active });
     const current = await getPlannerAccess(params, planView);
     grant(reader);
+
     await expect(archive.actions.verify()).resolves.toBeNull();
     await expect(archivedPlan.actions.verify()).resolves.toBeNull();
     await expect(current.actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
@@ -781,9 +882,12 @@ describe(getPlannerAccess, () => {
     const { actions } = await getPlannerAccess(params, planView);
     const change = { type: 'plan', plan: { ...active, title: 'Sunday' } } as const;
     vi.mocked(changePlanner).mockResolvedValueOnce('ok');
+
     await expect(actions.change(change)).resolves.toBe('ok');
     await expect(actions.change(order)).resolves.toBe('unavailable');
+
     grant(reader);
+
     await expect(actions.verify()).resolves.toBeNull();
     await expect(actions.change(change)).resolves.toBe('unavailable');
     expect(changePlanner).toHaveBeenCalledExactlyOnceWith(
@@ -796,18 +900,23 @@ describe(getPlannerAccess, () => {
     const { actions } = await getPlannerAccess(params, teams);
     const request = { id: active.id, version: active.version, positionId };
     vi.mocked(getSession, partial).mockResolvedValueOnce({ user: { id: 'other' } });
+
     await expect(actions.candidates?.(request)).resolves.toBeNull();
+
     vi.mocked(getChurchSettings, partial).mockResolvedValueOnce({
       church: { ...church, slug: 'south' },
       apps: [plannerApp],
       permissions: coordinator,
     });
+
     await expect(actions.candidates?.(request)).resolves.toBeNull();
+
     vi.mocked(getChurchSettings, partial).mockResolvedValue({
       church,
       apps: [songsApp],
       permissions: coordinator,
     });
+
     await expect(actions.candidates?.(request)).resolves.toBeNull();
     await expect(actions.verify()).resolves.toBeNull();
     expect(readCandidates).not.toHaveBeenCalled();
@@ -817,8 +926,11 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team });
     const { actions } = await getPlannerAccess(params, teams);
     vi.mocked(getOrganizations).mockResolvedValue([]);
+
     await expect(actions.verify()).resolves.toBeNull();
+
     const change = { ...source, type: 'order', order: active.order } as const;
+
     await expect(actions.change(change)).resolves.toBe('unavailable');
     expect(getWorkspace).toHaveBeenCalledExactlyOnceWith(params);
     expect(planStatus).not.toHaveBeenCalled();
@@ -828,6 +940,7 @@ describe(getPlannerAccess, () => {
   it('distinguishes a failed membership lookup from a denial', async () => {
     const { actions } = await getPlannerAccess(params, list);
     vi.mocked(getOrganizations).mockRejectedValueOnce(new Error('Offline'));
+
     await expect(actions.verify()).rejects.toThrow('Offline');
   });
 
@@ -851,12 +964,15 @@ describe(getPlannerAccess, () => {
       extraNotes: [kept],
     });
     vi.mocked(planStatus).mockResolvedValue({ music: true, changed: true });
+
     await expect(actions.verify()).resolves.toStrictEqual({
       changed: true,
       music: true,
       hiddenNoteIds: ['removed'],
     });
+
     vi.mocked(planStatus).mockResolvedValueOnce(null);
+
     await expect(actions.verify()).resolves.toBeNull();
   });
 
@@ -870,12 +986,15 @@ describe(getPlannerAccess, () => {
     });
     const { actions } = await getPlannerAccess(params, planView);
     vi.mocked(readPlanner).mockResolvedValueOnce({ ...base, active });
+
     await expect(actions.verify()).resolves.toStrictEqual({
       changed: true,
       music: false,
       hiddenNoteIds: [note.id],
     });
+
     vi.mocked(readPlanner).mockResolvedValueOnce(null);
+
     await expect(actions.verify()).resolves.toBeNull();
   });
 
@@ -900,6 +1019,7 @@ describe(getPlannerAccess, () => {
     });
     const { actions } = await getPlannerAccess(params, planView);
     vi.mocked(readPlanner).mockResolvedValueOnce({ ...base, active, attachments: [recurring] });
+
     await expect(actions.verify()).resolves.toStrictEqual({
       music: false,
       changed: true,
@@ -918,6 +1038,7 @@ describe(getPlannerAccess, () => {
     });
     const { actions } = await getPlannerAccess(params, planView);
     vi.mocked(readPlanner).mockResolvedValueOnce({ ...base, active });
+
     await expect(actions.verify()).resolves.toStrictEqual({
       music: false,
       changed: true,
@@ -929,6 +1050,7 @@ describe(getPlannerAccess, () => {
     grant({ ...reader, 'planner.media': ['write'] });
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, attachments: [file] });
     const { actions } = await getPlannerAccess(params, planView);
+
     await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
     expect(readPlanner).toHaveBeenCalledOnce();
   });
@@ -946,8 +1068,11 @@ describe(getPlannerAccess, () => {
     } as const;
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, team: { positions: [position] } });
     const { actions } = await getPlannerAccess(params, teams);
+
     await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+
     vi.mocked(readPlanner).mockResolvedValueOnce({ ...base, active, team });
+
     await expect(actions.verify()).resolves.toBeNull();
   });
 
@@ -956,6 +1081,7 @@ describe(getPlannerAccess, () => {
     vi.mocked(readCandidates).mockRejectedValueOnce(new Error('Private roster'));
     const { actions } = await getPlannerAccess(params, teams);
     const request = { id: active.id, version: active.version, positionId };
+
     await expect(actions.candidates?.(request)).rejects.toThrow('Planner candidate lookup failed');
   });
 
@@ -974,15 +1100,20 @@ describe(getPlannerAccess, () => {
       },
     });
     const { actions } = await getPlannerAccess(params, teams);
+
     expect(actions.candidates).toBeUndefined();
+
     const flags = { overlap: false, unavailable: false };
     const reviewedWarnings = [
       { ...flags, id: positionId, status: 'revoked', volunteer: undefined },
       { ...flags, id: 'second', status: 'accepted', volunteer: { userId: volunteer.userId } },
     ];
     await actions.verify();
+
     expect(planStatus).toHaveBeenCalledWith(expect.objectContaining({ reviewedWarnings }));
+
     await actions.schedule?.({ ...source, type: 'assign', positionId, userId: null });
+
     expect(changeSchedule).toHaveBeenCalledWith(expect.objectContaining({ reviewedWarnings }));
   });
 
@@ -990,6 +1121,7 @@ describe(getPlannerAccess, () => {
     grant(reader);
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
     const { actions, view, rights } = await getPlannerAccess(params, teams);
+
     expect(view).toStrictEqual({ ...list, plan: active.id });
     expect(rights).toMatchObject({ canEditDetails: false, canEditOrder: false });
     expect(actions.schedule).toBeUndefined();
@@ -1002,16 +1134,21 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
     const { actions } = await getPlannerAccess(params, planView);
     await actions.music?.rehearse();
+
     expect(readPlannerMusic).toHaveBeenCalledWith(
       expect.objectContaining({
         target: source,
         songs: { userId: 'planner', canEdit: false },
       }),
     );
+
     grant(reader);
+
     await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
     expect(planStatus).toHaveBeenCalledWith(expect.objectContaining({ songs: undefined }));
+
     const query = { type: 'revision', revisionId: crypto.randomUUID() } as const;
+
     await expect(actions.music?.lookup(query)).resolves.toBeNull();
   });
 
@@ -1025,10 +1162,13 @@ describe(getPlannerAccess, () => {
     grant({ ...role, ...library });
     const { actions } = await getPlannerAccess(params, planView);
     await actions.music?.lookup(query);
+
     expect(readPlannerMusic).toHaveBeenCalledWith(
       expect.objectContaining({ target: source, previewId: query.revisionId }),
     );
+
     grant({ ...reader, ...library });
+
     await expect(actions.music?.lookup(query)).resolves.toBeNull();
     expect(lookupSong).toHaveBeenCalledOnce();
   });
@@ -1040,12 +1180,17 @@ describe(getPlannerAccess, () => {
     const { actions } = await getPlannerAccess(params, planView);
     const input = { revisionId: crypto.randomUUID(), positionId, key: 'G' };
     await actions.music?.recall?.(input);
+
     expect(recallKey).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ target: source, input, serviceTypeVersion: serviceType.version }),
     );
+
     grant(history);
+
     await expect(actions.music?.recall?.(input)).resolves.toBeNull();
+
     const refreshed = await getPlannerAccess(params, planView);
+
     expect(refreshed.actions.music?.history).toBeDefined();
     expect(refreshed.actions.music?.recall).toBeUndefined();
   });
@@ -1070,11 +1215,14 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active: plan });
     const view = { ...planView, panel: 'music' } as const;
     const access = await getPlannerAccess(params, view);
+
     expect(access.view).toStrictEqual(view);
     expect(access.actions.music).toBeUndefined();
     await expect(access.actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
+
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active });
     const empty = await getPlannerAccess(params, view);
+
     expect(empty.view?.panel).toBe('order');
   });
 
@@ -1084,11 +1232,14 @@ describe(getPlannerAccess, () => {
     const completions = [{ serviceId, completed: false }];
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions });
     const { actions } = await getPlannerAccess(params, planView);
+
     expect(actions.candidates).toBeUndefined();
     await expect(actions.verify()).resolves.toStrictEqual({ changed: false, music: false });
     expect(readCompletion).not.toHaveBeenCalled();
+
     grant(reporter);
     await actions.completion?.load(serviceId);
+
     expect(readCompletion).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         serviceId,
@@ -1108,6 +1259,7 @@ describe(getPlannerAccess, () => {
     vi.mocked(readPlanner).mockResolvedValue({ ...base, active, completions });
     const { actions } = await getPlannerAccess(params, planView);
     grant(remaining);
+
     await expect(actions.verify()).resolves.toBeNull();
     await expect(actions.completion?.load(report.serviceId)).resolves.toBeNull();
     expect(readCompletion).not.toHaveBeenCalled();
@@ -1137,15 +1289,22 @@ describe('Private Planner filters', () => {
     const initial = await getPlannerAccess(params, plannerView({}));
     const search = 'Private sermon';
     const filterId = await initial.saveFilters({ search: `  ${search}  ` });
+
     expect.assert(filterId);
+
     const url = plannerPath(root, { ...list, filterId, search });
     const detailUrl = plannerPath(root, { ...teams, filterId, search });
+
     expect(url + detailUrl).not.toMatch(/Private|sermon|q=/u);
+
     await initial.saveFilters({ search: 'Another title' });
     vi.mocked(readPlanner).mockResolvedValueOnce({ ...base, active, team });
     const detail = await getPlannerAccess(params, plannerView(routeParams(detailUrl)));
+
     expect(detail.view).toStrictEqual({ ...teams, search });
+
     const back = await getPlannerAccess(params, plannerView(routeParams(url)));
+
     expect(back.view).toStrictEqual({ ...list, search });
     expect(readPlanner).toHaveBeenLastCalledWith(expect.objectContaining({ view: back.view }));
   });
@@ -1159,11 +1318,14 @@ describe('Private Planner filters', () => {
     const latest = await initial.saveFilters(filters);
     const jar = await cookies();
     const cookie = jar.get('planner-filters');
+
     expect(cookie).toMatchObject({ httpOnly: true, path: `/fr${root}`, sameSite: 'lax' });
     expect(cookie?.value).not.toContain(filters.series);
     expect(cookie?.value.length).toBeLessThan(4000);
+
     const expired = await getOverviewAccess(french, { ...period, filterId: first ?? undefined });
     const current = await getOverviewAccess(french, { ...period, filterId: latest ?? undefined });
+
     expect(expired.view.series).toBeUndefined();
     expect(current.view).toMatchObject(filters);
   });
@@ -1172,16 +1334,23 @@ describe('Private Planner filters', () => {
     const initial = await getOverviewAccess(params, period);
     const filters = { series: 'Private series', season: 'Private season' };
     const filterId = await initial.saveFilters(filters);
+
     expect.assert(filterId);
+
     const url = overviewPath(root, { ...period, ...filters, filterId });
     const page = await getOverviewAccess(params, overviewView(routeParams(url)));
     const link = overviewLinks(root, page).planLink({ ...teams, search: undefined });
     const detail = await getPlannerAccess(params, plannerView(routeParams(link)));
+
     expect(detail.view?.returnTo).toMatchObject({ ...period, ...filters });
+
     const backUrl = overviewPath(root, { ...detail.view?.returnTo, filterId: detail.filterId });
+
     expect(backUrl).toBe(url);
     expect(url + link).not.toMatch(/Private|series|season/u);
+
     const back = await getOverviewAccess(params, overviewView(routeParams(backUrl)));
+
     expect(back.view).toMatchObject({ ...period, ...filters });
     expect(readOverview).toHaveBeenLastCalledWith(expect.objectContaining({ view: back.view }));
   });
@@ -1189,7 +1358,9 @@ describe('Private Planner filters', () => {
   it('ignores a prior search after a church slug is reassigned', async () => {
     const initial = await getPlannerAccess(params, plannerView({}));
     const filterId = await initial.saveFilters({ search: 'Private sermon' });
+
     expect.assert(filterId);
+
     const route = plannerView({ filter: filterId });
     const otherChurch = { ...church, id: 'replacement' };
     vi.mocked(getWorkspace, partial).mockResolvedValueOnce({ church: otherChurch });
@@ -1199,6 +1370,7 @@ describe('Private Planner filters', () => {
       permissions: reader,
     });
     const other = await getPlannerAccess(params, route);
+
     expect(other.view?.search).toBeUndefined();
     expect(other.filterId).toBeUndefined();
   });
@@ -1209,20 +1381,26 @@ describe('Private Planner filters', () => {
   ])('ignores a prior search for $userId on $id', async ({ userId, id }) => {
     const initial = await getPlannerAccess(params, plannerView({}));
     const filterId = await initial.saveFilters({ search: 'Private sermon' });
+
     expect.assert(filterId);
+
     const session = { user: { id: userId }, session: { id } };
     vi.mocked(getSession, partial).mockResolvedValue(session);
     vi.mocked(getDashboardSession, partial).mockResolvedValue(session);
     const page = await getPlannerAccess(params, plannerView({ filter: filterId }));
+
     expect(page.view?.search).toBeUndefined();
     expect(page.filterId).toBeUndefined();
+
     vi.mocked(getOrganizations).mockResolvedValue([]);
+
     await expect(initial.saveFilters({ search: 'stale' })).resolves.toBeNull();
   });
 });
 
 describe(getScheduleAccess, () => {
   beforeEach(openWorkspace);
+
   afterEach(() => vi.restoreAllMocks());
 
   it('loads the requested personal page for the signed-in volunteer', async () => {
@@ -1231,6 +1409,7 @@ describe(getScheduleAccess, () => {
     vi.mocked(readPersonalSchedule).mockResolvedValueOnce(personal);
     const { page } = plannerView({ page: '3' });
     const access = await getScheduleAccess(params, { personalPage: page });
+
     expect(access.personal).toStrictEqual(personal);
     expect(readPersonalSchedule).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ churchId: church.id, userId: 'planner', page: 2 }),
@@ -1250,6 +1429,7 @@ describe(getScheduleAccess, () => {
     const page = await getScheduleAccess({ ...params, locale: 'fr' }, { personalPage: 0 });
     await page.communication?.load();
     const locales = vi.mocked(readCommunications).mock.calls.map(([input]) => input.locale);
+
     expect(locales).toStrictEqual(['en', 'en']);
   });
 
@@ -1268,12 +1448,15 @@ describe(getScheduleAccess, () => {
     const target = { id: 'plan', version: 1, positionId: 'seat' };
     const signup = { ...target, type: 'signup', offerId: 'offer' } as const;
     const request = { id: target.id, requestId: 'request' };
+
     await expect(page.onChange?.({ ...target, type: 'sheet', open: true })).resolves.toBe(
       'unavailable',
     );
     await expect(page.onChange?.(signup)).resolves.toBe('ok');
+
     await page.onSubstitutes?.(request);
     grant({});
+
     await expect(page.onChange?.(signup)).resolves.toBe('unavailable');
     await expect(page.onSubstitutes?.(request)).resolves.toBeNull();
     expect(readSubstitutes).toHaveBeenCalledExactlyOnceWith(
@@ -1301,8 +1484,11 @@ describe(getScheduleAccess, () => {
       version: crypto.randomUUID(),
       edit: { kind: 'sharing', enabled: true },
     } as const;
+
     await expect(page.onChange?.(change)).resolves.toBe('ok');
+
     grant({});
+
     await expect(page.onChange?.(change)).resolves.toBe('unavailable');
     expect(changeSchedule).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ churchId: church.id, userId: 'planner', change }),
@@ -1320,6 +1506,7 @@ describe(getScheduleAccess, () => {
     });
     const page = await getScheduleAccess(params, { personalPage: 0 });
     grant({});
+
     await expect(page.communication?.load()).resolves.toBeNull();
     await expect(page.communication?.save({ type: 'unsubscribe' })).resolves.toBe('unavailable');
     expect(readCommunications).toHaveBeenCalledOnce();
@@ -1334,9 +1521,11 @@ describe(getScheduleAccess, () => {
     const log = vi.spyOn(appRuntime.logger, 'error');
     const output = vi.spyOn(console, 'error').mockImplementation(() => {});
     const request = getScheduleAccess(params, { page: 0 });
+
     await expect(request).rejects.toThrow(/^Planner openings failed$/u);
     await expect(request).rejects.not.toHaveProperty('cause');
     await expect(request).rejects.not.toHaveProperty('params');
+
     for (const report of [log, output, captureException, captureRequestError]) {
       expect(report).not.toHaveBeenCalled();
     }
@@ -1384,6 +1573,7 @@ describe.each([
   { action: 'copy', query: vi.mocked(copyItems), validation: 'copy_mismatch' },
 ] as const)('Planner $action', ({ action, query, validation }) => {
   beforeEach(openWorkspace);
+
   afterEach(() => vi.restoreAllMocks());
 
   it('keeps private query parameters out of responses, logs and telemetry', async () => {
@@ -1394,18 +1584,22 @@ describe.each([
     // The application logger feeds both the console and OpenTelemetry.
     const log = vi.spyOn(appRuntime.logger, 'error');
     const output = vi.spyOn(console, 'error').mockImplementation(() => {});
+
     await expect(writes[action]()).resolves.toBe('failed');
     expect(log).toHaveBeenCalledExactlyOnceWith('Planner change failed');
     expect(output).toHaveBeenCalledExactlyOnceWith(expect.not.stringContaining(marker));
+
     for (const capture of [captureException, captureRequestError]) {
       expect(capture).not.toHaveBeenCalled();
     }
+
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it.each(['conflict', validation] as const)('returns %s without refreshing', async (result) => {
     const writes = await plannerWrites();
     query.mockResolvedValueOnce(result);
+
     await expect(writes[action]()).resolves.toBe(result);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -1413,6 +1607,7 @@ describe.each([
   it('refreshes the planner on success', async () => {
     const writes = await plannerWrites();
     query.mockResolvedValueOnce('ok');
+
     await expect(writes[action]()).resolves.toBe('ok');
     expect(revalidatePath).toHaveBeenCalledOnce();
   });
@@ -1427,9 +1622,12 @@ describe(getOverviewAccess, () => {
     vi.mocked(changePlanner).mockResolvedValue('ok');
     const { actions } = await getOverviewAccess(params, period);
     const create = { type: 'plan', plan: { ...active, version: 0 } } as const;
+
     await expect(actions?.create?.({ type: 'plan', plan: active })).resolves.toBe('unavailable');
     await expect(actions?.create?.(create)).resolves.toBe('ok');
+
     grant(reader);
+
     await expect(actions?.create?.(create)).resolves.toBe('unavailable');
     expect(changePlanner).toHaveBeenCalledOnce();
   });
@@ -1453,6 +1651,7 @@ describe(getOverviewAccess, () => {
     const { actions } = await getOverviewAccess(params, period);
     const review = { fingerprint: 'review', dates: [{ date: list.day }] };
     vi.mocked(planBatch).mockResolvedValueOnce(review);
+
     await expect(actions?.batch(rotation)).resolves.toStrictEqual(review);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -1461,10 +1660,13 @@ describe(getOverviewAccess, () => {
     vi.mocked(readOverview).mockResolvedValueOnce({ ...overview, team: { people: [], roles: [] } });
     const first = await getOverviewAccess(params, period);
     grant(editor);
+
     await expect(first.actions?.batch(rotation)).resolves.toBe('unavailable');
     expect(planBatch).not.toHaveBeenCalled();
+
     vi.mocked(readOverview).mockResolvedValueOnce(overview);
     const refreshed = await getOverviewAccess(params, period);
+
     expect(refreshed.workspaceKey).not.toBe(first.workspaceKey);
     expect(refreshed.actions?.copy).toBeDefined();
   });
@@ -1476,11 +1678,14 @@ describe(getOverviewAccess, () => {
       compare: true,
     });
     vi.mocked(readCopySources).mockResolvedValue([source.id]);
+
     await expect(actions?.sources([source])).resolves.toStrictEqual([source.id]);
     expect(readCopySources).toHaveBeenCalledWith(
       expect.objectContaining({ period, churchId: church.id }),
     );
+
     vi.mocked(readCopyChoices).mockResolvedValue([]);
+
     await expect(actions?.choices(source)).resolves.toStrictEqual([]);
     expect(readCopyChoices).toHaveBeenCalledWith(
       expect.objectContaining({ period, churchId: church.id, source }),
@@ -1510,6 +1715,7 @@ describe(getOverviewAccess, () => {
         actions?.choices(hidden),
         actions?.copy({ ...copy, destination: hidden }),
       ]);
+
       expect(results).toStrictEqual([
         'conflict',
         'conflict',
@@ -1519,9 +1725,11 @@ describe(getOverviewAccess, () => {
         null,
         'conflict',
       ]);
+
       for (const query of [staffMatrix, planBatch]) {
         expect(query).not.toHaveBeenCalled();
       }
+
       expect(copyItems).not.toHaveBeenCalled();
       expect(previewMailing).not.toHaveBeenCalled();
       expect(automaticSchedule).not.toHaveBeenCalled();
@@ -1532,6 +1740,7 @@ describe(getOverviewAccess, () => {
     vi.mocked(readOverview).mockResolvedValue(overview);
     const { actions } = await getOverviewAccess(params, period);
     grant(reader);
+
     await expect(actions?.sources([source])).resolves.toBeNull();
     await expect(actions?.choices(source)).resolves.toBeNull();
     expect(readCopySources).not.toHaveBeenCalled();
@@ -1542,10 +1751,13 @@ describe(getOverviewAccess, () => {
     vi.mocked(readOverview).mockResolvedValue(overview);
     const { actions } = await getOverviewAccess(params, period);
     grant(reader);
+
     await expect(actions?.batch(rotation)).resolves.toBe('unavailable');
     await expect(actions?.copy(copy)).resolves.toBe('unavailable');
     expect(copyItems).not.toHaveBeenCalled();
+
     const refreshed = await getOverviewAccess(params, period);
+
     expect(refreshed.actions).toBeUndefined();
   });
 });

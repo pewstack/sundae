@@ -38,7 +38,7 @@ async function outcome(response: Response) {
 
 /**
  * Sends a single transactional message, keeping the same payload and key across retries.
- * @param options Sender credentials, recipient, content and optional transport overrides.
+ * @param options - Sender credentials, recipient, content and optional transport overrides.
  * @returns Provider acceptance or failure, including any outstanding provider delay.
  */
 export async function deliverEmail(options: {

@@ -25,6 +25,7 @@ describe('Planner notification job', () => {
   it('refuses missing and incorrect credentials without touching the queue', async () => {
     const missing = await invoke('');
     const invalid = await invoke('x'.repeat(Env.PLANNER_JOB_SECRET?.length ?? 0));
+
     expect(missing.status).toBe(404);
     expect(invalid.status).toBe(404);
     expect(scheduleNotifications).not.toHaveBeenCalled();
@@ -34,6 +35,7 @@ describe('Planner notification job', () => {
   it('generates due notices before returning only aggregate delivery counts', async () => {
     vi.mocked(deliverNotifications).mockResolvedValueOnce({ sent: 2, retry: 1 });
     const response = await invoke(Env.PLANNER_JOB_SECRET ?? '');
+
     expect(response.status).toBe(200);
     expect(scheduleNotifications).toHaveBeenCalledBefore(vi.mocked(deliverNotifications));
     await expect(response.json()).resolves.toStrictEqual({ sent: 2, retry: 1 });

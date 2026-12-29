@@ -32,8 +32,11 @@ describe('Invitation email', () => {
         });
         return invitationDelivery.getStore()?.status;
       });
+
       expect(delivery).toBe(status);
+
       const message = vi.mocked(sendEmail).mock.lastCall?.[0];
+
       expect(message?.to).toBe('guest@example.org');
       expect(message?.subject).toContain('Rejoignez une organisation');
       expect(message?.text).toContain('North Church');

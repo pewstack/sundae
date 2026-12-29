@@ -36,12 +36,12 @@ const requireSession = async () => {
 
 /**
  * Creates a church in the organization shown in this tab.
- * @param context Route context.
- * @param context.organizationId Organization shown in the church list.
- * @param context.locale Locale to preserve after creation.
- * @param context.onboarding Opens app selection after the first church is ready.
- * @param input New church details.
- * @param input.name Church name.
+ * @param context - Route context.
+ * @param context.organizationId - Organization shown in the church list.
+ * @param context.locale - Locale to preserve after creation.
+ * @param context.onboarding - Opens app selection after the first church is ready.
+ * @param input - New church details.
+ * @param input.name - Church name.
  * @returns A redirect to the new church’s settings or the scoped list.
  * @throws {Error} When the member cannot create a church.
  */
@@ -80,9 +80,9 @@ export async function createChurchAction(
 
 /**
  * Verifies the selection before remembering it and returning a destination for this tab.
- * @param input Requested switch.
- * @param input.churchId Church to open.
- * @param input.appId Current product app, if any.
+ * @param input - Requested switch.
+ * @param input.churchId - Church to open.
+ * @param input.appId - Current product app, if any.
  * @returns The new church's workspace, without the old record or filters.
  * @throws {Error} When the church is unavailable.
  */
@@ -110,10 +110,10 @@ export async function setActiveChurchAction(input: { churchId: string; appId?: s
  * the church it belongs to. The object the save replaces is dropped once the
  * row no longer points at it, and a newly written one is dropped again if the
  * save itself fails.
- * @param target Church being edited.
- * @param input The settings as the form holds them.
- * @param input.name Church name.
- * @param input.logo A newly chosen image as a data URL, the path the stored one is served from, or `null`.
+ * @param target - Church being edited.
+ * @param input - The settings as the form holds them.
+ * @param input.name - Church name.
+ * @param input.logo - A newly chosen image as a data URL, the path the stored one is served from, or `null`.
  * @returns Nothing on success, or the error code the UI reacts to.
  * @throws {Error} When the caller may not update this church.
  */

@@ -47,7 +47,7 @@ export const schedulingApp = {
 
 ## Permissions
 
-Declare what a role may be refused in one file, `src/permissions/index.ts`, exported as `./permissions` and named from the definition. Each resource is namespaced to the app that owns it and separates reading from writing, so a grant is deterministic rather than a matter of interpretation.
+Declare what a role may be refused in one file, `src/permissions/index.ts`, exported as `./permissions` and named from the definition. Each resource is namespaced to the app that owns it and separates reading from writing, so a grant means one thing only.
 
 ```ts
 export const schedulingPermissions = [
@@ -159,7 +159,12 @@ Define `People.name`, `People.description`, section labels and permission titles
 6. Mount the app in `src/web/src/libs/AppMenus.ts` with a `path` and, when it has several destinations, its [sections](#routes-and-navigation). Every path declared there needs a matching route from the previous step.
 7. For [shared navigation](./design-guidelines.md#shared-navigation), mount signed-in pages under the dashboard layout and enforce access on each route. For a public app, follow `src/web/src/app/[locale]/(marketing)/counter/layout.tsx`.
 
-[DashboardMenu](https://github.com/pewstack/sundae/blob/main/src/web/src/libs/DashboardMenu.ts) supplies one translated menu to the header, sidebar, phone drawer, search and pins. The header lists Organization followed by permitted product apps. Organization hosts General, Churches and Users. The Users section manages organization membership, so its owner is `organizations` and its permission is `organizations.members`. The menu and the route both check that permission for the active organization. Before setup, the page only links to the organization chooser. The sidebar shows the selected app’s sections and pins. Public apps stay in the marketing menu. The [app switcher](https://pewstack.github.io/sundae/design-system/?path=/docs/components-navigation-app-switcher--docs) follows catalog order.
+[DashboardMenu](https://github.com/pewstack/sundae/blob/main/src/web/src/libs/DashboardMenu.ts) supplies one translated menu to the header, sidebar, phone drawer, search and pins.
+
+- The header lists Organization followed by permitted product apps, and the [app switcher](https://pewstack.github.io/sundae/design-system/?path=/docs/components-navigation-app-switcher--docs) follows catalog order.
+- Organization hosts General, Churches and Users. The Users section manages organization membership, so its owner is `organizations` and its permission is `organizations.members`, which both the menu and the route check for the active organization. Before setup, the page only links to the organization chooser.
+- The sidebar shows the selected app’s sections and pins.
+- Public apps stay in the marketing menu.
 
 Mount church pages under `src/web/src/app/[locale]/(auth)/(dashboard)/[organizationSlug]/[churchSlug]/`. Keep menu paths independent of slugs, for example `/people`. The shell adds the workspace prefix with `workspacePath` to produce links such as `/acme/north/people`. Call `getWorkspace(await props.params)` in each page and bind its verified IDs to actions. Recheck permissions for those IDs on every write.
 
@@ -175,13 +180,13 @@ For web UI, follow the [component setup](/contributing/components#import-a-compo
 
 #### Storing a private file
 
-An app that uploads something — an attachment, an export, a photo — reaches storage through `AppRuntime.storage`, and never writes a key by hand. Five steps give you one private upload and download flow, and `logo` is the worked example of each:
+An app that uploads something — an attachment, an export, a photo — reaches storage through `AppRuntime.storage` and never writes a key by hand. [Object storage](../architecture/storage.md) covers the key convention and the access rules; these are the five steps to follow, with `logo` as the worked example of each:
 
-1. **Name the key.** Add `src/storage/PeopleStorage.ts` to the app and build keys there with `buildObjectKey` from `@sundae/libs/storage/keys`, exported as `./storage`. Put the ownership chain first and the resource second: `buildObjectKey({ owners: [{ type: organizationOwnerType, id }, { type: churchOwnerType, id }], resource: 'attachment', name })`. Name the file after a digest of its contents, as `readImageDataUrl` does, so a replacement never lands on the key the old one held. See `src/apps/churches/src/storage/ChurchStorage.ts`.
-2. **Take the bytes, not the key.** The browser sends the file; a server action in the client builds the key from the church it is saving and calls `storage.put`. Never accept a key from the browser: that is what confines an upload to its own prefix. If a form round-trips an unchanged file, rebuild its key from the file name and compare before trusting it, as `storeLogo` in `src/web/src/libs/LogoStorage.ts` does.
+1. **Name the key.** Add `src/storage/PeopleStorage.ts`, exported as `./storage`, and build keys there with `buildObjectKey` from `@sundae/libs/storage/keys`: `buildObjectKey({ owners: [{ type: organizationOwnerType, id }, { type: churchOwnerType, id }], resource: 'attachment', name })`. Name the file after a digest of its contents, as `readImageDataUrl` does. See `src/apps/churches/src/storage/ChurchStorage.ts`.
+2. **Take the bytes, not the key.** The browser sends the file; a server action in the client builds the key from the church it is saving and calls `storage.put`. If a form round-trips an unchanged file, rebuild its key from the file name and compare before trusting it, as `storeLogo` in `src/web/src/libs/LogoStorage.ts` does.
 3. **Record it.** Save the key in your own table. The object and the row are two writes, so drop a newly written object if the row fails to save, and drop the one you replaced once the row no longer points at it.
-4. **Say who may read it.** Add the resource to `resourceRules` in `src/web/src/libs/StorageAccess.ts`. The reader has already been shown to belong to the organization and to reach the church; your rule is handed `{ userId, organizationId, churchId }` and the parsed key, and decides the object itself — read your permission with `allows`, or look up a grant of your own. **A resource with no rule is refused**, so this step is not optional.
-5. **Serve it.** Link to `imageSource(key)` from `src/web/src/libs/StoragePaths.ts`, which resolves to `/api/storage/<key>`. The route checks `canReadObject` and streams the bytes; it answers `404` both for a key that may not be read and for one that holds nothing, so it never reveals what exists. Do not add a download route of your own.
+4. **Say who may read it.** Add the resource to `resourceRules` in `src/web/src/libs/StorageAccess.ts`. Your rule is handed `{ userId, organizationId, churchId }` and the parsed key: read your permission with `allows`, or look up a grant of your own. **A resource with no rule is refused**, so this step is not optional.
+5. **Serve it.** Link to `imageSource(key)` from `src/web/src/libs/StoragePaths.ts`, which resolves to `/api/storage/<key>`. Do not add a download route of your own.
 
 Keep uploads out of the database and out of the repository: a file in a column cannot be cached, and a file in the repository ships to every deployment.
 
@@ -213,7 +218,9 @@ Listing an app here only lets a church run it. An existing church does not pick 
 
 `scripts/seed/AppSeedCoverage.test.ts` fails the build for any package that declares no `./seed` export, so every app either seeds something or says it doesn't need to.
 
-Add `src/seed/index.ts`, export a `Seeder<TOutput>` named `seeder` (see `@sundae/libs/registry`), and add `"./seed": "./src/seed/index.ts"` to the package's `exports`. Insert rows under fixed IDs with `onConflictDoNothing` so running the seed again never creates duplicates. Read another app's seed output with `requireSeed<ThatSeed>(ids, 'thatApp')`, which throws rather than guess if that seeder has not run yet — register yours in `scripts/seed.ts`'s `seeders` array after anything you read this way. `runSeeders` skips a seeder whose app the catalog does not offer, so `run` only needs to check what other apps produced, not whether its own app is active.
+Add `src/seed/index.ts`, export a `Seeder<TOutput>` named `seeder` (see `@sundae/libs/registry`), and add `"./seed": "./src/seed/index.ts"` to the package's `exports`. Insert rows under fixed IDs with `onConflictDoNothing` so running the seed again never creates duplicates.
+
+Read another app's seed output with `requireSeed<ThatSeed>(ids, 'thatApp')`, which throws rather than guess if that seeder has not run yet. Register yours in the `seeders` array in `scripts/seed.ts` after anything you read this way. `runSeeders` skips a seeder whose app the catalog does not offer, so `run` only has to check what other apps produced, not whether its own app is active.
 
 An app with nothing to seed exports `seeder: null` from the same `./seed` path instead; the coverage check accepts either.
 

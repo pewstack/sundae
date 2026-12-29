@@ -350,7 +350,7 @@ async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds
 
 /**
  * Rechecks sharing without replacing a musician's open chart or rehearsal order.
- * @param options Database and verified church.
+ * @param options - Database and verified church.
  * @returns IDs of collections still shared with the church.
  */
 export async function readPublicCollectionIds(options: { db: DbExecutor; churchId: string }) {
@@ -373,7 +373,7 @@ async function readPreferences(options: { db: DbExecutor; churchId: string; user
 
 /**
  * Reads one consistent snapshot so a concurrent collection edit cannot reference a missing revision.
- * @param options Database, verified church, signed-in musician and edit permission.
+ * @param options - Database, verified church, signed-in musician and edit permission.
  * @returns The church's arrangements, visible collections and the musician's preferences.
  */
 export async function readSongs(
@@ -431,7 +431,7 @@ type Musician = { db: DbExecutor; churchId: string; userId: string };
 
 /**
  * Lists nonempty collections that this musician may import.
- * @param options Verified musician and church.
+ * @param options - Verified musician and church.
  * @returns Visible collections and their current sizes.
  */
 export async function readCollectionChoices(options: Musician) {
@@ -455,7 +455,7 @@ export async function readCollectionChoices(options: Musician) {
 
 /**
  * Reads the exact visible edition in one statement, including archived entries.
- * @param options Verified musician, church and requested collection version.
+ * @param options - Verified musician, church and requested collection version.
  * @returns Ordered appearances or an empty list for a stale or inaccessible collection.
  */
 export async function readCollectionOrder(
@@ -488,7 +488,7 @@ export async function readCollectionOrder(
 
 /**
  * Resolves candidate pins from the library without loading chart text.
- * @param options Verified library scope and requested revision IDs.
+ * @param options - Verified library scope and requested revision IDs.
  * @returns Visible revision titles and original keys.
  */
 export async function readLibraryPins(options: {
@@ -520,7 +520,7 @@ export async function readLibraryPins(options: {
 
 /**
  * Loads exact pins from a server-authorized service order, never a client selection.
- * @param options Verified musician and revision IDs from a stored order.
+ * @param options - Verified musician and revision IDs from a stored order.
  * @returns Distinct charts and personal display settings.
  */
 export async function readPinnedMusic(options: Musician & { revisionIds: string[] }) {

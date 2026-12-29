@@ -34,9 +34,9 @@ Decide which apps the deployment offers in `settings.apps` in `sundae.config.ts`
 docker compose --env-file .env.production -f docker-compose.prod-full.yml up -d --build
 ```
 
-The web container brings its own schema up to date before it starts serving, and `storage-init` creates the bucket first; the web app waits on the latter. Repeat the same command to deploy a new revision.
+`storage-init` creates the bucket first, and the web app waits for it, then brings its own schema up to date before it starts serving. Repeat the same command to deploy a new revision.
 
-`COMPOSE_PROFILES=s3` in the template is what starts the bundled object store. Leaving it set is right for the default stack; the two sections below are the cases for clearing it.
+`COMPOSE_PROFILES=s3` in the template starts the bundled object store. Leave it set for the default stack; clear it for either of the two cases below.
 
 Only the web app publishes a port, and by default only on `127.0.0.1:3000`. Put a reverse proxy such as Caddy, nginx or Traefik in front of it to terminate TLS and forward to that address. The database and the object store are reachable on the compose network alone. Keep rate limiting enabled, and protect access to server logs, which can include invitation links.
 
@@ -52,7 +52,7 @@ Nothing in the stack schedules the reset. Add a daily cron entry on the host, re
 
 ## Bring your own services
 
-Nothing ties the app to the bundled containers. Point `S3_STORAGE_ENDPOINT`, `S3_STORAGE_REGION`, `S3_STORAGE_BUCKET` and the two keys at AWS S3, Cloudflare R2, MinIO or any other S3-compatible service, set `S3_STORAGE_FORCE_PATH_STYLE=false` for AWS and R2, and clear `COMPOSE_PROFILES` so the bundled `storage` and `storage-init` services are left out. The [backend comparison](/architecture#choosing-a-backend) weighs the usual candidates.
+Nothing ties the app to the bundled containers. Point `S3_STORAGE_ENDPOINT`, `S3_STORAGE_REGION`, `S3_STORAGE_BUCKET` and the two keys at AWS S3, Cloudflare R2, MinIO or any other S3-compatible service, set `S3_STORAGE_FORCE_PATH_STYLE=false` for AWS and R2, and clear `COMPOSE_PROFILES` so the bundled `storage` and `storage-init` services are left out. The [backend comparison](/architecture/choosing-a-backend) weighs the usual candidates.
 
 If PostgreSQL is external too, use [`docker-compose.prod-slim.yml`](https://github.com/pewstack/sundae/blob/main/docker-compose.prod-slim.yml). It runs only the prebuilt `web` image and builds `DATABASE_URL` from the `POSTGRES_*` settings, including `POSTGRES_HOST`.
 
@@ -88,9 +88,11 @@ org/<organizationId>/logo/<digest>.webp
 org/<organizationId>/church/<churchId>/logo/<digest>.webp
 ```
 
-A bucket policy can therefore scope a credential to `org/<id>/*` and reach nothing else. On AWS or R2 that is an IAM policy on the `s3:prefix` condition; SeaweedFS grants per identity in the file at `S3_CONFIG_FILE`. The application does not rely on the policy to keep tenants apart — it derives every key from the organization it is saving and checks the prefix again on every read — so this is a second line rather than the first.
+A bucket policy can therefore scope a credential to `org/<id>/*` and reach nothing else. On AWS or R2 that is an IAM policy on the `s3:prefix` condition; SeaweedFS grants per identity in the file at `S3_CONFIG_FILE`.
 
-Within a tenant, access is decided per kind of object rather than per tenant: see [who may read an object](/architecture#who-may-read-an-object).
+This is a second line of defence. The application does not rely on the policy to keep tenants apart: it derives every key from the organization it is saving and checks the prefix again on every read.
+
+See [who may read an object](/architecture/storage#who-may-read-an-object) for the access rules for logos and Planner files.
 
 ## Set up a Songs or Planner pilot
 
@@ -178,7 +180,7 @@ Back up the **whole Sundae database**. Planner and Songs rely on accounts, organ
 
 Uploaded files sit outside the database, in the object store. Under the compose file, two Docker volumes hold everything that cannot be rebuilt — `sundae-prod_postgres-data` and `sundae-prod_seaweed-data`, or `sundae-prod_storage-data` when `STORAGE_DRIVER=file` — but take the logical dump below alongside them, since a volume copy of a running cluster is not consistent.
 
-Use a protected directory and PostgreSQL client credentials supplied securely by the operator. In this example, `PGHOST`, `PGPORT` and `PGUSER` identify the server and operator, and `PGDATABASE` names the source database. Verify them before starting. Use a fresh archive name for each backup.
+Dump into a protected directory, with PostgreSQL client credentials the operator supplies securely. In the example below, `PGHOST`, `PGPORT` and `PGUSER` identify the server and operator, and `PGDATABASE` names the source database. Verify all four before starting, and use a fresh archive name for each backup.
 
 ```sh
 umask 077

@@ -15,7 +15,7 @@ const segmentPattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/u;
  *
  * A segment never starts with a dot and never contains one twice in a row, so
  * a key cannot climb out of its prefix once a driver turns it into a path.
- * @param segment Candidate segment.
+ * @param segment - Candidate segment.
  * @returns Whether the segment is safe to use.
  */
 export const isObjectKeySegment = (segment: string) =>
@@ -28,10 +28,10 @@ export const isObjectKeySegment = (segment: string) =>
  * `org/<id>/logo/<name>`, or `org/<id>/church/<id>/logo/<name>` for something
  * a church owns. The chain comes first so a bucket policy can grant a tenant
  * its own prefix and nothing else.
- * @param options Key settings.
- * @param options.owners Ownership chain, outermost first.
- * @param options.resource What kind of object this is, such as `logo`.
- * @param options.name File name within the resource.
+ * @param options - Key settings.
+ * @param options.owners - Ownership chain, outermost first.
+ * @param options.resource - What kind of object this is, such as `logo`.
+ * @param options.name - File name within the resource.
  * @returns The key, with no leading slash.
  * @throws {Error} When the chain is empty or a segment is unsafe.
  */
@@ -56,7 +56,7 @@ export const buildObjectKey = (options: {
 /**
  * Reads a key back into its parts, so a reader can authorize an object by what
  * owns it without knowing which app wrote it.
- * @param key Key to read.
+ * @param key - Key to read.
  * @returns The parts, or `undefined` when the key does not follow the convention.
  */
 export const parseObjectKey = (key: string): ObjectKeyParts | undefined => {

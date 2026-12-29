@@ -52,6 +52,7 @@ function schedule(
 
 async function expectContext(action: string) {
   const controls = page.getByRole('button', { name: action, exact: true });
+
   await expect
     .element(controls.first())
     .toHaveAccessibleDescription(/May 9, 2027.*Sound.*Production/u);
@@ -141,8 +142,11 @@ describe(ScheduleWorkspace, () => {
         onChange,
       }),
     );
+
     await expect.element(page.getByRole('heading', { name: 'Needs your reply' })).toBeVisible();
+
     const rows = page.getByRole('listitem').filter({ has: page.getByRole('heading') });
+
     await expect.element(rows.first()).toHaveTextContent(/Slides.*Rehearsal/u);
     await expect
       .element(rows.last())
@@ -151,24 +155,32 @@ describe(ScheduleWorkspace, () => {
       .element(rows.last())
       .toHaveTextContent(/10:15.*Setup.*11:00.*Service.*12:00.*Finish/u);
     await expect.element(page.getByText('Availability conflict')).toBeVisible();
+
     await rows.first().getByRole('button', { name: 'Accept', exact: true }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({
       ...target,
       type: 'answerSubstitute',
       response: 'accepted',
     });
+
     await rows.first().getByRole('button', { name: 'Decline', exact: true }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({
       ...target,
       type: 'answerSubstitute',
       response: 'declined',
     });
+
     await page.getByText('Add a reason to decline').click();
     await page.getByRole('textbox', { name: /Reason for declining/u }).fill('  Away  ');
     const ref = { id: duty.id, requestId: duty.requestId, type: 'respond' };
     await rows.last().getByRole('button', { name: 'Accept', exact: true }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({ ...ref, response: 'accepted' });
+
     await rows.last().getByRole('button', { name: 'Decline', exact: true }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({
       ...ref,
       response: 'declined',
@@ -198,10 +210,12 @@ describe(ScheduleWorkspace, () => {
     row.element().focus();
     await userEvent.keyboard('{Enter}');
     const detail = page.getByRole('article');
+
     await expect.element(detail.getByText('Confirmed')).toBeVisible();
     await expect.element(detail.getByText('Arrive at 10:15')).toBeVisible();
     await expect.element(detail.getByText('Friday, May 7, 2027')).toBeVisible();
     await expect.element(detail.getByText('18:00', { exact: true })).toBeVisible();
+
     await detail.getByRole('button', { name: /Open order · 11:00/u }).click();
     await detail.getByRole('button', { name: /Open order · 17:00/u }).click();
     const target = {
@@ -210,11 +224,14 @@ describe(ScheduleWorkspace, () => {
       tab: 'upcoming',
       page: 0,
     };
+
     expect(onPlan.mock.calls).toStrictEqual([
       [{ ...target, serviceId: 'late' }],
       [{ ...target, serviceId: 'evening' }],
     ]);
+
     await detail.getByRole('button', { name: 'My schedule' }).click();
+
     await expect.element(row).toHaveFocus();
   });
 
@@ -235,6 +252,7 @@ describe(ScheduleWorkspace, () => {
     await render(schedule({ duties: [accepted] }));
     await page.getByRole('button', { name: /Sound.*Confirmed/u }).click();
     const detail = page.getByRole('article');
+
     await expect.element(detail.getByText('Finish at 04:00')).toBeVisible();
     await expect.element(detail.getByText(/Arrive at/u)).not.toBeInTheDocument();
   });
@@ -244,6 +262,7 @@ describe(ScheduleWorkspace, () => {
     await render(schedule({ duties: [{ ...duty, status: 'accepted', times: [teardown] }] }));
     await page.getByRole('button', { name: /Sound.*Confirmed/u }).click();
     const detail = page.getByRole('article');
+
     await expect.element(detail.getByText('12:00', { exact: true })).toBeVisible();
     await expect.element(detail.getByText(/Arrive at/u)).not.toBeInTheDocument();
     await expect
@@ -257,8 +276,11 @@ describe(ScheduleWorkspace, () => {
     await render(schedule({ opportunities: [opening] }));
     const empty = page.getByRole('region', { name: 'No upcoming requests' });
     const browse = empty.getByRole('button', { name: 'Browse open positions' });
+
     await expect.element(browse).toHaveAttribute('aria-expanded', 'false');
+
     await browse.click();
+
     await expect.element(browse).toHaveAttribute('aria-expanded', 'true');
     await expect.element(page.getByRole('button', { name: 'Sign up' })).toBeVisible();
   });
@@ -291,26 +313,37 @@ describe(ScheduleWorkspace, () => {
         />
       </IntlProvider>,
     );
+
     await expect.element(page.getByRole('button', { name: 'Sign up' })).not.toBeInTheDocument();
+
     await page.getByRole('button', { name: 'Browse open positions' }).click();
     await page.getByRole('button', { name: 'Sign up' }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({ type: 'signup', ...target });
+
     await page.getByRole('button', { name: /Sound.*Confirmed/u }).click();
     await page.getByRole('button', { name: 'Find a substitute' }).click();
     const ref = { id: duty.id, requestId: duty.requestId };
+
     expect(onSubstitutes).toHaveBeenCalledExactlyOnceWith(ref);
+
     await page.getByRole('combobox', { name: 'Suggested replacements' }).selectOptions('choice');
     await page.getByRole('button', { name: 'Request substitute' }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({
       ...ref,
       type: 'askSubstitute',
       version: 7,
       key: 'choice',
     });
+
     await page.getByRole('button', { name: 'Withdraw acceptance' }).click();
+
     expect(onChange).toHaveBeenCalledTimes(2);
+
     await page.getByRole('textbox', { name: /Reason for declining/u }).fill('  Away  ');
     await page.getByRole('button', { name: 'Confirm withdrawal' }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({ type: 'withdraw', ...ref, reason: 'Away' });
   });
 
@@ -347,7 +380,9 @@ describe(ScheduleWorkspace, () => {
     );
     const screen = await render(workspace('original'));
     await page.getByRole('button', { name: 'All my churches' }).click();
+
     expect(onCombined).toHaveBeenCalledWith(true);
+
     await page.getByRole('tab', { name: 'Availability' }).click();
     await page.getByRole('button', { name: 'Add range or recurring time' }).click();
     const dialog = page.getByRole('dialog');
@@ -358,6 +393,7 @@ describe(ScheduleWorkspace, () => {
     await dialog.getByLabelText('End time').fill('01:30');
     await screen.rerender(workspace('changed'));
     await dialog.getByRole('button', { name: 'Save changes' }).click();
+
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
       type: 'settings',
       version: 'original',
@@ -413,6 +449,7 @@ describe(ScheduleWorkspace, () => {
     await page.getByLabelText('Preferred service times').fill('09:30');
     await page.getByRole('button', { name: 'Add service time' }).click();
     await page.getByRole('button', { name: 'Save changes' }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({
       type: 'settings',
       version: 'v1',
@@ -426,15 +463,19 @@ describe(ScheduleWorkspace, () => {
         },
       },
     });
+
     await page.getByText('Household', { exact: true }).click();
     await page.getByLabelText('Serving arrangement').selectOptions('separate');
     await page.getByRole('button', { name: 'Create invitation code' }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({
       type: 'household',
       edit: { kind: 'invite', mode: 'separate' },
     });
+
     await page.getByText('Cross-church availability', { exact: true }).click();
     await page.getByRole('button', { name: 'Enable conflict warnings' }).click();
+
     expect(onChange).toHaveBeenLastCalledWith({
       type: 'settings',
       version: 'v1',
@@ -461,9 +502,12 @@ describe(ScheduleWorkspace, () => {
         />
       </IntlProvider>,
     );
+
     await expect.element(page.getByRole('heading', { name: 'Sound · 2' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Accept', exact: true })).toBeDisabled();
+
     await page.getByRole('button', { name: 'Decline', exact: true }).click();
+
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
       id: duty.id,
       requestId: duty.requestId,
@@ -493,7 +537,9 @@ describe(ScheduleWorkspace, () => {
         />
       </IntlProvider>,
     );
+
     await expect.element(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
+
     await expectContext('Accept');
     await expectContext('Decline');
     await screen.rerender(
@@ -519,6 +565,7 @@ describe(ScheduleWorkspace, () => {
       </IntlProvider>,
     );
     await page.getByRole('button', { name: /Production · Sound/u }).click();
+
     expect(onPlan).toHaveBeenCalledExactlyOnceWith({
       plan: 'sun',
       panel: 'teams',
@@ -546,13 +593,20 @@ describe(ScheduleWorkspace, () => {
     const screen = await render(workspace(0, true));
     const previous = page.getByRole('button', { name: 'Previous page' });
     const next = page.getByRole('button', { name: 'Next page' });
+
     await expect.element(previous).toBeDisabled();
+
     await next.click();
+
     expect(onPersonalPage).toHaveBeenLastCalledWith(1);
+
     await screen.rerender(workspace(1, false));
+
     await expect.element(page.getByText('Page 2')).toBeVisible();
     await expect.element(next).toBeDisabled();
+
     await previous.click();
+
     expect(onPersonalPage).toHaveBeenLastCalledWith(0);
   });
 
@@ -587,24 +641,39 @@ describe(ScheduleWorkspace, () => {
       workspace({ month: '2031-12', page: 0, hasNext: true, rows: [opening] }),
     );
     const piano = page.getByRole('button', { name: /Piano/u });
+
     await expect.element(piano).toBeVisible();
+
     const previous = page.getByRole('button', { name: 'Previous page' });
     const next = page.getByRole('button', { name: 'Next page' });
+
     await expect.element(previous).toBeDisabled();
+
     await next.click();
+
     expect(onOpenings).toHaveBeenLastCalledWith({ month: '2031-12', page: 1 });
+
     await screen.rerender(workspace({ month: '2031-12', page: 1, hasNext: false, rows: [] }));
+
     await expect.element(piano).not.toBeInTheDocument();
     await expect.element(next).toBeDisabled();
     await expect.element(page.getByText('Page 2')).toBeVisible();
+
     await previous.click();
+
     expect(onOpenings).toHaveBeenLastCalledWith({ month: '2031-12', page: 0 });
+
     await page.getByRole('button', { name: 'Next month' }).click();
+
     expect(onOpenings).toHaveBeenLastCalledWith({ month: '2032-01', page: 0 });
+
     await screen.rerender(workspace({ month: '2032-01', page: 0, hasNext: false, rows: [] }));
+
     await expect.element(page.getByRole('heading', { name: 'January 2032' })).toBeVisible();
     await expect.element(next).not.toBeInTheDocument();
+
     await page.getByRole('button', { name: 'Previous month' }).click();
+
     expect(onOpenings).toHaveBeenLastCalledWith({ month: '2031-12', page: 0 });
   });
 
@@ -615,18 +684,27 @@ describe(ScheduleWorkspace, () => {
       .mockResolvedValue(true);
     const screen = await render(schedule());
     const button = page.getByRole('button', { name: 'Send verification email' });
+
     await expect.element(button).not.toBeInTheDocument();
+
     await screen.rerender(schedule({ handleVerifyEmail: verify }));
+
     await expect.element(button).toBeVisible();
     expect(verify).not.toHaveBeenCalled();
+
     await button.click();
+
     await expect.element(page.getByText('Couldn’t send the verification email.')).toBeVisible();
+
     await button.click();
+
     await expect
       .element(page.getByText('Open the link in your email to verify your address.'))
       .toBeVisible();
     expect(verify).toHaveBeenCalledTimes(2);
+
     await screen.rerender(schedule());
+
     await expect.element(page.getByText('Email notifications')).not.toBeInTheDocument();
   });
 
@@ -640,18 +718,26 @@ describe(ScheduleWorkspace, () => {
     const input = page.getByRole('textbox', { name: 'Private subscription URL' });
     const copy = page.getByRole('button', { name: 'Copy link' });
     const copied = page.getByText('Copied to clipboard');
+
     await expect.element(input).toHaveValue(url);
+
     await copy.click();
+
     expect(write).toHaveBeenCalledWith(url);
     await expect.element(copied).toBeVisible();
+
     await screen.rerender(schedule({ handleCalendar, generation: 'first' }));
+
     await expect.element(input).toHaveValue(url);
 
     await screen.rerender(schedule({ handleCalendar, generation: 'other' }));
+
     await expect.element(input).not.toBeInTheDocument();
     await expect.element(copy).not.toBeInTheDocument();
     await expect.element(copied).not.toBeInTheDocument();
+
     await screen.rerender(schedule({ handleCalendar, generation: 'first' }));
+
     await expect.element(input).not.toBeInTheDocument();
   });
 
@@ -668,13 +754,16 @@ describe(ScheduleWorkspace, () => {
     const url = 'https://example.com/calendar.ics?token=new';
     pending.resolve({ generation: 'new', url });
     const input = page.getByRole('textbox', { name: 'Private subscription URL' });
+
     await expect.element(input).toHaveValue(url);
+
     await page.getByRole('button', { name: 'Copy link' }).click();
     await screen.rerender(schedule({ handleCalendar }));
     await act(async () => {
       copying.resolve(true);
       await copying.promise;
     });
+
     await expect.element(input).not.toBeInTheDocument();
     await expect.element(page.getByText('Copied to clipboard')).not.toBeInTheDocument();
   });

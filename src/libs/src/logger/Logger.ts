@@ -6,8 +6,8 @@ export type { Logger, LogLevel } from '@logtape/logtape';
 
 /**
  * Configures logging sinks and returns the application logger.
- * @param options Logger settings.
- * @param options.level The lowest level the application logger emits.
+ * @param options - Logger settings.
+ * @param options.level - The lowest level the application logger emits.
  * @returns The configured `app` logger.
  */
 export const createLogger = async (options: { level: LogLevel }) => {

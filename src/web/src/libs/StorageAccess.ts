@@ -39,7 +39,7 @@ const resourceRules: Record<string, ResourceRule> = {
  * by whoever may reach that church. A chain it does not recognise is refused,
  * which makes a new kind of owner opt in here rather than leak by default.
  * The resource's own rule then decides the object itself.
- * @param parts The key, already read into its parts.
+ * @param parts - The key, already read into its parts.
  * @returns Whether the object may be served.
  */
 export const canReadObject = async (parts: ObjectKeyParts) => {

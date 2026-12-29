@@ -68,6 +68,7 @@ describe(musicReadiness, () => {
       ],
       music: false,
     });
+
     expect(summary).toMatchObject({
       openingId: gap.id,
       songs: 1,
@@ -97,6 +98,7 @@ describe(serviceSummary, () => {
 
   it('projects the ordered music once with explicit scopes and no private details', () => {
     const light = { title: 'Light', kind: 'song', key: 'G', serviceIds: null };
+
     expect(overviewMusic(options.items)).toStrictEqual([
       { ...light, id: 'prelude', section: 'before' },
       {
@@ -131,6 +133,7 @@ describe(serviceSummary, () => {
 
   it('references the applicable opening without repeating the music or its title', () => {
     const first = serviceSummary({ ...options, slot });
+
     expect(first).toStrictEqual({
       serviceId: slot.id,
       time: slot.time,
@@ -145,6 +148,7 @@ describe(serviceSummary, () => {
 
   it('keeps an unfilled opening and an additional response at the later time', () => {
     const second = serviceSummary({ ...options, slot: late });
+
     expect(second).toMatchObject({ openingId: vacancy.id, songs: 4, missing: 2 });
   });
 
@@ -155,6 +159,7 @@ describe(serviceSummary, () => {
       { ...shared, id: 'b', status: 'open' },
       { ...shared, id: 'c', serviceId: late.id, status: 'revoked' },
     ];
+
     expect(roleCoverage(positions)).toStrictEqual({ required: 3, accepted: 1 });
     expect(serviceSummary({ ...options, slot, positions })).toMatchObject({
       roles: positions.slice(0, 2),
@@ -194,10 +199,15 @@ describe(appendSelection, () => {
       positions: other,
       order: { targetMinutes: null, items: [] },
     };
+
     expect(appendSelection(from, to)).toBeNull();
+
     const copy = appendSelection(from, { ...to, positions: [...other, match] });
+
     expect(copy?.items.at(-1)).toMatchObject({ positionId: match.id, serviceIds: ['morning'] });
+
     const duplicates = [match, { ...match, id: 'duplicate' }];
+
     expect(appendSelection(from, { ...to, positions: duplicates })).toBeNull();
   });
 
@@ -206,9 +216,12 @@ describe(appendSelection, () => {
     const from = { ...source, positions: [linked] };
     const other = { ...linked, seat: 2 };
     const renamed = { ...linked, id: 'new', name: 'Keyboard', group: 'Band' };
+
     expect(appendSelection(from, source)).toBeNull();
     expect(appendSelection(source, from)).toBeNull();
+
     const copy = appendSelection(from, { ...source, positions: [other, role, renamed] });
+
     expect(copy?.items.at(-1)?.positionId).toBe(renamed.id);
   });
 
@@ -224,16 +237,22 @@ describe(appendSelection, () => {
       order: { ...source.order, items: [other] },
     };
     const copy = appendSelection(from, to);
+
     expect(copy?.items.at(-1)).toMatchObject({ placement: 'closing', serviceIds: [morning.id] });
+
     const items = [{ ...other, serviceIds: [morning.id] }];
+
     expect(appendSelection(from, { ...to, order: { ...to.order, items } })).toBeNull();
   });
 
   it('matches a legacy position only to an ungrouped role', () => {
     const grouped = { ...role, id: 'grouped', group: 'Worship' };
     const ungrouped = { ...role, id: 'ungrouped', group: null };
+
     expect(appendSelection(source, { ...source, positions: [grouped] })).toBeNull();
+
     const copy = appendSelection(source, { ...source, positions: [grouped, ungrouped] });
+
     expect(copy?.items.at(-1)?.positionId).toBe(ungrouped.id);
   });
 

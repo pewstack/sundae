@@ -21,6 +21,7 @@ describe(comment, () => {
 describe(chartSections, () => {
   it('ignores source notes within sections and displays the label of a recall', () => {
     const source = '{soc}\n# Guitar only\n[G]Sing\n{eoc}\n{chorus: label="Coda"}';
+
     expect(chartSections(source)).toStrictEqual([
       { title: 'chorus', lines: ['[G]Sing'], position: 0 },
       { title: 'Coda', lines: ['[G]Sing'], position: 1 },
@@ -41,6 +42,7 @@ describe(chartSections, () => {
       'Encore',
       '{chorus: Final}',
     ];
+
     expect(
       chartSections(source.join('\n'), { verse: 'Couplet', chorus: 'Refrain', bridge: 'Pont' }),
     ).toStrictEqual([

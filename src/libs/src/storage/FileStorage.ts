@@ -47,8 +47,8 @@ const readContentType = (metadata: unknown) => {
  * the bytes rather than guessed from the name, so a read returns what the
  * write declared. It mints no URLs: a browser reaches these objects through
  * the application.
- * @param options Driver settings.
- * @param options.directory Directory the objects are kept under.
+ * @param options - Driver settings.
+ * @param options.directory - Directory the objects are kept under.
  * @returns Storage over that directory.
  */
 export const createFileStorage = (options: { directory: string }): ObjectStorage => {

@@ -6,7 +6,7 @@ export const privateUrlPattern =
 
 /**
  * Excludes the whole record when a private path and its query may be in separate fields.
- * @param record Telemetry payload, including nested attributes.
+ * @param record - Telemetry payload, including nested attributes.
  * @returns The original record if safe to send, otherwise null.
  */
 export function excludePrivateUrls<T>(record: T) {

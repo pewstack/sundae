@@ -4,9 +4,9 @@ import { counterTable } from '../schema/Counter';
 
 /**
  * Reads one counter.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
- * @param options.id Counter to read.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.id - Counter to read.
  * @returns The current count, or `0` when the counter has never been written.
  */
 export const readCounter = async (options: { db: Database; id: number }) => {
@@ -23,10 +23,10 @@ export const readCounter = async (options: { db: Database; id: number }) => {
 
 /**
  * Adds to one counter, creating it when it does not exist yet.
- * @param options Write settings.
- * @param options.db Connection to the platform schema.
- * @param options.id Counter to add to.
- * @param options.increment How much to add.
+ * @param options - Write settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.id - Counter to add to.
+ * @param options.increment - How much to add.
  * @returns The count after the increment.
  */
 export const incrementCounter = async (options: {

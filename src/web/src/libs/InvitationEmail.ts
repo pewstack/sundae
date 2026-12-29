@@ -22,7 +22,7 @@ export function invitationLink(id: string, locale: string) {
 
 /**
  * Delivers an invitation after Better Auth saves it, including calls through its HTTP API.
- * @param data Newly created or renewed invitation.
+ * @param data - Newly created or renewed invitation.
  */
 export async function sendInvitationEmail(data: {
   id: string;

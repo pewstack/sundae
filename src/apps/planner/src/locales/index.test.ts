@@ -21,6 +21,7 @@ describe(noticeText, () => {
         ],
       },
     });
+
     expect(notice.text).toContain('Chapel');
     expect(notice.text).toContain('Rehearsal · 2031-02-26 · 21:30 America/New_York · 45 min');
     expect(notice.title).not.toMatch(/Chapel|21:30|Rehearsal/u);
@@ -42,6 +43,7 @@ describe(noticeText, () => {
       dates: ['2099-03-01', '2099-03-08'],
     };
     const notice = await noticeText({ entry, locale, link });
+
     expect(notice.subject).toBe(subject);
     expect(notice.text).toContain(entry.dates.join(', '));
     expect(notice.text).toContain(link);

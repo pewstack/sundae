@@ -12,6 +12,7 @@ import {
 describe(organizationPath, () => {
   it('mounts settings on the organization and keeps the account global', () => {
     const organization = workspaceRoot('hillsong');
+
     expect(organizationPath(organization, '/organization')).toBe('/hillsong');
     expect(organizationPath(organization, '/users')).toBe('/hillsong/users');
     expect(organizationPath(organization, '/account')).toBe('/account');
@@ -23,6 +24,7 @@ describe(organizationPath, () => {
 describe(churchPath, () => {
   it('mounts an app on the active church and leaves setup links unscoped', () => {
     const church = workspaceRoot('hillsong', 'stockholm');
+
     expect(churchPath(church, '/services/plans')).toBe('/hillsong/stockholm/services/plans');
     expect(churchPath(null, '/songs')).toBe('/songs');
   });
@@ -47,6 +49,7 @@ describe(singleOrganizationLanding, () => {
 
   it('opens the only church and leaves a settings section outside it', () => {
     const options = { organizationSlug, churches: [north] };
+
     expect(singleOrganizationLanding(options)).toBe('/acme/north');
     expect(singleOrganizationLanding({ ...options, savedChurchId: south.id })).toBe('/acme/north');
     expect(singleOrganizationLanding({ ...options, section: '/users' })).toBe('/acme/users');
@@ -54,6 +57,7 @@ describe(singleOrganizationLanding, () => {
 
   it('prefers a saved church and offers a choice when that church is unavailable', () => {
     const options = { organizationSlug, churches: [north, south] };
+
     expect(singleOrganizationLanding({ ...options, savedChurchId: south.id })).toBe('/acme/south');
     expect(singleOrganizationLanding(options)).toBe('/acme/churches');
     expect(singleOrganizationLanding({ ...options, savedChurchId: 'removed' })).toBe(
@@ -96,6 +100,7 @@ describe(isReservedOrganizationSlug, () => {
 describe(dashboardReturnTo, () => {
   it('keeps the original workspace link and its filters', () => {
     const link = '/acme/north/users?name=Alex%20Martin';
+
     expect(dashboardReturnTo(link)).toBe(link);
     expect(dashboardReturnTo('/account')).toBe('/account');
     expect(dashboardReturnTo('/onboarding')).toBe('/onboarding');

@@ -40,8 +40,8 @@ const reachable = (start: string, edgesFrom: (id: string) => readonly string[]) 
  * or through a chain: enabling or disabling one without the rest would leave
  * the group half-satisfied and stuck. An app with no cycle back to it forms a
  * group of one.
- * @param apps Catalog apps to search.
- * @param appId App whose group to find.
+ * @param apps - Catalog apps to search.
+ * @param appId - App whose group to find.
  * @returns Identifiers in the same dependency group as `appId`, including it.
  */
 export const dependencyGroup = <TransKey extends string>(
@@ -72,9 +72,9 @@ export const dependencyGroup = <TransKey extends string>(
  * app it depends on also runs. Removing one app can break a chain of
  * dependencies, so the set is narrowed until it stops changing.
  * A required app always runs, so no church records a choice about it.
- * @param options Resolution inputs.
- * @param options.catalog Apps this deployment offers.
- * @param options.enabledIds App identifiers the church enabled.
+ * @param options - Resolution inputs.
+ * @param options.catalog - Apps this deployment offers.
+ * @param options.enabledIds - App identifiers the church enabled.
  * @returns The apps that run, in catalog order.
  */
 export const resolveEnabledApps = <TransKey extends string>(options: {

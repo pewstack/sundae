@@ -51,7 +51,9 @@ async function openDialog() {
   const dialog = page.getByRole('dialog');
   const choices = dialog.getByRole('combobox', { name: 'Upcoming' });
   const save = dialog.getByRole('button', { name: 'Add to plan' });
+
   await expect.element(choices).toHaveTextContent(plan.title);
+
   return { plans, append, dialog, choices, save };
 }
 
@@ -66,19 +68,25 @@ describe(AddToPlan, () => {
     const delayed = Promise.withResolvers<SongDestination[]>();
     plans.mockReturnValueOnce(delayed.promise).mockResolvedValue(null);
     await vi.advanceTimersByTimeAsync(30_000);
+
     expect(plans).toHaveBeenCalledTimes(2);
+
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(dialog.getByText(messages.Planner.unavailable)).toBeVisible();
+
     await act(async () => {
       delayed.resolve([plan]);
       await delayed.promise;
     });
+
     await expect.element(choices).not.toBeInTheDocument();
     await expect.element(save).toBeDisabled();
 
     await dialog.getByRole('button', { name: 'Close' }).click();
     window.dispatchEvent(new Event('focus'));
     await vi.advanceTimersByTimeAsync(30_000);
+
     expect(plans).toHaveBeenCalledTimes(3);
   });
 
@@ -89,11 +97,14 @@ describe(AddToPlan, () => {
     window.dispatchEvent(new Event('focus'));
     append.mockResolvedValue('unavailable');
     await save.click();
+
     await expect.element(dialog.getByText(messages.Planner.unavailable)).toBeVisible();
+
     await act(async () => {
       delayed.resolve([plan]);
       await delayed.promise;
     });
+
     await expect.element(choices).not.toBeInTheDocument();
     await expect.element(save).toBeDisabled();
   });
@@ -103,14 +114,18 @@ describe(AddToPlan, () => {
     const evening = { ...plan, id: 'evening', title: 'Evening worship', time: '18:00' };
     plans.mockResolvedValueOnce([evening, plan]).mockResolvedValue([{ ...evening, version: 2 }]);
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(choices).toHaveTextContent(evening.title);
     await expect.element(choices).toHaveValue(plan.id);
 
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(choices).not.toHaveTextContent(plan.title);
     await expect.element(save).toBeDisabled();
+
     await choices.selectOptions(evening.id);
     await save.click();
+
     expect(append).toHaveBeenCalledExactlyOnceWith({
       type: 'appendSong',
       id: evening.id,
@@ -124,6 +139,7 @@ describe(AddToPlan, () => {
     const { append, dialog, choices, save } = await openDialog();
     append.mockRejectedValue(new Error('Offline'));
     await save.click();
+
     await expect.element(dialog.getByText(messages.Planner.failed)).toBeVisible();
     await expect.element(choices).not.toBeInTheDocument();
     await expect.element(save).toBeDisabled();

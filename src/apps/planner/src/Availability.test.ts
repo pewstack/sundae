@@ -19,6 +19,7 @@ function interval(start: string, minutes = 30) {
 describe(blocked, () => {
   it('matches either occurrence of a repeated local time and leaves the intervening minutes free', () => {
     const rules = [{ ...block, hours: { start: '01:30', end: '01:45' } }];
+
     expect(blocked(rules, [interval('2026-11-01T05:30Z')])).toBeTruthy();
     expect(blocked(rules, [interval('2026-11-01T06:30Z')])).toBeTruthy();
     expect(blocked(rules, [interval('2026-11-01T05:45Z', 45)])).toBeFalsy();
@@ -27,6 +28,7 @@ describe(blocked, () => {
 
   it('skips missing wall time and retains weekly local hours after spring forward', () => {
     const gap = { ...block, hours: { start: '02:00', end: '03:00' } };
+
     expect(blocked([gap], [interval('2026-03-08T06:30Z', 90)])).toBeFalsy();
     expect(blocked([gap], [interval('2026-03-15T06:30Z')])).toBeTruthy();
     expect(blocked([block], [interval('2026-03-08T06:29Z', 2)])).toBeTruthy();
@@ -40,6 +42,7 @@ describe(blocked, () => {
       repeat: 'fortnightly',
       hours: { start: '23:30', end: '01:00' },
     };
+
     expect(blocked([rule], [interval('2026-03-02T04:00Z')])).toBeFalsy();
     expect(blocked([rule], [interval('2026-03-09T04:30Z')])).toBeFalsy();
     expect(blocked([rule], [interval('2026-03-16T04:30Z')])).toBeTruthy();
@@ -55,6 +58,7 @@ describe(blocked, () => {
       hours: null,
       timezone: 'Asia/Kathmandu',
     };
+
     expect(blocked([rule], [interval('2026-02-28T17:45Z')])).toBeFalsy();
     expect(blocked([rule], [interval('2026-02-28T18:14Z')])).toBeTruthy();
     expect(blocked([rule], [interval('2026-03-03T18:15Z')])).toBeFalsy();
@@ -89,6 +93,7 @@ describe('Availability changes', () => {
     { monthly: 32 },
   ])('rejects invalid preferences with %o', (fields) => {
     const preferences = { monthly: null, weeks: [], times: [], limits: [], ...fields };
+
     expect(
       scheduleChangeSchema.safeParse({ ...base, edit: { kind: 'preferences', preferences } })
         .success,

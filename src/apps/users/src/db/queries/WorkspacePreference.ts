@@ -15,11 +15,11 @@ export async function readWorkspacePreference(options: { db: Database; userId: s
 
 /**
  * Saves both identifiers together so selecting an organization clears the previous church.
- * @param options Verified selection.
- * @param options.db Database connection.
- * @param options.userId Signed-in user.
- * @param options.organizationId Selected organization.
- * @param options.churchId Church in the selected organization, or null for organization setup.
+ * @param options - Verified selection.
+ * @param options.db - Database connection.
+ * @param options.userId - Signed-in user.
+ * @param options.organizationId - Selected organization.
+ * @param options.churchId - Church in the selected organization, or null for organization setup.
  */
 export async function saveWorkspacePreference(options: {
   db: Database;

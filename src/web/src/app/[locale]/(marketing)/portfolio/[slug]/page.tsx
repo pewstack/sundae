@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import Image from 'next/image';
 import { routing } from '@/libs/I18nRouting';
 import codeRabbitLogo from '@/public/assets/images/coderabbit-logo-light.svg';
@@ -28,9 +28,7 @@ export async function generateMetadata(props: PortfolioDetailPageProps): Promise
 }
 
 export default async function PortfolioDetailPage(props: PortfolioDetailPageProps) {
-  const { locale, slug } = await props.params;
-  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
-  setRequestLocale(locale);
+  const { slug } = await props.params;
   const t = await getTranslations('PortfolioSlug');
 
   return (

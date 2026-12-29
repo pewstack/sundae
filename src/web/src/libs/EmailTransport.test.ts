@@ -18,6 +18,7 @@ describe(deliverEmail, () => {
     'avoids delivery with a missing setting %#',
     async (config) => {
       const request = vi.fn<typeof fetch>();
+
       await expect(deliverEmail({ ...settings, ...config, request })).resolves.toBe('unconfigured');
       expect(request).not.toHaveBeenCalled();
     },
@@ -31,6 +32,7 @@ describe(deliverEmail, () => {
   ])('rejects invalid recipients and headers before sending %#', async (fields) => {
     const request = vi.fn<typeof fetch>();
     const result = await deliverEmail({ ...settings, request, message: { ...message, ...fields } });
+
     expect(result).toBe('failed');
     expect(request).not.toHaveBeenCalled();
   });
@@ -42,8 +44,10 @@ describe(deliverEmail, () => {
       .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '2' } }))
       .mockResolvedValueOnce(accepted());
     const pause = vi.fn<(delay: number) => Promise<void>>(skipWait);
+
     await expect(deliverEmail({ ...settings, request, pause })).resolves.toBe('sent');
     expect(request).toHaveBeenCalledTimes(3);
+
     for (const [url, options] of request.mock.calls) {
       expect(url).toBe('https://api.resend.com/emails');
       expect(options).toMatchObject({
@@ -58,6 +62,7 @@ describe(deliverEmail, () => {
         }),
       });
     }
+
     expect(pause).toHaveBeenNthCalledWith(2, 2000);
   });
 
@@ -65,6 +70,7 @@ describe(deliverEmail, () => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 429 }));
     const pause = vi.fn<(delay: number) => Promise<void>>(skipWait);
     const canRetry = async () => await Promise.resolve(pause.mock.calls.length === 1);
+
     await expect(deliverEmail({ ...settings, request, pause, canRetry })).resolves.toBe('failed');
     expect(pause).toHaveBeenCalledTimes(2);
     expect(request).toHaveBeenCalledTimes(2);
@@ -80,12 +86,14 @@ describe(deliverEmail, () => {
         Response.json({ name: 'invalid_idempotent_request' }, { status: 409 }),
       );
     const pause = vi.fn<(delay: number) => Promise<void>>(skipWait);
+
     await expect(deliverEmail({ ...settings, request, pause })).resolves.toBe('failed');
     expect(request).toHaveBeenCalledTimes(2);
   });
 
   it.each([401, 403, 422])('stops for a permanent error on status %i', async (status) => {
     const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status }));
+
     await expect(deliverEmail({ ...settings, request })).resolves.toBe('failed');
     expect(request).toHaveBeenCalledOnce();
   });
@@ -98,6 +106,7 @@ describe(deliverEmail, () => {
         new Response(null, { status: 503, headers: { 'Retry-After': retryAt.toUTCString() } }),
       );
     const pause = vi.fn<(delay: number) => Promise<void>>(skipWait);
+
     await expect(deliverEmail({ ...settings, request, pause })).resolves.toStrictEqual({
       outcome: 'failed',
       retryAt,
@@ -130,6 +139,7 @@ describe(deliverEmail, () => {
       .mockResolvedValueOnce(new Response('unexpected response'))
       .mockResolvedValueOnce(Response.json({}));
     const pause = vi.fn<(delay: number) => Promise<void>>(skipWait);
+
     await expect(deliverEmail({ ...settings, request, pause })).resolves.toBe('failed');
     expect(request).toHaveBeenCalledTimes(3);
     expect(pause).toHaveBeenCalledTimes(2);

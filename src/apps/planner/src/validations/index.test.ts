@@ -53,6 +53,7 @@ describe('Volunteer responses', () => {
       positionId: service.id,
       offerId: crypto.randomUUID(),
     };
+
     expect(scheduleChangeSchema.safeParse(signup).success).toBeFalsy();
     expect(
       scheduleChangeSchema.safeParse({ ...signup, version: 1, userId: 'other' }).success,
@@ -63,6 +64,7 @@ describe('Volunteer responses', () => {
 describe('Planner change validation', () => {
   it('rejects publication requests from an older client', () => {
     const change = { type: 'publish', id: plan.id, version: 1, notify: true };
+
     expect(plannerChangeSchema.safeParse(change).success).toBeFalsy();
   });
 
@@ -70,6 +72,7 @@ describe('Planner change validation', () => {
     const next = { ...service, id: crypto.randomUUID(), dayOffset: 1 };
     const setup = { ...service, id: crypto.randomUUID(), kind: 'setup' };
     const change = { type: 'plan', plan: { ...plan, times: [service, next, setup] } };
+
     expect(plannerChangeSchema.parse(change)).toMatchObject({
       plan: { times: [service, next, { ...setup, optIn: true }] },
     });
@@ -107,7 +110,9 @@ describe('Candidate review', () => {
   it('accepts a versioned position and optional assignment warnings', () => {
     expect(candidateRequestSchema.parse(request)).toStrictEqual(request);
     expect(scheduleChangeSchema.parse(assign)).toStrictEqual(assign);
+
     const change = { ...assign, reviewedWarnings: { unavailable: true, overlap: false } };
+
     expect(scheduleChangeSchema.parse(change)).toStrictEqual(change);
   });
 

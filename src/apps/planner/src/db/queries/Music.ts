@@ -60,7 +60,7 @@ export async function planStatus(
 
 /**
  * Limits archived charts to the exact pins in the server-bound source and version.
- * @param options Verified church permissions and the plan shown on screen.
+ * @param options - Verified church permissions and the plan shown on screen.
  * @returns Pinned charts and personal settings, or null when the version is unavailable.
  */
 export async function readPlannerMusic(options: Access & { previewId?: string }) {

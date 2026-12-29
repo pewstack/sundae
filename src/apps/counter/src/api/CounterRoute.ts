@@ -5,7 +5,7 @@ import { CounterValidation } from '../validations/CounterValidation';
 
 /**
  * Builds the HTTP handlers backing the counter app.
- * @param runtime Platform services provided by the host application.
+ * @param runtime - Platform services provided by the host application.
  * @returns Handlers for the host to re-export from its own route file.
  */
 export const createCounterRoute = (runtime: AppRuntime) => ({

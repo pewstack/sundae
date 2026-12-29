@@ -773,7 +773,7 @@ async function applyChange(editor: Editor, change: PlannerChange): Promise<Plann
 
 /**
  * Commits a validated edit against the version the leader opened.
- * @param options Verified church scope and request data.
+ * @param options - Verified church scope and request data.
  * @returns The result of the attempted change.
  */
 export async function changePlanner(options: {

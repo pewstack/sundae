@@ -75,11 +75,14 @@ describe(BatchDialog, () => {
     await scripture.fill('Exodus 12');
     await userEvent.keyboard('{Escape}');
     await page.getByRole('button', { name: 'Keep editing' }).click();
+
     await expect.element(theme).toHaveValue('Exodus');
     await expect.element(scripture).toHaveValue('Exodus 12');
+
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByRole('button', { name: 'Services', exact: true }).click();
     await page.getByRole('button', { name: 'Discard changes' }).click();
+
     await expect.element(trigger).toHaveFocus();
     expect(canUnload()).toBeTruthy();
     expect(batch).toHaveBeenCalledOnce();
@@ -117,17 +120,22 @@ describe(BatchDialog, () => {
     await edit.click();
     await page.getByLabelText('First service date').fill('2030-03-10');
     await review.click();
+
     expect(batch.mock.lastCall?.[0]).not.toHaveProperty('lessons');
     await expect.element(themes.first()).toHaveValue('Week 2');
+
     await themes.last().fill('Week 53');
     await edit.click();
     await review.click();
+
     expect(batch.mock.lastCall?.[0]).not.toHaveProperty('lessons');
     await expect.element(themes.last()).toHaveValue('Week 53');
+
     await page.getByRole('button', { name: 'Create plans' }).click();
     const lessons = Object.fromEntries(
       dates.slice(2).map(({ date }, i) => [date, { theme: `Week ${i + 3}`, scripture: '' }]),
     );
+
     expect(batch.mock.lastCall?.[0]).toHaveProperty('lessons', lessons);
     expect(batch.mock.lastCall?.[1]).toBe('final');
   });
@@ -158,21 +166,30 @@ describe(BatchDialog, () => {
     const create = page.getByRole('button', { name: 'Create plans' });
     await create.click();
     await view.rerender(dialog(true));
+
     await expect.element(input).not.toBeVisible();
     expect(canUnload()).toBeFalsy();
+
     creation.resolve('failed');
+
     await expect.element(input).toBeEnabled();
+
     const proceed = vi.fn<() => void>();
     document.dispatchEvent(
       new CustomEvent('sundae:before-navigate', { cancelable: true, detail: { proceed } }),
     );
     await page.getByRole('button', { name: 'Keep editing' }).click();
+
     await expect.element(input).not.toBeVisible();
     expect(proceed).not.toHaveBeenCalled();
+
     await view.rerender(dialog(false));
+
     await expect.element(themes.first()).toHaveValue('First week');
     await expect.element(themes.last()).toHaveValue('Second week');
+
     await create.click();
+
     expect(period).toHaveBeenCalledOnce();
     expect(canUnload()).toBeTruthy();
   });
@@ -234,22 +251,31 @@ describe(BatchDialog, () => {
     const grace = page.getByRole('checkbox', { name: 'Grace' });
     const sam = page.getByRole('checkbox', { name: 'Sam' });
     const jo = page.getByRole('checkbox', { name: 'Jo' });
+
     await expect.element(sam).not.toBeInTheDocument();
     await expect.element(jo).toBeVisible();
+
     await grace.click();
     await position.selectOptions('1');
+
     await expect.element(grace).not.toBeInTheDocument();
     await expect.element(sam).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Review dates' })).toBeDisabled();
+
     await position.selectOptions('2');
+
     await expect.element(grace).not.toBeInTheDocument();
     await expect.element(sam).not.toBeInTheDocument();
     await expect.element(jo).toBeVisible();
+
     await position.selectOptions('3');
+
     await expect.element(grace).not.toBeInTheDocument();
     await expect.element(sam).toBeVisible();
     await expect.element(jo).toBeVisible();
+
     await position.selectOptions('4');
+
     await expect.element(grace).toBeVisible();
   });
 
@@ -292,24 +318,36 @@ describe(BatchDialog, () => {
     );
     await page.getByRole('button', { name: 'Rotate volunteers' }).click();
     const position = page.getByRole('combobox', { name: 'Position' });
+
     await expect.element(position).toHaveTextContent('Production · Sound · 10:00');
+
     await position.selectOptions('2');
+
     await expect.element(position).toHaveValue('2');
+
     await position.selectOptions('1');
     await page.getByRole('checkbox', { name: 'Grace' }).click();
+
     await expect.element(position).toHaveValue('1');
     expect(canUnload()).toBeFalsy();
+
     await page.getByRole('button', { name: 'Review dates' }).click();
+
     await expect
       .element(page.getByText('Production · Sound · 10:00', { exact: true }))
       .toBeVisible();
+
     const entries = page.getByRole('dialog').getByRole('listitem');
+
     await expect.element(entries.first()).toHaveTextContent(/Family service.*10:00.*Hall.*Grace/u);
     await expect
       .element(entries.last())
       .toHaveTextContent(/Sunday · 10:00.*Chapel.*Already assigned/u);
+
     await page.getByRole('button', { name: 'Assign volunteers' }).click();
+
     expect(canUnload()).toBeTruthy();
+
     const rotation = {
       ...overview.period,
       ...role,
@@ -319,6 +357,7 @@ describe(BatchDialog, () => {
       every: 1,
       users: ['grace'],
     };
+
     expect(batch.mock.calls).toStrictEqual([
       [rotation, undefined],
       [rotation, 'review'],
@@ -340,15 +379,19 @@ describe(BatchDialog, () => {
     await page.getByRole('button', { name: 'Review dates' }).click();
     const theme = page.getByRole('textbox', { name: 'Theme' });
     const scripture = page.getByRole('textbox', { name: 'Scripture' });
+
     expect(canUnload()).toBeTruthy();
+
     await theme.fill('Freedom');
     await scripture.fill('Exodus 12');
     await page.getByRole('button', { name: 'Create plans' }).click();
+
     await expect.element(theme).toBeDisabled();
     await expect.element(scripture).toBeDisabled();
     expect(canUnload()).toBeFalsy();
 
     creation.resolve('failed');
+
     await expect.element(theme).toBeEnabled();
     await expect.element(scripture).toBeEnabled();
     await expect.element(theme).toHaveValue('Freedom');

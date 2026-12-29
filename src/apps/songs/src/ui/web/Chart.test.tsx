@@ -26,7 +26,9 @@ describe(Chart, () => {
     );
 
     await expect.element(page.getByText(line, { exact: true })).toHaveClass('sr-only');
+
     const chord = page.getByText('D/F♯', { exact: true }).element();
+
     expect(chord.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'true');
     expect(chord.nextElementSibling).toHaveTextContent('ning');
   });

@@ -26,6 +26,7 @@ describe('Deployment catalog', () => {
     const { appCatalog, navigationFor } = await deployment([offered]);
     const apps = resolveEnabledApps({ catalog: appCatalog, enabledIds: [offered, missing.id] });
     const ids = apps.map((app) => app.id);
+
     expect(ids).toContain(offered);
     expect(ids).not.toContain(missing.id);
     expect(appCatalog.offers(missing.id)).toBeFalsy();
@@ -35,6 +36,7 @@ describe('Deployment catalog', () => {
 
   it('keeps unavailable member links separate from public and organization pages', async () => {
     const { churchAppPaths } = await deployment([]);
+
     expect(churchAppPaths).toContain('/songs');
     expect(churchAppPaths).toContain('/songs/collections');
     expect(churchAppPaths).toContain('/planner');

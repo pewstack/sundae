@@ -116,8 +116,8 @@ export function qualifiedReplacements(options: {
 
 /**
  * Finds qualified, available replacements for a linked opening.
- * @param scope Church and current transaction.
- * @param options Current team directory, plan, position and remaining times to fill.
+ * @param scope - Church and current transaction.
+ * @param options - Current team directory, plan, position and remaining times to fill.
  * @returns Volunteers without conflicts, excluding the previous assignee.
  */
 export async function availableReplacements(

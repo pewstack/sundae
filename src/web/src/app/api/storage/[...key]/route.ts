@@ -13,9 +13,9 @@ import { canReadObject } from '@/libs/StorageAccess';
  * signed link would hand out access that outlives the session it came from.
  * A key that cannot be read and a key that holds nothing both answer 404, so
  * the route never reveals which objects exist.
- * @param request The incoming request.
- * @param props Route parameters.
- * @param props.params The key, split on the slashes of the path.
+ * @param request - The incoming request.
+ * @param props - Route parameters.
+ * @param props.params - The key, split on the slashes of the path.
  * @returns The object, or an empty 404.
  */
 export const GET = async (request: Request, props: { params: Promise<{ key: string[] }> }) => {

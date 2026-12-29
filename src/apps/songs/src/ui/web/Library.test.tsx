@@ -66,13 +66,20 @@ describe(AddSong, () => {
     const dialog = page.getByRole('dialog');
     await button('Next page').click();
     const evening = dialog.getByRole('button', { name: /Evening/u });
+
     await expect.element(evening).toBeVisible();
+
     await dialog.getByRole('searchbox').fill('night falls');
+
     await expect.element(evening).toHaveTextContent('Night falls');
     await expect.element(button('Previous page')).not.toBeInTheDocument();
+
     await evening.click();
+
     await expect.element(evening).toBeEnabled();
+
     await evening.click();
+
     await expect.element(dialog).not.toBeInTheDocument();
     expect(save).toHaveBeenCalledTimes(2);
     expect(save.mock.lastCall?.[0]).toMatchObject({
@@ -123,7 +130,9 @@ async function openLibrary(collections: Collection[] = []) {
       />
     </IntlProvider>,
   );
+
   await expect.element(page.getByRole('heading', { name: song.title })).toBeVisible();
+
   return { actions, onNavigate, getLink };
 }
 
@@ -143,8 +152,11 @@ describe(SongsWorkspace, () => {
     actions.change.mockResolvedValue({ status: 'conflict' });
     await button('Add to collection').click();
     const picker = page.getByRole('dialog', { name: 'Add to collection' });
+
     await expect.element(picker.getByRole('button', { name: /Sunday/u })).toBeDisabled();
+
     await picker.getByRole('button', { name: /Friday/u }).click();
+
     expect(actions.change).toHaveBeenCalledWith(
       {
         type: 'appendEntry',
@@ -163,12 +175,15 @@ describe(SongsWorkspace, () => {
     actions.change.mockReturnValueOnce(pending.promise);
     const favorite = button('Favorite');
     await favorite.click();
+
     await expect.element(favorite).toHaveAttribute('aria-pressed', 'true');
     expect(actions.change).toHaveBeenCalledWith(
       { type: 'preferences', edit: { setting: 'favorite', songId: song.songId, value: true } },
       expect.objectContaining({ song: song.id }),
     );
+
     pending.resolve({ status: 'failed' });
+
     await expect.element(page.getByText(messages.Songs.failed)).toBeVisible();
     await expect.element(favorite).toHaveAttribute('aria-pressed', 'false');
     await expect.element(page.getByRole('combobox', { name: 'Capo' })).toHaveValue('2');
@@ -180,11 +195,13 @@ describe(SongsWorkspace, () => {
     const key = page.getByRole('combobox', { name: 'Key', exact: true });
     await key.selectOptions('A');
     await button('Reset').click();
+
     await expect.element(key).toHaveValue('G');
     expect(actions.change).not.toHaveBeenCalled();
 
     await key.selectOptions('A');
     await button('Publish new key').click();
+
     expect(actions.change).toHaveBeenCalledWith(
       {
         type: 'publish',
@@ -206,15 +223,24 @@ describe(SongsWorkspace, () => {
     await page.getByRole('combobox', { name: 'Key', exact: true }).selectOptions('A');
     await button('Print chart').click();
     const dialog = page.getByRole('dialog');
+
     await expect.element(dialog.getByText('G shapes · Capo 2 · Sounds in A')).toBeVisible();
+
     const paper = dialog.getByRole('combobox', { name: 'Paper size' });
+
     await expect.element(paper).toHaveValue('A4');
+
     const warning = dialog.getByText(messages.Songs.print_overflow);
+
     await expect.element(warning).not.toBeInTheDocument();
+
     await paper.selectOptions('letter');
+
     await expect.element(warning).toBeVisible();
     expect(print).not.toHaveBeenCalled();
+
     await button('Open print preview').click();
+
     await expect.poll(() => print.mock.calls.length).toBe(1);
     expect(actions.verifyChart).toHaveBeenCalledWith({
       revisionId: song.revisionId,
@@ -230,18 +256,22 @@ describe(SongsWorkspace, () => {
     const exportChart = page.getByRole('button', { name: /Export ChordPro/u });
     actions.verifyChart.mockRejectedValueOnce(new Error('Offline'));
     await exportChart.click();
+
     await expect.element(page.getByText(messages.Songs.failed)).toBeVisible();
     expect(urls).not.toHaveBeenCalled();
     expect(download).not.toHaveBeenCalled();
 
     await exportChart.click();
+
     await expect.poll(() => download.mock.calls.length).toBe(1);
     expect(actions.verifyChart).toHaveBeenCalledTimes(2);
+
     const file = urls.mock.calls[0]?.[0];
     if (!(file instanceof Blob)) {
       throw new TypeError('Missing chart file');
     }
     const source = await file.text();
+
     expect(source).toContain('{key: G}');
     expect(source.endsWith(song.chart)).toBeTruthy();
   });
@@ -261,20 +291,27 @@ describe(SongsWorkspace, () => {
     await page.getByText('Version history').click();
     const versions = page.getByRole('combobox', { name: 'Published version' });
     await versions.selectOptions(previous.revisionId);
+
     await expect.element(page.getByRole('heading', { name: previous.title })).toBeVisible();
     await expect.element(button('Edit song')).not.toBeInTheDocument();
     await expect.element(button('Share link')).not.toBeInTheDocument();
+
     await button('Stage mode').click();
     const stage = page.getByRole('dialog');
+
     await expect.element(stage.getByRole('heading', { name: previous.title })).toBeVisible();
     await expect.element(stage.getByText('Acoustic · v1')).toBeVisible();
+
     await stage.getByRole('button', { name: 'Close' }).click();
 
     actions.verifyChart.mockRejectedValueOnce(new Error('Offline'));
     await page.getByRole('button', { name: /Export ChordPro/u }).click();
+
     await expect.element(page.getByText(messages.Songs.failed)).toBeVisible();
     expect(actions.verifyChart).toHaveBeenCalledWith({ revisionId: previous.revisionId });
+
     await versions.selectOptions(song.revisionId);
+
     await expect.element(button('Edit song')).toBeVisible();
   });
 
@@ -283,6 +320,7 @@ describe(SongsWorkspace, () => {
     actions.verifyChart.mockResolvedValue('unavailable');
     await button('Share link').click();
     await button('Copy link').click();
+
     await expect.element(page.getByText(messages.Songs.unavailable)).toBeVisible();
     await expect.element(page.getByRole('heading', { name: song.title })).not.toBeInTheDocument();
     expect(actions.verifyChart).toHaveBeenCalledWith({
@@ -298,6 +336,7 @@ describe(SongsWorkspace, () => {
     await button('Archive song').click();
     const dialog = page.getByRole('dialog', { name: 'Archive song' });
     await dialog.getByRole('button', { name: 'Archive song' }).click();
+
     await expect.element(dialog.getByText(messages.Songs.conflict)).toBeVisible();
     expect(actions.change).toHaveBeenCalledWith(
       {
@@ -309,7 +348,9 @@ describe(SongsWorkspace, () => {
       { section: 'library', filters: initialFilters, song: undefined },
     );
     expect(onNavigate).not.toHaveBeenCalled();
+
     await dialog.getByRole('button', { name: 'Cancel' }).click();
+
     await expect.element(page.getByRole('heading', { name: song.title })).toBeVisible();
   });
 });

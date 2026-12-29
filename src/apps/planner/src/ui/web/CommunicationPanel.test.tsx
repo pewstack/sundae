@@ -72,10 +72,13 @@ describe(CommunicationPanel, () => {
   it('shows volunteers the reminder status and keeps conversations ahead of settings', async () => {
     await page.viewport(320, 680);
     await panel([{ id: 'band', name: 'Band', member: true }]);
+
     await expect.element(page.getByText(messages.Planner.reminders_paused)).toBeVisible();
     await expect.element(page.getByText(messages.Planner.scheduler_off)).not.toBeInTheDocument();
+
     page.getByText('Team conversations and settings').element().focus();
     await userEvent.keyboard('{Tab}');
+
     await expect.element(page.getByText('Notification settings')).toHaveFocus();
   });
 
@@ -85,6 +88,7 @@ describe(CommunicationPanel, () => {
     await page.getByText('Team conversations and settings').click();
     await page.getByRole('textbox', { name: 'Team chat' }).fill('Meet at noon');
     await page.getByRole('button', { name: 'Post to team chat' }).click();
+
     expect(save).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ teamId: 'band', type: 'chat', body: 'Meet at noon' }),
     );
@@ -96,7 +100,9 @@ describe(CommunicationPanel, () => {
     'saves lead times and the %s policy with the reviewed team version',
     async (declines) => {
       const { save } = await panel();
+
       await expect.element(page.getByText(messages.Planner.scheduler_off)).toBeVisible();
+
       await page.getByText('Team conversations and settings').click();
       await page.getByText('Reminders and templates').click();
       await page
@@ -105,6 +111,7 @@ describe(CommunicationPanel, () => {
       await page.getByRole('spinbutton', { name: 'Rehearsal reminder' }).fill('45');
       await page.getByRole('textbox', { name: 'Team message template' }).fill('Welcome');
       await page.getByRole('button', { name: 'Save changes' }).click();
+
       expect(save).toHaveBeenCalledExactlyOnceWith({
         type: 'rule',
         rule: { ...rule, rehearsal: 45, messageText: 'Welcome', declines },
@@ -117,12 +124,15 @@ describe(CommunicationPanel, () => {
     await page.getByText('Notification settings').click();
     await page.getByRole('checkbox', { name: 'Email my verified address' }).click();
     await page.getByRole('button', { name: 'Save changes' }).click();
+
     expect(save).toHaveBeenCalledExactlyOnceWith({
       type: 'preferences',
       preferences: { ...data.preferences, email: false },
     });
     expect(push).not.toHaveBeenCalled();
+
     await page.getByRole('button', { name: 'Enable on this device' }).click();
+
     expect(push).toHaveBeenCalledExactlyOnceWith(true);
   });
 });

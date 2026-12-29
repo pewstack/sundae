@@ -37,16 +37,23 @@ describe(usePlannerNavigation, () => {
     await act(() => {
       result.current(entry);
     });
+
     await expect.poll(() => window.location.search).toBe(`?filter=${id}`);
+
     await rerender(id);
     await act(() => {
       result.current({ path: entry.path, filters: {} });
     });
+
     expect(window.location.search).toBe('');
+
     window.history.back();
+
     await expect.poll(() => window.location.search).toBe(`?filter=${id}`);
     expect(saveFilters).toHaveBeenCalledExactlyOnceWith(entry.filters);
+
     window.history.back();
+
     await expect.poll(() => window.location.href).toBe(original);
   });
 });

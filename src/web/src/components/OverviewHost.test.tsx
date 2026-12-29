@@ -66,7 +66,9 @@ async function reviewRotation(batch: OverviewActions['batch']) {
   );
   const view = await render(host());
   await page.getByText('Volunteers without assignments · 1').click();
+
   await expect.element(page.getByText('Grace')).toBeVisible();
+
   await page.getByRole('table').getByRole('checkbox').click();
   await page.getByRole('button', { name: 'Rotate volunteers' }).click();
   await page.getByRole('checkbox', { name: 'Grace' }).click();
@@ -94,6 +96,7 @@ describe(OverviewHost, () => {
     const batch = vi.fn<OverviewActions['batch']>().mockResolvedValue('unavailable');
     const { refresh } = await reviewRotation(batch);
     await expectDenied();
+
     expect(refresh).toHaveBeenCalledOnce();
   });
 
@@ -113,12 +116,15 @@ describe(OverviewHost, () => {
       })
       .mockReturnValueOnce(assignment.promise);
     const { refresh, update } = await reviewRotation(batch);
+
     await expect.element(page.getByText('Availability conflict')).toBeVisible();
     await expect.element(page.getByText('Overlapping assignment')).toBeVisible();
+
     await page.getByRole('button', { name: 'Assign volunteers' }).click();
     await update();
     assignment.resolve('unavailable');
     await expectDenied();
+
     expect(refresh).toHaveBeenCalledOnce();
   });
 });

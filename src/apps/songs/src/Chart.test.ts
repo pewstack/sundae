@@ -12,6 +12,7 @@ import {
 describe(transposeChart, () => {
   it('moves slash bass notes and preserves chord qualities and words', () => {
     const source = '# Verse\n[G]Morning [D/F#]opens [Em7]every [Cadd9]door';
+
     expect(transposeChart(source, { from: 'G', to: 'A' })).toBe(
       '# Verse\n[A]Morning [E/G♯]opens [F♯m7]every [Dadd9]door',
     );
@@ -28,12 +29,14 @@ describe(transposeChart, () => {
 
   it('keeps the original spelling at the saved key', () => {
     const source = '[D/F#]Here [C/G]now';
+
     expect(transposeChart(source, { from: 'G', to: 'G' })).toBe(source);
   });
 
   it('updates key directives and protects comments, unknown directives and literal words', () => {
     const source =
       '{key: G}\r\n# [A] note\r\n{comment: [D]}\r\n{x_new: [C]}\r\n[Bridge] [D7sus4/F#]go\r\n{key: Am}';
+
     expect(transposeChart(source, { from: 'G', to: 'A' })).toBe(
       '{key: A}\r\n# [A] note\r\n{comment: [D]}\r\n{x_new: [C]}\r\n[Bridge] [E7sus4/G♯]go\r\n{key: Bm}',
     );
@@ -48,6 +51,7 @@ describe(transposeChart, () => {
     (kind) => {
       const block = `{start_of_${kind}}\nK:G\r\n[CEG]2 [G] [D]  \r{key: G}\n{end_of_${kind}}`;
       const source = `{key: G}\n[G]Morning\n${block}\r\n{key: D}\n[D]Night\n`;
+
       expect(transposeChart(source, { from: 'G', to: 'A' })).toBe(
         `{key: A}\n[A]Morning\n${block}\r\n{key: E}\n[E]Night\n`,
       );
@@ -58,6 +62,7 @@ describe(transposeChart, () => {
     const tab = '  {SOT: Intro}\r\n[D/F#]\r\n{eot}';
     const grid = '{start_of_grid}\n{meta: key G}\n[G]\n{eog}';
     const source = `${tab}\n{sov}\n[G]Morning\n{eov}\n${grid}\n{key: G}\n[D]Night`;
+
     expect(transposeChart(source, { from: 'G', to: 'A' })).toBe(
       `${tab}\n{sov}\n[A]Morning\n{eov}\n${grid}\n{key: A}\n[E]Night`,
     );
@@ -65,6 +70,7 @@ describe(transposeChart, () => {
 
   it('protects unterminated source through unrelated end directives', () => {
     const source = '{sog}\n[G]\n{eot}\n{key: G}\n[D]';
+
     expect(transposeChart(source, { from: 'G', to: 'A' })).toBe(source);
   });
 

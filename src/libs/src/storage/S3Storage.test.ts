@@ -38,14 +38,19 @@ describe(createS3Storage, () => {
       const chunks = Readable.from([Buffer.from('abc'), Buffer.from('def')]);
       const key = 'org/test/example/data';
       await storage.put({ key, body: { chunks, size: 6 } });
+
       expect(stored).toBe('abcdef');
       expect(length).toBe('6');
+
       const object = await storage.get(key, { start: 1, end: 3 });
+
       expect(range).toBe('bytes=1-3');
       expect(object?.size).toBe(3);
+
       if (!object) {
         throw new Error('Missing stored object');
       }
+
       await expect(text(object.body)).resolves.toBe('bcd');
     } finally {
       await server[Symbol.asyncDispose]();

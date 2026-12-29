@@ -123,6 +123,7 @@ describe(NewPlan, () => {
   it('starts the first plan with service defaults when neither source exists', async () => {
     await render(workspace({ load: blankDraft(service) }));
     await button('New plan').click();
+
     await expect.element(page.getByRole('radio', { name: 'Previous plan' })).toBeDisabled();
     await expect.element(page.getByRole('radio', { name: 'Template' })).toBeDisabled();
     await expect.element(page.getByRole('radio', { name: 'Blank plan' })).toBeChecked();
@@ -138,6 +139,7 @@ describe(NewPlan, () => {
     await page.getByLabelText('Plan title').fill('Edited');
     await button('Create plan').click();
     await button('Reload source').click();
+
     expect(load.mock.lastCall?.[0]).toMatchObject({
       refresh: true,
       source: { kind: 'previous', id: 'may' },
@@ -151,25 +153,32 @@ describe(NewPlan, () => {
     const navigate = vi.fn<(view: PlannerView) => void>();
     await render(workspace({ change, navigate }));
     await button('New plan').click();
+
     await expect.element(preview).toHaveTextContent('Fri, May 14 · 19:00');
     await expect.element(preview).toHaveTextContent('09:00 and 11:00');
     await expect.element(preview).toHaveTextContent('Main hall · America/New York');
     await expect.element(preview).toHaveTextContent('7 items');
     await expect.element(preview).toHaveTextContent('9 unassigned positions');
     await expect.element(preview).toHaveTextContent('No invitations will be sent.');
+
     await page.getByRole('combobox', { name: 'Copy from' }).selectOptions('april');
+
     await expect.element(page.getByLabelText('Plan title')).toHaveValue('Easter');
+
     await page.getByLabelText('Service date').fill('2027-05-23');
     await page.getByLabelText('Plan title').fill('At the well');
     await page.getByText(disclosure).click();
     await page.getByLabelText('Venue').fill('Chapel');
     await page.getByLabelText('Rehearsal', { exact: true }).fill('18:30');
     await page.getByLabelText('Start date').last().fill('2027-05-24');
+
     await expect.element(preview).toHaveTextContent('Fri, May 21 · 18:30');
     await expect.element(preview).toHaveTextContent('Mon, May 24 · 11:00');
     await expect.element(preview).toHaveTextContent('Chapel');
+
     await button('Create plan').click();
     const saved = change.mock.calls[0]?.[0];
+
     expect(saved).toMatchObject({
       type: 'plan',
       basis: { source: { kind: 'previous', id: 'april', version: 1 } },
@@ -193,15 +202,20 @@ describe(NewPlan, () => {
     await button('New plan').click();
     await page.getByLabelText('Plan title').fill('An evening service');
     await page.getByRole('radio', { name: 'Template' }).click();
+
     await expect.element(button('Create plan')).not.toBeInTheDocument();
+
     await page.getByRole('combobox', { name: 'Service type' }).selectOptions(evening.id);
+
     await expect.element(preview).toHaveTextContent('18:00');
+
     pending.resolve(
       await draft({
         serviceTypeId: service.id,
         source: { kind: 'template', id: 'family' },
       }),
     );
+
     await expect.element(page.getByRole('radio', { name: 'Blank plan' })).toBeChecked();
     await expect.element(preview).toHaveTextContent('Chapel');
     await expect.element(preview).toHaveTextContent('0 items');
@@ -219,15 +233,20 @@ describe(NewPlan, () => {
     await render(workspace({ repeat }));
     await button('New plan').click();
     await page.getByRole('radio', { name: 'Template' }).click();
+
     await expect.element(preview).toHaveTextContent('3 items');
+
     await page.getByRole('tab', { name: 'One date' }).click();
     await userEvent.keyboard('{ArrowRight}');
     await page.getByLabelText('Dates to review').fill('2');
     await button('Review dates').click();
+
     await expect.element(page.getByText('Already planned')).toBeVisible();
     await expect.element(preview).toHaveTextContent('Fri, May 21 · 19:00');
+
     await page.getByLabelText('Theme').fill('Grace');
     await button('Create plans').click();
+
     expect(repeat.mock.lastCall).toMatchObject([
       {
         first: '2027-05-16',

@@ -6,7 +6,7 @@ import { plannerSettingsTable as settings } from '../index';
 
 /**
  * Anchors date ranges in the church's zone while keeping each plan on its own local date.
- * @param options Church and optional reference instant.
+ * @param options - Church and optional reference instant.
  * @returns The local date and instant for an existing church.
  */
 export async function churchCalendar(options: { db: DbExecutor; churchId: string; now?: Date }) {

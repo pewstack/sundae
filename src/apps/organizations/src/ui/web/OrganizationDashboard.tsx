@@ -86,7 +86,7 @@ export function CreateOrganization(props: {
 
 /**
  * Which alert a refused save raises, once the slug field has had its say.
- * @param code Error code the save came back with.
+ * @param code - Error code the save came back with.
  * @returns The status the form shows.
  */
 const settingsStatus = (code: string | undefined) =>
@@ -95,9 +95,9 @@ const settingsStatus = (code: string | undefined) =>
 /**
  * What the slug field shows: a message the server sent back about this
  * particular slug, or the format rule the resolver caught.
- * @param options Field state.
- * @param options.error The field's error, if it has one.
- * @param options.format Translated message for a slug that breaks the format rule.
+ * @param options - Field state.
+ * @param options.error - The field's error, if it has one.
+ * @param options.format - Translated message for a slug that breaks the format rule.
  * @returns The message to show, or nothing when the field is fine.
  */
 const slugMessage = (options: {

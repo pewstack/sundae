@@ -134,6 +134,7 @@ async function editPlan() {
 
 describe('Dashboard navigation', () => {
   const push = vi.fn<() => void>();
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useRouter, { partial: true }).mockReturnValue({ push });
@@ -169,15 +170,20 @@ describe('Dashboard navigation', () => {
     const input = notes.element();
     verify.mockRejectedValue(new Error('Offline'));
     window.dispatchEvent(new Event('focus'));
+
     await expect.element(page.getByText(messages.Planner.disconnected)).toBeVisible();
     await expect.element(input).not.toBeVisible();
+
     await select();
     await button('Keep editing').click();
+
     expect(setActiveChurchAction).not.toHaveBeenCalled();
     expect(selectOrganizationAction).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
+
     await select();
     await button('Discard changes').click();
+
     await expect.poll(() => push.mock.calls).toStrictEqual([[path]]);
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBeTruthy();
   });
@@ -204,25 +210,34 @@ describe('Dashboard navigation', () => {
     history.replaceState({ router: 'current' }, '', '#edit');
     history.pushState(null, '', '#next');
     history.back();
+
     await expect.poll(() => window.location.hash).toBe('#edit');
+
     route.mockClear();
     const { notes } = await editPlan();
     const { length } = history;
     history.go(-2);
     await button('Keep editing').click();
+
     await expect.poll(() => window.location.hash).toBe('#edit');
     expect(history.state.router).toBe('current');
+
     history.forward();
     await button('Keep editing').click();
+
     await expect.poll(() => window.location.hash).toBe('#edit');
     await expect.element(notes).toHaveValue('Unsaved note');
     expect(route).not.toHaveBeenCalled();
+
     history.forward();
     await button('Discard changes').click();
+
     await expect.poll(() => window.location.hash).toBe('#next');
     expect(route).toHaveBeenCalledOnce();
     expect(history).toHaveLength(length);
+
     history.go(-3);
+
     await expect.poll(() => window.location.href).toBe(original);
   });
 });

@@ -69,7 +69,7 @@ Tailwind v4 utility classes. Reuse shared components. Responsive. No unnecessary
 
 ## Pages
 - Default export name ends with `Page`. Props alias (if reused) ends with `PageProps`.
-- Locale pages: `props: { params: Promise<{ locale: string }> }` → `await props.params` → `setRequestLocale(locale)`.
+- Locale pages read `locale` from `await props.params` only when the page needs it for something else (a redirect, a query, a bound action); the shell's request config resolves the active locale from `next/root-params`, so pages never call `setRequestLocale`.
 - Escape glob chars in shell commands for Next.js paths.
 - Dashboard pages (sit behind auth); define meta once in layout, not in each page.
 

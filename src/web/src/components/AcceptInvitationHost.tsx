@@ -5,8 +5,8 @@ import { authClient, selectJoinedOrganization } from '@/libs/AuthClient';
 
 /**
  * Feeds the organizations app this client's invitation call.
- * @param props Component props.
- * @param props.invitationId Invitation the page was opened for.
+ * @param props - Component props.
+ * @param props.invitationId - Invitation the page was opened for.
  * @returns The invitation form, wired to this client.
  */
 export const AcceptInvitationHost = (props: { invitationId: string }) => (
