@@ -73,12 +73,14 @@ describe(writeMetadata, () => {
   it('changes existing metadata without inserting headers or replacing later key changes', () => {
     const chart = '{t: Dawn}\n{key: G}\n{custom: a}\n[G]Sing\n{key: A}';
     const updated = writeMetadata({ chart, song: { title: 'Light', key: 'D', artist: 'Sam' } });
+
     expect(updated.source).toBe('{t: Light}\n{key: D}\n{custom: a}\n[G]Sing\n{key: A}');
   });
 
   it('replaces all writer roles when the combined credit changes', () => {
     const chart = '{writer: Jo}\r\n{meta: author Sam}\r\n{c: Slow}\r\n{lyricist: Anne}\r\n[G]Sing';
     const changed = writeMetadata({ chart, song: { writer: 'Jo' }, edited: true }).source;
+
     expect(changed).toBe('{writer: Jo}\r\n{c: Slow}\r\n[G]Sing');
     expect(chartMetadata(changed).fields.writer).toBe('Jo');
     expect(writeMetadata({ chart, song: { writer: '' }, edited: true }).source).toBe(
@@ -89,6 +91,7 @@ describe(writeMetadata, () => {
   it('lets an explicit edit replace a credit too long to prefill', () => {
     const chart = `{copyright: ${'c'.repeat(maxCreditsLength + 1)}}\n[G]Sing`;
     const updated = writeMetadata({ chart, song: { credits: 'New credit' }, edited: true });
+
     expect(updated.source).toBe('{copyright: New credit}\n[G]Sing');
   });
 });
@@ -110,12 +113,14 @@ describe(exportChordPro, () => {
       '[G]Sing',
     ].join('\n');
     const imported = finishedEdit(importChart(initial, chart));
+
     expect(imported).toMatchObject({ artist: '', writer: '', credits: '', meter: '4/4' });
     expect(exportChordPro(imported)).toContain(chart);
   });
 
   it('exports only the updated writers after a shared credit changes', () => {
     const edited = exportChordPro({ ...song, writer: 'Sam' });
+
     expect(chartMetadata(edited).fields.writer).toBe('Sam');
     expect(edited).toBe(source.replace('{composer: Joël}\r\n{lyricist: Anne}', '{composer: Sam}'));
   });
@@ -127,6 +132,7 @@ describe(exportChordPro, () => {
       key: 'E' as const,
       chart: `${source.replace('mière', 'ne')}{key: A}`,
     };
+
     expect(exportChordPro(edited)).toBe(
       `${source
         .replace('Aube', 'Soir')

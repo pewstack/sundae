@@ -17,7 +17,7 @@ import { sundaeConfig } from '../../sundae.config';
  * and whatever optional apps this deployment offers — against an already
  * open runtime. Used by both `scripts/seed.ts` and `scripts/demo-reset.ts`,
  * so both commands build the exact same data.
- * @param runtime The database, logger and storage to seed into.
+ * @param runtime - The database, logger and storage to seed into.
  * @returns Each seeder's output, keyed by app id.
  */
 export const seedScenario = async (runtime: AppRuntime) => {

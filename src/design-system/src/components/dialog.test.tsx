@@ -30,9 +30,12 @@ describe(Dialog, () => {
 
     const trigger = page.getByRole('button', { name: 'Edit service' });
     await trigger.click();
+
     await expect.element(page.getByRole('dialog', { name: 'Service details' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(trigger).toHaveFocus();
   });
 });

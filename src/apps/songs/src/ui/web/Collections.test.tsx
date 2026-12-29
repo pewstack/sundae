@@ -53,7 +53,9 @@ describe(SongsWorkspace, () => {
       canEdit: true,
       snapshot: { ...snapshot, collections: [{ ...original, version: 2, isPublic: false }] },
     });
+
     await expect.element(page.getByText('Sunday · Private')).toBeInTheDocument();
+
     await dialog.getByRole('button', { name: 'Save changes' }).click();
 
     expect(actions.change).toHaveBeenCalledWith(
@@ -64,6 +66,7 @@ describe(SongsWorkspace, () => {
 
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'Edit collection' }).click();
+
     await expect.element(dialog.getByRole('radio', { name: 'Private' })).toBeChecked();
   });
 });

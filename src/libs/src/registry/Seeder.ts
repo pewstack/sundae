@@ -32,28 +32,28 @@ export type Seeder<TOutput = unknown> = {
  * guard against that list drifting out of sync rather than the thing
  * deciding it: a missing entry means two seeders were registered out of
  * dependency order, or the dependency was skipped.
- * @param ids Accumulated output so far.
- * @param appId App whose output to read.
+ * @param ids - Accumulated output so far.
+ * @param appId - App whose output to read.
  * @returns The output that app's seeder returned.
  * @throws {Error} When the app has not seeded yet.
  */
-// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- The caller names the type; nothing in the signature could narrow it instead.
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- TOutput is instantiated explicitly at each call site (e.g. requireSeed<ChurchesSeed>(ids, 'churches')) to type a prior seeder's trusted output.
 export const requireSeed = <TOutput>(ids: Record<string, unknown>, appId: string): TOutput => {
   if (!(appId in ids)) {
     throw new Error(`Seeder for "${appId}" must run before reading its output`);
   }
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The one, documented cast seeders use to read another seeder's output.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Trusted output from an earlier seeder in this same run, not external input.
   return ids[appId] as TOutput;
 };
 
 /**
  * Runs seeders in dependency order, skipping any app this deployment does not
  * offer and threading each seeder's output to the ones that follow.
- * @param options Runner settings.
- * @param options.runtime Platform services passed to every seeder.
- * @param options.catalog Apps this deployment offers.
- * @param options.seeders Seeders to run, in dependency order.
+ * @param options - Runner settings.
+ * @param options.runtime - Platform services passed to every seeder.
+ * @param options.catalog - Apps this deployment offers.
+ * @param options.seeders - Seeders to run, in dependency order.
  * @returns Every seeder's output, keyed by its `appId`. A skipped app is absent.
  */
 export const runSeeders = async (options: {

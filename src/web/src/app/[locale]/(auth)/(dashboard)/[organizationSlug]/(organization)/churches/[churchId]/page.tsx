@@ -1,6 +1,6 @@
 import { ChurchDetails } from '@sundae/app-churches/ui/web';
 import { allows } from '@sundae/libs/registry';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { churchesSection } from '@/libs/AppMenus';
 import { appCatalog } from '@/libs/Apps';
 import { setChurchAppAction } from '@/libs/ChurchActions';
@@ -15,8 +15,6 @@ export default async function ChurchDetailsPage(props: {
 }) {
   const params = await props.params;
   const { locale, churchId } = params;
-  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
-  setRequestLocale(locale);
   const { organizationRoot, organizationId } = await getWorkspace(params);
   const listPath = organizationPath(organizationRoot, churchesSection.path);
   if (!organizationId) {

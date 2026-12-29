@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import Image from 'next/image';
 import { Link } from '@/libs/I18nNavigation';
 import sentryLogo from '@/public/assets/images/sentry-dark.png';
@@ -13,10 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function PortfolioPage(props: { params: Promise<{ locale: string }> }) {
-  const { locale } = await props.params;
-  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
-  setRequestLocale(locale);
+export default async function PortfolioPage() {
   const t = await getTranslations('Portfolio');
 
   return (

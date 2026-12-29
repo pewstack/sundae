@@ -55,9 +55,9 @@ function afterChange(query: SongsQuery, change: SongsChange): SongsChangeQuery {
 
 /**
  * Keeps one account and church in memory until the host switches workspaces.
- * @param actions Authenticated operations for the current church.
- * @param query Requested library page or rehearsal.
- * @param activity Reports when an editor or overlay is open, if the host tracks one.
+ * @param actions - Authenticated operations for the current church.
+ * @param query - Requested library page or rehearsal.
+ * @param activity - Reports when an editor or overlay is open, if the host tracks one.
  * @returns The latest snapshot and controls for saving or refreshing it.
  */
 export function useSongsSnapshot(

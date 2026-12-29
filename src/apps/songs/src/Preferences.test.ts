@@ -12,6 +12,7 @@ describe(applyPreference, () => {
       { ...defaultPreferences, favorites: ['dawn'] },
       { setting: 'chords', value: false },
     );
+
     expect(chords).toStrictEqual({ chords: false, large: false, capos: {}, favorites: ['dawn'] });
     expect(applyPreference(chords, { setting: 'capo', id: 'acoustic', value: 2 })).toMatchObject({
       capos: { acoustic: 2 },
@@ -24,6 +25,7 @@ describe(applyPreference, () => {
     for (let index = 0; index <= maxFavorites; index += 1) {
       preferences = applyPreference(preferences, favorite(`song-${index}`));
     }
+
     expect(preferences.favorites).toHaveLength(maxFavorites);
     expect(preferences.favorites?.[0]).toBe('song-1');
     expect(preferences.favorites?.at(-1)).toBe(`song-${maxFavorites}`);
@@ -42,9 +44,12 @@ describe(applyPreference, () => {
         value: 2,
       });
     }
+
     expect(Object.keys(preferences.capos)).toHaveLength(maxCapos);
     expect(preferences.capos.dawn).toBeUndefined();
+
     preferences = applyPreference(preferences, { setting: 'capo', id: 'dawn', value: 4 });
+
     expect(preferences.capos.dawn).toBe(4);
     expect(Object.keys(preferences.capos)).toHaveLength(maxCapos);
   });

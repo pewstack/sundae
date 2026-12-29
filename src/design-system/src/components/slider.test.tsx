@@ -12,6 +12,7 @@ describe(Slider, () => {
       </Field>,
     );
     const slider = page.getByRole('slider', { name: 'Volume' });
+
     await expect.element(slider).toHaveAttribute('aria-invalid', 'true');
     await expect.element(slider).toHaveAccessibleDescription('Lower the volume.');
   });
@@ -21,12 +22,19 @@ describe(Slider, () => {
     const slider = page.getByRole('slider', { name: 'Volume' });
 
     await userEvent.tab();
+
     await expect.element(slider).toHaveFocus();
+
     await userEvent.keyboard('{ArrowRight}');
+
     await expect.element(slider).toHaveAttribute('aria-valuenow', '45');
+
     await userEvent.keyboard('{End}');
+
     await expect.element(slider).toHaveAttribute('aria-valuenow', '60');
+
     await userEvent.keyboard('{Home}');
+
     await expect.element(slider).toHaveAttribute('aria-valuenow', '0');
   });
 });

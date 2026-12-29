@@ -3,7 +3,7 @@ import { directive } from './ChordPro';
 
 /**
  * Normalizes text so a search ignores case, accents, ligatures and punctuation.
- * @param value Lyrics, credits or a query as the musician typed it.
+ * @param value - Lyrics, credits or a query as the musician typed it.
  * @returns The folded form used for every comparison and for stored search text.
  */
 function fold(value: string) {
@@ -98,7 +98,7 @@ type Searchable = { title: string; writer: string; chart: string; artist?: strin
 /**
  * Describes one revision the way Postgres stores it for searching. Holds exactly the
  * fields `findSongs` matches, one per line, so neither finds what the other misses.
- * @param song Credits and chart of the published revision.
+ * @param song - Credits and chart of the published revision.
  * @returns Folded credits and lyrics, one field per line.
  */
 export function searchText(song: Searchable) {
@@ -115,8 +115,8 @@ export function searchNeedle(query: string) {
 
 /**
  * Describes why each arrangement matched the query.
- * @param songs Credits and charts of the arrangements to describe.
- * @param query The search text as the musician typed it.
+ * @param songs - Credits and charts of the arrangements to describe.
+ * @param query - The search text as the musician typed it.
  * @returns Each matching arrangement with the lyric, artist or writer to show.
  */
 export function findSongs<T extends Searchable>(songs: T[], query: string) {

@@ -29,7 +29,7 @@ type AppMenu<TransKey extends string> = {
 
 /**
  * Normalizes a destination for links, duplicate detection and active menu state.
- * @param path Path relative to the locale root.
+ * @param path - Path relative to the locale root.
  * @returns The path without trailing slashes, preserving the root slash.
  */
 export const normalizeAppPath = (path: string) => {
@@ -74,9 +74,9 @@ const checkDestinations = <TransKey extends string>(
 
 /**
  * Builds the menus a client declares and leaves access decisions to each request.
- * @param options Navigation settings.
- * @param options.apps Every installed app, whether or not a deployment runs it.
- * @param options.menus Destinations this client mounts, keyed by the app hosting the menu.
+ * @param options - Navigation settings.
+ * @param options.apps - Every installed app, whether or not a deployment runs it.
+ * @param options.menus - Destinations this client mounts, keyed by the app hosting the menu.
  * @returns A resolver for the current user's view of an app's menu.
  * @throws {Error} When a menu names an unknown app, an undeclared permission or a duplicate destination.
  */

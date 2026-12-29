@@ -37,8 +37,8 @@ export function workspaceRoot(organizationSlug: string, churchSlug?: string) {
 
 /**
  * Mounts an app destination inside the active church, leaving setup links unscoped.
- * @param root Verified church path, or null before a church is selected.
- * @param path Destination from the app manifest.
+ * @param root - Verified church path, or null before a church is selected.
+ * @param path - Destination from the app manifest.
  * @returns A locale-independent church URL.
  */
 export function churchPath(root: string | null, path: string) {
@@ -47,8 +47,8 @@ export function churchPath(root: string | null, path: string) {
 
 /**
  * Mounts a settings destination on the organization, outside every church.
- * @param root Verified organization path, or null before setup.
- * @param path Destination from the organization menu.
+ * @param root - Verified organization path, or null before setup.
+ * @param path - Destination from the organization menu.
  * @returns A locale-independent settings URL.
  */
 export function organizationPath(root: string | null, path: string) {
@@ -60,11 +60,11 @@ export function organizationPath(root: string | null, path: string) {
 
 /**
  * Chooses a destination within the user's sole organization without saving a preference.
- * @param options Accessible workspace and the requested destination.
- * @param options.organizationSlug Slug of the only organization.
- * @param options.churches Churches the user can open in that organization.
- * @param options.savedChurchId Last selected church in this organization.
- * @param options.section Settings destination selected from the setup or account menu.
+ * @param options - Accessible workspace and the requested destination.
+ * @param options.organizationSlug - Slug of the only organization.
+ * @param options.churches - Churches the user can open in that organization.
+ * @param options.savedChurchId - Last selected church in this organization.
+ * @param options.section - Settings destination selected from the setup or account menu.
  * @returns The scoped path or the church list when the user has a choice to make.
  */
 export function singleOrganizationLanding(options: {
@@ -97,7 +97,7 @@ export function isDashboardPath(path: string) {
 
 /**
  * Accepts only local workspace destinations supplied by the sign-in flow.
- * @param path Untrusted return path.
+ * @param path - Untrusted return path.
  * @returns A workspace link, defaulting to the signed-in entrance.
  */
 export function dashboardReturnTo(path: unknown) {

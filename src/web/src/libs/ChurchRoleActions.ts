@@ -13,8 +13,8 @@ import { db } from '@/libs/DB';
  *
  * Saving the `member` role is how a church decides what a plain member may
  * do; `admin` is refused, since an administrator holds everything.
- * @param target Church and organization shown in settings.
- * @param input Role name and the permissions it carries.
+ * @param target - Church and organization shown in settings.
+ * @param input - Role name and the permissions it carries.
  * @throws {Error} When the role may not be managed, or the name is built in and fixed.
  */
 export const saveChurchRoleAction = async (
@@ -31,8 +31,8 @@ export const saveChurchRoleAction = async (
 
 /**
  * Deletes a custom church role, moving whoever held it back to `member`.
- * @param target Church and organization shown in settings.
- * @param name Role to delete.
+ * @param target - Church and organization shown in settings.
+ * @param name - Role to delete.
  * @throws {Error} When the role may not be managed, or the name is built in.
  */
 export const deleteChurchRoleAction = async (target: ChurchTarget, name: string) => {

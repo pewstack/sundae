@@ -40,11 +40,14 @@ describe(Table, () => {
 
     const table = page.getByRole('table', { name: 'Song list' });
     const duration = table.getByRole('columnheader', { name: 'Duration' });
+
     await expect.element(duration).toHaveAttribute('scope', 'col');
     await expect.element(duration).toHaveClass('text-end');
     await expect.element(duration).not.toHaveClass('text-start');
     await expect.element(table.getByRole('rowheader', { name: 'By the river' })).toBeVisible();
+
     const total = table.getByRole('cell', { name: '1 song' });
+
     await expect.element(total).toHaveAttribute('colspan', '2');
   });
 
@@ -64,8 +67,11 @@ describe(Table, () => {
 
     const checkbox = page.getByRole('checkbox', { name: 'Select Amelia' });
     await userEvent.tab();
+
     await expect.element(checkbox).toHaveFocus();
+
     await userEvent.keyboard(' ');
+
     await expect.element(checkbox).not.toBeChecked();
   });
 });

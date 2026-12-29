@@ -68,7 +68,7 @@ export function placeChord(options: { line: string; at: number; symbol: string; 
 
 /**
  * Preserves chord anchors on the unchanged parts of a lyric.
- * @param options Original line, new text and caret after the change.
+ * @param options - Original line, new text and caret after the change.
  * @returns The updated line with its inline chords.
  */
 export function changeLyric(options: { line: string; value: string; caret: number }) {
@@ -93,8 +93,8 @@ export function changeLyric(options: { line: string; value: string; caret: numbe
 
 /**
  * Keeps a chord over the word that follows the cursor.
- * @param line The chart line including chords.
- * @param at The cursor offset in the lyrics.
+ * @param line - The chart line including chords.
+ * @param at - The cursor offset in the lyrics.
  * @returns The two chart lines on either side of the cursor.
  */
 export function splitLine(line: string, at: number) {
@@ -124,8 +124,8 @@ export function pasteLines(options: { line: string; start: number; end: number; 
 
 /**
  * Replaces the editable rows while retaining cues, directives and chord-only lines.
- * @param lines Original section body.
- * @param inserted Pasted or typed rows, including any new chord positions.
+ * @param lines - Original section body.
+ * @param inserted - Pasted or typed rows, including any new chord positions.
  * @returns The updated section body.
  */
 export function replaceLyrics(lines: string[], inserted: string[]) {

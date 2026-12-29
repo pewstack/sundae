@@ -36,9 +36,9 @@ const NavigationContext = createContext<AppNavigation | null>(null);
  * Lends a client's navigation to everything below it. Mount it once, at the
  * root of the locale segment, from a client component that calls the routing
  * hooks itself.
- * @param props Provider props.
- * @param props.navigation The client's link component, current path and router.
- * @param props.children The tree that may navigate.
+ * @param props - Provider props.
+ * @param props.navigation - The client's link component, current path and router.
+ * @param props.children - The tree that may navigate.
  * @returns The children, with navigation available to them.
  */
 export const NavigationProvider = (props: {

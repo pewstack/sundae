@@ -1,5 +1,4 @@
 import { churchMemberPreviews } from '@sundae/app-churches/queries';
-import { setRequestLocale } from 'next-intl/server';
 import { ChurchDashboardHost } from '@/components/ChurchDashboardHost';
 import { getChurches } from '@/libs/ActiveChurch';
 import { churchesSection } from '@/libs/AppMenus';
@@ -13,8 +12,6 @@ import { organizationPermissions } from '@/libs/OrganizationPermissions';
 export default async function ChurchesPage(props: { params: Promise<DashboardParams> }) {
   const params = await props.params;
   const { locale } = params;
-  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
-  setRequestLocale(locale);
   const {
     organizationRoot,
     organizationId,

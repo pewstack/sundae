@@ -17,8 +17,11 @@ describe(keepScreenAwake, () => {
   it('releases the screen without a warning after a deliberate exit', async () => {
     const { lock, controller, options } = fixture();
     await keepScreenAwake(options);
+
     expect(lock.release).not.toHaveBeenCalled();
+
     controller.abort();
+
     expect(lock.release).toHaveBeenCalledOnce();
     expect(options.onLost).not.toHaveBeenCalled();
   });
@@ -28,6 +31,7 @@ describe(keepScreenAwake, () => {
     const pending = keepScreenAwake(options);
     controller.abort();
     await pending;
+
     expect(lock.release).toHaveBeenCalledOnce();
     expect(options.onLost).not.toHaveBeenCalled();
   });
@@ -38,6 +42,7 @@ describe(keepScreenAwake, () => {
     lock.released = true;
     lock.dispatchEvent(new Event('release'));
     controller.abort();
+
     expect(lock.release).not.toHaveBeenCalled();
     expect(options.onLost).toHaveBeenCalledOnce();
   });
@@ -46,6 +51,7 @@ describe(keepScreenAwake, () => {
     const { options } = fixture();
     options.request.mockRejectedValue(new Error('Denied'));
     await keepScreenAwake(options);
+
     expect(options.onLost).toHaveBeenCalledOnce();
   });
 });

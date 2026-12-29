@@ -32,14 +32,20 @@ describe(RadioGroup, () => {
     }
 
     expect(new FormData(form).has('notify')).toBeFalsy();
+
     await page.getByRole('radio', { name: 'Team' }).click();
     const everyone = page.getByRole('radio', { name: 'Everyone' });
     // Radix selects on focus while the arrow key is held.
     await userEvent.keyboard('{ArrowDown>}');
+
     await expect.element(everyone).toHaveFocus();
+
     await userEvent.keyboard('{/ArrowDown}');
+
     await expect.element(everyone).toBeChecked();
+
     await page.getByText('Notify').click();
+
     await expect.element(page.getByRole('checkbox', { name: 'Notify' })).toBeChecked();
     expect(Object.fromEntries(new FormData(form))).toStrictEqual({ audience: 'all', notify: 'on' });
   });

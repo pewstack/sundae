@@ -9,7 +9,7 @@ import { churchMemberTable } from '../schema/ChurchMember';
 
 /**
  * Applies the direct and inherited membership rules of resolveChurchRole inside a query.
- * @param options Church, account ID or owner column, and whether to require an admin.
+ * @param options - Church, account ID or owner column, and whether to require an admin.
  * @returns A membership predicate for the current statement.
  */
 export function hasChurchAccess(options: {

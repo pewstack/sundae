@@ -48,6 +48,7 @@ describe(editSections, () => {
     it('keeps directives before the chorus and its repeat when moving the verse', () => {
       const repeat = '\n{x_repeat: Twice}\n{chorus}';
       const moved = apply(source + repeat, { type: 'move', index: 0, to: 2 });
+
       expect(moved).toBe([header, change, chorus + repeat, verse].join('\n'));
       expect(score(moved).sections[1]?.repeatOf).toBe(0);
     });
@@ -56,6 +57,7 @@ describe(editSections, () => {
       const bridge = '{sob}\nStay\n{eob}';
       const gap = '\n#note\n{x_custom: Solo}';
       const chart = [header, verse, gap, bridge, change, chorus, '{chorus}'].join('\n');
+
       expect(apply(chart, { type: 'delete', index: 1 })).toBe(
         [header, verse, gap, change, chorus, '{chorus}'].join('\n'),
       );
@@ -64,6 +66,7 @@ describe(editSections, () => {
     it('preserves trailing directives and CRLF endings across edits to the final section', () => {
       const footer = '{x_end: Fine}\n\n';
       const chart = (body: string) => `${body}\n${footer}`.replaceAll('\n', '\r\n');
+
       expect(apply(chart(source), { type: 'delete', index: 1 })).toBe(
         chart([header, verse, change].join('\n')),
       );
@@ -83,12 +86,14 @@ describe(editSections, () => {
         blocked: 'Final A',
       });
     }
+
     expect(writeStructure(chart)).toBe(dawn);
   });
 
   it('rejects moving, deleting or copying a definition that would change a repeat', () => {
     const { sections } = score(dawn);
     const blocked = { blocked: 'Final A' };
+
     expect(editSections(sections, { type: 'move', index: 2, to: 1 })).toStrictEqual(blocked);
     expect(editSections(sections, { type: 'move', index: 0, to: 2 })).toStrictEqual(blocked);
     expect(editSections(sections, { type: 'delete', index: 0 })).toStrictEqual(blocked);
@@ -98,6 +103,7 @@ describe(editSections, () => {
   it('distinguishes identical definitions when deleting the second chorus', () => {
     const chorus = '{soc}\nOne\n{eoc}\n';
     const { sections } = score(`${chorus}${chorus}{chorus}`);
+
     expect(editSections(sections, { type: 'delete', index: 1 })).toStrictEqual({
       blocked: 'Chorus',
     });
@@ -107,6 +113,7 @@ describe(editSections, () => {
     const source = `${dawn.replace('{t: Dawn}', '{sov}\nIntro\n{eov}')}\n{chorus}`;
     const { sections } = score(source);
     const moved = editSections(sections, { type: 'move', index: 0, to: 4 });
+
     expect(moved).toMatchObject({
       active: 4,
       sections: [
@@ -123,6 +130,7 @@ describe(editSections, () => {
 
   it('rejects changing the source to a bridge or an intervening verse to a chorus', () => {
     const { sections } = score('{soc}\nOne\n{eoc}\n{sov}\nTwo\n{eov}\n{chorus}');
+
     expect(
       editSections(sections, {
         type: 'rename',
@@ -146,6 +154,7 @@ describe(editSections, () => {
       index: 0,
       replacement: createSection('chorus', 'New name'),
     });
+
     expect(chartSections(renamed).map(({ title, lines }) => [title, ...lines])).toStrictEqual([
       ['New name', 'One'],
       ['New name', 'One'],
@@ -159,18 +168,24 @@ describe(editSections, () => {
     const repeat = '{chorus: label="Final A"}';
     const source = [verse, chorus, repeat].join('\r\n');
     const moved = apply(source, { type: 'move', index: 0, to: 1 });
+
     expect(moved).toBe([chorus, verse, repeat].join('\r\n'));
+
     const doubled = apply(moved, { type: 'duplicate', index: 2 });
+
     expect(doubled).toBe([chorus, verse, repeat, repeat].join('\r\n'));
     expect(apply(doubled, { type: 'delete', index: 2 })).toBe(moved);
   });
 
   it('links an imported orphan only when the repeat itself moves after a chorus', () => {
     const source = '{chorus: Final A}\n{soc: A}\nOne\n{eoc}';
+
     expect(editSections(score(source).sections, { type: 'move', index: 1, to: 0 })).toStrictEqual({
       blocked: 'Final A',
     });
+
     const moved = apply(source, { type: 'move', index: 0, to: 1 });
+
     expect(chartSections(moved).at(-1)?.lines).toStrictEqual(['One']);
   });
 });

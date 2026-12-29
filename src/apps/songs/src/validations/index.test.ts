@@ -27,6 +27,7 @@ describe('Songs changes', () => {
       type: 'publish',
       song: { ...song, authorId: 'other', publishedBy: 'Someone', archived: true },
     });
+
     expect(data).toStrictEqual({ type: 'publish', song });
   });
 
@@ -51,6 +52,7 @@ describe('Songs changes', () => {
 
   it('defaults to private and ignores caller-supplied collection ownership', () => {
     const collection = { id, title: 'Friday', version: 0, entries: [] };
+
     expect(
       songsChangeSchema.parse({
         type: 'collection',
@@ -67,6 +69,7 @@ describe('Songs changes', () => {
 
   it('accepts only a collection ID and an existing version for ownership claims', () => {
     const claim = { type: 'claimCollection', collectionId: id, version: 1 };
+
     expect(
       songsChangeSchema.parse({ ...claim, ownerId: 'other', isPublic: false, canClaim: true }),
     ).toStrictEqual(claim);
@@ -81,6 +84,7 @@ describe('Songs changes', () => {
       version: 1,
       revisionId: crypto.randomUUID(),
     };
+
     expect(songsChangeSchema.parse({ ...append, entries: [], key: 'G' })).toStrictEqual(append);
     expect(songsChangeSchema.safeParse({ ...append, version: 0 }).success).toBeFalsy();
     expect(songsChangeSchema.safeParse({ ...append, revisionId: 'bad' }).success).toBeFalsy();
@@ -94,8 +98,11 @@ describe('Songs changes', () => {
       title: 'Friday',
       entries: [entry, entry],
     };
+
     expect(songsChangeSchema.safeParse({ type: 'collection', collection }).success).toBeFalsy();
+
     collection.entries[1] = { ...entry, id: crypto.randomUUID() };
+
     expect(songsChangeSchema.safeParse({ type: 'collection', collection }).success).toBeTruthy();
   });
 

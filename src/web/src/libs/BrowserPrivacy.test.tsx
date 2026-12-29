@@ -27,6 +27,7 @@ describe('Browser privacy', () => {
   it('keeps public interactions and non-DOM breadcrumbs', () => {
     const button = document.createElement('button');
     const navigation = { category: 'navigation' };
+
     expect(browserPrivacy.beforeBreadcrumb(click, { event: button })).toBe(click);
     expect(browserPrivacy.beforeBreadcrumb(navigation)).toBe(navigation);
   });
@@ -39,6 +40,7 @@ describe('Browser privacy', () => {
         name: selector,
         attributes: { 'sentry.op': op },
       });
+
       expect(result.name).toBe(op);
     },
   );
@@ -56,6 +58,7 @@ describe('Browser privacy', () => {
         'cls.source.2': 'p[title="Written by Alex"]',
       },
     });
+
     expect(result.name).toBe('/songs');
     expect(result.attributes).toStrictEqual({ 'sentry.op': 'pageload', 'lcp.size': 100 });
   });

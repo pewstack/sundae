@@ -11,7 +11,7 @@ import {
 
 /**
  * Rechecks the displayed revision without fetching the chart or changing the rehearsal.
- * @param options Verified church access and the untrusted chart selection.
+ * @param options - Verified church access and the untrusted chart selection.
  * @returns Whether the user can still open this library revision or exact collection entry.
  */
 export async function canReadChart(options: {

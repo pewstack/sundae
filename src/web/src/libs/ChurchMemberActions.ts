@@ -13,8 +13,8 @@ import { db } from '@/libs/DB';
 
 /**
  * Adds an organization member to a church, granting its default role.
- * @param target Church and organization shown in settings.
- * @param memberId Organization membership identifier to add.
+ * @param target - Church and organization shown in settings.
+ * @param memberId - Organization membership identifier to add.
  */
 export const addChurchMemberAction = async (target: ChurchTarget, memberId: string) => {
   const church = await requireChurchWrite(target, 'churches.members');
@@ -32,8 +32,8 @@ export const addChurchMemberAction = async (target: ChurchTarget, memberId: stri
 
 /**
  * Removes a member's direct membership in the church.
- * @param target Church and organization shown in settings.
- * @param memberId Organization membership identifier to remove.
+ * @param target - Church and organization shown in settings.
+ * @param memberId - Organization membership identifier to remove.
  */
 export const removeChurchMemberAction = async (target: ChurchTarget, memberId: string) => {
   const church = await requireChurchWrite(target, 'churches.members');
@@ -51,10 +51,10 @@ export const removeChurchMemberAction = async (target: ChurchTarget, memberId: s
 
 /**
  * Changes the role a member holds in the church.
- * @param target Church and organization shown in settings.
- * @param input Membership and role to grant.
- * @param input.memberId Organization membership identifier to change.
- * @param input.role Built-in or custom church role to grant.
+ * @param target - Church and organization shown in settings.
+ * @param input - Membership and role to grant.
+ * @param input.memberId - Organization membership identifier to change.
+ * @param input.role - Built-in or custom church role to grant.
  */
 export const changeChurchMemberRoleAction = async (
   target: ChurchTarget,

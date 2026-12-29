@@ -19,12 +19,14 @@ const friday: Collection = {
 describe(createCollection, () => {
   it('creates a private collection by default', () => {
     const collection = createCollection({ title: 'Morning' });
+
     expect(collection).toMatchObject({ isPublic: false, isOwner: true, entries: [] });
     expect(collection.id).not.toBe(createCollection({ title: 'Morning' }).id);
   });
 
   it('duplicates a collection with new occurrence IDs and the rehearsed revisions and keys', () => {
     const copy = createCollection({ title: 'Saturday', original: friday });
+
     expect(copy).toMatchObject({
       title: 'Saturday',
       isPublic: false,
@@ -36,12 +38,14 @@ describe(createCollection, () => {
         { key: 'A', revisionId: 'published' },
       ],
     });
+
     const ids = [
       friday.id,
       copy.id,
       ...friday.entries.map((entry) => entry.id),
       ...copy.entries.map((entry) => entry.id),
     ];
+
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
@@ -53,6 +57,7 @@ describe(changeEntry, () => {
       type: 'version',
       revision: { revisionId: 'updated', key: 'D' },
     });
+
     expect(changed.entries).toStrictEqual([
       friday.entries[0],
       { id: 'second', key: 'A', revisionId: 'updated' },
@@ -67,12 +72,14 @@ describe(changeEntry, () => {
       type: 'version',
       revision: { revisionId: 'minor', key: 'Dm' },
     });
+
     expect(changed.entries[1]?.key).toBe('Dm');
   });
 
   it('repeats the chosen version immediately after its original', () => {
     const changed = changeEntry(friday, { id: 'first', type: 'repeat' });
     const [, duplicate] = changed.entries;
+
     expect(duplicate).toMatchObject({ key: 'G', revisionId: 'published' });
     expect(duplicate?.id).not.toBe('first');
     expect(changed.entries[2]).toStrictEqual(friday.entries[1]);
@@ -81,6 +88,7 @@ describe(changeEntry, () => {
 
   it('moves and removes individual appearances without changing their identities', () => {
     const moved = changeEntry(friday, { id: 'first', type: 'down' });
+
     expect(moved.entries).toStrictEqual(friday.entries.toReversed());
     expect(changeEntry(moved, { id: 'first', type: 'up' })).toStrictEqual(friday);
     expect(changeEntry(moved, { id: 'first', type: 'remove' }).entries).toStrictEqual([
@@ -103,6 +111,7 @@ describe(changeEntry, () => {
         revisionId: 'same',
       })),
     };
+
     expect(changeEntry(full, { id: '1', type: 'repeat' })).toBe(full);
   });
 });

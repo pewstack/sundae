@@ -14,12 +14,19 @@ describe(usePrivateSearch, () => {
     await act(() => {
       result.current.navigate({ url: window.location.href, search: 'unreleased verse' });
     });
+
     expect(result.current.search).toBe('unreleased verse');
+
     await rerender('guest.north');
+
     expect(result.current.search).toBe('');
+
     await rerender('owner.south');
+
     expect(result.current.search).toBe('');
+
     await rerender('owner.north');
+
     expect(result.current.search).toBe('unreleased verse');
   });
 });

@@ -15,11 +15,11 @@ import { AuthField } from './AuthField';
 
 /**
  * Signs a visitor in.
- * @param props Component props.
- * @param props.allowSignup Whether this visitor may create an account.
- * @param props.returnTo Dashboard link to open after authentication.
- * @param props.invitation The invitation the visitor arrived with, when there is one.
- * @param props.showSampleCredentials Shows the demo accounts and their password, for a public demo deployment.
+ * @param props - Component props.
+ * @param props.allowSignup - Whether this visitor may create an account.
+ * @param props.returnTo - Dashboard link to open after authentication.
+ * @param props.invitation - The invitation the visitor arrived with, when there is one.
+ * @param props.showSampleCredentials - Shows the demo accounts and their password, for a public demo deployment.
  * @returns The sign-in form, with a link to sign up when the visitor may create an account.
  */
 export const SignInForm = (props: {

@@ -119,7 +119,9 @@ async function overlapFavoriteRemovals() {
     await result.current.savePreferences({ setting: 'favorite', songId: 'dawn', value: false });
   });
   await runTimers();
+
   expect(actions.read).toHaveBeenCalledTimes(2);
+
   await act(() => {
     void result.current.savePreferences({ setting: 'favorite', songId: 'dusk', value: false });
   });
@@ -127,7 +129,9 @@ async function overlapFavoriteRemovals() {
     refresh.resolve(favoriteSongs(['dusk']));
     await vi.advanceTimersByTimeAsync(0);
   });
+
   expect(actions.read).toHaveBeenCalledTimes(2);
+
   return { actions, result, act, rerender, second, runTimers };
 }
 
@@ -159,8 +163,11 @@ describe(useSongsSnapshot, () => {
       await second.promise;
     });
     await runTimers();
+
     expect(result.current.preferences?.favorites).toStrictEqual(favorites);
+
     const page = result.current.data?.snapshot.page;
+
     expect(page?.items.map(({ song }) => song.songId)).toStrictEqual(favorites);
     expect(page?.count).toBe(favorites.length);
     expect(actions.read).toHaveBeenCalledTimes(3);
@@ -173,6 +180,7 @@ describe(useSongsSnapshot, () => {
     const query = { section: 'collections', collection: friday.id } as const;
     await rerender(query);
     await runTimers();
+
     expect(actions.read).toHaveBeenLastCalledWith(query);
 
     await act(async () => {
@@ -184,6 +192,7 @@ describe(useSongsSnapshot, () => {
       navigation.resolve(loaded);
       await navigation.promise;
     });
+
     expect(result.current.data?.snapshot).toStrictEqual(snapshot);
     expect(actions.read).toHaveBeenCalledTimes(3);
   });
@@ -198,6 +207,7 @@ describe(useSongsSnapshot, () => {
     await act(async () => {
       await result.current.savePreferences(edit);
     });
+
     expect(actions.change).toHaveBeenCalledExactlyOnceWith({ type: 'preferences', edit }, null);
     expect(actions.read).toHaveBeenCalledExactlyOnceWith(library);
     expect(result.current.preferences).toStrictEqual(preferences);
@@ -215,11 +225,14 @@ describe(useSongsSnapshot, () => {
     await act(async () => {
       await expect(result.current.save(change)).resolves.toBeTruthy();
     });
+
     expect(actions.change).toHaveBeenCalledExactlyOnceWith(change, null);
     expect(result.current.loading).toBeTruthy();
+
     await act(async () => {
       await vi.advanceTimersByTimeAsync(150);
     });
+
     expect(actions.read.mock.calls).toStrictEqual([[library], [library]]);
     expect(result.current.data?.snapshot.page).toStrictEqual(page);
     expect(result.current.loading).toBeFalsy();
@@ -235,10 +248,13 @@ describe(useSongsSnapshot, () => {
     await act(async () => {
       await expect(result.current.save(change)).resolves.toBeTruthy();
     });
+
     expect(actions.change).toHaveBeenCalledExactlyOnceWith(change, null);
+
     await act(async () => {
       await vi.advanceTimersByTimeAsync(150);
     });
+
     expect(actions.read.mock.calls).toStrictEqual([[library], [library]]);
     expect(result.current.error).toBe('failed');
     expect(result.current.data).toBeUndefined();
@@ -249,14 +265,17 @@ describe(useSongsSnapshot, () => {
     const first = Promise.withResolvers<SongsResult>();
     actions.read.mockReturnValueOnce(first.promise);
     const { result, rerender, act } = await open();
+
     expect(actions.read).toHaveBeenCalledWith({
       section: 'collections',
       collection: friday.id,
     });
+
     await rerender(sunday.id);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
+
     expect(result.current.loading).toBeFalsy();
     expect(actions.read).toHaveBeenLastCalledWith({
       section: 'collections',
@@ -267,6 +286,7 @@ describe(useSongsSnapshot, () => {
       first.resolve({ status: 'failed' });
       await first.promise;
     });
+
     expect(result.current.error).toBeUndefined();
     expect(result.current.data?.snapshot).toStrictEqual(snapshot);
   });
@@ -290,6 +310,7 @@ describe(useSongsSnapshot, () => {
         value: 3,
       });
     });
+
     expect(result.current.preferences).toStrictEqual({
       chords: false,
       large: false,
@@ -301,6 +322,7 @@ describe(useSongsSnapshot, () => {
       await chords;
     });
     const preferences = { ...defaultPreferences, capos: { repeat: 3 } };
+
     expect(result.current.error).toBe('failed');
     expect(result.current).toMatchObject({
       preferences,
@@ -311,6 +333,7 @@ describe(useSongsSnapshot, () => {
       second.resolve({ status: 'preferences', preferences, canEdit: false });
       await capo;
     });
+
     expect(result.current.data).toMatchObject({
       canEdit: false,
       snapshot: { ...snapshot, preferences },
@@ -322,10 +345,13 @@ describe(useSongsSnapshot, () => {
     const { actions, open } = setup();
     actions.verify.mockResolvedValue({ publicCollectionIds: [] });
     const { result, act } = await open();
+
     expect(result.current.loading).toBeFalsy();
+
     await act(async () => {
       await expect(result.current.verify(friday.id)).resolves.toBeFalsy();
     });
+
     expect(result.current.data?.snapshot.collections).toStrictEqual([
       { ...sunday, isPublic: false },
     ]);
@@ -335,19 +361,25 @@ describe(useSongsSnapshot, () => {
   it('discards an in-flight refresh when the session loses access', async () => {
     const { actions, open } = setup();
     const { result, act } = await open();
+
     expect(result.current.loading).toBeFalsy();
+
     const refresh = Promise.withResolvers<SongsResult>();
     actions.read.mockReturnValueOnce(refresh.promise);
     actions.verify.mockResolvedValue(null);
     await act(async () => {
       result.current.refresh();
+
       await expect(result.current.verify()).resolves.toBeFalsy();
     });
+
     expect(actions.read).toHaveBeenCalledTimes(2);
+
     await act(async () => {
       refresh.resolve(loaded);
       await refresh.promise;
     });
+
     expect(result.current.data).toBeUndefined();
     expect(result.current.preferences).toBeUndefined();
     expect(result.current.error).toBe('unavailable');

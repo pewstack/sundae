@@ -19,7 +19,7 @@ const storagePath = (key: string) => `${storageBasePath}/${key}`;
  * A storage key becomes a path into this application. Anything else is handed
  * back untouched, which keeps the logos saved as data URLs before objects
  * moved into storage rendering until their next save.
- * @param value Stored value, a key or a URL.
+ * @param value - Stored value, a key or a URL.
  * @returns A usable image source, or `null` when there is no image.
  */
 export const imageSource = (value: string | null | undefined) => {
@@ -33,7 +33,7 @@ export const imageSource = (value: string | null | undefined) => {
 /**
  * Turns an image source back into the value to store for it, undoing
  * `imageSource` so an untouched image saves as the key it already has.
- * @param source What the form holds: a path into this application, a newly chosen image, or nothing.
+ * @param source - What the form holds: a path into this application, a newly chosen image, or nothing.
  * @returns The key behind a served path, or the source itself when it names none.
  */
 export const toStorageKey = (source: string | null | undefined) => {

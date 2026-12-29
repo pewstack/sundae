@@ -14,9 +14,9 @@ import { AuthField } from './AuthField';
 
 /**
  * Creates an account.
- * @param props Component props.
- * @param props.returnTo Dashboard link to open after authentication.
- * @param props.invitation The invitation this account answers, when the visitor arrived from one.
+ * @param props - Component props.
+ * @param props.returnTo - Dashboard link to open after authentication.
+ * @param props.invitation - The invitation this account answers, when the visitor arrived from one.
  * @returns The sign-up form, bound to the invited address when there is an invitation.
  */
 export const SignUpForm = (props: { invitation?: AuthInvitation; returnTo?: string }) => {

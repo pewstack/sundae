@@ -18,7 +18,7 @@ export const authClient = createAuthClient({
 
 /**
  * Remembers a workspace after the user creates or joins an organization.
- * @param organizationId Organization the user just joined.
+ * @param organizationId - Organization the user just joined.
  * @returns The selected workspace or the signed-in entrance if the preference could not be saved.
  */
 export async function selectJoinedOrganization(organizationId: string) {

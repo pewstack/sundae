@@ -1,6 +1,5 @@
 import { listChurchMemberships } from '@sundae/app-churches/queries';
 import { OrganizationUsers } from '@sundae/app-organizations/ui/web';
-import { setRequestLocale } from 'next-intl/server';
 import { headers } from 'next/headers';
 import { getChurches } from '@/libs/ActiveChurch';
 import { appMenus, organizationUsersSection } from '@/libs/AppMenus';
@@ -23,8 +22,6 @@ import { listOrganizationRolesAction } from '@/libs/OrganizationRoleActions';
 export default async function UsersPage(props: { params: Promise<DashboardParams> }) {
   const params = await props.params;
   const { locale } = params;
-  // oxlint-disable-next-line typescript/no-deprecated -- Keep the shared locale page contract.
-  setRequestLocale(locale);
   const { organizationRoot, organizationId } = await getWorkspace(
     params,
     organizationUsersSection.path,

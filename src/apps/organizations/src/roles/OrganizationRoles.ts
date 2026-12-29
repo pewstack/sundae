@@ -21,14 +21,14 @@ const reservedRoleNames = new Set<string>(['owner', 'admin']);
  *
  * `member` is deliberately absent: it is built in, but its permissions are
  * what an admin configures.
- * @param name Role name to check.
+ * @param name - Role name to check.
  * @returns Whether the name is reserved for a fixed built-in role.
  */
 export const isReservedRoleName = (name: string) => reservedRoleNames.has(name);
 
 /**
  * Reports whether a role carries every permission by virtue of being built in.
- * @param role Role held in the organization.
+ * @param role - Role held in the organization.
  * @returns Whether the role administers the organization.
  */
 export const administersOrganization = (role: string) => role === 'owner' || role === 'admin';

@@ -13,7 +13,7 @@ import { churchRoleTable } from '../schema/ChurchRole';
 
 /**
  * Turns a church name into a URL-safe slug: lowercase letters, numbers and hyphens.
- * @param value Name to derive the slug from.
+ * @param value - Name to derive the slug from.
  * @returns The slug, or "church" when the name has no sluggable characters.
  */
 const slugify = (value: string) => {
@@ -33,12 +33,12 @@ const slugify = (value: string) => {
  * apps are written together, so a church never exists without an administrator
  * who can manage it or a default role to configure. The slug is derived from
  * the name, appending `-2`, `-3`, … until it is free within the organization.
- * @param options Creation settings.
- * @param options.db Connection to the platform schema.
- * @param options.organizationId Organization the church belongs to.
- * @param options.name Church name.
- * @param options.creatorId User who creates the church and administers it first.
- * @param options.apps Offered apps. Only optional apps enabled by default need a row.
+ * @param options - Creation settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.organizationId - Organization the church belongs to.
+ * @param options.name - Church name.
+ * @param options.creatorId - User who creates the church and administers it first.
+ * @param options.apps - Offered apps. Only optional apps enabled by default need a row.
  * @returns The church that was created.
  */
 export const createChurch = async (options: {
@@ -106,10 +106,10 @@ export const createChurch = async (options: {
  * Organization owners and admins see every church their organization runs;
  * everyone else sees the churches they belong to. A user may hold as many
  * church memberships within one organization as they are given.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
- * @param options.organizationId Optional organization to limit the list to.
- * @param options.userId User whose memberships decide what is listed.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.organizationId - Optional organization to limit the list to.
+ * @param options.userId - User whose memberships decide what is listed.
  * @returns Accessible churches with their organization, oldest first within each organization.
  */
 export const listChurchesForUser = async (options: {
@@ -167,10 +167,10 @@ export const listChurchesForUser = async (options: {
  * Membership is per church, so belonging to the organization grants nothing
  * on its own — except to its owner and admins, who administer every church
  * their organization runs.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
- * @param options.churchId Church to open.
- * @param options.userId User asking for it.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.churchId - Church to open.
+ * @param options.userId - User asking for it.
  * @returns The church, the user's role in it and the grant that role carries, or `null` without access.
  */
 export const findChurchAccess = async (options: {
@@ -236,10 +236,10 @@ export const findChurchAccess = async (options: {
 
 /**
  * Lists explicit church memberships for the organization’s user directory.
- * @param options Directory scope.
- * @param options.db Database connection.
- * @param options.organizationId Organization whose churches to include.
- * @param options.churchIds Churches visible to the viewer.
+ * @param options - Directory scope.
+ * @param options.db - Database connection.
+ * @param options.organizationId - Organization whose churches to include.
+ * @param options.churchIds - Churches visible to the viewer.
  * @returns Church names and identifiers for each member, sorted by church name.
  */
 export async function listChurchMemberships(options: {
@@ -269,9 +269,9 @@ export async function listChurchMemberships(options: {
 
 /**
  * Returns at most four portraits per church and the full count of current members.
- * @param options Directory scope.
- * @param options.db Database connection.
- * @param options.organizationId Organization to list.
+ * @param options - Directory scope.
+ * @param options.db - Database connection.
+ * @param options.organizationId - Organization to list.
  * @returns Member previews grouped by church identifier.
  */
 export async function churchMemberPreviews(options: { db: Database; organizationId: string }) {
@@ -311,9 +311,9 @@ export async function churchMemberPreviews(options: { db: Database; organization
 /**
  * Lists a church's own membership, each with the organization membership that
  * grants its actions take effect on.
- * @param options Lookup settings.
- * @param options.db Database connection.
- * @param options.churchId Church to list.
+ * @param options - Lookup settings.
+ * @param options.db - Database connection.
+ * @param options.churchId - Church to list.
  * @returns Members with their church role, sorted by name.
  */
 export async function listChurchMembers(options: { db: Database; churchId: string }) {
@@ -346,10 +346,10 @@ export async function listChurchMembers(options: { db: Database; churchId: strin
  *
  * Owners and admins already administer every church their organization runs,
  * so they are left off: an explicit membership would grant them nothing new.
- * @param options Lookup settings.
- * @param options.db Database connection.
- * @param options.organizationId Organization the church belongs to.
- * @param options.churchId Church to list candidates for.
+ * @param options - Lookup settings.
+ * @param options.db - Database connection.
+ * @param options.organizationId - Organization the church belongs to.
+ * @param options.churchId - Church to list candidates for.
  * @returns Organization members not yet in the church, sorted by name.
  */
 export async function listAssignableChurchMembers(options: {
@@ -384,9 +384,9 @@ export async function listAssignableChurchMembers(options: {
 
 /**
  * Reads a church's own name and logo for its Preferences tab.
- * @param options Lookup settings.
- * @param options.db Database connection.
- * @param options.churchId Church to read.
+ * @param options - Lookup settings.
+ * @param options.db - Database connection.
+ * @param options.churchId - Church to read.
  * @returns The church's name and logo, or `null` when it no longer exists.
  */
 export async function getChurchPreferences(options: { db: Database; churchId: string }) {
@@ -400,11 +400,11 @@ export async function getChurchPreferences(options: { db: Database; churchId: st
 
 /**
  * Renames a church and sets its logo.
- * @param options Update settings.
- * @param options.db Database connection.
- * @param options.churchId Church to update.
- * @param options.name New name.
- * @param options.logo New logo, or `null` to remove it.
+ * @param options - Update settings.
+ * @param options.db - Database connection.
+ * @param options.churchId - Church to update.
+ * @param options.name - New name.
+ * @param options.logo - New logo, or `null` to remove it.
  */
 export async function updateChurch(options: {
   db: Database;
@@ -418,12 +418,12 @@ export async function updateChurch(options: {
 
 /**
  * Changes one direct membership after matching the church and member to the same organization.
- * @param options Membership change.
- * @param options.db Database connection.
- * @param options.organizationId Active organization.
- * @param options.memberId Organization membership identifier.
- * @param options.churchId Church receiving the change.
- * @param options.assigned Whether to add or remove the membership.
+ * @param options - Membership change.
+ * @param options.db - Database connection.
+ * @param options.organizationId - Active organization.
+ * @param options.memberId - Organization membership identifier.
+ * @param options.churchId - Church receiving the change.
+ * @param options.assigned - Whether to add or remove the membership.
  * @throws {Error} When the member or church is unavailable or access is inherited.
  */
 export async function setChurchMembership(options: {
@@ -470,12 +470,12 @@ export async function setChurchMembership(options: {
 
 /**
  * Changes the role a direct membership holds in its church.
- * @param options Role change.
- * @param options.db Database connection.
- * @param options.organizationId Active organization.
- * @param options.memberId Organization membership identifier.
- * @param options.churchId Church the role applies in.
- * @param options.role Built-in or custom church role to grant.
+ * @param options - Role change.
+ * @param options.db - Database connection.
+ * @param options.organizationId - Active organization.
+ * @param options.memberId - Organization membership identifier.
+ * @param options.churchId - Church the role applies in.
+ * @param options.role - Built-in or custom church role to grant.
  * @throws {Error} When the member or church is unavailable or access is inherited.
  */
 export async function setChurchMemberRole(options: {

@@ -18,6 +18,7 @@ describe(findSongs, () => {
 
   it('returns an excerpt when a remembered phrase crosses a line break', () => {
     const split = { ...song, chart: '[D]Lu[A]mière,\n{c: pause}\ndans mon cœur' };
+
     expect(findSongs([split], 'lumiere dans mon coeur')).toStrictEqual([
       { song: split, snippet: 'Lumière, dans mon cœur' },
     ]);
@@ -34,6 +35,7 @@ describe(highlightRange, () => {
   it('finds original offsets across punctuation, diacritics and ligatures', () => {
     const text = 'Le cœur,  inondé de lumière';
     const match = highlightRange(text, 'coeur inonde');
+
     expect(match && text.slice(...match)).toBe('cœur,  inondé');
     expect(highlightRange(text, 'coeurs')).toBeUndefined();
     expect(highlightRange(text, '---')).toBeUndefined();
@@ -42,6 +44,7 @@ describe(highlightRange, () => {
   it('matches a lyric without modifying source or matching comments and directives', () => {
     const chart = '{title: Ombre}\n{c: Chuchoter}\n[D]Lu[A]mière, <b>ô</b> [G]l’amour';
     const song = { title: 'Crépuscule', writer: 'Joël', chart };
+
     expect(findSongs([song], 'lumiere o lamour')).toStrictEqual([
       { song, snippet: 'Lumière, ô l’amour' },
     ]);

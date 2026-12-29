@@ -14,6 +14,7 @@ vi.mock(import('@sundae/config'), async (load) => {
 describe('Deployment without Songs', () => {
   it('ignores a saved church grant and hides both destinations', () => {
     const apps = resolveEnabledApps({ catalog: appCatalog, enabledIds: ['counter', songsApp.id] });
+
     expect(apps.map((app) => app.id)).toContain('counter');
     expect(apps).not.toContain(songsApp);
     expect(appCatalog.offers(songsApp.id)).toBeFalsy();

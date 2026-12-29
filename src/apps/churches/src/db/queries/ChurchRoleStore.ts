@@ -8,9 +8,9 @@ import { churchRoleTable } from '../schema/ChurchRole';
 
 /**
  * Lists the roles a church defines, including its configured `member` role.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema, or an open transaction.
- * @param options.churchId Church to read.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema, or an open transaction.
+ * @param options.churchId - Church to read.
  * @returns Each role with the permissions it grants, by name.
  */
 export const listChurchRoles = async (options: { db: DbExecutor; churchId: string }) => {
@@ -25,10 +25,10 @@ export const listChurchRoles = async (options: { db: DbExecutor; churchId: strin
 
 /**
  * Reads what one role of a church grants.
- * @param options Lookup settings.
- * @param options.db Connection to the platform schema.
- * @param options.churchId Church the role belongs to.
- * @param options.name Role to read.
+ * @param options - Lookup settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.churchId - Church the role belongs to.
+ * @param options.name - Role to read.
  * @returns The permissions the role grants, or `null` when the church defines no such role.
  */
 export const findChurchRole = async (options: {
@@ -54,11 +54,11 @@ export const findChurchRole = async (options: {
  * is how a church decides what a plain member may do. `admin` is refused,
  * since an administrator holds everything the church's apps declare and that
  * is not something a grant should be able to narrow or widen.
- * @param options Write settings.
- * @param options.db Connection to the platform schema.
- * @param options.churchId Church to change.
- * @param options.name Role to write.
- * @param options.permissions What the role grants.
+ * @param options - Write settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.churchId - Church to change.
+ * @param options.name - Role to write.
+ * @param options.permissions - What the role grants.
  * @throws {Error} When the name belongs to a fixed built-in role.
  */
 export const upsertChurchRole = async (options: {
@@ -90,10 +90,10 @@ export const upsertChurchRole = async (options: {
  *
  * Both happen in one transaction, so no membership is ever left naming a role
  * the church no longer defines.
- * @param options Write settings.
- * @param options.db Connection to the platform schema.
- * @param options.churchId Church to change.
- * @param options.name Role to delete.
+ * @param options - Write settings.
+ * @param options.db - Connection to the platform schema.
+ * @param options.churchId - Church to change.
+ * @param options.name - Role to delete.
  * @throws {Error} When the name belongs to a built-in role.
  */
 export const deleteChurchRole = async (options: {

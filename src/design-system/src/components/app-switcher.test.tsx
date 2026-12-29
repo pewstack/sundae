@@ -40,12 +40,17 @@ describe(AppSwitcher, () => {
     await page.viewport(1024, 768);
     await render(<Workspace />);
     const trigger = page.getByRole('button', { name: /Switch apps/u });
+
     await expect.element(trigger).toHaveAttribute('data-palette', 'pine');
+
     await userEvent.tab();
+
     await expect.element(trigger).toHaveFocus();
+
     await userEvent.keyboard('{ArrowDown}');
     const menu = page.getByRole('menu');
     const services = menu.getByRole('menuitem', { name: 'Services' });
+
     await expect.element(services).toHaveAttribute('data-app-palette', 'pine');
     expect(services.element().querySelector('[data-palette]')).toHaveAttribute(
       'data-palette',
@@ -53,16 +58,24 @@ describe(AppSwitcher, () => {
     );
     await expect.element(services).toHaveFocus();
     await expect.element(services).toHaveAttribute('aria-current', 'true');
+
     await userEvent.keyboard('{ArrowRight}');
     const people = menu.getByRole('menuitem', { name: 'People' });
+
     await expect.element(people).toHaveFocus();
+
     await userEvent.keyboard('{ArrowDown}');
+
     await expect.element(menu.getByRole('menuitem', { name: 'Check-ins' })).toHaveFocus();
+
     await userEvent.keyboard('{ArrowUp}{Enter}');
+
     await expect.element(menu).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();
     await expect.element(trigger).toHaveAccessibleName(/People/u);
+
     await trigger.click();
+
     await expect.element(people).toHaveAttribute('aria-current', 'true');
     await expect.element(services).not.toHaveAttribute('aria-current');
   });
@@ -73,10 +86,15 @@ describe(AppSwitcher, () => {
     await render(<Workspace apps={[...apps, calendar]} />);
     await userEvent.tab();
     await userEvent.keyboard('{ArrowDown}');
+
     await expect.element(page.getByRole('menuitem', { name: 'Services' })).toHaveFocus();
+
     await userEvent.keyboard('{ArrowRight}{ArrowDown}');
+
     await expect.element(page.getByRole('menuitem', { name: 'Calendar' })).toHaveFocus();
+
     await userEvent.keyboard('{ArrowLeft}');
+
     await expect.element(page.getByRole('menuitem', { name: 'Check-ins' })).toHaveFocus();
   });
 
@@ -85,13 +103,20 @@ describe(AppSwitcher, () => {
     await render(<Workspace defaultOpen={false} />);
     const trigger = page.getByRole('button', { name: /Switch apps/u });
     await userEvent.tab();
+
     await expect.element(page.getByRole('tooltip')).toHaveTextContent('Switch apps');
+
     await userEvent.keyboard('{Enter}');
     const menu = page.getByRole('menu');
+
     await expect.element(menu).toHaveAttribute('data-theme', 'stage');
+
     await userEvent.keyboard('s');
+
     await expect.element(menu.getByRole('menuitem', { name: 'Songs' })).toHaveFocus();
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(trigger).toHaveFocus();
     await expect.element(trigger).toHaveAccessibleName(/Services/u);
     await expect.element(page.getByRole('navigation')).toHaveAttribute('data-state', 'collapsed');
@@ -104,14 +129,21 @@ describe(AppSwitcher, () => {
     await toggle.click();
     const trigger = page.getByRole('button', { name: /Switch apps/u });
     await trigger.click();
+
     await expect.element(page.getByRole('menu')).toHaveAttribute('data-side', 'bottom');
+
     await userEvent.keyboard('{Escape}');
+
     await expect.element(trigger).toHaveFocus();
+
     await trigger.click();
     await page.getByRole('menuitem', { name: 'People' }).click();
+
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
     await expect.element(toggle).toHaveFocus();
+
     await toggle.click();
+
     await expect.element(trigger).toHaveAccessibleName(/People/u);
   });
 });
@@ -138,6 +170,7 @@ describe(AppNavigation, () => {
       </Surface>,
     );
     const services = page.getByRole('button', { name: 'Services' });
+
     await expect.element(services).toHaveAttribute('data-app-palette', 'pine');
     expect(services.element().querySelector('[data-palette]')).toHaveAttribute(
       'data-palette',
@@ -166,6 +199,7 @@ describe(AppNavigation, () => {
           <HeaderNavigation />
         </Surface>,
       );
+
       expect(transition).not.toHaveBeenCalled();
     } finally {
       transition.mockRestore();
@@ -178,15 +212,22 @@ describe(AppNavigation, () => {
     await render(<HeaderNavigation />);
     const people = page.getByRole('button', { name: 'People' });
     const launcher = page.getByRole('button', { name: 'All apps' });
+
     await expect.element(page.getByRole('button', { name: 'Songs' })).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'unavailable' })).not.toBeInTheDocument();
+
     await people.click();
+
     await expect.element(people).toHaveAttribute('aria-current', 'page');
+
     await launcher.click();
+
     await expect
       .element(page.getByRole('menuitem', { name: 'People' }))
       .toHaveAttribute('aria-current', 'true');
+
     await userEvent.keyboard('{Home}{Enter}');
+
     await expect.element(launcher).toHaveFocus();
     await expect
       .element(page.getByRole('button', { name: 'Services' }))

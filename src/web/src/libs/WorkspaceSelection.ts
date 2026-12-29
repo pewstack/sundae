@@ -14,7 +14,7 @@ export const getOrganizations = cache(
  *
  * Mirrors the precedence `getLandingPath` resolves a destination with: a
  * single organization needs no choice, otherwise the saved preference does.
- * @param userId Signed-in user.
+ * @param userId - Signed-in user.
  * @returns The organization, or null when the choice is ambiguous.
  */
 export const getDefaultOrganization = cache(async (userId: string) => {
@@ -34,8 +34,8 @@ export const getDefaultOrganization = cache(async (userId: string) => {
  *
  * Settings carry no church in their URL, so the saved selection is what the
  * church list marks as active and what the workspace link returns to.
- * @param userId Signed-in user.
- * @param organizationId Organization shown in this tab.
+ * @param userId - Signed-in user.
+ * @param organizationId - Organization shown in this tab.
  * @returns The saved church while it remains accessible in this organization.
  */
 export const getSavedChurch = cache(async (userId: string, organizationId: string) => {
@@ -53,10 +53,10 @@ export const getSavedChurch = cache(async (userId: string, organizationId: strin
 
 /**
  * Saves an explicit selection. Rendering or prefetching a link never does.
- * @param options Verified selection to remember.
- * @param options.userId Signed-in user.
- * @param options.organizationId Organization the user chose or created in.
- * @param options.church Church the user chose, when the selection names one.
+ * @param options - Verified selection to remember.
+ * @param options.userId - Signed-in user.
+ * @param options.organizationId - Organization the user chose or created in.
+ * @param options.church - Church the user chose, when the selection names one.
  * @returns The organization's own root and where this selection lands.
  * @throws {Error} When the user does not belong to the organization.
  */
@@ -90,8 +90,8 @@ export async function rememberWorkspace(options: {
 
 /**
  * Chooses the landing page without changing the saved selection.
- * @param userId Signed-in user.
- * @param section Destination selected from the setup or account menu.
+ * @param userId - Signed-in user.
+ * @param section - Destination selected from the setup or account menu.
  * @returns A verified destination, or null when no workspace can be selected.
  */
 export async function getLandingPath(userId: string, section?: string) {

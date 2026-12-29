@@ -12,7 +12,7 @@ export const PermissionSetValidation = z.record(
  *
  * A role row outlives the apps that declared its resources, so an entry the
  * product no longer understands must deny rather than throw.
- * @param permission The JSON a role row holds.
+ * @param permission - The JSON a role row holds.
  * @returns The permissions the row grants.
  */
 export const parsePermissionSet = (permission: string | null): PermissionSet => {

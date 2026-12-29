@@ -23,11 +23,16 @@ describe(Tabs, () => {
 
     await page.getByRole('tab', { name: 'Plan' }).click();
     await userEvent.keyboard('{ArrowRight}');
+
     await expect.element(page.getByRole('tabpanel', { name: 'Team' })).toBeVisible();
+
     const toggle = page.getByRole('switch', { name: 'Published' });
     await page.getByText('Published').click();
+
     await expect.element(toggle).toBeChecked();
+
     await userEvent.keyboard(' ');
+
     await expect.element(toggle).not.toBeChecked();
   });
 });
