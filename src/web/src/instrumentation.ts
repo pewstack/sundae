@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
+import { telemetryPrivacy } from '@/libs/TelemetryPrivacy';
 
 const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
   // Sentry DSN
@@ -9,8 +10,7 @@ const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
 
   integrations: [Sentry.consoleLoggingIntegration(), Sentry.serveTunnelIntegration()],
 
-  // Adjust this value in production, or use tracesSampler for greater control
-  tracesSampleRate: 1,
+  ...telemetryPrivacy,
 
   dataCollection: {
     // Server actions can contain unpublished lyrics and return entire church collections.
