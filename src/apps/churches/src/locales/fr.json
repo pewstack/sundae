@@ -11,6 +11,8 @@
     "name_label": "Nom",
     "error_name_required": "Saisissez un nom",
     "create_button": "Ajouter l'église",
+    "timezone": "Fuseau horaire de l’église",
+    "save_timezone": "Enregistrer le fuseau horaire",
     "apps_heading": "Applications",
     "apps_description": "Chaque église utilise ses propres applications.",
     "enable_button": "Activer",

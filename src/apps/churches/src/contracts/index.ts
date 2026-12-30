@@ -69,5 +69,6 @@ export type ChurchMemberActions = {
 export type ChurchActions = {
   createChurch: (input: { name: string }) => Promise<void>;
   setActiveChurch: (churchId: string) => Promise<void>;
+  setChurchTimezone: (timezone: string) => Promise<void>;
   setChurchApp: (input: { churchId: string; appId: string; enabled: boolean }) => Promise<void>;
 };
