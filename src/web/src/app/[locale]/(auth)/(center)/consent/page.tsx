@@ -45,12 +45,14 @@ export default async function ConsentPage(props: ConsentPageProps) {
         };
 
   // The authorization server signs the query it redirected with, so handing it
-  // back unchanged is what ties this answer to that request
+  // back unchanged is what ties this answer to that request. A repeated key
+  // (`ba_param` names every signed field) must keep every value, not just the
+  // first, or the signature it reconstructs won't match.
   const oauthQuery = new URLSearchParams(
     Object.entries(searchParams).flatMap(([key, value]) => {
-      const only = single(value);
+      const values = Array.isArray(value) ? value : [value].filter((only) => only !== undefined);
 
-      return only === undefined ? [] : [[key, only] as [string, string]];
+      return values.map((only) => [key, only] as [string, string]);
     }),
   ).toString();
 
