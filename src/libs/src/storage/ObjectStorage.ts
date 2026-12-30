@@ -62,7 +62,8 @@ async function* checkedChunks(upload: StreamUpload) {
       yield chunk;
     } else if (chunk.byteLength) {
       // S3 can commit as soon as Content-Length bytes arrive. Wait for a clean EOF.
-      last = chunk;
+      // Copy now: the producer may reuse this buffer before we yield it below.
+      last = Uint8Array.from(chunk);
     }
   }
   if (remaining > 0) {
