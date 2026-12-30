@@ -12,6 +12,7 @@ import { chartMetadata } from '../../ChartFile';
 import { setTags } from '../../Composition';
 import type { Edit } from '../../Editing';
 import {
+  maxCcliLength,
   maxCreditsLength,
   maxDetailLength,
   maxMeterLength,
@@ -244,6 +245,17 @@ export function CreationDetails(props: DetailsProps & { editDetails?: boolean })
             {t('credits')}
           </summary>
           <div className="grid gap-3 pt-3">
+            <Field label={t('ccli')}>
+              <Input
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={maxCcliLength}
+                value={edit.ccli ?? ''}
+                onChange={(event) => {
+                  onChange({ ccli: event.target.value });
+                }}
+              />
+            </Field>
             <Field label={t('source')}>
               <Input
                 value={edit.source}

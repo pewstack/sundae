@@ -20,23 +20,42 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { shapesFor, transposeChart } from '../../Chart';
 import type { Key } from '../../Chart';
-import type { PreferenceEdit, Preferences, Song } from '../../contracts';
-import { Chart, SectionMarker, useChartSections } from './Chart';
+import type {
+  PreferenceEdit,
+  Preferences,
+  Song,
+  SongFiles,
+  StagePosition as Position,
+} from '../../contracts';
+import { SectionMarker, useChartSections } from './Chart';
 import { PersonalControls } from './PersonalControls';
+import { Practice } from './Practice';
+import type { PracticeActions } from './Practice';
+import { PrivateChart } from './PrivateChart';
 import { SaveError } from './SaveError';
+import { StagePdfs } from './SongAttachments';
+import { StageKeyboard, stageShortcut, useShortcuts } from './StageKeyboard';
+import { SessionControls, useStageSession } from './StageSession';
+import type { StageSession } from './StageSession';
 import { keepScreenAwake } from './WakeLock';
 
+export type StageItem = { id: string; song: Song; key: Key; sequence?: readonly number[] };
+
 type StageProps = {
-  items: { id: string; song: Song; key: Key }[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  items: StageItem[];
   selected: string;
   performanceKey: Key;
   preferences: Preferences;
   onPreferences: (edit: PreferenceEdit) => void;
   inCollection: boolean;
+  collectionId?: string;
+  files?: SongFiles;
+  session?: StageSession;
+  download?: Map<string, Blob>;
   onSelect: (id: string) => void;
 };
-
-type Position = { id: string; section?: number };
 
 function revealSection(button: HTMLButtonElement | null) {
   button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -44,37 +63,37 @@ function revealSection(button: HTMLButtonElement | null) {
 
 function SectionPicker(props: {
   sections: ReturnType<typeof useChartSections>;
-  section?: number;
-  onChange: (section?: number) => void;
+  occurrence?: number;
+  onChange: (occurrence?: number) => void;
 }) {
   const t = useTranslations('Songs');
   return (
     <div className="flex items-center gap-1 overflow-x-auto py-1 *:shrink-0 *:-outline-offset-2">
       <Button
-        ref={props.section === undefined ? revealSection : undefined}
+        ref={props.occurrence === undefined ? revealSection : undefined}
         className="min-h-11"
-        variant={props.section === undefined ? 'default' : 'ghost'}
-        aria-pressed={props.section === undefined}
+        variant={props.occurrence === undefined ? 'default' : 'ghost'}
+        aria-pressed={props.occurrence === undefined}
         onClick={() => {
           props.onChange();
         }}
       >
         {t('all_sections')}
       </Button>
-      {props.sections.map((part) => (
+      {props.sections.map((part, occurrence) => (
         <Button
-          ref={props.section === part.position ? revealSection : undefined}
+          ref={props.occurrence === occurrence ? revealSection : undefined}
           className="min-h-11 max-w-full"
-          key={part.position}
-          aria-description={t('section', { number: part.position + 1 })}
-          variant={props.section === part.position ? 'default' : 'ghost'}
-          aria-pressed={props.section === part.position}
+          key={occurrence}
+          aria-description={t('section', { number: occurrence + 1 })}
+          variant={props.occurrence === occurrence ? 'default' : 'ghost'}
+          aria-pressed={props.occurrence === occurrence}
           onClick={() => {
-            props.onChange(part.position);
+            props.onChange(occurrence);
           }}
         >
           <span data-numeric aria-hidden="true" className="text-caption">
-            {part.position + 1}
+            {occurrence + 1}
           </span>
           {part.color && <SectionMarker title={part.title} color={part.color} />}
           <span className="truncate">
@@ -83,17 +102,6 @@ function SectionPicker(props: {
         </Button>
       ))}
     </div>
-  );
-}
-
-function isShortcut(event: React.KeyboardEvent) {
-  return (
-    !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.shiftKey &&
-    !(event.target instanceof HTMLSelectElement) &&
-    !event.defaultPrevented
   );
 }
 
@@ -162,23 +170,41 @@ function StageChart(
   const [settings, setSettings] = useState(false);
   const settingsId = useId();
   const chart = useRef<HTMLElement>(null);
+  const practice = useRef<PracticeActions>(null);
+  const keyboard = useShortcuts();
+  const live = useStageSession({
+    session: props.session,
+    position: props.position,
+    onFollow(position) {
+      // Wait until a private note, score or settings dialog closes before moving.
+      if (
+        chart.current?.closest('[aria-hidden="true"]') ||
+        (position.id === props.position.id && position.occurrence === props.position.occurrence)
+      ) {
+        return;
+      }
+      chart.current?.scrollTo(0, 0);
+      props.onMove(position);
+    },
+  });
   const index = props.items.findIndex((item) => item.id === props.position.id);
   const item = props.items[index];
-  const sections = useChartSections(item?.song.chart ?? '');
+  const sections = useChartSections(item?.song.chart ?? '', item?.sequence);
   if (!item) {
     return null;
   }
   const { song, id } = item;
-  const section =
-    props.position.section === undefined ? undefined : sections[props.position.section]?.position;
+  const { occurrence } = props.position;
   const keyFor = (entry: StageProps['items'][number]) =>
     entry.id === props.selected ? props.performanceKey : entry.key;
   const key = keyFor(item);
   const capo = props.preferences.capos[id] ?? 0;
   const shapes = shapesFor(key, capo);
   const next = props.items[index + 1];
+  const pin = props.collectionId ? { collectionId: props.collectionId, entryId: id } : undefined;
 
   function jump(position: Position) {
+    live.pause();
     chart.current?.scrollTo(0, 0);
     props.onMove(position);
   }
@@ -189,24 +215,24 @@ function StageChart(
     }
   }
   function navigate(event: React.KeyboardEvent) {
-    if (!isShortcut(event)) {
-      return;
+    const action = stageShortcut(event, keyboard.shortcuts);
+    if (action === 'previous' || action === 'next') {
+      changeSong(action === 'previous' ? -1 : 1);
     }
-    const { key: pressed } = event;
-    if (props.inCollection && (pressed === 'ArrowLeft' || pressed === 'ArrowRight')) {
-      event.preventDefault();
-      changeSong(pressed === 'ArrowLeft' ? -1 : 1);
-    }
-    if (sections.length > 1 && (pressed === 'ArrowUp' || pressed === 'ArrowDown')) {
-      event.preventDefault();
-      const target = (section ?? -1) + (pressed === 'ArrowUp' ? -1 : 1);
+    if (sections.length > 1 && (action === 'previous_section' || action === 'next_section')) {
+      const target = (occurrence ?? -1) + (action === 'previous_section' ? -1 : 1);
       if (target >= -1 && target < sections.length) {
-        jump({ id, section: sections[target]?.position });
+        jump({ id, occurrence: target < 0 ? undefined : target });
       }
     }
-    if (chart.current && (pressed === 'PageDown' || pressed === 'PageUp')) {
-      event.preventDefault();
-      chart.current.scrollBy(0, chart.current.clientHeight * (pressed === 'PageUp' ? -0.9 : 0.9));
+    if (chart.current && (action === 'scroll_down' || action === 'scroll_up')) {
+      chart.current.scrollBy(0, chart.current.clientHeight * (action === 'scroll_up' ? -0.9 : 0.9));
+    }
+    if (action === 'toggle_playback') {
+      practice.current?.togglePlayback();
+    }
+    if (action === 'metronome') {
+      practice.current?.toggleMetronome();
     }
   }
 
@@ -214,8 +240,12 @@ function StageChart(
     <DialogContent
       data-private=""
       aria-describedby={undefined}
-      className="h-dvh max-h-dvh grid-rows-[auto_minmax(12rem,1fr)_auto] gap-3 rounded-none border-none bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none sm:rounded-none sm:px-[max(2rem,calc(50vw-32rem))] sm:py-6"
+      className="h-dvh max-h-dvh grid-rows-[auto_minmax(8rem,1fr)_auto] gap-3 rounded-none border-none bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none sm:rounded-none sm:px-[max(2rem,calc(50vw-32rem))] sm:py-6"
       onKeyDown={navigate}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        chart.current?.focus({ preventScroll: true });
+      }}
       onCloseAutoFocus={(event) => {
         // Changing songs remounts the detail view and replaces the original trigger.
         if (id !== props.selected) {
@@ -224,7 +254,7 @@ function StageChart(
         }
       }}
     >
-      <div className="grid min-w-0 gap-2">
+      <div className="@container grid min-w-0 gap-2">
         <div className="flex items-start gap-1">
           <div className="min-w-0 flex-1" aria-live="polite" aria-atomic="true">
             <DialogTitle className="text-heading-2">{song.title || t('untitled')}</DialogTitle>
@@ -233,12 +263,18 @@ function StageChart(
             </p>
             <p className="text-label text-primary">{t('part', { shapes, capo, key })}</p>
             {key !== item.key && <p className="text-caption">{t('personal_hint')}</p>}
-            {section !== undefined && (
+            {occurrence !== undefined && (
               <span className="sr-only">
-                {t('section', { number: section + 1 })} {sections[section]?.title}
+                {t('section', { number: occurrence + 1 })} {sections[occurrence]?.title}
               </span>
             )}
           </div>
+          <StageKeyboard
+            {...keyboard}
+            onClose={() => {
+              chart.current?.focus({ preventScroll: true });
+            }}
+          />
           <Button
             size="icon"
             className="size-11"
@@ -259,6 +295,7 @@ function StageChart(
             </Button>
           </DialogClose>
         </div>
+        {props.session && <SessionControls {...live} canEdit={props.session.canEdit} />}
         <StageSettings
           visible={settings}
           id={settingsId}
@@ -270,27 +307,36 @@ function StageChart(
         {sections.length > 1 && (
           <SectionPicker
             sections={sections}
-            section={section}
+            occurrence={occurrence}
             onChange={(position) => {
-              jump({ id, section: position });
+              jump({ id, occurrence: position });
             }}
           />
         )}
+        <Practice ref={practice} key={id} song={song} performanceKey={key} pin={pin} />
       </div>
       <section
         ref={chart}
         aria-label={t('chart')}
-        aria-keyshortcuts="PageDown PageUp"
+        aria-keyshortcuts={
+          [keyboard.shortcuts.scroll_down, keyboard.shortcuts.scroll_up]
+            .filter(Boolean)
+            .join(' ') || undefined
+        }
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard users focus and scroll long charts.
         tabIndex={0}
         className="@container min-w-0 overflow-y-auto overscroll-contain py-1"
       >
-        <Chart
+        <PrivateChart
+          target={{ revisionId: song.revisionId, pin }}
           chart={transposeChart(song.chart, { from: song.key, to: shapes })}
           chords={props.preferences.chords}
           large={props.preferences.large}
-          section={section}
-        />
+          sequence={item.sequence}
+          occurrence={occurrence}
+        >
+          <StagePdfs song={song} pin={pin} files={props.files} download={props.download} />
+        </PrivateChart>
       </section>
       {props.inCollection && (
         <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
@@ -299,7 +345,7 @@ function StageChart(
             size="icon"
             className="size-12"
             aria-label={t('previous')}
-            aria-keyshortcuts="ArrowLeft"
+            aria-keyshortcuts={keyboard.shortcuts.previous || undefined}
             disabled={!index}
             onClick={() => {
               changeSong(-1);
@@ -325,7 +371,7 @@ function StageChart(
             size="icon"
             className="size-12"
             aria-label={t('next')}
-            aria-keyshortcuts="ArrowRight"
+            aria-keyshortcuts={keyboard.shortcuts.next || undefined}
             disabled={!next}
             onClick={() => {
               changeSong(1);
@@ -341,7 +387,7 @@ function StageChart(
 
 export function Stage(props: StageProps) {
   const t = useTranslations('Songs');
-  const [open, setOpen] = useState(false);
+  const { open } = props;
   const [position, setPosition] = useState<Position>({ id: props.selected });
   const current = props.items.some((item) => item.id === position.id)
     ? position
@@ -351,7 +397,7 @@ export function Stage(props: StageProps) {
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setOpen(next);
+        props.onOpenChange(next);
         if (!next && current.id !== props.selected) {
           props.onSelect(current.id);
         }

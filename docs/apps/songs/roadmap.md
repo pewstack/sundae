@@ -13,9 +13,9 @@ outline: [2, 3]
 | [M3 · Rehearsal](#m3) | Prepare a collection for the band. | Implemented |
 | [M4 · Pilot](#m4) | Use Songs for four consecutive rehearsals. | Awaiting field testing |
 | [Songs 1.0](#release) | Rely on Songs for weekly rehearsals. | Pending pilot |
-| [M5 · Preparation](#m5) | Bring existing music into Songs faster. | Proposed |
-| [M6 · Performance](#m6) | Keep playing when the connection drops. | Proposed |
-| [M7 · Collaboration](#m7) | Follow a leader across devices. | Proposed |
+| [M5 · Preparation](#m5) | Find music, prepare parts and review actual use. | In progress |
+| [M6 · Performance](#m6) | Keep playing when the connection drops. | In progress |
+| [M7 · Collaboration](#m7) | Follow a leader across devices. | In progress |
 
 <a id="feature-inventory"></a>The [feature inventory](./features.md) tracks each proposal by subject, milestone and status. The [development plan](./development.md) lists technical checks and the pilot sequence. Songs 1.0 is part of [Sundae’s Phase 3](../../roadmap.md#phase-3-song-library-and-chord-charts). The [Sundae v1 pilot](../../roadmap.md#pilot-and-release-v1) also covers service planning and scheduling.
 
@@ -31,7 +31,7 @@ outline: [2, 3]
 
 Use a test church in the [dashboard](./index.md) on a phone and desktop. Ask a musician to find a song by a lyric, insert a chord above a syllable, publish a song and prepare the guitarist’s part. Before they save, ask them to predict [who sees each change](#who-sees-a-key-change).
 
-For the [pilot](./development.md#pilot), use a real church workspace and authorized accounts. Each musician controls their own place in the collection. Following a leader across devices remains a [later proposal](#m7).
+For the [pilot](./development.md#pilot), use a real church workspace and authorized accounts. Try independent navigation first, then [follow a leader](./index.md#follow-a-leader) across devices.
 
 ## First release
 
@@ -58,7 +58,7 @@ An editor can paste lyrics or ChordPro text, import a ChordPro file, insert chor
 
 ### M3. Collections and rehearsal {#m3}
 
-A leader can build or duplicate a [standalone collection](./features.md#s079), then add, remove, reorder or repeat songs. For each appearance, they choose a published revision from M2 and a [performance key](./features.md#s080). New collections and copies start private. The creator can make a collection public and send a link to members who already have Songs access in that church.
+A leader can build or duplicate a [standalone collection](./features.md#s079), then add, remove, reorder or repeat songs. For each appearance, they choose a published revision from M2, a [performance key](./features.md#s080) and an optional [section order](./index.md#change-the-section-order-for-one-appearance). New collections and copies start private. The creator can make a collection public and send a link to members who already have Songs access in that church.
 
 **Ready when**
 
@@ -92,23 +92,25 @@ Release when the pilot checks pass and a church can prepare, share and rehearse 
 
 - Independent personal libraries, voice recording and AI transcription.
 - Guest links, document conversion and licensed catalogs.
-- Offline collections, native apps, simultaneous editing and synchronized sessions.
+- Native apps, simultaneous editing and automatic reporting.
 
-## After the first release {#next}
+## Additional pilot features and future work {#next}
 
-Use pilot evidence to choose the order. The following milestones are proposals.
+Parts of M5–M7 are available to test now. Use pilot evidence to choose which remaining proposals to pursue.
 
 ### M5. Prepare music faster {#m5}
 
-If leaders spend most of their time retyping charts, try [batch imports](./features.md#s032), chords above lyrics, PDF attachments and tags. If players struggle to get the right material, try [reference recordings](./features.md#s067), [collection packets](./features.md#s099) or [revocable guest access](./features.md#s108). Test that a guest can open only the selected music.
+Attach [PDFs, recordings and reference links](./index.md#share-files-and-recordings) to a version and key. [Save a search](./index.md#save-a-library-search) combining tags, musical details, favorites and last use. After playing, [record actual use](./index.md#record-actual-use), correct one entry and check [date totals and CSV](./index.md#prepare-a-licensing-report). Preparing or changing a collection must leave those totals unchanged.
+
+[Batch imports](./features.md#s032), [collection packets](./features.md#s099) and [guest access](./features.md#s108) remain proposals.
 
 ### M6. Perform reliably {#m6}
 
-If connectivity interrupts rehearsal, prioritize [offline preparation](./features.md#s092) and [safe reconnection](./features.md#s093). Test a whole collection in airplane mode and reconnect mid-song without replacing the open chart. Other candidates include pedal controls, personal notes, passage loops and a metronome.
+Test a [downloaded collection](./features.md#s092) in airplane mode. Add private chart notes and PDF marks, then [reconnect](./features.md#s093) mid-song and verify that the marks sync while the open chart stays in place. Test [keyboard pedals](./index.md#set-up-a-keyboard-or-foot-pedal), recording playback, passage loops and the metronome on the band’s devices.
 
 ### M7. Rehearse together {#m7}
 
-If musicians lose their place, test [live sessions](./features.md#s137), leader handoff and cues. Check that players with different layouts reach the same repeat. Test [simultaneous collection edits](./features.md#s139) separately, including two editors moving the same song while the band plays. Try [readiness checks](./features.md#s141) if leaders need help deciding what to rehearse.
+Test [live sessions](./features.md#s137) with players using different layouts. Check that they reach the same repeat and can catch up after a pause. Leader handoff and text cues remain proposals. Test [simultaneous collection edits](./features.md#s139) separately, including two editors moving the same song while the band plays. Try [readiness checks](./features.md#s141) if leaders need help deciding what to rehearse.
 
 ### Services integration
 

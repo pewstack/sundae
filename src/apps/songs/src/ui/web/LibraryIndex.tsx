@@ -1,14 +1,6 @@
 import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
-import { Field } from '@sundae/design-system/components/field';
-import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
-import {
-  Popover,
-  PopoverClose,
-  PopoverContent,
-  PopoverTrigger,
-} from '@sundae/design-system/components/popover';
 import { SearchField } from '@sundae/design-system/components/search-field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
 import { cn } from '@sundae/design-system/lib/utils';
@@ -19,17 +11,15 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   LayersIcon,
-  ListFilterIcon,
-  RefreshCwIcon,
   StarIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { keys } from '../../Chart';
 import type { LibraryFilters, LibraryPage, SongSummary, SongsView } from '../../contracts';
 import { initialFilters } from '../../Library';
 import { highlightRange } from '../../Search';
 import { Cover } from './Chart';
+import { FilterMenu } from './LibraryFilters';
 
 function Highlight(props: { text: string; query: string }) {
   const match = highlightRange(props.text, props.query);
@@ -46,7 +36,9 @@ function Highlight(props: { text: string; query: string }) {
   );
 }
 
-type IndexProps = {
+type IndexProps = Pick<React.ComponentProps<typeof FilterMenu>, 'onPreference'> & {
+  searches?: React.ComponentProps<typeof FilterMenu>['searches'];
+  report?: React.ReactNode;
   page: LibraryPage;
   loading: boolean;
   newSong: React.ReactNode;
@@ -124,45 +116,15 @@ function LibrarySearch(props: IndexProps) {
             </kbd>
           )}
         </div>
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              id="songs-filter"
-              size="icon"
-              variant={filters.key || view.archived ? 'secondary' : 'outline'}
-              aria-label={t('filter')}
-              title={t('filter')}
-            >
-              <ListFilterIcon aria-hidden="true" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" aria-label={t('filter')}>
-            <Field label={t('original_key')}>
-              <NativeSelect
-                value={filters.key ?? ''}
-                onChange={(event) => {
-                  const key = keys.find((note) => note === event.target.value);
-                  props.onBrowse({ ...filters, key, page: 0 }, view);
-                }}
-              >
-                <NativeSelectOption value="">{t('all_keys')}</NativeSelectOption>
-                {keys.map((note) => (
-                  <NativeSelectOption key={note}>{note}</NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </Field>
-            {props.canEdit && <PopoverClose asChild>{archive}</PopoverClose>}
-            <PopoverClose asChild>
-              <Button variant="ghost" onClick={props.onRefresh}>
-                <RefreshCwIcon aria-hidden="true" />
-                {t('refresh')}
-              </Button>
-            </PopoverClose>
-          </PopoverContent>
-        </Popover>
+        <FilterMenu
+          {...props}
+          filters={filters}
+          archive={props.canEdit && archive}
+          searches={props.searches?.filter((item) => !item.archived || props.canEdit) ?? []}
+        />
         {props.canEdit && !view.archived && props.newSong}
       </div>
-      {(Boolean(filters.key) || showArchive) && (
+      {(Boolean(filters.key ?? filters.criteria) || showArchive) && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {filters.key && (
             <Button
@@ -173,6 +135,20 @@ function LibrarySearch(props: IndexProps) {
               }}
             >
               {t('key')} {filters.key} ×
+            </Button>
+          )}
+          {filters.criteria && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                props.onBrowse({ ...filters, criteria: undefined, page: 0 }, view);
+              }}
+            >
+              {t('active_filters', {
+                count: Object.values(filters.criteria).filter(Boolean).length,
+              })}{' '}
+              ×
             </Button>
           )}
           {showArchive && archive}
@@ -384,7 +360,7 @@ function EmptyLibrary(props: IndexProps) {
   const { view } = props;
   const { filters } = props.page;
   const query = view.search?.trim() ?? '';
-  const filtered = Boolean(query || filters.key);
+  const filtered = Boolean(query || (filters.key ?? filters.criteria));
   const empty = view.archived ? 'no_archive' : 'empty';
   const emptyTitle = filters.tab === 'favorites' ? 'no_favorites' : empty;
   return (
@@ -516,6 +492,7 @@ export function LibraryIndex(props: IndexProps) {
           </TabsContent>
         </Tabs>
         {page.count > 0 && <PageControls {...props} />}
+        {props.canEdit && props.report}
       </div>
       {!props.loading && !page.count && <EmptyLibrary {...props} />}
     </>

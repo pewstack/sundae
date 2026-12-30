@@ -1,6 +1,7 @@
 import { userTable } from '@sundae/app-users/db';
 import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq, ne, sql } from 'drizzle-orm';
+import { chartMetadata, revisionCcli } from '../../ChartFile';
 import type { SongEdit, SongFields } from '../../contracts';
 import { searchText } from '../../Search';
 import {
@@ -11,7 +12,7 @@ import {
 
 function details(fields: SongFields) {
   const { title, artist, writer, credits, language, source } = fields;
-  return { title, artist, writer, credits, language, source };
+  return { title, artist, writer, credits, language, source, ccli: revisionCcli(fields) };
 }
 
 async function currentCharts(options: { db: DbExecutor; churchId: string; songId: string }) {
@@ -43,15 +44,20 @@ function nextCharts(options: {
 }) {
   const { id, fields, current } = options;
   const previous = current.find((item) => item.id === id);
-  const charts = [{ id, fields, revision: (previous?.revision ?? 0) + 1 }];
+  const original = previous?.fields ?? current[0]?.fields;
+  const originalCcli = original && revisionCcli(original);
   const shared = details(fields);
-  const original = current[0]?.fields;
+  shared.ccli ??= originalCcli;
+  const charts = [
+    { id, fields: { ...fields, ...shared }, revision: (previous?.revision ?? 0) + 1 },
+  ];
   if (
     original &&
     (original.title !== shared.title ||
       original.writer !== shared.writer ||
       original.artist !== shared.artist ||
       original.credits !== shared.credits ||
+      (originalCcli ?? '') !== (shared.ccli ?? '') ||
       original.language !== shared.language ||
       original.source !== shared.source)
   ) {
@@ -141,6 +147,7 @@ export async function publish(options: {
       churchId,
       arrangementId: item.id,
       search: searchText(item.fields),
+      tags: chartMetadata(item.fields.chart).tags,
       authorId: userId,
       publishedBy: author.name,
     })),

@@ -26,6 +26,7 @@ export const songRevisionTable = pgTable(
     fields: jsonb('fields').$type<SongFields>().notNull(),
     // Credits and lyrics folded by `searchText`, so Postgres matches what the musician typed.
     search: text('search').notNull(),
+    tags: text('tags').array().default([]).notNull(),
     authorId: text('author_id').references(() => userTable.id, { onDelete: 'set null' }),
     publishedBy: text('published_by').notNull(),
     publishedAt: timestamp('published_at', { withTimezone: true }).defaultNow().notNull(),
