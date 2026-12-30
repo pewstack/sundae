@@ -65,6 +65,14 @@ describe('Browser privacy', () => {
       expect(image.matches(privateSelector)).toBeTruthy();
     });
 
+    it('blocks private links with mixed slash encoding', () => {
+      const mixed = path.replace(/\/(?=[^/]*$)/u, '%2F');
+      const link = document.createElement('a');
+      link.href = `${mixed}?token=private-test-token`;
+
+      expect(link.matches(privateSelector)).toBeTruthy();
+    });
+
     it('drops replay segments with private navigation history', () => {
       const replay = { type: 'replay_event' as const, urls: ['/songs', encodeURIComponent(url)] };
 

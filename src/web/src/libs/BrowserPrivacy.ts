@@ -1,11 +1,20 @@
 import type { BrowserOptions, Event as SentryEvent } from '@sentry/nextjs';
 import { excludePrivateUrls, privateApiPaths, telemetryPrivacy } from './TelemetryPrivacy';
 
+// Each slash can carry its own encoding, so a path can arrive with mixed encoding levels.
+function slashVariants(path: string) {
+  const [first = '', ...segments] = path.split('/');
+  let variants = [first];
+  for (const segment of segments) {
+    variants = variants.flatMap((variant) => [`${variant}/${segment}`, `${variant}%2F${segment}`]);
+  }
+  return variants;
+}
+
 // DOM snapshots bypass Replay's recording event hook, including link and media attributes.
-const privatePaths = [...privateApiPaths, '/planner-media/'].flatMap((path) => {
-  const encoded = encodeURIComponent(path);
-  return [path, encoded, encodeURIComponent(encoded)];
-});
+const privatePaths = [...privateApiPaths, '/planner-media/'].flatMap((path) =>
+  slashVariants(path).flatMap((variant) => [variant, encodeURIComponent(variant)]),
+);
 
 export const privateSelector = [
   '[data-private]',
