@@ -1,4 +1,5 @@
 import { churchesApp } from '@sundae/app-churches/definition';
+import { mcpApp } from '@sundae/app-mcp/definition';
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import { songsApp } from '@sundae/app-songs/definition';
 import type { AppMenuManifest } from '@sundae/libs/registry';
@@ -42,6 +43,15 @@ export const organizationUsersSection = {
   permission: 'organizations.members',
 } as const;
 
+export const mcpConnectorSection = {
+  id: 'mcp',
+  appId: mcpApp.id,
+  labelTransKey: mcpApp.nameTransKey,
+  path: '/mcp',
+  icon: mcpApp.appearance.icon,
+  permission: 'mcp.connector',
+} as const;
+
 /**
  * Groups organization settings, church management and membership under one tab.
  * The Users package owns personal accounts. Organizations owns membership.
@@ -60,6 +70,7 @@ export const appMenus = {
       churchesSection,
       organizationRolesSection,
       organizationUsersSection,
+      mcpConnectorSection,
     ],
   },
   counter: { path: '/counter' },

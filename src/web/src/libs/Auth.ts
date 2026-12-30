@@ -1,3 +1,6 @@
+import { cimd } from '@better-auth/cimd';
+import { fetchClientMetadataResource } from '@better-auth/cimd/node';
+import { mcp } from '@better-auth/mcp';
 import {
   organizationInvitationTable,
   organizationMemberTable,
@@ -5,12 +8,25 @@ import {
   organizationTable,
 } from '@sundae/app-organizations/db';
 import { OrganizationSlugValidation } from '@sundae/app-organizations/validations';
-import { accountTable, sessionTable, userTable, verificationTable } from '@sundae/app-users/db';
+import {
+  accountTable,
+  jwksTable,
+  oauthAccessTokenTable,
+  oauthClientAssertionTable,
+  oauthClientResourceTable,
+  oauthClientTable,
+  oauthConsentTable,
+  oauthRefreshTokenTable,
+  oauthResourceTable,
+  sessionTable,
+  userTable,
+  verificationTable,
+} from '@sundae/app-users/db';
 import { sundaeConfig } from '@sundae/config';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { organization } from 'better-auth/plugins';
+import { jwt, organization } from 'better-auth/plugins';
 import { headers } from 'next/headers';
 import { cache } from 'react';
 import * as z from 'zod';
@@ -19,6 +35,7 @@ import { db } from '@/libs/DB';
 import { Env } from '@/libs/Env';
 import { findAuthInvitation, invitationAdmitsSignUp } from '@/libs/Invitations';
 import { logger } from '@/libs/Logger';
+import { mcpResource, MCP_SCOPES } from '@/libs/McpResource';
 import { organizationAccessControl, organizationAccessRoles } from '@/libs/OrganizationAccess';
 import { getBaseUrl } from '@/utils/Helpers';
 
@@ -71,6 +88,9 @@ async function guardOrganizationSlug(options: { organization: { slug?: string } 
 export const auth = betterAuth({
   baseURL: getBaseUrl(),
   secret: Env.BETTER_AUTH_SECRET,
+  // Session JWTs share the access tokens' signing key, so a resource server
+  // checking only issuer and audience could accept one. Nothing mints them.
+  disabledPaths: ['/token'],
   database: drizzleAdapter(db, {
     provider: 'pg',
     schema: {
@@ -82,6 +102,14 @@ export const auth = betterAuth({
       member: organizationMemberTable,
       invitation: organizationInvitationTable,
       organizationRole: organizationRoleTable,
+      jwks: jwksTable,
+      oauthClient: oauthClientTable,
+      oauthAccessToken: oauthAccessTokenTable,
+      oauthRefreshToken: oauthRefreshTokenTable,
+      oauthConsent: oauthConsentTable,
+      oauthClientAssertion: oauthClientAssertionTable,
+      oauthResource: oauthResourceTable,
+      oauthClientResource: oauthClientResourceTable,
     },
   }),
   emailAndPassword: {
@@ -96,6 +124,23 @@ export const auth = betterAuth({
     enabled: Env.AUTH_RATE_LIMIT_DISABLED ? false : Env.NODE_ENV === 'production',
   },
   plugins: [
+    // Signs the access tokens the MCP endpoint verifies, and publishes the key
+    // set it verifies them against
+    jwt({ disableSettingJwtHeader: true }),
+    // `mcp()` is the OAuth provider itself, so no separate `oauthProvider()`
+    // belongs beside it
+    mcp({
+      loginPage: '/sign-in',
+      consentPage: '/consent',
+      resource: mcpResource(),
+      scopes: [...MCP_SCOPES],
+      // A client that loses a refresh response would otherwise burn its token
+      // family on the retry; nothing here needs that window
+      refreshTokenReuseInterval: 0,
+    }),
+    // Client ID Metadata Documents, which MCP prefers over dynamic client
+    // registration. Without it nobody can register a client unannounced.
+    cimd({ fetchClientMetadataResource, metadataProfile: 'mcp-2026-07-28' }),
     organization({
       ac: organizationAccessControl,
       roles: organizationAccessRoles,

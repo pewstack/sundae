@@ -1,0 +1,38 @@
+{
+  "Mcp": {
+    "name": "AI connector",
+    "description": "Let members reach this organization's data from their own AI tools.",
+    "permissions": {
+      "connector": "AI connector",
+      "connector_description": "Reach church data from a connected AI tool, and cut a connection off."
+    }
+  },
+  "ConnectedClients": {
+    "heading": "Connected AI tools",
+    "description": "Tools members have connected. Anything a tool reads leaves this deployment and reaches the model provider behind it.",
+    "empty": "No AI tool is connected.",
+    "column_tool": "Tool",
+    "column_member": "Member",
+    "column_connected": "Connected",
+    "column_last_used": "Last used",
+    "unnamed_tool": "Unnamed tool",
+    "never_used": "Never",
+    "revoke_button": "Revoke",
+    "revoke_label": "Revoke {tool} for {member}",
+    "generic_error": "Could not revoke this tool."
+  },
+  "McpConsent": {
+    "heading": "Allow {tool} to read your data?",
+    "description": "It will act as you, in the churches you can already open, and only where your role allows it.",
+    "data_leaves_warning": "Anything it reads leaves this deployment and reaches the model provider behind the tool.",
+    "scopes_heading": "It is asking for",
+    "client_uri": "Registered at {uri}",
+    "unnamed_tool": "An unnamed tool",
+    "allow_button": "Allow",
+    "deny_button": "Deny",
+    "generic_error": "Could not record your answer.",
+    "invalid_request": "This consent link is missing or expired. Start again from your AI tool.",
+    "meta_title": "Allow access",
+    "meta_description": "Decide whether an AI tool may read your data."
+  }
+}
