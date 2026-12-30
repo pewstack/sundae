@@ -70,7 +70,11 @@ export const seeder: Seeder = {
           db,
           churchId,
           name: 'member',
-          permissions: { ...current, [plannerResources.plans]: ['read'] },
+          permissions: {
+            ...current,
+            [plannerResources.serviceTypes]: ['read'],
+            [plannerResources.plans]: ['read'],
+          },
         });
       }),
     );

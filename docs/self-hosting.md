@@ -30,7 +30,7 @@ Decide which apps the deployment offers in `settings.apps` in `sundae.config.ts`
 
 ## Run it
 
-Upgrading an existing Planner database requires a [review before startup](#planner-migration). The web container applies pending migrations automatically.
+The web container applies pending migrations at startup, including migrations for disabled apps. If you tested the experimental Planner branch, use a fresh database or restore a pre-Planner backup. Keep the experimental database and uploads separate.
 
 ```shell
 docker compose --env-file .env.production -f docker-compose.prod-full.yml up -d --build
@@ -41,6 +41,15 @@ docker compose --env-file .env.production -f docker-compose.prod-full.yml up -d 
 `COMPOSE_PROFILES=s3` in the template starts the bundled object store. Leave it set for the default stack; clear it for either of the two cases below.
 
 Only the web app publishes a port, and by default only on `127.0.0.1:3000`. Put a reverse proxy such as Caddy, nginx or Traefik in front of it to terminate TLS and forward to that address. The database and the object store are reachable on the compose network alone. Keep rate limiting enabled, and protect access to server logs, which can include invitation links.
+
+### Keep private URLs out of logs
+
+Sundae filters private URLs from Next.js request logs and Sentry telemetry, including browser replay. Configure your reverse proxy, CDN and analytics tools separately. Exclude these paths and their query strings from access logs, request recording and caches, even when a URL is encoded.
+
+- `/api/auth/verify-email` and `/api/planner/calendar.ics` can carry access tokens.
+- `/api/planner/media` and `/api/storage/org/<id>/church/<id>/planner-media/*` can expose upload details or private file identifiers.
+
+Forward the original URL to Sundae so it can verify the token or authorize the file request.
 
 ## Demo mode
 
@@ -106,22 +115,6 @@ A bucket policy can therefore scope a credential to `org/<id>/*` and reach nothi
 This is a second line of defence. The application does not rely on the policy to keep tenants apart: it derives every key from the organization it is saving and checks the prefix again on every read.
 
 Within a tenant, access is decided per kind of object rather than per tenant: see [who may read an object](/architecture/storage#who-may-read-an-object).
-
-## Planner migration
-
-Fresh databases run `0000` through `0005`. Migrations run even when [Planner](/apps/planner/) is disabled. A database on `0002` has no Planner records to review. `0003_planner` creates the Planner and church team tables, indexes and music history triggers. `0004_planner_cancellation_version` adds a missing cancellation tracking column on installations that ran an earlier version of `0003`.
-
-::: warning
-**Before applying `0005_planner_one_plan` to a database on `0003` or `0004`, review the latest saved plans.** The migration drops `planner_publication`, including publisher details and change summaries. When service pages are available, eligible readers will see previously unshared plans and saved changes at existing links. This includes changes made since the last publication. Disabling Planner does not preserve the old snapshots.
-:::
-
-1. [Rehearse a restore](#rehearse-a-restore) with outbound delivery disabled. Point `psql` at that isolated database. From the checkout, run `psql -X -v ON_ERROR_STOP=1 -f scripts/planner-upgrade-review.sql` before migrating. The read-only report lists active plan IDs and reasons for review. It omits note text, names and file locations.
-2. In the old build, compare each flagged record with its publication. Review service types, schedules, details, ordinary and team notes, cues, chart links, leaders, attachments and cancellation status. The report excludes private notes and archived plans. Review archived plans separately for roles with archive access. Restrict sensitive material before rollout.
-3. Apply the migrations to the restored copy. A changed or missing completed service, including a change to its start instant or duration, stops the upgrade. Reconcile the schedule with the completion report before rerunning. The migration ends obsolete Live runs, rebuilds scheduled and performed music history, and removes publication notices and queued deliveries. It retains cancellation notices and sends no announcements.
-4. Compare [permissions](/apps/planner/#set-up-your-church). Roles with plan and draft read access gain `planner.archives` read access. Those that also had draft write access gain `planner.plans` write access. Publishing alone confers no edit or file access. Review who can change details, orders and status before making saved plans available.
-5. Before production rollout, stop writes, web instances and any notification jobs. Take a final [backup](#restore) with matching uploads. Run the review again if data changed. Start the new build and verify the result before resuming traffic. Rollback requires the old build and pre-upgrade backup together.
-
-For an experimental migration history from before Planner was consolidated into `0003`, use a fresh database or a backup from before Planner. Leave the old database and journal intact.
 
 ## Back up and restore {#restore}
 

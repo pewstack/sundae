@@ -54,7 +54,7 @@ function PlanSchedule(props: { plan: ServicePlan }) {
       </div>
       <Timeline className="ms-1">
         {plan.times.map((slot) => {
-          const date = dateAtOffset(plan.date, slot.dayOffset ?? 0);
+          const date = dateAtOffset(plan.date, slot.dayOffset);
           return (
             <TimelineItem className="py-2" key={slot.id} highlighted={slot.kind === 'service'}>
               <time data-numeric dateTime={`${date}T${slot.time}`}>
@@ -85,7 +85,7 @@ export function PlanDetail(props: {
   const format = useFormatter();
   const { pathname, Link, router } = useAppNavigation();
   const { view, canEdit, canArchive } = props.snapshot;
-  const { details, serviceName, archived, cancelled } = props.selected;
+  const { details, serviceName, archived } = props.selected;
 
   // Synchronize an open link with saves in other tabs without disturbing an editor.
   useEffect(() => {
@@ -112,12 +112,7 @@ export function PlanDetail(props: {
       </Button>
       <WorkspacePageHeader
         heading={details.title || serviceName}
-        badge={
-          <>
-            {archived && <Badge>{t('archived')}</Badge>}
-            {cancelled && <Badge variant="destructive">{t('cancelled')}</Badge>}
-          </>
-        }
+        badge={archived && <Badge>{t('archived')}</Badge>}
         metadata={details.title && serviceName}
         actions={
           <div className="flex flex-wrap items-center gap-2">

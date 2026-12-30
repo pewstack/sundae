@@ -1,6 +1,7 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFileStorage } from './FileStorage';
 
@@ -52,6 +53,33 @@ describe(createFileStorage, () => {
     const object = await storage.get('org/org-1/logo/abc.webp');
 
     expect(object && (await read(object.body))).toBe('second');
+  });
+
+  it('removes temporary files after a truncated upload', async () => {
+    const storage = createFileStorage({ directory });
+    const key = 'org/org-1/logo/abc.webp';
+    const chunks = Readable.from([Buffer.from('part')]);
+    const folder = path.join(directory, 'objects', path.dirname(key));
+
+    await expect(storage.put({ key, body: { chunks, size: 8 } })).rejects.toThrow(RangeError);
+    await expect(readdir(folder)).resolves.toStrictEqual([]);
+  });
+
+  it('streams a large file in cancellable chunks', async () => {
+    const storage = createFileStorage({ directory });
+    const key = 'org/org-1/logo/abc.webp';
+    const bytes = new Uint8Array(1024 * 1024);
+    await storage.put({ key, body: bytes });
+    const object = await storage.get(key);
+    if (!object) {
+      throw new Error('Missing stored object');
+    }
+    const reader = object.body.getReader();
+    const first = await reader.read();
+    await reader.cancel();
+
+    expect(first.value?.byteLength).toBeLessThan(bytes.byteLength);
+    await expect(reader.read()).resolves.toMatchObject({ done: true });
   });
 
   it('forgets a removed object, and removing it twice is not an error', async () => {

@@ -28,7 +28,7 @@ function startChange(snapshot: ServicesSnapshot, archive: boolean): PlanChange |
       : { type: 'plan', plan: selected.details };
   }
   const type = types.find((item) => item.id === view.serviceTypeId) ?? types[0];
-  if (!type) {
+  if (!type?.defaults) {
     return undefined;
   }
   return {
@@ -37,15 +37,21 @@ function startChange(snapshot: ServicesSnapshot, archive: boolean): PlanChange |
       id: crypto.randomUUID(),
       version: 0,
       serviceTypeId: type.id,
-      date: calendar?.day ?? localDate(type.timezone),
+      date: calendar?.day ?? localDate(type.defaults.timezone),
       title: '',
       theme: '',
       scripture: '',
-      venue: type.venue,
-      timezone: type.timezone,
+      venue: type.defaults.venue,
+      timezone: type.defaults.timezone,
       notes: '',
       times: [
-        { kind: 'service', id: crypto.randomUUID(), time: type.time, dayOffset: 0, label: '' },
+        {
+          kind: 'service',
+          id: crypto.randomUUID(),
+          time: type.defaults.time,
+          dayOffset: 0,
+          label: '',
+        },
       ],
     },
   };
@@ -55,7 +61,7 @@ const labels = {
   restore: { title: 'restore', hint: 'restore_hint', submit: 'restore', Icon: ArchiveRestoreIcon },
   archive: { title: 'archive', hint: 'archive_hint', submit: 'archive', Icon: ArchiveIcon },
   edit: { title: 'edit_plan', hint: 'plan_hint', submit: 'save_plan', Icon: PencilIcon },
-  create: { title: 'new_plan', hint: 'no_invitations', submit: 'create_plan', Icon: PlusIcon },
+  create: { title: 'new_plan', hint: 'create_hint', submit: 'create_plan', Icon: PlusIcon },
 } as const;
 
 export function PlanDialog(props: {

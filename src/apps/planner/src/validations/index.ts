@@ -27,7 +27,6 @@ const timezone = TimezoneValidation;
 const slot = z.strictObject({
   id,
   kind: z.enum(['service', 'arrival', 'rehearsal', 'setup', 'teardown']),
-  optIn: z.boolean().optional(),
   time,
   minutes: z.int().min(1).max(1440).optional(),
   dayOffset: z.int().min(-maxDayOffset).max(maxDayOffset),
@@ -49,17 +48,7 @@ const plan = z.strictObject({
   worshipLeader: text(160).optional(),
   scripture: text(500),
   notes: text(10_000),
-  times: z
-    .array(
-      slot.transform((entry) =>
-        entry.kind === 'setup' || entry.kind === 'teardown'
-          ? { ...entry, optIn: entry.optIn ?? true }
-          : entry,
-      ),
-    )
-    .min(1)
-    .max(maxTimes)
-    .refine(validTimes),
+  times: z.array(slot).min(1).max(maxTimes).refine(validTimes),
 });
 
 export const PlanChangeValidation = z.discriminatedUnion('type', [

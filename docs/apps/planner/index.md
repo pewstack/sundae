@@ -4,15 +4,13 @@ Planner is optional. Each church can set defaults for each kind of service and s
 
 ## Set up your church
 
-1. Read the [migration guide](/self-hosting#planner-migration) before upgrading an existing deployment. Add `'planner'` to `settings.apps` in `sundae.config.ts` and rebuild.
+1. Add `'planner'` to `settings.apps` in `sundae.config.ts` and rebuild.
 2. Open **Churches**, select a church and set **Church time zone**. A new church takes its time zone from the organization when available and uses UTC otherwise.
 3. Choose **Enable Planner** for the selected church. New churches start with Planner off even when the deployment offers it.
-4. Under **Roles & permissions**, grant read access to plans. To create or edit service types, also grant write access to **Service types**. Church administrators already have both. Other Planner permissions are preserved for upgrades and later features.
+4. Under **Roles & permissions**, grant **Service types** read access to view the defaults. Add write access to create or edit them. Church administrators already have both.
 5. Go to the workspace and choose **Planner → Service types → New service type**. Give the type a unique name within this church, then set the local time, time zone and venue.
 
-Changing a church time zone affects new service types. Changing a service type leaves existing schedules intact. If two people edit the same type, the second save reports a conflict. Copy your changes before refreshing.
-
-Readers see the time and venue of an accessible service for each type. Types without an accessible service can therefore be missing from a reader’s list. Existing restrictions on service types and assignments still apply.
+Changing the church time zone affects new service types. Existing types keep their own time zones. If two people edit the same type, the second save reports a conflict. Copy your changes before refreshing.
 
 ## Create and share a plan
 
@@ -26,11 +24,11 @@ Use **Edit plan → Save changes** to update it. An open plan refreshes while vi
 
 **Agenda** lists plans by date. **Calendar** marks days with scheduled events, including rehearsals on another day. Choose a marked date and open an event to see the whole plan. Use **Plan dates** and **Service type** to narrow either view.
 
-**Archive plan** removes the plan from upcoming and past results. Its link still works for people with archive access. To bring it back, choose **Archived** under **Plan dates**, open the plan and choose **Restore plan**. Restoration preserves the previous cancellation status.
+**Archive plan** removes the plan from upcoming and past results. Its link still works for people with archive access. To bring it back, choose **Archived** under **Plan dates**, open the plan and choose **Restore plan**.
 
 ### Permissions
 
-All actions require **Service plans** read access and the relevant church membership. Roles can grant creation, editing and archiving separately.
+Grant **Service plans** read access to church members who need to see dated plans. Granting access to **Service types** alone leaves plans hidden.
 
 | Task | Additional permission |
 | --- | --- |
@@ -40,7 +38,7 @@ All actions require **Service plans** read access and the relevant church member
 | Open an archived plan | Archived plans read |
 | Restore a plan | Archived plans read and Plan status write |
 
-Existing restrictions on service types and assignments still apply. People limited to assigned services have read-only access. For upgraded plans with assignments, completed services or Live records, this release preserves the existing schedule while allowing changes to the title and other details.
+Plan readers can filter by the types used in plans they can see. Editors can select any type in the church. Plan creators also see the default time, time zone and venue in the creation form. Changing a default leaves saved plans intact.
 
 ## Demo
 

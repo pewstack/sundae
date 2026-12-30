@@ -5,7 +5,6 @@ import { PlannerViewValidation } from '../../validations';
 import { plannerPlanTable as plan, plannerServiceTypeTable as types } from '../index';
 import type { PlannerAccess, Scope } from './Access';
 import { plannerAccess } from './Access';
-import { planFilter, visibleTypes } from './VisibleTypes';
 
 const pageSize = 20;
 const serviceType = and(eq(types.churchId, plan.churchId), eq(types.id, plan.serviceTypeId));
@@ -21,24 +20,47 @@ const details = {
 
 // A late service can end after midnight. Resolve starts in the plan's own time zone.
 const slots = sql`jsonb_array_elements(${plan.times}) AS slot`;
-const localDay = sql`(${plan.date} + coalesce((slot->>'dayOffset')::int, 0))`;
+const localDay = sql`(${plan.date} + (slot->>'dayOffset')::int)`;
 const upcoming = sql`EXISTS (
   SELECT FROM ${slots} WHERE slot->>'kind' = 'service' AND (
     ${localDay} >= (CURRENT_TIMESTAMP AT TIME ZONE ${plan.timezone})::date OR
-    (NOT ${plan.cancelled} AND
-      ((${localDay} + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})
-        + make_interval(mins => coalesce((slot->>'minutes')::int,60)) > CURRENT_TIMESTAMP)
+    ((${localDay} + (slot->>'time')::time) AT TIME ZONE ${plan.timezone})
+        + make_interval(mins => coalesce((slot->>'minutes')::int,60)) > CURRENT_TIMESTAMP
   )
 )`;
 
 type IndexScope = Scope & { access: PlannerAccess; view: PlannerView };
 
+// The creation form needs defaults. Readers only need filter labels for visible plans.
+async function planTypes(scope: IndexScope) {
+  const { db, access, churchId } = scope;
+  const fields = { id: types.id, name: types.name };
+  if (access.canCreate || access.canEdit) {
+    const defaults = { venue: types.venue, timezone: types.timezone, time: types.time };
+    return await db
+      .select(access.canCreate ? { ...fields, defaults } : fields)
+      .from(types)
+      .where(eq(types.churchId, churchId))
+      .orderBy(types.name);
+  }
+  return await db
+    .selectDistinct(fields)
+    .from(plan)
+    .innerJoin(types, serviceType)
+    .where(
+      and(
+        eq(plan.churchId, churchId),
+        access.canViewArchives ? undefined : eq(plan.archived, false),
+      ),
+    )
+    .orderBy(types.name);
+}
+
 function matching(scope: IndexScope) {
-  const { access, view } = scope;
+  const { view } = scope;
   const period = view.tab === 'past' ? not(upcoming) : upcoming;
   return and(
     eq(plan.churchId, scope.churchId),
-    planFilter(access, scope.userId),
     eq(plan.archived, view.tab === 'archived'),
     view.serviceTypeId ? eq(plan.serviceTypeId, view.serviceTypeId) : undefined,
     view.tab === 'archived' ? undefined : period,
@@ -49,9 +71,9 @@ async function listPlans(scope: IndexScope) {
   const { db, view } = scope;
   const direction = view.tab === 'upcoming' ? asc : desc;
   const first = sql`jsonb_path_query_first(${plan.times},
-    '$[*] ? (@.kind == "service" && (!exists(@.dayOffset) || @.dayOffset == 0)).time') #>> '{}'`;
+    '$[*] ? (@.kind == "service" && @.dayOffset == 0).time') #>> '{}'`;
   const rows = await db
-    .select({ ...details, serviceName: types.name, cancelled: plan.cancelled })
+    .select({ ...details, serviceName: types.name })
     .from(plan)
     .innerJoin(types, serviceType)
     .where(matching(scope))
@@ -90,7 +112,6 @@ async function calendarFor(scope: IndexScope) {
       title: plan.title,
       venue: plan.venue,
       timezone: plan.timezone,
-      cancelled: plan.cancelled,
       slot: sql<PlanTime>`slot`,
     })
     .from(plan)
@@ -127,7 +148,6 @@ async function selectedPlan(scope: IndexScope, id: string) {
       },
       serviceName: types.name,
       archived: plan.archived,
-      cancelled: plan.cancelled,
     })
     .from(plan)
     .innerJoin(types, serviceType)
@@ -135,7 +155,6 @@ async function selectedPlan(scope: IndexScope, id: string) {
       and(
         eq(plan.churchId, scope.churchId),
         eq(plan.id, id),
-        planFilter(access, scope.userId),
         access.canViewArchives ? undefined : eq(plan.archived, false),
       ),
     );
@@ -148,7 +167,7 @@ export async function readServices(scope: Scope, input: unknown): Promise<Servic
     return null;
   }
   const access = await plannerAccess(scope);
-  if (!access || (!view.plan && view.tab === 'archived' && !access.canViewArchives)) {
+  if (!access?.canReadPlans || (!view.plan && view.tab === 'archived' && !access.canViewArchives)) {
     return null;
   }
   const context = { ...scope, view, access };
@@ -159,7 +178,8 @@ export async function readServices(scope: Scope, input: unknown): Promise<Servic
     canEdit: access.canEdit,
     canArchive: access.canArchive,
     canViewArchives: access.canViewArchives,
-    types: await visibleTypes(scope, access),
+    canEditTypes: access.canEditTypes,
+    types: await planTypes(context),
     plans: [],
     hasNext: false,
   };

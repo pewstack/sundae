@@ -1,6 +1,5 @@
 'use client';
 
-import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Empty } from '@sundae/design-system/components/empty';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
@@ -111,12 +110,9 @@ function Agenda(props: { snapshot: ServicesSnapshot }) {
                 </span>
               </div>
               <div className="col-start-1 min-w-0 wrap-anywhere @xl:col-start-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-heading-3 group-hover:underline">
-                    {plan.title || plan.serviceName}
-                  </h2>
-                  {plan.cancelled && <Badge variant="destructive">{t('cancelled')}</Badge>}
-                </div>
+                <h2 className="text-heading-3 group-hover:underline">
+                  {plan.title || plan.serviceName}
+                </h2>
                 <p className="text-body-sm text-subtle-foreground">
                   {[
                     plan.title && plan.serviceName,
@@ -175,10 +171,14 @@ export function Services(props: {
         <Empty className="mx-auto max-w-sm py-12">
           <CalendarPlusIcon aria-hidden="true" />
           <h2 className="text-heading-3">{t('no_types')}</h2>
-          <p>{t('first_type')}</p>
-          <Button asChild>
-            <Link href={`${pathname}/service-types`}>{t('service_types')}</Link>
-          </Button>
+          {props.snapshot.canEditTypes && (
+            <>
+              <p>{t('first_type')}</p>
+              <Button asChild>
+                <Link href={`${pathname}/service-types`}>{t('service_types')}</Link>
+              </Button>
+            </>
+          )}
         </Empty>
       ) : (
         <>

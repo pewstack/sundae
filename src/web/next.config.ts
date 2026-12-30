@@ -3,6 +3,7 @@ import path from 'node:path';
 import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
+import { privateUrlPattern } from './src/libs/TelemetryPrivacy';
 
 const monorepoRoot = path.join(import.meta.dirname, '..', '..');
 
@@ -16,6 +17,7 @@ const baseConfig: NextConfig = {
     '@sundae/libs',
     '@sundae/app-churches',
     '@sundae/app-counter',
+    '@sundae/app-mcp',
     '@sundae/app-organizations',
     '@sundae/app-planner',
     '@sundae/app-songs',
@@ -42,6 +44,7 @@ const baseConfig: NextConfig = {
   logging: {
     // Server action arguments can contain unpublished lyrics.
     serverFunctions: false,
+    incomingRequests: { ignore: [privateUrlPattern] },
     browserToTerminal: process.env.BROWSER_TO_TERMINAL_DISABLED !== 'true',
   },
   outputFileTracingIncludes: {

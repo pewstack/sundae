@@ -1,9 +1,7 @@
-import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
 import { Timeline, TimelineItem } from '@sundae/design-system/components/timeline';
 import { cn } from '@sundae/design-system/lib/utils';
 import { useAppNavigation } from '@sundae/libs/navigation';
-import { BanIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useFormatter, useLocale, useNow, useTranslations } from 'use-intl';
 import type { AgendaEntry, PlanCalendar, PlannerView } from '../../contracts';
@@ -209,12 +207,6 @@ function AgendaItem(props: { entry: AgendaEntry; view: PlannerView; showZone: bo
               .filter(Boolean)
               .join(' · ')}
           </span>
-          {entry.cancelled && (
-            <Badge variant="destructive">
-              <BanIcon aria-hidden="true" />
-              {t('cancelled')}
-            </Badge>
-          )}
         </span>
       </Link>
     </TimelineItem>

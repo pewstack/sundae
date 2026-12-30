@@ -1,9 +1,3 @@
-export type Restriction = {
-  userId: string;
-  serviceTypeIds: string[] | null;
-  assignedOnly: boolean;
-};
-
 export type ServiceType = {
   id: string;
   version: number;
@@ -16,7 +10,6 @@ export type ServiceType = {
 export type ServiceTypesSnapshot = {
   timezone: string;
   types: ServiceType[];
-  canCreate: boolean;
   canEdit: boolean;
 };
 
@@ -27,7 +20,6 @@ export type SaveServiceType = (
 export type PlanTime = {
   id: string;
   kind: 'service' | 'rehearsal' | 'arrival' | 'setup' | 'teardown';
-  optIn?: boolean;
   dayOffset: number;
   minutes?: number;
   time: string;
@@ -66,7 +58,6 @@ export type PlanSummary = Pick<
   'id' | 'date' | 'title' | 'venue' | 'timezone' | 'series'
 > & {
   serviceName: string;
-  cancelled: boolean;
   starts: string[];
 };
 
@@ -74,7 +65,6 @@ export type ServicePlan = {
   details: PlanEdit;
   serviceName: string;
   archived: boolean;
-  cancelled: boolean;
 };
 
 export type AgendaEntry = Pick<PlanTime, 'id' | 'kind' | 'time' | 'label'> & {
@@ -83,7 +73,6 @@ export type AgendaEntry = Pick<PlanTime, 'id' | 'kind' | 'time' | 'label'> & {
   title: string;
   venue: string;
   timezone: string;
-  cancelled: boolean;
   serviceName: string;
 };
 
@@ -94,9 +83,14 @@ export type PlanCalendar = {
   agenda: AgendaEntry[];
 };
 
+export type PlanType = Pick<ServiceType, 'id' | 'name'> & {
+  defaults?: Pick<ServiceType, 'venue' | 'time' | 'timezone'>;
+};
+
 export type ServicesSnapshot = {
   timezone: string;
-  types: ServiceType[];
+  types: PlanType[];
+  canEditTypes: boolean;
   canCreate: boolean;
   canEdit: boolean;
   canArchive: boolean;
@@ -117,7 +111,6 @@ export type PlanResult =
   | 'conflict'
   | 'invalid_plan'
   | 'invalid_time'
-  | 'linked_schedule'
   | 'failed'
   | 'unavailable';
 export type ChangePlan = (change: PlanChange) => Promise<PlanResult>;

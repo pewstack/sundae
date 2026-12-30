@@ -104,7 +104,6 @@ export function ScheduleFields(props: {
         time: '',
         dayOffset: 0,
         label: '',
-        ...(kind !== 'service' && { optIn: kind === 'setup' || kind === 'teardown' }),
       },
     ]);
     // The new row precedes the add buttons in tab order.

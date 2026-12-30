@@ -1,13 +1,14 @@
 import { churchesApp } from '@sundae/app-churches/definition';
+import { mcpApp } from '@sundae/app-mcp/definition';
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import { plannerApp } from '@sundae/app-planner/definition';
+import { plannerResources } from '@sundae/app-planner/permissions';
 import { songsApp } from '@sundae/app-songs/definition';
 import type { AppMenuManifest } from '@sundae/libs/registry';
 
 export const accountPath = '/account';
 
 const plannerPath = '/planner';
-const plannerSection = { appId: plannerApp.id, permission: plannerApp.permissions[0].key } as const;
 const songsPath = '/songs';
 const songSection = { appId: songsApp.id, permission: songsApp.permissions[0].key } as const;
 export const songsCollectionsSection = {
@@ -45,6 +46,15 @@ export const organizationUsersSection = {
   permission: 'organizations.members',
 } as const;
 
+export const mcpConnectorSection = {
+  id: 'mcp',
+  appId: mcpApp.id,
+  labelTransKey: mcpApp.nameTransKey,
+  path: '/mcp',
+  icon: mcpApp.appearance.icon,
+  permission: 'mcp.connector',
+} as const;
+
 /**
  * Groups organization settings, church management and membership under one tab.
  * The Users package owns personal accounts. Organizations owns membership.
@@ -63,6 +73,7 @@ export const appMenus = {
       churchesSection,
       organizationRolesSection,
       organizationUsersSection,
+      mcpConnectorSection,
     ],
   },
   counter: { path: '/counter' },
@@ -70,14 +81,16 @@ export const appMenus = {
     path: plannerPath,
     sections: [
       {
-        ...plannerSection,
+        appId: plannerApp.id,
+        permission: plannerResources.plans,
         id: 'services',
         labelTransKey: 'Planner.services',
         path: plannerPath,
         icon: plannerApp.appearance.icon,
       },
       {
-        ...plannerSection,
+        appId: plannerApp.id,
+        permission: plannerResources.serviceTypes,
         id: 'service-types',
         labelTransKey: 'Planner.service_types',
         path: `${plannerPath}/service-types`,

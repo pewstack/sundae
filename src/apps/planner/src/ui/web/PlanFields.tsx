@@ -4,7 +4,7 @@ import { Input } from '@sundae/design-system/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import { Textarea } from '@sundae/design-system/components/textarea';
 import { useTranslations } from 'use-intl';
-import type { PlanEdit, ServiceType } from '../../contracts';
+import type { PlanEdit, PlanType } from '../../contracts';
 import { ScheduleFields } from './ScheduleFields';
 
 function LocationFields(props: {
@@ -132,7 +132,7 @@ function PlanNotes(props: DetailProps) {
 }
 
 export function PlanFields(props: {
-  types: ServiceType[];
+  types: PlanType[];
   value: PlanEdit;
   onChange: (value: PlanEdit) => void;
 }) {
@@ -152,18 +152,25 @@ export function PlanFields(props: {
               if (!type) {
                 return;
               }
+              const { defaults } = type;
               props.onChange({
                 ...plan,
                 serviceTypeId: type.id,
-                ...(plan.version === 0 && {
-                  venue: plan.venue === current?.venue ? type.venue : plan.venue,
-                  timezone: plan.timezone === current?.timezone ? type.timezone : plan.timezone,
-                  times: plan.times.map((slot) =>
-                    slot.kind === 'service' && slot.dayOffset === 0 && slot.time === current?.time
-                      ? { ...slot, time: type.time }
-                      : slot,
-                  ),
-                }),
+                ...(plan.version === 0 &&
+                  defaults && {
+                    venue: plan.venue === current?.defaults?.venue ? defaults.venue : plan.venue,
+                    timezone:
+                      plan.timezone === current?.defaults?.timezone
+                        ? defaults.timezone
+                        : plan.timezone,
+                    times: plan.times.map((slot) =>
+                      slot.kind === 'service' &&
+                      slot.dayOffset === 0 &&
+                      slot.time === current?.defaults?.time
+                        ? { ...slot, time: defaults.time }
+                        : slot,
+                    ),
+                  }),
               });
             }}
           >

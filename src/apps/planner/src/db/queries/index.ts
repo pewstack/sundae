@@ -4,22 +4,28 @@ import { ServiceTypeValidation } from '../../validations';
 import { plannerServiceTypeTable as types } from '../index';
 import type { Scope } from './Access';
 import { plannerAccess } from './Access';
-import { visibleTypes } from './VisibleTypes';
 
 export { readServices } from './ReadServices';
 export { changePlan } from './ChangePlan';
 
 export async function readServiceTypes(scope: Scope): Promise<ServiceTypesSnapshot | null> {
   const resolved = await plannerAccess(scope);
-  if (!resolved) {
+  if (!resolved?.canReadTypes) {
     return null;
   }
-  return {
-    timezone: resolved.timezone,
-    canCreate: resolved.canCreateTypes,
-    canEdit: resolved.canEditTypes,
-    types: await visibleTypes(scope, resolved),
-  };
+  const rows = await scope.db
+    .select({
+      id: types.id,
+      version: types.version,
+      name: types.name,
+      venue: types.venue,
+      timezone: types.timezone,
+      time: types.time,
+    })
+    .from(types)
+    .where(eq(types.churchId, scope.churchId))
+    .orderBy(types.name);
+  return { timezone: resolved.timezone, canEdit: resolved.canEditTypes, types: rows };
 }
 
 export async function saveServiceType(scope: Scope, input: unknown): ReturnType<SaveServiceType> {
@@ -34,18 +40,12 @@ export async function saveServiceType(scope: Scope, input: unknown): ReturnType<
   const { db, churchId } = scope;
   const { id, version, ...fields } = result.data;
   if (version === 0) {
-    if (!resolved.canCreateTypes) {
-      return 'unavailable';
-    }
     const [created] = await db
       .insert(types)
       .values({ ...fields, id, churchId })
       .onConflictDoNothing()
       .returning({ id: types.id });
     return created ? 'ok' : 'duplicate_type';
-  }
-  if (resolved.allowedIds && !resolved.allowedIds.includes(id)) {
-    return 'unavailable';
   }
   try {
     const [updated] = await db

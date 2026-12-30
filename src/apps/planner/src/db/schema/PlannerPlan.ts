@@ -8,7 +8,6 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
 } from 'drizzle-orm/pg-core';
 import type { PlanTime } from '../../contracts';
 import { plannerServiceTypeTable } from './PlannerServiceType';
@@ -18,7 +17,6 @@ export const plannerPlanTable = pgTable(
   {
     churchId: text('church_id').notNull(),
     id: text('id').notNull(),
-    media: jsonb('media').default([]).notNull(),
     serviceTypeId: text('service_type_id').notNull(),
     date: date('date').notNull(),
     timezone: text('timezone').notNull(),
@@ -31,17 +29,10 @@ export const plannerPlanTable = pgTable(
     scripture: text('scripture').notNull(),
     venue: text('venue').notNull(),
     notes: text('notes').notNull(),
-    extraNotes: jsonb('extra_notes').default([]).notNull(),
     // Store local clocks and relative calendar days together under the plan version.
     times: jsonb('times').$type<PlanTime[]>().notNull(),
-    order: jsonb('service_order').default({ targetMinutes: null, items: [] }).notNull(),
-    cancelled: boolean('cancelled').default(false).notNull(),
     archived: boolean('archived').default(false).notNull(),
     version: integer('version').default(1).notNull(),
-    teamCalls: jsonb('team_calls').default({}).notNull(),
-    cancellationVersion: integer('cancellation_version'),
-    calendarVersion: integer('calendar_version'),
-    calendarUpdatedAt: timestamp('calendar_updated_at', { withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.churchId, table.id] }),

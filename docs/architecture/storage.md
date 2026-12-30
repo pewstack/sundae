@@ -13,6 +13,14 @@ As with the database, libs never reads those variables: `src/web/src/libs/Storag
 
 Because every driver is reached through the same three operations, a deployment moves between them by copying the bucket and changing `STORAGE_DRIVER` and the `S3_STORAGE_*` values. Nothing in an app package changes. [Choosing a backend](./choosing-a-backend.md) weighs the candidates.
 
+## Streaming uploads and reading byte ranges
+
+`put` accepts a string, a `Uint8Array` or `{ chunks, size }`. For a stream, supply an async iterable of byte arrays and the exact byte count. Both drivers reject a stream that ends early or exceeds that count. The file driver stages the upload before replacing the old file. The S3 driver sends the size as `Content-Length` in a single PUT.
+
+`get(key)` returns the whole object. `get(key, { start: 10, end: 19 })` reads up to ten bytes starting at offset 10. Offsets are zero-based and inclusive. A read stops at the last byte, and `size` describes the returned body. Consume the body or cancel it to release the file or connection.
+
+Missing keys return `undefined`. A negative, fractional, unsafe or reversed range throws a `RangeError`, as does a range starting at or beyond the object's length. An empty object still supports a whole read.
+
 ## What a key looks like
 
 Every object is filed under what owns it, outermost owner first:

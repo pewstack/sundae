@@ -27,7 +27,6 @@ export function validTimes(times: PlanTime[]) {
   const services = times.filter((item) => item.kind === 'service');
   return (
     services.some((item) => item.dayOffset === 0) &&
-    services.every((item) => item.optIn === undefined) &&
     new Set(services.map((item) => `${item.dayOffset}/${item.time}`)).size === services.length &&
     new Set(times.map((item) => item.id)).size === times.length
   );
