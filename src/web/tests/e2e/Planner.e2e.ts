@@ -3,21 +3,15 @@ import { sundaeConfig } from '../../../../sundae.config';
 import { addChurch, openChurches, signUpAndCreateOrganization } from './ChurchSetup';
 
 test.describe('Planner', () => {
-  test('keeps church time zones independent of Planner availability', async ({ page }) => {
+  test('uses the church time zone for new service types when Planner is enabled', async ({
+    page,
+  }) => {
     await signUpAndCreateOrganization(page);
     await openChurches(page);
     const root = new URL(page.url()).pathname.replace(/\/churches$/u, '');
     const destination = `${root}/north/planner/service-types`;
     await addChurch(page, 'North');
     await page.getByRole('link', { name: 'North', exact: true }).click();
-    const zone = page.getByRole('combobox', { name: 'Church time zone' });
-    await zone.selectOption('America/New_York');
-    const saveZone = page.getByRole('button', { name: 'Save time zone' });
-    await saveZone.click();
-    await expect(saveZone).toBeDisabled();
-    await page.reload();
-    await expect(zone).toHaveValue('America/New_York');
-
     const enable = page.getByRole('button', { name: 'Enable Planner' });
     const disabled = await page.request.get(destination);
     expect(disabled.status()).toBe(404);
@@ -25,6 +19,9 @@ test.describe('Planner', () => {
       await expect(enable).toHaveCount(0);
       return;
     }
+    await page.getByRole('combobox', { name: 'Church time zone' }).selectOption('America/New_York');
+    await page.getByRole('button', { name: 'Save time zone' }).click();
+    await expect(page.getByRole('button', { name: 'Save time zone' })).toBeDisabled();
     await enable.click();
     const disable = page.getByRole('button', { name: 'Disable Planner' });
     await expect(disable).toBeVisible();

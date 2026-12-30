@@ -1,2 +1,2 @@
 export { ChurchCreateValidation } from './ChurchCreateValidation';
-export { timezones, TimezoneValidation } from './Timezone';
+export { timezoneOptions, TimezoneValidation } from './Timezone';

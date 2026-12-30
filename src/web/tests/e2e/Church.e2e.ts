@@ -174,6 +174,38 @@ test.describe('Church', () => {
     expect(denied.status()).toBe(404);
   });
 
+  test('copies the organization time zone on creation and saves changes per church', async ({
+    page,
+  }) => {
+    await signUpAndCreateOrganization(page);
+    await page.getByLabel('Time zone').click();
+    await page.getByRole('option', { name: 'Europe/Paris' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+
+    await openChurches(page);
+    await addChurch(page, 'North');
+    await addChurch(page, 'South');
+    await openDetails(page, 'North');
+    const zone = page.getByRole('combobox', { name: 'Church time zone' });
+    const save = page.getByRole('button', { name: 'Save time zone' });
+    await expect(zone).toHaveValue('Europe/Paris');
+    await expect(save).toBeDisabled();
+    await zone.selectOption('America/New_York');
+    await save.click();
+    await expect(save).toBeDisabled();
+    await page.reload();
+    await expect(zone).toHaveValue('America/New_York');
+    await page.screenshot({
+      path: test.info().outputPath('church-time-zone.png'),
+      animations: 'disabled',
+    });
+
+    await page.getByRole('link', { name: 'Back to churches' }).click();
+    await openDetails(page, 'South');
+    await expect(zone).toHaveValue('Europe/Paris');
+  });
+
   test('switches an app off and on for the active church', async ({ page }) => {
     await signUpAndCreateOrganization(page);
     await openChurches(page);
@@ -512,6 +544,7 @@ test.describe('Church', () => {
       await expect(guest.getByText('Running', { exact: true })).toBeVisible();
       await expect(guest.getByRole('button', { name: 'Songs', exact: true })).toHaveCount(0);
       await expect(guest.getByRole('button', { name: /^(Enable|Disable)/u })).toHaveCount(0);
+      await expect(guest.getByRole('combobox', { name: 'Church time zone' })).toHaveCount(0);
       const root = path.slice(0, path.lastIndexOf('/churches/'));
       // A single accessible church is where a plain member lands directly, same as an admin.
       await guest.goto('/');
@@ -539,6 +572,7 @@ test.describe('Church', () => {
       ).toBeVisible();
       await guest.goto(path);
       await expect(guest.getByRole('button', { name: 'Disable Counter' })).toBeVisible();
+      await expect(guest.getByRole('combobox', { name: 'Church time zone' })).toBeVisible();
       await page.getByRole('button', { name: 'Back to users' }).click();
       await filter.selectOption({ label: 'Riverside' });
       await expect(guestRow).toContainText('All churches');

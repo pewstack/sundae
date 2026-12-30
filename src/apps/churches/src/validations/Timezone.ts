@@ -1,7 +1,12 @@
 import * as z from 'zod';
 
-export const timezones = ['UTC', ...Intl.supportedValuesOf('timeZone')];
+const timezones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 export const TimezoneValidation = z.string().refine((value) => timezones.includes(value));
+
+// Browsers and servers may use different names for the same zone.
+export function timezoneOptions(current: string) {
+  return timezones.includes(current) ? timezones : [current, ...timezones];
+}
 
 const preferences = z.object({ timeZone: TimezoneValidation });
 
