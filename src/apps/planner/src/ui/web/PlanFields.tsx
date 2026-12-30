@@ -1,4 +1,4 @@
-import { timezones } from '@sundae/app-churches/validations';
+import { timezoneOptions } from '@sundae/app-churches/validations';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
@@ -33,7 +33,7 @@ function LocationFields(props: {
             props.onChange({ venue: props.venue, timezone: event.target.value });
           }}
         >
-          {timezones.map((zone) => (
+          {timezoneOptions(props.timezone).map((zone) => (
             <NativeSelectOption key={zone} value={zone}>
               {zone.replaceAll('_', ' ')}
             </NativeSelectOption>

@@ -243,8 +243,9 @@ export const findChurchAccess = async (options: {
 };
 
 /**
- * Changes the church calendar and defaults without rescheduling existing services.
+ * Sets the time zone for one church in the specified organization.
  * @param options - Target church, organization and time zone.
+ * @throws {Error} When the time zone is unsupported.
  */
 export async function setChurchTimezone(options: {
   db: Database;

@@ -7,7 +7,7 @@ import { NativeSelect, NativeSelectOption } from '@sundae/design-system/componen
 import { useState, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
 import type { ChurchActions } from '../../contracts';
-import { timezones } from '../../validations/Timezone';
+import { timezoneOptions } from '../../validations/Timezone';
 
 export function ChurchTimezone(props: {
   timezone: string;
@@ -41,7 +41,7 @@ export function ChurchTimezone(props: {
             setFailed(false);
           }}
         >
-          {timezones.map((zone) => (
+          {timezoneOptions(props.timezone).map((zone) => (
             <NativeSelectOption key={zone} value={zone}>
               {zone.replaceAll('_', ' ')}
             </NativeSelectOption>

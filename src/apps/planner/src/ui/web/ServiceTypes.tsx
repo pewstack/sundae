@@ -1,6 +1,6 @@
 'use client';
 
-import { timezones } from '@sundae/app-churches/validations';
+import { timezoneOptions } from '@sundae/app-churches/validations';
 import { Alert } from '@sundae/design-system/components/alert';
 import { Button } from '@sundae/design-system/components/button';
 import {
@@ -45,7 +45,7 @@ function TypeFields(props: { value: ServiceType }) {
         </Field>
         <Field label={t('timezone')}>
           <NativeSelect name="timezone" defaultValue={props.value.timezone}>
-            {timezones.map((zone) => (
+            {timezoneOptions(props.value.timezone).map((zone) => (
               <NativeSelectOption key={zone} value={zone}>
                 {zone.replaceAll('_', ' ')}
               </NativeSelectOption>

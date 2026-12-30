@@ -7,7 +7,23 @@ import messages from '../../locales/en.json';
 import { ChurchTimezone } from './ChurchTimezone';
 
 describe(ChurchTimezone, () => {
-  it('saves a changed church time zone and retains the selection on failure', async () => {
+  it('keeps a saved time zone selected when the browser lists another name', async () => {
+    await render(
+      <IntlProvider locale="en" messages={messages} timeZone="UTC">
+        <ChurchTimezone
+          timezone="US/Eastern"
+          onSave={vi.fn<ChurchActions['setChurchTimezone']>()}
+        />
+      </IntlProvider>,
+    );
+
+    await expect
+      .element(page.getByRole('combobox', { name: 'Church time zone' }))
+      .toHaveValue('US/Eastern');
+    await expect.element(page.getByRole('button', { name: 'Save time zone' })).toBeDisabled();
+  });
+
+  it('retains the selection when a save fails', async () => {
     const save = vi
       .fn<ChurchActions['setChurchTimezone']>()
       .mockRejectedValue(new Error('Save failed'));

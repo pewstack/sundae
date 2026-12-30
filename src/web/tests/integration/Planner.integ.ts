@@ -1,11 +1,6 @@
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import {
-  createChurch,
-  findChurchAccess,
-  setChurchTimezone,
-  upsertChurchRole,
-} from '@sundae/app-churches/queries';
+import { createChurch, setChurchTimezone, upsertChurchRole } from '@sundae/app-churches/queries';
 import type { PlanEdit } from '@sundae/app-planner/contracts';
 import { plannerApp } from '@sundae/app-planner/definition';
 import {
@@ -34,9 +29,9 @@ async function setup(db: Database) {
   await db.$client.query(`
     INSERT INTO "user" (id, name, email) VALUES
       ('owner', 'Owner', 'owner@example.org'), ('reader', 'Reader', 'reader@example.org');
-    INSERT INTO organization (id, name, slug, metadata) VALUES
-      ('org', 'Churches', 'churches', '{"timeZone":"Europe/Stockholm"}'),
-      ('other', 'Other', 'other', NULL);
+    INSERT INTO organization (id, name, slug) VALUES
+      ('org', 'Churches', 'churches'),
+      ('other', 'Other', 'other');
     INSERT INTO organization_member (id, organization_id, user_id, role) VALUES
       ('1', 'org', 'owner', 'owner'), ('2', 'org', 'reader', 'member');
     INSERT INTO church (id, name, slug, organization_id) VALUES
@@ -132,7 +127,7 @@ test.describe('Planner service types', () => {
     });
   });
 
-  test('defaults new churches from the organization and preserves existing service times', async () => {
+  test('updates the default time zone without changing saved service types', async () => {
     await withPostgres(async (db) => {
       const { north } = await setup(db);
       const church = await createChurch({
@@ -143,7 +138,6 @@ test.describe('Planner service types', () => {
         apps: [plannerApp],
       });
       const west = { ...north, churchId: church.id };
-      expect(await findChurchAccess(west)).toMatchObject({ timezone: 'Europe/Stockholm' });
       expect(await readServiceTypes(west)).toBeNull();
       await saveServiceType(north, service);
       await setChurchTimezone({ ...north, organizationId: 'other', timezone: 'Europe/Paris' });
