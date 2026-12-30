@@ -4,15 +4,13 @@ Planner is optional. This release lets a church define the usual start time, tim
 
 ## Set up your church
 
-1. Read the [migration guide](/self-hosting#planner-migration) before upgrading an existing deployment. Add `'planner'` to `settings.apps` in `sundae.config.ts` and rebuild.
+1. Add `'planner'` to `settings.apps` in `sundae.config.ts` and rebuild.
 2. Open **Churches**, select a church and set **Church time zone**. A new church takes its time zone from the organization when available and uses UTC otherwise.
 3. Choose **Enable Planner** for the selected church. New churches start with Planner off even when the deployment offers it.
-4. Under **Roles & permissions**, grant read access to plans. To create or edit service types, also grant write access to **Service types**. Church administrators already have both. Other Planner permissions are preserved for upgrades and later features.
+4. Under **Roles & permissions**, grant **Service types** read access to view the defaults. Add write access to create or edit them. Church administrators already have both.
 5. Go to the workspace and choose **Planner → Service types → New service type**. Give the type a unique name within this church, then set the local time, time zone and venue.
 
-Changing a church time zone affects new service types. Changing a service type leaves existing schedules intact. If two people edit the same type, the second save reports a conflict. Copy your changes before refreshing.
-
-Readers see the time and venue of an accessible service for each type. Types without an accessible service can therefore be missing from a reader’s list. Existing restrictions on service types and assignments still apply.
+Changing the church time zone affects new service types. Existing types keep their own time zones. If two people edit the same type, the second save reports a conflict. Copy your changes before refreshing.
 
 ## Demo
 

@@ -95,8 +95,7 @@ test.describe('seed scenario', () => {
         [east, west].map(async ({ churchId }) => {
           const memberGrant = await findChurchRole({ db: store.db, churchId, name: 'member' });
           expect(memberGrant?.['songs.library']).toEqual(['read']);
-          expect(memberGrant?.['planner.plans']).toEqual(['read']);
-          expect(memberGrant?.['planner.serviceTypes']).toBeUndefined();
+          expect(memberGrant?.['planner.serviceTypes']).toEqual(['read']);
         }),
       );
 
@@ -162,7 +161,7 @@ test.describe('seed scenario', () => {
         churchId: church.churches.east.churchId,
         name: 'member',
       });
-      expect(member?.['planner.plans']).toBeUndefined();
+      expect(member?.['planner.serviceTypes']).toBeUndefined();
     } finally {
       await store.close();
     }

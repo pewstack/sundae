@@ -3,7 +3,7 @@ import type { ChurchesSeed } from '@sundae/app-churches/seed';
 import type { Seeder } from '@sundae/libs/registry';
 import { requireSeed } from '@sundae/libs/registry';
 import { plannerServiceTypeTable } from '../db';
-import { plannerResources } from '../permissions';
+import { plannerPermissions } from '../permissions';
 
 export const seeder: Seeder = {
   appId: 'planner',
@@ -31,7 +31,7 @@ export const seeder: Seeder = {
           db,
           churchId,
           name: 'member',
-          permissions: { ...current, [plannerResources.plans]: ['read'] },
+          permissions: { ...current, [plannerPermissions[0].key]: ['read'] },
         });
       }),
     );

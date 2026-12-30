@@ -1,9 +1,3 @@
-export type Restriction = {
-  userId: string;
-  serviceTypeIds: string[] | null;
-  assignedOnly: boolean;
-};
-
 export type ServiceType = {
   id: string;
   version: number;
@@ -16,7 +10,6 @@ export type ServiceType = {
 export type ServiceTypesSnapshot = {
   timezone: string;
   types: ServiceType[];
-  canCreate: boolean;
   canEdit: boolean;
 };
 

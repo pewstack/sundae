@@ -5,6 +5,10 @@
     "permissions": {
       "value": "Antal",
       "value_description": "Se det sparade antalet och öka det."
+    },
+    "tools": {
+      "read_value": "Läs det sparade antalet.",
+      "increment_value": "Öka det sparade antalet med ett, två eller tre."
     }
   },
   "CounterForm": {

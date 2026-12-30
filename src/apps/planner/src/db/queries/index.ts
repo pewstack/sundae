@@ -1,13 +1,11 @@
 import { findChurchAccess, readChurchApps } from '@sundae/app-churches/queries';
-import { managesChurch, permissionsForChurchRole } from '@sundae/app-churches/roles';
+import { permissionsForChurchRole } from '@sundae/app-churches/roles';
 import type { Database } from '@sundae/libs/db';
 import { and, eq } from 'drizzle-orm';
 import { plannerApp } from '../../AppDefinition';
 import type { SaveServiceType, ServiceTypesSnapshot } from '../../contracts';
-import { plannerRights } from '../../permissions';
 import { ServiceTypeValidation } from '../../validations';
-import { plannerServiceTypeTable as types, plannerSettingsTable } from '../index';
-import { visibleTypes } from './VisibleTypes';
+import { plannerServiceTypeTable as types } from '../index';
 
 type Scope = { db: Database; organizationId: string; churchId: string; userId: string };
 
@@ -26,25 +24,11 @@ async function access(scope: Scope) {
     grant: church.grant,
     apps: [plannerApp],
   });
-  const rights = plannerRights(grant);
-  if (!rights.canRead) {
+  const actions = grant[plannerApp.permissions[0].key];
+  if (!actions?.includes('read')) {
     return null;
   }
-  const [settings] = managesChurch(church.role)
-    ? []
-    : await scope.db
-        .select({ restrictions: plannerSettingsTable.restrictions })
-        .from(plannerSettingsTable)
-        .where(eq(plannerSettingsTable.churchId, church.id));
-  const restriction = settings?.restrictions.find((item) => item.userId === scope.userId);
-  return {
-    timezone: church.timezone,
-    canEdit: rights.canManageTypes && !restriction?.assignedOnly,
-    canCreate: rights.canManageTypes && !restriction,
-    allowedIds: restriction?.serviceTypeIds,
-    assignedOnly: restriction?.assignedOnly ?? false,
-    canViewDefaults: rights.canViewDefaults,
-  };
+  return { timezone: church.timezone, canEdit: actions.includes('write') };
 }
 
 export async function readServiceTypes(scope: Scope): Promise<ServiceTypesSnapshot | null> {
@@ -52,12 +36,19 @@ export async function readServiceTypes(scope: Scope): Promise<ServiceTypesSnapsh
   if (!resolved) {
     return null;
   }
-  return {
-    timezone: resolved.timezone,
-    canCreate: resolved.canCreate,
-    canEdit: resolved.canEdit,
-    types: await visibleTypes(scope, resolved),
-  };
+  const rows = await scope.db
+    .select({
+      id: types.id,
+      version: types.version,
+      name: types.name,
+      venue: types.venue,
+      timezone: types.timezone,
+      time: types.time,
+    })
+    .from(types)
+    .where(eq(types.churchId, scope.churchId))
+    .orderBy(types.name);
+  return { ...resolved, types: rows };
 }
 
 export async function saveServiceType(scope: Scope, input: unknown): ReturnType<SaveServiceType> {
@@ -72,18 +63,12 @@ export async function saveServiceType(scope: Scope, input: unknown): ReturnType<
   const { db, churchId } = scope;
   const { id, version, ...fields } = result.data;
   if (version === 0) {
-    if (!resolved.canCreate) {
-      return 'unavailable';
-    }
     const [created] = await db
       .insert(types)
       .values({ ...fields, id, churchId })
       .onConflictDoNothing()
       .returning({ id: types.id });
     return created ? 'ok' : 'duplicate_type';
-  }
-  if (resolved.allowedIds && !resolved.allowedIds.includes(id)) {
-    return 'unavailable';
   }
   try {
     const [updated] = await db

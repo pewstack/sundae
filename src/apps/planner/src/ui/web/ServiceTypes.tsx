@@ -160,19 +160,19 @@ export function ServiceTypes(props: {
   onSave: SaveServiceType;
 }) {
   const t = useTranslations('Planner');
-  const { types, canEdit, canCreate, timezone } = props.snapshot;
+  const { types, canEdit, timezone } = props.snapshot;
   return (
     <section className="@container pb-8">
       <WorkspacePageHeader
         heading={t('service_types')}
         metadata={props.churchName}
-        actions={canCreate && <TypeEditor timezone={timezone} onSave={props.onSave} />}
+        actions={canEdit && <TypeEditor timezone={timezone} onSave={props.onSave} />}
       />
       {types.length === 0 ? (
         <Empty className="mx-auto max-w-sm py-12">
           <CalendarPlusIcon aria-hidden="true" />
           <h2 className="text-heading-3 text-heading">{t('no_types')}</h2>
-          {canCreate && <p>{t('first_type')}</p>}
+          {canEdit && <p>{t('first_type')}</p>}
         </Empty>
       ) : (
         <ul className="@container max-w-3xl divide-y divide-border">

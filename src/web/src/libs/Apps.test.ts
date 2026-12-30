@@ -38,7 +38,7 @@ describe('Deployment without Planner', () => {
 
     expect(apps).not.toContain(plannerApp);
     expect(appCatalog.offers(plannerApp.id)).toBeFalsy();
-    expect(appCatalog.fullPermissions).not.toHaveProperty(['planner.plans']);
+    expect(appCatalog.fullPermissions).not.toHaveProperty(['planner.serviceTypes']);
     expect(navigationFor({ appId: plannerApp.id, canAccessApp: appCatalog.offers })).toBeNull();
   });
 });

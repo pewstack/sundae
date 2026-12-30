@@ -26,22 +26,15 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1797938834611,
-      "tag": "0003_planner",
+      "when": 1798627950780,
+      "tag": "0003_famous_mephisto",
       "breakpoints": true
     },
     {
       "idx": 4,
       "version": "7",
-      "when": 1798365283166,
-      "tag": "0004_planner_cancellation_version",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1798387974281,
-      "tag": "0005_planner_one_plan",
+      "when": 1798639389848,
+      "tag": "0004_planner_service_type",
       "breakpoints": true
     }
   ]

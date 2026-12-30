@@ -1,0 +1,1 @@
+export { resolveChurchAccess } from './ChurchAccess';

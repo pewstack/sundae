@@ -43,7 +43,7 @@ async function setup(db: Database) {
   const north = { db, organizationId: 'org', churchId: 'north', userId: 'owner' };
   const reader = { ...north, userId: 'reader' };
   const role = { db, churchId: 'north', name: 'member' };
-  await upsertChurchRole({ ...role, permissions: { 'planner.plans': ['read'] } });
+  await upsertChurchRole({ ...role, permissions: { 'planner.serviceTypes': ['read'] } });
   return { north, reader, role };
 }
 
@@ -58,24 +58,11 @@ test.describe('Planner service types', () => {
       expect(await readServiceTypes(south)).toMatchObject({
         types: [{ venue: 'Chapel', version: 1 }],
       });
-      expect(await readServiceTypes(reader)).toMatchObject({ types: [] });
-      await db.$client.query(
-        `
-        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme,
-          scripture, venue, notes, times)
-        VALUES ('north','plan',$1,'2026-03-29','UTC','Saved','','','Reader venue','',
-          '[{"kind":"service","id":"start","time":"09:00"}]')`,
-        [service.id],
-      );
       expect(await readServiceTypes(reader)).toEqual({
-        canCreate: false,
         canEdit: false,
         timezone: 'UTC',
-        types: [{ ...service, venue: 'Reader venue', time: '09:00', timezone: 'UTC', version: 2 }],
+        types: [{ ...service, venue: 'Hall', version: 2 }],
       });
-      await db.$client.query(`INSERT INTO planner_settings (church_id, version, restrictions)
-        VALUES ('north', 1, '[{"userId":"reader","serviceTypeIds":null,"assignedOnly":true}]')`);
-      expect(await readServiceTypes(reader)).toMatchObject({ types: [] });
       const denied = [
         { ...reader, churchId: 'south' },
         { ...reader, organizationId: 'other', churchId: 'other' },
@@ -101,25 +88,14 @@ test.describe('Planner service types', () => {
       expect(await saveServiceType(reader, service)).toBe('unavailable');
       await upsertChurchRole({
         ...role,
-        permissions: { 'planner.serviceTypes': ['write'], 'planner.plans': ['read'] },
+        permissions: { 'planner.serviceTypes': ['read', 'write'] },
       });
       expect(await saveServiceType(reader, service)).toBe('ok');
-      const hidden = { ...service, id: crypto.randomUUID(), name: 'Midweek' };
-      expect(await saveServiceType(north, hidden)).toBe('ok');
-      await db.$client.query(
-        `INSERT INTO planner_settings (church_id, version, restrictions)
-        VALUES ('north', 1, $1)`,
-        [JSON.stringify([{ userId: 'reader', serviceTypeIds: [service.id], assignedOnly: false }])],
-      );
-      expect(await readServiceTypes(reader)).toMatchObject({
-        canCreate: false,
-        canEdit: true,
-        types: [{ id: service.id }],
-      });
-      expect(await saveServiceType(reader, { ...hidden, version: 1 })).toBe('unavailable');
-      expect(await saveServiceType(reader, hidden)).toBe('unavailable');
-      expect(await saveServiceType(reader, { ...service, version: 1 })).toBe('ok');
+      await upsertChurchRole({ ...role, permissions: { 'planner.serviceTypes': ['read'] } });
+      expect(await saveServiceType(reader, { ...service, version: 1 })).toBe('unavailable');
+      expect(await readServiceTypes(reader)).toMatchObject({ canEdit: false });
       await db.$client.query("DELETE FROM church_member WHERE user_id = 'reader'");
+      expect(await readServiceTypes(reader)).toBeNull();
       expect(await saveServiceType(reader, { ...service, version: 2 })).toBe('unavailable');
       await db.$client.query("UPDATE church_app SET enabled = false WHERE church_id = 'north'");
       expect(await readServiceTypes(north)).toBeNull();
@@ -127,7 +103,7 @@ test.describe('Planner service types', () => {
     });
   });
 
-  test('rejects duplicate names and competing saves without replacing stored attachments', async () => {
+  test('rejects duplicate names and competing saves', async () => {
     await withPostgres(async (db) => {
       const { north } = await setup(db);
       expect(await saveServiceType(north, service)).toBe('ok');
@@ -135,21 +111,18 @@ test.describe('Planner service types', () => {
       expect(await saveServiceType(north, other)).toBe('duplicate_type');
       expect(await saveServiceType(north, { ...other, name: 'Midweek' })).toBe('ok');
       expect(await saveServiceType(north, { ...other, version: 1 })).toBe('duplicate_type');
-      await db.$client.query(
-        `UPDATE planner_service_type SET media = '[{"fileId":"pin"}]' WHERE id = $1`,
-        [service.id],
-      );
       const results = await Promise.all(
         ['09:30', '11:00'].map(
           async (time) => await saveServiceType(north, { ...service, version: 1, time }),
         ),
       );
       expect(results.toSorted()).toEqual(['conflict', 'ok']);
-      const saved = await db.$client.query(
-        'SELECT version, media FROM planner_service_type WHERE id = $1',
-        [service.id],
-      );
-      expect(saved.rows).toEqual([{ version: 2, media: [{ fileId: 'pin' }] }]);
+      expect(await readServiceTypes(north)).toMatchObject({
+        types: [
+          { name: 'Midweek' },
+          { name: service.name, version: 2, time: results[0] === 'ok' ? '09:30' : '11:00' },
+        ],
+      });
     });
   });
 
