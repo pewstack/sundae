@@ -12,4 +12,5 @@ export const mcpApp = {
   descriptionTransKey: 'Mcp.description',
   appearance: { icon: 'plug', accent: 'violet' },
   permissions: mcpPermissions,
+  enabledByDefault: false,
 } as const satisfies AppDefinition;
