@@ -24,7 +24,9 @@ export const ConnectedClientList = (props: {
   const [error, setError] = useState<string | null>(null);
 
   const formatDate = (value: string | null) =>
-    value === null ? t('never_used') : format.dateTime(new Date(value), 'short');
+    value === null
+      ? t('never_used')
+      : format.dateTime(new Date(value), { dateStyle: 'medium', timeZone: 'UTC' });
 
   return (
     <section>

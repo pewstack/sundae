@@ -13,7 +13,7 @@ Anything a tool reads leaves this deployment and reaches the model provider behi
 | HTTPS | `NEXT_PUBLIC_APP_URL` must be an `https://` URL, with no query and no fragment. Plain HTTP is accepted only on `localhost` and loopback addresses, for development. |
 | Database | The OAuth provider owns its own tables. Run `mise run db:migrate` before the first boot after upgrading. |
 
-The URL is not merely a preference: it becomes the protected resource identifier that access tokens are bound to. A deployment configured with a plain-HTTP public URL fails the build with `MCP resource URL must use HTTPS`, rather than starting and refusing tokens later.
+The URL becomes the protected resource identifier that access tokens are bound to, so a plain-HTTP public URL fails the build with `MCP resource URL must use HTTPS` instead of starting and refusing tokens later.
 
 ## Turning it on
 
@@ -43,7 +43,7 @@ The app declares one resource:
 
 Grant it in the role editor, for an organization role or a church role. Owners and admins hold it already, derived rather than stored.
 
-Holding a resource is never enough on its own. A role that may read people in the browser still reaches nothing over MCP until `mcp.connector` read is granted as well, so connecting an outside model is always a deliberate grant rather than a side effect of some other one.
+A role that may read people in the browser still reaches nothing over MCP until `mcp.connector` read is granted too — connecting an outside model is always a separate, deliberate grant.
 
 ## Connecting a tool
 
@@ -51,6 +51,23 @@ Point the tool at:
 
 ```
 https://<your-domain>/api/mcp
+```
+
+For opencode, that means a remote server entry in `opencode.json`:
+
+```json
+// opencode.json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "sundae": {
+        "type": "remote",
+        "url": "https://<your-domain>/api/mcp"
+      }
+    }
+  }
+}
 ```
 
 Everything else is discovery. The endpoint answers an unauthenticated call with the [RFC 9728](https://datatracker.ietf.org/doc/html/rfc9728) challenge naming `https://<your-domain>/.well-known/oauth-protected-resource/api/mcp`, the tool follows it to this deployment's authorization server, and the member signs in and lands on the consent screen at `/consent`. It names the tool, the scopes it asked for, and what connecting means.
@@ -67,13 +84,13 @@ Tools are declared by the apps that own the data, so the list grows with the dep
 | `counter.read_value` | `counter.value` read | The saved count |
 | `counter.increment_value` | `counter.value` write | The count after the increment |
 
-Every call names a church, and every call is decided again: the member's role is re-read, the church's apps are re-resolved, and a refusal is returned as a tool error rather than data. Losing access to a church takes effect on the tool's next call, not at its next sign-in.
+Every call names a church and is decided again: the member's role is re-read, the church's apps are re-resolved, and a refusal comes back as a tool error, not data. Losing access to a church takes effect on the next call, not the next sign-in.
 
 Reading and writing are separate tools over the same resource, so a role granted only `counter.value` read can ask for the count and be refused the increment.
 
 ## Revoking a connection
 
-**Organization** lists every AI tool members have connected: the tool, the member, when it was connected and when it was last used. Revoking deletes the consent and both token families, so the tool loses access on its next call and cannot mint a new token.
+**Organization** lists every AI tool members have connected: the tool, the member, when it connected, and when it was last used. Revoking deletes the consent and both token families — the tool loses access on its next call and can't mint a new one.
 
 Revoking needs `mcp.connector` write.
 
