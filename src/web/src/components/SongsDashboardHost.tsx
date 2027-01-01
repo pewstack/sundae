@@ -1,17 +1,63 @@
 'use client';
 
-import type { SongsActions, SongsSection, SongsView } from '@sundae/app-songs/contracts';
+import type { SongFiles, SongsActions, SongsSection, SongsView } from '@sundae/app-songs/contracts';
 import { SongsWorkspace } from '@sundae/app-songs/ui/web';
 import { useSearchParams } from 'next/navigation';
+import type { SongsScope } from '@/libs/SongsAccess';
 import { songsPath, songsView } from '@/libs/SongsNavigation';
+import { storagePath } from '@/libs/StoragePaths';
 import { usePrivateSearch } from './useDashboardHistory';
 
 function linkTo(view: SongsView) {
   return new URL(songsPath(window.location.pathname, view), window.location.origin).href;
 }
 
+function songFiles(scope: SongsScope): SongFiles {
+  return {
+    getUrl: (key, chart) => {
+      const params = new URLSearchParams({ revisionId: chart.revisionId, ...chart.pin });
+      return `${storagePath(key)}?${params}`;
+    },
+    change: async (change) => {
+      const body = new FormData();
+      for (const [field, value] of Object.entries(change)) {
+        body.set(field, value);
+      }
+      const response = await fetch('/api/songs/attachments', {
+        method: 'PUT',
+        headers: {
+          'X-Organization-Id': scope.organizationId,
+          'X-Church-Id': scope.churchId,
+          'X-User-Id': scope.userId,
+        },
+        body,
+      });
+      switch (response.status) {
+        case 204: {
+          return 'ok';
+        }
+        case 400:
+        case 413: {
+          return 'invalid';
+        }
+        case 403:
+        case 404: {
+          return 'unavailable';
+        }
+        case 409: {
+          return 'full';
+        }
+        default: {
+          return 'failed';
+        }
+      }
+    },
+  };
+}
+
 export function SongsDashboardHost(props: {
   section: SongsSection;
+  fileScope: SongsScope;
   churchName: string;
   actions: SongsActions;
   storageKey: string;
@@ -23,6 +69,7 @@ export function SongsDashboardHost(props: {
     <SongsWorkspace
       key={`${props.storageKey}.${props.section}`}
       {...props}
+      files={songFiles(props.fileScope)}
       getLink={linkTo}
       getCollectionEntryLink={(collection, song) =>
         songsPath(props.collectionsPath, { collection, song })

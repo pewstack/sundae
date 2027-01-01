@@ -1,6 +1,7 @@
 import * as z from 'zod';
+import { attachmentFormat, referenceUrl } from '../Attachments';
 import { chartSections, keys } from '../Chart';
-import type { ChartTarget, SongsChange } from '../contracts';
+import type { AttachmentChange, ChartTarget, SongsChange } from '../contracts';
 import {
   maxChartLength,
   maxCollectionEntries,
@@ -23,6 +24,26 @@ const title = detail.min(1);
 const version = z.int32().nonnegative();
 const id = z.uuid();
 const key = z.enum(keys);
+
+const attachment = {
+  revisionId: id,
+  name: title.refine((value) => !/\p{Cc}/u.test(value)),
+  key: z.union([key, z.literal('')]),
+};
+
+export const attachmentChangeSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...attachment,
+    type: z.literal('file'),
+    file: z.file().refine(attachmentFormat),
+  }),
+  z.strictObject({
+    ...attachment,
+    type: z.literal('link'),
+    url: z.string().transform(referenceUrl).pipe(z.string()),
+  }),
+  z.strictObject({ type: z.literal('remove'), revisionId: id, id }),
+]) satisfies z.ZodType<AttachmentChange>;
 
 export const chartTargetSchema = z.strictObject({
   revisionId: id,

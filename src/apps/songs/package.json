@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@sundae/app-churches": "workspace:*",
+    "@sundae/app-organizations": "workspace:*",
     "@sundae/app-users": "workspace:*",
     "@sundae/design-system": "workspace:*",
     "@sundae/libs": "workspace:*",
