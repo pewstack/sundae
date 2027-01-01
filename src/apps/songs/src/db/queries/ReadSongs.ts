@@ -2,6 +2,7 @@ import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type {
   Collection,
+  LibraryCriteria,
   Song,
   SongLookup,
   SongLookupResult,
@@ -64,6 +65,28 @@ function matchesSearch(search?: string) {
   return needle ? sql`${revision.search} like ${pattern}` : undefined;
 }
 
+const tempo = sql<number>`(${revision.fields}->>'tempo')::integer`;
+
+function matchesCriteria(criteria: LibraryCriteria = {}) {
+  const tags =
+    criteria.tags
+      ?.split(',')
+      .map((item) => item.trim())
+      .filter(Boolean) ?? [];
+  return and(
+    ...tags.map(
+      (tag) => sql`exists (
+      select 1 from unnest(${revision.tags}) label where lower(label) = lower(${tag})
+    )`,
+    ),
+    criteria.artist ? sql`strpos(lower(${song.artist}), lower(${criteria.artist})) > 0` : undefined,
+    criteria.language ? sql`lower(${song.language}) = lower(${criteria.language})` : undefined,
+    criteria.meter ? sql`${revision.fields}->>'meter' = ${criteria.meter}` : undefined,
+    criteria.minTempo ? sql`${tempo} >= ${criteria.minTempo}` : undefined,
+    criteria.maxTempo ? sql`${tempo} <= ${criteria.maxTempo}` : undefined,
+  );
+}
+
 // Everything the library shows comes from the current revision of each arrangement, so one
 // predicate bounds both the ranking of songs and the rows fetched for the open page.
 function libraryFilter(options: LibraryQuery & { favorites: string[] }) {
@@ -72,6 +95,7 @@ function libraryFilter(options: LibraryQuery & { favorites: string[] }) {
     eq(arrangement.churchId, churchId),
     eq(song.archived, archived),
     matchesSearch(options.search),
+    matchesCriteria(filters.criteria),
     filters.key ? eq(sql`${revision.fields}->>'key'`, filters.key) : undefined,
     filters.tab === 'favorites' ? inArray(song.id, favorites) : undefined,
   );
@@ -83,11 +107,15 @@ const currentRevision = and(arrangementJoin, eq(revision.revision, arrangement.r
 // linked arrangement first: Postgres cannot drop a filter the song no longer satisfies.
 async function linkedFilters(db: DbExecutor, options: LibraryQuery & { favorites: string[] }) {
   const { filters, favorites } = options;
-  if (!options.song || (!filters.key && filters.tab !== 'favorites')) {
+  if (!options.song || (!filters.criteria && !filters.key && filters.tab !== 'favorites')) {
     return filters;
   }
   const [linked] = await db
-    .select({ songId: song.id, key: sql<Song['key']>`${revision.fields}->>'key'` })
+    .select({
+      songId: song.id,
+      key: versionSummary.key,
+      matches: sql<boolean>`${matchesCriteria(filters.criteria) ?? sql`true`}`,
+    })
     .from(arrangement)
     .innerJoin(song, songJoin)
     .innerJoin(revision, currentRevision)
@@ -97,6 +125,7 @@ async function linkedFilters(db: DbExecutor, options: LibraryQuery & { favorites
   }
   return {
     ...filters,
+    criteria: linked.matches ? filters.criteria : undefined,
     key: filters.key === linked.key ? filters.key : undefined,
     tab:
       filters.tab === 'favorites' && !favorites.includes(linked.songId) ? 'all_songs' : filters.tab,
@@ -160,6 +189,7 @@ async function currentRows(
   db: DbExecutor,
   options: Reader & {
     archived?: boolean;
+    filters?: LibraryQuery['filters'];
     search?: string;
     ids?: string[];
     limit?: { offset: number; rows: number };
@@ -173,7 +203,7 @@ async function currentRows(
     .select({
       ...versionSummary,
       songId: song.id,
-      tempo: sql<number>`(${revision.fields}->>'tempo')::integer`,
+      tempo,
       title: song.title,
       writer: song.writer,
       artist: song.artist,
@@ -188,6 +218,7 @@ async function currentRows(
         eq(arrangement.churchId, churchId),
         eq(song.archived, archived),
         matchesSearch(search),
+        matchesCriteria(options.filters?.criteria),
         ids ? inArray(song.id, ids) : undefined,
       ),
     )

@@ -1,3 +1,4 @@
+import type { LibraryCriteria } from '@sundae/app-songs/contracts';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { createContext, use, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -5,7 +6,7 @@ type Visit = {
   top?: number;
   focus?: string;
   query?: string;
-  search?: { scope: string; text: string };
+  search?: { scope: string; text: string; criteria?: LibraryCriteria };
 };
 
 // DashboardWorkspace is keyed by account, organization and church. Its visits never leave memory.
@@ -46,12 +47,17 @@ export function usePrivateSearch(scope: string) {
     () => {
       const key = entryKey();
       const saved = key ? visits.current.get(key)?.search : undefined;
-      return saved?.scope === scope ? saved.text : '';
+      return saved?.scope === scope ? saved : undefined;
     },
-    () => '',
+    () => null,
   );
 
-  const navigate = (options: { url: string; search?: string; replace?: boolean }) => {
+  const navigate = (options: {
+    url: string;
+    search?: string;
+    criteria?: LibraryCriteria;
+    replace?: boolean;
+  }) => {
     if (options.url !== window.location.href) {
       if (options.replace) {
         window.history.replaceState({ dashboardEntry: currentEntry() }, '', options.url);
@@ -62,12 +68,15 @@ export function usePrivateSearch(scope: string) {
     const key = currentEntry();
     visits.current.set(key, {
       ...visits.current.get(key),
-      search: options.search ? { scope, text: options.search } : undefined,
+      search:
+        options.search || options.criteria
+          ? { scope, text: options.search ?? '', criteria: options.criteria }
+          : undefined,
     });
     window.dispatchEvent(new Event('dashboard-search'));
   };
 
-  return { search, navigate };
+  return { search: search?.text ?? '', criteria: search?.criteria, navigate };
 }
 
 // An app can still be loading its records when the shell restores the route.

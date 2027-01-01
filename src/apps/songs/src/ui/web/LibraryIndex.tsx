@@ -1,14 +1,12 @@
 import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
-import { Empty } from '@sundae/design-system/components/empty';
-import { Field } from '@sundae/design-system/components/field';
-import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
 import {
-  Popover,
-  PopoverClose,
-  PopoverContent,
-  PopoverTrigger,
-} from '@sundae/design-system/components/popover';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@sundae/design-system/components/dropdown-menu';
+import { Empty } from '@sundae/design-system/components/empty';
 import { SearchField } from '@sundae/design-system/components/search-field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
 import { cn } from '@sundae/design-system/lib/utils';
@@ -18,18 +16,26 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  EllipsisIcon,
   LayersIcon,
-  ListFilterIcon,
   RefreshCwIcon,
   StarIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { keys } from '../../Chart';
-import type { LibraryFilters, LibraryPage, SongSummary, SongsView } from '../../contracts';
+import type {
+  LibraryFilters,
+  LibraryPage,
+  PreferenceEdit,
+  SavedSearch,
+  SongSummary,
+  SongsView,
+} from '../../contracts';
 import { initialFilters } from '../../Library';
 import { highlightRange } from '../../Search';
 import { Cover } from './Chart';
+import { FilterBar } from './LibraryFilters';
+import { SavedSearches, SaveSearch } from './SavedSearches';
 
 function Highlight(props: { text: string; query: string }) {
   const match = highlightRange(props.text, props.query);
@@ -47,6 +53,8 @@ function Highlight(props: { text: string; query: string }) {
 }
 
 type IndexProps = {
+  onPreference: (edit: PreferenceEdit) => Promise<boolean>;
+  searches?: SavedSearch[];
   page: LibraryPage;
   loading: boolean;
   newSong: React.ReactNode;
@@ -73,7 +81,7 @@ function LibrarySearch(props: IndexProps) {
         event.metaKey ||
         event.altKey ||
         event.defaultPrevented ||
-        document.querySelector('[role="dialog"]') ||
+        document.querySelector('[role="dialog"], [role="menu"]') ||
         (event.target instanceof HTMLElement &&
           (event.target.isContentEditable || event.target.closest('input, textarea, select')))
       ) {
@@ -90,21 +98,29 @@ function LibrarySearch(props: IndexProps) {
       document.removeEventListener('keydown', focusSearch);
     };
   }, []);
-  const showArchive = props.canEdit && view.archived;
-  const archive = (
-    <Button
-      variant={view.archived ? 'secondary' : 'ghost'}
-      aria-pressed={Boolean(view.archived)}
-      onClick={() => {
-        props.onBrowse(initialFilters, { archived: !view.archived });
-      }}
-    >
-      <ArchiveIcon aria-hidden="true" />
-      {t('archived')}
-    </Button>
-  );
+  const searches = props.searches?.filter((item) => !item.archived || props.canEdit) ?? [];
+  function toggleArchive() {
+    props.onBrowse(initialFilters, { archived: !view.archived });
+  }
   return (
     <>
+      {(searches.length > 0 || view.archived) && (
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+          {searches.length > 0 && (
+            <SavedSearches
+              searches={searches}
+              onPreference={props.onPreference}
+              onBrowse={props.onBrowse}
+            />
+          )}
+          {view.archived && props.canEdit && (
+            <Button variant="secondary" aria-pressed="true" onClick={toggleArchive}>
+              <ArchiveIcon aria-hidden="true" />
+              {t('archived')}
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex items-center gap-1.5">
         <div ref={search} className="@container/search relative min-w-0 flex-1">
           <SearchField
@@ -124,60 +140,46 @@ function LibrarySearch(props: IndexProps) {
             </kbd>
           )}
         </div>
-        <Popover>
-          <PopoverTrigger asChild>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <Button
-              id="songs-filter"
+              variant="outline"
               size="icon"
-              variant={filters.key || view.archived ? 'secondary' : 'outline'}
-              aria-label={t('filter')}
-              title={t('filter')}
+              aria-label={t('library_options')}
+              title={t('library_options')}
             >
-              <ListFilterIcon aria-hidden="true" />
+              <EllipsisIcon aria-hidden="true" />
             </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" aria-label={t('filter')}>
-            <Field label={t('original_key')}>
-              <NativeSelect
-                value={filters.key ?? ''}
-                onChange={(event) => {
-                  const key = keys.find((note) => note === event.target.value);
-                  props.onBrowse({ ...filters, key, page: 0 }, view);
-                }}
-              >
-                <NativeSelectOption value="">{t('all_keys')}</NativeSelectOption>
-                {keys.map((note) => (
-                  <NativeSelectOption key={note}>{note}</NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </Field>
-            {props.canEdit && <PopoverClose asChild>{archive}</PopoverClose>}
-            <PopoverClose asChild>
-              <Button variant="ghost" onClick={props.onRefresh}>
-                <RefreshCwIcon aria-hidden="true" />
-                {t('refresh')}
-              </Button>
-            </PopoverClose>
-          </PopoverContent>
-        </Popover>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {props.canEdit && !view.archived && (
+              <DropdownMenuItem onSelect={toggleArchive}>
+                <ArchiveIcon aria-hidden="true" />
+                {t('archived')}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={props.onRefresh}>
+              <RefreshCwIcon aria-hidden="true" />
+              {t('refresh')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {props.canEdit && !view.archived && props.newSong}
       </div>
-      {(Boolean(filters.key) || showArchive) && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          {filters.key && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                props.onBrowse({ ...filters, key: undefined, page: 0 }, view);
-              }}
-            >
-              {t('key')} {filters.key} ×
-            </Button>
-          )}
-          {showArchive && archive}
-        </div>
-      )}
+      <FilterBar
+        filters={filters}
+        onChange={(next) => {
+          props.onBrowse({ ...next, page: 0 }, view);
+        }}
+        saveSearch={
+          <SaveSearch
+            filters={filters}
+            view={view}
+            searches={searches}
+            onPreference={props.onPreference}
+          />
+        }
+      />
     </>
   );
 }
@@ -384,7 +386,7 @@ function EmptyLibrary(props: IndexProps) {
   const { view } = props;
   const { filters } = props.page;
   const query = view.search?.trim() ?? '';
-  const filtered = Boolean(query || filters.key);
+  const filtered = Boolean(query || (filters.key ?? filters.criteria));
   const empty = view.archived ? 'no_archive' : 'empty';
   const emptyTitle = filters.tab === 'favorites' ? 'no_favorites' : empty;
   return (

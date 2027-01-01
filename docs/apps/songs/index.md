@@ -46,6 +46,15 @@ Files must be UTF-8 text up to 100,000 characters. Check any imported capo instr
 The dashboard starts with an empty library.
 :::
 
+## Save a library search
+
+1. In **Song library**, choose **Add filter** and pick a key, tempo, meter, tags, artist or language. Separate multiple tags with commas. One arrangement must match every filter and tag.
+2. Select a filter below the search box to edit it, or use its × to remove it. **Clear all** removes the filters and keeps the search text.
+3. Choose **Save search**, enter a name and confirm. Reuse a name to replace an existing search.
+4. Open **Saved searches** above the search box to run a search or delete it.
+
+Anyone with read access can save searches. Songs keeps your 30 most recent saved searches private to your account in this church. Shared links omit the search text and advanced filters.
+
 ## Find and revise a chart
 
 Search by title, writer, artist or a remembered lyric. A search for `lumiere` finds `[D]Lu[A]mière`. When several arrangements match, select the song to see them underneath it. You can expand several songs at once to compare keys and tempos. Choose an arrangement to open its chart. On a phone, **Back to list** returns to that arrangement.
@@ -54,7 +63,7 @@ Choose **Edit song** to open the selected arrangement in the same editor as **Ne
 
 Use **Add arrangement** for a different version of the same song, such as a choir part. Give each arrangement a distinct name. The title and credits belong to the song. Changing those details publishes updated revisions of all its arrangements. A chart edit alone publishes just that arrangement. Choose **Published version** to read, export or print a previous revision.
 
-**Archive song** hides all its arrangements from ordinary searches. Editors can open **Archived** and choose **Restore song**. Existing collections keep their chosen charts.
+**Archive song** hides all its arrangements from ordinary searches. Editors can open **Library options → Archived** and choose **Restore song**. Existing collections keep their chosen charts.
 
 ## Prepare and share a collection
 

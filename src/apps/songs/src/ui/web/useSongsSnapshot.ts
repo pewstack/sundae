@@ -30,6 +30,7 @@ function queryKey(query: SongsQuery, snapshot?: SongsSnapshot) {
     Boolean(query.archived),
     query.search?.trim() ?? '',
     tab,
+    query.filters.criteria,
     key,
     page,
     descending,

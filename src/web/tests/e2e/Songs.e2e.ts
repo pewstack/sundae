@@ -81,6 +81,8 @@ async function grantSongsRead(options: { page: Page; reader: Page; root: string;
 
   await settings.goto(`${root}/churches`);
   await settings.getByRole('link', { name: 'North', exact: true }).click();
+  // The organization sidebar has a link with the same name until the church opens.
+  await expect(settings.getByRole('heading', { level: 1, name: 'North' })).toBeVisible();
   await settings.getByRole('link', { name: 'Roles & permissions' }).click();
   await settings.getByRole('tab', { name: 'Member', exact: true }).click();
   const member = settings.getByRole('tabpanel', { name: 'member' });
@@ -134,9 +136,10 @@ test.describe('Songs', () => {
     await search.fill('sing with me');
     await recent.click();
     await order.click();
-    await page.getByRole('button', { name: 'Filter songs' }).click();
+    await page.getByRole('button', { name: 'Add filter' }).click();
+    await page.getByRole('option', { name: 'Key', exact: true }).click();
     await page.getByRole('dialog').getByLabel('Original key').selectOption('G');
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
     await expect(page).toHaveURL(/\/songs\?key=G&tab=recent&order=desc$/u);
     const filtered = page.url();
     await dawn.click();
@@ -155,7 +158,7 @@ test.describe('Songs', () => {
     await expect(dawn).toBeFocused();
     await page.goBack();
     await expect(page).toHaveURL(/\/songs\?tab=recent&order=desc$/u);
-    await expect(page.getByRole('button', { name: /Key G ×/u })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Key: G', exact: true })).toBeHidden();
     await page.goBack();
     await expect(order).toHaveAttribute('aria-pressed', 'false');
     await expect(recent).toHaveAttribute('aria-selected', 'true');
@@ -201,7 +204,86 @@ test.describe('Songs', () => {
     await expect(search).toHaveValue('');
     await expect(recent).toHaveAttribute('aria-selected', 'true');
     await expect(order).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /Key G ×/u })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Key: G', exact: true })).toBeVisible();
+  });
+
+  test('reopens a private search with tags, meter and tempo after a reload', async ({ page }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await page.getByRole('button', { name: 'Edit details' }).click();
+    const editor = page.getByRole('form', { name: 'Edit song' });
+    await editor.getByRole('button', { name: 'Add tag' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Tag', { exact: true }).fill('Morning');
+    await dialog.getByLabel('Tag', { exact: true }).press('Enter');
+    await editor.getByRole('button', { name: 'Publish revision' }).click();
+    await expect(page.getByRole('heading', { name: 'Daybreak' })).toBeVisible();
+    const add = page.getByRole('button', { name: 'Add filter', exact: true });
+    const saved = page.getByRole('button', { name: 'Saved searches' });
+    const search = page.getByRole('searchbox');
+    await search.fill('sing with me');
+    await add.click();
+    await dialog.getByRole('combobox').fill('tag');
+    await page.keyboard.press('Enter');
+    await dialog.getByLabel('Tags (separate with commas)').fill('Morning');
+    await page.keyboard.press('Enter');
+    await add.click();
+    await expect(dialog.getByRole('option', { name: 'Tags' })).toBeHidden();
+    await dialog.getByRole('option', { name: 'Meter' }).click();
+    await dialog.getByLabel('Meter').fill('4/4');
+    await dialog.getByRole('button', { name: 'Apply filter' }).click();
+    await add.click();
+    await dialog.getByRole('option', { name: 'Tempo' }).click();
+    await dialog.getByLabel('Minimum bpm').fill('80');
+    await dialog.getByRole('button', { name: 'Apply filter' }).click();
+    const tempo = page.getByRole('button', { name: 'Tempo: ≥ 80 bpm', exact: true });
+    await expect(tempo).toBeVisible();
+    await page.getByRole('button', { name: 'Save search' }).click();
+    await dialog.getByLabel('Search name').fill('New songs');
+    await dialog.getByRole('button', { name: 'Save search' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(saved).toBeVisible();
+    await page.reload();
+    await saved.click();
+    await dialog.getByRole('button', { name: 'New songs', exact: true }).click();
+    await expect(search).toHaveValue('sing with me');
+    expect(page.url()).not.toContain('Morning');
+    expect(page.url()).not.toContain('sing');
+    await expect(page.getByRole('button', { name: /^Daybreak/u })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Tags: Morning', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Meter: 4/4', exact: true })).toBeVisible();
+    await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-busy', 'false');
+    await add.click();
+    await expect(dialog.getByRole('option', { name: 'Artist' })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath('songs-library-filters.png'),
+      animations: 'disabled',
+    });
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.screenshot({
+      path: test.info().outputPath('songs-library-filters-mobile.png'),
+      animations: 'disabled',
+    });
+    await tempo.click();
+    await expect(dialog.getByLabel('Minimum bpm')).toHaveValue('80');
+    await dialog.getByLabel('Maximum bpm').fill('70');
+    await dialog.getByRole('button', { name: 'Apply filter' }).click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await checkWidth(page);
+    await dialog.getByLabel('Maximum bpm').fill('81');
+    await dialog.getByRole('button', { name: 'Apply filter' }).click();
+    await expect(page.getByText('No matching songs')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove filter Tempo: 80–81 bpm' }).click();
+    await expect(page.getByRole('button', { name: /^Daybreak/u })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Meter: 4/4', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    await expect(page.getByRole('button', { name: /Remove filter/u })).toHaveCount(0);
+    await expect(search).toHaveValue('sing with me');
+    await saved.click();
+    await dialog.getByRole('button', { name: 'Delete search “New songs”' }).click();
+    await expect(saved).toBeHidden();
   });
 
   test('closes the public collection editor when Back selects a private collection', async ({
@@ -682,9 +764,9 @@ test.describe('Songs', () => {
     await expect(page.getByText('No matching songs')).toBeVisible();
     const archived = page.getByRole('button', { name: 'Archived' });
     await expect(archived).toHaveCount(0);
-    await page.getByRole('button', { name: 'Filter songs' }).click();
-    await dialog.getByRole('button', { name: 'Archived' }).click();
-    await expect(dialog).toBeHidden();
+    await page.getByRole('button', { name: 'Library options' }).click();
+    await page.getByRole('menuitem', { name: 'Archived' }).click();
+    await expect(page.getByRole('menu')).toBeHidden();
     await expect(archived).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Options for Matin' }).click();
     await page.getByRole('button', { name: 'Restore song' }).click();
