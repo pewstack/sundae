@@ -111,20 +111,23 @@ export function useSongsSnapshot(
       }
       const shared = new Set(access.publicCollectionIds);
       const previous = data?.snapshot.collections;
-      if (previous?.some((item) => item.isPublic && !shared.has(item.id))) {
-        // Drop revoked collections without replacing an open chart with a newer revision.
+      const { grants } = access;
+      // Keep the stage order on refresh. Losing shared access hides even a collection
+      // the musician owns, whereas an owner who unshared it can keep the private copy.
+      setData((current) => {
+        if (!current || current.snapshot.collections !== previous) {
+          return current;
+        }
         const collections = previous.flatMap((item) => {
           if (!item.isPublic || shared.has(item.id)) {
             return [item];
           }
-          return item.isOwner ? [{ ...item, isPublic: false }] : [];
+          return item.isOwner && grants.sharedCollections !== 'none'
+            ? [{ ...item, isPublic: false, isLocked: false }]
+            : [];
         });
-        setData((current) =>
-          current?.snapshot.collections === previous
-            ? { ...current, snapshot: { ...current.snapshot, collections } }
-            : current,
-        );
-      }
+        return { ...current, grants, snapshot: { ...current.snapshot, collections } };
+      });
       return sharedId === undefined || shared.has(sharedId);
     } catch {
       return fail('failed');
@@ -232,8 +235,15 @@ export function useSongsSnapshot(
           (current) =>
             current && {
               ...current,
-              canEdit: result.canEdit,
-              snapshot: { ...current.snapshot, preferences: result.preferences },
+              grants: result.grants,
+              snapshot: {
+                ...current.snapshot,
+                preferences: result.preferences,
+                collections:
+                  result.grants.sharedCollections === 'none'
+                    ? current.snapshot.collections.filter((item) => !item.isPublic)
+                    : current.snapshot.collections,
+              },
             },
         );
       } else if (result.status === 'ok' || result.status === 'saved') {

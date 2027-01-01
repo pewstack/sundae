@@ -48,16 +48,19 @@ export const songEditSchema = z.object({
   meter: text(maxMeterLength).trim(),
 });
 
-const collection = z.object({
-  id,
-  title,
-  isPublic: z.boolean().default(false),
-  version,
-  entries: z
-    .array(z.object({ id, revisionId: id, key }))
-    .max(maxCollectionEntries)
-    .refine((items) => new Set(items.map((entry) => entry.id)).size === items.length),
-});
+const collection = z
+  .object({
+    id,
+    title,
+    isPublic: z.boolean().default(false),
+    isLocked: z.boolean().default(false),
+    version,
+    entries: z
+      .array(z.object({ id, revisionId: id, key }))
+      .max(maxCollectionEntries)
+      .refine((items) => new Set(items.map((entry) => entry.id)).size === items.length),
+  })
+  .refine((item) => !item.isLocked || item.isPublic);
 
 const preferenceEdit = z.discriminatedUnion('setting', [
   z.object({ setting: z.enum(['chords', 'large']), value: z.boolean() }),
@@ -76,6 +79,7 @@ export const songsChangeSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('collection'), collection }),
   z.object({
     type: z.literal('appendEntry'),
+    isPublic: z.boolean(),
     collectionId: id,
     version: version.positive(),
     revisionId: id,

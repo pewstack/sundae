@@ -4,7 +4,9 @@
     "description": "Hitta sånger, redigera ackord och skapa samlingar inför repetitionen.",
     "permissions": {
       "library": "Sångbibliotek",
-      "library_description": "Visa eller redigera församlingens sånger och samlingar."
+      "library_description": "Läs sånger och hantera privata samlingar. Med skrivrättighet kan du publicera, arkivera och återställa sånger.",
+      "collections": "Delade samlingar",
+      "collections_description": "Läs delade samlingar eller skapa och dela dem med skrivrättighet. Kräver läsrättighet till sångbiblioteket."
     },
     "library": "Sångbibliotek",
     "collections": "Samlingar",
@@ -139,9 +141,12 @@
     "collection_private": "Privat",
     "collection_private_hint": "Bara du kan se den här samlingen.",
     "collection_public": "Offentlig",
-    "collection_public_hint": "Alla med tillgång till Sånger i den här församlingen kan se samlingen. Redaktörer kan ändra den.",
+    "collection_public_hint": "Medlemmar med tillgång till delade samlingar kan se samlingen. Andra med skrivrättighet kan ändra den.",
+    "collection_locked": "Skrivskyddad",
+    "collection_locked_hint": "Medlemmar med tillgång till delade samlingar kan se samlingen. Bara du kan ändra den.",
+    "collection_share_hint": "Bara medlemmar med tillgång till delade samlingar i {church} kan öppna länken. Dina inställningar förblir privata.",
     "edit_collection": "Redigera samling",
-    "edit_collection_hint": "Bara ägaren kan ändra vem som får se samlingen.",
+    "edit_collection_hint": "Bara ägaren kan ändra vem som får se eller redigera samlingen.",
     "claim_collection": "Ta över ägarskapet",
     "claim_collection_hint": "Ägaren tillhör inte längre församlingen. Ta över ägarskapet för att kunna ändra synligheten. Samlingen förblir offentlig.",
     "save_collection": "Spara ändringar",

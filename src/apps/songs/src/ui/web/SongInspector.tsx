@@ -20,17 +20,21 @@ import type {
   Collection,
   Song,
   SongsChange,
+  SongsGrants,
   SongsNavigation,
   SongsSnapshot,
 } from '../../contracts';
 import { songAppearances } from '../../Library';
 import { maxCollectionEntries } from '../../Limits';
+import { canEditCollection } from '../../permissions';
+import { collectionVisibility } from '../../Rehearsal';
 import { ExportChart } from './PrintChart';
 import { SaveError } from './SaveError';
 import { EditSongButton, SongEditor } from './SongEditor';
 import { useSongLookup } from './useSongLookup';
 
 type InspectorProps = Pick<SongsSnapshot, 'arrangements' | 'pinnedIds' | 'collections'> & {
+  grants: SongsGrants;
   detailsId: string;
   detailsOpen: boolean;
   current: Song;
@@ -161,6 +165,7 @@ function AddToCollection(props: {
                 await props.onSave({
                   type: 'appendEntry',
                   collectionId: collection.id,
+                  isPublic: collection.isPublic,
                   version: collection.version,
                   revisionId: props.song.revisionId,
                 })
@@ -172,7 +177,7 @@ function AddToCollection(props: {
           >
             <span className="min-w-0 flex-1">{collection.title}</span>
             <span className="text-caption text-subtle-foreground">
-              {t(collection.isPublic ? 'collection_public' : 'collection_private')}
+              {t(`collection_${collectionVisibility(collection)}`)}
             </span>
           </Button>
         ))}
@@ -249,7 +254,9 @@ export function SongInspector(props: InspectorProps) {
   const { song, current } = props;
   const { arrangements } = props;
   const appearances = songAppearances(props);
-  const canAddToCollection = Boolean(props.editor) && props.collections.length > 0;
+  const destinations = props.collections.filter((item) => canEditCollection(props.grants, item));
+  const canAddToCollection =
+    song && !song.archived && song.revisionId === current.revisionId && destinations.length > 0;
   return (
     <aside
       id={props.detailsId}
@@ -327,7 +334,7 @@ export function SongInspector(props: InspectorProps) {
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-heading-3 text-heading">{t('in_collections')}</h3>
             {song && canAddToCollection && (
-              <AddToCollection song={song} collections={props.collections} onSave={props.onSave} />
+              <AddToCollection song={song} collections={destinations} onSave={props.onSave} />
             )}
           </div>
           {appearances.length === 0 && (

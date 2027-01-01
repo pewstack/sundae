@@ -22,7 +22,7 @@ import { useTranslations } from 'use-intl';
 import type { Collection, SongSummary } from '../../contracts';
 import { addToCollection } from '../../Library';
 import { maxCollectionEntries, maxDetailLength } from '../../Limits';
-import { createCollection } from '../../Rehearsal';
+import { collectionVisibility, createCollection } from '../../Rehearsal';
 import { SaveError } from './SaveError';
 import { useSongLookup } from './useSongLookup';
 
@@ -34,23 +34,27 @@ type CollectionAction =
   | { action: 'new'; churchName: string }
   | { action: 'edit' | 'duplicate'; collection: Collection };
 
+type Visibility = ReturnType<typeof collectionVisibility>;
+
 function CollectionVisibility(props: {
-  isPublic: boolean;
+  visibility: Visibility;
   disabled: boolean;
-  onChange: (isPublic: boolean) => void;
+  onChange: (visibility: Visibility) => void;
 }) {
   const t = useTranslations('Songs');
   return (
     <RadioGroup
       aria-label={t('collection_visibility')}
-      value={props.isPublic ? 'public' : 'private'}
+      value={props.visibility}
       onValueChange={(value) => {
-        props.onChange(value === 'public');
+        if (value === 'private' || value === 'public' || value === 'locked') {
+          props.onChange(value);
+        }
       }}
       disabled={props.disabled}
       className="gap-2"
     >
-      {(['private', 'public'] as const).map((visibility) => (
+      {(['private', 'locked', 'public'] as const).map((visibility) => (
         <Label
           key={visibility}
           className="cursor-pointer gap-3 rounded-md border border-border p-3 has-[[data-state=checked]]:border-primary"
@@ -68,11 +72,11 @@ function CollectionVisibility(props: {
   );
 }
 
-function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) {
+function CollectionEditor(props: CollectionAction & { canShare: boolean; onSave: SaveCollection }) {
   const t = useTranslations('Songs');
   const [editBase, setEditBase] = useState<Collection>();
   const [title, setTitle] = useState('');
-  const [isPublic, setIsPublic] = useState(false);
+  const [visibility, setVisibility] = useState<Visibility>('private');
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const edit = props.action === 'edit';
@@ -91,7 +95,7 @@ function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) 
     // Keep the draft and its expected version together across manual refreshes.
     const original = next && edit ? props.collection : undefined;
     setEditBase(original);
-    setIsPublic(original?.isPublic ?? false);
+    setVisibility(collectionVisibility(original));
     if (next && props.action !== 'new') {
       const current = props.collection.title;
       setTitle(
@@ -112,11 +116,15 @@ function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) 
       return;
     }
     setPending(true);
+    const sharing = {
+      isPublic: props.canShare && visibility !== 'private',
+      isLocked: props.canShare && visibility === 'locked',
+    };
     const collection = editBase
-      ? { ...editBase, title: name, isPublic }
+      ? { ...editBase, title: name, ...sharing }
       : createCollection({
           title: name,
-          isPublic,
+          ...sharing,
           original: props.action === 'duplicate' ? props.collection : undefined,
         });
     const saved = await props.onSave(collection);
@@ -166,8 +174,13 @@ function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) 
               }}
             />
           </Field>
-          {(!edit || props.collection.isOwner) && (
-            <CollectionVisibility isPublic={isPublic} disabled={pending} onChange={setIsPublic} />
+          {!props.canShare && <p className="text-body-sm">{t('collection_private_hint')}</p>}
+          {props.canShare && (!edit || props.collection.isOwner) && (
+            <CollectionVisibility
+              visibility={visibility}
+              disabled={pending}
+              onChange={setVisibility}
+            />
           )}
           <SaveError />
           <DialogFooter>
@@ -186,7 +199,11 @@ function CollectionEditor(props: CollectionAction & { onSave: SaveCollection }) 
   );
 }
 
-export function NewCollection(props: { churchName: string; onSave: SaveCollection }) {
+export function NewCollection(props: {
+  churchName: string;
+  canShare: boolean;
+  onSave: SaveCollection;
+}) {
   return <CollectionEditor action="new" {...props} />;
 }
 
@@ -194,7 +211,9 @@ export function CollectionPicker(props: {
   collections: Collection[];
   current: Collection;
   onChange: (id: string) => void;
-  onSave?: SaveCollection;
+  canShare: boolean;
+  canEdit: boolean;
+  onSave: SaveCollection;
 }) {
   const t = useTranslations('Songs');
   return (
@@ -209,17 +228,24 @@ export function CollectionPicker(props: {
       >
         {props.collections.map((collection) => (
           <NativeSelectOption key={collection.id} value={collection.id}>
-            {collection.title} ·{' '}
-            {t(collection.isPublic ? 'collection_public' : 'collection_private')}
+            {collection.title} · {t(`collection_${collectionVisibility(collection)}`)}
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      {props.onSave && (
-        <>
-          <CollectionEditor action="edit" collection={props.current} onSave={props.onSave} />
-          <CollectionEditor action="duplicate" collection={props.current} onSave={props.onSave} />
-        </>
+      {props.canEdit && (
+        <CollectionEditor
+          action="edit"
+          collection={props.current}
+          canShare={props.canShare}
+          onSave={props.onSave}
+        />
       )}
+      <CollectionEditor
+        action="duplicate"
+        collection={props.current}
+        canShare={props.canShare}
+        onSave={props.onSave}
+      />
     </div>
   );
 }

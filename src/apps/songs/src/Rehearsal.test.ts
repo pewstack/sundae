@@ -7,6 +7,7 @@ const friday: Collection = {
   id: 'friday',
   title: 'Friday',
   isPublic: true,
+  isLocked: false,
   isOwner: false,
   canClaim: true,
   version: 3,
@@ -25,11 +26,12 @@ describe(createCollection, () => {
   });
 
   it('duplicates a collection with new occurrence IDs and the rehearsed revisions and keys', () => {
-    const copy = createCollection({ title: 'Saturday', original: friday });
+    const copy = createCollection({ title: 'Saturday', original: { ...friday, isLocked: true } });
 
     expect(copy).toMatchObject({
       title: 'Saturday',
       isPublic: false,
+      isLocked: false,
       isOwner: true,
       canClaim: false,
       version: 0,

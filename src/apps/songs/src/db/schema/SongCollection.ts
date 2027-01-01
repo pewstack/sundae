@@ -12,6 +12,7 @@ export const songCollectionTable = pgTable(
     // Keep public rehearsals available if the creator deletes their account.
     ownerId: text('owner_id').references(() => userTable.id, { onDelete: 'set null' }),
     isPublic: boolean('is_public').default(false).notNull(),
+    isLocked: boolean('is_locked').default(false).notNull(),
     title: text('title').notNull(),
     version: integer('version').default(1).notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true })

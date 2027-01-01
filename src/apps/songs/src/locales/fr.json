@@ -4,7 +4,9 @@
     "description": "Recherchez des chants, modifiez les accords et préparez des collections pour les répétitions.",
     "permissions": {
       "library": "Bibliothèque de chants",
-      "library_description": "Consulter ou modifier les chants et les collections de cette église."
+      "library_description": "Consultez les chants et gérez vos collections privées. Le droit d’écriture permet de publier, d’archiver et de restaurer des chants.",
+      "collections": "Collections partagées",
+      "collections_description": "Consultez les collections partagées ou préparez et partagez des collections avec le droit d’écriture. Nécessite un accès en lecture à la bibliothèque de chants."
     },
     "library": "Bibliothèque de chants",
     "collections": "Collections",
@@ -139,9 +141,12 @@
     "collection_private": "Privée",
     "collection_private_hint": "Vous seul pouvez voir cette collection.",
     "collection_public": "Publique",
-    "collection_public_hint": "Tous les membres de cette église ayant accès à Chants peuvent voir la collection. Les éditeurs peuvent la modifier.",
+    "collection_public_hint": "Les membres ayant accès aux collections partagées peuvent la consulter. Les autres éditeurs de collections peuvent la modifier.",
+    "collection_locked": "Lecture seule",
+    "collection_locked_hint": "Les membres ayant accès aux collections partagées peuvent la consulter. Vous seul pouvez la modifier.",
+    "collection_share_hint": "Seuls les membres ayant accès aux collections partagées de {church} peuvent ouvrir ce lien. Vos réglages restent privés.",
     "edit_collection": "Modifier la collection",
-    "edit_collection_hint": "Seul le propriétaire de la collection peut modifier sa visibilité.",
+    "edit_collection_hint": "Seul le propriétaire peut choisir qui peut consulter ou modifier cette collection.",
     "claim_collection": "Devenir propriétaire",
     "claim_collection_hint": "Le propriétaire ne fait plus partie de cette église. Devenez propriétaire pour gérer la visibilité de la collection. Elle restera publique.",
     "save_collection": "Enregistrer les modifications",

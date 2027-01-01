@@ -105,12 +105,17 @@ async function openLibrary(collections: Collection[] = []) {
     }),
   };
   const actions = {
-    read: vi
-      .fn<SongsActions['read']>()
-      .mockResolvedValue({ status: 'ok', snapshot, canEdit: true }),
+    read: vi.fn<SongsActions['read']>().mockResolvedValue({
+      status: 'ok',
+      snapshot,
+      grants: { canEditLibrary: true, sharedCollections: 'write' },
+    }),
     change: vi.fn<SongsActions['change']>(),
     verifyChart: vi.fn<SongsActions['verifyChart']>().mockResolvedValue('ok'),
-    verify: vi.fn<SongsActions['verify']>().mockResolvedValue({ publicCollectionIds: [] }),
+    verify: vi.fn<SongsActions['verify']>().mockResolvedValue({
+      grants: { canEditLibrary: true, sharedCollections: 'write' },
+      publicCollectionIds: [],
+    }),
     lookup: vi.fn<SongsActions['lookup']>(),
   };
   const onNavigate = vi.fn<SongsNavigation['onNavigate']>();
@@ -160,6 +165,7 @@ describe(SongsWorkspace, () => {
     expect(actions.change).toHaveBeenCalledWith(
       {
         type: 'appendEntry',
+        isPublic: false,
         collectionId: friday.id,
         version: friday.version,
         revisionId: song.revisionId,

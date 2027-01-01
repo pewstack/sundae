@@ -106,7 +106,7 @@ export const seeder: Seeder = {
           db: runtime.db,
           churchId,
           userId: church.editorId,
-          canEdit: true,
+          grants: { canEditLibrary: true, sharedCollections: 'write' },
           change: { type: 'publish', song },
         });
 
@@ -115,7 +115,7 @@ export const seeder: Seeder = {
           db: runtime.db,
           churchId,
           name: 'member',
-          permissions: { ...current, 'songs.library': ['read'] },
+          permissions: { ...current, 'songs.library': ['read'], 'songs.collections': ['read'] },
         });
       }),
     );

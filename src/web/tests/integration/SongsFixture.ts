@@ -23,8 +23,8 @@ export async function initializeSongs(execute: (sql: string) => Promise<unknown>
       ('north-musician', 'north', 'musician', 'editor'),
       ('south-musician', 'south', 'musician', 'admin');
     INSERT INTO church_role (id, church_id, name, permission) VALUES
-      ('north-member', 'north', 'member', '{"songs.library":["read"]}'),
-      ('north-editor', 'north', 'editor', '{"songs.library":["read","write"]}');
+      ('north-member', 'north', 'member', '{"songs.library":["read"],"songs.collections":["read"]}'),
+      ('north-editor', 'north', 'editor', '{"songs.library":["read"],"songs.collections":["read","write"]}');
     INSERT INTO church_app (id, church_id, app_id, enabled) VALUES
       ('songs-north', 'north', 'songs', true), ('songs-south', 'south', 'songs', true);
   `);

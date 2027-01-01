@@ -16,6 +16,7 @@ const friday: Collection = {
   title: 'Friday',
   version: 1,
   isPublic: true,
+  isLocked: false,
   isOwner: false,
   canClaim: false,
   entries: [],
@@ -28,7 +29,11 @@ const snapshot: SongsSnapshot = {
   collections: [friday, sunday],
   preferences: defaultPreferences,
 };
-const loaded = { status: 'ok', snapshot, canEdit: true } as const;
+const loaded = {
+  status: 'ok',
+  snapshot,
+  grants: { canEditLibrary: true, sharedCollections: 'write' },
+} as const;
 const library = {
   section: 'library',
   filters: initialFilters,
@@ -103,7 +108,7 @@ async function overlapFavoriteRemovals() {
     .mockResolvedValueOnce({
       status: 'preferences',
       preferences: { ...defaultPreferences, favorites: ['dusk'] },
-      canEdit: true,
+      grants: { canEditLibrary: true, sharedCollections: 'write' },
     })
     .mockReturnValueOnce(second.promise);
   const { result, act, rerender } = await renderHook((query: SongsQuery = favoritesQuery) =>
@@ -157,7 +162,7 @@ describe(useSongsSnapshot, () => {
           : {
               status: 'preferences',
               preferences: { ...defaultPreferences, favorites },
-              canEdit: true,
+              grants: { canEditLibrary: true, sharedCollections: 'write' },
             },
       );
       await second.promise;
@@ -202,7 +207,11 @@ describe(useSongsSnapshot, () => {
     const { result, act } = await searchLibrary();
     const edit = { setting: 'large', value: true } as const;
     const preferences = { ...defaultPreferences, large: true };
-    actions.change.mockResolvedValue({ status: 'preferences', preferences, canEdit: true });
+    actions.change.mockResolvedValue({
+      status: 'preferences',
+      preferences,
+      grants: { canEditLibrary: true, sharedCollections: 'write' },
+    });
 
     await act(async () => {
       await result.current.savePreferences(edit);
@@ -330,12 +339,16 @@ describe(useSongsSnapshot, () => {
     });
 
     await act(async () => {
-      second.resolve({ status: 'preferences', preferences, canEdit: false });
+      second.resolve({
+        status: 'preferences',
+        preferences,
+        grants: { canEditLibrary: false, sharedCollections: 'read' },
+      });
       await capo;
     });
 
     expect(result.current.data).toMatchObject({
-      canEdit: false,
+      grants: { canEditLibrary: false, sharedCollections: 'read' },
       snapshot: { ...snapshot, preferences },
     });
     expect(actions.read).toHaveBeenCalledOnce();
@@ -343,7 +356,10 @@ describe(useSongsSnapshot, () => {
 
   it('drops revoked rehearsals and keeps the owner’s private copy on a sharing check', async () => {
     const { actions, open } = setup();
-    actions.verify.mockResolvedValue({ publicCollectionIds: [] });
+    actions.verify.mockResolvedValue({
+      grants: { canEditLibrary: true, sharedCollections: 'write' },
+      publicCollectionIds: [],
+    });
     const { result, act } = await open();
 
     expect(result.current.loading).toBeFalsy();
@@ -356,6 +372,19 @@ describe(useSongsSnapshot, () => {
       { ...sunday, isPublic: false },
     ]);
     expect(actions.read).toHaveBeenCalledOnce();
+  });
+
+  it('removes shared rehearsals including owned ones after losing collection read access', async () => {
+    const { actions, open } = setup();
+    const grants = { canEditLibrary: true, sharedCollections: 'none' } as const;
+    actions.verify.mockResolvedValue({ grants, publicCollectionIds: [] });
+    const { result, act } = await open();
+
+    await act(async () => {
+      await expect(result.current.verify(sunday.id)).resolves.toBeFalsy();
+    });
+
+    expect(result.current.data).toMatchObject({ grants, snapshot: { collections: [] } });
   });
 
   it('discards an in-flight refresh when the session loses access', async () => {

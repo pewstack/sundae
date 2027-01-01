@@ -36,7 +36,7 @@ async function selectPrevious() {
   const actions = {
     read: vi.fn<SongsActions['read']>().mockResolvedValue({
       status: 'ok',
-      canEdit: true,
+      grants: { canEditLibrary: true, sharedCollections: 'write' },
       snapshot: {
         charts: [current],
         arrangements: [current],
@@ -52,7 +52,10 @@ async function selectPrevious() {
       },
     }),
     change: vi.fn<SongsActions['change']>(),
-    verify: vi.fn<SongsActions['verify']>().mockResolvedValue({ publicCollectionIds: [] }),
+    verify: vi.fn<SongsActions['verify']>().mockResolvedValue({
+      grants: { canEditLibrary: true, sharedCollections: 'write' },
+      publicCollectionIds: [],
+    }),
     verifyChart: vi.fn<SongsActions['verifyChart']>(),
     lookup: vi
       .fn<SongsActions['lookup']>()

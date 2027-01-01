@@ -109,6 +109,7 @@ test.describe('seed scenario', () => {
         [east, west].map(async ({ churchId }) => {
           const memberGrant = await findChurchRole({ db: store.db, churchId, name: 'member' });
           expect(memberGrant?.['songs.library']).toEqual(['read']);
+          expect(memberGrant?.['songs.collections']).toEqual(['read']);
         }),
       );
 
@@ -117,7 +118,7 @@ test.describe('seed scenario', () => {
         db: store.db,
         churchId: east.churchId,
         userId: church.readerId,
-        canEdit: false,
+        grants: { canEditLibrary: false, sharedCollections: 'read' },
         change: {
           type: 'archive',
           songId: 'a1b2c3d4-0002-4000-8000-000000000002',

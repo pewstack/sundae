@@ -78,6 +78,7 @@ export function ArchiveSong(props: { song: Song; onSave: Save; onDone: () => voi
 }
 
 export function CopyLink(props: {
+  collection?: boolean;
   churchName: string;
   title: string;
   getLink: () => string;
@@ -111,7 +112,11 @@ export function CopyLink(props: {
       <DialogContent data-private="">
         <DialogHeader>
           <DialogTitle>{props.title}</DialogTitle>
-          <DialogDescription>{t('share_hint', { church: props.churchName })}</DialogDescription>
+          <DialogDescription>
+            {t(props.collection ? 'collection_share_hint' : 'share_hint', {
+              church: props.churchName,
+            })}
+          </DialogDescription>
         </DialogHeader>
         {result && <output className="text-body-sm select-all">{result}</output>}
         <SaveError />

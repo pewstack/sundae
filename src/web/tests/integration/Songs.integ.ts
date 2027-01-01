@@ -13,6 +13,7 @@ import type {
   SongEdit,
   SongLookup,
   SongsChange,
+  SongsGrants,
   SongsQuery,
 } from '@sundae/app-songs/contracts';
 import {
@@ -29,10 +30,27 @@ const library = {
   section: 'library',
   filters: { tab: 'all_songs', descending: false, page: 0 },
 } as const;
-const north = { userId: 'editor', churchId: 'north', canEdit: true };
+type Member = { userId: string; churchId: string; grants: SongsGrants };
+const north: Member = {
+  userId: 'editor',
+  churchId: 'north',
+  grants: { canEditLibrary: true, sharedCollections: 'write' },
+};
 const south = { ...north, churchId: 'south' };
-const reader = { ...north, userId: 'reader', canEdit: false };
-const musician = { ...north, userId: 'musician' };
+const reader: Member = {
+  ...north,
+  userId: 'reader',
+  grants: { canEditLibrary: false, sharedCollections: 'read' },
+};
+const musician: Member = {
+  ...north,
+  userId: 'musician',
+  grants: { canEditLibrary: false, sharedCollections: 'write' },
+};
+const libraryOnly: Member = {
+  ...reader,
+  grants: { canEditLibrary: false, sharedCollections: 'none' },
+};
 const song: SongEdit = {
   id: crypto.randomUUID(),
   songId: crypto.randomUUID(),
@@ -86,6 +104,7 @@ function rehearsal(revisionId: string): CollectionEdit {
     version: 0,
     title: 'Friday',
     isPublic: false,
+    isLocked: false,
     entries: [
       { id: crypto.randomUUID(), revisionId, key: 'A' },
       { id: crypto.randomUUID(), revisionId, key: 'D' },
@@ -237,6 +256,7 @@ test.describe('Songs store', () => {
     }
     const append = {
       type: 'appendEntry',
+      isPublic: collection.isPublic,
       collectionId: collection.id,
       version: 1,
       revisionId: current.revisionId,
@@ -270,6 +290,7 @@ test.describe('Songs store', () => {
     expect(await store.save({ type: 'collection', collection })).toBe('ok');
     const append = {
       type: 'appendEntry',
+      isPublic: collection.isPublic,
       collectionId: collection.id,
       version: 1,
       revisionId: chart.revisionId,
@@ -325,10 +346,8 @@ test.describe('Songs store', () => {
       collections: [{ ...shared, version: 1 }],
       charts: [{ title: other.title, chart: other.chart }],
     });
-    expect(await readPublicCollectionIds({ db: store.db, churchId: north.churchId })).toEqual([]);
-    expect(await readPublicCollectionIds({ db: store.db, churchId: south.churchId })).toEqual([
-      shared.id,
-    ]);
+    expect(await readPublicCollectionIds({ db: store.db, ...north })).toEqual([]);
+    expect(await readPublicCollectionIds({ db: store.db, ...south })).toEqual([shared.id]);
     const [opening] = shared.entries;
     if (!opening) {
       throw new Error('Missing opening entry');
@@ -395,8 +414,105 @@ test.describe('Songs store', () => {
     expect(updated.preferences).toEqual({ ...preferences, favorites: [second] });
   });
 
+  test('lets a library reader prepare a private rehearsal without sharing it', async () => {
+    expect(await store.save({ type: 'publish', song })).toBe('ok');
+    const {
+      charts: [chart],
+    } = await store.read(libraryOnly);
+    if (!chart) {
+      throw new Error('Missing publication');
+    }
+    const collection = rehearsal(chart.revisionId);
+    expect(await store.save({ type: 'collection', collection }, libraryOnly)).toBe('ok');
+    const append = {
+      type: 'appendEntry',
+      collectionId: collection.id,
+      isPublic: false,
+      version: 1,
+      revisionId: chart.revisionId,
+    } as const;
+    expect(await store.save(append, musician)).toBe('conflict');
+    expect(await store.save(append, libraryOnly)).toBe('ok');
+    const edit = {
+      ...collection,
+      title: 'Practice',
+      version: 2,
+      entries: collection.entries.toReversed(),
+    };
+    expect(await store.save({ type: 'collection', collection: edit }, libraryOnly)).toBe('ok');
+    const share = { ...edit, version: 3, isPublic: true };
+    expect(await store.save({ type: 'collection', collection: share }, libraryOnly)).toBe(
+      'unavailable',
+    );
+    const query = { section: 'collections', collection: collection.id } as const;
+    expect(await store.read(libraryOnly, query)).toMatchObject({
+      collections: [{ ...edit, version: 3, isOwner: true }],
+      charts: [chart],
+    });
+    expect(await store.read(north, query)).toMatchObject({ collections: [], charts: [] });
+  });
+
+  test('separates library editing from reading, editing and locking a shared rehearsal', async () => {
+    const editor: Member = {
+      ...reader,
+      grants: { canEditLibrary: true, sharedCollections: 'read' },
+    };
+    expect(await store.save({ type: 'publish', song }, musician)).toBe('unavailable');
+    expect(await store.save({ type: 'publish', song }, editor)).toBe('ok');
+    const {
+      charts: [chart],
+    } = await store.read();
+    if (!chart) {
+      throw new Error('Missing publication');
+    }
+    const { revisionId } = chart;
+    const original = { ...rehearsal(revisionId), isPublic: true };
+    const [opening] = original.entries;
+    if (!opening) {
+      throw new Error('Missing opening entry');
+    }
+    const save = async (collection: CollectionEdit, member: Member) =>
+      await store.save({ type: 'collection', collection }, member);
+    expect(await save(original, editor)).toBe('unavailable');
+    expect(await save(original, musician)).toBe('ok');
+    const query = { section: 'collections', collection: original.id } as const;
+    expect(await store.read(libraryOnly, query)).toMatchObject({ collections: [], charts: [] });
+    expect(await store.read(libraryOnly)).toMatchObject({ collections: [], pinnedIds: [] });
+    expect(await readPublicCollectionIds({ db: store.db, ...libraryOnly })).toEqual([]);
+    const pin = { collectionId: original.id, entryId: opening.id };
+    expect(await store.verify({ revisionId, pin }, libraryOnly)).toBe(false);
+    expect(await store.verify({ revisionId, pin }, editor)).toBe(true);
+
+    const locked = { ...original, version: 1, isLocked: true };
+    const append = {
+      type: 'appendEntry',
+      collectionId: original.id,
+      version: 1,
+      revisionId,
+      isPublic: true,
+    } as const;
+    expect(await store.save(append, editor)).toBe('unavailable');
+    expect(await store.save({ ...append, isPublic: false }, editor)).toBe('conflict');
+    expect(await save(locked, editor)).toBe('unavailable');
+    expect(await save(locked, north)).toBe('conflict');
+    expect(await save(locked, musician)).toBe('ok');
+    const overwrite = { ...locked, version: 2, entries: [], isLocked: false };
+    expect(await save(overwrite, north)).toBe('conflict');
+    expect(await save({ ...overwrite, isPublic: false }, north)).toBe('conflict');
+    expect(await store.save({ ...append, version: 2 })).toBe('conflict');
+    const formerLeader = { ...musician, grants: reader.grants };
+    expect(await save({ ...overwrite, isPublic: false }, formerLeader)).toBe('conflict');
+    expect(await store.read(reader, query)).toMatchObject({
+      collections: [{ ...locked, version: 2 }],
+      charts: [chart],
+    });
+    expect(await store.save({ ...append, version: 2 }, musician)).toBe('ok');
+    expect(await save({ ...overwrite, version: 3 }, musician)).toBe('ok');
+    expect(await store.save({ ...append, version: 4 })).toBe('ok');
+  });
+
   test('restricts private collections and visibility changes to their owner', async () => {
-    const editor = { ...reader, canEdit: true };
+    const editor = { ...reader, grants: north.grants };
     expect(await store.save({ type: 'publish', song })).toBe('ok');
     const {
       charts: [published],
@@ -445,10 +561,17 @@ test.describe('Songs store', () => {
       id: crypto.randomUUID(),
       title: 'Practice',
       isPublic: false,
+      isLocked: false,
       entries: [],
       version: 0,
     };
-    const shared = { ...personal, id: crypto.randomUUID(), title: 'Friday', isPublic: true };
+    const shared = {
+      ...personal,
+      id: crypto.randomUUID(),
+      title: 'Friday',
+      isPublic: true,
+      isLocked: true,
+    };
     expect(await store.save({ type: 'collection', collection: personal }, musician)).toBe('ok');
     expect(await store.save({ type: 'collection', collection: shared }, musician)).toBe('ok');
     const claim = { type: 'claimCollection', collectionId: shared.id, version: 1 } as const;
@@ -462,7 +585,7 @@ test.describe('Songs store', () => {
     expect(await store.save(claim, reader)).toBe('unavailable');
     await setChurchMembership({ ...membership, assigned: true });
     expect(await store.save(claim)).toBe('conflict');
-    const returned = await store.read({ ...musician, canEdit: false });
+    const returned = await store.read({ ...musician, grants: reader.grants });
     expect(returned.collections).toContainEqual({
       ...personal,
       entryCount: 0,
@@ -477,13 +600,13 @@ test.describe('Songs store', () => {
     expect(await store.read()).toMatchObject({
       collections: [{ ...shared, version: 2, isOwner: true, canClaim: false }],
     });
-    const hide = { ...shared, version: 2, isPublic: false };
+    const hide = { ...shared, version: 2, isPublic: false, isLocked: false };
     expect(await store.save({ type: 'collection', collection: hide })).toBe('ok');
     expect(await store.read(reader)).toMatchObject({ collections: [] });
   });
 
   test('preserves rehearsals and seals private collections after account deletion', async () => {
-    const admin = { ...reader, canEdit: true };
+    const admin = { ...reader, grants: north.grants };
     const assignRole = async (role: string) =>
       await store.db.$client.query("UPDATE church_member SET role = $1 WHERE id = 'north-reader'", [
         role,
@@ -545,7 +668,12 @@ test.describe('Songs store', () => {
     }
     const collection = rehearsal(published.revisionId);
     expect(await store.save({ type: 'collection', collection }, south)).toBe('invalid');
-    expect(await store.save({ type: 'collection', collection }, reader)).toBe('unavailable');
+    expect(
+      await store.save(
+        { type: 'collection', collection: { ...collection, isPublic: true } },
+        reader,
+      ),
+    ).toBe('unavailable');
     expect(await store.save({ type: 'collection', collection })).toBe('ok');
     const edit = { type: 'publish', song: { ...published, title: 'New title' } } as const;
     const archive = { type: 'archive', songId: song.songId, archived: true, version: 1 } as const;
@@ -666,7 +794,26 @@ test.describe('Songs store', () => {
       await store.save({ type: 'archive', songId: song.songId, archived: true, version: 2 }),
     ).toBe('ok');
     const query = { section: 'collections', collection: collection.id } as const;
-    expect(await store.read(reader, query)).toMatchObject({ charts: [], collections: [] });
+    const copy = rehearsal(first.revisionId);
+    expect(await store.save({ type: 'collection', collection: copy }, reader)).toBe('invalid');
+    const empty = { ...copy, entries: [] };
+    expect(await store.save({ type: 'collection', collection: empty }, reader)).toBe('ok');
+    expect(
+      await store.save(
+        {
+          type: 'appendEntry',
+          collectionId: empty.id,
+          isPublic: false,
+          version: 1,
+          revisionId: first.revisionId,
+        },
+        reader,
+      ),
+    ).toBe('invalid');
+    expect(await store.read(reader, query)).toMatchObject({
+      charts: [],
+      collections: [{ ...empty, version: 1 }],
+    });
     expect(await store.read(reader, { ...library, archived: true })).toMatchObject({ charts: [] });
     expect(await store.read(north, { ...library, archived: true })).toMatchObject({
       charts: [{ chart: 'New text' }],
@@ -687,6 +834,17 @@ test.describe('Songs store', () => {
     expect(await store.read(reader)).toMatchObject({ charts: [] });
     expect(await store.read(reader, query)).toMatchObject({
       charts: [{ revisionId: first.revisionId, chart: song.chart }],
+    });
+    const duplicate = { ...copy, version: 1 };
+    expect(await store.save({ type: 'collection', collection: duplicate }, libraryOnly)).toBe(
+      'invalid',
+    );
+    expect(await store.save({ type: 'collection', collection: duplicate }, reader)).toBe('ok');
+    expect(
+      await store.read(libraryOnly, { section: 'collections', collection: copy.id }),
+    ).toMatchObject({
+      charts: [{ revisionId: first.revisionId }],
+      collections: [{ ...duplicate, version: 2 }],
     });
   });
 
@@ -756,8 +914,8 @@ test.describe('Songs store', () => {
     const pin = { collectionId: original.id, entryId: opening.id };
     const chart = { revisionId, pin };
     expect(await store.save({ type: 'collection', collection: original })).toBe('ok');
-    expect(await store.verify(chart, { ...reader, canEdit: true })).toBe(false);
-    expect(await store.verify(chart, { ...north, canEdit: false })).toBe(true);
+    expect(await store.verify(chart, { ...reader, grants: north.grants })).toBe(false);
+    expect(await store.verify(chart, { ...north, grants: reader.grants })).toBe(true);
     expect(await store.save({ type: 'publish', song: { ...first, chart: 'New text' } })).toBe('ok');
     const {
       charts: [latest],
@@ -817,7 +975,7 @@ test.describe('Songs store', () => {
       expect(await readChurchApps({ db: restored.db, churchId: 'north' })).toEqual(['songs']);
       expect(await findChurchAccess({ db: restored.db, ...reader })).toMatchObject({
         role: 'member',
-        grant: { 'songs.library': ['read'] },
+        grant: { 'songs.library': ['read'], 'songs.collections': ['read'] },
       });
       expect(await findChurchAccess({ db: restored.db, ...reader, churchId: 'south' })).toBeNull();
     } finally {

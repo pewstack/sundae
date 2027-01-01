@@ -2,9 +2,17 @@ import type { Key } from './Chart';
 import type { Collection, Song } from './contracts';
 import { maxCollectionEntries } from './Limits';
 
+export function collectionVisibility(collection?: Collection): 'private' | 'locked' | 'public' {
+  if (!collection?.isPublic) {
+    return 'private';
+  }
+  return collection.isLocked ? 'locked' : 'public';
+}
+
 export function createCollection(options: {
   title: string;
   isPublic?: boolean;
+  isLocked?: boolean;
   original?: Collection;
 }): Collection {
   const { title, isPublic = false, original } = options;
@@ -13,6 +21,7 @@ export function createCollection(options: {
     version: 0,
     title,
     isPublic,
+    isLocked: isPublic && (options.isLocked ?? false),
     isOwner: true,
     canClaim: false,
     entries: original?.entries.map((entry) => ({ ...entry, id: crypto.randomUUID() })) ?? [],
