@@ -1,6 +1,6 @@
 name: sundae
 
-# The development stack: the web app, PostgreSQL and a SeaweedFS S3 gateway.
+# The development stack: web app, PostgreSQL, SeaweedFS and Mailpit.
 # Storybook and Spotlight stay on the host, where they need no backing service
 # and start faster (`mise run dev:storybook`).
 
@@ -84,6 +84,42 @@ services:
         && echo 'bucket ${S3_STORAGE_BUCKET:-sundae} already exists'
         || echo 's3.bucket.create -name ${S3_STORAGE_BUCKET:-sundae}' | weed shell -master=storage:9333
 
+  # Keep the same certificate across restarts. Only Mailpit needs the private key.
+  mailpit-init:
+    image: alpine/openssl:3.5.10
+    network_mode: none
+    volumes:
+      - mailpit-cert:/cert
+      - mailpit-key:/key
+    entrypoint: ['sh', '-ec']
+    command:
+      - |
+        if [ -s /key/mailpit.pem ] && openssl x509 -in /cert/mailpit.pem -noout -checkend 86400; then
+          exit 0
+        fi
+        openssl req -x509 -newkey rsa:2048 -noenc -quiet -days 365 \
+          -subj /CN=mailpit -addext subjectAltName=DNS:mailpit \
+          -addext basicConstraints=critical,CA:FALSE \
+          -keyout /key/mailpit.pem -out /cert/mailpit.pem
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    depends_on:
+      mailpit-init:
+        condition: service_completed_successfully
+    ports:
+      # Only the local browser needs access. SMTP stays on the Compose network.
+      - '127.0.0.1:${MAILPIT_PORT:-8025}:8025'
+    environment:
+      MP_ALLOWED_HOSTS: localhost,127.0.0.1
+      MP_DISABLE_VERSION_CHECK: 'true'
+      MP_SMTP_TLS_CERT: /cert/mailpit.pem
+      MP_SMTP_TLS_KEY: /key/mailpit.pem
+      MP_SMTP_REQUIRE_STARTTLS: 'true'
+    volumes:
+      - mailpit-cert:/cert:ro
+      - mailpit-key:/key:ro
+
   web:
     build:
       context: .
@@ -96,6 +132,8 @@ services:
         condition: service_healthy
       storage-init:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_healthy
     ports:
       - '${WEB_PORT:-3000}:3000'
     environment:
@@ -108,6 +146,15 @@ services:
       S3_STORAGE_SECRET_ACCESS_KEY: ${S3_STORAGE_SECRET_ACCESS_KEY:-sundae-local-secret-key}
       S3_STORAGE_FORCE_PATH_STYLE: 'true'
       NEXT_PUBLIC_APP_URL: http://localhost:${WEB_PORT:-3000}
+      # Always capture development mail locally, even with provider settings on the host.
+      EMAIL_DRIVER: smtp
+      EMAIL_FROM: notifications@sundae.test
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      SMTP_SECURE: 'false'
+      SMTP_USER: ''
+      SMTP_PASSWORD: ''
+      NODE_EXTRA_CA_CERTS: /cert/mailpit.pem
       # Local development only; a deployment generates its own
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-sundae-local-development-secret-0123456789}
       NEXT_TELEMETRY_DISABLED: '1'
@@ -116,6 +163,7 @@ services:
       DEMO_MODE: ${DEMO_MODE:-true}
     volumes:
       - .:/app
+      - mailpit-cert:/cert:ro
       # Container-owned dependency trees, so Linux-built native binaries never
       # meet the host's and the build cache survives a restart
       - node-modules-root:/app/node_modules
@@ -139,6 +187,8 @@ services:
 volumes:
   postgres-data:
   seaweed-data:
+  mailpit-cert:
+  mailpit-key:
   next-cache:
   node-modules-root:
   node-modules-web:
