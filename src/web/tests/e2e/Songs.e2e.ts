@@ -68,7 +68,13 @@ async function prepareCollection(page: Page, titles: string[]) {
   /* oxlint-enable no-await-in-loop */
 }
 
-async function grantSongsRead(options: { page: Page; reader: Page; root: string; link: string }) {
+async function grantSongsRead(options: {
+  page: Page;
+  reader: Page;
+  root: string;
+  link: string;
+  shared?: boolean;
+}) {
   const { page, reader, root, link } = options;
   const settings = await page.context().newPage();
   await settings.goto(`${root}/users`);
@@ -81,13 +87,19 @@ async function grantSongsRead(options: { page: Page; reader: Page; root: string;
 
   await settings.goto(`${root}/churches`);
   await settings.getByRole('link', { name: 'North', exact: true }).click();
-  await settings.getByRole('link', { name: 'Roles & permissions' }).click();
+  // The organization has a link with the same label while the church page loads.
+  const roles = settings.getByRole('link', { name: 'Roles & permissions' });
+  await expect(roles).toHaveAttribute('href', /\/churches\/[^/]+\/permissions$/u);
+  await roles.click();
   await settings.getByRole('tab', { name: 'Member', exact: true }).click();
   const member = settings.getByRole('tabpanel', { name: 'member' });
   await member.getByRole('button', { name: /^Songs /u }).click();
   const read = member.getByRole('checkbox', { name: 'Read Song library' });
   const save = member.getByRole('button', { name: 'Save role' });
   await read.check();
+  if (options.shared !== false) {
+    await member.getByRole('checkbox', { name: 'Read Shared collections' }).check();
+  }
   await save.click();
   await expect(member.getByText('Saved', { exact: true })).toBeVisible();
   return { member, read, save, settings };
@@ -847,6 +859,86 @@ test.describe('Songs', () => {
     await other.close();
   });
 
+  test('keeps private lists available and protects a read-only order from other leaders', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow();
+    const root = await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await prepareCollection(page, ['Daybreak']);
+    const dialog = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Edit collection' }).click();
+    await dialog.getByRole('radio', { name: 'Read-only' }).click();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog).toBeHidden();
+    const link = page.url();
+
+    const reader = await browser.newPage();
+    await joinOrganization({ page: reader, ownerPage: page, role: 'member', baseURL });
+    const { member, save, settings } = await grantSongsRead({
+      page,
+      reader,
+      root,
+      link,
+      shared: false,
+    });
+    await reader.goto(link);
+    await expect(
+      reader.getByText('This chart or collection is unavailable in this church.'),
+    ).toBeVisible();
+    await reader.goto(`${root}/north/songs/collections`);
+    await reader.getByRole('button', { name: 'New collection' }).click();
+    const form = reader.getByRole('dialog');
+    await expect(form.getByRole('radio')).toHaveCount(0);
+    await form.getByLabel('Collection name').fill('Practice');
+    await form.getByRole('button', { name: 'Create collection' }).click();
+    await expect(reader.getByRole('button', { name: 'Add from library' })).toBeVisible();
+    await reader.getByRole('link', { name: 'Song library' }).click();
+    await reader.getByRole('button', { name: 'Add to collection' }).click();
+    await reader.getByRole('button', { name: 'Practice Private' }).click();
+    await expect(reader.getByRole('link', { name: /Practice/u })).toBeVisible();
+
+    await member.getByRole('checkbox', { name: 'Read Shared collections' }).check();
+    const write = member.getByRole('checkbox', { name: 'Write Shared collections' });
+    await write.check();
+    await save.click();
+    await expect(member.getByText('Saved', { exact: true })).toBeVisible();
+    await reader.goto(link);
+    await expect(reader.getByRole('heading', { name: 'Daybreak' })).toBeVisible();
+    await expect(reader.getByRole('button', { name: 'Edit collection' })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'Add from library' })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'Duplicate collection' })).toBeVisible();
+    await reader.getByRole('combobox', { name: 'Key', exact: true }).selectOption('A');
+    await expect(reader.getByRole('button', { name: 'Save to this collection' })).toHaveCount(0);
+    await reader.getByRole('link', { name: 'Song library' }).click();
+    await reader.getByRole('button', { name: 'Add to collection' }).click();
+    await expect(reader.getByRole('button', { name: 'Practice Private' })).toBeVisible();
+    await expect(reader.getByRole('button', { name: /Friday/u })).toHaveCount(0);
+    await reader.keyboard.press('Escape');
+    await expect(reader.getByRole('button', { name: 'Edit song' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Edit collection' }).click();
+    await dialog.getByRole('radio', { name: 'Public' }).click();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog).toBeHidden();
+    await reader.goto(link);
+    await reader.getByRole('button', { name: 'Edit collection' }).click();
+    await form.getByLabel('Collection name').fill('Another order');
+    await write.uncheck();
+    await save.click();
+    await expect(member.getByText('Saved', { exact: true })).toBeVisible();
+    await form.getByRole('button', { name: 'Save changes' }).click();
+    await expect(reader.getByText(/Songs is unavailable/u)).toBeVisible();
+    await reader.reload();
+    await expect(
+      reader.getByRole('combobox', { name: 'Collection' }).locator('option:checked'),
+    ).toHaveText('Friday · Public');
+    await reader.close();
+    await settings.close();
+  });
+
   test('blocks export and print from stale tabs when a pinned archived chart becomes private', async ({
     browser,
     page,
@@ -933,7 +1025,7 @@ test.describe('Songs', () => {
       Object.defineProperty(navigator, 'clipboard', { value: undefined });
     });
     await share.click();
-    await expect(page.getByRole('dialog')).toContainText('already have access to Songs in North');
+    await expect(page.getByRole('dialog')).toContainText('access to shared collections in North');
     await page.getByRole('dialog').getByRole('button', { name: 'Copy link' }).click();
     const copied = page.getByRole('dialog').getByRole('status');
     await expect(copied).toHaveText(url.href);
@@ -960,7 +1052,9 @@ test.describe('Songs', () => {
     await expect(another.getByRole('radio')).toHaveCount(0);
     await another.keyboard.press('Escape');
     await reader.goto(link);
-    await expect(reader.getByRole('button', { name: 'New collection' })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'New collection' })).toBeVisible();
+    await expect(reader.getByRole('button', { name: 'Edit collection' })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'Add from library' })).toHaveCount(0);
     await reader.getByRole('button', { name: /^1 Daybreak/u }).click();
     await reader.getByRole('button', { name: 'Stage mode' }).click();
     await another.getByRole('button', { name: 'Stage mode' }).click();

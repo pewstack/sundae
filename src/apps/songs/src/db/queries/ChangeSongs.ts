@@ -1,5 +1,5 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, DrizzleQueryError, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, DrizzleQueryError, eq, exists, inArray, lt, or, sql } from 'drizzle-orm';
 import type {
   CollectionEdit,
   PreferenceEdit,
@@ -8,38 +8,60 @@ import type {
   SongsChange,
 } from '../../contracts';
 import { maxCollectionEntries } from '../../Limits';
+import { canChangeSongs } from '../../permissions';
 import { applyPreference, defaultPreferences } from '../../Preferences';
 import { songsChangeSchema } from '../../validations';
 import {
+  songArrangementTable as arrangement,
   songCollectionEntryTable as entry,
   songCollectionTable as collectionTable,
   songPreferencesTable as preference,
   songRevisionTable as revision,
   songTable as song,
 } from '../index';
-import { claimCollection } from './CollectionOwnership';
+import type { SongsReader } from './CollectionOwnership';
+import { claimCollection, visibleCollections, writableCollection } from './CollectionOwnership';
 import { publish } from './Publish';
 
-type Scope = { db: DbExecutor; churchId: string; userId: string };
+type Scope = SongsReader & { db: DbExecutor };
+
+// A reader may keep or duplicate an archived pin they can still see. Knowing an old
+// revision ID alone must never let them bring a hidden chart back into view.
+function collectionRevisions(scope: Scope, ids: string[]) {
+  const { db, churchId, grants } = scope;
+  const pinned = db
+    .select({ id: entry.id })
+    .from(entry)
+    .innerJoin(
+      collectionTable,
+      and(eq(entry.churchId, collectionTable.churchId), eq(entry.collectionId, collectionTable.id)),
+    )
+    .where(and(visibleCollections(scope), eq(entry.revisionId, revision.id)));
+  return db
+    .select({ id: revision.id, key: sql<Song['key']>`${revision.fields}->>'key'` })
+    .from(revision)
+    .innerJoin(
+      arrangement,
+      and(eq(revision.churchId, arrangement.churchId), eq(revision.arrangementId, arrangement.id)),
+    )
+    .innerJoin(song, and(eq(arrangement.churchId, song.churchId), eq(arrangement.songId, song.id)))
+    .where(
+      and(
+        eq(revision.churchId, churchId),
+        inArray(revision.id, ids),
+        grants.canEditLibrary ? undefined : or(eq(song.archived, false), exists(pinned)),
+      ),
+    );
+}
 
 async function saveCollection(scope: Scope, collection: CollectionEdit) {
   const { db, churchId, userId } = scope;
-  const { id, title, isPublic, version, entries } = collection;
-  // An entry may name a revision of an archived song: archiving hides a song from the
-  // library, and a rehearsal keeps the chart the musicians already prepared from.
+  const { id, title, isPublic, isLocked, version, entries } = collection;
   if (entries.length) {
-    const rows = await db
-      .select({ id: revision.id, key: sql<string>`${revision.fields}->>'key'` })
-      .from(revision)
-      .where(
-        and(
-          eq(revision.churchId, churchId),
-          inArray(
-            revision.id,
-            entries.map((item) => item.revisionId),
-          ),
-        ),
-      );
+    const rows = await collectionRevisions(
+      scope,
+      entries.map((item) => item.revisionId),
+    );
     const modes = new Map(rows.map((item) => [item.id, item.key.endsWith('m')]));
     if (entries.some((item) => modes.get(item.revisionId) !== item.key.endsWith('m'))) {
       return 'invalid';
@@ -47,21 +69,19 @@ async function saveCollection(scope: Scope, collection: CollectionEdit) {
   }
 
   if (version === 0) {
-    await db.insert(collectionTable).values({ churchId, id, title, ownerId: userId, isPublic });
+    await db
+      .insert(collectionTable)
+      .values({ churchId, id, title, ownerId: userId, isPublic, isLocked });
   } else {
     const [updated] = await db
       .update(collectionTable)
-      .set({ title, isPublic, version: version + 1 })
+      .set({ title, isPublic, isLocked, version: version + 1 })
       .where(
         and(
           eq(collectionTable.churchId, churchId),
           eq(collectionTable.id, id),
           eq(collectionTable.version, version),
-          // Other editors can only update a collection that stays public.
-          or(
-            eq(collectionTable.ownerId, userId),
-            isPublic ? eq(collectionTable.isPublic, true) : undefined,
-          ),
+          writableCollection(scope, collection),
         ),
       )
       .returning({ id: collectionTable.id });
@@ -79,12 +99,9 @@ async function saveCollection(scope: Scope, collection: CollectionEdit) {
 }
 
 async function appendEntry(scope: Scope, change: Extract<SongsChange, { type: 'appendEntry' }>) {
-  const { db, churchId, userId } = scope;
+  const { db, churchId } = scope;
   const { collectionId, version, revisionId } = change;
-  const [chart] = await db
-    .select({ key: sql<Song['key']>`${revision.fields}->>'key'` })
-    .from(revision)
-    .where(and(eq(revision.churchId, churchId), eq(revision.id, revisionId)));
+  const [chart] = await collectionRevisions(scope, [revisionId]);
   if (!chart) {
     return 'invalid';
   }
@@ -102,7 +119,8 @@ async function appendEntry(scope: Scope, change: Extract<SongsChange, { type: 'a
         eq(collectionTable.churchId, churchId),
         eq(collectionTable.id, collectionId),
         eq(collectionTable.version, version),
-        or(eq(collectionTable.ownerId, userId), eq(collectionTable.isPublic, true)),
+        eq(collectionTable.isPublic, change.isPublic),
+        writableCollection(scope),
         lt(size, maxCollectionEntries),
       ),
     )
@@ -181,25 +199,24 @@ async function applyChange(scope: Scope, change: SongsChange) {
  * @param options - Database, verified access and untrusted change.
  * @returns The outcome after all dependent changes commit or roll back.
  */
-export async function changeSongs(options: {
-  db: Database;
-  churchId: string;
-  userId: string;
-  canEdit: boolean;
-  change: unknown;
-}): Promise<'ok' | 'invalid' | 'conflict' | 'unavailable' | { preferences: Preferences }> {
-  const { db, churchId, userId, canEdit } = options;
+export async function changeSongs(
+  options: SongsReader & {
+    db: Database;
+    change: unknown;
+  },
+): Promise<'ok' | 'invalid' | 'conflict' | 'unavailable' | { preferences: Preferences }> {
+  const { db, churchId, userId, grants } = options;
   const parsed = songsChangeSchema.safeParse(options.change);
   if (!parsed.success) {
     return 'invalid';
   }
   const change = parsed.data;
-  if (!canEdit && change.type !== 'preferences') {
+  if (!canChangeSongs(grants, change)) {
     return 'unavailable';
   }
   try {
     return await db.transaction(
-      async (tx) => await applyChange({ db: tx, churchId, userId }, change),
+      async (tx) => await applyChange({ db: tx, churchId, userId, grants }, change),
     );
   } catch (error) {
     // Duplicate IDs (including a retry after a lost response) never replace an existing record.

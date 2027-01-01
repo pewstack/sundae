@@ -38,6 +38,7 @@ const friday: Collection = {
   id: 'friday',
   title: 'Friday',
   isPublic: false,
+  isLocked: false,
   isOwner: true,
   canClaim: false,
   entries: [],

@@ -67,7 +67,7 @@ test.describe('Songs preferences', () => {
           db,
           userId: 'reader',
           churchId: 'north',
-          canEdit: false,
+          grants: { canEditLibrary: false, sharedCollections: 'read' },
           change: { type: 'preferences', edit },
         });
       await save({ setting: 'large', value: false });

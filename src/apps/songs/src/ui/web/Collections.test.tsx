@@ -22,12 +22,17 @@ describe(SongsWorkspace, () => {
     const actions = {
       read: vi
         .fn<SongsActions['read']>()
-        .mockResolvedValueOnce({ status: 'ok', snapshot, canEdit: true })
+        .mockResolvedValueOnce({
+          status: 'ok',
+          snapshot,
+          grants: { canEditLibrary: true, sharedCollections: 'write' },
+        })
         .mockReturnValue(refresh.promise),
       change: vi.fn<SongsActions['change']>().mockResolvedValue({ status: 'conflict' }),
-      verify: vi
-        .fn<SongsActions['verify']>()
-        .mockResolvedValue({ publicCollectionIds: [original.id] }),
+      verify: vi.fn<SongsActions['verify']>().mockResolvedValue({
+        grants: { canEditLibrary: true, sharedCollections: 'write' },
+        publicCollectionIds: [original.id],
+      }),
       verifyChart: vi.fn<SongsActions['verifyChart']>(),
       lookup: vi.fn<SongsActions['lookup']>(),
     };
@@ -50,7 +55,7 @@ describe(SongsWorkspace, () => {
     await dialog.getByRole('textbox', { name: 'Collection name' }).fill('Morning');
     refresh.resolve({
       status: 'ok',
-      canEdit: true,
+      grants: { canEditLibrary: true, sharedCollections: 'write' },
       snapshot: { ...snapshot, collections: [{ ...original, version: 2, isPublic: false }] },
     });
 

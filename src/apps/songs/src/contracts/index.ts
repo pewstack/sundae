@@ -2,6 +2,11 @@ import type { Key } from '../Chart';
 
 export { parseKey } from '../Chart';
 
+export type SongsGrants = {
+  canEditLibrary: boolean;
+  sharedCollections: 'none' | 'read' | 'write';
+};
+
 export type SongsSection = 'library' | 'collections';
 
 export type LibraryFilters = {
@@ -70,6 +75,8 @@ export type CollectionEdit = {
   id: string;
   title: string;
   isPublic: boolean;
+  /** Only the owner may edit this public collection. */
+  isLocked: boolean;
   version: number;
   entries: CollectionEntry[];
 };
@@ -191,14 +198,20 @@ export type SongsChange =
   | { type: 'publish'; song: SongEdit }
   | { type: 'archive'; songId: string; version: number; archived: boolean }
   | { type: 'collection'; collection: CollectionEdit }
-  | { type: 'appendEntry'; collectionId: string; version: number; revisionId: string }
+  | {
+      type: 'appendEntry';
+      collectionId: string;
+      isPublic: boolean;
+      version: number;
+      revisionId: string;
+    }
   | { type: 'claimCollection'; collectionId: string; version: number }
   | { type: 'preferences'; edit: PreferenceEdit };
 
 type RequestFailure = 'invalid' | 'conflict' | 'unavailable' | 'failed';
 export type SongsFailure = RequestFailure | 'missing_record';
 export type SongsResult =
-  | { status: 'ok'; snapshot: SongsSnapshot; canEdit: boolean }
+  | { status: 'ok'; snapshot: SongsSnapshot; grants: SongsGrants }
   | { status: RequestFailure };
 export type SongsActions = {
   read: (query: SongsQuery) => Promise<SongsResult>;
@@ -209,8 +222,8 @@ export type SongsActions = {
   ) => Promise<
     | SongsResult
     | { status: 'saved' }
-    | { status: 'preferences'; canEdit: boolean; preferences: Preferences }
+    | { status: 'preferences'; grants: SongsGrants; preferences: Preferences }
   >;
-  verify: () => Promise<{ publicCollectionIds: string[] } | null>;
+  verify: () => Promise<{ grants: SongsGrants; publicCollectionIds: string[] } | null>;
   verifyChart: (chart: ChartTarget) => Promise<'ok' | 'missing_record' | 'unavailable'>;
 };

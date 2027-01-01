@@ -189,8 +189,8 @@ Find a proposal by subject or search for its permanent ID. The [roadmap](./roadm
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| <a id="s106"></a>**S106. Sharing links**<br>Link directly to a song, arrangement or public collection in a phone browser. Links require Songs access in the same church. | [M3](./roadmap.md#m3)<br>Members only | Implemented |
-| <a id="s107"></a>**S107. Team permissions** *(organization)*<br>Assign viewer, contributor, editor and manager roles. Control editing, publishing, sharing, downloads and printing separately. | [M1](./roadmap.md#m1)<br>Read and write | Implemented |
+| <a id="s106"></a>**S106. Sharing links**<br>Link directly to a song, arrangement or public collection in a phone browser. Links require access to the song or shared collection in the same church. | [M3](./roadmap.md#m3)<br>Members only | Implemented |
+| <a id="s107"></a>**S107. Team permissions** *(organization)*<br>Assign viewer, contributor, editor and manager roles. Control editing, publishing, sharing, downloads and printing separately. | [M1](./roadmap.md#m1)<br>Library and shared collection grants | Implemented |
 | <a id="s108"></a>**S108. Guest access** *(organization)*<br>Preview and revoke a substitute’s access to selected music without requiring a People record. | [M5](./roadmap.md#m5) | Proposed |
 | <a id="s109"></a>**S109. Private by default**<br>Preview recipients and contents. Exclude private notes, unfinished takes and restricted files. Enforce revocation online. | [M1](./roadmap.md#m1)<br>Member access | Implemented |
 | <a id="s110"></a>**S110. Link controls**<br>Create QR codes, set expiry and passcodes, and revoke individual links. Choose fixed or latest revisions. Explain that downloads persist. | [M5](./roadmap.md#m5) | Proposed |

@@ -8,12 +8,18 @@ The library, chart editor, printing and rehearsal tools are ready for a [four-re
 
 ## Open the right church
 
-During the pilot, Songs starts off for new churches. Once a deployment [offers Songs](../../self-hosting.md), an administrator can enable it under **Organization → Churches** and change the **Song library** permission for a church role. Select the church in the dashboard and open **Songs**.
+During the pilot, Songs starts off for new churches. Once a deployment [offers Songs](../../self-hosting.md), an administrator can enable it under **Organization → Churches** and set permissions under **Roles & permissions**. Select the church in the dashboard and open **Songs**.
+
+Every musician needs **Read** on **Song library**. Add the other permissions to match the work each person does.
 
 | Permission | What you can do |
 | --- | --- |
-| Read | Find and rehearse published music, open public collections, print or export a chart and share member links. |
-| Read and write | Also publish charts, manage arrangements and prepare collections. |
+| Song library · Read | Rehearse, print and export charts. Create and edit your own private collections. |
+| Song library · Write | Publish charts, manage arrangements and archive or restore songs. |
+| Shared collections · Read | Open shared rehearsals and duplicate them into your own private lists. |
+| Shared collections · Read and write | Share your own collections and edit public rehearsals that allow changes. |
+
+When upgrading, existing library readers keep access to shared rehearsals. Give rehearsal leaders **Read** and **Write** on **Shared collections**, even if they already edit the library. Administrators have both permissions automatically.
 
 Anyone opening a link needs their own access to the named church. Check the church before saving or sharing. Only use music you have permission to reproduce.
 
@@ -61,10 +67,13 @@ Use **Add arrangement** for a different version of the same song, such as a choi
 1. In **Collections**, choose **New collection** or **Duplicate collection**. Both start **Private**, so only you can see them. A duplicate keeps the original order, keys and revisions.
 2. Choose **Add from library**. You can also open a song in the library and choose **Add to collection** under **In collections**. Use each entry’s options to move, repeat or remove it. **Change version** previews the arrangement and revision for that appearance. Check the key and choose **Apply to this collection**.
 3. Select the song, change **Key** and review the chart. Choose **Save to this collection** to change the band’s key for that appearance. An unsaved preview affects only your screen. **Publish new key** in the library creates a new revision. Existing collections keep the revision they rehearsed.
-4. To share with the band, choose **Public** when creating the collection or open **Edit collection** and choose **Public → Save changes**. Everyone with Songs access in this church can see it. Editors can change the name and songs. Only the owner can change visibility.
-5. Choose **Share link** beside the **Collections** heading. The link opens the public collection without granting access or sharing your display settings. Switch back to **Private** to stop other members opening it, even with the link.
+4. To share with the band, choose **Read-only** or **Public** when creating the collection or under **Edit collection**. Both let members with **Shared collections** read access rehearse the songs. Choose **Read-only** to keep control of the order, keys and revisions. Choose **Public** to let other collection editors make changes. Only the owner can switch between these settings.
 
-If the owner leaves the church or deletes their account, a church administrator can select the public collection and choose **Take ownership**. The collection stays public with the same link, song order, keys and revisions. The new owner can change visibility under **Edit collection**.
+   ![Collection sharing options with Read-only selected](./collection-sharing.png)
+
+5. Choose **Share link** beside the **Collections** heading. The link opens the shared collection without granting access or sharing your display settings. Switch back to **Private** to stop other members opening it, even with the link.
+
+If the owner leaves the church or deletes their account, a church administrator can select the shared collection and choose **Take ownership**. The collection keeps its sharing setting, link, song order, keys and revisions. The new owner can change visibility under **Edit collection**.
 
 Private collections stay private. If you rejoin with the same account and regain Songs access, you can open yours again. Deleting your account makes them inaccessible to everyone, including administrators.
 

@@ -21,8 +21,10 @@ import type {
   SongEdit,
   SongSummary,
   SongsChange,
+  SongsGrants,
   SongsNavigation,
 } from '../../contracts';
+import { canEditCollection } from '../../permissions';
 import { Chart, Cover } from './Chart';
 import { PersonalControls } from './PersonalControls';
 import { ExportChart, PrintChart } from './PrintChart';
@@ -41,7 +43,7 @@ type DetailProps = {
   detailsOpen: boolean;
   onToggleDetails: () => void;
   collection?: Collection;
-  canEdit: boolean;
+  grants: SongsGrants;
   renderExtras?: (
     song: Song,
     performanceKey: Key,
@@ -99,7 +101,7 @@ function SongTools(
         onVerify={props.onVerify}
       />
       {!inLibrary && <ExportChart song={song} onVerify={props.onVerify} />}
-      {props.canEdit && inLibrary && !previous && (
+      {props.grants.canEditLibrary && inLibrary && !previous && (
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="ghost" size="icon" aria-label={t('actions', { title: song.title })}>
@@ -305,7 +307,11 @@ function chartSettings(
   const baseKey = previous && song ? song.key : props.active.key;
   const key = preview ?? baseKey;
   const editable =
-    !!song && props.canEdit && !previous && (!song.archived || Boolean(props.collection));
+    !!song &&
+    !previous &&
+    (props.collection
+      ? canEditCollection(props.grants, props.collection)
+      : props.grants.canEditLibrary && !song.archived);
   const editor =
     editable && !props.collection
       ? {

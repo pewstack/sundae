@@ -58,7 +58,16 @@ describe('Songs changes', () => {
         type: 'collection',
         collection: { ...collection, ownerId: 'other', isOwner: true },
       }),
-    ).toStrictEqual({ type: 'collection', collection: { ...collection, isPublic: false } });
+    ).toStrictEqual({
+      type: 'collection',
+      collection: { ...collection, isPublic: false, isLocked: false },
+    });
+    expect(
+      songsChangeSchema.safeParse({
+        type: 'collection',
+        collection: { ...collection, isLocked: true },
+      }).success,
+    ).toBeFalsy();
     expect(
       songsChangeSchema.safeParse({
         type: 'collection',
@@ -80,6 +89,7 @@ describe('Songs changes', () => {
   it('requires an existing version and a revision for a collection append', () => {
     const append = {
       type: 'appendEntry',
+      isPublic: false,
       collectionId: id,
       version: 1,
       revisionId: crypto.randomUUID(),

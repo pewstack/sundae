@@ -17,13 +17,15 @@ The preference concurrency test starts an isolated PostgreSQL server on a privat
 
 ### Ownership and access
 
-The [web client](../../architecture.md#what-a-client-lends-an-app) supplies actions, navigation and the authenticated workspace. `SongsAccess.ts` verifies the original account, organization, church, deployment offering, enabled app and permissions on requests. The app validates changes at the store boundary. Reads return the church’s public collections, the signed-in user’s private collections and their own preferences.
+The [web client](../../architecture.md#what-a-client-lends-an-app) supplies actions, navigation and the authenticated workspace. `SongsAccess.ts` verifies the original account, organization, church, deployment offering, enabled app and permissions on requests. The app validates changes at the store boundary. Every request requires `songs.library` read access, which includes the musician’s private collections and preferences. Only library writers can publish, archive or restore a song.
+
+Shared rehearsals require `songs.collections` read access. Editing or sharing them requires both read and write on that resource. The upgrade grants shared read access to existing library readers and leaves the choice of shared writers to each church.
 
 - A song owns shared details and a version counter for concurrent writes. Each named arrangement points to its latest immutable revision. A shared credit change publishes matching revisions of sibling arrangements.
-- New collections and duplicates default to private. The server assigns ownership to the signed-in creator. Only the owner can change visibility. Other editors can update a public collection while it stays public.
-- A church admin can take ownership of a public collection only if its owner has left the church or organization, or deleted their account. Organization owners and admins have inherited church access. Losing Songs permissions alone leaves ownership intact. The server rechecks both memberships, visibility and version in one update. The claim keeps the collection public and preserves its entries.
+- New collections and duplicates default to private. The server assigns ownership to the signed-in creator. Only the owner can change visibility or lock a shared order. The SQL update checks ownership, visibility, lock and version for both replacements and appends. Other collection editors can change an unlocked public collection only while it stays public and unlocked.
+- A church admin can take ownership of a public collection only if its owner has left the church or organization, or deleted their account. Organization owners and admins have inherited church access. Losing Songs permissions alone leaves ownership intact. The server rechecks both memberships, visibility and version in one update. The claim preserves sharing, the lock and all entries.
 - Private collections never transfer. Leaving keeps them linked to the account in case the owner returns. Account deletion clears `owner_id` and leaves private collections and entries inaccessible. They remain in storage until church deletion cascades to them. This also covers previously orphaned rows.
-- Every collection entry has its own ID, revision and key. Changing an entry requires the expected collection version. Archiving a song preserves rehearsed charts.
+- Every collection entry has its own ID, revision and key. Changing an entry requires the expected collection version. Archiving a song preserves rehearsed charts. Musicians without library write access can reuse an archived revision only while a visible collection pins it.
 - Interrupted edits stay in session storage scoped to the account, church and editor. They are outside database backups.
 - PostgreSQL decides what a library page holds. Publishing stores the folded credits and lyrics of each revision beside its chart, and a `pg_trgm` index matches a partial word or a remembered phrase against them. A search, a key filter, favorites and a deep link each return one page of songs, so neither the chart text nor the number of songs in the church sets the size of a reply. The application re-reads only the open page to choose the lyric excerpt it shows. PGlite needs the extension at startup: `pglite-server -e pg_trgm`.
 - An open editor or stage chart keeps its working version during background access checks. Use **Refresh** to fetch later changes. A lost session or revoked permission blocks new requests. Access changes cannot recall material already downloaded or printed.
@@ -52,7 +54,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae, kept 
    pnpm --dir src/web exec next start
    ```
 
-4. Serve the app over HTTPS at the configured origin. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable Songs for the pilot church and assign **Song library** read or read and write to the appropriate roles. Confirm a reader can open a published chart and cannot change the library.
+4. Serve the app over HTTPS at the configured origin. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable Songs for the pilot church and grant musicians read access to **Song library** and **Shared collections**. Grant library write access to chart editors and shared collection write access to rehearsal leaders. Confirm a musician can prepare a private list and cannot change the shared order.
 
 ### Run the rehearsals
 

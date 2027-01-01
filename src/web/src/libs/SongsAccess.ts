@@ -5,6 +5,7 @@ import type {
   SongsQuery,
 } from '@sundae/app-songs/contracts';
 import { songsApp } from '@sundae/app-songs/definition';
+import { canChangeSongs, songsGrants } from '@sundae/app-songs/permissions';
 import {
   canReadChart,
   changeSongs,
@@ -12,7 +13,6 @@ import {
   readPublicCollectionIds,
   readSongs,
 } from '@sundae/app-songs/queries';
-import { allows } from '@sundae/libs/registry';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { songsCollectionsSection } from '@/libs/AppMenus';
 import { appRuntime } from '@/libs/AppRuntime';
@@ -63,12 +63,12 @@ async function resolveAccess(target: Target) {
     return null;
   }
   const settings = await getChurchSettings(target);
-  const resource = songsApp.permissions[0].key;
+  const grants = settings && songsGrants(settings.permissions);
   if (
     !settings ||
     churchSegment(settings.church.slug) !== target.churchSlug ||
     !settings.apps.some((app) => app.id === songsApp.id) ||
-    !allows(settings.permissions, { [resource]: ['read'] })
+    !grants
   ) {
     return null;
   }
@@ -77,7 +77,7 @@ async function resolveAccess(target: Target) {
     db: appRuntime.db,
     userId: target.userId,
     churchId: settings.church.id,
-    canEdit: allows(settings.permissions, { [resource]: ['write'] }),
+    grants,
   };
 }
 
@@ -95,12 +95,12 @@ async function requestSongs(target: Target, query: SongsQuery | null, change?: S
       return { status: 'unavailable' } as const;
     }
     if (change !== undefined) {
-      if (!access.canEdit && change?.type !== 'preferences') {
+      if (!canChangeSongs(access.grants, change)) {
         return { status: 'unavailable' } as const;
       }
       const result = await changeSongs({ ...access, change });
       if (typeof result === 'object') {
-        return { status: 'preferences', canEdit: access.canEdit, ...result } as const;
+        return { status: 'preferences', grants: access.grants, ...result } as const;
       }
       if (result !== 'ok') {
         return { status: result };
@@ -112,7 +112,7 @@ async function requestSongs(target: Target, query: SongsQuery | null, change?: S
     return {
       status: 'ok',
       snapshot: await readSongs({ ...access, query }),
-      canEdit: access.canEdit,
+      grants: access.grants,
     } as const;
   } catch (error) {
     // Let a redirect or a not-found response through instead of reporting it as a failure.
@@ -161,7 +161,9 @@ export async function getSongsAccess(params: DashboardParams) {
     verify: async () => {
       'use server';
       const access = await resolveAccess(target);
-      return access ? { publicCollectionIds: await readPublicCollectionIds(access) } : null;
+      return access
+        ? { grants: access.grants, publicCollectionIds: await readPublicCollectionIds(access) }
+        : null;
     },
     verifyChart: async (chart) => {
       'use server';

@@ -1,5 +1,5 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type {
   Collection,
   Song,
@@ -27,16 +27,8 @@ import {
   songRevisionTable as revision,
   songTable as song,
 } from '../index';
-import { canClaimCollection } from './CollectionOwnership';
-
-type Reader = { churchId: string; userId: string; canEdit: boolean };
-
-function visibleCollections(reader: Reader) {
-  return and(
-    eq(collectionTable.churchId, reader.churchId),
-    or(eq(collectionTable.ownerId, reader.userId), eq(collectionTable.isPublic, true)),
-  );
-}
+import type { SongsReader as Reader } from './CollectionOwnership';
+import { canClaimCollection, visibleCollections } from './CollectionOwnership';
 
 const arrangementJoin = and(
   eq(revision.churchId, arrangement.churchId),
@@ -107,7 +99,7 @@ async function linkedFilters(db: DbExecutor, options: LibraryQuery & { favorites
 // a search and a deep link, bounded between Postgres and the application server.
 async function browseWindow(db: DbExecutor, options: LibraryQuery & { favorites: string[] }) {
   const { archived = false, filters, previewId } = options;
-  if (archived && !options.canEdit) {
+  if (archived && !options.grants.canEditLibrary) {
     return null;
   }
   const direction = filters.descending ? sql`desc` : sql`asc`;
@@ -165,8 +157,8 @@ async function currentRows(
     limit?: { offset: number; rows: number };
   },
 ) {
-  const { churchId, archived = false, canEdit, search, ids, limit } = options;
-  if ((archived && !canEdit) || ids?.length === 0) {
+  const { churchId, archived = false, grants, search, ids, limit } = options;
+  if ((archived && !grants.canEditLibrary) || ids?.length === 0) {
     return [];
   }
   const query = db
@@ -238,7 +230,7 @@ async function readCharts(
 export async function lookupSong(
   options: Reader & { db: DbExecutor; query: SongLookup },
 ): Promise<SongLookupResult> {
-  const { db, churchId, canEdit } = options;
+  const { db, churchId, grants } = options;
   const query = songLookupSchema.parse(options.query);
   const { type } = query;
   switch (type) {
@@ -274,7 +266,7 @@ export async function lookupSong(
             eq(arrangement.churchId, churchId),
             eq(arrangement.songId, query.songId),
             query.arrangementId ? eq(arrangement.id, query.arrangementId) : undefined,
-            canEdit ? undefined : eq(song.archived, false),
+            grants.canEditLibrary ? undefined : eq(song.archived, false),
           ),
         )
         .orderBy(
@@ -291,7 +283,7 @@ export async function lookupSong(
       const [chart] = await readCharts(db, {
         churchId,
         ids: [query.revisionId],
-        activeOnly: !canEdit,
+        activeOnly: !grants.canEditLibrary,
       });
       return { type, song: chart };
     }
@@ -322,8 +314,12 @@ async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds
       id: collectionTable.id,
       title: collectionTable.title,
       isPublic: collectionTable.isPublic,
+      isLocked: collectionTable.isLocked,
       isOwner,
-      canClaim: reader.canEdit ? canClaimCollection({ db, ...reader }) : sql<boolean>`false`,
+      canClaim:
+        reader.grants.sharedCollections === 'write'
+          ? canClaimCollection({ db, ...reader })
+          : sql<boolean>`false`,
       version: collectionTable.version,
       ...(revisions && { entryCount: db.$count(entry, inCollection) }),
       entry: { id: entry.id, key: entry.key, revisionId: entry.revisionId },
@@ -353,7 +349,10 @@ async function readCollections(db: DbExecutor, reader: Reader & { arrangementIds
  * @param options - Database and verified church.
  * @returns IDs of collections still shared with the church.
  */
-export async function readPublicCollectionIds(options: { db: DbExecutor; churchId: string }) {
+export async function readPublicCollectionIds(options: Reader & { db: DbExecutor }) {
+  if (options.grants.sharedCollections === 'none') {
+    return [];
+  }
   const rows = await options.db
     .select({ id: collectionTable.id })
     .from(collectionTable)

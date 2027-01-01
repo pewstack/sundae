@@ -1,5 +1,5 @@
 import type { DbExecutor } from '@sundae/libs/db';
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { chartTargetSchema } from '../../validations';
 import {
   songArrangementTable as arrangement,
@@ -8,20 +8,16 @@ import {
   songRevisionTable as revision,
   songTable as song,
 } from '../index';
+import type { SongsReader } from './CollectionOwnership';
+import { visibleCollections } from './CollectionOwnership';
 
 /**
  * Rechecks the displayed revision without fetching the chart or changing the rehearsal.
  * @param options - Verified church access and the untrusted chart selection.
  * @returns Whether the user can still open this library revision or exact collection entry.
  */
-export async function canReadChart(options: {
-  db: DbExecutor;
-  churchId: string;
-  userId: string;
-  canEdit: boolean;
-  chart: unknown;
-}) {
-  const { db, churchId, userId, canEdit } = options;
+export async function canReadChart(options: SongsReader & { db: DbExecutor; chart: unknown }) {
+  const { db, churchId, grants } = options;
   const parsed = chartTargetSchema.safeParse(options.chart);
   if (!parsed.success) {
     return false;
@@ -42,7 +38,7 @@ export async function canReadChart(options: {
           eq(entry.id, pin.entryId),
           eq(entry.collectionId, pin.collectionId),
           eq(entry.revisionId, revisionId),
-          or(eq(collection.ownerId, userId), eq(collection.isPublic, true)),
+          visibleCollections(options),
         ),
       );
     return Boolean(match);
@@ -60,7 +56,7 @@ export async function canReadChart(options: {
       and(
         eq(revision.churchId, churchId),
         eq(revision.id, revisionId),
-        canEdit ? undefined : eq(song.archived, false),
+        grants.canEditLibrary ? undefined : eq(song.archived, false),
       ),
     );
   return Boolean(match);

@@ -17,12 +17,14 @@ import type {
   SongEdit,
   SongsActions,
   SongsFailure,
+  SongsGrants,
   SongsNavigation,
   SongsSection,
   SongsSnapshot,
   SongsView,
 } from '../../contracts';
 import { collectionSelection, editorTarget, initialFilters } from '../../Library';
+import { canEditCollection } from '../../permissions';
 import { AddSong, CollectionPicker, EntryActions, NewCollection } from './Collections';
 import { LibraryIndex } from './LibraryIndex';
 import { SaveError, SaveErrorContext } from './SaveError';
@@ -37,7 +39,7 @@ import { useSongsSnapshot } from './useSongsSnapshot';
 function CollectionSongList(
   props: SongsNavigation &
     ReturnType<typeof collectionSelection> & {
-      canEdit: boolean;
+      grants: SongsGrants;
       snapshot: SongsSnapshot;
       onChoose: (id: string) => void;
       onClaim: (collection: Collection) => Promise<boolean>;
@@ -45,7 +47,9 @@ function CollectionSongList(
     },
 ) {
   const t = useTranslations('Songs');
-  const { collection, snapshot } = props;
+  const { collection, snapshot, grants } = props;
+  const canShare = grants.sharedCollections === 'write';
+  const canEdit = !!collection && canEditCollection(grants, collection);
   const [claiming, startClaim] = useTransition();
   return (
     <div
@@ -61,10 +65,12 @@ function CollectionSongList(
           onChange={(id) => {
             props.onNavigate({ collection: id });
           }}
-          onSave={props.canEdit ? props.onSaveCollection : undefined}
+          canShare={canShare}
+          canEdit={canEdit}
+          onSave={props.onSaveCollection}
         />
       )}
-      {props.canEdit && collection?.canClaim && (
+      {canShare && collection?.canClaim && (
         <Alert>
           {t('claim_collection_hint')}
           <Button
@@ -118,7 +124,7 @@ function CollectionSongList(
                   {item.key}
                 </Badge>
               </Button>
-              {collection && props.canEdit && (
+              {collection && canEdit && (
                 <EntryActions
                   collection={collection}
                   index={index}
@@ -136,10 +142,10 @@ function CollectionSongList(
           <h2 className="text-heading-3 text-foreground">
             {t(collection ? 'empty' : 'no_collections')}
           </h2>
-          {props.canEdit && !collection && <p>{t('collection_hint')}</p>}
+          {!collection && <p>{t('collection_hint')}</p>}
         </Empty>
       )}
-      {collection && props.canEdit && (
+      {collection && canEdit && (
         <AddSong
           collection={collection}
           onSave={async (next) => {
@@ -167,13 +173,13 @@ type WorkspaceProps = SongsNavigation & {
 function WorkspaceActions(props: {
   workspace: WorkspaceProps;
   collection?: Collection;
-  canEdit: boolean;
+  canShare: boolean;
   onRefresh: () => void;
   onVerify: (collectionId: string) => Promise<boolean>;
   onSaveCollection: (collection: Collection) => Promise<boolean>;
 }) {
   const t = useTranslations('Songs');
-  const { workspace, collection, canEdit } = props;
+  const { workspace, collection, canShare } = props;
   const inCollections = workspace.section === 'collections';
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -189,14 +195,19 @@ function WorkspaceActions(props: {
       {collection?.isPublic && workspace.getLink && (
         <CopyLink
           key={collection.id}
+          collection
           churchName={workspace.churchName}
           title={collection.title}
           getLink={() => workspace.getLink?.({ collection: collection.id }) ?? ''}
           onVerify={async () => await props.onVerify(collection.id)}
         />
       )}
-      {inCollections && canEdit && (
-        <NewCollection churchName={workspace.churchName} onSave={props.onSaveCollection} />
+      {inCollections && (
+        <NewCollection
+          churchName={workspace.churchName}
+          canShare={canShare}
+          onSave={props.onSaveCollection}
+        />
       )}
     </div>
   );
@@ -374,7 +385,8 @@ export function SongsWorkspace(props: WorkspaceProps) {
       </WorkspaceFrame>
     );
   }
-  const { snapshot, canEdit } = data;
+  const { snapshot, grants } = data;
+  const canEdit = grants.canEditLibrary;
   const { page } = snapshot;
   const result = workspaceSelection({ view: props.view, snapshot, loading, canEdit });
   const { collection, items, selected, active } = result;
@@ -496,7 +508,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
           <WorkspaceActions
             workspace={props}
             collection={collection}
-            canEdit={canEdit}
+            canShare={grants.sharedCollections === 'write'}
             onRefresh={refresh}
             onVerify={verify}
             onSaveCollection={saveCollection}
@@ -561,7 +573,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
               onNavigate={props.onNavigate}
               {...result}
               snapshot={snapshot}
-              canEdit={canEdit}
+              grants={grants}
               onChoose={choose}
               onClaim={async (item) =>
                 await save({
@@ -595,7 +607,7 @@ export function SongsWorkspace(props: WorkspaceProps) {
                 collection={collection}
                 churchName={props.churchName}
                 storageKey={props.storageKey}
-                canEdit={canEdit}
+                grants={grants}
                 arrangements={snapshot.arrangements}
                 collections={snapshot.collections}
                 getCollectionEntryLink={props.getCollectionEntryLink}

@@ -7,7 +7,8 @@ import type { AppMenuManifest } from '@sundae/libs/registry';
 export const accountPath = '/account';
 
 const songsPath = '/songs';
-const songSection = { appId: songsApp.id, permission: songsApp.permissions[0].key } as const;
+// Every library reader can open Collections to manage their own private lists.
+const songSection = { appId: songsApp.id, permission: 'songs.library' } as const;
 export const songsCollectionsSection = {
   ...songSection,
   id: 'collections',
