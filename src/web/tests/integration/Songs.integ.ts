@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
@@ -166,6 +167,24 @@ test.describe('Songs store', () => {
     expect(await store.lookup({ type: 'picker', search, page: 0 })).toMatchObject({
       results: { items: [{ id: '1000' }], hasNext: false },
     });
+  });
+
+  test('backfills tags on charts with a byte-order mark and Unicode separators', async () => {
+    const chart =
+      '\uFEFF{tags: Calm,\u00A0Evening}\r\n{\uFEFFmeta\u2003keywords\uFEFFHymn}\uFEFF\n[D]Light';
+    expect(await store.save({ type: 'publish', song: { ...song, chart } })).toBe('ok');
+    // Replay the migration against a revision that predates the tags column.
+    await store.seed('ALTER TABLE song_revision RENAME COLUMN tags TO published_tags');
+    const migration = new URL(
+      '../../../../migrations/0004_song_revision_tags.sql',
+      import.meta.url,
+    );
+    await store.seed(await readFile(migration, 'utf-8'));
+    const result = await store.read(reader, {
+      ...library,
+      filters: { ...library.filters, criteria: { tags: 'Calm, Evening, Hymn' } },
+    });
+    expect(result.page?.count).toBe(1);
   });
 
   test('combines arrangement filters with private saved searches', async () => {

@@ -6,7 +6,10 @@ WITH whitespace AS (
 UPDATE song_revision SET tags = ARRAY(
   SELECT DISTINCT tag
   FROM regexp_split_to_table(fields->>'chart', E'[\r\n]+') line
-  CROSS JOIN LATERAL regexp_matches(line, '^\s*\{\s*(?:meta[:\s]+)?(?:tags|keywords)[:\s]+(.*)\}\s*$', 'i') directive
+  CROSS JOIN LATERAL regexp_matches(line, format(
+    '^[%1$s]*\{[%1$s]*(?:meta[:%1$s]+)?(?:tags|keywords)[:%1$s]+(.*)\}[%1$s]*$',
+    whitespace.chars
+  ), 'i') directive
   CROSS JOIN LATERAL unnest(string_to_array(directive[1], ',')) label
   CROSS JOIN LATERAL (SELECT btrim(label, whitespace.chars) AS tag) trimmed
   WHERE tag <> ''
