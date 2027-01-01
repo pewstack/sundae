@@ -38,18 +38,21 @@ docker compose --env-file .env.production -f docker-compose.prod-full.yml up -d 
 
 `COMPOSE_PROFILES=s3` in the template starts the bundled object store. Leave it set for the default stack; clear it for either of the two cases below.
 
-Only the web app publishes a port, and by default only on `127.0.0.1:3000`. Put a reverse proxy such as Caddy, nginx or Traefik in front of it to terminate TLS and forward to that address. The database and the object store are reachable on the compose network alone. Keep rate limiting enabled, and protect access to server logs, which can include invitation links.
+Only the web app publishes a port, and by default only on `127.0.0.1:3000`. Put a reverse proxy such as Caddy, nginx or Traefik in front of it to terminate TLS and forward to that address. The database and the object store are reachable on the compose network alone. Keep rate limiting enabled and protect access to server logs.
 
 ### Keep private URLs out of logs
 
 Sundae filters private URLs from Next.js request logs and Sentry telemetry, including browser replay. Configure your reverse proxy, CDN and analytics tools separately. Exclude these paths and their query strings from access logs, request recording and caches, even when a URL is encoded.
 
+- Exclude `/accept-invitation/<id>` in every locale, including paths such as `/fr/accept-invitation/<id>`. The `invitation` query parameter on sign-up and sign-in pages carries the same ID.
 - `/api/auth/verify-email` and `/api/planner/calendar.ics` can carry access tokens.
 - `/api/planner/media` and `/api/storage/org/<id>/church/<id>/planner-media/*` can expose upload details or private file identifiers.
 
 Forward the original URL to Sundae so it can verify the token or authorize the file request.
 
 ## Transactional email {#email}
+
+Email is optional. Under **Users → Invitations**, anyone with permission to invite can copy a pending invitation link and share it privately with the invited person. If delivery is off or fails, the form shows the link immediately. Reopen the invitation to copy it later, or cancel it to revoke access.
 
 To enable email, set `NEXT_PUBLIC_APP_URL` to the public HTTPS origin recipients can open. Set `EMAIL_FROM` to one address your provider authorizes and choose an `EMAIL_DRIVER` in your secret store or `.env.production`. Both production Compose files read these settings at runtime. Recreate the web container after a change.
 

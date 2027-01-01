@@ -22,6 +22,22 @@ describe('Telemetry privacy', () => {
     });
   });
 
+  it('excludes invitation IDs from links and redirects while keeping ordinary sign-ins', () => {
+    for (const url of [
+      `/fr/accept-invitation/${marker}`,
+      `/sign-up?invitation=${marker}`,
+      `/sign-in?next=/&invitation=${marker}`,
+    ]) {
+      expect(privateUrlPattern.test(url)).toBeTruthy();
+      expect(excludePrivateUrls({ url: encodeURIComponent(url) })).toBeNull();
+      expect(excludePrivateUrls({ url: encodeURIComponent(encodeURIComponent(url)) })).toBeNull();
+    }
+
+    expect(excludePrivateUrls({ query_string: `invitation=${marker}` })).toBeNull();
+    expect(privateUrlPattern.test('/sign-in?returnTo=/account')).toBeFalsy();
+    expect(privateUrlPattern.test('/api/auth/organization/accept-invitation')).toBeFalsy();
+  });
+
   describe.each([
     '/api/auth/verify-email',
     '/api/planner/calendar.ics',

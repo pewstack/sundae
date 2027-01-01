@@ -1,4 +1,4 @@
-export { findPendingInvitation } from './OrganizationInvitationStore';
+export { findPendingInvitation, listPendingInvitations } from './OrganizationInvitationStore';
 export {
   deleteOrganizationRole,
   listOrganizationRoles,

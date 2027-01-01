@@ -28,6 +28,10 @@
     "content": "Created a set of promotional materials and branding elements for a corporate event. Crafted a visually unified theme, encompassing a logo, posters, banners, and digital assets. Integrated the client's brand identity while infusing it with a contemporary and innovative approach.",
     "code_review_powered_by": "Code review powered by"
   },
+  "InvitationEmail": {
+    "subject": "Join an organization on {name}",
+    "body": "You’ve been invited to join {organization} on {name}. Open the link and sign in or create an account using this email address.\n\n{link}\n\nIf you don’t recognize this invitation, you can ignore it."
+  },
   "OnboardingPage": {
     "welcome": "Welcome to {name}",
     "progress": "Step {step} of 2",

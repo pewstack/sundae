@@ -33,6 +33,8 @@ describe('Browser privacy', () => {
   });
 
   describe.each([
+    '/fr/accept-invitation/guest',
+    '/sign-up?invitation=guest',
     '/api/auth/verify-email',
     '/api/planner/calendar.ics',
     '/api/planner/media',

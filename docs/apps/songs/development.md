@@ -52,7 +52,7 @@ Use a persistent PostgreSQL database and a dedicated deployment of Sundae, kept 
    pnpm --dir src/web exec next start
    ```
 
-4. Serve the app over HTTPS at the configured origin. Protect access to server logs, which can include invitation links. In **Organization → Churches**, enable Songs for the pilot church and assign **Song library** read or read and write to the appropriate roles. Confirm a reader can open a published chart and cannot change the library.
+4. Serve the app over HTTPS at the configured origin. Share invitation links privately or [configure email](../../self-hosting.md#email). In **Organization → Churches**, enable Songs for the pilot church and assign **Song library** read or read and write to the appropriate roles. Confirm a reader can open a published chart and cannot change the library.
 
 ### Run the rehearsals
 

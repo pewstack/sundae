@@ -28,6 +28,10 @@
     "content": "Skapade ett paket med marknadsföringsmaterial och varumärkeselement för ett företagsevenemang. Utformade ett visuellt enhetligt tema med logotyp, affischer, banners och digitala tillgångar. Integrerade kundens varumärkesidentitet samtidigt som den fick en modern och innovativ känsla.",
     "code_review_powered_by": "Kodgranskning levereras av"
   },
+  "InvitationEmail": {
+    "subject": "Gå med i en organisation på {name}",
+    "body": "Du har bjudits in till {organization} på {name}. Öppna länken och logga in eller skapa ett konto med den här e-postadressen.\n\n{link}\n\nOm du inte känner igen inbjudan kan du bortse från den."
+  },
   "OnboardingPage": {
     "welcome": "Välkommen till {name}",
     "progress": "Steg {step} av 2",

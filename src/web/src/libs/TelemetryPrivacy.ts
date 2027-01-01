@@ -11,8 +11,10 @@ const paths = [
   ...privateApiPaths.map((path) => path.replaceAll('.', '\\.')),
   String.raw`/api/storage/org/[\w.-]+/church/[\w.-]+/planner-media`,
 ];
-const pattern = paths.join('|').replaceAll('/', '(?:/|%(?:25)*2f)');
-export const privateUrlPattern = new RegExp(String.raw`(?:${pattern})(?![\w.-])`, 'iu');
+// Invitation links redirect to sign-in or sign-up with the same ID in a query parameter.
+const invitation = String.raw`/accept-invitation/|(?:\b|%(?:25)*(?:3f|26))invitation(?:=|%(?:25)*3d)`;
+const pattern = String.raw`(?:${paths.join('|')})(?![\w.-])|${invitation}`;
+export const privateUrlPattern = new RegExp(pattern.replaceAll('/', '(?:/|%(?:25)*2f)'), 'iu');
 
 /**
  * Excludes the whole record when a private path and its query may be in separate fields.
