@@ -354,37 +354,93 @@ describe(useSongsSnapshot, () => {
     expect(actions.read).toHaveBeenCalledOnce();
   });
 
-  it('drops revoked rehearsals and keeps the owner’s private copy on a sharing check', async () => {
+  it('accepts a pending refresh when verification confirms the same access', async () => {
     const { actions, open } = setup();
-    actions.verify.mockResolvedValue({
-      grants: { canEditLibrary: true, sharedCollections: 'write' },
-      publicCollectionIds: [],
-    });
     const { result, act } = await open();
-
-    expect(result.current.loading).toBeFalsy();
+    const refresh = Promise.withResolvers<SongsResult>();
+    actions.read.mockReturnValueOnce(refresh.promise);
+    actions.verify.mockResolvedValue({
+      grants: { ...loaded.grants },
+      publicCollectionIds: [friday.id, sunday.id],
+    });
+    const updated = { ...friday, version: 2 };
 
     await act(async () => {
-      await expect(result.current.verify(friday.id)).resolves.toBeFalsy();
+      result.current.refresh();
+      await result.current.verify();
+      refresh.resolve({ ...loaded, snapshot: { ...snapshot, collections: [updated, sunday] } });
+      await refresh.promise;
     });
 
-    expect(result.current.data?.snapshot.collections).toStrictEqual([
-      { ...sunday, isPublic: false },
-    ]);
-    expect(actions.read).toHaveBeenCalledOnce();
+    expect(result.current.data?.snapshot.collections).toStrictEqual([updated, sunday]);
   });
 
-  it('removes shared rehearsals including owned ones after losing collection read access', async () => {
+  it.each([
+    {
+      change: 'shared access is revoked',
+      grants: { canEditLibrary: true, sharedCollections: 'none' } as const,
+      collections: [],
+    },
+    {
+      change: 'rehearsals become private',
+      grants: loaded.grants,
+      collections: [{ ...sunday, isPublic: false }],
+    },
+  ])('discards an older refresh when $change', async ({ grants, collections }) => {
     const { actions, open } = setup();
-    const grants = { canEditLibrary: true, sharedCollections: 'none' } as const;
     actions.verify.mockResolvedValue({ grants, publicCollectionIds: [] });
     const { result, act } = await open();
+    const refresh = Promise.withResolvers<SongsResult>();
+    actions.read.mockReturnValueOnce(refresh.promise);
 
     await act(async () => {
+      result.current.refresh();
+
       await expect(result.current.verify(sunday.id)).resolves.toBeFalsy();
+
+      refresh.resolve(loaded);
+      await refresh.promise;
     });
 
-    expect(result.current.data).toMatchObject({ grants, snapshot: { collections: [] } });
+    expect(result.current.data?.grants).toStrictEqual(grants);
+    expect(result.current.data?.snapshot.collections).toStrictEqual(collections);
+    expect(actions.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('reloads the requested collection when grants change during navigation', async () => {
+    const { actions, open } = setup();
+    const { result, act, rerender } = await open();
+    const navigation = Promise.withResolvers<SongsResult>();
+    const grants = { canEditLibrary: true, sharedCollections: 'read' } as const;
+    actions.read.mockReturnValueOnce(navigation.promise).mockResolvedValue({ ...loaded, grants });
+    actions.verify.mockResolvedValue({ grants, publicCollectionIds: [friday.id, sunday.id] });
+
+    await rerender(sunday.id);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    await act(async () => {
+      await result.current.verify();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(actions.read).toHaveBeenCalledTimes(3);
+    expect(actions.read).toHaveBeenLastCalledWith({
+      section: 'collections',
+      collection: sunday.id,
+    });
+    expect(result.current.loading).toBeFalsy();
+    expect(result.current.data?.grants).toStrictEqual(grants);
+
+    await act(async () => {
+      navigation.resolve(loaded);
+      await navigation.promise;
+    });
+
+    expect(result.current.data?.grants).toStrictEqual(grants);
   });
 
   it('discards an in-flight refresh when the session loses access', async () => {

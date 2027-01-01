@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type {
   ChartTarget,
+  Collection,
   PreferenceEdit,
   SongLookup,
   SongsActions,
@@ -68,6 +69,7 @@ export function useSongsSnapshot(
   const [data, setData] = useState<Extract<SongsResult, { status: 'ok' }> & { key: string }>();
   const [error, setError] = useState<SongsFailure>();
   const [pending, setPending] = useState<PreferenceEdit[]>([]);
+  const [accessRevision, setAccessRevision] = useState(0);
   const requests = useRef(0);
   const key = queryKey(query, data?.snapshot);
 
@@ -110,16 +112,29 @@ export function useSongsSnapshot(
         return fail('unavailable');
       }
       const shared = new Set(access.publicCollectionIds);
-      const previous = data?.snapshot.collections;
+      const allowed = sharedId === undefined || shared.has(sharedId);
+      const visible = (item: Collection) => !item.isPublic || shared.has(item.id);
       const { grants } = access;
+      if (
+        !data ||
+        (grants.canEditLibrary === data.grants.canEditLibrary &&
+          grants.sharedCollections === data.grants.sharedCollections &&
+          data.snapshot.collections.every(visible))
+      ) {
+        return allowed;
+      }
+      // Discard older reads immediately and let the load effect retry any interrupted navigation.
+      requests.current += 1;
+      setAccessRevision(requests.current);
       // Keep the stage order on refresh. Losing shared access hides even a collection
       // the musician owns, whereas an owner who unshared it can keep the private copy.
+      const previous = data.snapshot.collections;
       setData((current) => {
         if (!current || current.snapshot.collections !== previous) {
           return current;
         }
         const collections = previous.flatMap((item) => {
-          if (!item.isPublic || shared.has(item.id)) {
+          if (visible(item)) {
             return [item];
           }
           return item.isOwner && grants.sharedCollections !== 'none'
@@ -128,7 +143,7 @@ export function useSongsSnapshot(
         });
         return { ...current, grants, snapshot: { ...current.snapshot, collections } };
       });
-      return sharedId === undefined || shared.has(sharedId);
+      return allowed;
     } catch {
       return fail('failed');
     }
@@ -186,17 +201,17 @@ export function useSongsSnapshot(
   });
 
   const search = query.section === 'library' ? query.search?.trim() : undefined;
-  const unavailable = error === 'unavailable';
+  const loadKey =
+    (data?.key === key && !refreshFavorites) || error === 'unavailable'
+      ? undefined
+      : `${accessRevision}:${key}`;
   useEffect(() => {
     requests.current += 1;
-    const timer =
-      (data?.key === key && !refreshFavorites) || unavailable
-        ? undefined
-        : window.setTimeout(load, search ? 150 : 0);
+    const timer = loadKey ? window.setTimeout(load, search ? 150 : 0) : undefined;
     return () => {
       window.clearTimeout(timer);
     };
-  }, [key, search, refreshFavorites, data?.key, unavailable]);
+  }, [loadKey, search]);
 
   useEffect(() => {
     function checkAccess(event: FocusEvent | PageTransitionEvent) {
