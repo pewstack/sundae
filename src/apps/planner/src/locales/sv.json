@@ -1,0 +1,28 @@
+{
+  "Planner": {
+    "name": "Planering",
+    "description": "Ange gudstjänsttyper och deras vanliga tider och platser.",
+    "permissions": {
+      "serviceTypes": "Gudstjänsttyper",
+      "serviceTypes_description": "Visa gudstjänsttyper och deras standardvärden. Lägg till skrivbehörighet för att skapa eller ändra dem."
+    },
+    "service_types": "Gudstjänsttyper",
+    "new_type": "Ny gudstjänsttyp",
+    "edit_type": "Redigera gudstjänsttyp",
+    "edit_named_type": "Redigera {name}",
+    "edit": "Redigera",
+    "type_name": "Namn",
+    "type_hint": "Ange den vanliga tiden, tidszonen och platsen för den här gudstjänsttypen.",
+    "save_type": "Spara gudstjänsttyp",
+    "no_types": "Inga gudstjänsttyper ännu",
+    "first_type": "Skapa en gudstjänsttyp, till exempel söndagsgudstjänst.",
+    "venue": "Plats",
+    "time_column": "Tid",
+    "timezone": "Gudstjänstens tidszon",
+    "cancel_edit": "Avbryt",
+    "duplicate_type": "Gudstjänsttypen finns redan.",
+    "invalid": "Kontrollera namn, plats, tid och tidszon.",
+    "conflict": "En nyare version har sparats. Kopiera dina ändringar, stäng och uppdatera.",
+    "unavailable": "Planeringen är inte tillgänglig."
+  }
+}

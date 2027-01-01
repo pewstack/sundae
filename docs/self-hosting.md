@@ -30,6 +30,8 @@ Decide which apps the deployment offers in `settings.apps` in `sundae.config.ts`
 
 ## Run it
 
+The web container applies pending migrations at startup, including migrations for disabled apps. If you tested the experimental Planner branch, use a fresh database or restore a pre-Planner backup. Keep the experimental database and uploads separate.
+
 ```shell
 docker compose --env-file .env.production -f docker-compose.prod-full.yml up -d --build
 ```

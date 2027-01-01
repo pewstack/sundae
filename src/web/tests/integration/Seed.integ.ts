@@ -4,28 +4,20 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { expect, test } from '@playwright/test';
 import { churchMemberTable, churchRoleTable } from '@sundae/app-churches/db';
-import { churchesApp } from '@sundae/app-churches/definition';
 import { findChurchRole } from '@sundae/app-churches/queries';
 import type { ChurchesSeed } from '@sundae/app-churches/seed';
-import { seeder as churchesSeeder } from '@sundae/app-churches/seed';
 import { counterTable } from '@sundae/app-counter/db';
-import { counterApp } from '@sundae/app-counter/definition';
-import { seeder as counterSeeder } from '@sundae/app-counter/seed';
 import { organizationMemberTable } from '@sundae/app-organizations/db';
-import { organizationsApp } from '@sundae/app-organizations/definition';
-import { seeder as organizationsSeeder } from '@sundae/app-organizations/seed';
+import { plannerServiceTypeTable } from '@sundae/app-planner/db';
 import { songTable } from '@sundae/app-songs/db';
-import { songsApp } from '@sundae/app-songs/definition';
 import { changeSongs } from '@sundae/app-songs/queries';
-import { seeder as songsSeeder } from '@sundae/app-songs/seed';
 import { userTable } from '@sundae/app-users/db';
-import { usersApp } from '@sundae/app-users/definition';
-import { seeder as usersSeeder } from '@sundae/app-users/seed';
 import { createDbConnection } from '@sundae/libs/db';
 import { createLogger } from '@sundae/libs/logger';
-import { createAppCatalog, requireSeed, runSeeders } from '@sundae/libs/registry';
+import { requireSeed } from '@sundae/libs/registry';
 import type { ObjectStorage } from '@sundae/libs/storage';
 import { eq } from 'drizzle-orm';
+import { seedScenario } from '../../../../scripts/seed/Scenario';
 
 const noopStorage: ObjectStorage = {
   put: async () => {
@@ -59,16 +51,10 @@ async function openStore() {
     maxConnections: 1,
   });
   const logger = await createLogger({ level: 'error' });
-  const catalog = createAppCatalog({
-    installed: [usersApp, organizationsApp, churchesApp, counterApp, songsApp],
-    offered: ['counter', 'songs'],
-  });
-  const seeders = [usersSeeder, organizationsSeeder, churchesSeeder, songsSeeder, counterSeeder];
-
   return {
     db,
-    seed: async () =>
-      await runSeeders({ runtime: { db, logger, storage: noopStorage }, catalog, seeders }),
+    seed: async (offered = ['counter', 'songs', 'planner']) =>
+      await seedScenario({ db, logger, storage: noopStorage }, offered),
     close: async () => {
       await db.$client.end();
       await server.stop();
@@ -109,6 +95,7 @@ test.describe('seed scenario', () => {
         [east, west].map(async ({ churchId }) => {
           const memberGrant = await findChurchRole({ db: store.db, churchId, name: 'member' });
           expect(memberGrant?.['songs.library']).toEqual(['read']);
+          expect(memberGrant?.['planner.serviceTypes']).toEqual(['read']);
         }),
       );
 
@@ -140,6 +127,11 @@ test.describe('seed scenario', () => {
             .from(songTable)
             .where(eq(songTable.churchId, churchId));
           expect(songRows).toHaveLength(1);
+          const types = await store.db
+            .select()
+            .from(plannerServiceTypeTable)
+            .where(eq(plannerServiceTypeTable.churchId, churchId));
+          expect(types).toMatchObject([{ name: 'Sunday worship', time: '10:00' }]);
         }),
       );
 
@@ -152,6 +144,24 @@ test.describe('seed scenario', () => {
 
       const roleRows = await store.db.select().from(churchRoleTable);
       expect(roleRows).toHaveLength(2);
+    } finally {
+      await store.close();
+    }
+  });
+
+  test('omits service types and grants when Planner is disabled', async () => {
+    const store = await openStore();
+    try {
+      const result = await store.seed(['counter', 'songs']);
+      const church = requireSeed<ChurchesSeed>(result, 'churches');
+      expect(result).not.toHaveProperty('planner');
+      expect(await store.db.select().from(plannerServiceTypeTable)).toHaveLength(0);
+      const member = await findChurchRole({
+        db: store.db,
+        churchId: church.churches.east.churchId,
+        name: 'member',
+      });
+      expect(member?.['planner.serviceTypes']).toBeUndefined();
     } finally {
       await store.close();
     }

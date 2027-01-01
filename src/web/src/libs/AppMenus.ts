@@ -1,6 +1,7 @@
 import { churchesApp } from '@sundae/app-churches/definition';
 import { mcpApp } from '@sundae/app-mcp/definition';
 import { organizationsApp } from '@sundae/app-organizations/definition';
+import { plannerApp } from '@sundae/app-planner/definition';
 import { songsApp } from '@sundae/app-songs/definition';
 import type { AppMenuManifest } from '@sundae/libs/registry';
 
@@ -74,6 +75,19 @@ export const appMenus = {
     ],
   },
   counter: { path: '/counter' },
+  planner: {
+    path: '/planner',
+    sections: [
+      {
+        id: 'service-types',
+        appId: plannerApp.id,
+        labelTransKey: 'Planner.service_types',
+        path: '/planner/service-types',
+        icon: plannerApp.appearance.icon,
+        permission: plannerApp.permissions[0].key,
+      },
+    ],
+  },
   songs: {
     path: songsPath,
     sections: [

@@ -9,6 +9,7 @@
     "@sundae/app-counter": "workspace:*",
     "@sundae/app-mcp": "workspace:*",
     "@sundae/app-organizations": "workspace:*",
+    "@sundae/app-planner": "workspace:*",
     "@sundae/app-songs": "workspace:*",
     "@sundae/app-users": "workspace:*",
     "@sundae/design-system": "workspace:*",

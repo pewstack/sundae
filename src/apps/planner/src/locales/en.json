@@ -1,0 +1,28 @@
+{
+  "Planner": {
+    "name": "Planner",
+    "description": "Set up service types and their usual times and venues.",
+    "permissions": {
+      "serviceTypes": "Service types",
+      "serviceTypes_description": "View service types and their defaults. Add write access to create or edit them."
+    },
+    "service_types": "Service types",
+    "new_type": "New service type",
+    "edit_type": "Edit service type",
+    "edit_named_type": "Edit {name}",
+    "edit": "Edit",
+    "type_name": "Name",
+    "type_hint": "Set the usual time, time zone and venue for this service type.",
+    "save_type": "Save service type",
+    "no_types": "No service types yet",
+    "first_type": "Create a service type, such as Sunday worship.",
+    "venue": "Venue",
+    "time_column": "Time",
+    "timezone": "Service time zone",
+    "cancel_edit": "Cancel",
+    "duplicate_type": "This service type already exists.",
+    "invalid": "Check the name, venue, time and time zone.",
+    "conflict": "Someone saved a newer version. Keep a copy of your changes, then close and refresh.",
+    "unavailable": "Planner is unavailable."
+  }
+}

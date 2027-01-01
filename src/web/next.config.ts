@@ -19,6 +19,7 @@ const baseConfig: NextConfig = {
     '@sundae/app-counter',
     '@sundae/app-mcp',
     '@sundae/app-organizations',
+    '@sundae/app-planner',
     '@sundae/app-songs',
     '@sundae/app-users',
     '@sundae/design-system',

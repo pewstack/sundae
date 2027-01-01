@@ -1,0 +1,28 @@
+{
+  "Planner": {
+    "name": "Planification",
+    "description": "Définissez les types de culte, leurs horaires et leurs lieux habituels.",
+    "permissions": {
+      "serviceTypes": "Types de culte",
+      "serviceTypes_description": "Consulter les types de culte et leurs valeurs par défaut. Ajouter le droit d’écriture pour les créer ou les modifier."
+    },
+    "service_types": "Types de culte",
+    "new_type": "Nouveau type de culte",
+    "edit_type": "Modifier le type de culte",
+    "edit_named_type": "Modifier {name}",
+    "edit": "Modifier",
+    "type_name": "Nom",
+    "type_hint": "Définissez l’horaire, le fuseau horaire et le lieu habituels de ce type de culte.",
+    "save_type": "Enregistrer le type de culte",
+    "no_types": "Aucun type de culte",
+    "first_type": "Créez un type de culte, par exemple le culte du dimanche.",
+    "venue": "Lieu",
+    "time_column": "Heure",
+    "timezone": "Fuseau horaire du culte",
+    "cancel_edit": "Annuler",
+    "duplicate_type": "Ce type de culte existe déjà.",
+    "invalid": "Vérifiez le nom, le lieu, l’heure et le fuseau horaire.",
+    "conflict": "Une version plus récente a été enregistrée. Copiez vos modifications, puis fermez et actualisez.",
+    "unavailable": "La planification est indisponible."
+  }
+}
