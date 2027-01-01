@@ -4,10 +4,12 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import type {
   Collection,
+  LibraryFilters,
   Song,
   SongsActions,
   SongsNavigation,
   SongsSnapshot,
+  SongsView,
 } from '../../contracts';
 import { finishedEdit, newEdit } from '../../Editing';
 import { initialFilters, libraryMatches, libraryPage, pageSize, pickerPage } from '../../Library';
@@ -117,28 +119,82 @@ async function openLibrary(collections: Collection[] = []) {
   const getLink = vi.fn<NonNullable<SongsNavigation['getLink']>>(
     () => `https://example.test/north/songs?song=${song.id}`,
   );
-  await render(
+  const storageKey = crypto.randomUUID();
+  const workspace = (view: SongsView) => (
     <IntlProvider locale="en" messages={messages} timeZone="UTC">
       <SongsWorkspace
         section="library"
         actions={actions}
-        view={{ song: song.id }}
+        view={view}
         churchName="North"
-        storageKey={crypto.randomUUID()}
+        storageKey={storageKey}
         onNavigate={onNavigate}
         getLink={getLink}
       />
-    </IntlProvider>,
+    </IntlProvider>
   );
+  const screen = await render(workspace({ song: song.id }));
 
   await expect.element(page.getByRole('heading', { name: song.title })).toBeVisible();
 
-  return { actions, onNavigate, getLink };
+  return {
+    actions,
+    onNavigate,
+    getLink,
+    navigate: async (view: SongsView) => {
+      await screen.rerender(workspace(view));
+    },
+  };
 }
 
 describe(SongsWorkspace, () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('keeps new filters when the musician types before results arrive', async () => {
+    const { actions, onNavigate, navigate } = await openLibrary();
+    const pending = Promise.withResolvers<{ status: 'failed' }>();
+    actions.read.mockReturnValueOnce(pending.promise);
+    const filters = { ...initialFilters, criteria: { language: 'sv', artist: 'Sam' } };
+    await navigate({ filters });
+
+    await expect.element(page.getByRole('tabpanel')).toHaveAttribute('aria-busy', 'true');
+
+    await page.getByRole('searchbox').fill('dawn');
+
+    expect(onNavigate).toHaveBeenLastCalledWith({ search: 'dawn', filters }, { replace: true });
+
+    pending.resolve({ status: 'failed' });
+  });
+
+  it('removes just one filter and keeps the selected tab and order on reset', async () => {
+    const { actions, onNavigate, navigate } = await openLibrary();
+    const filters: LibraryFilters = {
+      tab: 'recent',
+      descending: true,
+      key: 'G',
+      criteria: { language: 'sv', artist: 'Sam', tags: 'Calm', meter: '4/4', maxTempo: 90 },
+      page: 2,
+    };
+    actions.read.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    await navigate({ filters, search: 'light' });
+
+    await expect.element(button('Add filter')).not.toBeInTheDocument();
+
+    await button('Remove filter Language: sv').click();
+
+    expect(onNavigate).toHaveBeenLastCalledWith({
+      search: 'light',
+      filters: { ...filters, criteria: { ...filters.criteria, language: undefined }, page: 0 },
+    });
+
+    await button('Clear all').click();
+
+    expect(onNavigate).toHaveBeenLastCalledWith({
+      search: 'light',
+      filters: { tab: 'recent', descending: true, page: 0 },
+    });
   });
 
   it('uses the full collection size and appends only the selected revision', async () => {

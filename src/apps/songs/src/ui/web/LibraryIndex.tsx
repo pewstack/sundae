@@ -1,5 +1,11 @@
 import { Badge } from '@sundae/design-system/components/badge';
 import { Button } from '@sundae/design-system/components/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@sundae/design-system/components/dropdown-menu';
 import { Empty } from '@sundae/design-system/components/empty';
 import { SearchField } from '@sundae/design-system/components/search-field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sundae/design-system/components/tabs';
@@ -10,16 +16,26 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  EllipsisIcon,
   LayersIcon,
+  RefreshCwIcon,
   StarIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import type { LibraryFilters, LibraryPage, SongSummary, SongsView } from '../../contracts';
+import type {
+  LibraryFilters,
+  LibraryPage,
+  PreferenceEdit,
+  SavedSearch,
+  SongSummary,
+  SongsView,
+} from '../../contracts';
 import { initialFilters } from '../../Library';
 import { highlightRange } from '../../Search';
 import { Cover } from './Chart';
-import { FilterMenu } from './LibraryFilters';
+import { FilterBar } from './LibraryFilters';
+import { SavedSearches, SaveSearch } from './SavedSearches';
 
 function Highlight(props: { text: string; query: string }) {
   const match = highlightRange(props.text, props.query);
@@ -36,8 +52,9 @@ function Highlight(props: { text: string; query: string }) {
   );
 }
 
-type IndexProps = Pick<React.ComponentProps<typeof FilterMenu>, 'onPreference'> & {
-  searches?: React.ComponentProps<typeof FilterMenu>['searches'];
+type IndexProps = {
+  onPreference: (edit: PreferenceEdit) => Promise<boolean>;
+  searches?: SavedSearch[];
   page: LibraryPage;
   loading: boolean;
   newSong: React.ReactNode;
@@ -64,7 +81,7 @@ function LibrarySearch(props: IndexProps) {
         event.metaKey ||
         event.altKey ||
         event.defaultPrevented ||
-        document.querySelector('[role="dialog"]') ||
+        document.querySelector('[role="dialog"], [role="menu"]') ||
         (event.target instanceof HTMLElement &&
           (event.target.isContentEditable || event.target.closest('input, textarea, select')))
       ) {
@@ -81,21 +98,29 @@ function LibrarySearch(props: IndexProps) {
       document.removeEventListener('keydown', focusSearch);
     };
   }, []);
-  const showArchive = props.canEdit && view.archived;
-  const archive = (
-    <Button
-      variant={view.archived ? 'secondary' : 'ghost'}
-      aria-pressed={Boolean(view.archived)}
-      onClick={() => {
-        props.onBrowse(initialFilters, { archived: !view.archived });
-      }}
-    >
-      <ArchiveIcon aria-hidden="true" />
-      {t('archived')}
-    </Button>
-  );
+  const searches = props.searches?.filter((item) => !item.archived || props.canEdit) ?? [];
+  function toggleArchive() {
+    props.onBrowse(initialFilters, { archived: !view.archived });
+  }
   return (
     <>
+      {(searches.length > 0 || view.archived) && (
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+          {searches.length > 0 && (
+            <SavedSearches
+              searches={searches}
+              onPreference={props.onPreference}
+              onBrowse={props.onBrowse}
+            />
+          )}
+          {view.archived && props.canEdit && (
+            <Button variant="secondary" aria-pressed="true" onClick={toggleArchive}>
+              <ArchiveIcon aria-hidden="true" />
+              {t('archived')}
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex items-center gap-1.5">
         <div ref={search} className="@container/search relative min-w-0 flex-1">
           <SearchField
@@ -115,44 +140,46 @@ function LibrarySearch(props: IndexProps) {
             </kbd>
           )}
         </div>
-        <FilterMenu
-          {...props}
-          filters={filters}
-          archive={props.canEdit && archive}
-          searches={props.searches?.filter((item) => !item.archived || props.canEdit) ?? []}
-        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={t('library_options')}
+              title={t('library_options')}
+            >
+              <EllipsisIcon aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {props.canEdit && !view.archived && (
+              <DropdownMenuItem onSelect={toggleArchive}>
+                <ArchiveIcon aria-hidden="true" />
+                {t('archived')}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={props.onRefresh}>
+              <RefreshCwIcon aria-hidden="true" />
+              {t('refresh')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {props.canEdit && !view.archived && props.newSong}
       </div>
-      {(Boolean(filters.key ?? filters.criteria) || showArchive) && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          {filters.key && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                props.onBrowse({ ...filters, key: undefined, page: 0 }, view);
-              }}
-            >
-              {t('key')} {filters.key} ×
-            </Button>
-          )}
-          {filters.criteria && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                props.onBrowse({ ...filters, criteria: undefined, page: 0 }, view);
-              }}
-            >
-              {t('active_filters', {
-                count: Object.values(filters.criteria).filter(Boolean).length,
-              })}{' '}
-              ×
-            </Button>
-          )}
-          {showArchive && archive}
-        </div>
-      )}
+      <FilterBar
+        filters={filters}
+        onChange={(next) => {
+          props.onBrowse({ ...next, page: 0 }, view);
+        }}
+        saveSearch={
+          <SaveSearch
+            filters={filters}
+            view={view}
+            searches={searches}
+            onPreference={props.onPreference}
+          />
+        }
+      />
     </>
   );
 }

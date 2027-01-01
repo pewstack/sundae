@@ -537,7 +537,11 @@ export function SongsWorkspace(props: WorkspaceProps) {
               onRefresh={refresh}
               onSearch={(text) => {
                 props.onNavigate(
-                  { search: text, archived, filters: { ...page.filters, page: 0 } },
+                  {
+                    search: text,
+                    archived,
+                    filters: { ...(loading ? filters : page.filters), page: 0 },
+                  },
                   { replace: true },
                 );
               }}

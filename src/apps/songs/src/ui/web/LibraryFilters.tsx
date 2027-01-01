@@ -1,120 +1,88 @@
 import { Button } from '@sundae/design-system/components/button';
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@sundae/design-system/components/command';
 import { Field } from '@sundae/design-system/components/field';
 import { Input } from '@sundae/design-system/components/input';
 import { NativeSelect, NativeSelectOption } from '@sundae/design-system/components/native-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@sundae/design-system/components/popover';
 import {
-  Popover,
-  PopoverClose,
-  PopoverContent,
-  PopoverTrigger,
-} from '@sundae/design-system/components/popover';
-import { ListFilterIcon, RefreshCwIcon, XIcon } from 'lucide-react';
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  GlobeIcon,
+  MetronomeIcon,
+  MicIcon,
+  MusicIcon,
+  PlusIcon,
+  TagIcon,
+  TimerIcon,
+  XIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { keys } from '../../Chart';
-import type {
-  LibraryCriteria,
-  LibraryFilters,
-  PreferenceEdit,
-  SavedSearch,
-  SongsView,
-} from '../../contracts';
-import { initialFilters } from '../../Library';
+import { keys, parseKey } from '../../Chart';
+import type { LibraryCriteria, LibraryFilters } from '../../contracts';
 import { maxDetailLength, maxMeterLength, maxTempo, minTempo } from '../../Limits';
-import { SaveError } from './SaveError';
 
-type FilterProps = {
-  filters: LibraryFilters;
-  view: SongsView;
-  archive?: React.ReactNode;
-  searches: SavedSearch[];
-  onBrowse: (filters: LibraryFilters, view: SongsView) => void;
-  onPreference: (edit: PreferenceEdit) => Promise<boolean>;
-  onRefresh: () => void;
-};
+const fields = [
+  { id: 'key', icon: MusicIcon },
+  { id: 'tempo', icon: MetronomeIcon },
+  { id: 'meter', icon: TimerIcon },
+  { id: 'tags', icon: TagIcon },
+  { id: 'artist', icon: MicIcon },
+  { id: 'language', icon: GlobeIcon },
+] as const;
 
-function AdvancedFields(props: { criteria?: LibraryCriteria }) {
-  const t = useTranslations('Songs');
-  const { criteria } = props;
-  return (
-    <>
-      <Field label={t('filter_tags')} className="col-span-2">
-        <Input name="tags" defaultValue={criteria?.tags} maxLength={maxDetailLength} />
-      </Field>
-      {(['artist', 'language'] as const).map((field) => (
-        <Field key={field} label={t(field)}>
-          <Input name={field} defaultValue={criteria?.[field]} maxLength={maxDetailLength} />
-        </Field>
-      ))}
-      {(['minTempo', 'maxTempo'] as const).map((field) => (
-        <Field key={field} label={t(field === 'minTempo' ? 'tempo_from' : 'tempo_to')}>
-          <Input
-            type="number"
-            name={field}
-            min={minTempo}
-            max={maxTempo}
-            defaultValue={criteria?.[field]}
-          />
-        </Field>
-      ))}
-    </>
+type FilterOption = (typeof fields)[number];
+type Filter = FilterOption['id'];
+
+function tempoRange(criteria: LibraryCriteria = {}) {
+  const { minTempo: min, maxTempo: max } = criteria;
+  if (min && max) {
+    return min === max ? String(min) : `${min}–${max}`;
+  }
+  if (min) {
+    return `≥ ${min}`;
+  }
+  return max ? `≤ ${max}` : undefined;
+}
+
+function changeCriteria(filters: LibraryFilters, patch: LibraryCriteria) {
+  const criteria = { ...filters.criteria, ...patch };
+  return { ...filters, criteria: Object.values(criteria).some(Boolean) ? criteria : undefined };
+}
+
+function withoutFilter(filters: LibraryFilters, field: Filter) {
+  if (field === 'key') {
+    return { ...filters, key: undefined };
+  }
+  return changeCriteria(
+    filters,
+    field === 'tempo' ? { minTempo: undefined, maxTempo: undefined } : { [field]: undefined },
   );
 }
 
-function readCriteria(data: FormData): LibraryCriteria | undefined {
-  const text = (name: string) => {
-    const value = data.get(name);
-    return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-  };
-  const criteria = {
-    tags: text('tags'),
-    artist: text('artist'),
-    language: text('language'),
-    meter: text('meter'),
-    minTempo: Number(text('minTempo')) || undefined,
-    maxTempo: Number(text('maxTempo')) || undefined,
-  };
-  return Object.values(criteria).some(Boolean) ? criteria : undefined;
-}
-
-function FilterForm(props: FilterProps & { close: () => void }) {
+function FilterEditor(props: {
+  field: Filter;
+  filters: LibraryFilters;
+  onApply: (next: LibraryFilters) => void;
+}) {
   const t = useTranslations('Songs');
-  const { filters, view } = props;
+  const { field, filters } = props;
+  const { criteria } = filters;
   const [invalid, setInvalid] = useState(false);
-  const [name, setName] = useState('');
-  const [saving, setSaving] = useState(false);
-  const search = view.search?.trim() ?? '';
-  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const criteria = readCriteria(data);
-    if (criteria?.minTempo && criteria.maxTempo && criteria.minTempo > criteria.maxTempo) {
-      setInvalid(true);
-      return;
-    }
-    const next = { ...filters, criteria, page: 0 };
-    if (event.nativeEvent.submitter?.getAttribute('name') === 'save') {
-      setSaving(true);
-      const saved = await props.onPreference({
-        setting: 'search',
-        value: { name: name.trim(), search, filters: next, archived: Boolean(view.archived) },
-      });
-      setSaving(false);
-      if (!saved) {
-        return;
-      }
-    }
-    props.onBrowse(next, view);
-    props.close();
-  }
-  return (
-    <form className="grid min-w-0 grid-cols-2 gap-2" onSubmit={submit}>
+  if (field === 'key') {
+    return (
       <Field label={t('original_key')}>
         <NativeSelect
-          value={filters.key ?? ''}
+          autoFocus
+          defaultValue={filters.key ?? ''}
           onChange={(event) => {
-            const key = keys.find((note) => note === event.target.value);
-            props.onBrowse({ ...filters, key, page: 0 }, view);
+            props.onApply({ ...filters, key: parseKey(event.target.value) });
           }}
         >
           <NativeSelectOption value="">{t('all_keys')}</NativeSelectOption>
@@ -123,124 +91,245 @@ function FilterForm(props: FilterProps & { close: () => void }) {
           ))}
         </NativeSelect>
       </Field>
-      <Field label={t('meter')}>
-        <Input name="meter" defaultValue={filters.criteria?.meter} maxLength={maxMeterLength} />
-      </Field>
-      <AdvancedFields criteria={filters.criteria} />
-      {invalid && (
-        <p role="alert" className="col-span-2 text-destructive">
-          {t('invalid_tempo_range')}
-        </p>
-      )}
-      <PopoverClose asChild>
-        <Button
-          variant="outline"
-          onClick={() => {
-            props.onBrowse(initialFilters, { archived: view.archived });
-          }}
-        >
-          {t('clear_search')}
-        </Button>
-      </PopoverClose>
-      <Button type="submit" disabled={saving}>
-        {t('apply_filters')}
-      </Button>
-      <div className="col-span-2 grid gap-2 border-t border-border pt-3">
-        <Field label={t('search_name')} description={t('private_search')}>
+    );
+  }
+  function submit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    if (field === 'tempo') {
+      const min = Number(data.get('minTempo')) || undefined;
+      const max = Number(data.get('maxTempo')) || undefined;
+      if (min && max && min > max) {
+        setInvalid(true);
+        return;
+      }
+      props.onApply(changeCriteria(filters, { minTempo: min, maxTempo: max }));
+      return;
+    }
+    const value = data.get(field);
+    if (typeof value === 'string') {
+      const text =
+        field === 'tags'
+          ? value
+              .split(',')
+              .map((tag) => tag.trim())
+              .filter(Boolean)
+              .join(',')
+          : value.trim();
+      props.onApply(changeCriteria(filters, { [field]: text || undefined }));
+    }
+  }
+  return (
+    <form className="grid gap-3" onSubmit={submit}>
+      {field === 'tempo' ? (
+        <div className="grid grid-cols-2 gap-2">
+          {(['minTempo', 'maxTempo'] as const).map((bound) => (
+            <Field key={bound} label={t(bound === 'minTempo' ? 'tempo_from' : 'tempo_to')}>
+              <Input
+                autoFocus={bound === 'minTempo'}
+                type="number"
+                name={bound}
+                min={minTempo}
+                max={maxTempo}
+                defaultValue={criteria?.[bound]}
+                onChange={() => {
+                  setInvalid(false);
+                }}
+              />
+            </Field>
+          ))}
+          {invalid && (
+            <p role="alert" className="col-span-2 text-destructive">
+              {t('invalid_tempo_range')}
+            </p>
+          )}
+        </div>
+      ) : (
+        <Field label={t(field === 'tags' ? 'filter_tags' : field)}>
           <Input
-            value={name}
-            maxLength={maxDetailLength}
-            onChange={(event) => {
-              setName(event.target.value);
-            }}
+            autoFocus
+            name={field}
+            defaultValue={criteria?.[field]}
+            maxLength={field === 'meter' ? maxMeterLength : maxDetailLength}
           />
         </Field>
-        {search.length > maxDetailLength && (
-          <p>{t('shorten_search', { count: maxDetailLength })}</p>
-        )}
-        <Button
-          type="submit"
-          variant="outline"
-          name="save"
-          loading={saving}
-          disabled={!name.trim() || search.length > maxDetailLength}
-        >
-          {t(
-            props.searches.some((item) => item.name === name.trim())
-              ? 'replace_search'
-              : 'save_search',
-          )}
-        </Button>
-      </div>
+      )}
+      <Button type="submit">{t('apply_filter')}</Button>
     </form>
   );
 }
 
-export function FilterMenu(props: FilterProps) {
+function FilterPicker(props: {
+  filters: LibraryFilters;
+  available: FilterOption[];
+  onApply: (next: LibraryFilters) => void;
+}) {
   const t = useTranslations('Songs');
-  const { filters, view } = props;
+  const [field, setField] = useState<Filter>();
+  if (field) {
+    return (
+      <div className="grid gap-2 p-3">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ms-2 justify-self-start"
+          onClick={() => {
+            setField(undefined);
+          }}
+        >
+          <ChevronLeftIcon aria-hidden="true" />
+          {t('back')}
+        </Button>
+        <FilterEditor field={field} filters={props.filters} onApply={props.onApply} />
+      </div>
+    );
+  }
+  return (
+    <Command label={t('add_filter')}>
+      <CommandInput autoFocus placeholder={t('find_filter')} />
+      <CommandList>
+        <CommandEmpty>{t('no_filters')}</CommandEmpty>
+        {props.available.map(({ id, icon: Icon }) => (
+          <CommandItem
+            key={id}
+            onSelect={() => {
+              setField(id);
+            }}
+          >
+            <Icon aria-hidden="true" />
+            {t(id === 'tempo' ? 'tempo_label' : id)}
+            <ChevronRightIcon aria-hidden="true" className="ms-auto" />
+          </CommandItem>
+        ))}
+      </CommandList>
+    </Command>
+  );
+}
+
+function FilterChip(props: {
+  label: string;
+  field: Filter;
+  filters: LibraryFilters;
+  onChange: (next: LibraryFilters) => void;
+}) {
+  const t = useTranslations('Songs');
   const [open, setOpen] = useState(false);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id="songs-filter"
-          size="icon"
-          variant={filters.key || filters.criteria || view.archived ? 'secondary' : 'outline'}
-          aria-label={t('filter')}
-          title={t('filter')}
-        >
-          <ListFilterIcon aria-hidden="true" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-96" align="end" aria-label={t('filter')} data-private="">
-        {props.searches.length > 0 && (
-          <details>
-            <summary className="cursor-pointer text-label">{t('saved_searches')}</summary>
-            {props.searches.map((item) => (
-              <div key={item.name} className="flex items-center">
-                <PopoverClose asChild>
-                  <Button
-                    variant="ghost"
-                    className="min-w-0 flex-1 justify-start text-start"
-                    onClick={() => {
-                      props.onBrowse(item.filters, item);
-                    }}
-                  >
-                    {item.name}
-                  </Button>
-                </PopoverClose>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={t('remove_search', { name: item.name })}
-                  onClick={() => {
-                    void props.onPreference({ setting: 'removeSearch', name: item.name });
-                  }}
-                >
-                  <XIcon aria-hidden="true" />
-                </Button>
-              </div>
-            ))}
-          </details>
-        )}
-        <FilterForm
-          {...props}
-          close={() => {
-            setOpen(false);
-          }}
-        />
-        <SaveError />
-        <div className="flex flex-wrap justify-between">
-          {props.archive && <PopoverClose asChild>{props.archive}</PopoverClose>}
-          <PopoverClose asChild>
-            <Button variant="ghost" onClick={props.onRefresh}>
-              <RefreshCwIcon aria-hidden="true" />
-              {t('refresh')}
-            </Button>
-          </PopoverClose>
+    <div className="flex max-w-full min-w-0 rounded-full bg-accent">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="min-w-0 rounded-s-full rounded-e-none pe-1 text-primary hover:underline"
+            title={props.label}
+          >
+            <span className="truncate">{props.label}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent aria-label={props.label} data-private="">
+          <FilterEditor
+            field={props.field}
+            filters={props.filters}
+            onApply={(next) => {
+              props.onChange(next);
+              setOpen(false);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="shrink-0 rounded-s-none rounded-e-full ps-1 pe-2 text-primary hover:bg-primary/10"
+        aria-label={t('remove_filter', { filter: props.label })}
+        onClick={() => {
+          props.onChange(withoutFilter(props.filters, props.field));
+        }}
+      >
+        <XIcon className="size-3.5" aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+export function FilterBar(props: {
+  filters: LibraryFilters;
+  onChange: (next: LibraryFilters) => void;
+  saveSearch: React.ReactNode;
+}) {
+  const t = useTranslations('Songs');
+  const [open, setOpen] = useState(false);
+  const { filters } = props;
+  const tempo = tempoRange(filters.criteria);
+  const values = {
+    ...filters.criteria,
+    key: filters.key,
+    tempo: tempo && t('bpm', { tempo }),
+  };
+  const available = fields.filter(({ id }) => !values[id]);
+  const active = available.length < fields.length;
+  return (
+    <div className="mt-2 grid min-w-0 gap-2">
+      {active && (
+        <div className="flex min-w-0 flex-wrap gap-1.5">
+          {fields.map(({ id }) => {
+            const value = values[id];
+            if (!value) {
+              return null;
+            }
+            return (
+              <FilterChip
+                key={id}
+                field={id}
+                filters={filters}
+                label={t('filter_value', {
+                  label: t(id === 'tempo' ? 'tempo_label' : id),
+                  value,
+                })}
+                onChange={props.onChange}
+              />
+            );
+          })}
         </div>
-      </PopoverContent>
-    </Popover>
+      )}
+      <div className="flex min-w-0 items-center gap-1">
+        {available.length > 0 && (
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <Button id="songs-filter" variant="outline" size="sm" className="gap-1 px-1.5">
+                <PlusIcon aria-hidden="true" className="size-3.5" />
+                {t('add_filter')}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-56 p-0" aria-label={t('add_filter')} data-private="">
+              <FilterPicker
+                filters={filters}
+                available={available}
+                onApply={(next) => {
+                  props.onChange(next);
+                  setOpen(false);
+                }}
+              />
+            </PopoverContent>
+          </Popover>
+        )}
+        {active && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="px-1 underline underline-offset-2"
+            onClick={() => {
+              props.onChange({ ...filters, key: undefined, criteria: undefined });
+            }}
+          >
+            {t('clear_filters')}
+          </Button>
+        )}
+        <div className="@container/save flex min-w-control flex-1 justify-end">
+          {props.saveSearch}
+        </div>
+      </div>
+    </div>
   );
 }
