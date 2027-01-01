@@ -31,13 +31,12 @@ import { EditSongButton } from './SongEditor';
 import type { SongEditor } from './SongEditor';
 import { SongInspector } from './SongInspector';
 import { Stage } from './Stage';
+import type { StageItem } from './Stage';
 import { useRevision } from './useSongLookup';
 
-type Selection = { id: string; song: Song; key: Key };
-
 type DetailProps = {
-  active: Selection;
-  items: Selection[];
+  active: StageItem;
+  items: StageItem[];
   detailsOpen: boolean;
   onToggleDetails: () => void;
   collection?: Collection;
@@ -92,6 +91,7 @@ function SongTools(
       )}
       <PrintChart
         song={song}
+        sequence={props.active.sequence}
         performanceKey={props.performanceKey}
         capo={props.preferences.capos[id] ?? 0}
         chords={props.preferences.chords}
@@ -386,6 +386,7 @@ export function SongDetail(props: DetailProps) {
           <div className="flex flex-wrap items-center gap-1 print:hidden">
             {inLibrary && tools}
             <Stage
+              key={JSON.stringify(props.active.sequence)}
               items={previous ? [{ id, song, key }] : props.items}
               selected={id}
               performanceKey={key}
@@ -453,6 +454,7 @@ export function SongDetail(props: DetailProps) {
             </DisplaySettings>
             <Chart
               chart={transposeChart(song.chart, { from: song.key, to: shapes })}
+              sequence={props.active.sequence}
               chords={chords}
               large={large}
               library={inLibrary}

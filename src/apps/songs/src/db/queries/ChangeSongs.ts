@@ -1,5 +1,6 @@
 import type { Database, DbExecutor } from '@sundae/libs/db';
 import { and, DrizzleQueryError, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { chartSections } from '../../Chart';
 import type {
   CollectionEdit,
   PreferenceEdit,
@@ -9,6 +10,7 @@ import type {
 } from '../../contracts';
 import { maxCollectionEntries } from '../../Limits';
 import { applyPreference, defaultPreferences } from '../../Preferences';
+import { validSequence } from '../../Sequence';
 import { songsChangeSchema } from '../../validations';
 import {
   songCollectionEntryTable as entry,
@@ -22,28 +24,44 @@ import { publish } from './Publish';
 
 type Scope = { db: DbExecutor; churchId: string; userId: string };
 
+// An archived song can still be rehearsed. Read the source only for pins with overrides.
+async function validEntries(scope: Scope, entries: CollectionEdit['entries']) {
+  const pins = Map.groupBy(entries, (item) => item.revisionId);
+  const custom = [...pins].filter(([, items]) => items.some((item) => item.sequence));
+  const rows = await scope.db
+    .select({
+      id: revision.id,
+      key: sql<string>`${revision.fields}->>'key'`,
+      chart: sql<string | null>`case when ${inArray(
+        revision.id,
+        custom.map(([id]) => id),
+      )}
+        then ${revision.fields}->>'chart' end`,
+    })
+    .from(revision)
+    .where(and(eq(revision.churchId, scope.churchId), inArray(revision.id, [...pins.keys()])));
+  if (rows.length !== pins.size) {
+    return false;
+  }
+  for (const row of rows) {
+    const sections = row.chart ? chartSections(row.chart) : [];
+    for (const item of pins.get(row.id) ?? []) {
+      if (row.key.endsWith('m') !== item.key.endsWith('m')) {
+        return false;
+      }
+      if (item.sequence && !validSequence(sections, item.sequence)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 async function saveCollection(scope: Scope, collection: CollectionEdit) {
   const { db, churchId, userId } = scope;
   const { id, title, isPublic, version, entries } = collection;
-  // An entry may name a revision of an archived song: archiving hides a song from the
-  // library, and a rehearsal keeps the chart the musicians already prepared from.
-  if (entries.length) {
-    const rows = await db
-      .select({ id: revision.id, key: sql<string>`${revision.fields}->>'key'` })
-      .from(revision)
-      .where(
-        and(
-          eq(revision.churchId, churchId),
-          inArray(
-            revision.id,
-            entries.map((item) => item.revisionId),
-          ),
-        ),
-      );
-    const modes = new Map(rows.map((item) => [item.id, item.key.endsWith('m')]));
-    if (entries.some((item) => modes.get(item.revisionId) !== item.key.endsWith('m'))) {
-      return 'invalid';
-    }
+  if (entries.length && !(await validEntries(scope, entries))) {
+    return 'invalid';
   }
 
   if (version === 0) {

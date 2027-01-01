@@ -112,6 +112,7 @@ function CollectionSongList(
                       name: item.song.arrangement,
                       revision: item.song.revision,
                     })}
+                    {item.sequence && <> · {t('custom_sequence')}</>}
                   </span>
                 </span>
                 <Badge className="shrink-0 rounded-xs bg-sheet" variant="outline">
