@@ -58,7 +58,7 @@ Use **Add arrangement** for a different version of the same song, such as a choi
 
 ## Prepare and share a collection
 
-1. In **Collections**, choose **New collection** or **Duplicate collection**. Both start **Private**, so only you can see them. A duplicate keeps the original order, keys and revisions.
+1. In **Collections**, choose **New collection** or **Duplicate collection**. Both start **Private**, so only you can see them. A duplicate keeps the song order, section orders, keys and revisions.
 2. Choose **Add from library**. You can also open a song in the library and choose **Add to collection** under **In collections**. Use each entry’s options to move, repeat or remove it. **Change version** previews the arrangement and revision for that appearance. Check the key and choose **Apply to this collection**.
 3. Select the song, change **Key** and review the chart. Choose **Save to this collection** to change the band’s key for that appearance. An unsaved preview affects only your screen. **Publish new key** in the library creates a new revision. Existing collections keep the revision they rehearsed.
 4. To share with the band, choose **Public** when creating the collection or open **Edit collection** and choose **Public → Save changes**. Everyone with Songs access in this church can see it. Editors can change the name and songs. Only the owner can change visibility.
@@ -67,6 +67,16 @@ Use **Add arrangement** for a different version of the same song, such as a choi
 If the owner leaves the church or deletes their account, a church administrator can select the public collection and choose **Take ownership**. The collection stays public with the same link, song order, keys and revisions. The new owner can change visibility under **Edit collection**.
 
 Private collections stay private. If you rejoin with the same account and regain Songs access, you can open yours again. Deleting your account makes them inaccessible to everyone, including administrators.
+
+### Change the section order for one appearance
+
+1. Open the options beside the song in **Collections** and choose **Edit section order**.
+2. Move sections up or down. **Repeat section** adds another copy immediately after that section. **Omit section** skips it for this appearance. Choose **Restore** beside an omitted section to put it at the end, then move it into place.
+3. Check the preview in the band’s key and choose **Save order**. To undo the override later, choose **Reset to original** and **Save order**. A custom order can contain up to 128 sections. Keep at least one section with music or lyrics.
+
+The numbered sections appear in the same order in rehearsal, **Stage mode** and print. A linked chorus keeps its music even if you omit the original. Other appearances, the published chart and ChordPro exports stay unchanged.
+
+**Repeat song** starts the new entry with the same section order. You can edit each entry separately. Publishing a revision leaves both entries on the versions you chose. If you use **Change version**, identical chart text keeps the order. When the text differs, the preview warns you before applying the new chart’s original order.
 
 ## Read or print your part
 

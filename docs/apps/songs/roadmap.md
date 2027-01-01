@@ -58,7 +58,7 @@ An editor can paste lyrics or ChordPro text, import a ChordPro file, insert chor
 
 ### M3. Collections and rehearsal {#m3}
 
-A leader can build or duplicate a [standalone collection](./features.md#s079), then add, remove, reorder or repeat songs. For each appearance, they choose a published revision from M2 and a [performance key](./features.md#s080). New collections and copies start private. The creator can make a collection public and send a link to members who already have Songs access in that church.
+A leader can build or duplicate a [standalone collection](./features.md#s079), then add, remove, reorder or repeat songs. For each appearance, they choose a published revision from M2, a [performance key](./features.md#s080) and an optional [section order](./index.md#change-the-section-order-for-one-appearance). New collections and copies start private. The creator can make a collection public and send a link to members who already have Songs access in that church.
 
 **Ready when**
 
