@@ -3,6 +3,8 @@ import type { PermissionAction, PermissionSet } from '@sundae/libs/registry';
 /** What an organization call reports back, narrowed to what the UI reacts to. */
 export type OrganizationResult = { error?: { code?: string } | null };
 
+export type CreatedInvitation = { id: string; delivery: 'sent' | 'unconfigured' | 'failed' };
+
 /** An organization as the dashboard lists it. */
 export type OrganizationSummary = { id: string; name: string; logo?: string | null };
 
@@ -22,7 +24,7 @@ export type ActiveOrganizationSummary = {
   name: string;
   members: OrganizationMemberSummary[];
   churches?: { id: string; name: string }[];
-  invitations: { id: string; email: string; role: string }[];
+  invitations: { id: string; email: string; role: string; link: string }[];
 };
 
 /**
@@ -67,7 +69,10 @@ export type OrganizationActions = {
     logo: string | null;
   }) => Promise<OrganizationResult>;
   cancelInvitation: (id: string) => Promise<void>;
-  invite: (input: { email: string; role: string }) => Promise<OrganizationResult>;
+  invite: (input: {
+    email: string;
+    role: string;
+  }) => Promise<CreatedInvitation | { error: { code?: string } }>;
   setActive: (organizationId: string) => Promise<OrganizationResult>;
   changeRole: (input: { memberId: string; role: string }) => Promise<void>;
   assignChurch: (input: { memberId: string; churchId: string; assigned: boolean }) => Promise<void>;

@@ -14,16 +14,24 @@ import { ArrowLeftIcon, MailIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
-import type { ActiveOrganizationSummary, OrganizationActions, RoleSummary } from '../../contracts';
+import type {
+  ActiveOrganizationSummary,
+  CreatedInvitation,
+  OrganizationActions,
+  RoleSummary,
+} from '../../contracts';
 import { InviteMemberValidation } from '../../validations/InviteMemberValidation';
 import { MemberDetails } from './MemberDetails';
 import { MemberRole } from './MemberRole';
 import { MemberTable } from './MemberTable';
 
-function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationActions['invite'] }) {
+function InviteMemberForm(props: {
+  roles: RoleSummary[];
+  invite: OrganizationActions['invite'];
+  onCreated: (invitation?: CreatedInvitation) => void;
+}) {
   const t = useTranslations('Organization');
   const [inviteError, setInviteError] = useState<string | null>(null);
-  const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
 
   const inviteForm = useForm({
     resolver: zodResolver(InviteMemberValidation),
@@ -32,10 +40,17 @@ function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationAct
 
   const handleInvite = inviteForm.handleSubmit(async (formData) => {
     setInviteError(null);
-    setInviteSuccess(null);
-    const { error } = await props.invite(formData);
+    props.onCreated();
+    const result = await props.invite(formData);
+    if (!('error' in result)) {
+      // Preserve the registered fields for subsequent invitations.
+      inviteForm.reset(undefined, { keepFieldsRef: true });
+      props.onCreated(result);
+      return;
+    }
 
-    if (error?.code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION') {
+    const { error } = result;
+    if (error.code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION') {
       inviteForm.setError(
         'email',
         { type: 'server', message: t('already_member') },
@@ -43,7 +58,7 @@ function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationAct
       );
       return;
     }
-    if (error?.code === 'USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION') {
+    if (error.code === 'USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION') {
       inviteForm.setError(
         'email',
         { type: 'server', message: t('already_invited') },
@@ -51,14 +66,7 @@ function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationAct
       );
       return;
     }
-    if (error) {
-      setInviteError(t('generic_error'));
-      return;
-    }
-
-    // Preserve the registered fields for subsequent invitations.
-    inviteForm.reset(undefined, { keepFieldsRef: true });
-    setInviteSuccess(t('invite_sent'));
+    setInviteError(t('generic_error'));
   });
 
   const emailError = inviteForm.formState.errors.email;
@@ -100,12 +108,41 @@ function InviteMemberForm(props: { roles: RoleSummary[]; invite: OrganizationAct
           {inviteError}
         </Alert>
       )}
-      {inviteSuccess && (
-        <Alert className="basis-full" variant="success">
-          {inviteSuccess}
-        </Alert>
-      )}
     </form>
+  );
+}
+
+function InvitationLink(props: { link: string; delivery?: CreatedInvitation['delivery'] }) {
+  const t = useTranslations('Organization');
+  const field = (
+    <Input
+      aria-label={t('invite_link')}
+      readOnly
+      value={props.link}
+      onFocus={(event) => {
+        event.currentTarget.select();
+      }}
+    />
+  );
+  if (props.delivery === 'failed' || props.delivery === 'unconfigured') {
+    const failed = props.delivery === 'failed';
+    return (
+      <div className="grid basis-full gap-2">
+        <Alert variant={failed ? 'destructive' : 'success'}>
+          {failed ? t('invite_email_failed') : t('invite_manual')}
+        </Alert>
+        <Field label={t('invite_link')}>{field}</Field>
+      </div>
+    );
+  }
+  return (
+    <div className="grid basis-full gap-2">
+      {props.delivery === 'sent' && <Alert variant="success">{t('invite_sent')}</Alert>}
+      <details>
+        <summary className="cursor-pointer text-sm">{t('invite_link')}</summary>
+        {field}
+      </details>
+    </div>
   );
 }
 
@@ -124,6 +161,7 @@ export function OrganizationUsers(props: {
   const { Link } = useAppNavigation();
 
   const selectedRow = useRef<HTMLButtonElement | null>(null);
+  const [created, setCreated] = useState<CreatedInvitation>();
   const [selected, setSelected] = useState<string>();
   const member = props.organization?.members.find((item) => item.id === selected);
   const [error, setError] = useState(false);
@@ -180,10 +218,15 @@ export function OrganizationUsers(props: {
           {props.actions.invite && (
             <TabsContent
               value="invitations"
+              data-private=""
               forceMount
               className="grid gap-4 data-[state=inactive]:hidden"
             >
-              <InviteMemberForm roles={props.roles} invite={props.actions.invite} />
+              <InviteMemberForm
+                roles={props.roles}
+                invite={props.actions.invite}
+                onCreated={setCreated}
+              />
               <ul className="divide-y divide-border">
                 {props.organization.invitations.map((invite) => (
                   <li key={invite.id} className="flex flex-wrap items-center gap-2 py-1.5">
@@ -205,6 +248,10 @@ export function OrganizationUsers(props: {
                         <span className="sr-only">{invite.email}</span>
                       </Button>
                     )}
+                    <InvitationLink
+                      link={invite.link}
+                      delivery={created?.id === invite.id ? created.delivery : undefined}
+                    />
                   </li>
                 ))}
                 {!props.organization.invitations.length && (

@@ -4,7 +4,7 @@
 
 ## Where we are
 
-The dashboard supports organization creation, church switching, invitations and member removal. Invitations still go to server logs. [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending.
+The dashboard supports organization creation, church switching, invitations and member removal. Invitations work by private link or [optional email](./self-hosting.md#email). [Songs](./apps/songs/index.md) now supports a shared library, ChordPro editing, printing and rehearsal collections. Its [four-rehearsal pilot](./apps/songs/development.md#pilot) is pending.
 
 ## What belongs where
 
@@ -68,7 +68,7 @@ Users can identify the church, search, open a record and return to results in bo
 
 ## Phase 2. Organization settings
 
-Each church manages its roles and chooses which of the apps the deployment offers it runs. Use app definitions to list descriptions, settings and permissions. Check required dependencies for each church. Organization settings work with zero apps. Enforce church isolation on the server, even for stale tabs. Send invitations and password resets by email.
+Each church manages its roles and chooses which of the apps the deployment offers it runs. Use app definitions to list descriptions, settings and permissions. Check required dependencies for each church. Organization settings work with zero apps. Enforce church isolation on the server, even for stale tabs. Send password resets by email.
 
 Teams are not part of the product. If they are ever built, a team is a group of people **within a single church**, owned by `@sundae/app-churches` with a `church_id`, rather than the organization-scoped table Better Auth's plugin offers.
 

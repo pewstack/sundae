@@ -12,9 +12,10 @@ function slashVariants(path: string) {
 }
 
 // DOM snapshots bypass Replay's recording event hook, including link and media attributes.
-const privatePaths = [...privateApiPaths, '/planner-media/'].flatMap((path) =>
-  slashVariants(path).flatMap((variant) => [variant, encodeURIComponent(variant)]),
-);
+const privatePaths = [
+  ...[...privateApiPaths, '/planner-media/', '/accept-invitation/'].flatMap(slashVariants),
+  ...['?invitation=', '&invitation='].flatMap((key) => [key, encodeURIComponent(key)]),
+].flatMap((variant) => [variant, encodeURIComponent(variant)]);
 
 export const privateSelector = [
   '[data-private]',
