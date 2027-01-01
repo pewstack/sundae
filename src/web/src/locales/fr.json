@@ -1,4 +1,8 @@
 {
+  "VerificationEmail": {
+    "subject": "Vérifiez votre adresse e-mail",
+    "body": "Suivez ce lien pour vérifier l’adresse e-mail de votre compte. Si vous n’êtes pas à l’origine de cette demande, ignorez ce message.\n\n{link}"
+  },
   "RootLayout": {
     "about_link": "A propos",
     "portfolio_link": "Portfolio",

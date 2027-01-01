@@ -39,6 +39,10 @@
   "UserProfile": {
     "heading": "Hantera ditt konto",
     "name_label": "Namn",
-    "email_label": "E-post"
+    "email_label": "E-post",
+    "verify_email": "Verifiera e-postadress",
+    "email_verified": "E-postadressen är verifierad",
+    "verification_sent": "Öppna verifieringslänken i din inkorg.",
+    "verification_failed": "Det gick inte att skicka verifieringsmejlet."
   }
 }

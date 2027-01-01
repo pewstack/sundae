@@ -9,7 +9,7 @@ const AuthActionsContext = createContext<UsersAuthActions | null>(null);
  * Lends a client's authentication to this app's forms. Mount it once, above
  * anything that signs a user in or out.
  * @param props - Provider props.
- * @param props.actions - The client's sign-in, sign-up and sign-out calls.
+ * @param props.actions - The client's authentication and verification calls.
  * @param props.children - The tree that may authenticate.
  * @returns The children, with authentication available to them.
  */
@@ -22,7 +22,7 @@ export const UsersAuthProvider = (props: {
 
 /**
  * Reads the current client's authentication.
- * @returns The sign-in, sign-up and sign-out calls.
+ * @returns The authentication and verification calls.
  * @throws {Error} When no `UsersAuthProvider` is mounted above the caller.
  */
 export const useUsersAuth = () => {

@@ -39,6 +39,10 @@
   "UserProfile": {
     "heading": "Manage your account",
     "name_label": "Name",
-    "email_label": "Email"
+    "email_label": "Email",
+    "verify_email": "Verify email",
+    "email_verified": "Email verified",
+    "verification_sent": "Check your inbox for a verification link.",
+    "verification_failed": "Couldn’t send the verification email."
   }
 }

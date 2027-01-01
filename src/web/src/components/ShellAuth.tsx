@@ -7,6 +7,13 @@ import { authClient } from '@/libs/AuthClient';
 const actions: UsersAuthActions = {
   signIn: async (credentials) => await authClient.signIn.email(credentials),
   signUp: async (input) => await authClient.signUp.email(input),
+  sendVerificationEmail: async ({ email, locale }) => {
+    const result = await authClient.sendVerificationEmail({
+      email,
+      fetchOptions: { headers: { 'Accept-Language': locale } },
+    });
+    return result.data?.status ?? false;
+  },
   signOut: async () => {
     await authClient.signOut();
   },

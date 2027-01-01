@@ -62,6 +62,8 @@ To enable email, set `NEXT_PUBLIC_APP_URL` to the public HTTPS origin recipients
 
 Without an explicit driver, delivery stays off unless both `RESEND_API_KEY` and `EMAIL_FROM` are already set. Set `EMAIL_DRIVER=disabled` to turn delivery off while keeping credentials in place.
 
+Open **Manage your account** and choose **Verify email** to test delivery. The link verifies the signed-in user’s address without starting a new session. The option appears only when email is configured. Signing up and signing in still work without verification.
+
 Sundae sends one plain-text message per recipient. For [useSend](https://docs.usesend.com/api-reference/emails/send-email) and [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys), it retries transient errors up to twice with the same idempotency key. SMTP submits once because the relay may have accepted the message before a timeout. Check the provider’s delivery and bounce records before resending a message. Automated tests disable external delivery.
 
 ## Demo mode
