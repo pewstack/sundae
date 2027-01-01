@@ -33,7 +33,12 @@ describe(createResendSender, () => {
     const request = vi
       .fn<typeof fetch>()
       .mockRejectedValueOnce(new Error('timeout'))
-      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '2' } }))
+      .mockResolvedValueOnce(
+        Response.json(
+          { name: 'rate_limit_exceeded' },
+          { status: 429, headers: { 'Retry-After': '2' } },
+        ),
+      )
       .mockResolvedValueOnce(accepted());
     const pause = vi.fn<(delay: number) => Promise<void>>(skipWait);
 
@@ -59,6 +64,23 @@ describe(createResendSender, () => {
 
     expect(pause).toHaveBeenNthCalledWith(2, 2000);
   });
+
+  it.each(['daily_quota_exceeded', 'monthly_quota_exceeded'])(
+    'stops immediately on %s',
+    async (name) => {
+      const request = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          Response.json({ name }, { status: 429, headers: { 'Retry-After': '2' } }),
+        );
+      const pause = vi.fn<(delay: number) => Promise<void>>(skipWait);
+      const send = createResendSender({ ...settings, request, pause });
+
+      await expect(send(message)).resolves.toBe('failed');
+      expect(request).toHaveBeenCalledOnce();
+      expect(pause).not.toHaveBeenCalled();
+    },
+  );
 
   it('rechecks permission after each retry delay', async () => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 429 }));

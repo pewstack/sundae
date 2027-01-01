@@ -125,6 +125,16 @@ describe('Email configuration', () => {
     { EMAIL_DRIVER: 'usesend' },
     { EMAIL_DRIVER: 'usesend', USESEND_API_KEY: 'test-key', USESEND_BASE_URL: 'ftp://example.org' },
     {
+      EMAIL_DRIVER: 'usesend',
+      USESEND_API_KEY: 'test-key',
+      USESEND_BASE_URL: 'https://mail.example.org/api?',
+    },
+    {
+      EMAIL_DRIVER: 'usesend',
+      USESEND_API_KEY: 'test-key',
+      USESEND_BASE_URL: 'https://mail.example.org/api#',
+    },
+    {
       NODE_ENV: 'production',
       EMAIL_DRIVER: 'usesend',
       USESEND_API_KEY: 'test-key',

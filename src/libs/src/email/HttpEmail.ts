@@ -14,6 +14,7 @@ type Provider = {
   endpoint: string;
   receipt: z.ZodType;
   inProgress: z.ZodType;
+  quotaExceeded?: z.ZodType;
 };
 
 const maxAttempts = 3;
@@ -36,6 +37,9 @@ async function outcome(response: Response, provider: Provider) {
   }
   if (status === 409) {
     return provider.inProgress.safeParse(await response.json()).success ? 'retry' : 'failed';
+  }
+  if (status === 429 && provider.quotaExceeded) {
+    return provider.quotaExceeded.safeParse(await response.json()).success ? 'failed' : 'retry';
   }
   // A cleanup error must not turn a permanent rejection into a retry.
   await response.body?.cancel().catch(() => null);
@@ -75,13 +79,13 @@ function createHttpSender(settings: Settings, provider: Provider) {
       } catch {
         // A timeout or incomplete response can occur after acceptance. Never log the payload.
       }
-      if (result === 'sent') {
+      if (result !== 'retry') {
         return result;
       }
       const now = Date.now();
       const retryAt = providerRetryAt(response, now);
       const delay = retryAt ? retryAt.getTime() - now : 0;
-      if (result === 'failed' || index + 1 === maxAttempts || delay > 3000) {
+      if (index + 1 === maxAttempts || delay > 3000) {
         return retryAt ? { outcome: 'failed', retryAt } : 'failed';
       }
       const minimum = 500 * 2 ** index + Math.floor(Math.random() * 200);
@@ -101,6 +105,7 @@ export function createResendSender(settings: Settings) {
     endpoint: 'https://api.resend.com/emails',
     receipt: z.object({ id: z.string().min(1) }),
     inProgress: z.object({ name: z.literal('concurrent_idempotent_requests') }),
+    quotaExceeded: z.object({ name: z.enum(['daily_quota_exceeded', 'monthly_quota_exceeded']) }),
   });
 }
 

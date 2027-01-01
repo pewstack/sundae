@@ -39,7 +39,8 @@ export const Env = createEnv({
       .url({ protocol: requireUseSendHttps ? /^https$/u : /^https?$/u })
       .refine((value) => {
         const url = URL.parse(value);
-        return url && !url.username && !url.password && !url.search && !url.hash;
+        // URL.search and URL.hash hide empty query and fragment delimiters.
+        return url && !url.username && !url.password && !/[?#]/u.test(value);
       })
       .optional(),
     SMTP_HOST: emailDriver === 'smtp' ? requiredSetting : unusedSetting,
