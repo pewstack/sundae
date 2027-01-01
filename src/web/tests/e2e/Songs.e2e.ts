@@ -204,6 +204,57 @@ test.describe('Songs', () => {
     await expect(page.getByRole('button', { name: /Key G ×/u })).toBeVisible();
   });
 
+  test('reopens a private search with tags, meter and tempo after a reload', async ({ page }) => {
+    test.slow();
+    await openLibrary(page);
+    await publish(page, 'Daybreak');
+    await page.getByRole('button', { name: 'Edit details' }).click();
+    const editor = page.getByRole('form', { name: 'Edit song' });
+    await editor.getByRole('button', { name: 'Add tag' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Tag', { exact: true }).fill('Morning');
+    await dialog.getByLabel('Tag', { exact: true }).press('Enter');
+    await editor.getByRole('button', { name: 'Publish revision' }).click();
+    await expect(page.getByRole('heading', { name: 'Daybreak' })).toBeVisible();
+    const filters = page.getByRole('button', { name: 'Filter songs' });
+    await page.getByRole('searchbox').fill('sing with me');
+    await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-busy', 'false');
+    await filters.click();
+    await dialog.getByLabel('Tags (separate with commas)').fill('Morning');
+    await dialog.getByLabel('Meter').fill('4/4');
+    await dialog.getByLabel('Minimum bpm').fill('80');
+    await dialog.getByLabel('Search name').fill('New songs');
+    await page.screenshot({
+      path: test.info().outputPath('songs-library-filters.png'),
+      animations: 'disabled',
+    });
+    await dialog.getByRole('button', { name: 'Save search' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: /Filters \(3\)/u })).toBeVisible();
+    await page.reload();
+    await filters.click();
+    await dialog.getByText('My saved searches').click();
+    await dialog.getByRole('button', { name: 'New songs', exact: true }).click();
+    await expect(page.getByRole('searchbox')).toHaveValue('sing with me');
+    expect(page.url()).not.toContain('Morning');
+    expect(page.url()).not.toContain('sing');
+    await expect(page.getByRole('button', { name: /^Daybreak/u })).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await filters.click();
+    await expect(dialog.getByLabel('Minimum bpm')).toHaveValue('80');
+    await dialog.getByLabel('Maximum bpm').fill('70');
+    await dialog.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await checkWidth(page);
+    await dialog.getByLabel('Maximum bpm').fill('81');
+    await dialog.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(page.getByText('No matching songs')).toBeVisible();
+    await filters.click();
+    await dialog.getByText('My saved searches').click();
+    await dialog.getByRole('button', { name: 'Delete search “New songs”' }).click();
+    await expect(dialog.getByText('My saved searches')).toBeHidden();
+  });
+
   test('closes the public collection editor when Back selects a private collection', async ({
     page,
   }) => {

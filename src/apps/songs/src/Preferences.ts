@@ -1,5 +1,5 @@
 import type { PreferenceEdit, Preferences } from './contracts';
-import { maxCapos, maxFavorites } from './Limits';
+import { maxCapos, maxFavorites, maxSavedSearches } from './Limits';
 
 export const defaultPreferences: Preferences = { chords: true, large: false, capos: {} };
 
@@ -15,6 +15,14 @@ function newest<T>(entries: T[], limit: number) {
  * @returns The updated settings.
  */
 export function applyPreference(current: Preferences, edit: PreferenceEdit): Preferences {
+  if (edit.setting === 'search' || edit.setting === 'removeSearch') {
+    const name = edit.setting === 'search' ? edit.value.name : edit.name;
+    const searches = (current.searches ?? []).filter((item) => item.name !== name);
+    if (edit.setting === 'search') {
+      searches.push(edit.value);
+    }
+    return { ...current, searches: newest(searches, maxSavedSearches) };
+  }
   if (edit.setting === 'capo') {
     const others = Object.entries(current.capos).filter(([id]) => id !== edit.id);
     const capos: [string, number][] = [...others, [edit.id, edit.value]];

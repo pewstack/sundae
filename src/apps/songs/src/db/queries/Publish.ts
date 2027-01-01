@@ -1,6 +1,7 @@
 import { userTable } from '@sundae/app-users/db';
 import type { DbExecutor } from '@sundae/libs/db';
 import { and, eq, ne, sql } from 'drizzle-orm';
+import { chartMetadata } from '../../ChartFile';
 import type { SongEdit, SongFields } from '../../contracts';
 import { searchText } from '../../Search';
 import {
@@ -141,6 +142,7 @@ export async function publish(options: {
       churchId,
       arrangementId: item.id,
       search: searchText(item.fields),
+      tags: chartMetadata(item.fields.chart).tags,
       authorId: userId,
       publishedBy: author.name,
     })),

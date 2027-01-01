@@ -9,6 +9,7 @@ import {
 } from '@sundae/app-churches/queries';
 import type {
   CollectionEdit,
+  LibraryCriteria,
   PreferenceEdit,
   SongEdit,
   SongLookup,
@@ -165,6 +166,73 @@ test.describe('Songs store', () => {
     expect(await store.lookup({ type: 'picker', search, page: 0 })).toMatchObject({
       results: { items: [{ id: '1000' }], hasNext: false },
     });
+  });
+
+  test('combines arrangement filters with private saved searches', async () => {
+    const tagged = {
+      ...song,
+      chart: `{tags: Calm,\tEvening}\n{meta keywords: Hymn}\n${song.chart}`,
+    };
+    expect(await store.save({ type: 'publish', song: tagged })).toBe('ok');
+    const other = {
+      ...song,
+      version: 1,
+      id: crypto.randomUUID(),
+      arrangement: 'Choir',
+      tempo: 120,
+    };
+    expect(await store.save({ type: 'publish', song: other })).toBe('ok');
+    const filters = {
+      ...library.filters,
+      tab: 'favorites',
+      key: 'D',
+      criteria: {
+        tags: 'calm, HYMN',
+        minTempo: 85,
+        maxTempo: 86,
+        meter: '6/8',
+        artist: 'sam',
+        language: 'FR',
+      },
+    } as const;
+    const search = 'lumiere';
+    const query = { ...library, filters, search };
+    const before = await store.read(reader, query);
+    expect(before.page?.count).toBe(0);
+    await store.save(
+      { type: 'preferences', edit: { setting: 'favorite', songId: song.songId, value: true } },
+      reader,
+    );
+    const value = { name: 'Evening', search, filters, archived: false };
+    await store.save({ type: 'preferences', edit: { setting: 'search', value } }, reader);
+    const found = await store.read(reader, query);
+    expect(found.preferences.searches).toEqual([value]);
+    const editor = await store.read();
+    const elsewhere = await store.read({ ...reader, churchId: south.churchId });
+    expect(editor.preferences.searches).toBeUndefined();
+    expect(elsewhere.preferences.searches).toBeUndefined();
+    expect(found.page?.count).toBe(1);
+    expect(found.page?.arrangements[song.songId]).toMatchObject([{ id: song.id }]);
+    expect(found.arrangements).toHaveLength(2);
+    const match = async (criteria: LibraryCriteria) => {
+      const result = await store.read(reader, { ...query, filters: { ...filters, criteria } });
+      return result.page?.count;
+    };
+    expect(await match({ tags: 'cal' })).toBe(0);
+    expect(await match({ tags: 'Calm', minTempo: 100 })).toBe(0);
+    expect(await match({ meter: '4/4' })).toBe(0);
+    expect(await match({ artist: 'else' })).toBe(0);
+    expect(await match({ language: 'en' })).toBe(0);
+    expect(await match({ tags: 'Evening' })).toBe(1);
+    const linked = await store.read(reader, { ...query, song: other.id });
+    expect(linked.page?.active?.id).toBe(other.id);
+    expect(linked.page?.filters.criteria).toBeUndefined();
+    await store.save(
+      { type: 'preferences', edit: { setting: 'removeSearch', name: value.name } },
+      reader,
+    );
+    const removed = await store.read(reader);
+    expect(removed.preferences.searches).toEqual([]);
   });
 
   test('keeps unrelated rehearsal entries out of library pages and searches', async () => {

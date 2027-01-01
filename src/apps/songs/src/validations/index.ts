@@ -23,6 +23,7 @@ const title = detail.min(1);
 const version = z.int32().nonnegative();
 const id = z.uuid();
 const key = z.enum(keys);
+const tempo = z.int().min(minTempo).max(maxTempo);
 
 export const chartTargetSchema = z.strictObject({
   revisionId: id,
@@ -44,7 +45,7 @@ export const songEditSchema = z.object({
   ),
   arrangement: detail.min(1),
   key,
-  tempo: z.int().min(minTempo).max(maxTempo),
+  tempo,
   meter: text(maxMeterLength).trim(),
 });
 
@@ -59,7 +60,32 @@ const collection = z.object({
     .refine((items) => new Set(items.map((entry) => entry.id)).size === items.length),
 });
 
+const page = z.int32().nonnegative();
+const criteria = z
+  .strictObject({
+    tags: detail.optional(),
+    language: detail.optional(),
+    artist: detail.optional(),
+    meter: text(maxMeterLength).trim().optional(),
+    minTempo: tempo.optional(),
+    maxTempo: tempo.optional(),
+  })
+  .refine((item) => !item.minTempo || !item.maxTempo || item.minTempo <= item.maxTempo);
+
+const filters = z.object({
+  tab: z.enum(['all_songs', 'favorites', 'recent']),
+  key: key.optional(),
+  descending: z.boolean(),
+  page,
+  criteria: criteria.optional(),
+});
+
 const preferenceEdit = z.discriminatedUnion('setting', [
+  z.object({
+    setting: z.literal('search'),
+    value: z.object({ name: title, search: detail, filters, archived: z.boolean() }),
+  }),
+  z.object({ setting: z.literal('removeSearch'), name: title }),
   z.object({ setting: z.enum(['chords', 'large']), value: z.boolean() }),
   z.object({ setting: z.literal('capo'), id, value: z.int().min(0).max(11) }),
   z.object({ setting: z.literal('favorite'), songId: id, value: z.boolean() }),
@@ -84,19 +110,13 @@ export const songsChangeSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('preferences'), edit: preferenceEdit }),
 ]) satisfies z.ZodType<SongsChange>;
 
-const page = z.int32().nonnegative();
 const search = text(maxChartLength);
 
 export const songsQuerySchema = z.discriminatedUnion('section', [
   z.object({ section: z.literal('collections'), collection: detail.optional() }),
   z.object({
     section: z.literal('library'),
-    filters: z.object({
-      tab: z.enum(['all_songs', 'favorites', 'recent']),
-      key: key.optional(),
-      descending: z.boolean(),
-      page,
-    }),
+    filters,
     song: detail.optional(),
     previewId: detail.optional(),
     search: search.optional(),

@@ -18,7 +18,8 @@ export function SongsDashboardHost(props: {
   collectionsPath: string;
 }) {
   const params = useSearchParams();
-  const { search, navigate } = usePrivateSearch(props.storageKey);
+  const current = songsView(params);
+  const { search, criteria, navigate } = usePrivateSearch(props.storageKey);
   return (
     <SongsWorkspace
       key={`${props.storageKey}.${props.section}`}
@@ -27,9 +28,14 @@ export function SongsDashboardHost(props: {
       getCollectionEntryLink={(collection, song) =>
         songsPath(props.collectionsPath, { collection, song })
       }
-      view={{ ...songsView(params), search }}
+      view={{ ...current, search, filters: current.filters && { ...current.filters, criteria } }}
       onNavigate={(view, options) => {
-        navigate({ url: linkTo(view), search: view.search, replace: options?.replace });
+        navigate({
+          url: linkTo(view),
+          search: view.search,
+          criteria: view.filters?.criteria,
+          replace: options?.replace,
+        });
       }}
     />
   );

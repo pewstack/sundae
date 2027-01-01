@@ -46,6 +46,14 @@ Files must be UTF-8 text up to 100,000 characters. Check any imported capo instr
 The dashboard starts with an empty library.
 :::
 
+## Save a library search
+
+1. In **Song library → Filter songs**, enter tags separated by commas, a key, a tempo range, a meter, a language or an artist. One arrangement must match all the tags and musical filters.
+2. Choose **Apply filters** to see the results. To keep the search, enter a **Search name** and choose **Save search**. Reuse a name to replace an existing search.
+3. Under **My saved searches**, select a name to run the search again or × to remove it.
+
+Anyone with read access can save searches. Songs keeps your 30 most recent saved searches private to your account in this church. Shared links omit the search text and advanced filters.
+
 ## Find and revise a chart
 
 Search by title, writer, artist or a remembered lyric. A search for `lumiere` finds `[D]Lu[A]mière`. When several arrangements match, select the song to see them underneath it. You can expand several songs at once to compare keys and tempos. Choose an arrangement to open its chart. On a phone, **Back to list** returns to that arrangement.

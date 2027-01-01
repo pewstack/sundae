@@ -4,11 +4,28 @@ export { parseKey } from '../Chart';
 
 export type SongsSection = 'library' | 'collections';
 
+export type LibraryCriteria = {
+  tags?: string;
+  artist?: string;
+  language?: string;
+  minTempo?: number;
+  maxTempo?: number;
+  meter?: string;
+};
+
 export type LibraryFilters = {
+  criteria?: LibraryCriteria;
   tab: 'all_songs' | 'favorites' | 'recent';
   key?: Key;
   descending: boolean;
   page: number;
+};
+
+export type SavedSearch = {
+  name: string;
+  search: string;
+  filters: LibraryFilters;
+  archived: boolean;
 };
 
 export type SongsView = {
@@ -86,9 +103,12 @@ export type Preferences = {
   large: boolean;
   capos: Record<string, number>;
   favorites?: string[];
+  searches?: SavedSearch[];
 };
 
 export type PreferenceEdit =
+  | { setting: 'search'; value: SavedSearch }
+  | { setting: 'removeSearch'; name: string }
   | { setting: 'chords' | 'large'; value: boolean }
   | { setting: 'capo'; id: string; value: number }
   | { setting: 'favorite'; songId: string; value: boolean };

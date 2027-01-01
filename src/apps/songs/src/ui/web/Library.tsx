@@ -531,6 +531,8 @@ export function SongsWorkspace(props: WorkspaceProps) {
               view={props.view}
               canEdit={canEdit}
               favorites={favorites}
+              searches={preferences.searches}
+              onPreference={async (edit) => await save({ type: 'preferences', edit })}
               onChoose={choose}
               onRefresh={refresh}
               onSearch={(text) => {
