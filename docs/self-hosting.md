@@ -51,7 +51,9 @@ Forward the original URL to Sundae so it can verify the token or authorize the f
 
 ## Transactional email {#email}
 
-To enable email, set `NEXT_PUBLIC_APP_URL` to the public HTTPS origin recipients can open. Set `EMAIL_FROM` to one address your provider authorizes and choose an `EMAIL_DRIVER` in your secret store or `.env.production`. Both production Compose files read these settings at runtime. Recreate the web container after a change.
+These settings configure the sender. This version does not yet send invitations or verification links by email.
+
+Set `NEXT_PUBLIC_APP_URL` to the public HTTPS origin recipients can open. Set `EMAIL_FROM` to one address your provider authorizes and choose an `EMAIL_DRIVER` in your secret store or `.env.production`. Both production Compose files read these settings at runtime. Recreate the web container after a change.
 
 | `EMAIL_DRIVER` | Settings |
 | --- | --- |
@@ -60,7 +62,9 @@ To enable email, set `NEXT_PUBLIC_APP_URL` to the public HTTPS origin recipients
 | `smtp` | Set `SMTP_HOST` and optionally `SMTP_PORT` (default `587`). Set both `SMTP_USER` and `SMTP_PASSWORD` if your relay requires authentication. Sundae requires STARTTLS except on port `465`, where it uses implicit TLS. Set `SMTP_SECURE=true` to use implicit TLS on a custom port. |
 | `resend` | [Verify the sending domain](https://resend.com/docs/dashboard/domains/introduction) and set `RESEND_API_KEY` to a sending-only key. |
 
-Without an explicit driver, delivery stays off unless both `RESEND_API_KEY` and `EMAIL_FROM` are already set. Set `EMAIL_DRIVER=disabled` to turn delivery off while keeping credentials in place.
+Production requires HTTPS for self-hosted useSend by default. Set `USESEND_ALLOW_INSECURE_HTTP=true` only for a trusted internal connection. HTTP sends the API key, recipient and message contents in plain text.
+
+Without an explicit driver, delivery stays off unless both `RESEND_API_KEY` and `EMAIL_FROM` are already set. Set `EMAIL_DRIVER=disabled` to turn delivery off while keeping credentials in place. Sundae ignores settings for inactive providers.
 
 Sundae sends one plain-text message per recipient. For [useSend](https://docs.usesend.com/api-reference/emails/send-email) and [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys), it retries transient errors up to twice with the same idempotency key. SMTP submits once because the relay may have accepted the message before a timeout. Check the provider’s delivery and bounce records before resending a message. Automated tests disable external delivery.
 
@@ -95,6 +99,7 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-}
       USESEND_API_KEY: ${USESEND_API_KEY:-}
       USESEND_BASE_URL: ${USESEND_BASE_URL:-}
+      USESEND_ALLOW_INSECURE_HTTP: ${USESEND_ALLOW_INSECURE_HTTP:-false}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
       SMTP_SECURE: ${SMTP_SECURE:-}

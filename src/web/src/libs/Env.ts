@@ -15,8 +15,13 @@ const optionalSetting = (value: string | undefined) => (value === '' ? undefined
 const emailDriver =
   optionalSetting(process.env.EMAIL_DRIVER) ??
   (process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM ? 'resend' : 'disabled');
-const smtpAuth =
-  emailDriver === 'smtp' && (Boolean(process.env.SMTP_USER) || Boolean(process.env.SMTP_PASSWORD));
+const emailSetting = (driver: 'resend' | 'usesend' | 'smtp', value: string | undefined) =>
+  emailDriver === driver ? optionalSetting(value) : undefined;
+const useSendAllowInsecureHttp = emailSetting('usesend', process.env.USESEND_ALLOW_INSECURE_HTTP);
+const requireUseSendHttps = isProduction && useSendAllowInsecureHttp !== 'true';
+const smtpUser = emailSetting('smtp', process.env.SMTP_USER);
+const smtpPassword = emailSetting('smtp', process.env.SMTP_PASSWORD);
+const smtpAuth = smtpUser !== undefined || smtpPassword !== undefined;
 const requiredSetting = z.string().trim().min(1);
 const unusedSetting = z.string().default('');
 
@@ -29,8 +34,9 @@ export const Env = createEnv({
     EMAIL_FROM: emailDriver === 'disabled' ? unusedSetting : z.email(),
     RESEND_API_KEY: emailDriver === 'resend' ? requiredSetting : unusedSetting,
     USESEND_API_KEY: emailDriver === 'usesend' ? requiredSetting : unusedSetting,
+    USESEND_ALLOW_INSECURE_HTTP: z.enum(['true', 'false']).optional(),
     USESEND_BASE_URL: z
-      .url({ protocol: /^https?$/u })
+      .url({ protocol: requireUseSendHttps ? /^https$/u : /^https?$/u })
       .refine((value) => {
         const url = URL.parse(value);
         return url && !url.username && !url.password && !url.search && !url.hash;
@@ -81,14 +87,15 @@ export const Env = createEnv({
     DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX,
     EMAIL_DRIVER: emailDriver,
     EMAIL_FROM: process.env.EMAIL_FROM,
-    RESEND_API_KEY: process.env.RESEND_API_KEY,
-    USESEND_API_KEY: process.env.USESEND_API_KEY,
-    USESEND_BASE_URL: optionalSetting(process.env.USESEND_BASE_URL),
-    SMTP_HOST: process.env.SMTP_HOST,
-    SMTP_PORT: optionalSetting(process.env.SMTP_PORT),
-    SMTP_SECURE: optionalSetting(process.env.SMTP_SECURE),
-    SMTP_USER: process.env.SMTP_USER,
-    SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+    RESEND_API_KEY: emailSetting('resend', process.env.RESEND_API_KEY),
+    USESEND_API_KEY: emailSetting('usesend', process.env.USESEND_API_KEY),
+    USESEND_ALLOW_INSECURE_HTTP: useSendAllowInsecureHttp,
+    USESEND_BASE_URL: emailSetting('usesend', process.env.USESEND_BASE_URL),
+    SMTP_HOST: emailSetting('smtp', process.env.SMTP_HOST),
+    SMTP_PORT: emailSetting('smtp', process.env.SMTP_PORT),
+    SMTP_SECURE: emailSetting('smtp', process.env.SMTP_SECURE),
+    SMTP_USER: smtpUser,
+    SMTP_PASSWORD: smtpPassword,
     AUTH_RATE_LIMIT_DISABLED: process.env.AUTH_RATE_LIMIT_DISABLED,
     STORAGE_DRIVER: process.env.STORAGE_DRIVER,
     FILE_STORAGE_DIRECTORY: process.env.FILE_STORAGE_DIRECTORY,

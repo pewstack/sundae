@@ -89,10 +89,40 @@ describe(createResendSender, () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it('cancels the unused response body before waiting to retry', async () => {
+    const cancel = vi.fn<() => void>();
+    const response = new Response(new ReadableStream({ cancel }), { status: 503 });
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(accepted());
+    const pause = vi.fn<(delay: number) => Promise<void>>(skipWait);
+
+    await expect(createResendSender({ ...settings, request, pause })(message)).resolves.toBe(
+      'sent',
+    );
+    expect(cancel).toHaveBeenCalledBefore(pause);
+  });
+
   it.each([401, 403, 422])('stops for a permanent error on status %i', async (status) => {
-    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status }));
+    const response = new Response('Rejected', { status });
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(response);
 
     await expect(createResendSender({ ...settings, request })(message)).resolves.toBe('failed');
+    expect(response.bodyUsed).toBeTruthy();
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it('preserves a permanent rejection when cancellation fails', async () => {
+    const cancel = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('Connection closed'));
+    const response = new Response(new ReadableStream({ cancel }), { status: 401 });
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(response);
+    const send = createResendSender({ ...settings, request, pause: skipWait });
+
+    await expect(send(message)).resolves.toBe('failed');
+    expect(cancel).toHaveBeenCalledOnce();
     expect(request).toHaveBeenCalledOnce();
   });
 

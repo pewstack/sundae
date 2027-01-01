@@ -37,6 +37,8 @@ async function outcome(response: Response, provider: Provider) {
   if (status === 409) {
     return provider.inProgress.safeParse(await response.json()).success ? 'retry' : 'failed';
   }
+  // A cleanup error must not turn a permanent rejection into a retry.
+  await response.body?.cancel().catch(() => null);
   return status === 408 || status === 429 || status >= 500 ? 'retry' : 'failed';
 }
 
