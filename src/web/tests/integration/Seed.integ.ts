@@ -8,7 +8,7 @@ import { findChurchRole } from '@sundae/app-churches/queries';
 import type { ChurchesSeed } from '@sundae/app-churches/seed';
 import { counterTable } from '@sundae/app-counter/db';
 import { organizationMemberTable } from '@sundae/app-organizations/db';
-import { plannerServiceTypeTable } from '@sundae/app-planner/db';
+import { plannerPlanTable, plannerServiceTypeTable } from '@sundae/app-planner/db';
 import { songTable } from '@sundae/app-songs/db';
 import { changeSongs } from '@sundae/app-songs/queries';
 import { userTable } from '@sundae/app-users/db';
@@ -95,6 +95,7 @@ test.describe('seed scenario', () => {
         [east, west].map(async ({ churchId }) => {
           const memberGrant = await findChurchRole({ db: store.db, churchId, name: 'member' });
           expect(memberGrant?.['songs.library']).toEqual(['read']);
+          expect(memberGrant?.['planner.plans']).toEqual(['read']);
           expect(memberGrant?.['planner.serviceTypes']).toEqual(['read']);
         }),
       );
@@ -132,6 +133,13 @@ test.describe('seed scenario', () => {
             .from(plannerServiceTypeTable)
             .where(eq(plannerServiceTypeTable.churchId, churchId));
           expect(types).toMatchObject([{ name: 'Sunday worship', time: '10:00' }]);
+          const plans = await store.db
+            .select()
+            .from(plannerPlanTable)
+            .where(eq(plannerPlanTable.churchId, churchId));
+          expect(plans).toMatchObject([
+            { title: 'The good Samaritan', version: 1, serviceTypeId: types[0]?.id },
+          ]);
         }),
       );
 
@@ -156,11 +164,13 @@ test.describe('seed scenario', () => {
       const church = requireSeed<ChurchesSeed>(result, 'churches');
       expect(result).not.toHaveProperty('planner');
       expect(await store.db.select().from(plannerServiceTypeTable)).toHaveLength(0);
+      expect(await store.db.select().from(plannerPlanTable)).toHaveLength(0);
       const member = await findChurchRole({
         db: store.db,
         churchId: church.churches.east.churchId,
         name: 'member',
       });
+      expect(member?.['planner.plans']).toBeUndefined();
       expect(member?.['planner.serviceTypes']).toBeUndefined();
     } finally {
       await store.close();

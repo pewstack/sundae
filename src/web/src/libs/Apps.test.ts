@@ -24,7 +24,9 @@ describe('Deployment without Songs', () => {
   });
 
   it('keeps unavailable member links separate from public and organization pages', () => {
-    expect(churchAppPaths).toContain('/planner/service-types');
+    expect(churchAppPaths).toStrictEqual(
+      expect.arrayContaining(['/planner', '/planner/service-types']),
+    );
     expect(churchAppPaths).toContain('/songs');
     expect(churchAppPaths).toContain('/songs/collections');
     expect(churchAppPaths).not.toContain('/counter');
@@ -39,6 +41,23 @@ describe('Deployment without Planner', () => {
     expect(apps).not.toContain(plannerApp);
     expect(appCatalog.offers(plannerApp.id)).toBeFalsy();
     expect(appCatalog.fullPermissions).not.toHaveProperty(['planner.serviceTypes']);
+    expect(appCatalog.fullPermissions).not.toHaveProperty(['planner.plans']);
     expect(navigationFor({ appId: plannerApp.id, canAccessApp: appCatalog.offers })).toBeNull();
+  });
+});
+
+describe('Planner navigation', () => {
+  it.each([
+    ['planner.serviceTypes', '/planner/service-types'],
+    ['planner.plans', '/planner'],
+  ])('opens the permitted section for %s alone', (permission, path) => {
+    const menu = navigationFor({
+      appId: plannerApp.id,
+      canAccessApp: (id) => id === plannerApp.id,
+      hasPermission: (_, key) => key === permission,
+    });
+
+    expect(menu?.path).toBe(path);
+    expect(menu?.sections.map((section) => section.path)).toStrictEqual([path]);
   });
 });

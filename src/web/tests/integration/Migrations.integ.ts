@@ -43,7 +43,10 @@ async function migrateTwice(db: Database) {
     WHERE table_schema = 'public' AND starts_with(table_name, 'planner_')
     ORDER BY table_name
   `);
-  expect(tables.rows).toEqual([{ table_name: 'planner_service_type' }]);
+  expect(tables.rows).toEqual([
+    { table_name: 'planner_plan' },
+    { table_name: 'planner_service_type' },
+  ]);
 }
 
 test.describe('Drizzle migrations', () => {
@@ -90,6 +93,43 @@ test.describe('Drizzle migrations', () => {
       expect(church.rows).toEqual([{ logo }]);
       const roles = await db.$client.query('SELECT permission::jsonb FROM church_role');
       expect(roles.rows).toEqual([{ permission }]);
+    });
+  });
+
+  test('keeps service types and grants intact when adding dated plans to 0004', async () => {
+    await withPostgres(async (db) => {
+      await migrateThrough(db, 4);
+      await db.$client.query(`
+        INSERT INTO organization (id, name, slug) VALUES ('org', 'Churches', 'churches');
+        INSERT INTO church (id, name, slug, organization_id) VALUES
+          ('north', 'North', 'north', 'org'), ('south', 'South', 'south', 'org');
+        INSERT INTO church_role (id, church_id, name, permission)
+          VALUES ('editor', 'north', 'editor', '{"planner.serviceTypes":["read","write"]}');
+        INSERT INTO planner_service_type (church_id, id, name, venue, timezone, time, version)
+          VALUES ('north', 'type', 'Sunday', 'Hall', 'Europe/Stockholm', '10:00', 3);
+      `);
+      await migrateTwice(db);
+      const types = await db.$client.query('SELECT * FROM planner_service_type');
+      expect(types.rows).toEqual([
+        {
+          church_id: 'north',
+          id: 'type',
+          name: 'Sunday',
+          venue: 'Hall',
+          timezone: 'Europe/Stockholm',
+          time: '10:00',
+          version: 3,
+        },
+      ]);
+      const roles = await db.$client.query('SELECT permission::jsonb FROM church_role');
+      expect(roles.rows).toEqual([{ permission: { 'planner.serviceTypes': ['read', 'write'] } }]);
+      await expect(
+        db.$client.query(`
+        INSERT INTO planner_plan (church_id, id, service_type_id, date, timezone, title, theme,
+          scripture, venue, notes, times)
+          VALUES ('south', 'plan', 'type', '2027-01-03', 'UTC', '', '', '', '', '', '[]')
+      `),
+      ).rejects.toMatchObject({ code: '23503', constraint: 'planner_plan_service_type_fk' });
     });
   });
 });

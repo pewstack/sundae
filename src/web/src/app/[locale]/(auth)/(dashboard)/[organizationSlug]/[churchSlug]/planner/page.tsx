@@ -1,20 +1,11 @@
-import { plannerApp } from '@sundae/app-planner/definition';
-import { notFound } from 'next/navigation';
-import { appMenus } from '@/libs/AppMenus';
-import { appCatalog } from '@/libs/Apps';
+import { Services } from '@sundae/app-planner/ui/web';
 import type { DashboardParams } from '@/libs/DashboardContext';
-import { getWorkspace } from '@/libs/DashboardContext';
-import { churchPath } from '@/libs/DashboardPaths';
-import { redirect } from '@/libs/I18nNavigation';
+import { getServicesAccess } from '@/libs/PlannerAccess';
 
-export default async function PlannerPage(props: { params: Promise<DashboardParams> }) {
-  const params = await props.params;
-  const { churchRoot } = await getWorkspace(params);
-  if (!appCatalog.offers(plannerApp.id) || !churchRoot) {
-    notFound();
-  }
-  return redirect({
-    href: churchPath(churchRoot, appMenus.planner.sections[0].path),
-    locale: params.locale,
-  });
+export default async function ServicesPage(props: {
+  params: Promise<DashboardParams>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const access = await getServicesAccess(await props.params, await props.searchParams);
+  return <Services {...access} />;
 }

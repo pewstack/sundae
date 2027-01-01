@@ -2,11 +2,13 @@ import { churchesApp } from '@sundae/app-churches/definition';
 import { mcpApp } from '@sundae/app-mcp/definition';
 import { organizationsApp } from '@sundae/app-organizations/definition';
 import { plannerApp } from '@sundae/app-planner/definition';
+import { plannerResources } from '@sundae/app-planner/permissions';
 import { songsApp } from '@sundae/app-songs/definition';
 import type { AppMenuManifest } from '@sundae/libs/registry';
 
 export const accountPath = '/account';
 
+const plannerPath = '/planner';
 const songsPath = '/songs';
 const songSection = { appId: songsApp.id, permission: songsApp.permissions[0].key } as const;
 export const songsCollectionsSection = {
@@ -76,15 +78,23 @@ export const appMenus = {
   },
   counter: { path: '/counter' },
   planner: {
-    path: '/planner',
+    path: plannerPath,
     sections: [
       {
-        id: 'service-types',
         appId: plannerApp.id,
-        labelTransKey: 'Planner.service_types',
-        path: '/planner/service-types',
+        permission: plannerResources.plans,
+        id: 'services',
+        labelTransKey: 'Planner.services',
+        path: plannerPath,
         icon: plannerApp.appearance.icon,
-        permission: plannerApp.permissions[0].key,
+      },
+      {
+        appId: plannerApp.id,
+        permission: plannerResources.serviceTypes,
+        id: 'service-types',
+        labelTransKey: 'Planner.service_types',
+        path: `${plannerPath}/service-types`,
+        icon: 'grid',
       },
     ],
   },
