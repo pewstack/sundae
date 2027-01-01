@@ -19,6 +19,7 @@ import type {
   Preferences,
   Song,
   SongEdit,
+  SongFiles,
   SongSummary,
   SongsChange,
   SongsNavigation,
@@ -27,6 +28,7 @@ import { Chart, Cover } from './Chart';
 import { PersonalControls } from './PersonalControls';
 import { ExportChart, PrintChart } from './PrintChart';
 import { ArchiveSong, CopyLink, Credits } from './SongActions';
+import { SongAttachments } from './SongAttachments';
 import { EditSongButton } from './SongEditor';
 import type { SongEditor } from './SongEditor';
 import { SongInspector } from './SongInspector';
@@ -42,6 +44,7 @@ type DetailProps = {
   onToggleDetails: () => void;
   collection?: Collection;
   canEdit: boolean;
+  files?: SongFiles;
   renderExtras?: (
     song: Song,
     performanceKey: Key,
@@ -335,6 +338,34 @@ function SongBack(props: Pick<DetailProps, 'collection' | 'onSelect'> & { id: st
   );
 }
 
+function songExtras(
+  props: DetailProps,
+  options: { song: Song | null | undefined; key: Key; pin?: ChartTarget['pin'] },
+) {
+  const { song, key, pin } = options;
+  const extras = song && props.renderExtras?.(song, key);
+  const attachments = song && props.files && (
+    <SongAttachments
+      key={song.revisionId}
+      song={song}
+      files={props.files}
+      performanceKey={key}
+      canEdit={props.canEdit && !pin && !song.archived}
+      pin={pin}
+    />
+  );
+  return {
+    collectionFiles: pin && song?.attachments?.length ? attachments : null,
+    files: (
+      <>
+        {attachments}
+        {extras?.files}
+      </>
+    ),
+    chartFooter: extras?.chartFooter,
+  };
+}
+
 export function SongDetail(props: DetailProps) {
   const t = useTranslations('Songs');
   const { song: current, id } = props.active;
@@ -344,7 +375,8 @@ export function SongDetail(props: DetailProps) {
   const [saving, setSaving] = useState(false);
   const song = useRevision(current, revisionId);
   const { previous, baseKey, key, editable, editor } = chartSettings(props, { song, preview });
-  const extras = song && props.renderExtras?.(song, key);
+  const pin = props.collection && { collectionId: props.collection.id, entryId: id };
+  const extras = songExtras(props, { song, key, pin });
   const { chords, large, capos } = props.preferences;
   const capo = capos[id] ?? 0;
   const shapes = shapesFor(key, capo);
@@ -363,7 +395,7 @@ export function SongDetail(props: DetailProps) {
     }
     return await props.onVerifyChart({
       revisionId: song.revisionId,
-      pin: props.collection && { collectionId: props.collection.id, entryId: id },
+      pin,
     });
   }
 
@@ -451,13 +483,19 @@ export function SongDetail(props: DetailProps) {
                 />
               )}
             </DisplaySettings>
+            {extras.collectionFiles && (
+              <section className="grid gap-1 border-y border-border py-2 print:hidden">
+                <h3 className="text-heading-3 text-heading">{t('files')}</h3>
+                {extras.collectionFiles}
+              </section>
+            )}
             <Chart
               chart={transposeChart(song.chart, { from: song.key, to: shapes })}
               chords={chords}
               large={large}
               library={inLibrary}
             />
-            {extras?.chartFooter}
+            {extras.chartFooter}
           </article>
         ) : (
           <output className="p-4 text-body-sm">
@@ -467,7 +505,7 @@ export function SongDetail(props: DetailProps) {
         {inLibrary && (
           <SongInspector
             {...props}
-            additionalFiles={extras?.files}
+            additionalFiles={extras.files}
             onVerify={verifyChart}
             detailsId={detailsId}
             song={song}

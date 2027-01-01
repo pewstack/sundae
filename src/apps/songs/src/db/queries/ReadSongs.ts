@@ -27,6 +27,7 @@ import {
   songRevisionTable as revision,
   songTable as song,
 } from '../index';
+import { readAttachments } from './Attachments';
 import { canClaimCollection } from './CollectionOwnership';
 
 type Reader = { churchId: string; userId: string; canEdit: boolean };
@@ -228,7 +229,13 @@ async function readCharts(
         activeOnly ? eq(song.archived, false) : undefined,
       ),
     );
+  const attachments = await readAttachments({
+    db,
+    churchId,
+    revisionIds: rows.map((row) => row.revisionId),
+  });
   return rows.map(({ fields, publishedAt, ...row }) => ({
+    attachments: attachments.get(row.revisionId) ?? [],
     ...fields,
     ...row,
     publishedAt: publishedAt.toISOString(),
