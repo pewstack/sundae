@@ -8,11 +8,46 @@ const isProduction = process.env.NODE_ENV === 'production';
 // default matches `STORAGE_DRIVER` below: unset means `s3`.
 const needsBucket = isProduction && process.env.STORAGE_DRIVER !== 'file';
 
+// Compose passes a blank string for settings that the operator left unset.
+const optionalSetting = (value: string | undefined) => (value === '' ? undefined : value);
+
+// Existing deployments with a sender and Resend key keep working without a driver setting.
+const emailDriver =
+  optionalSetting(process.env.EMAIL_DRIVER) ??
+  (process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM ? 'resend' : 'disabled');
+const emailSetting = (driver: 'resend' | 'usesend' | 'smtp', value: string | undefined) =>
+  emailDriver === driver ? optionalSetting(value) : undefined;
+const useSendAllowInsecureHttp = emailSetting('usesend', process.env.USESEND_ALLOW_INSECURE_HTTP);
+const requireUseSendHttps = isProduction && useSendAllowInsecureHttp !== 'true';
+const smtpUser = emailSetting('smtp', process.env.SMTP_USER);
+const smtpPassword = emailSetting('smtp', process.env.SMTP_PASSWORD);
+const smtpAuth = smtpUser !== undefined || smtpPassword !== undefined;
+const requiredSetting = z.string().trim().min(1);
+const unusedSetting = z.string().default('');
+
 export const Env = createEnv({
   server: {
     BETTER_AUTH_SECRET: isProduction ? z.string().min(32) : z.string().min(32).optional(),
     DATABASE_URL: z.string().min(1),
     DATABASE_POOL_MAX: z.coerce.number().int().positive().optional(),
+    EMAIL_DRIVER: z.enum(['disabled', 'resend', 'usesend', 'smtp']),
+    EMAIL_FROM: emailDriver === 'disabled' ? unusedSetting : z.email(),
+    RESEND_API_KEY: emailDriver === 'resend' ? requiredSetting : unusedSetting,
+    USESEND_API_KEY: emailDriver === 'usesend' ? requiredSetting : unusedSetting,
+    USESEND_ALLOW_INSECURE_HTTP: z.enum(['true', 'false']).optional(),
+    USESEND_BASE_URL: z
+      .url({ protocol: requireUseSendHttps ? /^https$/u : /^https?$/u })
+      .refine((value) => {
+        const url = URL.parse(value);
+        // URL.search and URL.hash hide empty query and fragment delimiters.
+        return url && !url.username && !url.password && !/[?#]/u.test(value);
+      })
+      .optional(),
+    SMTP_HOST: emailDriver === 'smtp' ? requiredSetting : unusedSetting,
+    SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
+    SMTP_SECURE: z.stringbool().optional(),
+    SMTP_USER: smtpAuth ? requiredSetting : unusedSetting,
+    SMTP_PASSWORD: smtpAuth ? z.string().min(1) : unusedSetting,
     // Lets the end-to-end suite sign up many users in quick succession
     AUTH_RATE_LIMIT_DISABLED: z.stringbool().default(false),
     // Where uploaded files go: a bucket, or a directory on this machine
@@ -51,6 +86,17 @@ export const Env = createEnv({
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
     DATABASE_URL: process.env.DATABASE_URL,
     DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX,
+    EMAIL_DRIVER: emailDriver,
+    EMAIL_FROM: process.env.EMAIL_FROM,
+    RESEND_API_KEY: emailSetting('resend', process.env.RESEND_API_KEY),
+    USESEND_API_KEY: emailSetting('usesend', process.env.USESEND_API_KEY),
+    USESEND_ALLOW_INSECURE_HTTP: useSendAllowInsecureHttp,
+    USESEND_BASE_URL: emailSetting('usesend', process.env.USESEND_BASE_URL),
+    SMTP_HOST: emailSetting('smtp', process.env.SMTP_HOST),
+    SMTP_PORT: emailSetting('smtp', process.env.SMTP_PORT),
+    SMTP_SECURE: emailSetting('smtp', process.env.SMTP_SECURE),
+    SMTP_USER: smtpUser,
+    SMTP_PASSWORD: smtpPassword,
     AUTH_RATE_LIMIT_DISABLED: process.env.AUTH_RATE_LIMIT_DISABLED,
     STORAGE_DRIVER: process.env.STORAGE_DRIVER,
     FILE_STORAGE_DIRECTORY: process.env.FILE_STORAGE_DIRECTORY,

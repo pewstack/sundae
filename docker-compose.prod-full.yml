@@ -126,6 +126,17 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-sundae}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-sundae}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env.production}
+      EMAIL_DRIVER: ${EMAIL_DRIVER:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      USESEND_API_KEY: ${USESEND_API_KEY:-}
+      USESEND_BASE_URL: ${USESEND_BASE_URL:-}
+      USESEND_ALLOW_INSECURE_HTTP: ${USESEND_ALLOW_INSECURE_HTTP:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL in .env.production}
       NEXT_PUBLIC_LOGGING_LEVEL: ${NEXT_PUBLIC_LOGGING_LEVEL:-info}
       # Shows the sample accounts on the sign-in screen and allows
