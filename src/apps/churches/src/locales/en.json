@@ -11,6 +11,8 @@
     "name_label": "Name",
     "error_name_required": "Enter a name",
     "create_button": "Add church",
+    "timezone": "Church time zone",
+    "save_timezone": "Save time zone",
     "apps_heading": "Apps",
     "apps_description": "Each church runs its own apps.",
     "enable_button": "Enable",

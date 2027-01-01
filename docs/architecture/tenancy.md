@@ -14,6 +14,8 @@ An organization groups the churches it runs, and a church owns its members, apps
 
 The church switcher lists accessible churches across organizations, while the Churches page lists only churches the user can open in the current organization. With one accessible church, the header shows its name as text. An organization-level link keeps its original scope and offers a button to open the church. With one organization, Preferences offers a direct creation button in place of the organization switcher.
 
+A new church takes its time zone from the organization, falling back to UTC if the preference is missing or unsupported. Later changes to the organization leave existing churches alone. Anyone with `churches.settings` write access can open **Churches**, select a church and change its **Church time zone**.
+
 ## URLs
 
 The URL selects the scope. Locale prefixes come first, as in `/fr/acme/north`.
