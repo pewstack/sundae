@@ -29,9 +29,9 @@ export const loadAllMessages = async (locale: string) => ({
   ...(await loadSongsMessages(locale)),
 });
 
-export default getRequestConfig(async () => {
-  // Typically corresponds to the `[locale]` segment
-  const requested = await rootParamsLocale();
+export default getRequestConfig(async ({ locale: explicitLocale }) => {
+  // Auth emails can originate outside the localized page tree.
+  const requested = explicitLocale ?? (await rootParamsLocale());
   const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
 
   return { locale, messages: await loadAllMessages(locale) };

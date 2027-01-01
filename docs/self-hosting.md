@@ -8,7 +8,7 @@ Sundae is pre-v1. What follows is a reference deployment that works, not a suppo
 
 ## Set it up
 
-Copy the template and fill in every empty value:
+Copy the template and fill in the required values. Keep the default [email settings](#email) to leave delivery off.
 
 ```shell
 cp .env.production.example .env.production
@@ -49,6 +49,21 @@ Sundae filters private URLs from Next.js request logs and Sentry telemetry, incl
 
 Forward the original URL to Sundae so it can verify the token or authorize the file request.
 
+## Transactional email {#email}
+
+To enable email, set `NEXT_PUBLIC_APP_URL` to the public HTTPS origin recipients can open. Set `EMAIL_FROM` to one address your provider authorizes and choose an `EMAIL_DRIVER` in your secret store or `.env.production`. Both production Compose files read these settings at runtime. Recreate the web container after a change.
+
+| `EMAIL_DRIVER` | Settings |
+| --- | --- |
+| `disabled` | Turns delivery off. No sender or credentials required. |
+| `usesend` | [Verify your domain](https://docs.usesend.com/get-started/nodejs) and set `USESEND_API_KEY`. For [self-hosted useSend](https://docs.usesend.com/self-hosting/overview), set `USESEND_BASE_URL` to your API root including `/api`, for example `https://mail.example.org/api`. Leave it blank for useSend Cloud. |
+| `smtp` | Set `SMTP_HOST` and optionally `SMTP_PORT` (default `587`). Set both `SMTP_USER` and `SMTP_PASSWORD` if your relay requires authentication. Sundae requires STARTTLS except on port `465`, where it uses implicit TLS. Set `SMTP_SECURE=true` to use implicit TLS on a custom port. |
+| `resend` | [Verify the sending domain](https://resend.com/docs/dashboard/domains/introduction) and set `RESEND_API_KEY` to a sending-only key. |
+
+Without an explicit driver, delivery stays off unless both `RESEND_API_KEY` and `EMAIL_FROM` are already set. Set `EMAIL_DRIVER=disabled` to turn delivery off while keeping credentials in place.
+
+Sundae sends one plain-text message per recipient. For [useSend](https://docs.usesend.com/api-reference/emails/send-email) and [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys), it retries transient errors up to twice with the same idempotency key. SMTP submits once because the relay may have accepted the message before a timeout. Check the provider’s delivery and bounce records before resending a message. Automated tests disable external delivery.
+
 ## Demo mode
 
 Setting `DEMO_MODE=true` and restarting does two things: the sign-in screen shows the two sample accounts and their password, and `scripts/demo-reset.ts` is allowed to run. That script wipes every table and reseeds the same scenario `mise run db:seed` creates, so only turn this on for a public demo deployment, never one with real data.
@@ -76,6 +91,16 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@${POSTGRES_HOST:?set POSTGRES_HOST}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?set POSTGRES_DB}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL}
+      EMAIL_DRIVER: ${EMAIL_DRIVER:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      USESEND_API_KEY: ${USESEND_API_KEY:-}
+      USESEND_BASE_URL: ${USESEND_BASE_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
       STORAGE_DRIVER: s3
       S3_STORAGE_ACCESS_KEY_ID: ${S3_STORAGE_ACCESS_KEY_ID:?set S3_STORAGE_ACCESS_KEY_ID}
       S3_STORAGE_SECRET_ACCESS_KEY: ${S3_STORAGE_SECRET_ACCESS_KEY:?set S3_STORAGE_SECRET_ACCESS_KEY}

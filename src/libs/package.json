@@ -6,6 +6,7 @@
   "exports": {
     "./config": "./src/config/SundaeConfig.ts",
     "./db": "./src/db/index.ts",
+    "./email": "./src/email/index.ts",
     "./logger": "./src/logger/Logger.ts",
     "./mcp": "./src/mcp/index.ts",
     "./navigation": "./src/navigation/index.ts",
@@ -18,6 +19,7 @@
     "@logtape/logtape": "2.4.3",
     "@logtape/otel": "2.4.3",
     "drizzle-orm": "0.45.4",
+    "nodemailer": "11.4.1",
     "pg": "8.23.1"
   },
   "peerDependencies": {

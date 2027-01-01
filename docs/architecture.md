@@ -14,7 +14,7 @@ src/
     organizations/   # platform app: @sundae/app-organizations
     churches/        # platform app: @sundae/app-churches
     counter/         # product app:  @sundae/app-counter
-  libs/              # framework: app registry, db, logger and storage factories, navigation and config contracts
+  libs/              # framework: app registry, db, logger, email and storage factories, navigation and config contracts
   design-system/     # First Light theme, web components and Storybook examples
 ```
 
@@ -26,7 +26,7 @@ Four layers sit behind that tree, each owning less of its environment than the o
 | --- | --- | --- |
 | Deployment configuration | `sundae.config.ts` | Product name, locales and the settings a deployment chooses, read at build time |
 | Clients | `src/web/`, `src/mobile/` | Routes, server actions, shell chrome and translations, environment variables and auth wiring |
-| Libs | `src/libs/` | App registry, database, logger and object storage factories, the navigation contract, the configuration contract. **No tables, no domain logic** |
+| Libs | `src/libs/` | App registry, database, logger, email and object storage factories, the navigation contract, the configuration contract. **No tables, no domain logic** |
 | Apps | `src/apps/<name>/` | Their own tables, stores, validations, translations and UI; never import from a client |
 
 Three subjects have pages of their own:
@@ -39,11 +39,13 @@ For web UI, see the [component guide](/contributing/components) and the [First L
 
 ## Libs
 
-`src/libs` is the framework any client can reuse: the app registry, the database, logger and object storage factories, the navigation contract and the `SundaeConfig` contract. Clients import it through subpaths such as `@sundae/libs/registry`. It owns no tables and no domain logic, so nothing in it knows what a church or a user is.
+`src/libs` is the framework any client can reuse: the app registry, the database, logger, email and object storage factories, the navigation contract and the `SundaeConfig` contract. Clients import it through subpaths such as `@sundae/libs/registry`. It owns no tables and no domain logic, so nothing in it knows what a church or a user is.
 
 The React it holds is contracts only. `@sundae/libs/navigation` is a provider and a hook that render their children and paint nothing. Its `tsconfig.json` omits the `dom` library, so a stray `window` fails to compile, and so does a stray `<div>`.
 
 Platform-specific code stays in the client that owns it. `src/web/src/libs` validates environment variables and injects them into the libs factories, which never read `process.env`.
+
+The server-only `@sundae/libs/email` factories send one plain-text message at a time. The web client selects a [delivery driver](./self-hosting.md#email) and sender address in `src/web/src/libs/Email.ts`. Callers supply the localized subject, body, recipient and idempotency key. A successful send means the provider accepted the message. It can still bounce.
 
 ## Apps
 
