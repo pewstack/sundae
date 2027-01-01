@@ -1,4 +1,8 @@
 {
+  "VerificationEmail": {
+    "subject": "Verifiera din e-postadress",
+    "body": "Följ länken för att verifiera kontots e-postadress. Om du inte har begärt detta kan du ignorera meddelandet.\n\n{link}"
+  },
   "RootLayout": {
     "about_link": "Om oss",
     "portfolio_link": "Portfolio",

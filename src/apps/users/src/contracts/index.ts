@@ -23,5 +23,6 @@ export type UsersAuthActions = {
     // signup, so the endpoint has to see which one asked for the account.
     invitationId?: string;
   }) => Promise<AuthResult>;
+  sendVerificationEmail: (input: { email: string; locale: string }) => Promise<boolean>;
   signOut: () => Promise<void>;
 };

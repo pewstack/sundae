@@ -39,6 +39,10 @@
   "UserProfile": {
     "heading": "Gérer votre compte",
     "name_label": "Nom",
-    "email_label": "E-mail"
+    "email_label": "E-mail",
+    "verify_email": "Vérifier mon adresse e-mail",
+    "email_verified": "Adresse e-mail vérifiée",
+    "verification_sent": "Consultez votre boîte de réception pour ouvrir le lien de vérification.",
+    "verification_failed": "Impossible d’envoyer l’e-mail de vérification."
   }
 }
