@@ -13,6 +13,7 @@ That starts the whole stack in Docker, runs the database migrations on the way u
 | Service | Address | What it is |
 | --- | --- | --- |
 | Web app | `http://localhost:3000` | Next.js in development mode, hot reloading from your working copy |
+| Mailpit | `http://localhost:8025` | Local inbox for all development email |
 | PostgreSQL | `localhost:5432` | `postgres` / `postgres` / `postgres` |
 | Object storage | `http://localhost:8333` | SeaweedFS S3 gateway, bucket `sundae` |
 | Storage cluster | `http://localhost:9333` | The SeaweedFS master's status page |
@@ -26,11 +27,31 @@ Stop the stack with `mise run dev:down`, or `mise run dev:reset` to throw away t
 
 [Storybook](/contributing/components) runs on the host, where it needs no backing service: `mise run dev:storybook` serves it at `http://localhost:6006`.
 
+## Local email
+
+The Docker stack sends every message to [Mailpit](https://mailpit.axllent.org/), even if your shell has credentials for a real provider. Use a test address such as `alex@example.test` and open `http://localhost:8025` to read the message and follow its links. The inbox clears when Mailpit stops. Messages stay local.
+
+The inbox binds to loopback only. If port 8025 is busy, start the stack with `MAILPIT_PORT=8026 mise run dev`. SMTP stays inside Docker at `mailpit:1025`. Compose generates a certificate for STARTTLS and gives the web container only the public certificate. You don't need to install a certificate on your machine.
+
+To check delivery, run this from the repository root while the stack is running. Look for **Mailpit check** in the inbox.
+
+```shell
+docker compose exec web node --import tsx --input-type=module -e '
+  import { sendEmail } from "./src/web/src/libs/Email.ts";
+  console.log(await sendEmail({
+    to: "alex@example.test", subject: "Mailpit check", text: "Hello from Sundae!",
+    idempotencyKey: crypto.randomUUID(),
+  }));
+'
+```
+
 ## Without Docker
 
 `mise run dev:pglite` runs the web app, Spotlight and Storybook on the host against a local [PGlite](https://pglite.dev) database in `local.db`. It is lighter and starts faster, which is why the tests and CI use it.
 
 Uploads still work: anything run from the host gets `STORAGE_DRIVER=file`, which keeps them in `.storage` rather than reaching for a bucket. Point `S3_STORAGE_*` at a service of your own and set `STORAGE_DRIVER=s3` to use one instead.
+
+Host development leaves email off by default. Set `EMAIL_DRIVER=disabled` to keep it off if you have provider credentials configured. To use a standalone [Mailpit with STARTTLS](https://mailpit.axllent.org/docs/configuration/smtp/), set `EMAIL_DRIVER=smtp`, `EMAIL_FROM=notifications@sundae.test`, `SMTP_HOST=localhost` and `SMTP_PORT=1025`. Set `NODE_EXTRA_CA_CERTS` to the path of the public certificate for `localhost` before starting the web app.
 
 Mise reinstalls dependencies when `package.json` or `pnpm-lock.yaml` changes.
 

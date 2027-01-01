@@ -40,7 +40,7 @@ web = "{{ config_root }}/src/web"
 libs = "{{ config_root }}/src/libs"
 
 [tasks.dev]
-description = "Run the stack in Docker: the web app, PostgreSQL and SeaweedFS"
+description = "Run the web app, PostgreSQL, SeaweedFS and Mailpit in Docker"
 run = "docker compose up --build"
 
 [tasks."dev:down"]
